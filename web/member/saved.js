@@ -78,3 +78,16 @@ export function savedPayTrouble(e) {
   if (!['failed-precondition', 'invalid-argument'].includes(code)) return 'keep';
   return /^Please accept |still being saved/.test(e.message || '') ? 'keep' : 'final';
 }
+
+/**
+ * 2.57.2: a saved payment that had help to finish in it, sent after the help stopped counting (help to finish closed, or a new
+ * contribution opened meanwhile, so the money no longer covers everything owed plus the help). The server's answer says how much help
+ * counted (r.boost, 0 when none), so the member reads where that money went instead of thinking it helped the family.
+ * o: the saved payment ({ data, help }: help is the amount meant for help, kept since 2.57.2; unknown for one saved before).
+ * Returns null when nothing needs saying, else { amount (0 when unknown), owes (true: it pays what they owe; false: paid ahead) }.
+ */
+export function savedHelpLost(o, r) {
+  if (!o || !o.data || !o.data.boost || !r || r.boost === undefined || Number(r.boost) > 0) return null;
+  const owes = (Array.isArray(r.items) ? r.items : []).some((x) => !/^ADV/.test(String(x)));
+  return { amount: Number(o.help) > 0 ? Number(o.help) : 0, owes };
+}

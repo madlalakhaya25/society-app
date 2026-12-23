@@ -71,12 +71,12 @@ test('the final part is refused while the family would get more than the money s
   const seen = await C.call('adminPayoutBanked', PAY);
   assert.deepStrictEqual([seen.capped, seen.waiting, seen.paidSoFar, seen.over, seen.most, seen.bypass], [true, 1000, 2500, true, 0, null]);
   assert.strictEqual(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP FINAL' })),
-    'This would pay the family R3500 in all, but only R2000 of the R4000 collected has been seen in the bank (R2000 still to be seen, of which R1000 is cash handed to an admin). '
+    'This would pay the family R3,500 in all, but only R2,000 of the R4,000 collected has been seen in the bank (R2,000 still to be seen, of which R1,000 is cash handed to an admin). '
     + 'Upload a newer bank statement in the bank statement check and link its lines, then try again. To pay it anyway, ask a second admin (Pay more than banked).');
   assert.strictEqual((await req()).parts.length, 1, 'nothing was paid');
   // P-0003's bank line is linked: R3,000 seen, still less than R3,500.
   await seed({ [`${S}/statementLines/L00000000000000c2`]: line('L00000000000000c2', ['P-0003']) });
-  assert.match(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP FINAL' })), /only R3000 of the R4000 collected has been seen in the bank \(R1000 still to be seen, of which R1000 is cash handed to an admin\)\. Up to R500 can be paid now\./);
+  assert.match(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP FINAL' })), /only R3,000 of the R4,000 collected has been seen in the bank \(R1,000 still to be seen, of which R1,000 is cash handed to an admin\)\. Up to R500 can be paid now\./);
 });
 
 test('paying more than banked needs a second full admin and a reason; the approval holds only for this version', async () => {
@@ -99,7 +99,7 @@ test('paying more than banked needs a second full admin and a reason; the approv
 test('cash handed to an admin counts as banked only once its bank deposit is linked to the payment', async () => {
   await seed({ [`${S}/requests/C-0001`]: { heldBack: { from: ago(8) } } }, true);
   await fillAndApprove(500); // the release: R4,000 in all; the bypass was for the final part's version only
-  assert.match(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP RELEASE' })), /R4000 in all, but only R3000 .* of which R1000 is cash handed to an admin/);
+  assert.match(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP RELEASE' })), /R4,000 in all, but only R3,000 .* of which R1,000 is cash handed to an admin/);
   // Marked "seen" on a statement is not enough for cash: the admin paid it in later.
   await seed({ [`${S}/payments/P-0004`]: { seenOnStatement: { by: 'Admin B', at: new Date() } } }, true);
   assert.strictEqual((await C.call('adminPayoutBanked', PAY)).banked, 3000);

@@ -108,7 +108,7 @@ test('2.55.2: any amount short of R15,000 can start (R150 here); exactly R15,000
   // R150 ÷ 11 members = R13.64, rounded up to R15 (R20 is left of the R50 after C-0001's R30); never more in all than is missing.
   assert.deepStrictEqual([ck.short, ck.asked, ck.each, ck.most], [150, 11, 15, 150]);
   assert.strictEqual((await C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0003' })).ok, true);
-  assert.match(await errOf(C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0004' })), /R15000 was collected: nothing is missing/);
+  assert.match(await errOf(C.call('adminBoost', { sid: SID, op: 'start', no: 'C-0004' })), /R15,000 was collected: nothing is missing/);
 });
 
 test('2.55.8 early help: a super admin marks R40 a member paid early, a different admin approves; the member can make it money paid ahead again', async () => {

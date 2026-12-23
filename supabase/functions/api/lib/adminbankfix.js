@@ -23,6 +23,7 @@ import { depositId, rands, cents, STATEMENT_ID } from './banklines.js';
 import { gapFor, checkTies, cleanTies, askTies } from './adminbankgap.js';
 import * as bf from './bankfix.js';
 import * as codes from './codes.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const S = (sid) => `societies/${sid}`;
 const short = (k) => String(k).slice(0, 7);
@@ -95,7 +96,7 @@ export const adminBankSplit = onCall(async (req) => {
     log(sid, admin, 'Split a bank line across members', `Line ${short(line.key)} (${rands(cents(line.in))}): ${t.nos.map((no, i) => `${no} ${preps[i].member.bp} ${rands(cents(preps[i].amt))}`).join(', ')}. Each waits for a different admin to confirm it`, tx);
     return t.nos;
   });
-  for (const [i, x] of preps.entries()) if (x.anyway) await log(sid, admin, 'Saved a possible duplicate', `${nos[i]} ${x.member.bp} R${x.amt}: ${x.warn}`.slice(0, 500));
+  for (const [i, x] of preps.entries()) if (x.anyway) await log(sid, admin, 'Saved a possible duplicate', `${nos[i]} ${x.member.bp} ${rand(x.amt)}: ${x.warn}`.slice(0, 500));
   return { ok: true, payNos: nos, parts: preps.map((x, i) => ({ no: nos[i], bp: x.member.bp, amount: x.amt, items: x.its, ...(x.held ? { held: x.held.pairs } : {}) })) };
 });
 
@@ -144,7 +145,7 @@ export const adminBankGroup = onCall(async (req) => {
     log(sid, admin, 'Recorded one payment from several bank lines', `${n} ${x.member.bp} ${rands(c.total)} from ${c.lines.length} lines (${c.lines.map((l) => short(l.key)).join(', ')}). It waits for a different admin to confirm it`, tx);
     return n;
   });
-  if (x.anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${x.member.bp} R${x.amt}: ${x.warn}`.slice(0, 500));
+  if (x.anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${x.member.bp} ${rand(x.amt)}: ${x.warn}`.slice(0, 500));
   return { ok: true, payNo: no, bp: x.member.bp, amount: x.amt, items: x.its, ...(x.held ? { held: x.held.pairs } : {}) };
 });
 

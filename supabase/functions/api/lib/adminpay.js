@@ -17,6 +17,7 @@ import { giftContext, giftRead, giveFromPayment } from './boost.js';
 import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 /* ---------------- payments ---------------- */
 
@@ -114,7 +115,7 @@ export const adminDecidePayment = onCall(async (req) => {
       if (marked) {
         upd.early = null;
         upd.earlyDone = { ...p.early, kept: earlyWant, at: new Date() };
-        if (earlyWant < marked) log(sid, admin, 'Early help not kept', `${p.no} ${bp}: ${before ? `R${marked} marked, but early help on ${p.no} was already dealt with, so nothing is kept again` : earlyWant > 0 ? `R${earlyWant} of the R${marked} marked is kept: the rest pays what ${p.no} was sent to pay` : `R${marked} marked, but ${p.no} pays what it was sent to pay and nothing is left over, so nothing is kept`}`, tx);
+        if (earlyWant < marked) log(sid, admin, 'Early help not kept', `${p.no} ${bp}: ${before ? `${rand(marked)} marked, but early help on ${p.no} was already dealt with, so nothing is kept again` : earlyWant > 0 ? `${rand(earlyWant)} of the ${rand(marked)} marked is kept: the rest pays what ${p.no} was sent to pay` : `${rand(marked)} marked, but ${p.no} pays what it was sent to pay and nothing is left over, so nothing is kept`}`, tx);
       }
       const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant - earlyWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
       if (helpWant + earlyWant > 0) { a.credit = ledger.cents(a.credit + helpWant + earlyWant); a.parts.ahead = ledger.cents(a.parts.ahead + helpWant + earlyWant); }
@@ -136,7 +137,7 @@ export const adminDecidePayment = onCall(async (req) => {
       if (Object.keys(a.part).length) member.part = a.part; else delete member.part;
       if (a.credit > 0) {
         const n = rules.advanceCount(p.items), levy = Number(society.levy || 0);
-        const reason = n && a.credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid R${a.credit} in advance (${n ? '' : 'more than due on '}${p.no})`;
+        const reason = n && a.credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid ${rand(a.credit)} in advance (${n ? '' : 'more than due on '}${p.no})`;
         member.credit = Math.round((Number(member.credit || 0) + a.credit) * 100) / 100;
         rules.creditNote(member, { amount: a.credit, reason, ref: p.no, by: admin.name, at: new Date() }); // kept for good (2.30.0)
       }
@@ -145,12 +146,12 @@ export const adminDecidePayment = onCall(async (req) => {
       if (helpWant > 0 && help) {
         const gave = giveFromPayment(tx, sid, helpCtx, help, { member, p, by: admin.name, at: new Date() });
         applied.boost = gave;
-        if (gave < helpWant) log(sid, admin, 'Help to finish: kept as credit', `${p.no} ${bp}: R${ledger.cents(helpWant - gave)} of R${helpWant} stays money paid ahead (${p.boost} was closed or needed less)`, tx);
+        if (gave < helpWant) log(sid, admin, 'Help to finish: kept as credit', `${p.no} ${bp}: ${rand(helpWant - gave)} of ${rand(helpWant)} stays money paid ahead (${p.boost} was closed or needed less)`, tx);
       }
       // 2.55.8: early help is kept before credit pays anything (earlyrules.js): it leaves money paid ahead with its own line.
       if (earlyWant > 0) {
         applied.early = keepInTx(member, { ...p.early, pay: p.no, amount: earlyWant }, new Date());
-        log(sid, admin, 'Early help kept for Help to finish', `${p.no} ${bp}: R${applied.early} (marked by ${p.early.by || 'an admin'}${p.early.approvedBy ? `, approved by ${p.early.approvedBy}` : ''})`, tx);
+        log(sid, admin, 'Early help kept for Help to finish', `${p.no} ${bp}: ${rand(applied.early)} (marked by ${p.early.by || 'an admin'}${p.early.approvedBy ? `, approved by ${p.early.approvedBy}` : ''})`, tx);
       }
       // Money paid ahead pays any contribution that is already open (oldest first), as if it had been there when it opened. 2.30.0:
       // also when this payment paid only the rest of a contribution that the member's credit was less than (rules.creditTowards):
@@ -175,7 +176,7 @@ export const adminDecidePayment = onCall(async (req) => {
     const held = rules.arrearsHold(member, Date.now(), { waiting: waits, openCalls, society }, `${p.no} ${decision === 'rejected' ? 'not accepted' : 'did not pay all of it'}`);
     if (held) log(sid, admin, 'Support on hold', held, tx);
     tx.update(pRef, upd);
-    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} R${p.amount}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}`, tx);
+    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}`, tx);
     decided = p;
   });
   // 2.27.2, the payer register: it learns only from confirmed money, for the member it was confirmed for (payerLearn: a suggestion
@@ -241,7 +242,7 @@ export const adminFixAmount = onCall(async (req) => {
   if (p1.status !== 'to-check') fail('The amount can only be changed while the payment is waiting for a check.');
   const claimed = rules.claimBlock(admin.email, p1, Date.now());
   if (claimed) fail(claimed);
-  if (amt === Number(p1.amount)) fail(`The amount is already R${amt}.`);
+  if (amt === Number(p1.amount)) fail(`The amount is already ${rand(amt)}.`);
   const { member, pend, owed } = await owedNow(sid, society, p1.bp, p1.no);
   const help = p1.boost ? Math.max(0, Number((p1.plan || {}).boost || 0)) : 0;
   const give = help > 0 && amt - help >= owed.reduce((t, o) => t + o.amount, 0) - 0.004 ? help : 0, rest = ledger.cents(amt - give);
@@ -268,15 +269,16 @@ export const adminFixAmount = onCall(async (req) => {
   const marked = p1.early && Number(p1.early.amount) > 0 ? ledger.cents(p1.early.amount) : 0;
   const spare = marked ? spareOf(draft, member, { regFee: society.regFee, levy: society.levy, callAmounts: Object.fromEntries(owed.filter((o) => o.no !== 'REG').map((o) => [o.no, o.full])) }) : 0;
   const dropEarly = marked > 0 && spare < 1, cutEarly = marked > 0 && !dropEarly && spare < marked;
-  const earlyNote = dropEarly ? `The R${marked} marked as early help no longer fits R${amt}: it pays what the member owes, so nothing is kept for Help to finish`
-    : cutEarly ? `Only R${spare} of the R${marked} marked as early help fits R${amt}: that much is kept for Help to finish when it is confirmed; the rest pays what the member owes` : '';
+  const earlyNote = dropEarly ? `The ${rand(marked)} marked as early help no longer fits ${rand(amt)}: it pays what the member owes, so nothing is kept for Help to finish`
+    : cutEarly ? `Only ${rand(spare)} of the ${rand(marked)} marked as early help fits ${rand(amt)}: that much is kept for Help to finish when it is confirmed; the rest pays what the member owes` : '';
   const stops = rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member });
   const held = heldNote(stops);
   const was = Number(p1.amount);
-  const say = `Amount changed from R${was} to R${amt} by ${admin.name}, to match the slip. ${admin.name} cannot confirm it.`;
-  const drop = /^(R\d+(\.\d+)? paid, R\d+(\.\d+)? due|R\d+ more than the usual limit|Possible double of |Held: decide|Amount changed from |The R\d+ marked as early help|Only R\d+(\.\d+)? of the R\d+ marked as early help)/;
-  const noHelp = help > 0 && !give ? `The R${help} to help finish for ${p1.boost} no longer fits R${amt}, so it is not given: the money pays what the member owes, and the rest is theirs` : '';
-  const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t) && !(noHelp && /^R\d+(\.\d+)? of this is to help finish for /.test(t)));
+  const say = `Amount changed from ${rand(was)} to ${rand(amt)} by ${admin.name}, to match the slip. ${admin.name} cannot confirm it.`;
+  // Amounts read "R1,500" or "R75.50" since 2.57.2 (rand) and "R1500" in notes saved before: both are dropped.
+  const drop = /^(R[\d,]+(\.\d+)? paid, R[\d,]+(\.\d+)? due|R[\d,]+(\.\d+)? more than the usual limit|Possible double of |Held: decide|Amount changed from |The R[\d,]+(\.\d+)? marked as early help|Only R[\d,]+(\.\d+)? of the R[\d,]+(\.\d+)? marked as early help)/;
+  const noHelp = help > 0 && !give ? `The ${rand(help)} to help finish for ${p1.boost} no longer fits ${rand(amt)}, so it is not given: the money pays what the member owes, and the rest is theirs` : '';
+  const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t) && !(noHelp && /^R[\d,]+(\.\d+)? of this is to help finish for /.test(t)));
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
   const checks = [say, heldTxt, noHelp, earlyNote, its.length ? rules.amountNote(rest, due) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
   return db().runTransaction(async (tx) => {
@@ -286,10 +288,10 @@ export const adminFixAmount = onCall(async (req) => {
     const at = new Date();
     if (dropEarly && !(p.early && Number(p.early.amount) === marked)) fail('Someone else just changed this payment. Open it again.');
     tx.update(ref, { amount: amt, due, items: its, plan, doubles, checks, held: held || null, ...(noHelp ? { boost: null } : {}),
-      ...(dropEarly ? { early: null, earlyRemoved: { ...p.early, removedBy: admin.name, removedAt: at, why: `The amount was changed to R${amt}: nothing is left over after what it pays` } } : {}),
+      ...(dropEarly ? { early: null, earlyRemoved: { ...p.early, removedBy: admin.name, removedAt: at, why: `The amount was changed to ${rand(amt)}: nothing is left over after what it pays` } } : {}),
       amountFixedBy: { by: admin.name, byEmail: admin.email, at, was },
       fixes: (Array.isArray(p.fixes) ? p.fixes : []).concat([{ what: 'amount', was, now: amt, reason: 'the slip shows this amount', by: admin.name, byEmail: admin.email, at }]).slice(-20) });
-    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: R${was} to R${amt} (the slip)${noHelp ? `; the R${help} to help finish for ${p1.boost} no longer fits and is not given` : ''}${earlyNote ? `; ${earlyNote}` : ''}`, tx);
+    log(sid, admin, 'Changed the amount of a waiting payment', `${p.no} ${p.bp}: ${rand(was)} to ${rand(amt)} (the slip)${noHelp ? `; the ${rand(help)} to help finish for ${p1.boost} no longer fits and is not given` : ''}${earlyNote ? `; ${earlyNote}` : ''}`, tx);
     return { no: p.no, amount: amt, was, items: its, plan, due, checks, ...(held ? { held: held.pairs } : {}), ...(earlyNote ? { early: earlyNote } : {}) };
   });
 });
@@ -325,7 +327,7 @@ async function filePayment(sid, admin, society, args) {
     if (f) { path = `societies/${sid}/payments/${no}/${no} ${member.bp}${f.ext}`; await env.files.upload(path, f.buf, f.type); }
     await payRef(no).create(row(no, path)); // a new number is never used twice; create says so if it ever were
   }
-  if (anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${member.bp} R${amt}: ${warn}`.slice(0, 500));
+  if (anyway) await log(sid, admin, 'Saved a possible duplicate', `${no} ${member.bp} ${rand(amt)}: ${warn}`.slice(0, 500));
   return { no, bp: member.bp, amt, items: its, plan, ...(held ? { held: held.pairs } : {}) };
 }
 
@@ -368,12 +370,12 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   let warn = '';
   if (fileHash) {
     const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
-    if (same) warn = `this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`;
+    if (same) warn = `this proof was already used for ${same.no} (${same.bp}, ${rand(same.amount)}).`;
   }
   const when = (d) => { const h = d.at ? Math.max(0, Math.round((Date.now() - d.at) / 36e5)) : null; return h == null ? `paid on ${d.paidOn || paidOn}` : h < 1 ? 'less than an hour ago' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`; };
   if (!warn && doubles.length) {
     const d = doubles[0];
-    warn = `${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when(d)}). Same slip?`;
+    warn = `${member.bp} already has ${d.no} for ${rand(d.amount)} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when(d)}). Same slip?`;
   }
   // The new payment as it would be saved: if it may be the same money as an earlier one (rules.doubleStops), it is held: nobody
   // can confirm it until an admin decides on the Doubles page. Becoming paid ahead within 3 days of about the same amount needs
@@ -384,7 +386,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   const second = stops.find((s) => s.line);
   if (!warn && second) {
     const d = rules.doubleOf(mine.find((x) => x.no === second.no) || second);
-    warn = `${member.bp} already has ${d.no} for R${d.amount} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when(d)}), and this one would be paid ahead. Same money?`;
+    warn = `${member.bp} already has ${d.no} for ${rand(d.amount)} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when(d)}), and this one would be paid ahead. Same money?`;
   }
   if (warn && !allowDup) fail(`Possible duplicate: ${warn}`);
   const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';
@@ -412,7 +414,7 @@ export const adminRecordCash = onCall(async (req) => {
   if (how !== 'Cash to an admin' && !(file && file.data)) fail('Add the proof of payment the member sent you.');
   const note = how === 'Cash to an admin' ? '' : `Recorded by ${admin.name} from proof the member sent. Check it on the bank statement.`;
   const r = await filePayment(sid, admin, society, { bp, items, amount, paidOn, method: how, from: `Admin: ${admin.name}`, source: how === 'Cash to an admin' ? 'cash' : 'proof', file, note, allowDup: allowDup === true, bankRef });
-  await log(sid, admin, how === 'Cash to an admin' ? 'Recorded cash' : 'Recorded payment', `${r.no} ${r.bp} R${r.amt} (${how})`);
+  await log(sid, admin, how === 'Cash to an admin' ? 'Recorded cash' : 'Recorded payment', `${r.no} ${r.bp} ${rand(r.amt)} (${how})`);
   return { payNo: r.no, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
 });
 
@@ -439,7 +441,7 @@ export const adminSaveProofFacts = onCall(async (req) => {
   const fresh = same.filter((x) => !(p.doubles || []).some((d) => d.no === x.no && d.slip));
   if (fresh.length) {
     up.doubles = (p.doubles || []).filter((d) => !fresh.some((x) => x.no === d.no)).concat(fresh.map((x) => ({ ...rules.doubleOf(x), slip: true })));
-    up.checks = [p.checks || '', ...fresh.map((x) => `Same slip as ${x.no} (${x.bp}, R${x.amount}, ${x.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`)].filter(Boolean).join('; ');
+    up.checks = [p.checks || '', ...fresh.map((x) => `Same slip as ${x.no} (${x.bp}, ${rand(x.amount)}, ${x.status === 'confirmed' ? 'confirmed' : 'waiting for a check'})`)].filter(Boolean).join('; ');
   }
   // What the slip itself says that needs a look (checks.js): saved by editing software, paid into another account, or dated
   // before the contribution it pays was opened (an old slip used again?).
@@ -460,7 +462,7 @@ export async function saveProof(sid, p, file, allowDup) {
   const fileHash = await bytesHash(f.buf);
   if (allowDup !== true) {
     const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.no !== p.no && x.status !== 'rejected' && x.status !== 'undone');
-    if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, R${same.amount}).`);
+    if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, ${rand(same.amount)}).`);
   }
   const path = `societies/${sid}/payments/${p.no}/${p.no} ${p.bp} proof-${Date.now()}${f.ext}`;
   await env.files.upload(path, f.buf, f.type);
@@ -554,7 +556,7 @@ async function secondLine(sid, admin, how, x, why, had = null) {
   const w = String(why || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (w.length >= 10 && !admin.robot) return { why: w, of: [...((had && had.of) || []), ...others.map((o) => o.id)].slice(0, 50), by: admin.name || 'Admin', byEmail: admin.email, at: new Date() };
   const list = others.slice(0, 3).map((o) => o.words).join('; ') + (others.length > 3 ? `; and ${others.length - 3} more` : '');
-  return fail(`Same date and amount: R${x.amount} on ${x.date} is already here as ${list}. If it is the same bank line, stop${others.some((o) => o.open) ? (how === 'record' ? ' and link that deposit' : ': it is on the list already') : ': it is counted already'}. `
+  return fail(`Same date and amount: ${rand(x.amount)} on ${x.date} is already here as ${list}. If it is the same bank line, stop${others.some((o) => o.open) ? (how === 'record' ? ' and link that deposit' : ': it is on the list already') : ': it is counted already'}. `
     + (admin.robot ? 'If the bank shows it a second time, a person records it.' : 'If the bank shows it a second time, say why in at least 10 letters.'));
 }
 /** The same, for the admin who checks the payment. */
@@ -582,7 +584,7 @@ export const adminDepositAdd = onCall(async (req) => {
   const second = await secondLine(sid, admin, 'add', { date, amount: amt }, secondWhy);
   const ref = db().collection(`societies/${sid}/deposits`).doc();
   await ref.create({ id: ref.id, date, desc: d, amount: amt, status: 'open', addedBy: admin.name || 'Admin', at: new Date(), ...(second ? { second } : {}) });
-  await log(sid, admin, 'Added unlinked deposit', `R${amt} ${d}${second ? ` · ${secondNote(second)}` : ''}`);
+  await log(sid, admin, 'Added unlinked deposit', `${rand(amt)} ${d}${second ? ` · ${secondNote(second)}` : ''}`);
   return { ok: true, id: ref.id };
 });
 
@@ -610,7 +612,7 @@ export const adminDepositAssign = onCall(async (req) => {
       await stillOpen(await tx.get(ref), tx);
       tx.update(ref, { status: 'set aside', note: String(reason).trim().slice(0, 120), by: admin.name || 'Admin', decidedAt: new Date() });
     });
-    await log(sid, admin, 'Set aside a deposit', `R${d.amount} ${d.desc}`);
+    await log(sid, admin, 'Set aside a deposit', `${rand(d.amount)} ${d.desc}`);
     return { ok: true };
   }
   const second = await secondLine(sid, admin, 'link', { date: d.date, amount: Number(d.amount), id: ref.id }, secondWhy, d.second || null);
@@ -621,7 +623,7 @@ export const adminDepositAssign = onCall(async (req) => {
         const x = snap.data(), was = (x.before || []).concat(x.payNo || []); // the payments it was on before
         tx.update(ref, { status: 'assigned', bp: mbp, payNo: no, by: admin.name || 'Admin', decidedAt: new Date(), ...(was.length ? { before: [...new Set(was)] } : {}), ...(second ? { second } : {}) });
       } } });
-  await log(sid, admin, 'Linked a deposit', `${r.no} ${r.bp} R${r.amt}${second ? ` · ${secondNote(second)}` : ''}`);
+  await log(sid, admin, 'Linked a deposit', `${r.no} ${r.bp} ${rand(r.amt)}${second ? ` · ${secondNote(second)}` : ''}`);
   return { payNo: r.no, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
 });
 
@@ -699,7 +701,7 @@ export const adminRecordFromStatement = onCall(async (req) => {
         const row = { id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: mbp, payNo: no, by: admin.name, at: new Date(), decidedAt: new Date(), ...(was.length ? { before: [...new Set(was)] } : {}), ...(second ? { second } : {}), ...(lk ? { lineKey: lk } : {}) };
         if (snaps[0].exists) tx.set(ref, row); else tx.create(ref, row);
       } } });
-  await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} R${r.amt}${second ? ` · ${secondNote(second)}` : ''}`);
+  await log(sid, admin, 'Recorded from the bank statement', `${r.no} ${r.bp} ${rand(r.amt)}${second ? ` · ${secondNote(second)}` : ''}`);
   // 2.26.0, the payer register: what it says about this line, kept on the payment for the admin who checks it (admins only). A
   // reference that names one member while the register says this account pays for another is a warning, never a choice (one payment was counted twice this way on 16 Dec 2026).
   // 2.27.2: nothing is suggested for the register yet; that waits until the payment is confirmed (payerLearn).

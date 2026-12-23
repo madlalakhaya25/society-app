@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.57.1**; **2.58.0** (Bank vs app R2) in its PR, not merged yet.
+Last updated: **23 Dec 2026**, main at **2.57.2**; **2.58.0** (Bank vs app R2) in its PR, not merged yet.
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -33,6 +33,7 @@ Last updated: **23 Dec 2026**, main at **2.57.1**; **2.58.0** (Bank vs app R2) i
 | Version | PR | What |
 |---|---|---|
 | 2.58.0 | (PR open) | **Bank vs app R2**: a fix button inside every group (section 3) |
+| 2.57.2 | #286 | **Small code items:** server amounts via `rand()` (bank files left for R2, below); a saved-offline payment says when its help did not go (`saved.js savedHelpLost`); the hold check re-holds after a joined-late lift (G); a refund keeps back what a left member owed (`refunds.js refundSplit`, K, safe default until the owner decides); "Collected when the family was paid" label |
 | 2.57.1 | #285 | **A wrong "Mark as left" undone** by two full admins, as if the member never left (the owner said yes on 23 Dec): `lib/leftundo.js`, `web/admin/leftundo.js`, fix kind `leftUndo`; the record is `leftByMistake`; a hold it caused is kept void (`left-mistake`); 5 days to pay what they could not pay |
 | 2.57.0 | #283 | **Next of kin takes over** when the main member dies (`lib/kin.js`, `web/admin/kin.js`, fix kinds `kinTakeover`/`kinUndo`, `pastMain`, `mainSince`); the reporter never approves a death; a certificate without an SA ID needs two full admins (`idKind`); a death while the member had left is never supported (`waiting.awayOn`); the whole family waits 30 days after coming back (`backAt`); someone who left owing comes back on the old BP number (`rules.owedWhenLeft`); own-family acts refused on the server (`notOwnBp`); Correct details and Put back for family lists (`web/admin/famchange.js`) |
 | 2.56.1 | #282 | Admin site hands-on review, 21 fixes: approvers told a family payment waits for them, stage on each Families to pay row, phone Back closes sheets, death request buttons, form checks on the page, add-member confirm, family-change reject needs a reason, `rand()` amounts; all 17 admin videos re-recorded |
@@ -117,16 +118,26 @@ draft constitution 4.3; when to switch the language picker on (after a first-lan
 **Translations:** all new member lines since 2.55.8 are translator-checked drafts (early help, Pay lines, ~30 lines and
 the day/month names of 2.55.14, Sesotho/Setswana months most of all). A first-language speaker should read them aloud
 before the language picker goes on (`config.js LANGUAGE_PICKER`).
+2.57.2's four lines ("R{amount} did not go to help: …", "The help did not go: …") were checked by the
+`translator` agent; still drafts for a first-language reader.
 
 **Code, not yet done:**
-- Older findings to re-check against the changelog: G "everything late" can miss an overdue open contribution; H Finish
-  can race a late payment (2.55.13 fixed the close/confirm race, maybe not this); J a hold from a late joining fee starts
-  in the past; K refunds ignore arrears; the stored "collected" figure is a snapshot, label it.
-- About 150 server messages and log lines still write amounts as `R${n}` instead of `rand()`.
-- A payment saved without signal that mentioned help, sent after the help stopped counting: the "saved payment was sent"
-  message doesn't say the help didn't go.
+- **K, owner to confirm:** since 2.57.2 a refund to a member who left keeps back what they owed then (`rules.owedWhenLeft`) as
+  their money paid ahead, and gives back only the rest (the careful default). If the owner wants all of it given back, or the
+  owed part paid into those contributions, change `refunds.js refundSplit`.
+- **Amounts left for Bank vs app R2** (still `R${n}` or their own formatter; tidy with `rand()` when touching them):
+  `admindoubles.js`, `adminrestore.js`, `restore.js`, `money.js`, `moneyout.js`, `adminmoneyout.js`, `fixmoney.js`,
+  `usedline.js`, `adminusedline.js`, `bankrepair.js`, `bankexplain.js`, `linetotals.js`, `checks.js` (statement balances),
+  `nightcheck.js` (its `R`; tests in `moneyout`/`outgroups`/`controls` check that wording), `robotread.js`, `adminrobot.js`.
+  `banklines.js rands` and `fixmoney.js R` already write commas.
+- Small, noticed in 2.57.2, not changed: the hold check's joined-late lift looks only at the hold's own contribution, not at
+  ones added to it after an undo (`also`); Finish reads undone/rejected payments for the release's 7 days outside its save
+  (an undo also changes the member, which Finish reads inside it, so only a rejection of an unconfirmed payment is missed).
 - Not covered by the reviews: `restore.js`, `holdchain.js`, `bankrepair.js`, `moneyout.js`, `pledge.js`, `pot.js` (money
   review); restore, Help to finish check/start/stop, refunds, reasons editor and statement upload (admin hands-on).
+- Checked on main in 2.57.2, fixed since 2.55.2 (tests in `tests/unit/fixes2552.test.mjs`): H, Finish works everything out
+  inside its save (the request, the contribution, every member, the help to finish record); J, a hold after a late joining
+  fee starts when it is put on (`rules.holdStart`, every caller passes the society).
 
 ## 5. Videos and pictures
 - `tests/demos/record.cjs` records every how-to video (voice Leah en-ZA; amounts read in words; clips cached in
@@ -146,4 +157,4 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
    leaving and coming back, next of kin takes over, a buddy's payment), then the privacy notice and the 12-month deletion
    of death certificates. Coordinate so two profiles don't take the same version or files.
 3. Announcement + admin steps for Help to finish, fact-checked and translated.
-4. The code items in section 4; a follow-up review of the files the reviews didn't cover.
+4. The owner's answer on K (section 4); a follow-up review of the files the reviews didn't cover.

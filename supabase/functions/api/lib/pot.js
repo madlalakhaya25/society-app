@@ -13,6 +13,7 @@ import * as parts from './parts.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { bankEvidence, bankedWith, seenIn } from './banked.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 export const POT_OPENS = 1000, POT_MOST = 1000, POT_ADD = 5;
 const c2 = ledger.cents, clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -95,7 +96,7 @@ function topBlock(r, c, limit) {
   if (r.boost) return 'This family has help to finish from members. A family gets one or the other, never both.'; // 2.55.0, boost.js
   if (r.payout) return 'A payment is already filled in. Finish it first.';
   if (r.partsStop && r.partsStop.stopped) return 'Further payments to this family are stopped (two full admins).';
-  if (c.collected >= limit) return `R${limit} was collected: nothing is missing.`;
+  if (c.collected >= limit) return `${rand(limit)} was collected: nothing is missing.`;
   if (!parts.collectionEnded({ collected: c.collected, limit, open: c.open !== false, openedAt: c.openedAt }).ended) return 'Members are still contributing. The pot can help once collection has ended.';
   return '';
 }
@@ -159,10 +160,10 @@ export const adminPot = onCall(async (req) => {
     if (op === 'add') {
       const block = topBlock(r, c, p.limit); if (block) fail(block);
       const amount = topUp(p.now.balance, { ...c, limit: p.limit });
-      if (!(amount > 0)) fail(`The pot opens at R${POT_OPENS}. It holds R${p.now.balance} now.`);
+      if (!(amount > 0)) fail(`The pot opens at ${rand(POT_OPENS)}. It holds ${rand(p.now.balance)} now.`);
       tx.update(ref, { potTop: { amount, collected: c.collected, by: admin.name, byEmail: admin.email, at }, updatedAt: at });
       tx.set(potRef(sid), { ...set, v: v + 1 });
-      log(sid, admin, 'Added help from the boost pot', `${no} R${amount} (R${c.collected} collected; the pot held R${p.now.balance})`, tx);
+      log(sid, admin, 'Added help from the boost pot', `${no} ${rand(amount)} (${rand(c.collected)} collected; the pot held ${rand(p.now.balance)})`, tx);
       return { ok: true, amount };
     }
     if (!r.potTop) fail('This family has no help from the pot.');
@@ -171,7 +172,7 @@ export const adminPot = onCall(async (req) => {
     // A payment already filled in was worked out with this money: it is cleared, and the approvals start again.
     tx.update(ref, { potTop: null, payout: null, updatedAt: at });
     tx.set(potRef(sid), { ...set, v: v + 1 });
-    log(sid, admin, 'Took off help from the boost pot', `${no} R${r.potTop.amount}${r.payout ? ' (the payment filled in was cleared)' : ''}`, tx);
+    log(sid, admin, 'Took off help from the boost pot', `${no} ${rand(r.potTop.amount)}${r.payout ? ' (the payment filled in was cleared)' : ''}`, tx);
     return { ok: true };
   });
 });

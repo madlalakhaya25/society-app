@@ -8,7 +8,7 @@ import * as ledger from './ledger.js';
 import * as checks_ from './checks.js';
 import { stopContext, heldNote } from './confirmgate.js';
 import * as waiting from './waiting.js';
-import { fmtDay } from './fmt.js';
+import { fmtDay, rand } from './fmt.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import { log } from './adminauth.js';
@@ -178,10 +178,10 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   const a = rules.planFor(rest, items, owed, society);
   // 2.54.0: R5 the member chose to add for the boost pot. It counts only when it is left over after everything the payment pays.
   const pot = d.pot === true && potOn(society) && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
-  if (pot) checks.push(`R${POT_ADD} of this is for the boost pot (the member's choice)`);
-  if (give) checks.push(`R${give} of this is to help finish for ${helpNo} (the member's choice)`);
+  if (pot) checks.push(`${rand(POT_ADD)} of this is for the boost pot (the member's choice)`);
+  if (give) checks.push(`${rand(give)} of this is to help finish for ${helpNo} (the member's choice)`);
   // 2.55.10: asked for, but the payment did not cover everything owed plus the help: said for the admin, in case the member asks.
-  else if (want > 0) checks.push(`Help to finish for ${helpNo} not counted: R${amount} is less than R${Math.round((owed.reduce((t, o) => t + o.amount, 0) + want) * 100) / 100} (everything owed plus the R${want} help), so it is all the member's own payment`);
+  else if (want > 0) checks.push(`Help to finish for ${helpNo} not counted: ${rand(amount)} is less than ${rand(owed.reduce((t, o) => t + o.amount, 0) + want)} (everything owed plus the ${rand(want)} help), so it is all the member's own payment`);
   const note = items.length ? rules.amountNote(rest - pot, due) : '';
   if (note) checks.push(note);
 
@@ -192,13 +192,13 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   const help = give ? { boost: helpNo, plan: { boost: give } } : {}; // so one gift for each of two families is no possible double
   const doubles = rules.possibleDoubles({ bp, amount, paidOn, ...help }, mine).map(rules.doubleOf);
   if (doubles.length) checks.push(rules.doubleNote(doubles));
-  for (const x of sameFile) { checks.push(`Same proof file as ${x.no} (${x.bp}, R${x.amount})`); if (!doubles.some((y) => y.no === x.no)) doubles.push(rules.doubleOf(x)); }
+  for (const x of sameFile) { checks.push(`Same proof file as ${x.no} (${x.bp}, ${rand(x.amount)})`); if (!doubles.some((y) => y.no === x.no)) doubles.push(rules.doubleOf(x)); }
   // The same slip picture again, cropped, resized or screenshotted (a fingerprint made on the member's phone), and a slip
   // dated before the contribution it pays was opened: flagged for the admin, never refused (checks.js).
   const phash = /^[0-9a-f]{16}$/.test(String((d.file || {}).phash || '')) ? d.file.phash : '';
   if (phash) {
     const near = checks_.nearCopies('', phash, fileHash, (await db().collection(`societies/${sid}/payments`).where('status', 'in', ['to-check', 'confirmed']).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data()));
-    for (const x of near.slice(0, 3)) checks.push(`Slip picture looks like ${x.no} (${x.bp}, R${x.amount})`);
+    for (const x of near.slice(0, 3)) checks.push(`Slip picture looks like ${x.no} (${x.bp}, ${rand(x.amount)})`);
   }
   const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));
   if (early) checks.push(early.replace('Slip date', 'Date paid'));

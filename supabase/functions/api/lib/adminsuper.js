@@ -28,6 +28,7 @@ import { markAlsoListed } from './adminfamily.js';
 import * as holds from './holds.js';
 import * as credits from './credits.js';
 import { askFix, registerFix, noWaitingFix } from './fixes.js';
+import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -203,7 +204,7 @@ export const adminReopenPayment = onCall(async (req) => {
       const r = rules.reopenUndone(p, admin, why, new Date());
       if (r.error) fail(r.error);
       tx.update(ref, r.update);
-      log(sid, admin, 'Re-opened an undone payment', `${n} ${p.bp} R${p.amount} (undone by ${p.undoneBy || 'an admin'}): ${why} · back in Payments to check; ${admin.name} cannot confirm it`, tx);
+      log(sid, admin, 'Re-opened an undone payment', `${n} ${p.bp} ${rand(p.amount)} (undone by ${p.undoneBy || 'an admin'}): ${why} · back in Payments to check; ${admin.name} cannot confirm it`, tx);
       return { ok: true, where: 'to-check' };
     }
     if (p.status !== 'rejected') fail(`Only a rejected or undone payment can be re-opened. ${n} is ${String(p.status || 'not decided').replace(/-/g, ' ')}.`);
@@ -213,7 +214,7 @@ export const adminReopenPayment = onCall(async (req) => {
       reopened: { by: admin.name, byEmail: admin.email, at, reason: why, wasDecidedBy: p.decidedBy || '', wasDecidedAt: p.decidedAt || null },
       fixes: keep(p.fixes, { what: 're-opened', was: 'rejected', now: 'to-check', reason: why, by: admin.name, byEmail: admin.email, at }),
       checks: [p.checks || '', `Re-opened by ${admin.name} after ${by} rejected it: ${why}. ${admin.name} cannot confirm it.`].filter(Boolean).join('; ') });
-    log(sid, admin, 'Re-opened a rejected payment', `${n} ${p.bp} R${p.amount} (rejected by ${by}): ${why}`, tx);
+    log(sid, admin, 'Re-opened a rejected payment', `${n} ${p.bp} ${rand(p.amount)} (rejected by ${by}): ${why}`, tx);
     return { ok: true, where: 'to-check' };
   });
 });

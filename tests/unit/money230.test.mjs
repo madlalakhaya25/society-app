@@ -55,7 +55,8 @@ test('amountNote says short is short, by any amount', () => {
   assert.match(rules.amountNote(70, 75), /R5 short, so what it does not cover stays owed/);
   assert.match(rules.amountNote(78, 75), /round-up kept by the fund/);
   assert.match(rules.amountNote(90, 75), /extra R15 becomes credit/);
-  assert.match(rules.amountNote(75.5, 75), /extra R0\.5 is a round-up/);
+  assert.match(rules.amountNote(75.5, 75), /extra R0\.50 is a round-up/); // 2.57.2: amounts as on every page (rand)
+  assert.strictEqual(rules.amountNote(1500, 1425), 'R1,500 paid, R1,425 due: the extra R75 becomes credit');
 });
 
 test('credit less than a contribution counts towards the oldest one owed (only once the joining fee is paid)', () => {

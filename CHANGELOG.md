@@ -18,6 +18,19 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **Possible doubles:** two payments that each have their own bank line are never undone as a copy. The card says why and shows "Both are real" first; the server refuses it too.
 - The Money ledger shows a corrected money out as "Money out corrected".
 
+## [2.57.2] - 2026-12-23
+
+**Small fixes from the open list.** The two-admin rules, holds, the R15,000 limit and who sees what do not change.
+
+### Fixed
+- **A payment saved without signal says when its help did not go.** When a payment with help to finish was saved on the phone and sent later, after the help stopped counting (help to finish closed, or a new contribution opened in between), "Your saved payment was sent: P-…" now adds, for example, "R20 did not go to help: it now pays what you owe first." (or "it is kept as your money paid ahead"). The new member texts are translated (isiZulu, isiXhosa, Sesotho, Setswana): drafts, for first-language review.
+- **Support stays on hold while another contribution is late, also when the hold check lifts a hold.** When the check lifted a hold for a contribution a member did not owe (they joined after it was due), support showed as back until the next check, even when they were late with another one. Now that hold starts in the same save, from its own due time.
+- **Giving back credit keeps back what a member who left still owes.** What they owed on the day they left (contributions kept owing, and those opened by then and not paid) stays as their money paid ahead, and only the rest is given back; if they come back on their old BP number, it pays what they owe. The card says how much is kept back, and nothing is filled in when they owe as much as their credit or more. This is the careful choice until the owner decides otherwise. A refund already filled in is paid as it was.
+- **Amounts in admin messages and the activity log read as on every page:** "R1,500" and "R75.50" (they said "R1500" and "R75.5"). The money check and the bank pages keep their own wording for now.
+
+### Changed
+- **"Collected when the family was paid"** is shown next to "Family received" on a paid contribution (Money) and on a finished request (full admins). It is the figure kept at that moment; members who paid later are in the live figure above it.
+
 ## [2.57.1] - 2026-12-23
 
 **A wrong "Mark as left" can be undone** (the owner's decision of 23 December 2026: when it was our mistake, the family does not lose 30 days of support).
