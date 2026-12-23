@@ -252,7 +252,7 @@ export function noticeView() {
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
 const HOW = [['a-payment', 'Check a payment', 48], ['a-line', 'One contribution at a time', 49], ['a-holds', 'Members on hold: talk to them', 84], ['a-extra', 'Give a member extra time', 64],
   ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 68], ['a-slip-save', 'Record a proof on Samsung or Huawei', 77], ['a-bank', 'Check the bank statement', 61],
-  ['a-fix', 'Fix the money: bank lines', 82], ['a-doubles', 'Undo a payment recorded twice', 71], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 61],
+  ['a-fix', 'Fix the money: bank lines', 82], ['a-doubles', 'Undo a payment recorded twice', 75], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 61],
   ['a-family', 'Approve a family change', 36], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 91], ['a-boost', 'Help to finish a family', 80]];
 export function howView() {
   const site = S.soc.memberUrl || '';

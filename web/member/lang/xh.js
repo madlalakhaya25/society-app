@@ -761,14 +761,14 @@ export default {
   "Tap again to save my family list": "Cofa kwakhona ukuze ugcine uluhlu losapho lwam",
   "Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.": "Uluhlu losapho luvaliwe ngoku, ngoko amalungu akasakwazi ukongeza okanye ukutshintsha abantu. Nceda uthethe nomlawuli, uza kukwenzela.",
   // 2.55.6: Check a request with its number, while it waits its turn and while members are paying
-  "Approved. Members pay one contribution at a time, so this one waits its turn. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu ahlawula igalelo elinye ngexesha, ngoko esi sicelo silinde ithuba laso. Umlawuli uza kukufowunela xa imali ithunyelwe.",
+  "Approved. Members pay one contribution at a time, so this one waits its turn. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu ahlawula igalelo elinye ngexesha, ngoko esi sicelo silinda ithuba laso. Umlawuli uza kukufowunela xa imali ithunyelwe.",
   "Approved. Members are paying now. An admin will phone you when the money is sent.": "Kuvunyiwe. Amalungu ayahlawula ngoku. Umlawuli uza kukufowunela xa imali ithunyelwe.",
   // 2.55.6: the day support is back after the 72 hours
   "Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "Inkxaso yakho ihlala imisiwe de kuhlawulwe yonke into eselibele. Inkxaso ibuya ngosuku olulandelayo emva kokuphela kweeyure ezingama-72: uhlawule ngoMvulo, ibuya ngoLwesihlanu.",
   "You can pay R75 at a time. Your support stays on hold until everything late is paid. Support is back the day after the 72 hours end: paid on Monday, back on Friday.": "Unokuhlawula i-R75 ngexesha elinye. Inkxaso yakho ihlala imisiwe de kuhlawulwe yonke into eselibele. Inkxaso ibuya ngosuku olulandelayo emva kokuphela kweeyure ezingama-72: uhlawule ngoMvulo, ibuya ngoLwesihlanu.",
-  "Your family's support is on hold until it is paid, and for 72 hours after the payment reaches us. Support is back the day after the 72 hours end: paid on Monday, back on Friday. You get a reminder first.": "Uncedo losapho lwakho luyimiswa kude kuhlawulwe, nangeeyure ezingama-72 emva kokuba intlawulo ifike kuthi. Inkxaso ibuya ngosuku olulandelayo emva kokuphela kweeyure ezingama-72: uhlawule ngoMvulo, ibuya ngoLwesihlanu. Uza kufumana isikhumbuzo kuqala.",
+  "Your family's support is on hold until it is paid, and for 72 hours after the payment reaches us. Support is back the day after the 72 hours end: paid on Monday, back on Friday. You get a reminder first.": "Inkxaso yosapho lwakho imisiwe de kuhlawulwe, nangeeyure ezingama-72 emva kokuba intlawulo ifike kuthi. Inkxaso ibuya ngosuku olulandelayo emva kokuphela kweeyure ezingama-72: uhlawule ngoMvulo, ibuya ngoLwesihlanu. Uza kufumana isikhumbuzo kuqala.",
   // 2.55.6: why a payment was not accepted or was undone, and the lines under Paid ahead
-  "We could not read the slip. Please send a clear one.": "Asikwazanga ukuyifunda isiliphu. Nceda uthumele ecacileyo.",
+  "We could not read the slip. Please send a clear one.": "Asikwazanga ukuyifunda le slip. Nceda uthumele ecacileyo.",
   "The money is not in our bank account yet. Please check with your bank.": "Imali ayikangeni kwi-akhawunti yethu yebhanki. Nceda ubuze kwibhanki yakho.",
   "The amount is not the same as the money we received. Please check it and send it again.": "Isixa asifani nemali esiyifumeneyo. Nceda usijonge uze uthumele kwakhona.",
   "This money was already counted in another payment.": "Le mali sele ibaliwe kwenye intlawulo.",
@@ -781,15 +781,15 @@ export default {
   "Undone": "Irhoxisiwe",
   "Paid ahead: {id}": "Kuhlawulwe kwangaphambili: {id}",
   "Payment {id} was undone": "Intlawulo {id} irhoxisiwe",
-  "{id} is owed again": "{id} iyatyalwa kwakhona",
+  "{id} is owed again": "{id} uyatyalwa kwakhona",
   "Help to finish: {id}": "Uncedo lokugqibezela: {id}",
   "Help to finish given back: {id}": "Uncedo lokugqibezela lubuyisiwe: {id}",
-  "Given back after leaving": "Ibuyiselwe emva kokuphuma",
+  "Given back after leaving": "Ibuyiselwe emva kokuhamba",
   "Taken off by an admin": "Isuswe ngumlawuli",
   "Added by an admin": "Yongezwe ngumlawuli",
   // help to finish that is being checked
   "Your R{amount} to help finish for the late {name} is being checked. Thank you.": "I-R{amount} yakho yokuncedisa ukugqibezela inkxaso ngenxa yokusweleka kuka-{name} iyahlolwa. Enkosi.",
-  "Your help for this family is being checked. Thank you.": "Uncedo lwakho lolu sapho luyahlolwa. Enkosi.",
+  "Your help for this family is being checked. Thank you.": "Uncedo lwakho kolu sapho luyahlolwa. Enkosi.",
   // 2.55.6: payments waiting for a check, the time a contribution is due, payments saved on the phone
   "R{n} sent, being checked": "R{n} ithunyelwe, isajongwa",
   "due today at {time}": "kufuneka ihlawulwe namhlanje ngo-{time}",
