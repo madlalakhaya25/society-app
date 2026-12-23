@@ -2,6 +2,13 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.59.2] - 2026-12-23
+
+**Two admins' videos say correctly when support is back.** No rule changes.
+
+### Fixed
+- **"A member leaves or comes back"** (about 96 seconds) and **"When a buddy pays for a member"** (about 90 seconds) said support is back 72 hours after everything is paid. Now they say what the app does: once everything late is paid and an admin has checked it, support is back the day after the 72 hours end, counted from when the last proof reached the app. The rest of both videos is the same.
+
 ## [2.59.1] - 2026-12-23
 
 **The members' video "Your support is on hold: choose one", made again on today's app.** No rule changes.

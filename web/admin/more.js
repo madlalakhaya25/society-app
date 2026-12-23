@@ -255,8 +255,8 @@ const HOW = [['a-payment', 'Check a payment', 47], ['a-line', 'One contribution 
   ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Check the bank statement', 61], ['a-bankgap', 'Bank vs app: fix the gap', 160],
   ['a-fix', 'Fix the money: bank lines', 81], ['a-doubles', 'Undo a payment recorded twice', 74], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 71],
   ['a-family', 'Approve a family change', 37], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 90], ['a-boost', 'Help to finish a family', 79],
-  ['a-death', 'Approve a death report', 90], ['a-names', 'Names that do not match', 92], ['a-left', 'A member leaves or comes back', 93], ['a-kin', 'When the main member dies', 90],
-  ['a-pot', 'The boost pot', 91], ['a-remind', 'Remind members who still owe', 90], ['a-early', 'Mark a payment as early help', 94], ['a-buddy', 'When a buddy pays for a member', 88]];
+  ['a-death', 'Approve a death report', 90], ['a-names', 'Names that do not match', 92], ['a-left', 'A member leaves or comes back', 96], ['a-kin', 'When the main member dies', 90],
+  ['a-pot', 'The boost pot', 91], ['a-remind', 'Remind members who still owe', 90], ['a-early', 'Mark a payment as early help', 94], ['a-buddy', 'When a buddy pays for a member', 90]];
 export function howView() {
   // 2.56.1 (item 20 of the admin review): a video fits the screen (style.css) and opens in view, shows the logo until it plays, and
   // Help to finish and the boost pot say when they are not switched on yet for this society.

@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026**, main at **2.59.0**; **2.59.1** (the `m-hold` video re-recorded) in PR #290, not merged yet. Also being built:
+Last updated: **23 Dec 2026**, main at **2.59.1**; **2.59.2** (two admin videos' captions fixed) in a PR, not merged yet. Also being built:
 stopping a wrongly approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; take the next free version).
 Coordinate versions: whoever opens the PR second takes the next number.
 
@@ -34,6 +34,7 @@ Coordinate versions: whoever opens the PR second takes the next number.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.59.2 | (open) | **`a-left` and `a-buddy` re-recorded** (96 s, 90 s): support is back once everything late is paid and checked, the day after the 72 hours end (fact-check of 23 Dec) |
 | 2.59.1 | #290 | **`m-hold` re-recorded** on today's Home (86 s, fact-checked): why on hold, the three choices, a day promised and Home after it, no fine, help, leave, pay with the BP reference |
 | 2.59.0 | #289 | **Bank vs app R3**: payer memory, cellphone and slip matching, Capitec CSV, Claude's suggestions in the queue (section 3) |
 | 2.58.1 | #287 | **Nine how-to videos**: eight for admins (approve a death, names that differ, leaving and coming back, next of kin, boost pot, reminders, early help, a buddy's payment) and `m-pot` for members (shown only while the pot is on). Remind today says the day to pay by; a buddy's payment teaches the payer register nothing (`payers.backfillPlan`; links made before are not checked); `twoStep` puts the button's words back |
@@ -168,9 +169,10 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
   AAC 44.1 kHz stereo 64k. Check with `ffprobe` and `ffmpeg -v error -i f -f null -`.
 - `m-hold` (member, 86 s, 2.59.1) is the `hold` entry in record.cjs (`TWICE`; `s-hold` is its share twin): Home on hold, the three
   choices, a day promised (fake `memberChoose`/`memberHold` remember it), help, leave, then Pay's BP reference. `locale: 'en-ZA'`
-  on a video starts its own browser with that LANG, so date boxes read 30/12/2026. Still saying "72 hours after" everything is
-  paid (not "once checked"): the captions of `a-left` and `a-buddy` (fact-check of 23 Dec); fix them when those are re-recorded. Share copy:
-  `tools/posts/out/new-feature-videos/members/0-on-hold-choose-one-promise-a-day.mp4`.
+  on a video starts its own browser with that LANG, so date boxes read 30/12/2026. Share copy:
+  `tools/posts/out/new-feature-videos/members/0-on-hold-choose-one-promise-a-day.mp4`. `a-left` (96 s) and `a-buddy` (90 s) say
+  "once everything late is paid and checked" since 2.59.2. Still without "checked" (not changed, ask the owner): member Home
+  `app.js` 420, 626, 635; the FAQ in `member/index.html` 481; the reminder in `admin/remindmsg.js` 17; `society-facts` lines 17, 31.
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.
 
 ## 6. Suggested next steps (ask the owner which first)

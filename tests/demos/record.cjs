@@ -550,7 +550,7 @@ const FOUR = {
     await d.see('h2:text-is("Give back credit")'); await d.say('Money paid ahead? Give it back on their page.', 2400);
     docs[LEFT_A] = { ...docs[LEFT_A], credit: 0, leftAt: at(-25) };
     await during(d, 'Later they ask to come back? On their page: More, then Bring back.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Bring back'); });
-    await d.say('They owe what they missed. Support is back 72 hours after everything is paid.', 3200);
+    await d.say('They owe what they missed. Once everything late is paid and checked, support is back the day after the 72 hours end.', 5000);
     await d.say('The whole family also waits 30 days again. A death while they had left is never supported.', 3400);
     await d.pick('#bk-r-w', 'Asked to come back and will pay what was missed'); await d.twice('#bk-go'); await d.wait(900); await d.see('#famrows'); await d.wait(700);
     await during(d, 'Was it our mistake? Use Marked as left by mistake, also when Bring back was already used.', 3600, async () => { await openMember(d, 'BP-0109'); await fold('Marked as left by mistake?'); });
@@ -935,7 +935,7 @@ Object.assign(ADMIN, {
     await d.as('owner@example.com'); await d.tap('#todorows [data-tab="payments"]'); await d.wait(700); await d.see('.card.pay'); await d.say('It is in Payments to check. The name on the slip can be the buddy\'s. That is fine.', 3800);
     await d.tap('.card.pay .pdet > summary'); await d.see('.card.pay .pdet .msg.warn'); await d.say('Open Details. It says: Paid by a buddy, Zanele Sample, with the member\'s own link.', 4000);
     await d.see('.card.pay'); await d.say('Check the money as usual: the amount, the date and the bank statement. Then slide to confirm.', 3800); await slide(d);
-    await d.say('Support is back 72 hours after everything late is paid, counted from when the last payment reached the app.', 4600);
+    await d.say('Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when the last proof reached the app.', 5800);
     await d.say('The society cannot give this money back. The buddy and the member settle it between themselves.', 4000);
     await d.end('Keep it private. Never post who needed a buddy.');
   } },
