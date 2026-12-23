@@ -12,7 +12,7 @@
   --text:#1B2B40;--muted:#4A5468;--link:#0B57A4;--on-dark:#fff;
   /* surfaces */
   --page:#F2F6FA;--card:#fff;--card-line:#D7E1EA;--line:#E2E6EE;--border:#6B7280;--soft:#EEF1F6;--soft-ink:#33405A;
-  --overlay:rgba(242,246,250,.86);--scrim:rgba(0,31,58,.55);--shadow:0 1px 2px rgba(0,47,87,.06),0 4px 12px rgba(0,47,87,.06);--shadow-big:0 6px 24px rgba(0,47,87,.18);
+  --overlay:rgba(242,246,250,.86);--ld-shine:rgba(255,255,255,.6);--scrim:rgba(0,31,58,.55);--shadow:0 1px 2px rgba(0,47,87,.06),0 4px 12px rgba(0,47,87,.06);--shadow-big:0 6px 24px rgba(0,47,87,.18);
   /* the four message boxes (2.14.0), each a background, its words and a line: info (blue), done (green), waiting or owed (gold),
      problem (red). --note-* is the gold box's old name, still used by a few labels. */
   --info:#1F5F94;--info-bg:#E8EFF9;--info-line:#CBD9F2;
@@ -116,6 +116,62 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 @keyframes spn{to{transform:rotate(360deg)}}
 @keyframes ldpulse{0%,100%{transform:scale(1)}50%{transform:scale(.93)}}
 @keyframes ldring{0%{transform:scale(.85);opacity:.9}100%{transform:scale(1.15);opacity:0}}
+/* Loader styles (2.60.0). A super admin picks one for the society (ui.js LOADERS); a class on #loader, or on a preview in the picker
+   (.ldp), says which: ld-comet, ld-draw, ld-ripple, ld-hands, ld-shine. Bead ring (ld-beads, or no class) is the ring above, unchanged.
+   The pieces are empty elements inside .ldlogo (an svg and three i), hidden unless a style uses them. Sizes are in em of the logo
+   (.ldlogo's font-size is the logo's size), so the same rules draw the loader (92px member, 84px admin) and the 56px preview. Each
+   style's bottom margin leaves about 30px between its outermost ring and "Loading…" (the words' own top margin folds into it; Heartbeat
+   ripple leaves 16px past its widest ring, which has faded out by then). */
+.ldlogo>i,.ldlogo>svg{display:none}
+.ld-draw .ldlogo::before,.ld-ripple .ldlogo::before,.ld-hands .ldlogo::before,.ld-shine .ldlogo::before{content:none}
+/* Comet orbit: a gold comet ring and a thin navy one turning the other way; the logo stays still */
+.ld-comet .ldlogo{margin:.2em auto calc(.2em + 30px)}
+.ld-comet .ldlogo img{animation:none}
+.ld-comet .ldlogo::before{inset:-.11em;background:conic-gradient(from 0deg,transparent 0deg,var(--gold) 300deg,var(--gold2) 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 4px),black calc(100% - 3px));mask:radial-gradient(farthest-side,transparent calc(100% - 4px),black calc(100% - 3px));animation:spn 1.1s linear infinite}
+.ld-comet .ldlogo::after{content:'';position:absolute;inset:-.2em;border-radius:50%;background:conic-gradient(from 180deg,transparent 0 200deg,var(--navy) 360deg);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),black calc(100% - 1px));mask:radial-gradient(farthest-side,transparent calc(100% - 2px),black calc(100% - 1px));animation:spn 1.8s linear infinite reverse}
+/* Drawing ring: a gold line drawn round a light track while the logo breathes */
+.ld-draw .ldlogo{margin:.11em auto calc(.11em + 30px)}
+.ld-draw .ldlogo img{animation:ldbreathe 2s ease-in-out infinite}
+.ld-draw .ldlogo>svg{display:block;position:absolute;left:-.11em;top:-.11em;width:1.22em;height:1.22em;overflow:visible;animation:spn 2s linear infinite}
+.ld-draw .ldlogo circle{fill:none;stroke-width:4}
+.ld-draw .ldlogo .ldtrack{stroke:var(--line)}
+.ld-draw .ldlogo .ldarc{stroke:var(--gold);stroke-linecap:round;stroke-dasharray:140 300;animation:lddraw 1.5s ease-in-out infinite}
+/* Heartbeat ripple: three rings (gold, gold, blue) go out from behind the logo and fade (delays of 0, .8 and 1.6s, written as negative
+   ones so all three show at once) */
+.ld-ripple .ldlogo{margin:.45em auto calc(.45em + 16px)}
+.ld-ripple .ldlogo img{animation:none;z-index:1;box-shadow:0 0 0 4px var(--goldtint),var(--shadow-big)}
+.ld-ripple .ldlogo>i{display:block;position:absolute;inset:0;border:2px solid var(--gold);border-radius:50%;opacity:0;animation:ldrip 2.4s ease-out infinite}
+.ld-ripple .ldlogo>i:nth-of-type(2){animation-delay:-1.6s}
+.ld-ripple .ldlogo>i:nth-of-type(3){border-color:var(--blue);animation-delay:-.8s}
+/* Three hands: three dots (gold, navy, blue) chase each other round the logo */
+.ld-hands .ldlogo{margin:calc(.17em + 6px) auto calc(.17em + 36px)}
+.ld-hands .ldlogo img{animation:none}
+.ld-hands .ldlogo>i{display:block;position:absolute;inset:-.17em;animation:spn 1.6s cubic-bezier(.5,.1,.5,.9) infinite}
+.ld-hands .ldlogo>i::before{content:'';position:absolute;left:50%;top:0;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--gold)}
+.ld-hands .ldlogo>i:nth-of-type(2){animation-delay:.15s}
+.ld-hands .ldlogo>i:nth-of-type(2)::before{width:10px;height:10px;margin:-5px 0 0 -5px;background:var(--navy)}
+.ld-hands .ldlogo>i:nth-of-type(3){animation-delay:.3s}
+.ld-hands .ldlogo>i:nth-of-type(3)::before{width:8px;height:8px;margin:-4px 0 0 -4px;background:var(--blue)}
+/* Shine and bar: a light sweeps over the logo; a slim gold bar runs under it instead of "Loading…" (still read out by screen readers) */
+.ld-shine .ldlogo{margin:4px auto calc(.26em + 8px)}
+.ld-shine .ldlogo img{animation:none;box-shadow:0 0 0 3px var(--goldtint)}
+.ld-shine .ldlogo>i:nth-of-type(1){display:block;position:absolute;inset:0;border-radius:50%;overflow:hidden;clip-path:circle(50%)}
+.ld-shine .ldlogo>i:nth-of-type(1)::before{content:'';position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,var(--ld-shine),transparent);transform:translateX(-120%) skewX(-20deg);animation:ldsweep 1.8s ease-in-out infinite}
+.ld-shine .ldlogo>i:nth-of-type(2){display:block;position:absolute;left:50%;top:calc(100% + .26em);width:1.3em;height:4px;margin-left:-.65em;border-radius:2px;overflow:hidden;background:var(--line)}
+.ld-shine .ldlogo>i:nth-of-type(2)::before{content:'';position:absolute;top:0;bottom:0;left:30%;width:40%;border-radius:2px;background:var(--gold);animation:ldbar 1.3s ease-in-out infinite}
+.ld-shine #loadtxt{position:absolute;width:1px;height:1px;margin:0!important;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
+@keyframes ldbreathe{0%,100%{transform:scale(1)}50%{transform:scale(.94)}}
+@keyframes lddraw{0%{stroke-dasharray:1 300;stroke-dashoffset:0}50%{stroke-dasharray:200 300;stroke-dashoffset:-40}100%{stroke-dasharray:200 300;stroke-dashoffset:-280}}
+@keyframes ldrip{0%{transform:scale(.8);opacity:.7}100%{transform:scale(1.9);opacity:0}}
+@keyframes ldsweep{0%{transform:translateX(-120%) skewX(-20deg)}60%,100%{transform:translateX(220%) skewX(-20deg)}}
+@keyframes ldbar{0%{left:-40%}100%{left:100%}}
+/* Loader picker (admin, super admins): each choice shows the logo at 56px with its own movement. Comes after the styles above, so
+   the preview's size and margin win over theirs. */
+.ldpick .ldchoice{align-items:center;text-align:center;min-height:44px}
+.ldp{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:112px;overflow:hidden;border-radius:8px;background:var(--soft)}
+.ldp .ldlogo{width:56px;height:56px;margin:0;font-size:56px}
+.ldp .ldlogo img{width:100%;height:100%}
+.ldp.ld-shine .ldlogo{margin:0 0 .26em}
 /* Drawn tick (see ui.js) */
 .tick{width:56px;height:56px}
 .tick circle{fill:var(--ok);transform-origin:center;animation:tkpop2 .35s ease-out both}
@@ -128,7 +184,7 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .looks{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media (max-width:340px){.looks{grid-template-columns:1fr}}
 .look{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:2px solid var(--border);border-radius:var(--r-s);background:var(--card);color:var(--text);font:inherit;font-size:var(--fs-small);font-weight:700;padding:12px;min-height:44px;cursor:pointer;text-align:left;position:relative}
-.look i{display:block;width:100%;height:30px;border-radius:8px;border:1px solid var(--card-line)}
+.look>i{display:block;width:100%;height:30px;border-radius:8px;border:1px solid var(--card-line)}
 .look[aria-pressed="true"]{border-color:var(--gold);box-shadow:0 0 0 3px var(--goldtint)}
 .look .lkon{display:none;position:absolute;right:8px;bottom:8px;width:20px;height:20px;color:var(--ok)}
 .look[aria-pressed="true"] .lkon{display:block}
@@ -136,6 +192,14 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .look.lk-shweshwe-gold i{background:radial-gradient(circle,#002F57 1.3px,transparent 1.7px) 0 0/6px 6px,#EBB963}
 .look.lk-night i{background:radial-gradient(1px 1px at 25% 30%,#fff,transparent),radial-gradient(1px 1px at 55% 70%,#A7D0ED,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#002F57}
 @media (prefers-reduced-motion:reduce){.ldlogo::before{animation-duration:6s}.tick circle,.tick path{animation:none;stroke-dashoffset:0}}
+/* Asked for less motion: the five newer loaders stand still (still showing their rings, dots and bar); Bead ring keeps its slow turn. */
+@media (prefers-reduced-motion:reduce){
+  .ld-comet .ldlogo::before,.ld-comet .ldlogo::after,.ld-draw .ldlogo img,.ld-draw .ldlogo>svg,.ld-draw .ldlogo .ldarc,.ld-ripple .ldlogo>i,.ld-hands .ldlogo>i,.ld-shine .ldlogo>i:nth-of-type(1)::before,.ld-shine .ldlogo>i:nth-of-type(2)::before{animation:none}
+  .ld-ripple .ldlogo>i:nth-of-type(1){opacity:.6;transform:scale(1.15)}
+  .ld-ripple .ldlogo>i:nth-of-type(2){opacity:.35;transform:scale(1.35)}
+  .ld-hands .ldlogo>i:nth-of-type(2){transform:rotate(-30deg)}
+  .ld-hands .ldlogo>i:nth-of-type(3){transform:rotate(-60deg)}
+}
 /* The round close button (x) in the corner of a message box, on both sites: a 44px tap target, the icon in the box's own colour. */
 .xbtn{position:absolute;top:2px;right:2px;width:var(--h-btn-s);height:var(--h-btn-s);padding:0;border:0;border-radius:var(--r-btn);background:transparent;color:inherit;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font:inherit}
 .xbtn .i{width:22px;height:22px;stroke-width:2.5}

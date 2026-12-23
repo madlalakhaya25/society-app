@@ -94,7 +94,7 @@ const FORBIDDEN = [
   'adminMember', 'adminAddMember', 'adminFamily', 'adminAllowFamily', 'adminDecideApproval', 'adminUpdateRequest', 'adminReportDeath', 'adminRegExtend',
   // admins and settings
   'adminSetAdmin', 'adminConfirmChange', 'adminStopChange', 'adminNewPin', 'adminChangePin', 'adminActivate', 'adminAcceptPopia', 'adminSetCertMonths',
-  'adminSetNotice', 'adminSetHelpCell', 'adminSetLook', 'adminFileLink',
+  'adminSetNotice', 'adminSetHelpCell', 'adminSetLook', 'adminSetLoader', 'adminFileLink',
   // super admin, and everything a member does
   'adminViewAs', 'adminFixPaidDate', 'adminMoveBankLine', 'adminFixProof', 'adminReopenPayment',
   'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId', 'memberHold', 'memberChoose', 'memberBuddy',

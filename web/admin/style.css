@@ -78,7 +78,7 @@ summary{cursor:pointer;font-weight:700;color:var(--navy);padding:8px 0}
 .ldbox{border-radius:var(--r-m);padding:24px;text-align:center;max-width:260px}
 .ldbox p{margin:8px 0 0}
 #loadtxt{font-weight:600;color:var(--navy);margin-top:16px}
-.ldlogo{position:relative;width:84px;height:84px;margin:0 auto 4px}
+.ldlogo{position:relative;width:84px;height:84px;margin:0 auto 4px;font-size:84px}
 .ldlogo img{position:relative;display:block;width:84px;height:84px;border-radius:50%;object-fit:cover;background:var(--card);box-shadow:var(--shadow);animation:ldpulse 1.6s ease-in-out infinite}
 body:not(.role-full) .fin{display:none!important}
 .btn:active,.mini:active{filter:brightness(.9);transform:scale(.98)}

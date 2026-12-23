@@ -3,10 +3,10 @@
 // closing a call, the help number and the look. 2.41.0: Tools (Repair tools) is Fix the money now (fixmoney.js).
 import { db, doc, getDoc, collection, getDocs } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
-import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting } from './ui.js';
+import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting, loaderPicker, setSocietyLoader, DEFAULT_LOADER } from './ui.js';
 import { esc, fmtWhen, R, nameCase } from './format.js';
 import { deathNotice, progressCard, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
-import { S, $, sp, full } from './state.js';
+import { S, $, sp, full, superAdmin } from './state.js';
 import { toast, view, back, backMore, backMoney, twoStep, run } from './shell.js';
 import { callsView, plural } from './calls.js';
 import { thanksReady } from './parts.js';
@@ -102,9 +102,15 @@ export function helpCellView() {
 export function lookView() {
   view(`<section>${backMore()}<h1>Colours and writing</h1><div class="card"><h2>My colours</h2><p>The look on this phone only. Other admins and members are not changed.</p><div id="lk-mine"></div><button class="mini alt${hasOwnLook() ? '' : ' hide'}" type="button" id="lk-reset" style="margin-top:12px">Use the group's colours</button></div>
     ${full() ? `<div class="card"><h2>The group's colours</h2><p>The colours members and admins see until they choose their own. Every look uses the colours of the logo.</p><div id="lk-pick"></div><p class="msg err" id="lk-e" role="alert"></p></div>` : ''}
+    ${superAdmin() ? `<div class="card"><h2>Loading picture</h2><p>What members and admins see while a page loads, on both sites. Only a super admin can change it.</p><div id="ld-pick"></div><p class="msg err" id="ld-e" role="alert"></p></div>` : ''}
     <div class="card"><h2>Writing size</h2><p>Bigger words on this phone only.</p><label class="check"><input type="checkbox" id="lk-big"${bigWriting() ? ' checked' : ''}><span>Bigger writing</span></label></div></section>`);
   $('lk-big').onchange = () => bigWriting($('lk-big').checked);
   lookPicker($('lk-mine'), (l) => { chooseLook(l); $('lk-reset').classList.remove('hide'); });
   $('lk-reset').onclick = () => { chooseLook(''); lookView(); };
   if (full()) lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved'); if (!hasOwnLook()) lookView(); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
+  if (superAdmin()) paintLoaderPicker();
+}
+/** 2.60.0: the society's loader (super admins only; the server checks too). Phones remember it, so the next loader already uses it. */
+function paintLoaderPicker() {
+  loaderPicker($('ld-pick'), (l) => { $('ld-e').textContent = ''; run('adminSetLoader', { loader: l }, 'Saving…').then((r) => { S.soc.loader = r.loader; setSocietyLoader(r.loader); toast('Saved'); }, (e) => { $('ld-e').textContent = e.message; paintLoaderPicker(); }); }, S.soc.loader || DEFAULT_LOADER);
 }

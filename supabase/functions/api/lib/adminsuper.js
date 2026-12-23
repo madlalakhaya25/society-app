@@ -5,6 +5,7 @@
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
 //   - set the day the waiting period starts (2.21.0, adminSetWaitFrom)
 //   - ask every member to accept the updated rules (2.27.0, adminSetRulesVersion)
+//   - choose the loader both sites show while a page loads (2.60.0, adminSetLoader; the look itself is for every full admin)
 //   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins;
 //     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
 // Each correction needs a reason and writes a log line; what it replaced is kept on the record. The two-admin rule stays: nobody
@@ -60,6 +61,19 @@ export const adminViewAs = onCall(async (req) => {
   const token = await signViewToken({ role: 'member', sid, bp: B, viewAs: admin.email, cv: Number(m.cv) || 0 });
   await log(sid, admin, 'Viewed as a member (read only)', B);
   return { token, bp: B, minutes: VIEW_MINUTES, url: String(society.memberUrl || '').trim().replace(/\/+$/, '') };
+});
+
+/**
+ * 2.60.0 (the owner, 23 Dec 2026): the loader, the moving picture members and admins see while a page loads (ui.js LOADERS).
+ * Only a super admin chooses it, for the whole society; logged. Phones remember it, so the next loader already uses it.
+ */
+export const adminSetLoader = onCall(async (req) => {
+  const { sid, loader } = req.data || {};
+  const { admin } = await asSuper(req, sid);
+  if (!rules.LOADERS.includes(loader)) fail('Choose one of the loaders on the screen.');
+  await db().doc(`societies/${sid}`).set({ loader }, { merge: true });
+  await log(sid, admin, 'Set the loading picture', loader);
+  return { ok: true, loader };
 });
 
 /**

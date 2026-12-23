@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.60.0] - 2026-12-23
+
+**A super admin can choose the loading picture**, the moving logo members and admins see while a page loads. Nothing changes until one is chosen.
+
+### Added
+- **More > Colours and writing > Loading picture** (super admins only, under the group's colours): six choices, each with a small moving preview of the logo: Bead ring (today), Comet orbit, Drawing ring, Heartbeat ripple, Three hands, and Shine and bar. One tap saves it for the whole society, on the member and admin sites, and writes a line in the activity log ("Set the loading picture"). The server refuses everybody else.
+- **Phones remember the choice** like the colours, so after the first sign-in it is already used at the next loading, before signing in too.
+- All six use the logo's colours and follow the look (gold on navy in Night sky). "Loading…" stays under the logo, except Shine and bar, which shows a slim gold bar instead (screen readers still read the words). On a phone set to less motion, the five new pictures stand still.
+- Bead ring stays the default, so members see the same loader as before until a super admin picks another.
+
 ## [2.59.4] - 2026-12-23
 
 **Home thanks a member who gave to help finish.** No rule changes.
