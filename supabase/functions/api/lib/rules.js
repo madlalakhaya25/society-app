@@ -727,6 +727,17 @@ function planFor(amount, items, owed, society) {
   return plan;
 }
 
+/**
+ * 2.55.10, help to finish (boost.js): how much of the help a member added to a payment counts (0: none). It counts only when the
+ * payment covers everything they owe now (owed: what is still to pay, less part payments, money paid ahead and payments waiting for
+ * a check: owedItems on the server, stillOwed on the member's page) plus the help. Otherwise all of the payment is their own money:
+ * what they owe first, then paid ahead. The member page has the same function (money.js), so Pay says what the server will do.
+ */
+function helpCounts(amount, help, owed) {
+  const h = Number(help || 0), due = (owed || []).reduce((t, o) => t + Number(o.amount || 0), 0);
+  return h > 0 && Number(amount || 0) - h >= due - 0.004 ? h : 0;
+}
+
 /** Pay-by date for a member who becomes active now (the old app gave 7 days), or null when the fee is not running. */
 function regDueFrom(society, now = Date.now()) {
   if (!feeInUse(society)) return null;
@@ -1570,4 +1581,4 @@ function thanksLink(societyName, member, payment) {
 export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'night'];
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };
+export { RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway };

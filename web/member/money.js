@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Where a payment's money goes: a copy of the server's rules (supabase/functions/api/lib/rules.js: allocate, defaultItems,
-// planFor), because the sites cannot import the server's files. The same file is in web/member and web/admin; unit tests check
-// both copies are the same and agree with the server. The server works it out again when a payment is saved and confirmed:
+// planFor, stillOwed, helpCounts), because the sites cannot import the server's files. The same file is in web/member and
+// web/admin; unit tests check both copies are the same and agree with the server. The server works it out again when a payment is saved and confirmed:
 // this is only to show the split beforehand.
 
 /** Up to this much over what is due is a round-up kept by the fund. 2.30.0: never the other way: short is short, by any amount. */
@@ -127,6 +127,17 @@ function stillOwed(owed, waiting, credit, feeOpen) {
   return out;
 }
 
+/**
+ * 2.55.10, help to finish (boost.js): how much of the help a member added to a payment counts (0: none). It counts only when the
+ * payment covers everything they owe now (owed: what is still to pay, less part payments, money paid ahead and payments waiting for
+ * a check: owedItems on the server, stillOwed on the member's page) plus the help. Otherwise all of the payment is their own money:
+ * what they owe first, then paid ahead. The member page has the same function (money.js), so Pay says what the server will do.
+ */
+function helpCounts(amount, help, owed) {
+  const h = Number(help || 0), due = (owed || []).reduce((t, o) => t + Number(o.amount || 0), 0);
+  return h > 0 && Number(amount || 0) - h >= due - 0.004 ? h : 0;
+}
+
 /** Quick amounts: what is owed (n = 0), then that plus 1 to 3 contributions ahead; with nothing owed, 1 to 6 ahead (as far as room allows). */
 function quickSteps({ owed = [], levy = 0, room = 0 }) {
   const total = owed.reduce((t, o) => t + Number(o.amount || 0), 0), l = Number(levy || 0);
@@ -136,4 +147,4 @@ function quickSteps({ owed = [], levy = 0, room = 0 }) {
   return out;
 }
 
-export { allocate, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, quickSteps, stillOwed };
+export { allocate, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, helpCounts, quickSteps, stillOwed };

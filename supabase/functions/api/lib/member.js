@@ -144,7 +144,8 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   const helpNo = /^C-\d{4,6}$/.test(String(d.boost || '')) ? String(d.boost) : '';
   // Not twice: while a payment with help for this family is being checked, the money of the next one is the member's own.
   const want = helpNo && !pend.some((x) => x.boost === helpNo) ? await askForSlip(sid, society, member, helpNo) : 0;
-  const give = want > 0 && amount - want >= owed.reduce((t, o) => t + o.amount, 0) - 0.004 ? want : 0;
+  // 2.55.10: the rule is rules.helpCounts, the same function the member's Pay screen uses (money.js), so Pay says what happens here.
+  const give = rules.helpCounts(amount, want, owed);
   const rest = Math.round((amount - give) * 100) / 100;
   // What the member typed is the amount; with nothing chosen it is for everything owed (registration, then the oldest
   // contribution), or with nothing owed it is paid ahead. (Older pages still send ticked items.)
@@ -179,6 +180,8 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   const pot = d.pot === true && potOn(society) && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
   if (pot) checks.push(`R${POT_ADD} of this is for the boost pot (the member's choice)`);
   if (give) checks.push(`R${give} of this is to help finish for ${helpNo} (the member's choice)`);
+  // 2.55.10: asked for, but the payment did not cover everything owed plus the help: said for the admin, in case the member asks.
+  else if (want > 0) checks.push(`Help to finish for ${helpNo} not counted: R${amount} is less than R${Math.round((owed.reduce((t, o) => t + o.amount, 0) + want) * 100) / 100} (everything owed plus the R${want} help), so it is all the member's own payment`);
   const note = items.length ? rules.amountNote(rest - pot, due) : '';
   if (note) checks.push(note);
 
@@ -214,7 +217,8 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
     from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(pot ? { pot } : {}), ...(give ? { boost: helpNo } : {}), ...(held ? { held } : {}), status: 'to-check',
     receivedAt: FieldValue.serverTimestamp(),
   });
-  return { payNo: no, amount, items, ...(held ? { held: true } : {}) };
+  // boost (2.55.10): the help that counted (0: none), so the member's "Payment received" says help only when it counts.
+  return { payNo: no, amount, items, boost: give, ...(held ? { held: true } : {}) };
 }
 
 /** Report a death (support request), with the death certificate. */
