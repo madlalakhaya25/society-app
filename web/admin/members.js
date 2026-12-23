@@ -14,7 +14,7 @@ import { findCounts } from './adminnav.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
 import { memberMore } from './todomore.js';
 import { owesLine, refundOwes } from './owes.js';
-import { waitOn, waitFor, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+import { waitOn, waitFor, listsLocked, samePerson, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
 const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
 
@@ -222,6 +222,8 @@ export async function memberView(bp) {
   if (loadErr) toast(loadErr, 'err');
   const fam = m.family || [];
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
+  // 2.55.5: once lists are locked "Allow 7 days" opens nothing (the server refuses it), so it is not shown.
+  const lockAt = S.soc.familyLockAt, locked = listsLocked(lockAt && lockAt.toMillis ? lockAt.toMillis() : 0);
   // 2.32.0, the member page in the order it is used: the name and what they owe now (full admins, owes.js), WhatsApp, the facts,
   // Record a payment, their payments, the family list with Add people (and "let the member add"), support requests and holds, then
   // one "More" fold for the rest (full admins), and the Super admin fold last. Every button and its two-admin or tap-twice step is
@@ -241,7 +243,7 @@ export async function memberView(bp) {
         <div id="ap-rows"></div><button class="btn alt" type="button" id="ap-more">Add another person</button>
         ${waitOn(S.soc) ? `<label for="ap-why">Why (only for more than ${MAX_NEW} new people in 12 months: full admins, and a different full admin approves)</label><input id="ap-why" autocomplete="off" maxlength="300">` : ''}
         <p class="muted">A different admin approves them before they are added.</p><button class="btn" type="button" id="ap-go">Send for approval</button>` : '<p class="muted">This list is full. Remove someone first.</p>'}
-        <h3>Or let ${esc(first(m.name))} add them</h3><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div></details></div>
+        ${locked ? '<p class="muted">Family lists are closed. Members enter their own first list once, on the member page. After that, an admin adds people here.</p>' : `<h3>Or let ${esc(first(m.name))} add them</h3><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div>`}</details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map(reqLine).join('')}</div>` : ''}
     ${holdsFold(m)}
     ${full() ? '<div id="m-more"></div>' : ''}
@@ -369,7 +371,7 @@ export async function memberView(bp) {
     $('ac-d').value = new Date().toISOString().slice(0, 10);
     $('ac-go').onclick = () => { if (!$('ac-h').value) return toast('Choose how they accepted.'); run('adminMember', { bp, op: 'accepted', data: { how: $('ac-h').value, on: $('ac-d').value } }, 'Saving…').then(() => { toast('Acceptance recorded'); again(); }, (e) => toast(e.message, 'err')); };
   }
-  $('al-go').onclick = (ev) => twoStep(ev.target, () => run('adminAllowFamily', { bp }, 'Saving…').then((r) => {
+  if ($('al-go')) $('al-go').onclick = (ev) => twoStep(ev.target, () => run('adminAllowFamily', { bp }, 'Saving…').then((r) => {
     $('al-out').innerHTML = `<p class="msg ok">Open until ${esc(fmtDate(r.until))}.</p>${r.wa ? `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Tell them on WhatsApp</a>` : ''}`;
   }, (e) => toast(e.message, 'err')));
   if ($('act-go')) $('act-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'activate' }, 'Saving…').then(() => { toast('Moved onto the main list'); again(); }, (e) => toast(e.message, 'err')));

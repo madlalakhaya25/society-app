@@ -69,6 +69,8 @@ function demo(pg, clock, clips, name) {
       await pg.waitForTimeout(700);
     },
     async type(sel, text) { const el = pg.locator(sel).first(); await el.scrollIntoViewIfNeeded(); await el.click(); await el.fill(''); await el.pressSequentially(text, { delay: 60 }); await pg.waitForTimeout(250); },
+    /** Choose in a list (its own menu cannot be recorded, so the ring shows the tap and the answer appears). */
+    async pick(sel, value) { await show(pg, pg.locator(sel).first()); await this.point(sel); await pg.selectOption(sel, value); await pg.waitForTimeout(500); },
     async down(px) { await pg.evaluate((y) => scrollBy({ top: y, behavior: 'smooth' }), px); await pg.waitForTimeout(700); },
     async top() { await pg.evaluate(() => scrollTo(0, 0)); await pg.waitForTimeout(400); },
     /** Room at the top of the page, so the caption does not hide the first line (px; 0 takes it away); under: room at the end of it, to scroll further. */
@@ -173,12 +175,11 @@ const MEMBER = {
     await d.type('#jn-n', 'Nomsa'); await d.type('#jn-s', 'Dube'); await d.type('#jn-c', '072 555 0142');
     await d.say('Read the rules, then tick that you accept them.'); await d.tap('#jn-ok');
     await d.tap('#b-join'); await d.top();
-    // Family lists are closed to members, but the page's own line under the code still says "add your family": it stays off the screen.
     await d.room(130, 300);
     await d.say('You get your BP number and your secret code straight away.', 3200);
     await d.say('Save the code on your own WhatsApp now. It is shown only once.'); await d.point('#jn-wa');
-    await d.see('#jn-steps'); await d.say('Then open your account to pay the joining fee. To add your family, WhatsApp an admin.');
-    await d.down(22); await d.end('Support starts 30 days after you join, once an admin confirms your joining fee.');
+    await d.see('#jn-next'); await d.say('Then open your account to pay the joining fee and add your family.');
+    await d.end('Support starts 30 days after you join, once an admin confirms your joining fee.');
   } },
   'm-signin': { title: 'Sign in', start: 'home', signinAs: 'BP-0108', run: async (d) => {
     await d.say('Tap Sign in on the home page.'); await d.tap('#signbtn');
@@ -206,16 +207,20 @@ const MEMBER = {
     await d.tap('#v-done [data-go="home"]'); await d.tap('#owecard [data-go="pay"]:visible, #tile-pay:visible');
     await d.scroll('#pay-mine'); await d.end('Then open Pay again. Your payments, at the end, shows where each payment is.');
   } },
-  // Family lists are closed to members (society.familyLockAt, 23 Nov 2026): they see their list and ask an admin on WhatsApp.
-  'm-family': { title: 'Add your family', member: 'BP-0104', start: 'home', docs: () => FAM_DOCS(), run: async (d) => {
-    await d.say('Signed in, tap My family.'); await d.tap('#tile-family'); await d.top(); await d.room(60);
-    await d.say('Here you see who is on your list. A new person shows the day they are supported from.', 3600);
-    await d.see('#fam-locked'); await d.say('Family lists are closed. To add or change someone, tap WhatsApp an admin.', 3000); await d.point('#fam-wa');
-    await d.say('Send all their first names and the surname, exactly as on the ID or birth certificate.', 3400);
-    await d.say('Say how they are related to you.', 2200);
-    await d.say('An admin sends it in, and a different admin approves it.', 2800);
-    await d.scroll('#fam-list .tag'); await d.say('A new person is supported 30 days after they are added.', 2800);
-    await d.top(); await d.end('At most 14 people can be on your list. After your first list, you can add 2 new people in any 12 months.');
+  // 2.55.5: family lists are locked (society.familyLockAt), so a new member saves their first list once; after that an admin adds people.
+  'm-family': { title: 'Add your family', member: 'BP-0104', start: 'home', docs: () => FAM_DOCS(), actions: { memberSaveFamily: (x) => saveFamily(x) }, run: async (d) => {
+    await d.say('New member? Tap My family.'); await d.tap('#tile-family'); await d.top(); await d.room(60);
+    await d.see('#fam-once'); await d.say('You can save your list only once, so add everyone now. At most 14 people.', 3000);
+    await d.see('#fam-rows'); await d.say('Start with your next of kin.', 1800); await d.type('#fam-0-name', 'Zanele Grace');
+    await d.say('Type all the names exactly as on the ID or birth certificate. Then choose how they are related to you.', 3000);
+    await d.pick('#fam-0-rel', 'Spouse');
+    await d.see('#fam-rows [data-row="1"]'); await d.say('Then add the others in the same way.', 1800);
+    await d.type('#fam-1-name', 'Lwazi'); await d.pick('#fam-1-rel', 'Son');
+    await d.scroll('#b-fam'); await d.say('Tick that it is true, then tap Save my family list.', 2400); await d.tap('#fam-ok'); await d.tap('#b-fam');
+    await d.scroll('#b-fam'); await d.say('Check how many people you are saving. Then tap again.', 2800); await d.tap('#b-fam'); await d.top();
+    await d.say('Saved. Each person is supported 30 days after they are added.', 2800);
+    await d.scroll('#fam-locked'); await d.say('To add someone later, WhatsApp an admin. A different admin approves it.', 3000); await d.point('#fam-wa');
+    await d.end('After your first list, at most 2 new people in any 12 months.');
   } },
   'm-report': { title: 'Report a death', member: 'BP-0101', start: 'home', run: async (d) => {
     await d.say('We are sorry for your loss. Tap Report a death.'); await d.tap('#tile-report');
@@ -258,8 +263,10 @@ const HOLDS = { adminPledge: (x) => { if (x.op === 'agree') agreed.push([x.bp, x
     ...QUIET.map((w, i) => { const [n, s] = w.split(' '); return { bp: `BP-02${10 + i}`, n, s, c: `07200000${10 + i}`, kind: 'silent', amount: i % 3 ? 75 : 150, until: '', credit: 0, ...(i > 9 ? { told: 'Admin Two' } : {}) }; }),
     { bp: 'BP-0107', n: 'Peter', s: 'Test', c: '0720000007', kind: 'stay', amount: 75, until: inDays(9), credit: 0 }]
     .map((r) => { const a = agreed.find(([bp]) => bp === r.bp); return a ? { ...r, kind: 'stay', until: a[1] } : r; }) }) };
-/** BP-0104 paid up, the family list closed to members, and the last person added 10 days ago, so still waiting for the 30 days. */
-const FAM_DOCS = () => { const m = `${P}/members/BP-0104`, u = { ...LINE_DOCS(), ...PAID_UP() }; return { ...u, [P]: { ...docs[P], waitFrom: '2026-11-30' }, [m]: { ...u[m], family: u[m].family.map((p, i, a) => (i === a.length - 1 ? { ...p, addedAt: at(-10) } : p)) } }; };
+/** BP-0104 as a new member: joined yesterday, joining fee paid, nobody on the family list yet (lists are locked, as now). */
+const FAM_DOCS = () => { const m = `${P}/members/BP-0104`, u = PAID_UP(); return { ...u, [P]: { ...docs[P], waitFrom: '2026-11-30' }, [m]: { ...u[m], joinedAt: at(-1), family: [] } }; };
+/** What the server does when BP-0104 saves the list: everybody added today (record puts the member back afterwards). */
+const saveFamily = (x) => { const m = `${P}/members/BP-0104`; docs[m] = { ...docs[m], family: x.people.map((p, i) => ({ id: `f${i}`, name: `${p.name} ${p.surname}`, relationship: p.relationship, role: p.role, addedAt: at(0), firstList: true })) }; return { ok: true, added: x.people.length }; };
 /** BP-0104 with the joining fee paid, a family list and no payment waiting, so Home shows only the contribution. */
 const PAID_UP = () => ({ [`${P}/members/BP-0104`]: { ...docs[`${P}/members/BP-0104`], regFee: { status: 'paid' }, family: docs[`${P}/members/BP-0101`].family.map((p) => { const { requestNo, ...rest } = p; return rest; }) },
   ...Object.fromEntries(Object.entries(docs).filter(([k, d]) => k.startsWith(`${P}/payments/`) && d.bp === 'BP-0104').map(([k, d]) => [k, { ...d, bp: 'BP-0109' }])) });

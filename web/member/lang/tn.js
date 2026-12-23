@@ -82,7 +82,6 @@ export default {
   "I confirm that this information is true, and that I told these people I am giving their details to the group.": "Ke tlhomamisa gore dintlha tseno ke tsa nnete, le gore ke boleletse batho bano gore ke neela mokgatlho dintlha tsa bone.",
   "Save my family list": "Boloka lenaane la lelapa la me",
   "Family lists are closed": "Mananeo a malapa a tswaletswe",
-  "Members can no longer add or change people. Please speak to an admin and they will do it for you.": "Maloko ga a sa kgona go tsenya kana go fetola batho. Tsweetswee bua le motsamaisi, o tla go direla.",
   "Add someone": "Tsenya motho",
   "Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. A spelling can be fixed only while the person is alive: speak to an admin.": "Lenaane la gago le bolokilwe. Go tsenya motho jaanong, mo romele kwa batsamaising; motsamaisi yo mongwe o a mo tlhatlhoba a bo a mo tsenya. Mopeleto o ka baakanngwa fela fa motho a sa ntse a tshela: bua le motsamaisi.",
   "Name (first names)": "Leina (maina a ntlha)",
@@ -450,7 +449,7 @@ export default {
   "Already a member? Sign in to see what you have paid and what is still due.": "A o setse o le leloko? Tsena gore o bone se o se duetseng le se se santseng se tshwanetse go duelwa.",
   "How much does the family receive?": "Lelapa le amogela bokae?",
   "Who can be on my family list?": "Ke mang yo o ka nnang mo lenaaneng la lelapa la me?",
-  "Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. An admin checks each person.": "Go fitlha go batho ba 14: wa losika yo o gaufi le lelapa le le gaufi, jaaka molekane wa gago, bana, batsadi, bomorwarrago le bokgaitsadio. Motsamaisi o tlhatlhoba motho mongwe le mongwe.",
+  "Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. You enter your first list yourself, once. After that, an admin adds or changes people for you.": "Go fitlha go batho ba 14: wa losika yo o gaufi le lelapa le le gaufi, jaaka molekane wa gago, bana, batsadi, bomorwarrago le bokgaitsadio. Lenaane la ntlha o le tsenya ka bowena, gangwe fela. Morago ga moo motsamaisi o go tsenyetsa kgotsa o go fetolela batho.",
   "WhatsApp an admin": "Kwalela motsamaisi mo WhatsApp",
   "I forgot my secret code.": "Ke lebetse khoutu ya me ya sephiri.",
   "Ask for a new one on the sign-in page. An admin sends you a sign-in link on WhatsApp, and you choose your new code with it. Never tell anyone your code, not even an admin.": "Kopa e ntšhwa mo tsebeng ya go tsena. Motsamaisi o tla go romela kgolagano ya go tsena mo WhatsApp, mme o tlhophe khoutu ya gago e ntšha ka yone. O se ka wa bolelela ope khoutu ya gago, le e seng motsamaisi.",
@@ -756,4 +755,13 @@ export default {
   // 2.55.4: the titles of the new how-to videos
   "One contribution at a time": "Kabelo e le nngwe ka nako",
   "Your support is on hold: choose one": "Tshegetso ya gago e emisitswe: tlhopha e le nngwe",
+  // 2.55.5: a first family list, saved once, after the lists closed. DRAFT for first-language review.
+  "You can save your family list only once, so add everyone now. After that, only an admin can add or change people.": "O ka boloka lenaane la lelapa la gago gangwe fela, ka jalo tsenya batho botlhe jaanong. Morago ga moo ke motsamaisi fela yo o ka tsenyang kgotsa a fetola batho.",
+  "Your family list is saved": "Lenaane la lelapa la gago le bolokilwe",
+  "To add or change someone, please speak to an admin. They will do it for you.": "Go tsenya kgotsa go fetola motho, tsweetswee bua le motsamaisi. O tla go direla.",
+  "Add your next of kin and the people you want supported (14 people at most).": "Tsenya wa gago wa losika lo lo gaufi le batho ba o ba batlang ba tshegediwa (batho ba le 14 fela).",
+  "You are saving 1 person. After this you cannot add anyone else yourself. Only an admin can.": "O boloka motho a le mongwe. Morago ga seno ga o kitla o tlhola o kgona go itsenyetsa motho yo mongwe. Ke motsamaisi fela yo o ka dirang seo.",
+  "You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.": "O boloka batho ba le {n}. Morago ga seno ga o kitla o tlhola o kgona go itsenyetsa motho yo mongwe. Ke motsamaisi fela yo o ka dirang seo.",
+  "Tap again to save my family list": "Tobetsa gape go boloka lenaane la lelapa la me",
+  "Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.": "Mananeo a malapa a tswaletswe jaanong, ka jalo maloko ga a sa kgona go tsenya kgotsa go fetola batho. Tsweetswee bua le motsamaisi, o tla go direla.",
 };

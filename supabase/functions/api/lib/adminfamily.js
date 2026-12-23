@@ -206,18 +206,17 @@ async function queueAddMany(sid, bp, persons, keyedBy, keyedByEmail, society = {
   return ids;
 }
 
-/** After the society's lock time only admins can change family lists (members cannot add, swap or change next of kin). */
-export async function assertNotLocked(sid, now = Date.now()) {
-  const soc = (await db().doc(`societies/${sid}`).get()).data() || {};
-  const at = rules.toMs(soc.familyLockAt);
-  if (at && now >= at) fail('Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.');
-  return { soc, at };
-}
+/**
+ * After the society's lock time only admins can change family lists (members cannot add, swap or change next of kin). The one
+ * exception is a member's own first list (2.55.5, family.js memberSaveFamily).
+ */
+export const LISTS_CLOSED = 'Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.';
 
 export const memberRequestAddPerson = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member') throw new HttpsError('unauthenticated', 'Please sign in again.');
-  const { soc } = await assertNotLocked(t.sid);
+  const soc = (await db().doc(`societies/${t.sid}`).get()).data() || {};
+  if (waiting.listsLocked(rules.toMs(soc.familyLockAt))) fail(LISTS_CLOSED); // 2.55.5: also for a member with no list yet: they save a whole first list
   const id = await queueAddPerson(t.sid, t.bp, req.data || {}, 'Member', '', soc, { member: true });
   return { ok: true, id };
 });

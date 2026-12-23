@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.55.5] - 2026-12-23
+
+**New members can enter their own family list, once** (the owner, 23 December 2026). Since family lists closed on 23 November the page refused every member, also those who never had a list, although Join told them to add their family.
+
+### Changed
+- **A member who never had a family list fills in and saves their first list themselves.** The page says above the form that it can be saved only once. The Save button asks first: it shows how many people will be saved and that only an admin can add anyone after that, and the second tap saves. If anything changes between the two taps, it asks again. If the answer gets lost on a weak signal, the page looks again and shows the saved list.
+- **After that the list is closed to the member**, also when the only person on it passed away or was removed. My family says "Your family list is saved" with the WhatsApp an admin button. The other checks stay: 14 people, one next of kin, nobody twice, the tick, and support 30 days after a person is added. Two saves at the same moment give one list.
+- **Admins: "Allow 7 days" is gone from the member page while lists are closed**, because it opened nothing but still sent the member a WhatsApp saying they could add people. One line says who adds people now, and the server refuses it too.
+- Help, "Who can be on my family list?", says the member enters the first list once and an admin adds or changes people after that (it said an admin checks each person).
+- The videos "Add your family" (a new member fills in and saves the list) and "Join the society" (open your account to pay the joining fee and add your family) are recorded again.
+- The new texts are translated (isiZulu, isiXhosa, Sesotho, Setswana): drafts, for first-language review.
+
 ## [2.55.4] - 2026-12-23
 
 **How-to videos for the newest features, and the older ones brought up to date.** All with a voice and captions, and made-up people and amounts.

@@ -82,7 +82,6 @@ export default {
   "I confirm that this information is true, and that I told these people I am giving their details to the group.": "Ke tiisa hore lintlha tsena ke 'nete, le hore ke ile ka bolella batho bana hore ke fana ka lintlha tsa bona ho mokhatlo.",
   "Save my family list": "Boloka lethathamo la lelapa la ka",
   "Family lists are closed": "Mathathamo a malapa a koetsoe",
-  "Members can no longer add or change people. Please speak to an admin and they will do it for you.": "Litho ha li sa khona ho kenya kapa ho fetola batho. Ka kopo bua le motsamaisi, o tla u etsetsa.",
   "Add someone": "Kenya motho",
   "Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. A spelling can be fixed only while the person is alive: speak to an admin.": "Lethathamo la hao le bolokiloe. Ho kenya motho hona joale, mo romele ho batsamaisi; motsamaisi e mong o mo hlahloba ebe oa mo kenya. Mopeleto o ka lokisoa feela ha motho a sa phela: bua le motsamaisi.",
   "Name (first names)": "Lebitso (mabitso a pele)",
@@ -450,7 +449,7 @@ export default {
   "Already a member? Sign in to see what you have paid and what is still due.": "O se o le setho? Kena ho bona seo u se patetseng le seo se ntseng se lokela ho patoa.",
   "How much does the family receive?": "Lelapa le fumana bokae?",
   "Who can be on my family list?": "Ke mang ya ka bang lenaneng la lelapa la ka?",
-  "Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. An admin checks each person.": "Ho fihlela ho batho ba 14: mong ka uena ya haufi le lelapa la haufi, jwalo ka molekane wa hao, bana, batswadi, banab'eno le likhaitseli tsa hao. Motsamaisi o hlahloba motho ka mong.",
+  "Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. You enter your first list yourself, once. After that, an admin adds or changes people for you.": "Ho fihlela ho batho ba 14: mong ka uena ya haufi le lelapa la haufi, jwalo ka molekane wa hao, bana, batswadi, banab'eno le likhaitseli tsa hao. Lethathamo la pele u le kenya ka bouena, hang feela. Ka mor'a moo motsamaisi o u kenyetsa kapa o u fetolela batho.",
   "WhatsApp an admin": "Romella motsamaisi molaetsa ka WhatsApp",
   "I forgot my secret code.": "Ke lebetse khoutu ya ka ya lekunutu.",
   "Ask for a new one on the sign-in page. An admin sends you a sign-in link on WhatsApp, and you choose your new code with it. Never tell anyone your code, not even an admin.": "Kopa e ncha leqepheng la ho kena. Motsamaisi o tla u romella lehokela la ho kena ka WhatsApp, 'me u khethe khoutu ea hao e ncha ka lona. U se ke ua bolella motho khoutu ea hao, esita le motsamaisi.",
@@ -756,4 +755,13 @@ export default {
   // 2.55.4: the titles of the new how-to videos
   "One contribution at a time": "Kabelo e le 'ngoe ka nako",
   "Your support is on hold: choose one": "Tšehetso ea hao e emisitsoe: khetha e le 'ngoe",
+  // 2.55.5: a first family list, saved once, after the lists closed. DRAFT for first-language review.
+  "You can save your family list only once, so add everyone now. After that, only an admin can add or change people.": "U ka boloka lethathamo la lelapa la hao hang feela, kahoo kenya batho bohle hona joale. Ka mor'a moo ke motsamaisi feela ea ka kenyang kapa a fetola batho.",
+  "Your family list is saved": "Lethathamo la lelapa la hao le bolokiloe",
+  "To add or change someone, please speak to an admin. They will do it for you.": "Ho kenya kapa ho fetola motho, ka kopo bua le motsamaisi. O tla u etsetsa.",
+  "Add your next of kin and the people you want supported (14 people at most).": "Kenya oa haufi oa hao le batho bao u batlang hore ba tšehetsoe (ho fihla ho batho ba 14).",
+  "You are saving 1 person. After this you cannot add anyone else yourself. Only an admin can.": "U boloka motho a le mong. Ka mor'a sena u ke ke ua hlola u ikenyetsa motho e mong. Ke motsamaisi feela ea ka etsang seo.",
+  "You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.": "U boloka batho ba {n}. Ka mor'a sena u ke ke ua hlola u ikenyetsa motho e mong. Ke motsamaisi feela ea ka etsang seo.",
+  "Tap again to save my family list": "Tobetsa hape ho boloka lethathamo la lelapa la ka",
+  "Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.": "Mathathamo a malapa a koetsoe joale, kahoo litho ha li sa khona ho kenya kapa ho fetola batho. Ka kopo bua le motsamaisi, o tla u etsetsa.",
 };

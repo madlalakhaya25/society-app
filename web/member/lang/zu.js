@@ -82,7 +82,6 @@ export default {
   "I confirm that this information is true, and that I told these people I am giving their details to the group.": "Ngiqinisekisa ukuthi lolu lwazi luyiqiniso, nokuthi ngitshele laba bantu ukuthi nginikeza imininingwane yabo enhlanganweni.",
   "Save my family list": "Gcina uhlu lomndeni wami",
   "Family lists are closed": "Izinhlu zemindeni zivaliwe",
-  "Members can no longer add or change people. Please speak to an admin and they will do it for you.": "Amalungu awasakwazi ukwengeza noma ukushintsha abantu. Sicela ukhulume nomphathi, uzokwenzela.",
   "Add someone": "Engeza umuntu",
   "Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. A spelling can be fixed only while the person is alive: speak to an admin.": "Uhlu lwakho lugciniwe. Ukuze wengeze umuntu manje, mthumele kubaphathi; omunye umphathi uyamhlola amengeze. Upelo lungalungiswa kuphela uma umuntu esaphila: khuluma nomphathi.",
   "Name (first names)": "Igama (amagama okuqala)",
@@ -450,7 +449,7 @@ export default {
   "Already a member? Sign in to see what you have paid and what is still due.": "Usuyilungu na? Ngena ukuze ubone osukhokhile nokusadingeka.",
   "How much does the family receive?": "Umndeni uthola malini?",
   "Who can be on my family list?": "Ubani ongaba ohlwini lomndeni wami?",
-  "Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. An admin checks each person.": "Abantu abafika ku-14: isihlobo sakho esiseduze nomndeni oseduze, njengomlingani wakho, izingane, abazali, abafowenu nodadewenu. Umphathi uhlola umuntu ngamunye.",
+  "Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. You enter your first list yourself, once. After that, an admin adds or changes people for you.": "Abantu abafika ku-14: isihlobo sakho esiseduze nomndeni oseduze, njengomlingani wakho, izingane, abazali, abafowenu nodadewenu. Uhlu lokuqala ulufaka wena, kanye kuphela. Ngemva kwalokho umphathi uyakwengezela noma akushintshele abantu.",
   "WhatsApp an admin": "Bhalela umphathi ku-WhatsApp",
   "I forgot my secret code.": "Ngikhohlwe ikhodi yami eyimfihlo.",
   "Ask for a new one on the sign-in page. An admin sends you a sign-in link on WhatsApp, and you choose your new code with it. Never tell anyone your code, not even an admin.": "Cela entsha ekhasini lokungena. Umphathi uzokuthumelela isixhumanisi sokungena ku-WhatsApp, bese ukhetha ikhodi yakho entsha ngaso. Ungalokothi utshele muntu ikhodi yakho, ngisho nomphathi.",
@@ -756,4 +755,13 @@ export default {
   // 2.55.4: the titles of the new how-to videos
   "One contribution at a time": "Umnikelo owodwa ngesikhathi",
   "Your support is on hold: choose one": "Usizo lwakho lumisiwe: khetha okukodwa",
+  // 2.55.5: a first family list, saved once, after the lists closed. DRAFT for first-language review.
+  "You can save your family list only once, so add everyone now. After that, only an admin can add or change people.": "Ungagcina uhlu lomndeni wakho kanye kuphela, ngakho engeza wonke umuntu manje. Ngemva kwalokho umphathi kuphela ongangeza noma ashintshe abantu.",
+  "Your family list is saved": "Uhlu lomndeni wakho lugciniwe",
+  "To add or change someone, please speak to an admin. They will do it for you.": "Ukuze wengeze noma ushintshe umuntu, sicela ukhulume nomphathi. Uzokwenzela.",
+  "Add your next of kin and the people you want supported (14 people at most).": "Engeza isihlobo sakho esiseduze nabantu ofuna basizwe (abangafika ku-14).",
+  "You are saving 1 person. After this you cannot add anyone else yourself. Only an admin can.": "Ugcina umuntu oyedwa. Ngemva kwalokhu ngeke usakwazi ukuzengezela omunye umuntu. Umphathi kuphela ongakwenza.",
+  "You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.": "Ugcina abantu abangu-{n}. Ngemva kwalokhu ngeke usakwazi ukuzengezela omunye umuntu. Umphathi kuphela ongakwenza.",
+  "Tap again to save my family list": "Thinta futhi ukuze ugcine uhlu lomndeni wami",
+  "Family lists are now closed, so members can no longer add or change people. Please speak to an admin and they will do it for you.": "Izinhlu zemindeni manje zivaliwe, ngakho amalungu awasakwazi ukwengeza noma ukushintsha abantu. Sicela ukhulume nomphathi, uzokwenzela.",
 };

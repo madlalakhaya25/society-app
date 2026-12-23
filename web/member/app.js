@@ -8,7 +8,7 @@ import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, locale, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps } from './money.js';
 import { listNameParts, nameCase } from './names.js';
-import { waitOn, waitFor, waitStop, mainEntry, WAIT_DAYS } from './waiting.js';
+import { waitOn, waitFor, waitStop, mainEntry, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason } from './saved.js';
 import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
@@ -778,8 +778,12 @@ function waitWhy(p, dod) {
   return from ? t('{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS }) : '';
 }
 
-/** Open: first time, or for 7 days after an admin allows changes (as with the old family form). */
+/**
+ * Open: first time, or for 7 days after an admin allows changes (as with the old family form). 2.55.5: once lists are locked, only
+ * for a member who never had a list, to save it once (the same rule as the server's familyOpen).
+ */
 function familyOpen() {
+  if (listsLocked(lockAt())) return firstListOf(ME);
   const live = (ME.family || []).filter((p) => !p.deceasedAt);
   const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
   return !live.length || until > Date.now() || (lockAt() > Date.now() && (ME.regFee || {}).status === 'paid');
@@ -811,16 +815,20 @@ function restoreDraft() {
 }
 function lockAt() { const t = SOC && SOC.familyLockAt; return t && t.toMillis ? t.toMillis() : 0; }
 function renderFamilyForm() {
-  const locked = lockAt() && Date.now() >= lockAt();
-  const open = !locked && familyOpen();
+  const locked = listsLocked(lockAt());
+  const open = familyOpen();
   $('fam-open').classList.toggle('hide', !open);
   $('fam-closed').classList.toggle('hide', open || locked);
-  $('fam-locked').classList.toggle('hide', !locked);
+  $('fam-locked').classList.toggle('hide', open || !locked);
+  // Somebody was on the list (also who passed away): it is saved. Everybody was removed: there is no list to call saved.
+  $('fam-locked-h').textContent = (ME.family || []).length ? 'Your family list is saved' : 'Family lists are closed';
+  $('fam-once').classList.toggle('hide', !locked);
+  if (locked) $('fam-open-h').textContent = 'Add your next of kin and the people you want supported (14 people at most).';
   if (locked) waAdmin('fam-wa', `Sawubona, I would like to change my family list. My BP number is ${ME.bp}.`);
   const note = $('fam-locknote');
   note.classList.toggle('hide', locked || !lockAt());
   if (lockAt() && !locked) note.textContent = `Family lists close on ${fmtWhen(lockAt() - 60000, locale())}. After that only admins can add or change people.`;
-  $('e-fam').textContent = ''; $('fam-ok').checked = false; $('fr-out').classList.add('hide');
+  $('e-fam').textContent = ''; $('fam-ok').checked = false; famAsk(0); $('fr-out').classList.add('hide');
   if (!open) return;
   const live = (ME.family || []).filter((p) => !p.deceasedAt);
   const hasNok = live.some((p) => p.role === 'next-of-kin');
@@ -829,14 +837,26 @@ function renderFamilyForm() {
   $('fam-rows').innerHTML = (nokRow ? famRow(0, true) : '') + Array.from({ length: Math.min(3, room - (nokRow ? 1 : 0)) }, () => famRow(++n, false)).join('');
   $('fam-more').classList.toggle('hide', live.length + $('fam-rows').querySelectorAll('.frow').length >= 14);
   restoreDraft();
-  $('fam-rows').oninput = saveDraft; $('fam-rows').onchange = saveDraft;
+  $('fam-rows').oninput = $('fam-rows').onchange = () => { saveDraft(); famAsk(0); };
+  $('fam-ok').onchange = () => famAsk(0);
   $('fam-more').onclick = () => {
     if (live.length + $('fam-rows').querySelectorAll('.frow').length >= 14) { $('e-fam').textContent = t('Your list is full: 14 people.'); return; }
-    $('fam-rows').insertAdjacentHTML('beforeend', famRow(++n, false));
+    $('fam-rows').insertAdjacentHTML('beforeend', famRow(++n, false)); famAsk(0);
     if (live.length + $('fam-rows').querySelectorAll('.frow').length >= 14) $('fam-more').classList.add('hide');
   };
   const until = ME.familyOpenUntil && ME.familyOpenUntil.toMillis ? ME.familyOpenUntil.toMillis() : 0;
   if (live.length && until) $('fam-open-h').textContent = `You can add people until ${fmtDay(until, locale())}. People already on your list stay on it.`;
+}
+/**
+ * 2.55.5: a list that can be saved only once is saved with a second tap: the first says how many people it saves (n). 0 puts the
+ * button back, also when anything in the form changes after the first tap.
+ */
+function famAsk(n) {
+  const b = $('b-fam');
+  if (n) b.dataset.sure = 1; else delete b.dataset.sure;
+  b.textContent = n ? t('Tap again to save my family list') : 'Save my family list';
+  $('fam-sure').textContent = !n ? '' : n === 1 ? t('You are saving 1 person. After this you cannot add anyone else yourself. Only an admin can.')
+    : t('You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.', { n });
 }
 $('b-fam').onclick = async () => {
   $('e-fam').textContent = '';
@@ -844,13 +864,23 @@ $('b-fam').onclick = async () => {
     .filter((p) => p.name || p.relationship || p.cell);
   if (!people.length) { $('e-fam').textContent = 'Please add at least one person.'; return; }
   if (!$('fam-ok').checked) { $('e-fam').textContent = 'Please tick the box to confirm the information is true.'; return; }
+  if (listsLocked(lockAt()) && !$('b-fam').dataset.sure) { famAsk(people.length); return; }
+  famAsk(0); // an answer that is not a yes (a name missing, no signal) asks again
   try {
     const r = await run('memberSaveFamily', { people, confirm: true }, 'Saving your family list…');
     try { sessionStorage.removeItem(draftKey()); } catch { /* ignore */ }
     ME = null; await loadMe(); renderFamily();
     $('fam-list').insertAdjacentHTML('beforebegin', `<div class="msg ok" id="fam-saved">Saved: ${r.added} ${r.added === 1 ? 'person' : 'people'} added. Thank you!</div>`);
     setTimeout(() => $('fam-saved')?.remove(), 6000);
-  } catch (e) { fail('e-fam', e); }
+  } catch (e) {
+    fail('e-fam', e);
+    // The one save may have worked although its answer never came (a weak signal): look again, so the member sees the saved list.
+    if (!listsLocked(lockAt())) return;
+    const me = ME; ME = null;
+    try { await loadMe(); } catch { /* still no signal: the form and what they typed stay */ }
+    if (!ME) { ME = me; return; }
+    if (!familyOpen()) { try { sessionStorage.removeItem(draftKey()); } catch { /* ignore */ } renderFamily(); }
+  }
 };
 $('b-fr').onclick = async () => {
   $('e-fr').textContent = ''; $('fr-out').classList.add('hide');
@@ -863,7 +893,7 @@ $('b-fr').onclick = async () => {
 
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
 // [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
-const HOW = [['m-join', 'Join the society', 53, 530], ['m-signin', 'Sign in', 54, 510], ['m-pay', 'Pay and send proof', 74, 690], ['m-one', 'One contribution at a time', 39, 330], ['m-family', 'Add your family', 56, 490], ['m-report', 'Report a death', 82, 810],
+const HOW = [['m-join', 'Join the society', 49, 495], ['m-signin', 'Sign in', 54, 510], ['m-pay', 'Pay and send proof', 74, 690], ['m-one', 'One contribution at a time', 39, 330], ['m-family', 'Add your family', 75, 644], ['m-report', 'Report a death', 82, 810],
   ['m-hold', 'Your support is on hold: choose one', 50, 470], ['m-buddy', 'Ask someone you trust to help', 59, 550], ['m-boost', 'Help to finish', 73, 690]];
 /** Help to finish (2.55.4) is listed only while a super admin has it switched on (society.boost.on): nobody sees it before that. */
 const howShown = (soc) => HOW.filter(([f]) => f !== 'm-boost' || !!(soc && soc.boost && soc.boost.on === true));

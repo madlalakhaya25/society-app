@@ -184,16 +184,18 @@
   <div class="hide" id="fam-open">
     <h2 class="sech">Add your family</h2>
     <p class="hint" id="fam-open-h">Add your next of kin and the people you want supported (14 people at most). People already on your list stay on it.</p>
+    <div class="msg warn hide" id="fam-once">You can save your family list only once, so add everyone now. After that, only an admin can add or change people.</div>
     <p class="hint">Type the names exactly as on their ID or birth certificate: all first names and the surname. Support later needs these names to match.</p>
     <datalist id="rels"><option>Spouse</option><option>Son</option><option>Daughter</option><option>Mother</option><option>Father</option><option>Brother</option><option>Sister</option><option>Grandchild</option><option>Grandmother</option><option>Grandfather</option><option>Aunt</option><option>Uncle</option><option>Niece</option><option>Nephew</option><option>Cousin</option><option>Mother-in-law</option><option>Father-in-law</option></datalist>
     <div id="fam-rows"></div>
     <button class="link" type="button" id="fam-more">+ Add another person</button>
     <label class="check"><input type="checkbox" id="fam-ok"><span>I confirm that this information is true, and that I told these people I am giving their details to the group.</span></label>
     <div class="msg err" id="e-fam" role="alert"></div>
+    <div class="msg warn" id="fam-sure" role="status"></div>
     <button class="btn" type="button" id="b-fam">Save my family list</button>
   </div>
   <p class="hint hide" id="fam-locknote"></p>
-  <div class="hide" id="fam-locked"><h2 class="sech">Family lists are closed</h2><p class="hint">Members can no longer add or change people. Please speak to an admin and they will do it for you.</p><a class="btn btn2 hide" id="fam-wa" href="#" target="_blank" rel="noopener">WhatsApp an admin</a></div>
+  <div class="hide" id="fam-locked"><h2 class="sech" id="fam-locked-h">Your family list is saved</h2><p class="hint">To add or change someone, please speak to an admin. They will do it for you.</p><a class="btn btn2 hide" id="fam-wa" href="#" target="_blank" rel="noopener">WhatsApp an admin</a></div>
   <div class="hide" id="fam-closed">
     <h2 class="sech">Add someone</h2>
     <p class="hint">Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. A spelling can be fixed only while the person is alive: speak to an admin.</p>
@@ -477,7 +479,7 @@
       <details class="small"><summary>What if I miss a contribution?</summary><p>Your family's support is on hold until it is paid, and for a 72-hour gap after the payment reaches us. You get a reminder first.</p></details>
       <details class="small"><summary>Can I pay ahead?</summary><p>Yes. Money paid ahead pays your next contributions by itself.</p></details>
       <details class="small"><summary>How much does the family receive?</summary><p>What the members contribute for that death, up to R15,000. After every death you are told how much was collected and how much the family received.</p></details>
-      <details class="small"><summary>Who can be on my family list?</summary><p>Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. An admin checks each person.</p></details>
+      <details class="small"><summary>Who can be on my family list?</summary><p>Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. You enter your first list yourself, once. After that, an admin adds or changes people for you.</p></details>
       <details class="small"><summary>I forgot my secret code.</summary><p>Ask for a new one on the sign-in page. An admin sends you a sign-in link on WhatsApp, and you choose your new code with it. Never tell anyone your code, not even an admin.</p></details>
       <details class="small"><summary>How do I report a death?</summary><p>Use "Report a death" on the start page, with a photo of the death certificate.</p></details>
   </div>

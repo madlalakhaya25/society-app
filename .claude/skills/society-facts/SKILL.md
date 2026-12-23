@@ -75,6 +75,10 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   A person already listed twice is merged by two different full admins (To do, Possible doubles, "Listed twice on one family list"):
   the next of kin entry stays (cellphone, sign-in) with the earlier of the two dates added, so support never starts later; the
   dependant entry is removed and logged. Nothing is merged automatically. In member text say "supported", not "covered".
+- **Family lists are closed to members** (since 23 Nov 2026), with one exception since 2.55.5 (**the owner's decision of 23 Dec 2026**: "new
+  members should be able to add their list.. once a list is entered they cannot enter new people again"): a member who never had
+  anybody on their list enters their own first list on the member page, **once**. After that only an admin adds or changes people (a
+  different admin approves an addition). Say "add everyone the first time"; never say an admin can open the list for them.
 - **Waiting period of 30 days**, agreed on **30 November 2026** and in force from that day. The app has enforced it since 2.21.0
   (12 December 2026), with details the owner settled on 12 and 13 December (`waiting.js`, the same file on the server, admin and
   member sites; start date `society.waitFrom` = 2026-11-30). Never say the rule started on 12 December: only the app caught up then.
