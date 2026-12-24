@@ -17,7 +17,7 @@ export default {
   "Find my BP number": "Batla nomore ya me ya BP",
   "Add this app to your home screen": "Tsenya app eno mo sekirining sa gago sa gae",
   "How we use your information": "Kafa re dirisang tshedimosetso ya gago ka teng",
-  "We use your details only to manage your membership and support requests. Only the society’s admins can see them.": "Re dirisa dintlha tsa gago fela go tsamaisa boleloko ba gago le dikopo tsa thuso. Batsamaisi ba mokgatlho fela ba ka di bonang.",
+  "We use your details only to manage your membership and support requests. Our admins see them, and a few services help us keep and read them.": "Re dirisa dintlha tsa gago fela go tsamaisa boleloko ba gago le dikopo tsa thuso. Batsamaisi ba rona ba a di bona, mme ditirelo di se kae di re thusa go di boloka le go di bala.",
   "Read the full privacy notice": "Bala tsebiso e e feletseng ya bosephiri",
   "Find your membership": "Bona boleloko ba gago",
   "Use the main member’s cellphone number, or the next of kin’s if the main member has passed away.": "Dirisa nomore ya mogala ya leloko le legolo, kana ya motho wa losika lo lo gaufi fa leloko le legolo le sule.",
@@ -48,9 +48,11 @@ export default {
   // 2.76.0: the new privacy lines. DRAFT for first-language review.
   "only the society’s admins, who must keep it private. We do not sell it. We share it only with the services named here, or when the law says we must.": "batsamaisi ba mokgatlho fela, ba ba tshwanetseng go di boloka e le sephiri. Ga re di rekise. Re di abelana fela le ditirelo tse di umakilweng fano, kana fa molao o re re tshwanetse.",
   "Help with reading:": "Thuso ya go bala:",
-  "Claude, a computer helper made by Anthropic in the United States, may read payment slips and death certificates to help our admins. It only makes suggestions. An admin always decides.": "Claude, mothusi wa khomputara yo o dirilweng ke Anthropic kwa United States, a ka bala di-slip tsa tuelo le ditifikeiti tsa loso go thusa batsamaisi ba rona. O dira dikakantsho fela. Motsamaisi ke ene a swetsang ka metlha.",
+  "Claude, a computer helper made by Anthropic in the United States, may read payment slips, certificates, bank papers and member records to help our admins. It can hold a request until an admin has checked it. Admins always decide about payments and support.": "Claude, mothusi wa khomputara yo o dirilweng ke Anthropic kwa United States, a ka bala di-slip tsa tuelo, ditifikeiti, dipampiri tsa banka le direkoto tsa maloko go thusa batsamaisi ba rona. A ka emisa kopo go fitlha motsamaisi a e tlhatlhobile. Batsamaisi ke bone ba ba swetsang ka metlha ka dituelo le tshegetso.",
+  "Messages:": "Melaetsa:",
+  "our admins write to you on WhatsApp, which is run by Meta.": "batsamaisi ba rona ba go kwalela mo WhatsApp, e e tsamaisiwang ke Meta.",
   "Backup copies:": "Dikhopi tse di bolokilweng:",
-  "a copy of our records, and older payment slips, are kept in a private Google Drive, so that nothing gets lost.": "khopi ya direkoto tsa rona, le di-slip tsa tuelo tsa kgale, di bolokwa mo Google Drive ya poraefete, gore go se latlhege sepe.",
+  "a copy of our records, and older payment slips, are kept in a private Google Drive, so that nothing gets lost. These copies, and what Claude reads, may be handled outside the European Union.": "khopi ya direkoto tsa rona, le di-slip tsa tuelo tsa kgale, di bolokwa mo Google Drive ya poraefete, gore go se latlhege sepe. Dikhopi tse, le se Claude a se balang, di ka dirisiwa kwa ntle ga European Union.",
   "Death certificates:": "Ditifikeiti tsa loso:",
   "deleted 6 months after the family is paid, or 6 months after a request is not accepted.": "di a phimolwa dikgwedi di le 6 morago ga gore lelapa le duelwe, kana dikgwedi di le 6 morago ga gore kopo e se ka ya amogelwa.",
   "Where it is kept:": "E bolokilwe kae:",
@@ -913,7 +915,7 @@ export default {
   "No, EFT": "Nnyaa, ke EFT",
   // 2.76.0: a wrongly approved request was stopped, and what the member paid is money paid ahead. DRAFT for first-language review.
   "Your money is safe": "Madi a gago a babalesegile",
-  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Kabelo {id} e emisitswe. R{amount} e o e dueletseng yona jaanong ke madi a a duetsweng pele, mme e tla duela kabelo ya gago e e latelang ka boyona. Ga go sepe se o tshwanetseng go se dira.",
+  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.": "Kabelo {id} e emisitswe. R{amount} e o e dueletseng yona jaanong ke madi a a duetsweng pele. E duela pele se o santseng o se kolota, morago kabelo ya gago e e latelang. Ga go sepe se o tshwanetseng go se dira.",
   "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Re tlhatlhoba kopo e gape. Re kopa maitshwarelo ka go go letisa. Motsamaisi o tla go leletsa.",
   "{id} was stopped: paid ahead again": "{id} e emisitswe: madi a boetse a nna a a duetsweng pele",
 };

@@ -17,7 +17,7 @@ export default {
   "Find my BP number": "Fumana nomoro ea ka ea BP",
   "Add this app to your home screen": "Kenya app ena skrineng sa hao sa lapeng",
   "How we use your information": "Hore re sebelisa lintlha tsa hao joang",
-  "We use your details only to manage your membership and support requests. Only the society’s admins can see them.": "Re sebelisa lintlha tsa hao feela ho tsamaisa bosetho ba hao le likopo tsa thuso. Batsamaisi ba mokhatlo feela ba ka li bonang.",
+  "We use your details only to manage your membership and support requests. Our admins see them, and a few services help us keep and read them.": "Re sebelisa lintlha tsa hao feela ho tsamaisa bosetho ba hao le likopo tsa thuso. Batsamaisi ba rona ba li bona, 'me litšebeletso tse seng kae li re thusa ho li boloka le ho li bala.",
   "Read the full privacy notice": "Bala tsebiso e felletseng ea lekunutu",
   "Find your membership": "Fumana bosetho ba hao",
   "Use the main member’s cellphone number, or the next of kin’s if the main member has passed away.": "Sebelisa nomoro ea mohala ea setho se ka sehloohong, kapa ea oa haufi ha setho se ka sehloohong se hlokahetse.",
@@ -48,9 +48,11 @@ export default {
   // 2.76.0: the new privacy lines. DRAFT for first-language review.
   "only the society’s admins, who must keep it private. We do not sell it. We share it only with the services named here, or when the law says we must.": "batsamaisi ba mokhatlo feela, ba tlamehang ho e boloka e le lekunutu. Ha re e rekise. Re e arolelana feela le litšebeletso tse boletsoeng mona, kapa ha molao o re re tlameha.",
   "Help with reading:": "Thuso ea ho bala:",
-  "Claude, a computer helper made by Anthropic in the United States, may read payment slips and death certificates to help our admins. It only makes suggestions. An admin always decides.": "Claude, mothusi oa komporo ea entsoeng ke Anthropic kwana United States, a ka bala li-slip tsa tefo le litifikeiti tsa lefu ho thusa batsamaisi ba rona. O fana ka litlhahiso feela. Motsamaisi ke eena ea etsang qeto kamehla.",
+  "Claude, a computer helper made by Anthropic in the United States, may read payment slips, certificates, bank papers and member records to help our admins. It can hold a request until an admin has checked it. Admins always decide about payments and support.": "Claude, mothusi oa komporo ea entsoeng ke Anthropic kwana United States, a ka bala li-slip tsa tefo, litifikeiti, lipampiri tsa banka le lirekoto tsa litho ho thusa batsamaisi ba rona. A ka emisa kopo ho fihlela motsamaisi a e hlahlobile. Batsamaisi ke bona ba etsang liqeto kamehla ka litefo le tšehetso.",
+  "Messages:": "Melaetsa:",
+  "our admins write to you on WhatsApp, which is run by Meta.": "batsamaisi ba rona ba u ngolla ho WhatsApp, e tsamaisoang ke Meta.",
   "Backup copies:": "Likopi tse bolokiloeng:",
-  "a copy of our records, and older payment slips, are kept in a private Google Drive, so that nothing gets lost.": "kopi ea lirekoto tsa rona, le li-slip tsa tefo tsa khale, li bolokoa ho Google Drive ea lekunutu, e le hore ho se lahlehe letho.",
+  "a copy of our records, and older payment slips, are kept in a private Google Drive, so that nothing gets lost. These copies, and what Claude reads, may be handled outside the European Union.": "kopi ea lirekoto tsa rona, le li-slip tsa tefo tsa khale, li bolokoa ho Google Drive ea lekunutu, e le hore ho se lahlehe letho. Likopi tsena, le seo Claude a se balang, li ka sebetsoa kantle ho European Union.",
   "Death certificates:": "Litifikeiti tsa lefu:",
   "deleted 6 months after the family is paid, or 6 months after a request is not accepted.": "li hlakoloa likhoeli tse 6 ka mor'a hore lelapa le pataloe, kapa likhoeli tse 6 ka mor'a hore kopo e se ke ea amoheloa.",
   "Where it is kept:": "E bolokiloe hokae:",
@@ -913,7 +915,7 @@ export default {
   "No, EFT": "Che, ke EFT",
   // 2.76.0: a wrongly approved request was stopped, and what the member paid is money paid ahead. DRAFT for first-language review.
   "Your money is safe": "Chelete ea hao e bolokehile",
-  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Kabelo {id} e emisitsoe. R{amount} eo u e patetseng kabelo eo joale ke chelete e patetsoeng esale pele, 'me e tla patala kabelo ea hao e latelang ka boeona. Ha ho letho leo u lokelang ho le etsa.",
+  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.": "Kabelo {id} e emisitsoe. R{amount} eo u e patetseng kabelo eo joale ke chelete e patetsoeng esale pele. E patala pele seo u ntseng u se kolota, ebe kabelo ea hao e latelang. Ha ho letho leo u lokelang ho le etsa.",
   "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Re ntse re hlahloba kopo ena hape. Re kopa tšoarelo ka ho u liehisa. Motsamaisi o tla u founela.",
   "{id} was stopped: paid ahead again": "{id} e emisitsoe: chelete e boetse ke e patetsoeng esale pele",
 };
