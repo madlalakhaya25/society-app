@@ -142,6 +142,14 @@ async function googleClaims(token, now = Date.now()) {
  * (BACKUP_CLIENT_IDS, a Supabase secret; index.ts). Until it is set, nothing is sent: the reply tells a signed-in owner the client
  * id their script uses, so they can set it (client ids are not secret). Returns null when it may go on, or { status, body }.
  */
+/** 2.66.1: the Google client id of a refused backup/archive call by an owner, kept on stats/storage so the super admins' Storage and
+ * backups page names it (it is not secret: it is what BACKUP_CLIENT_IDS must hold). Only reached after the owner's email matched. */
+const clientIdOf = (who) => String((who && (who.azp || (Array.isArray(who.aud) ? who.aud[0] : who.aud))) || '');
+export async function noteRefusedClient(sid, who, now = Date.now()) {
+  const id = clientIdOf(who);
+  if (/^[A-Za-z0-9._-]{5,200}$/.test(id)) await noteStorage(sid, { refusedClient: id, refusedAt: new Date(now) });
+}
+
 function clientRefused(who, allowed, what) {
   if (audienceOk(who, allowed)) return null;
   const id = String(who.azp || (Array.isArray(who.aud) ? who.aud[0] : who.aud) || '');
@@ -225,10 +233,10 @@ export async function backupExport(authHeader, body) {
   const allowed = s ? [...(s.owners || []), ...(s.migrators || [])].map((x) => String(x).toLowerCase()) : [];
   if (!allowed.includes(email)) return { status: 403, body: { error: `${email} may not back up ${sid}.` } };
   const wrongClient = clientRefused(who, env.backupClientIds, 'backup');
-  if (wrongClient) return wrongClient;
+  if (wrongClient) { await noteRefusedClient(sid, who); return wrongClient; }
   const docs = await db().rpc('doc_export', { sid });
   await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Nightly backup', details: `${docs.length} records` });
-  await noteStorage(sid, { backupAt: new Date() }); // 2.66.0: for the storage panel and To do (adminstorage.js backupHealth)
+  await noteStorage(sid, { backupAt: new Date(), refusedClient: null, refusedAt: null }); // 2.66.0: for the storage panel and To do (adminstorage.js backupHealth)
   return { status: 200, body: { sid, at: new Date().toISOString(), count: docs.length, docs } };
 }
 
@@ -263,7 +271,7 @@ export async function archiveFor(who, body, now = Date.now()) {
   const s = (await db().doc(`societies/${sid}`).get()).data();
   if (!s || !(s.owners || []).map((x) => String(x).toLowerCase()).includes(email)) return { status: 403, body: { error: `${email} may not archive files for ${sid}.` } };
   const wrongClient = clientRefused(who, env.backupClientIds, 'backup');
-  if (wrongClient) return wrongClient;
+  if (wrongClient) { await noteRefusedClient(sid, who, now); return wrongClient; }
   const col = `societies/${sid}/payments`;
   const v = Number(body.v) || 1; // the script's version: 2.66.0's script sends 2
   await noteStorage(sid, { archiveAt: new Date(now), scriptV: v });
