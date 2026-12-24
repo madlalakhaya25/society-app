@@ -14,6 +14,7 @@ import { nightAutoTie } from './adminbankgap.js';
 import { settleBoosts } from './boost.js';
 import { earlyNightly } from './early.js';
 import { recordFault, trimIssues } from './errlog.js';
+import { nightLearn } from './afterpay.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -62,6 +63,9 @@ async function nightlyExtras(sid, society, now) {
   try { await settleBoosts(sid, now); } catch (e) { await failed('helpToFinish', e); }
   // 2.55.8: early help that is due goes back to money paid ahead (early.js), after help to finish has used what it could.
   try { await earlyNightly(sid, now); } catch (e) { await failed('earlyHelp', e); }
+  // 2.77.0: what a confirmed or rejected payment still had to teach the payer register and memory (afterpay.js), before the bank line
+  // ties, which use that memory.
+  try { await nightLearn(sid, now); } catch (e) { await failed('learn', e); }
   // 2.56.0: the certain bank line ties first (Bank vs app), so the money check counts them.
   // 2.72.0: what it tied is said in the money check's log line ("The app tied N bank lines tonight").
   let tied = null;
