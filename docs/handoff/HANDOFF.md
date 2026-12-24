@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **23 Dec 2026** (late), main at **2.62.0**; **2.63.0** (new looks and loaders) waits for the owner's merge. **Help to finish is ON and running for L-0003 and L-0004** (section 2). Also being built:
+Last updated: **24 Dec 2026**, main at **2.63.0**; **2.63.1** (To do database timeouts) waits for the owner's merge. **Help to finish is ON and running for L-0003 and L-0004** (section 2). Also being built:
 stopping a wrongly approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; take the next free version).
 Coordinate versions: whoever opens the PR second takes the next number.
 
@@ -34,6 +34,7 @@ Coordinate versions: whoever opens the PR second takes the next number.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.63.1 | (this PR) | **To do database timeouts fixed** (23 Dec 19:11 and 19:23: `adminTodoMore`, `adminAlerts`, `adminDoubles`, `adminDuplicates` stopped by the 8 s statement timeout; 18:33 `adminPayHistory`). Root cause: the To do screen fired them together and they read the whole member list 4 times and the whole payments list 2 times at once (the timed-out statements were exactly those whole reads). Now: `adminTodoExtras` (`lib/todoextras.js`) answers `{ dups, alerts, more }` exactly as the three calls, from one set of reads per request (`lib/todoreads.js`: members, requests, payments to check, open calls once); the old three stay (old pages) and share reads too; the page loads lists (with `adminDoubles`) first, extras after (`shell.js loadExtras`, `todo.js`), falls back to the three one by one on an older server; `adminPayHistory { nos }` reads by member/slip/file (`in` filters) instead of all payments and credits. No migration or index: the table is 21 MB and in memory; the cost was the size and number of whole reads at once. Bench (invented 3x data, local Postgres on 1 CPU, 3 admins): 41 MB to 18 MB read, slowest call 1.7 s to 0.6 s. Next if needed: `adminDoubles` still reads every payment (about half of what To do reads now) |
 | 2.63.0 | #299 | **Three looks and three loaders added beside the old ones** (nothing existing changed, the owner: "add on top"): looks `indigo` Shweshwe indigo, `ember` Night ember (a second dark look; dark-mode phones still get `night`), `clear` Big and clear (bigger sizes in the theme, not the Bigger writing switch) in `theme.css`, `ui.js LOOKS`, `rules.LOOKS`; loaders `circle`, `gold`, `motto` (`ui.js loaderSvg`: an svg on a 148-unit stage put in `.ldlogo` by `applyLoader`, `rules.LOADERS`); each at least 33 px from the card's sides at 320 px on both sites; look names in zu/xh/st/tn are drafts |
 | 2.62.0 | #298 | **Help to finish payment clean-up**: one payment can help several families (`payment.helps` + `plan.helps`/`applied.helps`; old `boost`/`plan.boost` still read: `rules.helpsOf`/`helpTotal`/`helpsGiven`); Pay ticks per family, Home "Give R35 to both families"; Pay asks "Is this for Help to finish?" when amount = owed + one set of asks (`memberux.helpMatch`); **fix:** help re-checked on confirm (`adminDecidePayment`, log "Help to finish not given") and the "R75 due: R55 short" note for money paid ahead (`amountNote` `ahead`); early help lists the spare on help payments (`earlyrules.suggestions` note, `aheadOf`); undo takes gifts back when safe (`boost.ungiveBlock`/`ungiveAll`) |
 | 2.61.1 | #297 | **Loading pictures fit their card**: `.ldbox` min-width 208 px member / 196 px admin (`style.css`), Heartbeat ripple grows to 1.5x not 1.9x (`theme.css ldrip`, both sites); every style measured inside the card at 320 px |
@@ -93,7 +94,8 @@ Coordinate versions: whoever opens the PR second takes the next number.
   (`letterhead-post` skill, `tests/demos/record.cjs` `ONLY=s-boost`). The members' announcement and admins' steps were
   drafted against 2.55.3: redo with member-comms/admin-comms against main, then fact-checker, then translator.
 
-- Seen 23 Dec: `adminPayHistory` timed out once (Postgres statement timeout, To do screen, 2.59.3); worked again after. Watch it.
+- 23 Dec statement timeouts on To do (`adminPayHistory` at 18:33, four calls at 19:11 and 19:23): fixed in 2.63.1 (section 1). After
+  it is deployed, check the function logs for `57014` on To do calls for a few days.
 
 ## 3. Money: Bank vs app (plan in `docs/plans/2026-12-bank-vs-app.md`)
 - **Shipped (R1, 2.56.0):** Money > Bank vs app (`web/admin/bankgap.js`): "Bank R… · App R… · R… to explain", groups with

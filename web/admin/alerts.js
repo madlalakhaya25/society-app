@@ -114,7 +114,7 @@ export async function mergeTwice(i) {
     relationship = await askChoice(`${x.nok.name}: which relationship is right?`, [[x.nok.relationship || '', `${x.nok.relationship || 'None'} (as next of kin)`], [x.dep.relationship || '', `${x.dep.relationship || 'None'} (as dependant)`]], 'Merge: keep the next of kin');
     if (relationship == null) return;
   } else if (!(await askSure(`Merge ${x.nok.name}? The next of kin stays; the dependant entry is removed once a different full admin approves.`, 'Merge: keep the next of kin'))) return;
-  run('adminFamily', { bp: x.bp, op: 'merge', keepId: x.nok.id, personId: x.dep.id, relationship }, 'Sending…').then((r) => { toast(r.note || 'Sent for a different full admin.'); return Promise.all([loadTodo(), loadExtras(true)]).then(() => renderTodo()); }, (e) => toast(e.message, 'err'));
+  run('adminFamily', { bp: x.bp, op: 'merge', keepId: x.nok.id, personId: x.dep.id, relationship }, 'Sending…').then((r) => { toast(r.note || 'Sent for a different full admin.'); return loadTodo().then(() => loadExtras(true)).then(() => renderTodo()); /* one after the other (2.63.1) */ }, (e) => toast(e.message, 'err'));
 }
 /** Remove the extra entry of a person listed twice (full admins; the reason is kept in the activity log). */
 export async function removeListed(v) {

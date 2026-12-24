@@ -89,7 +89,7 @@ const FORBIDDEN = [
   // 2.26.0: it may read the payer register and suggest a link, never decide one, change the register or run the backfill; flags,
   // extra time (a rule change with two full admins), the To do lists and This week are people's work
   // 2.36.0: nor tidy the payer list (adminPayerTidy confirms links: a person's tap)
-  'adminPayerDecide', 'adminPayerSave', 'adminPayerBackfill', 'adminPayerTidy', 'adminFlags', 'adminFlagReview', 'adminExtraTime', 'adminSetExtraTime', 'adminTodoMore', 'adminThisWeek', 'adminPledge',
+  'adminPayerDecide', 'adminPayerSave', 'adminPayerBackfill', 'adminPayerTidy', 'adminFlags', 'adminFlagReview', 'adminExtraTime', 'adminSetExtraTime', 'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminPledge',
   // members, families and support requests
   'adminMember', 'adminAddMember', 'adminFamily', 'adminAllowFamily', 'adminDecideApproval', 'adminUpdateRequest', 'adminReportDeath', 'adminRegExtend',
   // admins and settings

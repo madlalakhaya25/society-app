@@ -958,11 +958,13 @@ Object.assign(ADMIN, {
     await ctx.route('http://127.0.0.1:54321/**', async (r) => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       const body = JSON.parse(r.request().postData() || '{}') || {}, fn = body.fn;
-      const fake0 = { submitPayment: { payNo: 'P-0455', amount: 140 }, adminAddMember: { bp: 'BP-0111', status: 'active', code: '5307', invite: 'https://wa.me/?text=Welcome' },
+      const fakes = { submitPayment: { payNo: 'P-0455', amount: 140 }, adminAddMember: { bp: 'BP-0111', status: 'active', code: '5307', invite: 'https://wa.me/?text=Welcome' },
         adminMember: { ok: true, invite: 'https://wa.me/?text=Your%20new%20code' },
-        adminActivate: { societies: [{ ...actions.adminActivate.societies[0], adminName: ADMINS[me] }] }, ...(v.actions || {}) }[fn];
+        adminActivate: { societies: [{ ...actions.adminActivate.societies[0], adminName: ADMINS[me] }] }, ...(v.actions || {}) };
       // 2.55.0: an action can answer from what the page sent (help to finish: see, check, start), as in the screens check's mock.
-      const fake = typeof fake0 === 'function' ? await fake0(body.data || {}) : fake0;
+      const ans = async (f) => { const x = fakes[f]; if (x !== undefined) return typeof x === 'function' ? x(body.data || {}) : x; const y = await handle.answer(f, body.data); return y === undefined ? { ok: true } : y; };
+      // 2.63.1: To do's one call for the alerts, people listed twice and Remind today/On hold, from this video's answers for the three.
+      const fake = fn === 'adminTodoExtras' && !fakes[fn] ? await handle.extras(ans) : fakes[fn] !== undefined ? await ans(fn) : undefined;
       // The payment just sent shows in Your payments as "Sent" (only in the video that sends it).
       if (fn === 'submitPayment' && v.member) docs[SENT] = { no: 'P-0455', bp: v.member, items: ['REG', 'L-0007'], amount: 140, paidOn: new Date().toISOString().slice(0, 10), method: 'EFT / app', file: 'slips/x.jpg', status: 'to-check', receivedAt: { $date: new Date().toISOString() }, ...(v.sent || {}) };
       if (fake) return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ result: fake }) });

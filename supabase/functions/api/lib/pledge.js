@@ -21,7 +21,7 @@ const QUIET_DAYS = 30;
 const DAY = 864e5;
 const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10); // South African date
 const ref = (sid, bp) => db().doc(`societies/${sid}/pledges/${bp}`);
-const OPEN_REQUEST = ['pending', 'disputed', 'approved'];
+export const OPEN_REQUEST = ['pending', 'disputed', 'approved'];
 
 /** What the member still owes that is past its due time (their own due time, with any extra time): rules.owedItems, only the
  * late ones. sent: the member's payments waiting for a check: what they pay is not asked for again (and never paid twice).
@@ -125,13 +125,15 @@ export const memberChoose = onCall(async (req) => {
  * told: an admin already contacted them about this (they come last in their group, so the next one to contact is on top).
  * members: the active members; no names of others are ever sent to a member.
  */
-export async function pledgeRows(sid, society, members, calls, now = Date.now()) {
+export async function pledgeRows(sid, society, members, calls, now = Date.now(), pre = {}) {
   const held = members.filter((m) => m.onHold && !m.mainDeceasedAt); // a main member who died: To do, Main member passed away
   if (!held.length) return [];
-  const [pl, wait, ...rq] = await Promise.all([db().collection(`societies/${sid}/pledges`).limit(ledger.LEDGER_MAX).get(),
-    db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get(),
-    ...OPEN_REQUEST.map((s) => db().collection(`societies/${sid}/requests`).where('status', '==', s).limit(ledger.LEDGER_MAX).get())]);
-  const by = Object.fromEntries(pl.docs.map((d) => [d.id, d.data()])), sent = wait.docs.map((d) => d.data()), requests = rq.flatMap((r) => r.docs.map((d) => d.data()));
+  // pre (2.63.1, To do's shared reads, todoreads.js): { toCheck: the payments waiting for a check, requests: () => the open requests }.
+  const docs = (q) => q.limit(ledger.LEDGER_MAX).get().then((r) => r.docs.map((d) => d.data()));
+  const [pl, sent, requests] = await Promise.all([db().collection(`societies/${sid}/pledges`).limit(ledger.LEDGER_MAX).get(),
+    pre.toCheck || docs(db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check')),
+    pre.requests ? pre.requests() : Promise.all(OPEN_REQUEST.map((s) => docs(db().collection(`societies/${sid}/requests`).where('status', '==', s)))).then((l) => l.flat())]);
+  const by = Object.fromEntries(pl.docs.map((d) => [d.id, d.data()]));
   const ORDER = ['leave', 'help', 'passed', 'silent', 'stay'];
   return held.map((m) => {
     const p = by[m.bp], c = choiceOf(m, p, lateItems(society, m, calls, sent.filter((x) => x.bp === m.bp), now), now);
