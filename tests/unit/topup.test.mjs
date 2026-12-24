@@ -446,3 +446,38 @@ test('a cash line: R5 comes off once (R155 cash captured as R75 gives R75); the 
   assert.strictEqual(docs[`${S}/members/BP-0001`].credit, 75);
   assert.match(await err(adminTopUp(as({ no: 'P-0001', total: 155 }))), /cash deposit fee/);
 });
+
+/* ---------------- the re-review of #326 ---------------- */
+
+import { moveBankLine } from '../../supabase/functions/api/lib/adminsuper.js';
+import { restoreBlock } from '../../supabase/functions/api/lib/restore.js';
+
+test('a held line is never moved; a reject gives back only what the hold added, so a tie made meanwhile stays', async () => {
+  const { key } = chosenWorld();
+  const boss = { name: 'Admin boss', email: 'boss@test.local' };
+  docs[`${S}/payments/P-0009`] = { no: 'P-0009', bp: 'BP-0001', amount: 90, status: 'confirmed', paidOn: day(10) };
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90, key }));
+  assert.match(await err(moveBankLine('demo', boss, { from: 'P-0001', to: 'P-0009', reason: 'wrong payment' })), new RegExp(`held for top-up ${r.payNo}, waiting for a check\\. Decide it first`));
+  // A move made some other way meanwhile (the line now names P-0009): the reject takes off only the hold's own payments.
+  docs[`${S}/statementLines/${key}`].payNos = ['P-0009', r.payNo];
+  await adminDecidePayment(as({ no: r.payNo, decision: 'rejected', memberWhy: 'other' }, 'two'));
+  const st = docs[`${S}/statementLines/${key}`];
+  assert.deepStrictEqual([st.payNos, st.pendingTopUp, st.how], [['P-0009'], null, 'admin'], 'P-0009 keeps its tie');
+  // A line that named a payment before the hold gets exactly that back.
+  const w2 = chosenWorld();
+  docs[`${S}/payments/P-0008`] = { no: 'P-0008', bp: 'BP-0001', amount: 90, status: 'rejected' };
+  docs[`${S}/statementLines/${w2.key}`] = { key: w2.key, d: w2.d, amount: 90, payNos: ['P-0008'], how: 'admin', note: 'was P-0008' };
+  const r2 = await adminTopUp(as({ no: 'P-0001', total: 90, key: w2.key }));
+  await adminDecidePayment(as({ no: r2.payNo, decision: 'rejected', memberWhy: 'other' }, 'two'));
+  assert.deepStrictEqual([docs[`${S}/statementLines/${w2.key}`].payNos, docs[`${S}/statementLines/${w2.key}`].note], [['P-0008'], 'was P-0008']);
+});
+
+test('a top-up on a chosen line is never re-opened, and a top-up is never restored', async () => {
+  const { key } = chosenWorld();
+  docs[`${S}/admins/boss@test.local`].super = true;
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90, key }));
+  await adminDecidePayment(as({ no: r.payNo, decision: 'rejected', memberWhy: 'other' }, 'two'));
+  assert.match(await err(adminReopenPayment(as({ no: r.payNo, reason: 'rejected by mistake' }, 'boss'))), /a bank line chosen for it\. Ask for a new top-up of P-0001 instead/);
+  const t = { no: 'P-0002', bp: 'BP-0001', amount: 15, status: 'undone', undonePair: 'P-0001', topUpOf: 'P-0001', receivedAt: ago(1) };
+  assert.match(restoreBlock(t, { no: 'P-0001', bp: 'BP-0001', status: 'confirmed' }), /P-0002 is a top-up of P-0001/);
+});

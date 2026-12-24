@@ -273,7 +273,7 @@ export async function topUpInTx(tx, sid, p, decision, pre = null) {
   const held = heldRef ? await tx.get(heldRef) : null;
   const holding = !!(held && held.exists && held.data().pendingTopUp === p.no);
   if (decision !== 'confirmed') {
-    return { write: (tx2) => { if (holding) giveBack(tx2, heldRef, held.data()); clear(tx2); } };
+    return { write: (tx2) => { if (holding) giveBack(tx2, heldRef, held.data(), o.no, p.no); clear(tx2); } };
   }
   if (o.status !== 'confirmed') fail(`${o.no}, the payment this tops up, is ${String(o.status || '').replace(/-/g, ' ')} now. Reject this top-up.`);
   if (heldRef && !holding) fail(`The bank line chosen for ${p.no} is not held for it any more. Reject this top-up, or ask again.`);
@@ -323,9 +323,15 @@ export async function topUpInTx(tx, sid, p, decision, pre = null) {
   };
 }
 
-/** A line held for a top-up that was not accepted, given back as it was: deleted when the top-up made it, else what it held before. */
-function giveBack(tx, ref, d) {
-  const b = d.pendingBefore;
-  if (!b) { tx.delete(ref); return; }
-  tx.update(ref, { payNos: b.payNos || [], how: b.how || '', pendingTopUp: null, pendingBefore: null, note: b.note || '' });
+/**
+ * A line held for a top-up that was not accepted, given back (the re-review of #326): only what the hold added comes off it, the top-up
+ * and the first payment (unless the line named it before), so a tie made meanwhile (a line moved to another payment) stays. The record
+ * is deleted only when the hold made it and nothing else is on it.
+ */
+function giveBack(tx, ref, d, oNo, tNo) {
+  const b = d.pendingBefore || null, had = new Set((b && b.payNos) || []);
+  // What it named before the hold, and anything tied to it since, without the hold's own two.
+  const left = [...new Set([...had, ...(d.payNos || []).filter((n) => n !== tNo && (n !== oNo || had.has(n)))])];
+  if (!b && !left.length) { tx.delete(ref); return; }
+  tx.update(ref, { payNos: left, how: b ? b.how || '' : d.how === 'topup' ? 'admin' : d.how || '', pendingTopUp: null, pendingBefore: null, note: b ? b.note || '' : '' });
 }

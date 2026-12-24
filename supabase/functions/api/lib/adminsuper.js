@@ -144,6 +144,9 @@ async function moveFacts(sid, a, b) {
   const deps = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', a).limit(ledger.LEDGER_MAX).get()).docs;
   const lines = (await ledger.readAll(db().collection(`societies/${sid}/statementLines`), 'key', 'statement lines')).filter((x) => (x.data().payNos || []).includes(a));
   if (!deps.length && !lines.length) fail(`No bank statement line is linked to ${a}.`);
+  // 2.83.0, the re-review of #326: a line held for a top-up waiting for a check is not moved until that top-up is decided.
+  const held = lines.find((x) => x.data().pendingTopUp);
+  if (held) fail(`That bank line is held for top-up ${held.data().pendingTopUp}, waiting for a check. Decide it first.`);
   return { target, deps, lines };
 }
 
@@ -219,7 +222,7 @@ export const adminReopenPayment = onCall(async (req) => {
     // bank line was given back when it was rejected (ask for a new one). The payment it tops up has it as its open top-up again.
     let ofRef = null;
     if (p.topUpOf) {
-      if (p.status === 'rejected' && p.topUp && p.topUp.basis === 'chosen') fail(`${n} was a top-up from a bank line that was given back when it was rejected. Ask for a new top-up of ${p.topUpOf} instead.`);
+      if (p.topUp && p.topUp.basis === 'chosen') fail(`${n} was a top-up from a bank line chosen for it. Ask for a new top-up of ${p.topUpOf} instead.`);
       ofRef = db().doc(`societies/${sid}/payments/${p.topUpOf}`);
       const o = (await tx.get(ofRef)).data();
       if (!o || o.status !== 'confirmed') fail(`${p.topUpOf}, the payment ${n} tops up, is not confirmed. ${n} cannot be re-opened.`);
