@@ -98,8 +98,9 @@ export function bankRecords(deposits = [], lines = [], bank = {}) {
     if (/^L/.test(id) && nos.length) put('line', id, id, nos);
   }
   for (const d of deposits || []) {
-    if (!d || d.status !== 'assigned' || !d.payNo) continue;
-    put('deposit', String(d.id), depKey.get(d.id) || '', [d.payNo, ...(Array.isArray(d.alsoPays) ? d.alsoPays : [])].filter(Boolean).map(String));
+    if (!d || d.status !== 'assigned') continue;
+    const nos = [d.payNo, ...(Array.isArray(d.alsoPays) ? d.alsoPays : [])].filter(Boolean).map(String);
+    if (nos.length) put('deposit', String(d.id), depKey.get(d.id) || '', nos);
   }
   return { byKey, loose };
 }
