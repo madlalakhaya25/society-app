@@ -118,7 +118,8 @@ async function giftBack(sid, no, bp, { society, now }) {
     m.credit = c2(Number(m.credit || 0) + add);
     rules.creditNote(m, { amount: add, reason: stop.giftBackWhy(b.callId, no), by: 'The app', at: new Date(now) });
     payOn(m, { byId: {}, open, society, waiting, now });
-    tx.update(at(sid, `boosts/${no}`), { back: { ...(b.back || {}), [bp]: gave }, backAt: new Date(now) });
+    // stopBack: what the stop itself gave back (back also counts what went back before it, from late members): the card's figures.
+    tx.update(at(sid, `boosts/${no}`), { back: { ...(b.back || {}), [bp]: gave }, stopBack: { ...(b.stopBack || {}), [bp]: c2(c2((b.stopBack || {})[bp]) + add) }, backAt: new Date(now) });
     return add;
   });
 }
@@ -152,13 +153,31 @@ export async function runStop(sid, callId, now = Date.now()) {
   }
   // Extra time asked for before 2.34.0 and still waiting: nothing is owed any more.
   for (const d of (await db().collection(`societies/${sid}/extraTime`).where('callId', '==', callId).limit(ledger.LEDGER_MAX).get()).docs) if (d.data().status === 'asked') await at(sid, `extraTime/${callId}_${d.data().bp}`).update({ status: 'refused', decidedBy: 'The app', decidedAt: new Date(now), note: `${callId} was stopped` });
-  const done = !stuck.length;
-  const next = { ...s, members: Number(s.members || 0) + n, total: c2(Number(s.total || 0) + total), givers: Number(s.givers || 0) + givers, gifts: c2(Number(s.gifts || 0) + gifts), stuck, doneAt: done ? s.doneAt || new Date(now) : null };
-  if (n || givers || (done && !s.doneAt) || JSON.stringify(stuck) !== JSON.stringify(s.stuck || [])) {
-    await at(sid, `calls/${callId}`).update({ stopped: next });
+  const done = !stuck.length, { next, saved } = await saveFigures(sid, callId, { stuck, done, now });
+  if (n || givers || saved.done || saved.stuck) {
     await log(sid, SYSTEM, 'Stopped contribution: money paid ahead', `${callId}: ${rand(total)} of ${members(n)} is money paid ahead now${givers ? `, and ${rand(gifts)} help to finish went back to ${members(givers)}` : ''}${done ? '' : `. Not done yet for ${stuck.slice(0, 8).map((x) => `${x.bp} (${x.why})`).join('; ')}`}`);
-  }
+  } else if (saved.figures) await log(sid, SYSTEM, 'Stopped contribution: money paid ahead', `${callId}: the figures worked out again from what each member got back (${rand(next.total)} of ${members(next.members)})`);
   return { members: next.members, total: next.total, givers: next.givers, gifts: next.gifts, stuck, done };
+}
+
+/**
+ * The figures on the stopped contribution's card, worked out every time from what each member got back (member.callStops) and what each
+ * giver got back from the stop (boosts.stopBack), never added up from one run: a run the server stopped before it saved them, or two
+ * checks at once, showed R0 or too little (the money itself was right). Saved in a transaction with the contribution and the help, so a
+ * later run's save is never overwritten by an older one. Returns { next, saved: { figures, done, stuck } (what changed) }.
+ */
+async function saveFigures(sid, callId, { stuck, done, now }) {
+  return db().runTransaction(async (tx) => {
+    const c = (await tx.get(at(sid, `calls/${callId}`))).data() || {}, s = c.stopped || {}, b = s.no ? (await tx.get(at(sid, `boosts/${s.no}`))).data() || {} : {};
+    const got = (await ledger.allData(ledger.only(db().collection(`societies/${sid}/members`), ['bp', 'callStops']), 'bp', 'members'))
+      .map((m) => c2(((m.callStops || []).find((x) => x && x.callId === callId) || {}).amount)).filter((x) => x > 0);
+    const gave = b.callStopped && b.callId === callId ? Object.values(b.stopBack || {}).map(c2).filter((x) => x > 0) : [];
+    const sum = (list) => c2(list.reduce((t, x) => t + x, 0));
+    const next = { ...s, members: got.length, total: sum(got), givers: gave.length, gifts: sum(gave), stuck, doneAt: done ? s.doneAt || new Date(now) : null };
+    const saved = { figures: ['members', 'total', 'givers', 'gifts'].some((k) => Number(s[k] || 0) !== next[k]), done: done && !s.doneAt, stuck: JSON.stringify(stuck) !== JSON.stringify(s.stuck || []) };
+    if (saved.figures || saved.done || saved.stuck) tx.update(at(sid, `calls/${callId}`), { stopped: next });
+    return { next, saved };
+  });
 }
 
 /**
