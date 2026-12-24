@@ -14,6 +14,7 @@ import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
+import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
 import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
@@ -194,18 +195,20 @@ function readFile(pre) {
     const f = PICK[pre];
     if (!f) return bad(new Error('Please add a photo or PDF.'));
     if (!/^image\/|^application\/pdf$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
-    const shrink = /^image\/(jpeg|png|webp)$/.test(f.type) && f.size > 700e3;
+    const shrink = shrinks(f.type, f.size);
     const r = new FileReader();
     r.onload = () => {
-      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return ok({ type: f.type, data: String(r.result).split(',')[1] });
-      const img = new Image(); // large phone photos are made smaller before sending (faster on slow data)
+      const data = String(r.result).split(',')[1];
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return ok({ type: f.type, data });
+      const img = new Image(); // photos over 250 KB are made smaller before sending (less data, faster on slow data; slipsize.js)
       img.onload = () => {
         const phash = dHash(img); // a fingerprint of the picture: the admins see if the same slip comes back cropped or resized
-        if (!shrink) return ok({ type: f.type, data: String(r.result).split(',')[1], phash });
-        const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        ok({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.82).split(',')[1], phash });
+        if (!shrink) return ok({ type: f.type, data, phash });
+        const { w, h } = shrunkSize(img.width, img.height), c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        const made = c.toDataURL('image/jpeg', QUALITY).split(',')[1];
+        ok(smaller(made, data) === made ? { type: 'image/jpeg', data: made, phash } : { type: f.type, data, phash });
       };
       img.onerror = () => bad(new Error('We could not read that photo. Please try another one.'));
       img.src = String(r.result);

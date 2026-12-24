@@ -6,15 +6,17 @@
 // compact English data, Apache-2.0 licences alongside). They load only when an admin taps "Read the proof" (about 9 MB the first
 // time). The picture or PDF never leaves the device; for "Record a payment" only the words read from it are sent to the
 // server to find the member (they are not kept).
+// 2.67.0: each library is in a folder named with its version (vendor/pdfjs-4.10.38/). Phones keep these files for a year without
+// asking again (firebase.json), so a new version of a library must go in a new folder (a unit test checks the files never change).
 
 import { factsFrom } from './slipfacts.js';
 import { pdfEditedNote, imageEditedNote } from './slipmeta.js';
 export { factsFrom, compare, slipNote, membersOn } from './slipfacts.js';
 
 const base = new URL('./vendor/', import.meta.url).href;
-const PDFJS = base + 'pdfjs/pdf.min.mjs';
-const PDFJS_WORKER = base + 'pdfjs/pdf.worker.min.mjs';
-const TESS = base + 'tesseract/tesseract.esm.min.js';
+const PDFJS = base + 'pdfjs-4.10.38/pdf.min.mjs';
+const PDFJS_WORKER = base + 'pdfjs-4.10.38/pdf.worker.min.mjs';
+const TESS = base + 'tesseract-5.1.1/tesseract.esm.min.js';
 
 let lastEdited = '';
 async function pdfText(buf) {
@@ -30,7 +32,7 @@ let tessWorker = null;
 async function imageText(blob) {
   if (!tessWorker) {
     const T = await import(TESS); const create = T.createWorker || T.default.createWorker;
-    tessWorker = await create('eng', 1, { workerPath: base + 'tesseract/worker.min.js', corePath: base + 'tesseract/tesseract-core-lstm.wasm.js', langPath: base + 'tesseract', gzip: true, workerBlobURL: false });
+    tessWorker = await create('eng', 1, { workerPath: base + 'tesseract-5.1.1/worker.min.js', corePath: base + 'tesseract-5.1.1/tesseract-core-lstm.wasm.js', langPath: base + 'tesseract-5.1.1', gzip: true, workerBlobURL: false });
   }
   return (await tessWorker.recognize(blob)).data.text;
 }

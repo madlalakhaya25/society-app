@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.67.0] - 2026-12-24
+
+**The app uses less data and opens faster on slow phones.** Nothing members or admins do changes, and no rule changes.
+
+### Changed
+- **A new version downloads only what changed.** After an update the phone downloads only the files that changed (often one
+  small file, about 4 KB), not all of them again (up to 120 KB on the member site and 310 KB on the admin site). The first visit
+  no longer downloads every file twice. "New version ready" works as before, the app still opens without signal, and a version is
+  never a mix of old and new files: each file is checked against the new version's list before it is kept.
+- **Slip photos use much less data.** Photos and screenshots over 250 KB are made smaller on the phone before they are sent (at
+  most 1280 px on the long side): a large screenshot is sent as about 70 KB instead of up to 800 KB, a camera photo as about
+  30-80 KB. PDFs and small pictures are sent as they are. Checked first on invented sample slips: "Read the proof" and Claude read
+  the same amount, date, reference and account number as before. Photos admins add with "Record a payment" are made smaller the
+  same way.
+- **Both sites open faster on slow data:** the phone asks for all the start files at once, and on the admin site Bank check, Bank
+  vs app, Fix the money, the pictures, This week and Errors and slow calls load the first time they are opened. In a slow-3G test the admin sign-in page
+  was ready in 7.7 s instead of 9.1 s, and the member page in 3.3 s instead of 3.9 s.
+- **Files that never change are kept on the phone longer:** the proof-reading libraries for a year (their folders now carry their
+  version), the how-to videos and the icons for a week. The pages, the code and the version are still checked every time.
+- **App icons are about 70% smaller** (the same pictures and sizes).
+
 ## [2.66.1] - 2026-12-24
 
 **Why the nightly backup stopped, shown in the app.** Since 2.29.0 (19 Dec) the app accepts a backup only from the owner's own
