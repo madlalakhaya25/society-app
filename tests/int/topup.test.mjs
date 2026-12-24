@@ -56,10 +56,11 @@ test('ask, the asker is refused, a different admin confirms: the member owes les
 });
 
 test('a cash deposit: R5 more is the cash deposit fee, kept by the society; no top-up', async () => {
-  const p = await M1.call('submitPayment', { amount: 75, paidOn: '2026-12-02', method: 'Cash deposit', file: freshPdf() });
+  // R70 for R65 (an amount of its own, so it is never a possible double of the first payment).
+  const p = await M1.call('submitPayment', { amount: 65, paidOn: '2026-12-05', method: 'Cash deposit', file: freshPdf() });
   await A.call('adminDecidePayment', { sid: SID, no: p.payNo, decision: 'confirmed' });
   const key = 'L00000000000000d4';
-  await seed({ [`${S}/statementLines/${key}`]: { key, d: '2026-12-02', desc: 'CASH DEPOSIT BP0001', amount: 80, payNos: [p.payNo], bp: 'BP-0001', how: 'admin' } });
-  assert.match(await errOf(A.call('adminTopUp', { sid: SID, no: p.payNo, total: 80 })), /cash deposit fee \(R5, kept by the society\)/);
+  await seed({ [`${S}/statementLines/${key}`]: { key, d: '2026-12-05', desc: 'CASH DEPOSIT BP0001', amount: 70, payNos: [p.payNo], bp: 'BP-0001', how: 'admin' } });
+  assert.match(await errOf(A.call('adminTopUp', { sid: SID, no: p.payNo, total: 70 })), /cash deposit fee \(R5, kept by the society\)/);
   assert.ok(!(await A.call('adminTopUps', { sid: SID })).rows.some((x) => x.no === p.payNo));
 });
