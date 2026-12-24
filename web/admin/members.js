@@ -15,7 +15,7 @@ import { askCorrectForm, canPutBack } from './famchange.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload, proofFacts } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
-import { feeMsg } from './remindmsg.js';
+import { feeMsg, payLinkMsg } from './remindmsg.js';
 import { reporterBox } from './deathform.js';
 import { kinCard, kinWire } from './kin.js';
 import { leftCard, leftWire } from './leftundo.js';
@@ -264,6 +264,7 @@ export async function memberView(bp) {
       <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows in To do (Possible doubles) when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
       <details class="card fold"><summary><h2>Edit details</h2></summary>${own ? '<p class="muted">This is your own membership, so a different admin changes it.</p>' : ''}<label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go"${own ? ' disabled' : ''}>Save</button></details>
       <details class="card fold"><summary><h2>Help them sign in</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Send sign-in link</button><div id="ln-out"></div></details>
+      ${full() && m.status === 'active' ? `<details class="card fold" id="pl-fold"><summary><h2>Their own pay link</h2></summary><p class="muted">A private page for ${esc(first(m.name))}: their first name, BP number, what they owe and our bank details, where they send their proof without a code. Only for them: it works 14 days, for one proof, and a new link stops the one before. You send it on WhatsApp yourself. The proof waits for a check by a different admin, as always.</p><p id="pl-now" class="muted"></p><button class="btn alt" type="button" id="pl-go">Make a pay link</button> <button class="btn alt" type="button" id="pl-stop">Stop their link</button><div id="pl-out"></div></details>` : ''}
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = rulesAccepted(m, S.soc);
         const title = S.soc.rulesVersion ? 'Rules and privacy' : 'Privacy notice';
@@ -391,6 +392,7 @@ export async function memberView(bp) {
       .then((r) => { toast(`${r.requestNo} received for ${nameCase(r.person)}. It is now under To do, in Support.`); again(); }, (e) => toast(e.message, 'err'));
   };
   // 2.29.0: the one way to give a member a new secret code: they choose it with this link. It goes to the number on file.
+  if ($('pl-fold')) payLinkWire(m);
   $('ln-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy($('ln-out')); }, (e) => toast(e.message, 'err')));
   if ($('ac-go')) {
     $('ac-d').value = new Date().toISOString().slice(0, 10);
@@ -562,4 +564,23 @@ function refundHtml(m) {
   return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p>${esc(first(m.name))} left with <b>${R(m.credit)}</b> credit (money paid ahead).</p>${owesHtml}
     <label for="rf-a">Name, bank and account number to pay</label><input id="rf-a" autocomplete="off" placeholder="e.g. N Dube, Capitec, 1234567890"><p class="muted">What they still owed when they left is kept back; the rest is given back. A different full admin then pays it and records the reference. The credit comes off and the payment shows in the money ledger.</p>
     <button class="btn" type="button" id="rf-go">Fill in the refund</button></div></div>`;
+}
+
+/**
+ * 2.81.0 (the owner, 24 Dec 2026): Their own pay link on a member's page (paylink.js; full admins, active members). Whether one works
+ * now is asked when the fold opens; Make sends a new one (the old one stops), Stop takes it away at once. Both are in the activity log.
+ */
+function payLinkWire(m) {
+  const now = $('pl-now'), bp = m.bp;
+  const say = (l) => { now.textContent = l && l.until > Date.now() ? `A link works until ${fmtDate(new Date(l.until))}.` : 'No link works now.'; };
+  $('pl-fold').addEventListener('toggle', () => { if ($('pl-fold').open) run('adminPayLink', { op: 'status', bp }, false).then(say, () => {}); });
+  $('pl-go').onclick = () => run('adminPayLink', { op: 'make', bp }, 'Making a link…').then((l) => {
+    S.payLinks[bp] = l; say(l);
+    const text = payLinkMsg(S.soc, { n: m.name, bp }, l);
+    $('pl-out').innerHTML = linkOut({ wa: wa(m.cell, text), text }); wireCopy($('pl-out'));
+  }, (e) => toast(e.message, 'err'));
+  $('pl-stop').onclick = (ev) => twoStep(ev.target, () => run('adminPayLink', { op: 'stop', bp }, 'Saving…').then((r) => {
+    delete S.payLinks[bp]; say(null); $('pl-out').innerHTML = '';
+    toast(r.stopped ? 'Stopped: their pay link does not work any more.' : 'They had no pay link that works.');
+  }, (e) => toast(e.message, 'err')));
 }

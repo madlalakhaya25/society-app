@@ -92,6 +92,10 @@ const actions = {
   memberBuddy: { token: 'abcdefghjkmnpqrstuvw', amount: 150 },
   buddyInfo: { name: 'Jabu', bp: 'BP-0104', amount: 150, levy: 75, society: 'Busizwe Phuthuma', bank: { bank: 'Sample Bank', accountName: 'Sample Society', accountNumber: '0000000000', branchCode: '000000' } },
   buddyPay: { payNo: 'P-0999' },
+  // 2.81.0: the member's own pay link (paylink.js): what the page is told, the proof, and the admin's link (made-up address).
+  payLinkInfo: { name: 'Jabu', bp: 'BP-0104', amount: 150, bank: { bank: 'Sample Bank', accountName: 'Sample Society', accountNumber: '0000000000', branchCode: '000000' }, until: Date.parse('2027-01-07T10:00:00Z') },
+  payLinkPay: { payNo: 'P-0998' },
+  adminPayLink: { url: 'https://members.example.com/?pay=abcdefghjkmnpqrstuvwxyz23456789a', until: Date.parse('2027-01-07T10:00:00Z') },
   memberHold: { choice: { state: 'none', amount: 150, mayStay: true, today: '2026-12-23', last: '2027-01-06' } },
   memberRequests: { requests: [
     // 2.18.0: a request on a name hold, with both names (made-up people).

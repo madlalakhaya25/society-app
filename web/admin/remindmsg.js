@@ -17,7 +17,8 @@ export function remindMsg(soc, c, e, owes, now = Date.now()) {
   const site = (soc.memberUrl || '').replace(/\/$/, '');
   const list = owes && owes.length ? owes : [c];
   const hold = e.hold ? '\nYour family\'s support is on hold. Once everything late is paid and checked, it is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, it is back from Friday.' : '';
-  const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
+  // 2.81.0: with the member's own pay link (e.link) the message carries it instead of the sign-in Pay page.
+  const pay = `Your payment reference: ${e.bp}\n${e.link ? ownLine(e.link) : site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
   const some = list.length === 1 && Number(list[0].amount) < Number(c.amount) ? `${R(list[0].amount)} of ` : '';
   // 2.78.0 (the owner, 24 Dec 2026): no pay-ahead tip for a member on hold: what is late comes first. Kept for everyone else.
   const tip = e.hold ? '' : '\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.';
@@ -59,9 +60,25 @@ export const shareCount = (share) => `Money-in bank lines saved so far: ${(share
 /** One member's counts: "3 of 4 payments without the BP number · the last one had it". */
 export const rowLine = (r) => `${r.without} of ${r.lines} payment${r.lines === 1 ? '' : 's'} without the BP number${r.lastHad ? ' · the last one had it' : ''}`;
 
+/**
+ * 2.81.0 (the owner, 24 Dec 2026): the line with a member's own pay link ({ url, until }), made by an admin for this message
+ * (paylink.js). No code is needed to open it, so the member is asked to keep it to themselves.
+ */
+export function ownLine(link) {
+  return `Your own pay page (no code needed): ${link.url}\nIt shows what you owe and where to send your proof. It works until ${fmtDate(new Date(link.until))}. Please keep it to yourself.`;
+}
+/** 2.81.0: the message for a pay link made on the member's page (Money > a member > Their own pay link). e: { n, bp }. */
+export function payLinkMsg(soc, e, link) {
+  return `Sawubona ${first(e.n)}. From ${soc.name || 'the society'}: your payment reference is ${e.bp}.\n${ownLine(link)}\n\nThank you!`;
+}
+
 const holdDay = (d) => (d ? fmtDate(new Date(d + 'T12:00:00+02:00')) : '');
-/** 2.51.0, To do > On hold (holdtalk.js): the private WhatsApp message to a member on hold, written for the admin. */
+/** 2.51.0, To do > On hold (holdtalk.js): the private WhatsApp message to a member on hold, written for the admin. r.link: their pay link. */
 export function holdMsg(r) {
+  const words = holdWords(r);
+  return r.link ? `${words}\n\n${ownLine(r.link)}` : words; // 2.81.0: their own pay link, when the admin added one
+}
+function holdWords(r) {
   const hi = `Sawubona ${first(r.n)}, this is Busizwe Phuthuma. `;
   if (r.kind === 'leave') return `${hi}We saw that you asked to leave. We would love you to stay. Can we talk? If money is tight, we can agree on a day that works for you. You can still change your mind in the app. Siyabonga.`;
   if (r.kind === 'help') return `${hi}Thank you for telling us that you need help. This stays between you and the admins. You owe ${R(r.amount)} that is late. Which day would work for you? You can pay R75 at a time. Siyabonga.`;

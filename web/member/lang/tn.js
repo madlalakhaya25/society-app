@@ -980,4 +980,17 @@ export default {
   "Payment confirmed": "Tuelo e tlhomamisitswe",
   "Payment sent": "Tuelo e rometswe",
   "Your own R{amount} is still to pay. It was due {date}.": "R{amount} ya gago e sa ntse e tshwanetse go duelwa. E ne e tshwanetse go duelwa ka {date}.",
+  // 2.81.0: the member's own pay link (DRAFT, for first-language review)
+  "Your payment": "Tuelo ya gago",
+  "Cannot pay all of it now?": "Ga o kgone go duela tsotlhe jaanong?",
+  "I will pay on": "Ke tla duela ka letlha",
+  "Tell an admin on WhatsApp": "Bolelela motsamaisi mo WhatsApp",
+  "Sawubona {name}. You owe R{amount}.": "Dumela {name}. O kolota R{amount}.",
+  "Sawubona {name}. Nothing to pay right now. Thank you!": "Dumela {name}. Ga go na se o tshwanetseng go se duela jaanong. Ke a leboga!",
+  "This page is only for you. Please do not share the link. It works until {date}, for one proof.": "Tsebe eno ke ya gago fela. Tsweetswee o se ka wa abelana ka kgolagano. E dira go fitlha {date}, bakeng sa bosupi bo le bongwe.",
+  "Sawubona. This is {name}, {bp}. I need help to pay.": "Dumela. Ke {name}, {bp}. Ke tlhoka thuso go duela.",
+  "Sawubona. This is {name}, {bp}. I will pay R{amount} on {date}.": "Dumela. Ke {name}, {bp}. Ke tla duela R{amount} ka {date}.",
+  "Please choose a day.": "Tsweetswee tlhopha letlha.",
+  "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Ke a leboga, {name}. Re amogetse bosupi jwa gago ({no}). Motsamaisi o tla bo tlhatlhoba.",
+  "This link does not work any more. Please ask an admin for a new one.": "Kgolagano eno ga e sa dira. Tsweetswee kopa motsamaisi e ntšha.",
 };

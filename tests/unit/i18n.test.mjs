@@ -20,7 +20,8 @@ const serverFiles = ['member.js', 'family.js', 'signin.js', 'twice.js', 'buddy.j
   + '\n' + (readFileSync(new URL('adminmembers.js', libDir), 'utf8').match(/export const joinSociety[\s\S]*?\n\}\);/) || [''])[0]
   + '\n' + (readFileSync(new URL('pledge.js', libDir), 'utf8').match(/function who[\s\S]*?(?=\n\/\*\*\n \* The To do list)/) || [''])[0] // 2.51.0: what a member on hold chooses
   + '\n' + (readFileSync(new URL('adminfamily.js', libDir), 'utf8').match(/function cleanPerson[\s\S]*?\n\}/) || [''])[0]
-  + '\n' + (readFileSync(new URL('boost.js', libDir), 'utf8').match(/\/\* -+ members[\s\S]*?\/\* -+ end of members/) || [''])[0]; // 2.55.0: help to finish
+  + '\n' + (readFileSync(new URL('boost.js', libDir), 'utf8').match(/\/\* -+ members[\s\S]*?\/\* -+ end of members/) || [''])[0] // 2.55.0: help to finish
+  + '\n' + (readFileSync(new URL('paylink.js', libDir), 'utf8').match(/\/\* -+ the member's page[\s\S]*$/) || [''])[0]; // 2.81.0: the member's own pay link
 const serverMsgs = [...new Set([...serverFiles.matchAll(/(?:fail|HttpsError\('[a-z-]+',|refused\('[a-z-]+',|ApiError\('[a-z-]+',)\s*\(?(`(?:[^`\\]|\\.)*`|'(?:[^'\\]|\\.)*')/g)].map((m) => m[1].slice(1, -1)))]
   .concat([...serverFiles.matchAll(/(?:NO_MATCH|NO_LINK|const NO|const [A-Z]+_MSG) = '((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]))
   .map((m) => m.replace(/\\'/g, "'").replace(/\$\{[^}]*\}/g, '{v}'))

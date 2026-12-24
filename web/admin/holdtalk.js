@@ -19,10 +19,17 @@ const PARTS = [
   ['silent', 'No choice yet', 'On hold, and nothing chosen in the app yet. Send each one the WhatsApp: they answer with a number. Save what they answer here. Members who owe one contribution are listed first, then two, then more. Their support stays on hold until everything late is paid and checked.'],
   ['stay', 'Promised a day', 'Nothing to do. If the day passes, they move up this list. Saved a wrong day, or agreed on a new one? Change it here.'],
 ];
+/**
+ * 2.81.0 (the owner, 24 Dec 2026): their own pay link in the WhatsApp message (paylink.js). Made only when tapped: a new link stops
+ * the one before. Not for a member who asked to leave.
+ */
+const linkBit = (r) => (r.kind === 'leave' ? '' : S.payLinks[r.bp]
+  ? `<p class="msg ok">Their own pay link is in the message. It works until ${esc(fmtDate(new Date(S.payLinks[r.bp].until)))}, for one proof.</p>`
+  : `<button class="btn alt" type="button" data-hpl="${esc(r.bp)}">Add their own pay link</button>`);
 const card = (r) => `<div class="card">${r.kind === 'silent' ? '' /* its row says it */ : `<h3>${esc(r.n)} ${esc(r.s)}</h3><p class="muted">${esc(r.bp)} · owes ${R(r.amount)} that is late</p>`}
   ${r.kind === 'leave' ? `<p>${r.ready ? 'The 7 days are over: you can confirm it.' : `You can confirm from ${esc(day(r.confirmFrom))}.`}${r.credit > 0 ? ` ${R(r.credit)} paid ahead is to be given back.` : ''}</p>` : ''}${r.until ? `<p>Day: ${esc(day(r.until))}</p>` : ''}
   ${r.told ? `<p class="msg ok">Contacted by ${esc(r.told)}</p>` : ''}
-  ${r.kind === 'stay' ? '' : `${wa(r.c, '') ? `<a class="btn alt" target="_blank" rel="noopener" data-htold="${esc(r.bp)}" href="${esc(wa(r.c, holdMsg(r)))}">WhatsApp them</a>` : '<p class="muted">No cellphone number on file.</p>'}
+  ${r.kind === 'stay' ? '' : `${wa(r.c, '') ? `${linkBit(r)}<a class="btn alt" target="_blank" rel="noopener" data-htold="${esc(r.bp)}" href="${esc(wa(r.c, holdMsg({ ...r, link: S.payLinks[r.bp] })))}">WhatsApp them</a>` : '<p class="muted">No cellphone number on file.</p>'}
     <button class="btn alt" type="button" data-hcall="${esc(r.bp)}">I phoned them</button>`}
   ${answers(r)}
   ${r.kind !== 'leave' ? `<details><summary>${r.kind === 'stay' ? 'Change the day' /* 2.55.3: a wrong day could not be put right until it passed */ : 'Agree on a day'}</summary><label for="hd-${esc(r.bp)}">They pay ${R(r.amount)} by</label><input type="date" id="hd-${esc(r.bp)}"><button class="btn" type="button" data-hagree="${esc(r.bp)}">Save the day</button></details>` : ''}
@@ -78,6 +85,8 @@ export function holdsWire(box) {
   const again = async () => { try { await loadExtras(true); } catch (e) { toast(e.message, 'err'); } if ($('todolist')) renderTodo(); };
   const send = (data, ok, text = 'Saving…') => run('adminPledge', data, text).then(() => { toast(ok); return again(); }, (e) => toast(e.message, 'err'));
   const each = (name, fn) => box.querySelectorAll(`[data-${name}]`).forEach((b) => { b.addEventListener('click', () => fn(b, b.dataset[name])); });
+  // 2.81.0: make their pay link, then the WhatsApp message carries it (drawn again with the link in it).
+  each('hpl', (b, bp) => run('adminPayLink', { op: 'make', bp }, 'Making a link…').then((l) => { S.payLinks[bp] = l; renderTodo(); }, (e) => toast(e.message, 'err')));
   each('htold', (b, bp) => send({ op: 'told', bp, kind: at(bp).kind }, 'Saved: you contacted them.', false));
   each('hcall', (b, bp) => send({ op: 'told', bp, kind: at(bp).kind }, 'Saved: you phoned them.'));
   each('hagree', (b, bp) => send({ op: 'agree', bp, until: $('hd-' + bp).value }, 'Saved. The member sees the day in the app.'));

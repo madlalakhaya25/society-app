@@ -980,4 +980,17 @@ export default {
   "Payment confirmed": "Tefo e tiisitsoe",
   "Payment sent": "Tefo e rometsoe",
   "Your own R{amount} is still to pay. It was due {date}.": "R{amount} ea hao e ntse e lokela ho patoa. E ne e lokela ho patoa ka {date}.",
+  // 2.81.0: the member's own pay link (DRAFT, for first-language review)
+  "Your payment": "Tefo ya hao",
+  "Cannot pay all of it now?": "Ha o kgone ho patala tsohle hona joale?",
+  "I will pay on": "Ke tla patala ka letsatsi",
+  "Tell an admin on WhatsApp": "Bolella motsamaisi ka WhatsApp",
+  "Sawubona {name}. You owe R{amount}.": "Dumela {name}. O kolota R{amount}.",
+  "Sawubona {name}. Nothing to pay right now. Thank you!": "Dumela {name}. Ha ho letho la ho patala hona joale. Kea leboha!",
+  "This page is only for you. Please do not share the link. It works until {date}, for one proof.": "Leqephe lena ke la hao feela. Ka kopo o se ke wa arolelana lehokela. Le sebetsa ho fihlela {date}, bakeng sa bopaki bo le bong.",
+  "Sawubona. This is {name}, {bp}. I need help to pay.": "Dumela. Ke {name}, {bp}. Ke hloka thuso ho patala.",
+  "Sawubona. This is {name}, {bp}. I will pay R{amount} on {date}.": "Dumela. Ke {name}, {bp}. Ke tla patala R{amount} ka {date}.",
+  "Please choose a day.": "Ka kopo kgetha letsatsi.",
+  "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Kea leboha, {name}. Re fumane bopaki ba hao ({no}). Motsamaisi o tla bo hlahloba.",
+  "This link does not work any more. Please ask an admin for a new one.": "Lehokela lena ha le sa sebetsa. Ka kopo kopa motsamaisi le lecha.",
 };

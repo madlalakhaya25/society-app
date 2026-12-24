@@ -980,4 +980,17 @@ export default {
   "Payment confirmed": "Inkokhelo iqinisekisiwe",
   "Payment sent": "Inkokhelo ithunyelwe",
   "Your own R{amount} is still to pay. It was due {date}.": "Owakho u-R{amount} usafanele ukukhokhwa. Bekumele ukhokhwe ngo-{date}.",
+  // 2.81.0: the member's own pay link (DRAFT, for first-language review)
+  "Your payment": "Inkokhelo yakho",
+  "Cannot pay all of it now?": "Awukwazi ukukhokha konke manje?",
+  "I will pay on": "Ngizokhokha ngosuku",
+  "Tell an admin on WhatsApp": "Tshela umphathi ku-WhatsApp",
+  "Sawubona {name}. You owe R{amount}.": "Sawubona {name}. Ukweleta u-R{amount}.",
+  "Sawubona {name}. Nothing to pay right now. Thank you!": "Sawubona {name}. Akukho okufanele ukukhokhe okwamanje. Siyabonga!",
+  "This page is only for you. Please do not share the link. It works until {date}, for one proof.": "Leli khasi elakho wedwa. Sicela ungasabelani ngesixhumanisi. Sisebenza kuze kube ngu-{date}, kubufakazi obubodwa.",
+  "Sawubona. This is {name}, {bp}. I need help to pay.": "Sawubona. Ngingu-{name}, {bp}. Ngidinga usizo lokukhokha.",
+  "Sawubona. This is {name}, {bp}. I will pay R{amount} on {date}.": "Sawubona. Ngingu-{name}, {bp}. Ngizokhokha u-R{amount} ngo-{date}.",
+  "Please choose a day.": "Sicela ukhethe usuku.",
+  "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Siyabonga, {name}. Sithole ubufakazi bakho ({no}). Umphathi uzobuhlola.",
+  "This link does not work any more. Please ask an admin for a new one.": "Lesi sixhumanisi asisasebenzi. Sicela ucele umphathi esisha.",
 };

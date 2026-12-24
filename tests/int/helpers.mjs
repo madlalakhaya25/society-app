@@ -12,6 +12,7 @@ const status = (() => {
 export const URL_ = status.API_URL;
 export const API = `${status.API_URL}/functions/v1/api`;
 const SERVICE = status.SERVICE_ROLE_KEY, ANON = status.ANON_KEY;
+export const ANON_KEY = ANON; // 2.81.0: for a raw call whose reply headers a test reads (paylink.test.mjs)
 
 /** A fresh society id per test file, so files never see each other's data. */
 export const newSid = (name) => `t-${name}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

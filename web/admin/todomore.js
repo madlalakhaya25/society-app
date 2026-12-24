@@ -24,7 +24,7 @@ import { db, collection, query, where, getDocs } from './backend.js';
 
 const more = () => (S.extra && S.extra.more) || { remind: [], extra: [], payerLinks: [], payerTidy: {} };
 /** The member as callRemindMsg wants them: { n, bp, hold } (on hold: the message says when support is back). */
-const who = (r) => ({ n: r.n, bp: r.bp, hold: !!r.hold });
+const who = (r) => ({ n: r.n, bp: r.bp, hold: !!r.hold, link: S.payLinks[r.bp] }); // link (2.81.0): their own pay link, when made
 /** "12 reminded, 7 paid" over the last 7 days (week.js remindScore), or '' before anyone was reminded. */
 export const scoreLine = (s) => (s && s.reminded ? `${s.reminded} reminded, ${s.paid} paid (last 7 days)` : '');
 const msgFor = (r) => callRemindMsg(r.call, who(r), r.owesCalls);
@@ -39,7 +39,7 @@ export function moreHtml(tab) {
     if (!m.remind.length) return (score ? `<p><b>${esc(score)}</b></p>` : '') + empty('Nobody to remind today.');
     const left = m.remind.filter((r) => !r.reminded);
     return `${score ? `<p><b>${esc(score)}</b></p>` : ''}<p class="muted">Members who still owe a contribution: on day 3, on the last day before their family's support goes on hold, and on days 1 and 3 of a new hold (after that they are in On hold). At most three reminders for each contribution; a member drops off once they pay or a payment waits for a check. Each Remind opens WhatsApp with the message written for you; the app cannot send WhatsApp on its own.</p>
-      ${left.length ? `<div class="row tools"><button class="btn" type="button" id="rt-all">Remind all ${left.length} on WhatsApp</button></div>` : ''}<div class="card">${m.remind.map((r) => remindLine(r, wa(r.c, msgFor(r)))).join('')}</div>`;
+      ${left.length ? `<div class="row tools"><button class="btn" type="button" id="rt-all">Remind all ${left.length} on WhatsApp</button></div>` : ''}<div class="card">${m.remind.map((r) => remindLine(r, wa(r.c, msgFor(r)), !!S.payLinks[r.bp])).join('')}</div>`;
   }
   if (tab === 'extra') return (m.extra || []).length ? m.extra.map((a, i) => extraCard(a, i)).join('') : empty();
   if (tab === 'payerlinks') {
@@ -55,6 +55,9 @@ export function moreWire(box, tab) {
   const m = more();
   if (tab === 'remind' && $('rt-all')) $('rt-all').onclick = () => remindQueue(m.remind.filter((r) => !r.reminded && wa(r.c, '')).map((r) => ({ ...who(r), s: r.s, c: r.c, r })), (e) => msgFor(e.r),
     (e) => run('adminMarkReminded', { callId: e.r.callId, bp: e.r.bp }, false).then(() => { e.r.reminded = true; }, () => {}));
+  // 2.81.0: "+ Pay link": their own pay link (a new one stops the one before); the row's Remind then carries it.
+  box.querySelectorAll('[data-rpl]').forEach((b) => { b.onclick = () => run('adminPayLink', { op: 'make', bp: b.dataset.rpl }, 'Making a link…')
+    .then((l) => { S.payLinks[b.dataset.rpl] = l; renderTodo(); }, (e) => toast(e.message, 'err')); });
   box.querySelectorAll('[data-xtra]').forEach((b) => { b.onclick = async () => {
     const a = m.extra[Number(b.dataset.xtra)]; if (!a) return;
     const give = b.dataset.d === 'give';
