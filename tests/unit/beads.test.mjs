@@ -94,14 +94,14 @@ test('the progress picture: the words, the amount as the app writes it, and no n
   assert.doesNotMatch(JSON.stringify([t, full]), /16,275|members|BP-\d|guarantee|payout|claim|cover|insurance|premium/i);
 });
 
-test('one bead detail on a screen: the mark gives way to the own beads; only the first open contribution has the cloth', () => {
+test('one bead detail on a screen: the mark gives way to the own beads; every open contribution has its own cloth (2.81.1)', () => {
   const app = read('member/app.js');
   assert.match(app, /const own = ownBeadsCard\(\);/);
   assert.match(app, /const ids = ACCT && ACCT\.closedOk !== false \? helpedCalls\(ME, ACCT\.allCalls\) : \[\];/);
   assert.match(app, /\$\{own \? icon\('check'\) : markSvg\(\)\}/);
   const calls = read('admin/calls.js');
-  assert.match(calls, /const beaded = open\.find\(\(c\) => !c\.stopped\);/);
-  assert.match(calls, /c === beaded\)/);
+  assert.doesNotMatch(calls, /beaded/);
+  assert.match(calls, /\(fig\[c\.id\] \|\| \{\}\)\.liable \|\| 0, c\.open && !c\.stopped\)/);
   // The same collected total as the card showed before, and as the picture is given.
   assert.match(calls, /clothBlock\(c, done \* c\.amount\)/);
   assert.match(calls, /data-got="\$\{done \* c\.amount\}"/);

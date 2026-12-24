@@ -56,7 +56,7 @@ function clothBlock(c, collected) {
       <p class="muted clnote">One bead is ${R(c.amount)}. Full at ${R(limit)}.${c.due ? `<br>Due ${esc(fmtWhen(c.due))}` : ''}</p>`;
 }
 /** One contribution: who owes it, who has contributed (paid themselves or from money paid ahead) and who still has to pay.
- *  beads: the first open contribution is drawn with the bead cloth (one bead detail on a screen); any other open one keeps the bar. */
+ *  beads: every open contribution is drawn with its own bead cloth (2.81.1, the owner: the cloth on each open one, not only the first). */
 function callCard(c, x, owe, liableN, beads) {
   if (c.stopped) return stoppedCard(c); // 2.76.0: stopped by two full admins: nobody owes it, no progress and no thank-you
   const paidSelf = x ? x.paidLiable : liableN - owe.length, fromAhead = x ? x.creditLiable : 0, still = owe.length;
@@ -172,8 +172,7 @@ export async function callsView() {
   const openOldest = calls.filter((x) => x.open).sort((a, b) => msOf(a.openedAt) - msOf(b.openedAt));
   S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls; S.callFig = { ...S.callFig, ...fig };
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
-  const beaded = open.find((c) => !c.stopped);
-  const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0, c === beaded);
+  const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0, c.open && !c.stopped);
   view(`<section><h1>Money</h1>
     <div class="today fin"><button type="button" data-go="topay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tl">Families to pay<small>${toPay ? 'Approved support: fill in, approve, pay, add the proof' : 'No family is waiting to be paid'}</small></span>${toPay ? `<span class="badge">${toPay}</span>` : ''}</button></div>
     <h2 class="sec">Contributions open now</h2>
