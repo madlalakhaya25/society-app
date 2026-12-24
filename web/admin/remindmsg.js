@@ -19,7 +19,9 @@ export function remindMsg(soc, c, e, owes, now = Date.now()) {
   const hold = e.hold ? '\nYour family\'s support is on hold. Once everything late is paid and checked, it is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, it is back from Friday.' : '';
   const pay = `Your payment reference: ${e.bp}\n${site ? `Pay here: ${site}/?go=pay` : 'Pay on the member page'}`;
   const some = list.length === 1 && Number(list[0].amount) < Number(c.amount) ? `${R(list[0].amount)} of ` : '';
-  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${soc.name || 'the society'}: ${some}the ${R(c.amount)} bereavement contribution for the late ${nameCase(c.person)} (${c.id}) is ${some ? 'still to pay' : 'due'}.${due}${hold}\n\n${pay}\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.\n\nThank you!`;
+  // 2.78.0 (the owner, 24 Dec 2026): no pay-ahead tip for a member on hold: what is late comes first. Kept for everyone else.
+  const tip = e.hold ? '' : '\n\nTip: you can pay ahead for up to 6 contributions in the app, and they are paid for you automatically.';
+  if (list.length === 1) return `Sawubona ${first(e.n)}. A reminder from ${soc.name || 'the society'}: ${some}the ${R(c.amount)} bereavement contribution for the late ${nameCase(c.person)} (${c.id}) is ${some ? 'still to pay' : 'due'}.${due}${hold}\n\n${pay}${tip}\n\nThank you!`;
   const total = list.reduce((t, x) => t + Number(x.amount || 0), 0), old = list[0];
   return `Sawubona ${first(e.n)}. A reminder from ${soc.name || 'the society'}: you owe ${list.length} contributions.\n\n${list.map((x) => `• ${R(x.amount)} for the late ${nameCase(x.person)} (${x.id})`).join('\n')}\n\nTotal: ${R(total)}. A payment pays the oldest one first: ${R(old.amount)} pays ${old.id} for the late ${nameCase(old.person)}.${due}${hold}\n\n${pay}\n\nThank you!`;
 }
