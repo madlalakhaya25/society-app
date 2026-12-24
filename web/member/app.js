@@ -325,7 +325,7 @@ async function renderAcct() {
   // 2.35.0: the Pay tile is hidden only while the big card's own Pay button is on screen. Signed out, or when the card cannot be
   // drawn, the tile is shown, so Pay can always be reached from Home. While the card loads, the tile stays as it was (no flicker).
   const payTile = (on) => $('tile-pay').classList.toggle('hide', !on);
-  if (!signed) { payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); nudge('tile-family', 0); return; }
+  if (!signed) { payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); $('homeref').innerHTML = ''; nudge('tile-family', 0); return; }
   // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
   if (!ACCT && box.classList.contains('hide')) { box.innerHTML = '<div class="acct-wait" aria-hidden="true"></div>'; box.classList.remove('hide'); } // 2.53.0: the card's place is kept, so the page does not jump
   const st = await meState();
@@ -338,7 +338,7 @@ async function renderAcct() {
   HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
   // The main member died and nobody took over yet: the family is told who to speak to.
   const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
-  box.innerHTML = late + homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div><div id="homeref"></div>' + checklist(s);
+  box.innerHTML = late + homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s); // 2.72.2: #homeref is under the tiles (index.html)
   paintHomeHold();
   paintRefTip();
   paintBoost();
@@ -632,7 +632,8 @@ const refKeep = (k) => { try { localStorage.setItem(REF_KEY, JSON.stringify(k));
  * answers only yes or no; the phone asks only when the newest payment went through the bank, and keeps the answer for 12 hours.
  */
 async function paintRefTip() {
-  const box = $('homeref'); if (!box || !ME || !ACCT || member.viewing) return;
+  const box = $('homeref'); if (!box) return;
+  if (!ME || !ACCT || member.viewing) { box.innerHTML = ''; return; } // 2.72.2: outside the account card now, so cleared here
   const bp = ME.bp, last = refAsk(ACCT.payments);
   let k = refKept();
   const step = refPlan(k, bp, last);

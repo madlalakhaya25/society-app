@@ -31,6 +31,8 @@ export function wireTicks(box, id, sel, paint) {
   const draw = () => {
     const all = boxes(), n = all.filter((c) => c.checked).length;
     if (bar) { bar.querySelector('.tbn').textContent = tickWords(n, all.length); bar.querySelector('[data-tickall]').textContent = tickAllWord(n, all.length); }
+    // 2.72.2: every line of the list done (its tick gone): no "None ticked · Tick all" left over a list with nothing to tick.
+    if (bar && bar.classList) bar.classList.toggle('hide', !all.length);
     if (paint) paint(n);
   };
   boxes().forEach((c) => c.addEventListener('change', draw));
@@ -46,3 +48,26 @@ export const mcTickable = (k, n) => !['W', 'S'].includes(k) && n > 1;
 export const dealtLine = (x, note) => ({ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note });
 /** What it says after the ticked lines were saved (ok: how many; failed: why each was not). */
 export const dealtWords = (ok, failed) => `Note saved on ${ok} ${ok === 1 ? 'line' : 'lines'}.${failed.length ? ` ${failed.length} not saved: ${failed[0]}` : ''}`;
+
+/* ---------- The money check's "Record all" (2.72.2, a hands-on test: it recorded lines just marked "Dealt with") ---------- */
+/**
+ * The lines "Record all" still records (pure): a member shown, not recorded yet (done), no note saved on it with "Dealt with…" (noted)
+ * and not sent on with "Yes, this is it" (done too), nor refused by the server on an earlier tap (skip: recorded by hand). The server refuses a noted or tied line as well (adminRecordFromStatement).
+ */
+export const recallLeft = (list) => (list || []).filter((x) => x && x.bp && !x.done && !x.noted && !x.skip);
+/** Its words for those lines, or '' when fewer than 2 are left (then each line's own Record is enough). money: how a rand amount is written. */
+export function recallLabel(left, money = (v) => `R${v}`) {
+  const list = left || [];
+  if (list.length < 2) return '';
+  const total = Math.round(list.reduce((t, x) => t + Math.round(Number(x.amount || 0) * 100), 0)) / 100;
+  return `Record all ${list.length} (${money(total)})`;
+}
+/**
+ * What the record-from-statement call needs for one money check line (pure). x: the money check line; l: its line on the statement as
+ * read on this phone (or none). 2.72.2: with the line's key (and fee), so the server can see the line was dealt with or tied already and
+ * refuse it, as Bank vs app's Record does. A line that also has money out is sent without the key (the server's key has none).
+ */
+export function mcRecordSend(x, l) {
+  const keyed = l && Number(l.out || 0) === 0 && /^L[0-9a-f]{16}$/.test(String(x.key || ''));
+  return { bp: x.bp, amount: x.amount, date: x.date, line: x.line, amounts: l ? [l.in, l.bal] : [x.amount], ...(keyed ? { key: x.key, fee: Number(l.fee || 0) } : {}) };
+}

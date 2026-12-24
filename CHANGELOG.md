@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.72.2] - 2026-12-24
+
+**Fixes from a hands-on test of the money screens and the BP reference card.** No rule, tier or matching change.
+
+### Fixed
+- **Money check, "Record all" recorded lines just marked "Dealt with…"** (money safety). After "Dealt with N ticked…" (or one line's
+  "Dealt with…", or "Yes, this is it"), the filled "Record all 3 (R300)" was still there and recorded all of them. Now Record all
+  leaves those lines out, its count and amount follow, and it goes once fewer than 2 lines are left. The page also sends each line's
+  key, so the server refuses by itself a line that has a note or is already tied to a payment ("This bank line already has a note…",
+  "…already tied to P-…"), names it, and records the rest. A line put back on the list can be recorded again.
+- **Bank vs app: ticked lines for different members were offered "as one payment"** (its sheet says "One member paid in parts"). When
+  the ticked lines show different members' BP numbers, "Record each for its member" is the filled button, first, and "as one payment"
+  is off with "Lines for different members". Lines of one member, or with no BP number, work as before.
+- **Member Home: the "Please use BP-… as the reference" card came late** (6 to 9 seconds on slow data) above the admins' notice and the
+  tiles, and pushed them about 190 px down, so a member reaching for Pay could tap Copy. The card is now under the tiles, so nothing
+  moves when it comes. Same words.
+- **The "Reminders" bar** of "Remind N one after another" stayed on screen after opening another screen. It now ends when another
+  screen opens.
+- **A "None ticked · Tick all" bar** stayed over a money check group after every line in it was done. It is hidden now.
+
 ## [2.72.0] - 2026-12-24
 
 **More bank lines tie themselves, only when the app is certain; and cash batches.** Options 1 and 4 of the auto-linking review.
