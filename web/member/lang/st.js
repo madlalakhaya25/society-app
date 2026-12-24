@@ -969,4 +969,14 @@ export default {
   "R{n}, once. This is next.": "R{n}, hang feela. Ke eona e latelang.",
   "Your family’s support is on hold until everything late is paid and checked.": "Tšehetso ea lelapa la hao e emisitsoe ho fihlela tsohle tse liphetetseng li lefuoe 'me li hlahlojoe.",
   "We are checking this request. An admin will contact you.": "Re hlahloba kopo ena. Motsamaisi o tla ikopanya le uena.",
+  // 2.80.0: welcome after joining, support is back, a payment confirmed or being checked. DRAFT for first-language review.
+  "Welcome to {name}": "O amohetsoe ho {name}",
+  "Add your family list while you are here.": "Kenya lethathamo la lelapa la hao ha u sa le mona.",
+  "Your family is supported again.": "Lelapa la hao le tšehetsoa hape.",
+  "From {date}. Everything late is paid and checked. Siyabonga.": "Ho tloha ka {date}. Tsohle tse neng li le morao li patetsoe 'me li hlahlobiloe. Re a leboha.",
+  "{no} · checked on {date}. Siyabonga.": "{no} · e hlahlobiloe ka {date}. Re a leboha.",
+  "R{amount} is waiting for an admin to check it.": "R{amount} e emetse hore motsamaisi a e hlahlobe.",
+  "You do not need to send it again.": "Ha o hloke ho e romela hape.",
+  "Payment confirmed": "Tefo e tiisitsoe",
+  "Payment sent": "Tefo e rometsoe",
 };

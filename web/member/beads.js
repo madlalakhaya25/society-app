@@ -1,13 +1,15 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The bead work (2.79.0, "Quiet Home and bead cloth", the owner's yes of 24 Dec 2026): ONE shared drawing for every bead detail, so
 // they look the same everywhere. Drawn in code, no image files. The same file is in web/member and web/admin (a unit test checks).
-// At most one bead detail on a screen, and never on money lists, forms, errors, warnings or a grieving family's screens (the quiet
-// Home's candle is its own drawing, the one thing on that screen).
+// House rule (2.80.0, the owner's choice B): bead ICONS (beadIcon) say what a thing is, so they are allowed on tiles and rows.
+// DECORATION (cloth, band, mark, own beads, a large icon over a heading) stays one bead detail on a screen. Line icons stay for
+// navigation, forms, money lists, errors and warnings. A grieving family's screens (quiet Home, after a death is reported, the
+// after-death picture) have the muted candle only: nothing cheerful.
 // Colours: the SVG only names them (classes bd-n, bd-b, …, set in theme.css per look); canvas pictures use HEX below.
-//   n navy, b blue, s silver-blue, g gold, o orange, c cream, w white
+//   n navy, b blue, s silver-blue, g gold, o orange, c cream, f flame, k green, w white
 
 /** The colours of the logo for a picture drawn on a canvas (the WhatsApp pictures are the same in every look). */
-export const HEX = { n: '#002F57', b: '#2B70A4', s: '#A7D0ED', g: '#EBB963', o: '#CC842C' };
+export const HEX = { n: '#002F57', b: '#2B70A4', s: '#A7D0ED', g: '#EBB963', o: '#CC842C', c: '#FFF3D6', f: '#F8DA98', k: '#146C3C', w: '#F4F8FC' };
 
 /** The diamond pattern of the cloth (the owner's choice): the top five rows of ten; the next five mirror them, then it repeats. */
 const PATTERN = ['nbsbnnbsbn', 'bsbnggnbsb', 'sbngoognbs', 'bngonnognb', 'ngonssnogn'];
@@ -65,6 +67,16 @@ export function markSvg(empty = false) {
   MARK.forEach((row, y) => row.forEach((c, i) => { body += dot((5 - row.length) * 5 + i * 10 + 5, y * 10 + 5, 4.8, empty ? '' : c); }));
   return svg('mark', 50, 50, body);
 }
+/** 2.80.0, the loading picture: the same diamond as rings, its beads filling one after another (theme.css .ld-beads). */
+export function fillSvg() {
+  let body = '', i = 0;
+  MARK.forEach((row, y) => row.forEach((c, x) => {
+    const cx = (5 - row.length) * 5 + x * 10 + 5, cy = y * 10 + 5;
+    body += `${dot(cx, cy, 4.6, '')}<circle class="bd-${c} ldb" style="animation-delay:${(i * 0.12).toFixed(2)}s" cx="${cx}" cy="${cy}" r="4.8"/>`;
+    i += 1;
+  }));
+  return svg('ldx', 50, 50, body);
+}
 
 /**
  * The families this member helped, as contribution numbers, oldest first: paid, never one that was stopped (as pledge.js helpedOf), and
@@ -78,17 +90,43 @@ export function helpedCalls(m, calls) {
 /** The colour of the member's n-th own bead (0 is the first). */
 export const ownColour = (i) => ['n', 'b', 'o', 'g'][i % 4];
 
-/**
- * The quiet Home's candle: a flame, the candle with a small diamond on it, and its base, all of beads. Positions as on the owner's
- * picture (a bead every 10 across).
- */
-export function candleSvg() {
-  const flame = [['c'], ['f', 'f'], ['g', 'c', 'g'], ['g', 'c', 'c', 'g'], ['o', 'o', 'o'], ['o', 'o']];
-  const body = ['wwwww', 'wwwww', 'ggggg', 'bgwgb', 'gwowg', 'bgwgb', 'ggggg', 'wwwww', 'wwwww', 'wwwww'];
-  let out = '';
-  flame.forEach((row, y) => row.forEach((c, i) => { out += `<circle class="bd-${c}" cx="${45 - (row.length - 1) * 5 + i * 10}" cy="${5 + y * 9}" r="4.6"/>`; }));
-  out += '<circle class="bd-s" cx="45" cy="61" r="2.4"/>';
-  body.forEach((row, y) => [...row].forEach((c, i) => { out += `<circle class="bd-${c}" cx="${25 + i * 10}" cy="${70 + y * 9.6}" r="4.6"/>`; }));
-  for (let i = 0; i < 9; i += 1) out += `<circle class="bd-o" cx="${5 + i * 10}" cy="166" r="4.6"/>`;
-  return svg('candle', 90, 171, out);
+/* ---------- bead icons (2.80.0) ---------- */
+// One character is one bead (its colour above), '.' is empty. The owner's designs of 24 Dec 2026.
+const grid = (s) => s.split(' ');
+export const ICONS = {
+  candle: grid('....g.... ...ggg... ..ggfgg.. ..gfcfg.. ..ogfgo.. ...ooo... ....n.... ..bbbbb.. ..bsgsb.. ..bgogb.. ..bsgsb.. ..bbbbb.. nnnnnnnnn'),
+  'candle-muted': grid('....g.... ...ggg... ..ggfgg.. ..gfcfg.. ..ggfgg.. ...ggg... ....n.... ..sssss.. ..sssss.. ..ssgss.. ..sssss.. ..sssss.. bbbbbbbbb'),
+  'helping-hands': grid('.....o..... ....ogo.... .....o..... ........... n.........g nn.......gg nn.n...g.gg nn.nn.gg.gg nnn.n.g.ggg .nnnn.gggg. ..nnn.ggg.. ..bbb.sss..'),
+  heart: grid('.oo...oo. oooo.oooo ooooooooo ooogggooo .ogggggo. ..ogggo.. ...ogo... ....o....'),
+  family: grid('......n...... ....nnnnn.... ..nnn...nnn.. nnn.......nnn .b.........b. .b...ggg...b. .b...ggg...b. .b.........b. .b.o.ggg.o.b. .booogggooob. .bbbbbbbbbbb.'),
+  coin: grid('...ooooo... ..o.....o.. .o.nnnn..o. o..n...n..o o..n...n..o o..nnnn...o o..n.n....o o..n..n...o .o.n...n.o. ..o.....o.. ...ooooo...'),
+  check: grid('...kkkkk... .kkkkkkkkk. .kkkkkkkkk. kkkkkkkkwkk kkkkkkkwwkk kkwkkkwwkkk kkwwkwwkkkk kkkwwwkkkkk .kkkwkkkkk. .kkkkkkkkk. ...kkkkk...'),
+  hourglass: grid('nnnnnnnnn .b.....b. .bgggggb. ..bgggb.. ...bgb... ....b.... ...b.b... ..b.o.b.. .b.ooo.b. .booooob. nnnnnnnnn'),
+  calendar: grid('..o.....o.. nnonnnnnonn nnnnnnnnnnn b.........b b.s.s.s.s.b b....ggg..b b.s..gog..b b....ggg..b b.s.s.s.s.b b.........b bbbbbbbbbbb'),
+  bell: grid('....n.... ...ooo... ..ooooo.. ..ooooo.. ..ooooo.. .ogggggo. .ooooooo. ooooooooo nnnnnnnnn ......... ...nnn...'),
+  people: grid('....nnn.... .bb.nnn.bb. .bb.nnn.bb. ........... ....ggg.... .bb.ggg.bb. bbbgggggbbb bbbgggggbbb bbbgggggbbb'),
+  person: grid('...nnn... ..nnnnn.. ..nnnnn.. ...nnn... ......... ..bbbbb.. .bbbgbbb. bbbgggbbb bbbbgbbbb'),
+  document: grid('nnnnnn... n....nn.. n....nnn. n.sss..n. n......n. n.ssss.n. n......n. n.s..ggg. n....gog. n....ggg. nnnnno.o.'),
+  bank: grid('.....n..... ...nnnnn... .nnnngnnnn. nnnnnnnnnnn ........... .b..b.b..b. .b..b.b..b. .b..b.b..b. ........... ooooooooooo nnnnnnnnnnn'),
+  chat: grid('.bbbbbbbbb. bb.......bb b.ggggggg.b b.........b b.ggggg...b bb.......bb .bbbbbbbbb. ..bb....... ..b........'),
+};
+/** An icon's beads: [{ x, y, colour }], with its width and height in beads. */
+export function iconBeads(name) {
+  const g = ICONS[name], beads = [];
+  g.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') beads.push({ x, y, colour: ch }); }));
+  return { w: g[0].length, h: g.length, beads };
 }
+/**
+ * One bead icon as SVG; its size comes from the CSS. big: drawn large (over a heading), so each bead has its small light; on a tile
+ * the beads are a little fuller and have none, so the shape holds. cls: an extra class.
+ */
+export function beadIcon(name, { big = false, cls = '' } = {}) {
+  const { w, h, beads } = iconBeads(name), r = big ? 4.7 : 5.2;
+  const body = beads.map((b) => {
+    const x = b.x * 10 + 5, y = b.y * 10 + 5;
+    return `<circle class="bd-${b.colour}" cx="${x}" cy="${y}" r="${r}"/>${big ? `<circle class="bd-hl" cx="${x - 1.4}" cy="${y - 1.4}" r="1"/>` : ''}`;
+  }).join('');
+  return svg(`bico bi-${name}${cls ? ' ' + cls : ''}`, w * 10, h * 10, body);
+}
+/** The quiet Home's candle: the muted candle, large. It is the only candle and the only bead work on that screen. */
+export const candleSvg = () => beadIcon('candle-muted', { big: true, cls: 'candle' });

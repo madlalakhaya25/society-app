@@ -14,7 +14,7 @@ import { db, collection, query, where, orderBy, limit, getDocs } from './backend
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
-import { markSvg } from './beads.js';
+import { markSvg, beadIcon } from './beads.js';
 import { moreHtml, moreWire } from './todomore.js';
 import { holdsHtml, holdsWire } from './holdtalk.js';
 import { kinTodo } from './kin.js';
@@ -29,7 +29,8 @@ import { inWaves } from './todowaves.js';
 import { waitingMine } from './waitfor.js';
 
 /* ---------- to do ---------- */
-const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', second: 'i-check', confirm: 'i-search', remind: 'i-bell', codes: 'i-chat', doubles: 'i-dups', holds: 'i-chat' };
+// 2.80.0: each row of work has its bead icon (beads.js); a support request is the muted candle.
+const ICON = { payments: 'hourglass', approvals: 'family', requests: 'candle-muted', second: 'person', confirm: 'people', remind: 'bell', codes: 'chat', doubles: 'coin', holds: 'helping-hands' };
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase(), { approvers: (S.soc || {}).payoutApprovers || [] });
 /**
@@ -125,7 +126,7 @@ function callLines() {
 // 2.32.0: the red labels say what they mean ("Support was on hold", "Names do not match"); the same counts as before.
 const pills = (r) => `${r.clash ? `<span class="pill">Support was on hold${r.clash > 1 ? ` (${r.clash})` : ''}</span> ` : ''}${r.hold ? `<span class="pill">Names do not match${r.hold > 1 ? ` (${r.hold})` : ''}</span> ` : ''}`;
 /** One row of work, opening its group (To do's "Also waiting"). A group with nothing waiting is drawn calm. */
-const rowHtml = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"${r.n ? '' : ' class="is-zero"'}><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ICON[r.key]}"/></svg></span><span class="tl">${esc(r.label)}${r.sub || r.hold || r.clash ? `<small>${pills(r)}${esc(r.sub || '')}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
+const rowHtml = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"${r.n ? '' : ' class="is-zero"'}><span class="tic" aria-hidden="true">${beadIcon(ICON[r.key])}</span><span class="tl">${esc(r.label)}${r.sub || r.hold || r.clash ? `<small>${pills(r)}${esc(r.sub || '')}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
 /**
  * 2.35.0: the oldest thing in the group the "Next thing to do" card opens, in one or two short lines, so the admin knows what
  * the button opens: the oldest payment to check (who, BP number, how much, when it was sent), or the oldest family change or death

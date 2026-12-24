@@ -969,4 +969,14 @@ export default {
   "R{n}, once. This is next.": "R{n}, kube kanye. Yiyo elandelayo.",
   "Your family’s support is on hold until everything late is paid and checked.": "Inkxaso yosapho lwakho imisiwe de kuhlawulwe yonke into eselibele kwaye ihlolwe.",
   "We are checking this request. An admin will contact you.": "Siyasijonga esi sicelo. Umlawuli uza kuqhagamshelana nawe.",
+  // 2.80.0: welcome after joining, support is back, a payment confirmed or being checked. DRAFT for first-language review.
+  "Welcome to {name}": "Wamkelekile ku-{name}",
+  "Add your family list while you are here.": "Faka uluhlu losapho lwakho njengoko usalapha.",
+  "Your family is supported again.": "Usapho lwakho luyaxhaswa kwakhona.",
+  "From {date}. Everything late is paid and checked. Siyabonga.": "Ukusukela ngomhla we-{date}. Yonke into ebisemva ihlawulwe yaza yahlolwa. Enkosi.",
+  "{no} · checked on {date}. Siyabonga.": "{no} · ihlolwe ngomhla we-{date}. Enkosi.",
+  "R{amount} is waiting for an admin to check it.": "I-R{amount} ilinde umlawuli ukuba ayijonge.",
+  "You do not need to send it again.": "Akufuneki uyithumele kwakhona.",
+  "Payment confirmed": "Intlawulo iqinisekisiwe",
+  "Payment sent": "Intlawulo ithunyelwe",
 };

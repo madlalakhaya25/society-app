@@ -2,6 +2,25 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.80.0] - 2026-12-24
+
+**Bead icons everywhere and seven more bead screens** (the owner's choice B and yes on 24 December 2026). No rule, amount, hold or waiting period changes.
+
+### Added
+- **Bead icons** (drawn in code): on the five Home tiles (a coin, a house for My family, a candle for Report a death, a chat bubble, a person) and on the admin To do rows. Support requests have the soft candle. Line icons stay for moving around, forms, money lists, errors and warnings.
+- **Your payments**: the newest payment shows as beads. Being checked: an hourglass, "Payment sent", "You do not need to send it again". Confirmed (for 7 days): a green tick, with the amount, who it was for, anything still to pay and the day it was checked. A payment not accepted keeps its card with the reason, and a family dealing with a death sees no tick.
+- **Welcome after joining**: the bead diamond and "Welcome to Busizwe Phuthuma", once, with a reminder to add the family list while it is empty.
+- **Support is back**: for 7 days after a hold ends, Home shows a bead calendar, "Your family is supported again", with the day.
+- **Help** has a bead band at the top.
+- Admin, **Bank vs app**: when nothing is apart and nothing is left to fix, the bead diamond and "Bank and app agree, R0.00 apart".
+
+### Changed
+- **The loading picture** is the bead diamond filling up (societies that chose another loading picture keep it).
+- **The after-death picture** for WhatsApp is now calm: the soft candle, "What we did together", "For the late …", the amount and the day it was given to the family. No heart and no cheer.
+- After sending a payment the picture is the hourglass; after reporting a death it is the soft bead candle, also on the quiet Home.
+- **The shield is gone** from the app.
+- Translations of the new member text are drafts for a first-language reader.
+
 ## [2.79.0] - 2026-12-24
 
 **Quiet Home and the bead work** (the owner said yes on 24 December 2026). No rule, amount, hold or waiting period changes.

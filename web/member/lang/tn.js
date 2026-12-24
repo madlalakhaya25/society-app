@@ -969,4 +969,14 @@ export default {
   "R{n}, once. This is next.": "R{n}, gangwe fela. Ke yone e e latelang.",
   "Your family’s support is on hold until everything late is paid and checked.": "Tshegetso ya lelapa la gago e emisitswe go fitlha tsotlhe tse di tshotseng morago di duelwe mme di tlhatlhobiwe.",
   "We are checking this request. An admin will contact you.": "Re tlhatlhoba kopo e. Motsamaisi o tla ikgolaganya le wena.",
+  // 2.80.0: welcome after joining, support is back, a payment confirmed or being checked. DRAFT for first-language review.
+  "Welcome to {name}": "O amogelesegile mo {name}",
+  "Add your family list while you are here.": "Tsenya lenaane la lelapa la gago fa o santse o le fano.",
+  "Your family is supported again.": "Lelapa la gago le tshegediwa gape.",
+  "From {date}. Everything late is paid and checked. Siyabonga.": "Go tloga ka {date}. Tsotlhe tse di neng di le morago di duetswe mme di tlhatlhobilwe. Re a leboga.",
+  "{no} · checked on {date}. Siyabonga.": "{no} · e tlhatlhobilwe ka {date}. Re a leboga.",
+  "R{amount} is waiting for an admin to check it.": "R{amount} e emetse gore motsamaisi a e tlhatlhobe.",
+  "You do not need to send it again.": "Ga o tlhoke go e romela gape.",
+  "Payment confirmed": "Tuelo e tlhomamisitswe",
+  "Payment sent": "Tuelo e rometswe",
 };

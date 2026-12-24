@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Shared by both sites (identical copy in web/member and web/admin; CI checks they match): looks (themes), the loader, drawn icons, tick,
 // counting numbers.
+import { fillSvg } from './beads.js';
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private window: the look just is not remembered */ } } };
 
 /* ---------- looks ---------- */
@@ -41,8 +42,9 @@ export function lookPicker(el, onPick, selected) {
 /* ---------- the loader (2.60.0): the moving picture while a page loads ---------- */
 // The society's super admin chooses one for everybody (More > Colours and writing; the server keeps it as society.loader). Each is
 // drawn in theme.css from a class on #loader (ld-comet, ...), using the same few empty pieces inside .ldlogo (LOADER_INNER, also
-// written out in each index.html). Bead ring is the one the app always had, so nothing changes until a super admin picks another.
-export const LOADERS = [['beads', 'Bead ring (today)'], ['comet', 'Comet orbit'], ['draw', 'Drawing ring'], ['ripple', 'Heartbeat ripple'], ['hands', 'Three hands'], ['shine', 'Shine and bar'],
+// written out in each index.html). The default, 'beads', is since 2.80.0 the bead diamond filling in turn (the owner, 24 Dec 2026;
+// before, a ring of beads round the logo), so it changes for a society that never chose another.
+export const LOADERS = [['beads', 'Beads filling (today)'], ['comet', 'Comet orbit'], ['draw', 'Drawing ring'], ['ripple', 'Heartbeat ripple'], ['hands', 'Three hands'], ['shine', 'Shine and bar'],
   ['circle', 'Community circle'], ['gold', 'Gathering gold'], ['motto', 'Motto ring']];
 export const DEFAULT_LOADER = 'beads';
 export const LOADER_INNER = '<img src="logo.jpg" alt=""><svg viewBox="0 0 112 112"><circle class="ldtrack" cx="56" cy="56" r="52"/><circle class="ldarc" cx="56" cy="56" r="52"/></svg><i></i><i></i><i></i>';
@@ -54,6 +56,7 @@ const at = (r, deg) => { const a = (deg * Math.PI) / 180; return [+(74 + r * Mat
 const MOTTO = 'IZANDLA ZIYAGEZANA · BUSIZWE PHUTHUMA ·';
 /** The drawing of a loader that has one (else ''); id keeps the motto's path id different in the loader and in each preview. */
 export function loaderSvg(k, id = '') {
+  if (k === 'beads') return fillSvg();
   let inner = '';
   if (k === 'circle') {
     // Eight people (a head and shoulders) at 45° steps, gold and navy in turn; the ring's gaps fall where they stand.
@@ -109,7 +112,6 @@ const PATHS = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   inbox: '<path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h5l1.5 2.5h5L16 13h5"/>',
   chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 10h8M8 13h5"/>',
-  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   chart: '<path d="M4 20V11M10 20V5M16 20v-7M2 20h20"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
