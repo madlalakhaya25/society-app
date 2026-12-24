@@ -9,6 +9,7 @@ import { reportedByMe, statusList, ID_KINDS, idEnding } from './deathform.js';
 import { toDate } from './fmt.js';
 import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
+import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js'; // 2.67.0: photos over 250 KB made smaller
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
 import { holdsList, CLASH_TOP } from './holds.js';
 import { PAY_REASONS, payReasonText } from './payreasons.js';
@@ -1234,7 +1235,7 @@ export function slipLink(x) {
   if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return ` · <a class="lnk" href="${esc(old)}" target="_blank" rel="noopener noreferrer">View</a>`;
   return old ? ` · ${esc(old)}` : '';
 }
-/** A chosen photo or PDF as { type, data } (base64). Large photos are shrunk like on the member page. */
+/** A chosen photo or PDF as { type, data } (base64). Photos over 250 KB are made smaller like on the member page (slipsize.js). */
 /** What the shared record form (record.js) needs from this page. */
 export const recDeps = { run: (...a) => run(...a), toast: (m, k) => toast(m, k), askSure: (...a) => askSure(...a), fileForUpload: (f) => fileForUpload(f) };
 export function fileForUpload(f) {
@@ -1243,14 +1244,16 @@ export function fileForUpload(f) {
     const r = new FileReader();
     r.onerror = () => bad(new Error('The file could not be read. Please try again.'));
     r.onload = () => {
-      if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size <= 700e3) return ok({ type: f.type, data: String(r.result).split(',')[1] });
+      const data = String(r.result).split(',')[1];
+      if (!shrinks(f.type, f.size)) return ok({ type: f.type, data });
       const img = new Image();
-      img.onerror = () => ok({ type: f.type, data: String(r.result).split(',')[1] });
+      img.onerror = () => ok({ type: f.type, data });
       img.onload = () => {
-        const k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = document.createElement('canvas');
-        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        ok({ type: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.82).split(',')[1] });
+        const { w, h } = shrunkSize(img.width, img.height), c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        const made = c.toDataURL('image/jpeg', QUALITY).split(',')[1];
+        ok(smaller(made, data) === made ? { type: 'image/jpeg', data: made } : { type: f.type, data });
       };
       img.src = String(r.result);
     };

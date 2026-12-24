@@ -16,8 +16,6 @@ import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
-import { reconcileView } from './moneycheck.js';
-import { bankGapView } from './bankgap.js'; // 2.56.0, Bank vs app
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
@@ -25,10 +23,15 @@ import { moved } from './adminnav.js';
 import { idChecks } from './deathform.js';
 import { reasonEl } from './reasons.js';
 import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.56.1: Back closes an open bottom sheet
-import { weekView } from './week.js';
 import { payersView } from './payers.js';
-import { fixMoneyView, otherToolsView } from './fixmoney.js';
-import { helpCellView, lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView } from './pictures.js';
+// 2.67.0: screens most admins open rarely load the first time they are opened, so there is less to download before the sign-in
+// page shows (Bank check and Bank vs app, Fix the money, the pictures, This week). They are still kept for offline use (sw.js).
+const later = (file, name) => (...a) => import(file).then((m) => m[name](...a), (e) => { toast('This page could not open. Check your signal and try again.', 'err'); throw e; });
+const reconcileView = later('./moneycheck.js', 'reconcileView');
+const bankGapView = later('./bankgap.js', 'bankGapView'); // 2.56.0, Bank vs app
+const weekView = later('./week.js', 'weekView');
+const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'), otherToolsView = later('./fixmoney.js', 'otherToolsView');
+const [helpCellView, lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['helpCellView', 'lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
 bigWriting();
