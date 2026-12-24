@@ -19,7 +19,7 @@ const READS = [
   'memberHold', 'memberRequests', 'requestStatus', 'findMyNumber', 'buddyInfo', 'helpInfo', 'joinInfo',
   // admins
   'adminAlerts', 'adminOwed', 'adminDeposits', 'adminUsage', 'adminIdeas', 'adminDoubles', 'adminPayers', 'adminPayerMemory', 'adminFlags',
-  'adminTodoMore', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
+  'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
   'adminSendList', 'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
   'adminEarlySuggest', 'adminProblems',
 ];
