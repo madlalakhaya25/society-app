@@ -17,3 +17,8 @@ export const first = (n) => nameCase(n).split(' ')[0];
 export const methodLabel = (m) => (m === 'Cash to an admin' ? 'Sent through an admin' : m || '');
 /** Sentence case for a stored word such as "to-check" or "active": first letter capital, dashes as spaces. */
 export const sc = (s) => { const v = String(s ?? '').replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); };
+/**
+ * 2.66.0: the app's copy of this payment's slip was deleted 4 months after the payment was settled (the owner's backup script had
+ * copied it to Google Drive and checked the copy): admins open it in Drive, with their own Google access, instead of the picture.
+ */
+export const slipInDrive = (x) => !!(x && !x.file && x.archived && x.archived.deletedAt && /^https:\/\/drive\.google\.com\//.test(String(x.driveUrl || '')));

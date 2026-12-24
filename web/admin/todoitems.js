@@ -3,7 +3,7 @@
 // doubles, reading proofs, and the small pieces they share: ask-to-confirm, person sheet, file links, lightbox.
 // Claude's suggestions (2.8.0): what Claude read from a proof or certificate, and its note on a pair of possible
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
-import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa, nameCase } from './format.js';
+import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa, nameCase, slipInDrive } from './format.js';
 import { familyWaMsg, certNamesOf } from './familymsg.js';
 import { reportedByMe, statusList, ID_KINDS, idEnding } from './deathform.js';
 import { toDate } from './fmt.js';
@@ -1223,12 +1223,14 @@ export function addThanks(t) {
  */
 function slipBtn(x, label) {
   if (x.file) return `<button class="btn alt" type="button" data-file="${esc(x.file)}">${esc(label)}</button>`;
+  if (slipInDrive(x)) return `<p class="muted">Slip in Google Drive</p><a class="btn alt" href="${esc(x.driveUrl)}" target="_blank" rel="noopener noreferrer">View (Google Drive)</a>`;
   const old = String(x.driveUrl || '');
   if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return `<a class="btn alt" href="${esc(old)}" target="_blank" rel="noopener noreferrer">${esc(label)} (Google Drive)</a>`;
   return old ? `<p class="muted">Slip: ${esc(old)}</p>` : '';
 }
 export function slipLink(x) {
   if (x.file) return ` · <button class="lnk" type="button" data-file="${esc(x.file)}">View</button>`;
+  if (slipInDrive(x)) return ` · <span class="muted">Slip in Google Drive</span> <a class="lnk" href="${esc(x.driveUrl)}" target="_blank" rel="noopener noreferrer">View (Google Drive)</a>`;
   if (x.fileDeletedAt) return ` · <span class="muted">Certificate deleted ${esc(fmtDate(x.fileDeletedAt))}${x.fileDeletedAfter ? ` (kept ${esc(x.fileDeletedAfter)} months)` : ''}</span>`;
   const old = String(x.driveUrl || '');
   if (/^https:\/\/(drive|docs)\.google\.com\//.test(old)) return ` · <a class="lnk" href="${esc(old)}" target="_blank" rel="noopener noreferrer">View</a>`;
@@ -1281,9 +1283,21 @@ export async function openFile(path) {
   // Opening a payment's proof on To do claims it (app.js: phoneClaim; on a laptop the payment shown is claimed already).
   try {
     const r = await run('adminFileLink', { path }, 'Opening…');
+    if (r.drive) return driveNote(r.drive); // 2.66.0: the app's copy was deleted; the slip is in Google Drive
     if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }
     openLightbox(r.url);
   } catch (e) { toast(e.message, 'err'); }
+}
+/** 2.66.0: a slip kept only in Google Drive: say so, with the link (a new tab opened after a wait is often blocked by the phone). */
+function driveNote(url) {
+  const old = $('ask'); if (old) old.remove();
+  const d = document.createElement('div'); d.id = 'ask';
+  d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Slip in Google Drive</h2><p class="muted">The app deleted its own copy 4 months after the payment was settled. The slip is kept in the society's Google Drive.</p><a class="btn" href="${esc(url)}" target="_blank" rel="noopener noreferrer" id="ask-ok">View (Google Drive)</a><button type="button" class="btn alt" id="ask-no">Close</button></div>`;
+  document.body.appendChild(d);
+  const close = () => { off(); d.remove(); };
+  const off = onEscape(close);
+  d.querySelector('#ask-no').onclick = close;
+  d.querySelector('#ask-ok').addEventListener('click', () => setTimeout(close, 300));
 }
 /** Escape closes an open question: fn runs. Returns what takes it off again. */
 function onEscape(fn) {

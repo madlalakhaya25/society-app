@@ -39,7 +39,9 @@ async function notTwoLines(sid, no, other) {
   if (why) fail(why);
 }
 const dblRow = (x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), paidOn: x.paidOn || '', items: x.items || [], by: x.recordedByName || 'the member',
-  status: x.status, at: rules.whenMs(x.receivedAt) || null, file: x.file || '' });
+  status: x.status, at: rules.whenMs(x.receivedAt) || null, file: x.file || '',
+  // 2.66.0: the app's copy of the slip was deleted 4 months after the payment was settled; it is in the owner's Google Drive.
+  ...(!x.file && x.archived && x.archived.deletedAt && x.driveUrl ? { driveUrl: x.driveUrl, archived: { deletedAt: x.archived.deletedAt } } : {}) });
 
 /**
  * Full admins: every pair of payments that may be the same money, worked out from all payments so older pairs show too:

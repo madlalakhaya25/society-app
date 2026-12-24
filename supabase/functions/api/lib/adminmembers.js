@@ -309,6 +309,14 @@ export const adminMember = onCall(async (req) => {
   fail('Unknown change.');
 });
 
+/** The Google Drive link of a payment whose slip at this path was deleted from the app (2.66.0), or ''. */
+async function slipInDrive(sid, path) {
+  const no = (path.match(new RegExp(`^societies/${sid}/payments/(P-\\d{4,6})/`)) || [])[1];
+  if (!no) return '';
+  const pay = (await db().doc(`societies/${sid}/payments/${no}`).get()).data();
+  const a = pay && pay.archived;
+  return a && a.deletedAt && a.from === path && /^https:\/\/drive\.google\.com\//.test(String(pay.driveUrl || '')) ? pay.driveUrl : '';
+}
 /** Short-lived link to open an uploaded document. Payment slips: full admins only. */
 export const adminFileLink = onCall(async (req) => {
   const { sid, path } = req.data || {};
@@ -318,7 +326,14 @@ export const adminFileLink = onCall(async (req) => {
   // details, so full admins only.
   const isPay = p.startsWith(`societies/${sid}/payments/`) || /\/(bank-letter-|part\d+-ask-)[^/]*$/.test(p);
   const { admin } = await asAdmin(req, sid, { full: isPay });
-  const url = await env.files.signedUrl(p, 600);
+  let url;
+  try { url = await env.files.signedUrl(p, 600); } catch (e) {
+    // 2.66.0: a payment slip deleted from the app 4 months after the payment was settled (slipstore.js) is in the owner's Google
+    // Drive: an old link to it (a possible double, a payment's history) gets the Drive link instead of an error.
+    const drive = await slipInDrive(sid, p);
+    if (drive) return { drive };
+    throw e;
+  }
   await log(sid, admin, 'Opened document', p.split('/').slice(2, 4).join(' '));
   return { url };
 });

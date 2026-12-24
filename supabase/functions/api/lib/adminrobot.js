@@ -45,6 +45,11 @@ async function link(path) {
   if (!path) return '';
   try { return await env.files.signedUrl(path, LINK_SECONDS); } catch { return ''; }
 }
+/**
+ * 2.66.0: the app's copy of this payment's slip was deleted (4 months after it was settled; the copy is in the owner's Google Drive,
+ * slipstore.js). Claude cannot open Drive: the side has no picture and says why, and Claude goes on with the other facts.
+ */
+const inDrive = (p) => !p.file && !!(p.archived && p.archived.deletedAt);
 /** What the phone's "Read the proof" found, without the payer's words (only the BP numbers in the reference). */
 const phoneRead = (r) => (r ? { amounts: r.amounts || [], dates: r.dates || [], times: r.times || [], ref: refFacts(r.ref) } : null);
 
@@ -103,7 +108,7 @@ export const adminRobotQueue = onCall(async (req) => {
       bankRef: p.bankRef ? refFacts(p.bankRef) : null, seenOnStatement: p.seenOnStatement ? { from: p.seenOnStatement.from || '', to: p.seenOnStatement.to || '' } : null,
       statementLines: lines[no] || [], proofRead: phoneRead(p.proofRead),
       robotRead: rr ? { amount: rr.amount ?? null, date: rr.date || '', reference: refFacts(rr.reference), confidence: rr.confidence || '' } : null,
-      proof: p.file ? { url: await link(p.file), ext: ext(p.file) } : null,
+      proof: p.file ? { url: await link(p.file), ext: ext(p.file) } : null, ...(inDrive(p) ? { slipInDrive: true } : {}),
     };
   };
   const pairs = await Promise.all(pairTodo.slice(0, QUEUE_MAX).map(async (x) => ({
@@ -149,7 +154,7 @@ export const adminRobotBankQueue = onCall(async (req) => {
     const rr = p.robotRead;
     return { no: p.no, bp: p.bp, amount: Number(p.amount), paidOn: p.paidOn || '', receivedAt: iso(p.receivedAt), method: p.method || '', items: p.items || [],
       proofRead: phoneRead(p.proofRead), robotRead: rr ? { amount: rr.amount ?? null, date: rr.date || '', reference: refFacts(rr.reference), confidence: rr.confidence || '' } : null,
-      proofs: p.file ? [{ url: await link(p.file), ext: ext(p.file) }] : [] };
+      proofs: p.file ? [{ url: await link(p.file), ext: ext(p.file) }] : [], ...(inDrive(p) ? { slipInDrive: true } : {}) };
   }));
   await log(sid, admin, 'Robot bank queue', `${payments.length} confirmed payments not seen in the bank (links to their slips)${todo.length > QUEUE_MAX ? `, ${todo.length - QUEUE_MAX} more` : ''}`);
   return { payments, more: Math.max(0, todo.length - QUEUE_MAX), linkMinutes: LINK_SECONDS / 60 };
@@ -194,7 +199,7 @@ export const adminRobotSuggest = onCall(async (req) => {
     if (!d) fail(isPay ? 'Payment not found.' : 'Request not found.');
     if (isPay && d.status === 'confirmed') {
       if (!onBankList) fail(`${no} is confirmed and not on the "Confirmed payments seen in the bank" list: Claude reads a confirmed payment's slip only while it is on that list.`);
-      if (!d.file) fail(`${no} has no proof file to read.`);
+      if (!d.file) fail(inDrive(d) ? `${no}: the slip is in Google Drive only (the app's copy was deleted 4 months after the payment was settled). There is nothing to read here.` : `${no} has no proof file to read.`);
       tx.update(ref, { robotRead }); // only the read: the status, amount, items, holds, credit and any ask stay as they are
       return { again: !!d.robotRead, check: null, banked: true };
     }

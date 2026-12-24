@@ -231,7 +231,9 @@ async function bankQueue(dir = 'robot-queue') {
   for (const p of q.payments) { const { proofs, ...rest } = p; out.payments.push({ ...rest, files: [await save(dir, p.no, proofs[0], done)].filter(Boolean) }); }
   console.log(JSON.stringify(out, null, 2));
   const unread = out.payments.filter((p) => !p.robotRead).length;
-  console.error(`${out.payments.length} confirmed payments not seen in the bank (${unread} not read yet). ${done.size} file(s) in ${dir}/ (delete the folder when done).` + (q.more ? ` ${q.more} more: run it again after sending these.` : ''));
+  // 2.66.0: a slip deleted from the app 4 months after the payment was settled is in the owner's Google Drive only (slipInDrive): no picture.
+  const drive = out.payments.filter((p) => p.slipInDrive).length;
+  console.error(`${out.payments.length} confirmed payments not seen in the bank (${unread} not read yet${drive ? `; ${drive} with the slip in Google Drive only, nothing to read` : ''}). ${done.size} file(s) in ${dir}/ (delete the folder when done).` + (q.more ? ` ${q.more} more: run it again after sending these.` : ''));
 }
 
 async function repairSuggest(file) {
