@@ -234,6 +234,27 @@ test('holds: only for it ends void; another late one keeps support on hold; nobo
   assert.strictEqual(choiceOf({ ...M(12), onHold: { since: ago(3) } }, p, [{ amount: 75 }]).mayStay, true);
 });
 
+test('paid it on time and on hold now for the next one: the money pays that one, and the hold counts as if it never happened', async () => {
+  world(8);
+  docs[`${S}/calls/L-0010`] = { id: 'L-0010', amount: 75, open: true, openedAt: ago(6), due: ago(1), requestNo: 'C-0006' };
+  // BP-0011's money reached the app 7 days ago, before L-0010 was due (it was confirmed only now); BP-0012's an hour after it was due.
+  await pay(11, 11, 75, ['L-0009'], 7);
+  await pay(12, 12, 75, ['L-0009'], 0.95);
+  for (const n of [11, 12]) M(n).onHold = { since: ago(1), callId: 'L-0010', fromDue: true };
+  M(12).holds = [{ callId: 'L-0009', since: ago(3), until: ago(0.95), endedBy: 'payment', ref: 'P-0012' }];
+  for (const n of [11, 12]) assert.ok(rules.holdStops(M(n), day(0)).length, `BP-00${n}: a death today is stopped before`);
+  await stopIt();
+  assert.deepStrictEqual([M(11).onHold, M(11).calls, M(11).credit], [undefined, { 'L-0010': 'credit' }, 0]);
+  assert.deepStrictEqual(M(11).holds.map((h) => [h.callId, h.void, h.freedBy]), [['L-0010', true, 'L-0009']]);
+  assert.deepStrictEqual([rules.holdStops(M(11), day(0)), rules.holdStops(M(11), day(-2))], [[], []]);
+  // Late for L-0010 anyway: what came back still pays it, and the 72 hours still count.
+  assert.deepStrictEqual([M(12).onHold, M(12).calls], [undefined, { 'L-0010': 'credit' }]);
+  assert.ok(M(12).holds.some((h) => h.callId === 'L-0010' && !h.void));
+  assert.ok(rules.holdStops(M(12), day(0)).length);
+  assert.ok(list('log').some((l) => /BP-0011: the hold for L-0010 counts as if it never happened/.test(`${l.action} ${l.details}`)), JSON.stringify(list('log').map((l) => l.details)));
+  assert.deepStrictEqual(checks(), []);
+});
+
 test('closed normally before it is stopped: what was kept owing goes too', async () => {
   world(8);
   await pay(11, 11, 75, ['L-0009'], 5);

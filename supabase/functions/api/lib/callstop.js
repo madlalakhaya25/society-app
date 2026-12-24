@@ -7,8 +7,9 @@
 //   1. in one transaction (stopTx, once: fixOnce): the contribution closes with stopped: { at, by, no }; the request goes back to "more
 //      checks needed" (disputed) with no contribution and no approval (kept in r.stops), so admins reject it, or approve it as new, which
 //      opens a new contribution; its help to finish ends; help from the boost pot goes back to the pot.
-//   2. each member in their own transaction (stopOne): what they paid becomes money paid ahead, their hold for it ends void
-//      (callstoprules.js). The member's record says whether it was done, so this can be run again and never gives twice.
+//   2. each member in their own transaction (stopOne): what they paid becomes money paid ahead, their hold for it ends void, and a hold
+//      for a later one that this money would have paid on time is void too (callstoprules.js freedHolds). The member's record says
+//      whether it was done, so this can be run again and never gives twice.
 //   3. the gifts go back to the givers, the same way; then the next contribution in line opens.
 // If the server stops part way, the regular check (adminmembers.js maybeApplyHolds, every 15 minutes) goes on with it: call.stopped.doneAt
 // is empty until everyone was looked at. It keeps looking for WATCH_MS after that, for a change that was made at the same moment.
@@ -95,10 +96,14 @@ async function stopOne(sid, bp, { call, calls, society, now }) {
     const nos = (await db().collection(`societies/${sid}/payments`).where('bp', '==', bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data().no);
     const pays = (await Promise.all(nos.map((no) => tx.get(at(sid, `payments/${no}`))))).map((d) => d.data()).filter(Boolean);
     const lines = (await creditsCol(sid).where('bp', '==', bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-    const x = stop.stopMember(m, call, pays, { calls, history: mergeHistory(m.creditLog || [], lines), now });
+    const history = mergeHistory(m.creditLog || [], lines), x = stop.stopMember(m, call, pays, { calls, history, now, society });
     if (x.error) return x;
     for (const { no, ...upd } of x.pays) tx.update(at(sid, `payments/${no}`), upd);
     payOn(m, { byId, open: calls.filter((c) => c.open).sort((a, b) => ms(a.openedAt) - ms(b.openedAt)), society, waiting, now });
+    // A hold the money that came back has just ended (payOn) counts as if it never happened too, when it would have paid it on time.
+    for (const h of [...x.freed, ...stop.freedHolds(m, call.id, x.owedIt, { calls, payments: pays, history, society })]) {
+      log(sid, SYSTEM, 'Support on hold', `${bp}: the hold for ${h.callId} counts as if it never happened: what was paid for ${call.id} would have paid it on time (on hold from ${rules.saShort(rules.whenMs(h.since), true)})`, tx);
+    }
     if (m.onHold) log(sid, SYSTEM, 'Support on hold', `${bp}: still on hold for ${rules.holdIds(m.onHold).join(', ')} after ${call.id} was stopped (on hold from ${rules.saShort(rules.whenMs(m.onHold.since), true)})`, tx);
     return x.amount;
   });
