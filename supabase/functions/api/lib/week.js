@@ -1,8 +1,9 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Two admin helpers of 2.26.0 (the owner's list of 19 Dec 2026), pure functions only (the actions are in adminweek.js):
 //   remindToday   "Remind today": members who still owe an open contribution on day 3 or day 4 after it opened, before the hold
-//                 on day 5. The admin page writes each WhatsApp message (shell.js callRemindMsg) and the admin sends them one after
-//                 another ("Remind all"); the app cannot send WhatsApp on its own.
+//                 on day 5 (the way back, 24 Dec 2026: also the last day before a hold, and days 1 and 3 of a new hold; at most three
+//                 for each contribution). The admin page writes each WhatsApp message (shell.js callRemindMsg) and the admin sends
+//                 them one after another ("Remind all"); the app cannot send WhatsApp on its own. remindScore: "N reminded, N paid".
 //   weekNumbers   "This week": the numbers for the owner (money in, open deaths, holds, payments waiting, flags, reminders) and each
 //                 admin's work over 7 and 30 days, and weekText, the same numbers as a WhatsApp message with no member names.
 import * as rules from './rules.js';
@@ -13,6 +14,17 @@ const saDay = (t) => new Date(t + 2 * 36e5).toISOString().slice(0, 10);
 const dayNo = (d) => Date.parse(d + 'T00:00:00Z') / DAY;
 /** Remind on these days after a contribution opened (it opens on day 0, the hold comes on day 5: rules.PAY_DAYS). */
 export const REMIND_DAYS = [3, 4];
+/**
+ * The way back (the owner, 24 Dec 2026): also on days 1 and 3 of a new hold (the day it began is day 0). Most members who came back
+ * after a hold did so within 3 days, so that is when a kind word counts; after that they are in To do > On hold.
+ */
+export const HOLD_REMIND_DAYS = [1, 3];
+/** At most this many reminders for one contribution to one member, before and during a hold together (too many messages put people off). */
+export const REMIND_MOST = 3;
+/** How many reminders this member has had for this contribution (the latest one and the earlier ones kept in before, adminMarkReminded). */
+const remindCount = (c, bp) => { const r = ((c && c.reminded) || {})[bp]; return r && ms(r.at) ? 1 + (Array.isArray(r.before) ? r.before.length : 0) : 0; };
+/** The last South African day before this member's hold for this contribution: the day before their own due day (normally day 4). */
+const lastDay = (m, c) => { const due = rules.memberDue(m, c); return due ? saDay(due - DAY) : ''; };
 
 /** Which day after it opened this contribution is today, in South African dates (the day it opened is day 0). */
 export const remindDay = (call, now = Date.now()) => (ms(call && call.openedAt) ? dayNo(saDay(now)) - dayNo(saDay(ms(call.openedAt))) : -1);
@@ -23,26 +35,57 @@ function owes(m, c, society) {
 }
 
 /**
- * The "Remind today" list: [{ bp, n, s, c, callId, day, owes: [callId…], owesCalls, reminded }], one row per member (the oldest contribution
- * on day 3 or 4 that they owe). Left out: members on hold already, members with extra time on it (an admin already spoke to them),
- * and contributions past their due time. reminded: an admin ticked a reminder for it today (adminMarkReminded): shown as done.
+ * The "Remind today" list: [{ bp, n, s, c, callId, day, why, hold, sent, owes: [callId…], owesCalls, reminded }], one row per member.
+ *   why 'day3' (or 'day4' for a contribution given a later due time): day 3 or 4 after it opened, before the hold
+ *       'last'  the last day before their hold for it (the day before their own due day: day 4, or with extra time the day before
+ *               it ends; a member with extra time gets only this one, as an admin already spoke to them)
+ *       'hold1', 'hold3'  day 1 or 3 of a new hold (the way back, 24 Dec 2026), for the contribution the hold is for
+ *   day: the day after it opened (before the hold) or the day of the hold   hold: on hold   sent: reminders so far for it
+ * At most REMIND_MOST reminders for one contribution. Left out: contributions past their due time (before a hold), what they paid
+ * or what a payment waiting for a check pays, and on hold: a member with any payment waiting for a check, and anyone holdOk(bp)
+ * does not allow (adminweek.js: only those in To do > On hold who chose nothing and were not contacted, so never a family dealing
+ * with a death). Without holdOk nobody on hold is reminded. reminded: an admin ticked a reminder for it today (adminMarkReminded).
  *   members: member records   calls: open contributions   now: ms   society: the society (registration fee in use or not)
  *   waiting: payments waiting for a check (2.55.6: a contribution they pay is not asked for again, and a part they pay comes off)
+ *   holdCalls: closed contributions a hold is for (kept owing, member.arrears), with their reminders
  * owesCalls: everything they still owe, with the amounts (rules.owedCalls).
  */
-export function remindToday(members = [], calls = [], now = Date.now(), society = {}, waiting = []) {
+export function remindToday(members = [], calls = [], now = Date.now(), society = {}, waiting = [], { holdOk = null, holdCalls = [] } = {}) {
   const open = calls.filter((c) => c && c.open !== false && c.id).sort((a, b) => ms(a.openedAt) - ms(b.openedAt) || (a.id < b.id ? -1 : 1));
+  const byId = Object.fromEntries([...holdCalls, ...open].filter((c) => c && c.id).map((c) => [c.id, c]));
   const today = saDay(now), out = [];
+  const doneToday = (c, bp) => { const r = (c.reminded || {})[bp]; return !!(r && ms(r.at) && saDay(ms(r.at)) === today); };
+  const room = (c, bp) => doneToday(c, bp) || remindCount(c, bp) < REMIND_MOST;
+  const row = (m, c, day, why, hold, owesCalls) => ({ bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', callId: c.id, day, why, hold,
+    sent: remindCount(c, m.bp), owes: owesCalls.map((x) => x.id), owesCalls, reminded: doneToday(c, m.bp) });
   for (const m of members) {
-    if (!m || !m.bp || m.onHold || m.mainDeceasedAt) continue; // never a reminder to a main member who died (To do, Main member passed away)
-    const owesCalls = rules.owedCalls(society, m, open, waiting.filter((p) => p.bp === m.bp));
+    if (!m || !m.bp || m.mainDeceasedAt) continue; // never a reminder to a main member who died (To do, Main member passed away)
+    const mineWaiting = waiting.filter((p) => p.bp === m.bp);
+    const owesCalls = rules.owedCalls(society, m, open, mineWaiting);
+    if (m.onHold) {
+      const h = m.onHold, c = byId[h.callId], day = ms(h.since) ? dayNo(today) - dayNo(saDay(ms(h.since))) : -1;
+      if (!holdOk || !holdOk(m.bp) || !c || !HOLD_REMIND_DAYS.includes(day) || mineWaiting.length) continue;
+      if (owesCalls.some((x) => x.id === c.id) && room(c, m.bp)) out.push(row(m, c, day, `hold${day}`, true, owesCalls));
+      continue;
+    }
+    const why = (x) => (today === lastDay(m, x) ? 'last' : !(m.extra || {})[x.id] && REMIND_DAYS.includes(remindDay(x, now)) ? `day${remindDay(x, now)}` : '');
     const mine = open.filter((c) => owes(m, c, society) && owesCalls.some((x) => x.id === c.id));
-    const c = mine.find((x) => REMIND_DAYS.includes(remindDay(x, now)) && !(m.extra || {})[x.id] && rules.callDue(x) && now < rules.memberDue(m, x));
-    if (!c) continue;
-    const r = (c.reminded || {})[m.bp];
-    out.push({ bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', callId: c.id, day: remindDay(c, now), owes: mine.map((x) => x.id), owesCalls, reminded: !!(r && ms(r.at) && saDay(ms(r.at)) === today) });
+    const c = mine.find((x) => rules.callDue(x) && now < rules.memberDue(m, x) && why(x) && room(x, m.bp));
+    if (c) out.push(row(m, c, remindDay(c, now), why(c), false, owesCalls));
   }
   return out.sort((a, b) => (a.callId < b.callId ? -1 : a.callId > b.callId ? 1 : a.bp < b.bp ? -1 : 1));
+}
+
+/**
+ * "N reminded, N paid" (the way back, 24 Dec 2026), for the admins on Remind today: the members reminded in the last 7 days, and how many
+ * of them have since paid every contribution they were reminded about. calls: with their reminders (open ones, and closed ones a hold
+ * is for). Counts only. It shows whether reminding helps; it does not prove that a reminder made anyone pay.
+ */
+export function remindScore(members = [], calls = [], now = Date.now()) {
+  const byBp = Object.fromEntries(members.filter((m) => m && m.bp).map((m) => [m.bp, m])), asked = {};
+  for (const c of calls) for (const [bp, r] of Object.entries((c && c.reminded) || {})) if (r && ms(r.at) > now - 7 * DAY && ms(r.at) <= now) (asked[bp] = asked[bp] || []).push(c.id);
+  const who = Object.keys(asked);
+  return { reminded: who.length, paid: who.filter((bp) => asked[bp].every((id) => ((byBp[bp] || {}).calls || {})[id])).length };
 }
 
 /** The middle value (minutes), or null with nothing to count. */

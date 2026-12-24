@@ -4,7 +4,8 @@
 // is contacted privately, one by one; nothing here ends a hold or removes anyone by itself.
 // 2.55.3 (the owner, 22 Dec 2026): everyone on hold is here from the first day (before, no choice only after 14 days). That can be about
 // 100 members, so in "No choice yet" each one is a short row that opens to the card, with a search box on top.
-import { esc, R, fmtDate, wa, first, nameCase } from './format.js';
+import { esc, R, fmtDate, wa, nameCase } from './format.js';
+import { holdMsg } from './remindmsg.js'; // the WhatsApp words (pure, tested there)
 import { S, $ } from './state.js';
 import { run, toast, loadExtras, empty, twoStep } from './shell.js';
 import { renderTodo, isOpen, wireFolds } from './todo.js';
@@ -15,28 +16,38 @@ const PARTS = [
   ['leave', 'Want to leave', 'They have 7 days to change their mind. Phone them once: we would love them to stay. Money paid ahead is given back on their member page afterwards.'],
   ['help', 'Asked for help', 'Contact each one privately. You can agree on a day, at most 28 days away. Their support stays on hold until everything late is paid.'],
   ['passed', 'Their day has passed', 'Send one kind reminder. There is no fine, and nobody is removed.'],
-  ['silent', 'No choice yet', 'On hold, and nothing chosen in the app yet. Contact each one privately. When you agree on a day together, at most 28 days away, save it here. Their support stays on hold until everything late is paid.'],
+  ['silent', 'No choice yet', 'On hold, and nothing chosen in the app yet. Send each one the WhatsApp: they answer with a number. Save what they answer here. Owe one contribution first, then two, then the rest. Their support stays on hold until everything late is paid and checked.'],
   ['stay', 'Promised a day', 'Nothing to do. If the day passes, they move up this list. Saved a wrong day, or agreed on a new one? Change it here.'],
 ];
-/** The private WhatsApp message, written for the admin. */
-export function holdMsg(r) {
-  const hi = `Sawubona ${first(r.n)}, this is Busizwe Phuthuma. `;
-  if (r.kind === 'leave') return `${hi}We saw that you asked to leave. We would love you to stay. Can we talk? If money is tight, we can agree on a day that works for you. You can still change your mind in the app. Siyabonga.`;
-  if (r.kind === 'help') return `${hi}Thank you for telling us that you need help. This stays between you and the admins. You owe ${R(r.amount)} that is late. Which day would work for you? You can pay R75 at a time. Siyabonga.`;
-  if (r.kind === 'passed') return `${hi}You hoped to pay ${R(r.amount)} by ${day(r.until)}. If you have paid, thank you: please send us the proof. If not, please pay, or tell us how we can help. Only the admins know. Siyabonga.`;
-  return `${hi}Your family's support is on hold because ${R(r.amount)} is late. We would love you to stay. Please open the app and choose: I am staying, I need help, or I want to leave. You can also answer here. Only the admins know. Siyabonga.`;
-}
 const card = (r) => `<div class="card">${r.kind === 'silent' ? '' /* its row says it */ : `<h3>${esc(r.n)} ${esc(r.s)}</h3><p class="muted">${esc(r.bp)} · owes ${R(r.amount)} that is late</p>`}
   ${r.kind === 'leave' ? `<p>${r.ready ? 'The 7 days are over: you can confirm it.' : `You can confirm from ${esc(day(r.confirmFrom))}.`}${r.credit > 0 ? ` ${R(r.credit)} paid ahead is to be given back.` : ''}</p>` : ''}${r.until ? `<p>Day: ${esc(day(r.until))}</p>` : ''}
   ${r.told ? `<p class="msg ok">Contacted by ${esc(r.told)}</p>` : ''}
   ${r.kind === 'stay' ? '' : `${wa(r.c, '') ? `<a class="btn alt" target="_blank" rel="noopener" data-htold="${esc(r.bp)}" href="${esc(wa(r.c, holdMsg(r)))}">WhatsApp them</a>` : '<p class="muted">No cellphone number on file.</p>'}
     <button class="btn alt" type="button" data-hcall="${esc(r.bp)}">I phoned them</button>`}
+  ${answers(r)}
   ${r.kind !== 'leave' ? `<details><summary>${r.kind === 'stay' ? 'Change the day' /* 2.55.3: a wrong day could not be put right until it passed */ : 'Agree on a day'}</summary><label for="hd-${esc(r.bp)}">They pay ${R(r.amount)} by</label><input type="date" id="hd-${esc(r.bp)}"><button class="btn" type="button" data-hagree="${esc(r.bp)}">Save the day</button></details>` : ''}
   ${r.kind === 'leave' && r.ready ? `<button class="btn bad" type="button" data-hleave="${esc(r.bp)}">Confirm that they leave</button>` : ''}</div>`;
 
+/**
+ * The way back (the owner, 24 Dec 2026): what the member answered to the WhatsApp, saved in one or two taps (pledge.js adminPledge).
+ *   1 a day: their own day, at most 14 days away, as in the app   2 needs help   3 a note only: they ask to leave in the app
+ * Only while nothing is chosen yet, or their day has passed. A member who never paid a contribution is phoned first.
+ */
+const DAY_MS = 864e5;
+const saToday = (plus = 0) => new Date(Date.now() + plus * DAY_MS + 2 * 36e5).toISOString().slice(0, 10);
+function answers(r) {
+  if (!['silent', 'passed'].includes(r.kind)) return '';
+  const B = esc(r.bp);
+  return `${r.helped === 0 ? '<p class="msg warn"><b>Phone them.</b> They never paid a contribution: maybe nobody explained how it works.</p>' : ''}
+  ${r.said3 ? `<p class="msg warn">Answered 3, wants to leave (saved by ${esc(r.said3)}). They must ask in the app themselves, and have 7 days to change their mind. Until then nothing changes.</p>` : ''}
+  <p class="muted">What did they answer?</p><div class="qbtns" role="group" aria-label="What did they answer?">
+    <button class="mini alt" type="button" data-hans1="${B}" aria-expanded="false">1: a day</button><button class="mini alt" type="button" data-hhelp="${B}">2: needs help</button>${r.said3 ? '' : `<button class="mini alt" type="button" data-hsaid3="${B}">3: wants to leave</button>`}</div>
+  <div class="hide" id="ha-${B}"><label for="ha1-${B}">The day they will pay ${R(r.amount)} (at most 14 days away)</label><input type="date" id="ha1-${B}" min="${saToday()}" max="${saToday(14)}"><button class="btn" type="button" data-hans1go="${B}">Save their day</button></div>`;
+}
+
 /** One member with no choice yet: a short row that opens to the card. The ones already contacted come last (pledge.js). */
 const quietRow = (r) => `<details class="acc req" data-fold="h:${esc(r.bp)}" data-hq="${esc(`${r.bp} ${r.n} ${r.s} ${r.c}`.toLowerCase())}"${isOpen('h:' + r.bp, false) ? ' open' : ''}><summary><span class="srq"><span class="srqh"><b>${esc(r.bp)}</b> · ${esc(nameCase(`${r.n} ${r.s}`))}</span>
-  <small class="srqs"><span>owes ${R(r.amount)} that is late</span>${r.told ? ' <span class="chip ok">Contacted</span>' : ''}</small></span></summary>${card(r)}</details>`;
+  <small class="srqs"><span>owes ${R(r.amount)} that is late${r.owes > 1 ? ` (${r.owes} contributions)` : ''}</span>${r.helped === 0 ? ' <span class="chip warn">Phone them</span>' : ''}${r.told ? ' <span class="chip ok">Contacted</span>' : ''}</small></span></summary>${card(r)}</details>`;
 /** "No choice yet": how many still to contact, the search box (more than 10 members) and the rows. */
 function quietHtml(mine) {
   const told = mine.filter((r) => r.told).length;
@@ -71,4 +82,9 @@ export function holdsWire(box) {
   each('hcall', (b, bp) => send({ op: 'told', bp, kind: at(bp).kind }, 'Saved: you phoned them.'));
   each('hagree', (b, bp) => send({ op: 'agree', bp, until: $('hd-' + bp).value }, 'Saved. The member sees the day in the app.'));
   each('hleave', (b, bp) => twoStep(b, () => send({ op: 'leave', bp }, 'Saved: marked as left. Give back any money paid ahead on their member page.')));
+  // The way back: their answer to the WhatsApp.
+  each('hans1', (b, bp) => { const d = $('ha-' + bp), open = d.classList.toggle('hide') === false; b.setAttribute('aria-expanded', String(open)); if (open) $('ha1-' + bp).focus(); });
+  each('hans1go', (b, bp) => send({ op: 'agree', bp, until: $('ha1-' + bp).value, said: 1 }, 'Saved: their day. The member sees it in the app.'));
+  each('hhelp', (b, bp) => send({ op: 'help', bp }, 'Saved: they need help. Contact them privately and agree on a day.'));
+  each('hsaid3', (b, bp) => twoStep(b, () => send({ op: 'said3', bp }, 'Saved as a note. They ask to leave in the app themselves, with 7 days to change their mind.')));
 }

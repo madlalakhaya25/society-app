@@ -37,6 +37,8 @@ export function lateItems(society, member, openCalls, sent, now = Date.now()) {
 const sum = (items) => Math.round(items.reduce((n, o) => n + o.amount, 0) * 100) / 100;
 // 2.76.0: a contribution that was stopped (callstop.js) is not owed any more, so it never breaks a promise.
 const paidAll = (p, m) => (p.items || []).every((id) => (id === 'REG' ? (m.regFee || {}).status === 'paid' : (m.calls || {})[id] || (m.callStops || []).some((x) => x.callId === id)));
+/** The way back (24 Dec 2026): how many families this member helped (contributions paid, never one that was stopped). 0: "Phone them". */
+export const helpedOf = (m) => Object.entries((m && m.calls) || {}).filter(([id, v]) => v && !((m.callStops || []).some((x) => x && x.callId === id))).length;
 /** Did the member's own date pass without everything promised being paid? */
 const datePassed = (p, m, now) => p.choice === 'stay' && !!p.until && saDay(now) > p.until && !paidAll(p, m);
 
@@ -120,6 +122,9 @@ export const memberChoose = onCall(async (req) => {
 /**
  * The To do list "On hold" for full admins (adminTodoMore), most urgent first:
  *   leave (ready: the 7 days are over), help, passed, silent (no choice yet), stay
+ * The way back (the owner, 24 Dec 2026): inside each group, those who owe one contribution come first (one payment from being back),
+ * then two, then the rest. owes: how many contributions are late; helped: how many they paid (helpedOf; 0: the admin phones them);
+ * levy: one contribution, for "R75 at a time is fine"; said3: an admin saved that they answered "3" (want to leave) on WhatsApp.
  * 2.55.3 (the owner, 22 Dec 2026): silent is everyone who has not chosen, from the day their hold begins, so an admin can save a
  * day agreed on the phone (before, only after 14 days). Left out, as before: nothing late once their waiting payments are counted,
  * an open support request, or a death in the last QUIET_DAYS.
@@ -137,19 +142,30 @@ export async function pledgeRows(sid, society, members, calls, now = Date.now(),
   const by = Object.fromEntries(pl.docs.map((d) => [d.id, d.data()]));
   const ORDER = ['leave', 'help', 'passed', 'silent', 'stay'];
   return held.map((m) => {
-    const p = by[m.bp], c = choiceOf(m, p, lateItems(society, m, calls, sent.filter((x) => x.bp === m.bp), now), now);
+    const p = by[m.bp], late = lateItems(society, m, calls, sent.filter((x) => x.bp === m.bp), now), c = choiceOf(m, p, late, now);
     if (!c || mourning(m, requests.filter((r) => r.bp === m.bp), now)) return null;
     const kind = c.state === 'none' ? 'silent' : c.state, told = p && rules.toMs(p.toldAt) > rules.toMs(m.onHold.since) ? p : null;
+    const owes = late.filter((o) => o.no !== 'REG').length;
+    const said3 = p && rules.toMs(p.leaveSaidAt) > rules.toMs(m.onHold.since) && kind !== 'leave' ? `${p.leaveSaidBy}, ${saDay(rules.toMs(p.leaveSaidAt))}` : '';
     return { bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '', kind, amount: c.amount, until: c.until || '', credit: Number(m.credit || 0),
+      owes, helped: helpedOf(m), levy: Number(society.levy || 0), ...(said3 ? { said3 } : {}),
       ...(kind === 'leave' ? { confirmFrom: c.confirmFrom, ready: c.today >= c.confirmFrom } : {}),
       ...(told && kind !== 'stay' && told.toldFor === kind ? { told: `${told.toldBy}, ${saDay(rules.toMs(told.toldAt))}` } : {}) };
-  }).filter(Boolean).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || !!a.told - !!b.told || (a.bp < b.bp ? -1 : 1));
+  }).filter(Boolean).sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || !!a.told - !!b.told || owesRank(a) - owesRank(b) || (a.bp < b.bp ? -1 : 1));
 }
+/** One contribution late first, then two, then the rest (three or more, in any number). */
+const owesRank = (r) => Math.min(Math.max(Number(r.owes) || 0, 1), 3);
 
 /**
  * One full admin: { op: 'told', bp, kind }  contacted them (kept, so two admins do not phone the same person)
  *                 { op: 'agree', bp, until } agreed a date with them, at most HELP_DAYS away (also when they made no choice in the app)
  *                 { op: 'leave', bp }       confirms that they leave, once their LEAVE_DAYS are over
+ * The way back (the owner, 24 Dec 2026): what a member answered to the "answer with a number" WhatsApp, saved by the admin who reads it:
+ *                 { op: 'agree', bp, until, said: 1 }  "1": the day they will pay. Their own day, so at most STAY_DAYS away, as in the app
+ *                 { op: 'help', bp }       "2": they need help, as if they chose "I need help" in the app
+ *                 { op: 'said3', bp }      "3": they want to leave. Only a note: leaving is never saved for them. They ask in the app
+ *                                          themselves (LEAVE_DAYS to change their mind), so nobody leaves by a typing mistake.
+ * Each one also counts as contacted. Never while the family is dealing with a death, never for the admin's own membership.
  */
 export const adminPledge = onCall(async (req) => {
   const { sid, op, bp, until, kind } = req.data || {};
@@ -172,22 +188,38 @@ export const adminPledge = onCall(async (req) => {
       tx.set(ref(sid, B), { ...p, doneAt: new Date(now), doneBy: admin.name });
     });
   }
-  if (!['told', 'agree'].includes(op)) fail('Unknown action.');
-  const requests = op === 'agree' ? await requestsOf(sid, B) : [];
+  if (!['told', 'agree', 'help', 'said3'].includes(op)) fail('Unknown action.');
+  const own = op === 'agree' && Number((req.data || {}).said) === 1; // "1": the member's own day
+  const requests = op === 'told' ? [] : await requestsOf(sid, B);
   return db().runTransaction(async (tx) => {
     const m = (await tx.get(db().doc(`societies/${sid}/members/${B}`))).data();
     const { p, late, c } = await check(tx, m);
     // 2.55.3: the list may be from before the death was reported.
-    if (op === 'agree' && mourning(m, requests, now)) fail('There is an open support request or a recent death in this family. Agreeing on a day waits.');
+    if (op !== 'told' && mourning(m, requests, now)) fail(`There is an open support request or a recent death in this family. ${op === 'agree' ? 'Agreeing on a day' : 'Saving their answer'} waits.`);
+    const told = { toldAt: new Date(now), toldBy: admin.name };
     if (op === 'told') {
-      tx.set(ref(sid, B), { bp: B, ...(p || {}), toldAt: new Date(now), toldBy: admin.name, toldFor: ['leave', 'help', 'passed', 'silent'].includes(kind) ? kind : c.state });
+      tx.set(ref(sid, B), { bp: B, ...(p || {}), ...told, toldFor: ['leave', 'help', 'passed', 'silent'].includes(kind) ? kind : c.state });
       log(sid, admin, 'Contacted a member on hold', B, tx);
       return { ok: true };
     }
     if (c.state === 'leave') fail('This member asked to leave. They must change their mind in the app first.');
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(until || '')) || until < c.today || until > saDay(now + HELP_DAYS * DAY)) fail(`Choose a date in the next ${HELP_DAYS} days.`);
-    tx.set(ref(sid, B), { bp: B, at: new Date(now), items: late.map((o) => o.no), amount: c.amount, choice: 'stay', until, agreedBy: admin.name, ...(p && p.brokenAt ? { brokenAt: p.brokenAt } : {}) });
-    log(sid, admin, 'Agreed a date', `${B}: pays ${rand(c.amount)} by ${until}`, tx);
+    const keep = { bp: B, at: new Date(now), items: late.map((o) => o.no), amount: c.amount, ...(p && p.brokenAt ? { brokenAt: p.brokenAt } : {}) };
+    if (op === 'help') {
+      if (c.state === 'help') return { ok: true }; // saved already (by them in the app, or by another admin)
+      tx.set(ref(sid, B), { ...keep, choice: 'help', helpBy: admin.name, ...told, toldFor: 'help' });
+      log(sid, admin, 'Saved an answer: needs help', `${B}: owes ${rand(c.amount)}`, tx);
+      return { ok: true };
+    }
+    if (op === 'said3') {
+      // A note only: their choice, what they owe and their hold stay as they are.
+      tx.set(ref(sid, B), { bp: B, ...(p || {}), leaveSaidAt: new Date(now), leaveSaidBy: admin.name, ...told, toldFor: c.state === 'none' ? 'silent' : c.state });
+      log(sid, admin, 'Saved an answer: wants to leave (to confirm in the app)', B, tx);
+      return { ok: true };
+    }
+    const most = own ? STAY_DAYS : HELP_DAYS;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(until || '')) || until < c.today || until > saDay(now + most * DAY)) fail(`Choose a date in the next ${most} days.`);
+    tx.set(ref(sid, B), { ...keep, choice: 'stay', until, agreedBy: admin.name, ...(own ? { said: 1 } : {}) });
+    log(sid, admin, own ? 'Saved an answer: a day to pay' : 'Agreed a date', `${B}: pays ${rand(c.amount)} by ${until}`, tx);
     return { ok: true };
   });
 });
