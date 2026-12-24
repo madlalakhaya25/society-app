@@ -7,6 +7,9 @@ import { readFileSync } from 'node:fs';
 import { beadCount, beadColour, clothBeads, clothCols, clothSvg, bandSvg, markSvg, candleSvg, helpedCalls, ownColour } from '../../web/member/beads.js';
 import { progressPictureText } from '../../web/admin/cards.js';
 import { helpedOf } from '../../supabase/functions/api/lib/pledge.js';
+import { read as readDocs } from '../../supabase/functions/api/lib/reads.js';
+import { env } from '../../supabase/functions/api/lib/core.js';
+import { memDb } from './memdb.mjs';
 
 const read = (p) => readFileSync(new URL(`../../web/${p}`, import.meta.url), 'utf8');
 
@@ -69,6 +72,9 @@ test('"Your own beads": one for each family helped, the server’s own count, ne
   assert.deepStrictEqual(helpedCalls(m), ['L-0002', 'L-0009', 'L-0010']);
   assert.strictEqual(helpedCalls(m).length, helpedOf(m));
   assert.deepStrictEqual(helpedCalls({}), []);
+  // Never the member's own relative: the contribution marked `own` is left out.
+  assert.deepStrictEqual(helpedCalls(m, [{ id: 'L-0009', own: true }, { id: 'L-0002' }]), ['L-0002', 'L-0010']);
+  assert.deepStrictEqual(helpedCalls({ calls: { 'L-0009': 'P-1' } }, [{ id: 'L-0009', own: true }]), []);
 });
 
 test('the progress picture: the words, the amount as the app writes it, and no names or counts of who paid', () => {
@@ -78,9 +84,11 @@ test('the progress picture: the words, the amount as the app writes it, and no n
   assert.deepStrictEqual(t.beads, { total: 200, filled: 114 });
   assert.strictEqual(t.note, 'The beadwork is full at R15,000. The family receives what is collected, up to R15,000.');
   assert.match(t.due, /^Monday 28 December, \d\d:05$/);
-  assert.strictEqual(t.how, 'Type your BP number as the reference when you pay.');
+  assert.deepStrictEqual(t.how, ['Type your BP number as the reference when you pay.', 'Then send your proof in the app (Pay) or to an admin.']);
+  assert.deepStrictEqual(progressPictureText({ ...d, site: 'members.example' }).how.at(-1), 'members.example');
+  assert.match(read('admin/pictures.js'), /each: c\.amount, site \}\)\);/);
   const full = progressPictureText({ ...d, collected: 16275 });
-  assert.deepStrictEqual([full.title, full.big, full.after, full.due, full.how], ['Together we filled it', 'R15,000', 'for the family', '', '']);
+  assert.deepStrictEqual([full.title, full.big, full.after, full.due, full.how], ['Together we filled it', 'R15,000', 'for the family', '', []]);
   assert.deepStrictEqual(full.beads, { total: 200, filled: 200 });
   assert.strictEqual(full.note, 'Thank you to everyone who contributed. If you have not paid yet, please still pay.');
   assert.doesNotMatch(JSON.stringify([t, full]), /16,275|members|BP-\d|guarantee|payout|claim|cover|insurance|premium/i);
@@ -89,6 +97,7 @@ test('the progress picture: the words, the amount as the app writes it, and no n
 test('one bead detail on a screen: the mark gives way to the own beads; only the first open contribution has the cloth', () => {
   const app = read('member/app.js');
   assert.match(app, /const own = ownBeadsCard\(\);/);
+  assert.match(app, /const ids = ACCT && ACCT\.closedOk !== false \? helpedCalls\(ME, ACCT\.allCalls\) : \[\];/);
   assert.match(app, /\$\{own \? icon\('check'\) : markSvg\(\)\}/);
   const calls = read('admin/calls.js');
   assert.match(calls, /const beaded = open\.find\(\(c\) => !c\.stopped\);/);
@@ -96,4 +105,15 @@ test('one bead detail on a screen: the mark gives way to the own beads; only the
   // The same collected total as the card showed before, and as the picture is given.
   assert.match(calls, /clothBlock\(c, done \* c\.amount\)/);
   assert.match(calls, /data-got="\$\{done \* c\.amount\}"/);
+});
+
+test('a member is told which contribution is for their own family, and nothing about whose any other one is', async () => {
+  env.db = memDb({ 'societies/demo': { name: 'Demo' },
+    'societies/demo/calls/L-0001': { id: 'L-0001', person: 'Gladys Sample', bp: 'BP-0101', requestNo: 'C-0001', amount: 75, open: false },
+    'societies/demo/calls/L-0002': { id: 'L-0002', person: 'Sipho Sample', bp: 'BP-0102', requestNo: 'C-0002', amount: 75, open: false } });
+  const { docs } = await readDocs({ role: 'member', sid: 'demo', bp: 'BP-0101' }, { parent: 'societies/demo/calls' });
+  const by = Object.fromEntries(docs.map((d) => [d.id, d.data]));
+  assert.strictEqual(by['L-0001'].own, true);
+  assert.ok(!('own' in by['L-0002']));
+  for (const c of Object.values(by)) assert.ok(!('bp' in c) && !('requestNo' in c), 'still only the member fields');
 });

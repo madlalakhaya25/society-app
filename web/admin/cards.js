@@ -152,7 +152,7 @@ export function progressShown(collected, limit) {
 
 /**
  * The words and beads of the contribution progress picture (pure, so a test can read them). d: { person, collected, limit,
- * each (one contribution: one bead), due (date) }. Members see at most the limit; once it is reached the beadwork is full and the
+ * each (one contribution: one bead), due (date), site (the member page's address) }. Members see at most the limit; once it is reached the beadwork is full and the
  * picture thanks everyone. Amounts and the late person's name only: never who paid, or how many.
  */
 export function progressPictureText(d) {
@@ -166,7 +166,7 @@ export function progressPictureText(d) {
     note: sh.reached ? 'Thank you to everyone who contributed. If you have not paid yet, please still pay.'
       : `The beadwork is full at ${rand(limit)}. The family receives what is collected, up to ${rand(limit)}.`,
     due: !sh.reached && d.due ? longWhen(d.due) : '',
-    how: sh.reached ? '' : 'Type your BP number as the reference when you pay.' };
+    how: sh.reached ? [] : ['Type your BP number as the reference when you pay.', 'Then send your proof in the app (Pay) or to an admin.', d.site || ''].filter(Boolean) };
 }
 
 /** The bead cloth on a canvas, at (x, y), w wide: beads in the pattern, the rest as empty rings. Returns the y below it. */
@@ -183,7 +183,7 @@ function cloth(g, total, filled, x, y, w, maxH) {
   return y + rows * cell;
 }
 
-/** Contribution progress (1080 x 1350), 2.79.0: the bead cloth. d: { society, motto, id, person, collected, limit, due, each }. */
+/** Contribution progress (1080 x 1350), 2.79.0: the bead cloth. d: { society, motto, id, person, collected, limit, due, each, site }. */
 export async function progressCard(d0) {
   const d = named(d0), t = progressPictureText(d);
   const c = canvas(), g = c.getContext('2d');
@@ -195,7 +195,7 @@ export async function progressCard(d0) {
   // Title and who it is for.
   let y = flow(g, [[t.title, true]], 70, 260, W - 140, 56, 62, HEX.n);
   g.font = `400 34px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.sub, 70, y - 8);
-  y = cloth(g, t.beads.total, t.beads.filled, 70, y + 22, W - 140, 470);
+  y = cloth(g, t.beads.total, t.beads.filled, 70, y + 22, W - 140, t.how.length ? 400 : 470); // shorter: room for how to pay
   // The amount, with its few words beside it.
   g.font = `800 ${fit(g, t.big, 800, SANS, 120, 560)}px ${SANS}`; g.fillStyle = HEX.n; g.fillText(t.big, 66, y + 132);
   const bw = g.measureText(t.big).width;
@@ -207,7 +207,7 @@ export async function progressCard(d0) {
     g.textAlign = 'right'; g.fillStyle = GOLD2; g.font = `800 ${fit(g, t.due, 800, SANS, 40, 600)}px ${SANS}`; g.fillText(t.due, W - 104, y + 50); g.textAlign = 'left';
     y += 82;
   }
-  if (t.how) flow(g, [[t.how, false]], 70, y + 48, W - 140, 28, 38, '#33405A');
+  t.how.forEach((line, i) => flow(g, [[line, !!d.site && line === d.site]], 70, y + 44 + i * 38, W - 140, 28, 38, '#33405A'));
   footer(g, d.motto);
   return c;
 }

@@ -967,4 +967,6 @@ export default {
   "Your own contribution is paid. Thank you.": "Kabelo ea hao e patetsoe. Re a leboha.",
   "Sawubona, I am writing about my request {no}.": "Dumela, ke ngola mabapi le kopo ea ka {no}.",
   "R{n}, once. This is next.": "R{n}, hang feela. Ke eona e latelang.",
+  "Your family’s support is on hold until everything late is paid and checked.": "Tšehetso ea lelapa la hao e emisitsoe ho fihlela tsohle tse liphetetseng li lefuoe 'me li hlahlojoe.",
+  "We are checking this request. An admin will contact you.": "Re hlahloba kopo ena. Motsamaisi o tla ikopanya le uena.",
 };

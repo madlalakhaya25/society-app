@@ -1349,7 +1349,7 @@ export async function openFile(path) {
     if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }
     const src = await slips.picture(path);
     if (!src) { window.open(r.url, '_blank', 'noopener'); return; } // dropped while it was downloading
-    openLightbox(src, path);
+    openLightbox(src, path, r.url);
   } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
 }
 /** 2.66.0: a slip kept only in Google Drive: say so, with the link (a new tab opened after a wait is often blocked by the phone). */
@@ -1435,13 +1435,13 @@ export function askSure(title, ok) {
 }
 /** The slip opens large on this page. Pinch to zoom on a phone, or tap the picture to zoom in and out. */
 let LB_PATH = ''; // the slip in the large view
-function openLightbox(url, path) {
+function openLightbox(url, path, link) {
   if (LB_PATH === path) LB_PATH = '';
   closeLightbox();
   LB_PATH = path;
   const d = document.createElement('div'); d.id = 'lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Proof of payment');
-  d.innerHTML = `<div class="lbbar"><button type="button" class="btn" data-lbclose="1">Close</button><button type="button" class="btn alt" data-zoom="1">Zoom</button><a class="btn alt" href="${esc(url)}" target="_blank" rel="noopener">Open in new tab</a></div><div class="lbbox"><img alt="Proof of payment" src="${esc(url)}"></div>`;
-  d.querySelector('img').onerror = () => { LB_PATH = ''; closeLightbox(); window.open(url, '_blank', 'noopener'); }; // the address is still needed
+  d.innerHTML = `<div class="lbbar"><button type="button" class="btn" data-lbclose="1">Close</button><button type="button" class="btn alt" data-zoom="1">Zoom</button><a class="btn alt" href="${esc(link)}" target="_blank" rel="noopener">Open in new tab</a></div><div class="lbbox"><img alt="Proof of payment" src="${esc(url)}"></div>`;
+  d.querySelector('img').onerror = () => { closeLightbox(); window.open(link, '_blank', 'noopener'); }; // the server's link: the copy here may be freed
   d.querySelector('img').onclick = zoomToggle;
   document.body.appendChild(d);
   d.querySelector('button').focus();

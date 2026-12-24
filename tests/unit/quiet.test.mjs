@@ -103,7 +103,15 @@ test('the page: asked before Home is drawn; nothing cheerful or asking on the qu
   assert.ok(from > 0 && paint > from && to > paint, 'the quiet Home’s own code');
   const quietPart = app.slice(from, to);
   for (const no of [/paintBoost\(/, /paintRefTip\(/, /paintEarly\(/, /homeCard\(/, /aheadLine\(/, /ownBeadsCard\(/, /renderNotice\(/, /markSvg\(/, /onTimeStreak|streak/]) assert.doesNotMatch(quietPart, no);
-  assert.match(quietPart, /holdLine\(s\.payments, true\)/, 'a hold is never hidden');
+  assert.match(quietPart, /holdLine\(s\.payments, true, true\)/, 'a hold is never hidden');
+  // The quiet Home is the start page: its hold line never says to look there, or what cannot be supported.
+  const hold = app.slice(app.indexOf('function holdLine('), app.indexOf('function dueWords('));
+  assert.match(hold, /if \(open\) return quiet \? t\('Your family’s support is on hold until everything late is paid and checked\.'\)/);
+  // One request: its number is at the top of its card, not on a line of its own under it.
+  assert.match(quietPart, /: state === 'names-differ' \? '' : t\('Request \{no\}', \{ no: r\.no \}\);/);
+  assert.match(quietPart, /<div class="qcard">\$\{who \? `<p class="qwho">/);
+  assert.doesNotMatch(quietPart.slice(quietPart.indexOf('function quietOwn(')), /t\('Request \{no\}'/);
+  assert.match(quietPart, /held: \(\) => \['', t\('We are checking this request\. An admin will contact you\.'\)\]/);
   assert.match(quietPart, /Lala ngoxolo</, 'as it is, in every language');
   assert.match(app, /t\('Our admins will check a few details and phone you\. Please keep your request number\.'\), 'calm'\);/, 'the death report');
   assert.match(app, /await grieving\(\) \? 'calm' : 'joy'/, 'a grieving family’s payment too');

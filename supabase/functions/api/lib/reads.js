@@ -98,7 +98,7 @@ const MEMBER_CALL_FIELDS = ['id', 'person', 'amount', 'open', 'openedAt', 'due',
 function hide(path, data, token, role) {
   if (!data) return data;
   const p = path.split('/'), isMember = !!(token && token.role === 'member');
-  if (isMember) return noEmails(hideForMember(p, data));
+  if (isMember) return noEmails(hideForMember(p, data, token));
   if (role === 'limited') return hideForLimited(p, data);
   return hideAdmins(p, data);
 }
@@ -157,9 +157,11 @@ export function memberCreditLine(c) {
   return { amount: c && c.amount, at: c && c.at, reason };
 }
 /** What a member reads of their own records. */
-function hideForMember(p, data) {
+function hideForMember(p, data, token) {
   // stopped (2.76.0, callstop.js): only that it was stopped, never who or why.
-  if (p[2] === 'calls') return { ...Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]])), ...(data.stopped ? { stopped: true } : {}) };
+  // own (2.79.0): this contribution is for their own family, so "Your own beads" leaves it out. Never whose any other one is.
+  if (p[2] === 'calls') return { ...Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]])), ...(data.stopped ? { stopped: true } : {}),
+    ...(data.bp && token && data.bp === token.bp ? { own: true } : {}) };
   // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it. rulesSet
   // (2.27.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
   // 2.29.0: nor the admins' pending or recent changes, or who approves payouts (noEmails then takes out any email left).

@@ -967,4 +967,6 @@ export default {
   "Your own contribution is paid. Thank you.": "Kabelo ya gago e duetswe. Re a leboga.",
   "Sawubona, I am writing about my request {no}.": "Dumela, ke kwala ka ga kopo ya me {no}.",
   "R{n}, once. This is next.": "R{n}, gangwe fela. Ke yone e e latelang.",
+  "Your family’s support is on hold until everything late is paid and checked.": "Tshegetso ya lelapa la gago e emisitswe go fitlha tsotlhe tse di tshotseng morago di duelwe mme di tlhatlhobiwe.",
+  "We are checking this request. An admin will contact you.": "Re tlhatlhoba kopo e. Motsamaisi o tla ikgolaganya le wena.",
 };
