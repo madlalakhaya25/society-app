@@ -25,6 +25,9 @@ when it is done one by one (never fewer admins). How lines are matched is not ch
   the button for ticked lines appears once a line is ticked, with the count ("Record 2 ticked as one payment").
 - Long explanations are folded under "How this works" (ticking, Record all, saving the check, money-out lines, Payments recorded
   twice). "Record all" is at the top of its group, and "Save this check" comes before "Download the work list".
+- The bank statement check: each group's count sits under its name (as on Bank vs app), and shorter names fit a small phone:
+  "In the bank, waiting for a check", "In the bank, member known, not recorded" (the same words as Bank vs app), "The claim and the advance".
+- To do: a slip's short line ("Slip: R75 · Wed, 25 Nov") wraps between its parts on a small phone, never inside one.
 - Bank vs app: "Or its CSV file" is a link under the upload button; what Bank and App mean moved into "How this works".
 - Payers: Forget and Take off are small buttons beside the member instead of full-width ones. Fix the money: the buttons of a money-out
   line keep their own width.

@@ -92,12 +92,12 @@ function mcGroup(k, name, list) {
   const all = withBp.length > 1 ? `<div class="mcbulk"><button class="btn" type="button" id="mc-recall">Record all ${withBp.length} (${R(withBp.reduce((t, x) => t + x.amount, 0))})</button>
     <details class="mhow"><summary>How Record all works</summary><p>Each line is recorded for its member, for what they owe (oldest first) and the rest paid ahead. A different admin confirms each one in To do. A line that looks like a payment already in the app is skipped, to record by hand.</p></details></div>` : '';
   const bulk = ticks ? `${tickBarHtml(`mc${k}`, rows.length)}<button class="btn alt hide" type="button" disabled data-mcdealt="${k}">${dealtLabel(0)}</button>` : '';
-  return `<details class="card fold"${k === 'W' && list.length ? ' open' : ''}><summary><h2>${esc(name)} <span class="chip ${!list.length || k === 'S' ? 'ok' : 'warn'}">${list.length} · ${R(list.reduce((a, x) => a + x.amount, 0))}</span></h2></summary>
+  return `<details class="card fold mcgrp"${k === 'W' && list.length ? ' open' : ''}><summary><h2>${esc(name)} <small class="chip ${!list.length || k === 'S' ? 'ok' : 'warn'}">${list.length} · ${R(list.reduce((a, x) => a + x.amount, 0))}</small></h2></summary>
     ${list.length ? `${all}${bulk}<div data-mcgrp="${k}">${rows.map((x, i) => mcRow(k, x, i, ticks)).join('')}</div>` : '<p class="muted">Nothing here.</p>'}</details>`;
 }
 const MC_GROUPS = [
-  ['W', 'In the bank, waiting for a check (can be confirmed)'],
-  ['A', 'In the bank, member known, not in the app'], ['B', 'Paid twice (an extra joining fee)'], ['C', 'In the bank, payer not identified'],
+  ['W', 'In the bank, waiting for a check'],
+  ['A', 'In the bank, member known, not recorded'], ['B', 'Paid twice (an extra joining fee)'], ['C', 'In the bank, payer not identified'],
   ['D', 'Odd amounts'], ['E', 'In the app, not found in the bank'], ['S', 'Dealt with before'],
 ];
 /** 2.41.0: the statement's lines with money out or a bank fee (what Fix the money, Money out books), as adminSaveOutLines takes them. */
@@ -137,7 +137,7 @@ function renderMoney(res, parsed, fig) {
       ${row('Money out', R(c.outAfter))}${row('Bank charges', R(c.feesAfter))}${row('Balance now', R(c.closing))}
       ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:8px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</details>
       ${outLinesOf(parsed).length ? `<div class="card"><button class="btn alt" type="button" id="mc-outsave">Save the money-out lines (${outLinesOf(parsed).length})</button><details class="mhow"><summary>How this works</summary><p>For Fix the money, Money out: a note of what left the bank (costs, bank charges, payments to families), so the costs and charges can be booked in the ledger there. The statement must be saved (Save this check). A line already saved is left as it is; nothing about the money changes.</p></details></div>` : ''}
-    <details class="card fold"><summary><h2>The claim and the advance, from the app</h2></summary>
+    <details class="card fold"><summary><h2>The claim and the advance</h2></summary>
       ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from advance</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
       ${row('Contribution money in the bank', R(t.bankContrib))}
       ${row('= Paid directly for calls', R(t.appCalls))}${row('+ Advance received (paid ahead, and added by admins)', R(t.appAdvance + t.adminCredit))}

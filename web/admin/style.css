@@ -427,7 +427,8 @@ ul.plan li.yes::before{background:var(--ok)}ul.plan li.no::before,ul.plan li.wai
 /* Possible doubles and a slip amount that differs (1.58.0): compact, so the payment card stays under 700px. */
 .msg.warn.dbl{padding:8px 12px 8px 40px;font-size:var(--fs-small);font-weight:400;margin-top:4px}
 html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
-.ro-fold summary{font-size:var(--fs-small);cursor:pointer;min-height:44px;display:flex;align-items:center;gap:4px}
+.ro-fold summary{font-size:var(--fs-small);cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:0 4px}
+.ro-fold summary .rb{white-space:nowrap} /* 2.69.0: "Slip: R75 · Wed, 25 Nov" wraps between its parts, never inside one */
 .ro-fold summary .ro-ok{color:var(--ok)}.ro-fold summary .ro-differs{color:var(--bad)}.ro-fold summary .ro-none{color:var(--muted)}
 /* Possible doubles: the two payments side by side (stacked on a phone) */
 .dbl h3{margin:0 0 2px}
@@ -616,7 +617,7 @@ details.case[open] .chead{-webkit-line-clamp:unset}
 .bgtie input{width:28px;height:28px;min-height:0;flex:none;margin:8px 8px 0}
 .bggrp>.btn{margin:8px 0}
 /* The group's count and amount on its own line under the title, so a long title stays two lines on a 320px phone. */
-details.bggrp>summary h2 small.chip{display:flex;width:max-content;margin:4px 0 0}
+details.bggrp>summary h2 small.chip,details.mcgrp>summary h2 small.chip{display:flex;width:max-content;margin:4px 0 0}
 /* 2.58.0, Bank vs app R2 (bankfix.js): a tick per bank line (the whole label is 44px to tap), the split form's rows, careful buttons. */
 .bgtick{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;font-weight:700;margin:0}.bgtick input{width:28px;height:28px;min-height:0;flex:none;margin:0}
 .bgsplit{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.bglines p{margin:4px 0;word-break:break-word}
