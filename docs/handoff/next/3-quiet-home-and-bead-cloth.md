@@ -7,3 +7,9 @@ Read 0-rules.md, docs/reviews/2026-12-ideas.md (design) ideas 2 and 3, 2-the-qui
    works for another limit or contribution amount; full at the limit, never more than full. No names or counts of who paid.
 3. Pictures write amounts like the app ("R8,550"). After a death is reported there is no green tick or cheerful look.
 Light: drawn in code, no image files. Every look in theme.css, 320 px, long names, all five languages, reduced motion.
+
+## The bead design in more places, "but not too much" (the owner, 24 Dec 2026)
+At most one bead detail on a screen, always with a meaning, never on lists where money is checked, forms, errors or warnings. Show the owner pictures (today beside the idea) before building these.
+- **Member:** the way back (its bead string); the quiet Home; "your own beads", one for each family helped, seen only by that member, never gaps or scores; the motto with a thin bead band on the sign-in page.
+- **Admin:** a small bead cloth on an open contribution instead of the plain bar; the motto and band on sign-in; "All done" when To do is empty; the thank-you picture after a family is paid.
+One shared drawing for all of them (small code, no image files), so they look the same everywhere.
