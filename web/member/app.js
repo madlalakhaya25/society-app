@@ -736,7 +736,7 @@ async function myRequests(fresh) {
  * What help to finish asks of this member now (memberBoost): { asks, mine }. Asked only once the society has used it (society.boost),
  * so it costs no data otherwise. The server decides who is asked: never a member on hold, the family's own member, or one who helped.
  */
-let BOOST = { asks: [], mine: [] }, BOOST_PICK = '', BOOST_THANKS = '', HOME_OWES = false;
+let BOOST = { asks: [], mine: [] }, BOOST_PICK = '', BOOST_GAVE = '', HOME_OWES = false;
 async function loadBoost() {
   BOOST = { asks: [], mine: [] };
   if (!SOC || !SOC.boost || !member.token) return BOOST;
@@ -769,14 +769,14 @@ async function paintBoost() {
     if (line === 'some') return t('You gave R{gave} to help finish for the late {name}. Given back so far: R{back}.', v);
     return t('You gave R{gave} to help finish for the late {name}. Thank you.', v);
   };
-  const mine = (m) => `<p class="msg ok boostmine">${esc(mineText(m))}</p>`;
+  // 2.81.2 (the owner): one thank-you per family. Right after giving, that family's own line is the thank-you (announced), not a second one.
+  const mine = (m) => `<p class="msg ok boostmine"${m.no === BOOST_GAVE ? ' role="status"' : ''}>${esc(mineText(m))}</p>`;
   const checking = (c) => `<p class="msg ok boostmine">${esc(t('Your R{amount} to help finish for the late {name} is being checked. Thank you.', { amount: num(c.amount), name: lateName(c.person) }))}</p>`;
-  const thanks = BOOST_THANKS ? `<p class="msg ok" role="status">${esc(BOOST_THANKS)}</p>` : ''; BOOST_THANKS = '';
   // 2.62.0: owing nothing with two or more families asked, one button gives to all of them in one payment (Pay opens with each
   // ticked); each family keeps its own line and button above.
   const sum = Math.round(BOOST.asks.reduce((t, a) => t + Number(a.amount), 0) * 100) / 100, n = BOOST.asks.length;
   const all = n > 1 && helpButton(HOME_OWES) === 'give' ? `<div class="row boostall"><button class="btn" type="button" data-boostpay="${ALL}">${esc(n === 2 ? t('Give R{amount} to both families', { amount: num(sum) }) : t('Give R{amount} to all {n} families', { amount: num(sum), n }))}</button></div>` : '';
-  box.innerHTML = thanks + BOOST.asks.map(ask).join('') + all + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join('');
+  box.innerHTML = BOOST.asks.map(ask).join('') + all + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join(''); BOOST_GAVE = '';
   box.querySelectorAll('[data-boostpay]').forEach((b) => { b.onclick = () => { BOOST_PICK = b.dataset.boostpay; needMember('pay').catch((e) => alertBox(e)); }; });
   box.querySelectorAll('[data-boostuse]').forEach((b) => {
     b.onclick = async () => {
@@ -784,9 +784,9 @@ async function paintBoost() {
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t('Tap again to give R{amount}', { amount: num(a.amount) }); return; }
       err.classList.add('hide');
       try {
-        const r = await run('memberBoost', { op: 'give', no: a.no }, 'Saving…');
-        // The money paid ahead changed: Home is read and drawn again (it then shows what they gave), with the thank-you on top.
-        BOOST_THANKS = t('Thank you. R{amount} went to help the family.', { amount: num(r.amount) });
+        await run('memberBoost', { op: 'give', no: a.no }, 'Saving…');
+        // The money paid ahead changed: Home is read and drawn again; that family's "You gave R… Thank you." line is the one thank-you.
+        BOOST_GAVE = a.no;
         ME = null; ACCT = null; await renderAcct();
       } catch (x) { err.textContent = x.message; err.classList.remove('hide'); }
     };

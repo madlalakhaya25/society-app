@@ -2,6 +2,10 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.81.2] - 2026-12-24
+### Fixed
+- **One thank-you per family after giving help** (member Home): "Use R… of my money paid ahead" showed "Thank you. R… went to help the family." on top of that family's own "You gave R… to help finish for the late …. Thank you.", so each family had two. Now the family's own line is the only one (read out to screen readers once).
+
 ## [2.81.1] - 2026-12-24
 ### Changed
 - **The bead cloth on every open contribution** (admin, Money): when two or more contributions are open, each one now shows its own bead cloth with its collected total, not only the first (the others had the plain bar). A stopped contribution still shows no progress.
