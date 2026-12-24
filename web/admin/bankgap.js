@@ -10,6 +10,10 @@
 // 2.59.0 (R3): the statement can also be the CSV file from Capitec (bankcsv.js; checked the same way: every row read, and the balances
 // add up to the cent, or nothing is kept and the row is named). Claude's tie suggestions are in the likely list, marked "Suggested by
 // Claude" with its reason, for a person to tick and send. A likely tie the payer memory made has "Forget" (the app learned it wrongly).
+// 2.71.0 (the owner: "cleaner ui on the buttons and money fixes", "bulk select"): each row is its date and who on the left, the amount
+// on the right, and its actions as quiet links; each group has one filled button. The likely ties and the bank lines to record have a
+// "Tick all" bar, and the button carries the count ("Tie 12 ticked"). Ticked lines that each show a member can be recorded each for
+// its own member in one tap (each one a payment a different admin confirms, as the money check's "Record all"). No rule changed.
 import { esc } from './format.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
@@ -19,7 +23,8 @@ import { askSure, askText, recDeps } from './todoitems.js';
 import { pdfRows, saveOutLines, withSecond, statementOf } from './moneycheck.js';
 import { parseStatement } from './reconcile.js';
 import { icon } from './ui.js';
-import { tickHtml, tickButton, rowFixButtons, rowNote, keysHtml } from './bankfix.js';
+import { tickHtml, tickButton, rowFixButtons, rowNote, keysHtml, tickable, tickedPlan } from './bankfix.js';
+import { tickBarHtml, tieLabel, wireTicks } from './ticks.js';
 import { wireFixes } from './bankacts.js';
 import { parseCsvStatement, isCsvFile } from './bankcsv.js';
 
@@ -85,16 +90,23 @@ async function upload(file) {
   if (r.warnings && r.warnings.length) $('bg-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}This statement does not carry on from the last one</h2>${r.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
 }
 
+/** A number or code that must not break over two lines ("P-0503", "BP-0101"). */
+const nw = (t) => `<span class="nw">${esc(t)}</span>`;
+/**
+ * One row of a group (2.71.0): its tick (lines that can be recorded), the date and who on the left, the amount on the right, the bank's
+ * words and why, then its actions as quiet links. The group's one filled button is above the rows.
+ */
 function rowHtml(gid, x, i) {
-  const who = [x.bp, ...(x.refs || [])].filter(Boolean).map(esc).join(' · ');
+  const who = [x.bp, ...(x.refs || [])].filter(Boolean).map(nw).join(' · ');
   const btns = [];
-  if (['unrecorded', 'unknown'].includes(gid) && x.keys.length === 1 && x.line) btns.push(`<button class="mini" type="button" data-bgrec="${gid}:${i}">${gid === 'unknown' ? 'Record' : `Record for ${esc(x.bp)}`}</button>`);
-  if (gid === 'unknown' && x.keys.length === 1) btns.push(`<button class="mini alt" type="button" data-bgnote="${gid}:${i}">Add a note</button>`);
-  if ((gid === 'app' || gid === 'differs') && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="mini alt" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
+  if (['unrecorded', 'unknown'].includes(gid) && x.keys.length === 1 && x.line) btns.push(`<button class="link inl" type="button" data-bgrec="${gid}:${i}">${gid === 'unknown' ? 'Record' : `Record for ${esc(x.bp)}`}</button>`);
+  if (gid === 'unknown' && x.keys.length === 1) btns.push(`<button class="link inl" type="button" data-bgnote="${gid}:${i}">Add a note</button>`);
+  if ((gid === 'app' || gid === 'differs') && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="link inl" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
   btns.push(...rowFixButtons(gid, x, i, { super: superAdmin() }));
-  if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="mini alt" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
-  const note = rowNote(gid, x, { super: superAdmin() });
-  return `<div class="bgrow" data-bgrow="${gid}:${i}">${tickHtml(gid, x, i)}<p><b>${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b> · ${esc(day(x.d))}${who ? ` · ${who}` : ''}${x.desc ? `<br><span class="muted">${esc(x.desc)}</span>` : ''}<br><span class="muted">${esc(x.why)}</span>${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</p>${btns.length ? `<div class="mcact">${btns.join('')}</div>` : ''}</div>`;
+  if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="link inl" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
+  const note = rowNote(gid, x, { super: superAdmin() }), tick = tickHtml(gid, x, i);
+  return `<div class="bgrow mrow${tick ? '' : ' nt'}" data-bgrow="${gid}:${i}">${tick}<div class="mbody"><p class="mhead"><span>${nw(day(x.d))}${who ? ` · ${who}` : ''}</span><b class="amt">${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b></p>
+    ${x.desc ? `<p class="muted mdesc">${esc(x.desc)}</p>` : ''}<p class="mwhy">${esc(x.why)}</p>${note ? `<p class="muted">${esc(note)}</p>` : ''}${btns.length ? `<div class="mcact mlinks">${btns.join('')}</div>` : ''}</div></div>`;
 }
 
 /**
@@ -118,16 +130,22 @@ export function likelyTies(r) {
   }
   return { ties, rows };
 }
+/**
+ * The likely ties (2.71.0): a "Tick all" bar and the one button with the count first, then each tie: the payment and member with the bank
+ * amount on the right, the bank line, why, and Forget when the payer memory made it. The whole tie is the tick's label (44 px or more).
+ */
 function likelyHtml(r) {
   const { ties, rows } = likelyTies(r);
   if (!ties.length) return '';
-  const line = (k) => { const x = rows.get(k); return x ? `${rc(x.amount)} · ${esc(day(x.d))}${x.desc ? ` · ${esc(x.desc)}` : ''}` : esc(k); };
+  const line = (k, many) => { const x = rows.get(k); return x ? `${esc(day(x.d))}${many ? ` · ${rc(x.amount)}` : ''}${x.desc ? ` · ${esc(x.desc)}` : ''}` : esc(k); };
   r.likely = ties;
   const why = (t) => [t.why ? esc(t.why) : '', t.claude ? `<b>Suggested by Claude:</b> ${esc(t.claude)}` : ''].filter(Boolean).join('<br>');
-  return `<div class="bgties">${ties.slice(0, 100).map((t, i) => `<div class="bgtiebox"><label class="bgtie"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}>
-    <span><b>${t.payNos.map(esc).join(' + ')}</b>${t.bps && t.bps.length ? ` (${t.bps.map(esc).join(', ')})` : ''} ↔ ${t.keys.map(line).join('<br>')}<br><span class="muted">${why(t)}</span></span></label>
-    ${t.mem ? `<button class="mini alt" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button>` : ''}</div>`).join('')}
-    <button class="btn" type="button" id="bg-tieall">Tie the ticked ones</button>
+  const shown = ties.slice(0, 100), n = shown.filter((t) => t.strong).length;
+  return `<div class="bgties">${tickBarHtml('likely', shown.length, n)}<button class="btn" type="button" id="bg-tieall"${n ? '' : ' disabled'}>${tieLabel(n)}</button>
+    ${shown.map((t, i) => `<div class="bgtiebox"><label class="bgtie"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}>
+    <span class="mbody"><span class="mhead"><span><b>${t.payNos.map(nw).join(' + ')}</b>${t.bps && t.bps.length ? ` · ${t.bps.map(nw).join(', ')}` : ''}</span><b class="amt">${rc(t.bank)}</b></span>
+    <span class="muted mdesc">Bank: ${t.keys.map((k) => line(k, t.keys.length > 1)).join('<br>')}</span>${why(t) ? `<span class="mwhy">${why(t)}</span>` : ''}</span></label>
+    ${t.mem ? `<div class="mlinks mind"><button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button></div>` : ''}</div>`).join('')}
     <p class="muted">A tie is a note that the bank line is this payment's money. No money moves. A different full admin approves them all in one tap, in To do, Needs your approval.</p></div>`;
 }
 
@@ -136,13 +154,14 @@ function groupHtml(r, x) {
   const n = x.id === 'certain' ? r.gap.ties.filter((t) => t.tier === 'certain').length : 0;
   const [, go, tab] = main ? main[1].split(':') : [];
   const act = main && main[1].startsWith('go:') ? `data-go="${go}"${tab ? ` data-tab="${tab}"` : ''}` : main ? `data-bgmain="${main[1]}"` : '';
-  const btn = main && (x.id !== 'certain' || n) ? `<button class="btn${x.id === 'certain' ? '' : ' alt'}" type="button" ${act}>${esc(x.id === 'certain' ? `Tie ${n} now` : main[0])}</button>` : '';
+  // 2.71.0: the group's one button is filled while the group is to fix, and quiet (outlined) once it is explained.
+  const btn = main && (x.id !== 'certain' || n) ? `<button class="btn${x.fix ? '' : ' alt'}" type="button" ${act}>${esc(x.id === 'certain' ? `Tie ${n} now` : main[0])}</button>` : '';
   // A certain or likely tie is a bank line and a payment (two rows): counted, and for certain shown, by its bank line.
   const ties = x.id === 'certain' || x.id === 'likely' ? r.gap.ties.filter((t) => t.tier === x.id).length : 0;
   const shown = (x.id === 'certain' ? x.rows.filter((row) => row.keys.length) : x.rows).slice(0, 20);
   const chip = ties ? `${ties} ${ties === 1 ? 'tie' : 'ties'}` : `${x.count} · ${x.net < 0 ? '−' : ''}${rc(x.net)}`;
   return `<details class="card fold bggrp" data-bggrp="${x.id}"${open ? ' open' : ''}><summary><h2>${esc(x.title)} <small class="chip ${x.fix ? 'warn' : 'ok'}">${chip}</small></h2></summary>
-    <p>${esc(x.todo)}</p>${x.id === 'likely' ? likelyHtml(r) : ''}${btn}${tickButton(x.id)}
+    <p>${esc(x.todo)}</p>${x.id === 'likely' ? likelyHtml(r) : ''}${btn}${tickButton(x.id, shown.filter((row) => tickable(x.id, row)).length)}
     ${x.id === 'likely' ? '' : shown.map((row, i) => rowHtml(x.id, row, i)).join('')}
     ${x.id !== 'likely' && x.id !== 'certain' && x.rows.length > shown.length ? `<button class="btn alt" type="button" data-bgall="${x.id}">Show all ${x.rows.length + (x.more || 0)}</button>` : ''}</details>`;
 }
@@ -150,19 +169,19 @@ function groupHtml(r, x) {
 function paint(r, id) {
   const g = r.gap, box = $('bg-out');
   if (!g) {
-    box.innerHTML = `<div class="card"><p class="bgbig">No bank statement saved yet.</p><p class="muted">Download the statement from Capitec (PDF) and choose it here. It is read on this phone; every line is kept, for admins only.</p><label for="bg-f" class="btn" style="margin-top:8px">Choose the statement PDF</label><label for="bg-c" class="btn alt" style="margin-top:8px">Or the CSV file from Capitec</label></div>`;
+    box.innerHTML = `<div class="card"><p class="bgbig">No bank statement saved yet.</p><p class="muted">Download the statement from Capitec (PDF) and choose it here. It is read on this phone; every line is kept, for admins only.</p><label for="bg-f" class="btn">Choose the statement PDF</label><label for="bg-c" class="link inl">Or the CSV file from Capitec</label></div>`;
     return;
   }
   const head = g.head, pct = shareExplained(g);
   const fix = g.groups.filter((x) => x.fix), ok = g.groups.filter((x) => !x.fix);
   box.innerHTML = `<div class="card bghead${head.ok ? ' ok' : ''}">
-      ${g.apart ? `<p class="bgnums">Bank <b>${rc(g.bank)}</b> · App <b>${rc(g.app)}</b> ·</p><p class="bgbig">${rc(g.apart)} ${head.ok ? 'apart, all explained' : 'to explain'}</p>`
+      ${g.apart ? `<p class="bgnums">Bank <b>${rc(g.bank)}</b> · App <b>${rc(g.app)}</b></p><p class="bgbig">${rc(g.apart)} ${head.ok ? 'apart, all explained' : 'to explain'}</p>`
     : `<p class="bgbig">Bank and app agree (R0.00 apart)</p><p class="bgnums">Bank <b>${rc(g.bank)}</b> · App <b>${rc(g.app)}</b></p>`}
       ${g.apart ? `<div class="bgbar" role="img" aria-label="${esc(head.left)}"><span style="width:${pct}%"></span></div><p class="muted">${esc(head.left)}</p>` : ''}
-      <p class="muted">Statement ${esc(span(g))}. Bank is its closing balance. App is the opening balance plus what the app recorded in these dates.</p>
+      <p class="muted">Statement ${esc(span(g))}.</p>
       ${r.statements.length > 1 ? `<label for="bg-st">Statement</label><select id="bg-st">${r.statements.map((s) => `<option value="${esc(s.id)}"${s.id === g.id ? ' selected' : ''}>${esc(`${day(s.from)} to ${day(s.to)}`)}${s.lines ? '' : ' (lines not saved)'}</option>`).join('')}</select>` : ''}
-      <label for="bg-f" class="btn alt" style="margin-top:8px">Upload a newer statement (PDF)</label><label for="bg-c" class="btn alt" style="margin-top:8px">Or its CSV file</label></div>
-    <details class="card fold"><summary><h2>How this works</h2></summary><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money. The app ties a line itself only when the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits. Put back takes a tie off; the app then leaves that line to you.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>
+      <label for="bg-f" class="btn alt">Upload a newer statement (PDF)</label><label for="bg-c" class="link inl">Or its CSV file</label></div>
+    <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money. The app ties a line itself only when the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits. Put back takes a tie off; the app then leaves that line to you.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>
     ${fix.length ? `<h2 class="sec">To fix <small>${fix.length}</small></h2>${fix.map((x) => groupHtml(r, x)).join('')}` : `<p class="msg ok">Nothing to fix.</p>`}
     ${ok.length ? `<h2 class="sec">Explained <small>${ok.length}</small></h2>${ok.map((x) => groupHtml(r, x)).join('')}` : ''}
     ${superAdmin() ? keysHtml() : ''}`;
@@ -192,6 +211,8 @@ function wire(r, id) {
     if (!(await askSure(`Forget that this payer pays for ${t.mem.bp}? The app learned it from ties you approved. It will not suggest it again from those bank lines. Ties already made stay, and no money moves.`, 'Forget it'))) return;
     run('adminPayerForget', { key: t.mem.key, bp: t.mem.bp }, 'Saving…').then(() => { toast('Forgotten.'); again(); }, (e) => toast(e.message, 'err'));
   }; });
+  const tb = box.querySelector('[data-bggrp="likely"] .bgties'); // 2.71.0: Tick all, and the count on the button
+  if (tb) wireTicks(tb, 'likely', '[data-bgtie]', (n) => { const b = $('bg-tieall'); if (b && !b.dataset.sent) { b.textContent = tieLabel(n); b.disabled = !n; } });
   if ($('bg-tieall')) $('bg-tieall').onclick = async () => {
     const ticked = [...box.querySelectorAll('[data-bgtie]')].filter((c) => c.checked).map((c) => r.likely[Number(c.dataset.bgtie)]).filter(Boolean);
     if (!ticked.length) return toast('Tick the ties that are right first.', 'err');
@@ -200,7 +221,7 @@ function wire(r, id) {
     try {
       const a = await run('adminTieAsk', { ties: ticked.map((t) => ({ keys: t.keys, payNos: t.payNos })), reason: `Bank vs app, statement ${span(g)}` }, 'Sending…');
       toast(`Sent: ${a.asked} ${a.asked === 1 ? 'tie' : 'ties'} wait for a different full admin (To do, Needs your approval).${a.refused && a.refused.length ? ` ${a.refused.length} not sent: ${a.refused[0].why}.` : ''}`);
-      $('bg-tieall').disabled = true;
+      $('bg-tieall').disabled = true; $('bg-tieall').dataset.sent = '1';
     } catch (e) { toast(e.message, 'err'); }
   };
   wireRows(r, again);
@@ -227,5 +248,12 @@ function wireRows(r, again) {
     recordForm(f, { bp: x.bp || undefined, askBp: !x.bp, fixed: { amount: x.line.in, date: x.d }, saveLabel: 'Record it',
       save: (d) => save({ ...send, bp: d.bp || x.bp, items: d.items, allowDup: d.allowDup === true }), done: () => setTimeout(again, 1500) }, recDeps);
   }; });
+  // 2.71.0: Tick all in each "In the bank" group; both groups' buttons count the ticks in both (2 to 4 lines can be one payment).
+  const paintTicks = () => {
+    const list = [...box.querySelectorAll('[data-bgtick]')].filter((c) => c.checked).map((c) => rowOf(c.dataset.bgtick)).filter(Boolean), p = tickedPlan(list);
+    box.querySelectorAll('[data-bgticked]').forEach((b) => { b.textContent = p.main.label; b.disabled = p.main.off; b.classList.toggle('hide', !!p.main.hide); });
+    box.querySelectorAll('[data-bgeach]').forEach((b) => { b.textContent = p.each.label; b.classList.toggle('hide', !p.each.show); });
+  };
+  box.querySelectorAll('[data-bggrp="unrecorded"], [data-bggrp="unknown"]').forEach((d) => wireTicks(d, d.dataset.bggrp, '[data-bgtick]', paintTicks));
   wireFixes(r, rowOf, again); // 2.58.0: the R2 buttons (bankacts.js)
 }

@@ -6,6 +6,7 @@
 // and a different full admin approves, in To do > Needs your approval (not here any more, so there is one place to approve). Only a
 // super admin checks and sends (the server checks again, lib/adminfixmoney.js and each fix's own call). The one-off tools are a page
 // of their own, Other tools (otherToolsView, More > Super admin). The words are in fixtext.js (tested).
+// 2.71.0: the buttons of a money-out line sit side by side at their own width (were stretched), its note folded under "How this works".
 import { esc, fmtWhen } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, backMore, loading, run, toast, twoStep, sentToSecond } from './shell.js';
@@ -122,7 +123,7 @@ function hintsHtml(hints) {
   return `<h3>Not suggested yet (${h.lines.length})</h3>
     ${h.months.map((m, i) => `<div class="mcrow"><p>${esc(m.text)}</p><div class="mcact"><button class="mini" type="button" data-fmchg="${i}">Suggest these charges</button></div></div>`).join('')}
     ${h.lines.map((l, i) => `<div class="mcrow"><p>${esc(l.text)}${l.fee ? `<br><span class="muted">${esc(l.fee.note)}</span>` : ''}</p><div class="mcact">${l.fee ? `<button class="mini" type="button" data-fmfee="${i}">${esc(l.fee.text)}</button>` : ''}${l.cost ? `<button class="mini alt" type="button" data-fmcost="${i}">Society cost…</button>` : ''}</div></div>`).join('')}
-    <p class="muted">A suggestion is checked against the bank line when you tap Check: the amount must be exactly the line's. A payment to a family is not booked here: it is in the ledger when it is marked paid (Money, Families to pay).</p>`;
+    <details class="mhow"><summary>How this works</summary><p>A suggestion is checked against the bank line when you tap Check: the amount must be exactly the line's. A payment to a family is not booked here: it is in the ledger when it is marked paid (Money, Families to pay).</p></details>`;
 }
 
 function suggest(row) {

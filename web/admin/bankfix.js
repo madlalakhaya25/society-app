@@ -7,7 +7,10 @@
 //   Parked: Unpark. Undone, but its money is in the bank: Restore (a super admin; a different full admin approves).
 //   Money out in the app, not in the bank: Reject (recorded twice) or Correct to the bank line (a different full admin approves).
 //   Paid date far from the bank date: set it to the bank date (a super admin). And, for a super admin, the bank line keys once.
+// 2.71.0: a row's fixes are quiet links; the ticked lines' buttons carry the count and appear once a line is ticked, and "Record each
+// for its member" (each ticked line that shows a BP number, its own payment; wired in bankacts.js) sits beside them.
 import { esc, R } from './format.js';
+import { tickBarHtml } from './ticks.js';
 
 /** Cents to the cent, as the bank statement and the rest of this page show them (bankgap.js rc): "R1,344.30", "R75.00". */
 export const rr = (c) => { const n = Math.round(Number(c) || 0), r = R(Math.abs(n) / 100).replace(/^−/, ''); return (n < 0 ? '−' : '') + (/\.\d\d$/.test(r) ? r : `${r}.00`); };
@@ -22,11 +25,31 @@ export const MAX_SPLIT = 8;
 export const MAX_GROUP = 4;
 /** A row that is one money-in bank line, so it can be ticked. */
 export const tickable = (gid, x) => TICK_GROUPS.includes(gid) && !!x && x.keys.length === 1 && !!x.line && x.line.in > 0;
-/** The tick of a row (44 px to tap, the whole label). */
-export const tickHtml = (gid, x, i) => (tickable(gid, x) ? `<label class="bgtick"><input type="checkbox" data-bgtick="${gid}:${i}"><span>Tick</span></label>` : '');
-/** The group's one button for the ticked lines. */
-export const tickButton = (gid) => (TICK_GROUPS.includes(gid) ? `<button class="btn" type="button" data-bgticked="${gid}">Record the ticked lines</button><p class="muted">Tick one line for one member or to split it across members, or 2 to ${MAX_GROUP} lines that are one payment (they can be in both "In the bank" groups).</p>` : '');
-
+/** The tick of a row (44 px to tap, the whole label; 2.71.0: the box alone, its words for screen readers). */
+export const tickHtml = (gid, x, i) => (tickable(gid, x) ? `<label class="bgtick"><input type="checkbox" data-bgtick="${gid}:${i}"><span class="sr-only">Tick this line</span></label>` : '');
+/**
+ * The group's buttons for the ticked lines (2.71.0: under a "Tick all" bar, with the count; total: the group's lines that can be ticked).
+ * Shown once a line is ticked (the rows have their own links before that). The first records the ticked lines as today (one line: for one member or split; 2 to 4: one payment). The second, shown only when
+ * each ticked line has a member, records each line for its own member, each a payment a different admin confirms (as "Record all" in
+ * the money check). Both groups' buttons count the ticks in both groups.
+ */
+export const tickButton = (gid, total = 0) => (TICK_GROUPS.includes(gid) ? `${tickBarHtml(gid, total)}<button class="btn hide" type="button" disabled data-bgticked="${gid}">Record the ticked lines</button>
+  <button class="btn alt hide" type="button" data-bgeach="${gid}">Record each for its member</button>
+  <details class="mhow"><summary>How ticking works</summary><p>Tick one line for one member, or to split it across members. Or tick 2 to ${MAX_GROUP} lines that are one payment (they can be in both "In the bank" groups).</p>
+  <p>Ticked lines that each show a member: "Record each for its member" records every line for its own member, for what they owe (oldest first) and the rest paid ahead. A different admin confirms each one in To do. A line that looks like a payment already in the app is skipped, to record by hand.</p></details>` : '');
+/** The ticked rows can each be recorded for their own member: 2 or more, every one a money-in line that shows a BP number. */
+export const eachHasMember = (list) => (list || []).length > 1 && list.every((x) => x && /^BP-\d{4}$/.test(String(x.bp || '')) && x.line && x.line.in > 0 && x.keys.length === 1);
+/** What "Record each for its member" sends for one line: the row's own Record, without items (the server pays what is owed first). */
+export const eachSend = (x) => ({ bp: x.bp, amount: x.line.in, date: x.d, line: x.desc, amounts: [x.line.in, x.line.bal], key: x.keys[0], fee: x.line.fee });
+/** What it says after (done: payment numbers; skipped: { bp, why }). */
+export const eachWords = (done, skipped) => `${done.length} recorded${done.length ? ` (${done.join(', ')})` : ''}, each for a different admin to confirm.${skipped.length ? ` ${skipped.length} not recorded (${skipped.map((s) => s.bp).join(', ')}): ${skipped[0].why}` : ''}`;
+/** What the two buttons say for the ticked rows (pure): { main: { label, off, hide }, each: { label, show } }. */
+export function tickedPlan(list) {
+  const n = (list || []).length;
+  const main = !n ? { label: 'Record the ticked lines', off: true, hide: true } : n === 1 ? { label: 'Record 1 ticked line', off: false }
+    : n <= MAX_GROUP ? { label: `Record ${n} ticked as one payment`, off: false } : { label: `One payment: ${MAX_GROUP} lines at most`, off: true };
+  return { main, each: { label: `Record each for its member (${n})`, show: eachHasMember(list) } };
+}
 /** The other money (M-…) of a row, when it is money out the app has and the bank does not. */
 const otherNo = (x) => (x.refs || []).find((r) => /^M-\d{4,6}$/.test(r)) || '';
 
@@ -36,15 +59,15 @@ const otherNo = (x) => (x.refs || []).find((r) => /^M-\d{4,6}$/.test(r)) || '';
  */
 export function rowFixButtons(gid, x, i, me = {}) {
   const b = [], code = `${gid}:${i}`;
-  if (gid === 'unknown' && x.keys.length === 1 && x.line) b.push(`<button class="mini alt" type="button" data-bgpark="${code}">Park it</button>`);
-  if (gid === 'parked' && x.keys.length === 1) b.push(`<button class="mini alt" type="button" data-bgunpark="${esc(x.keys[0])}">Unpark</button>`);
-  if (gid === 'undone' && x.undone && me.super) b.push(`<button class="mini" type="button" data-bgrestore="${esc(x.undone)}" aria-label="Restore ${esc(x.undone)}">Restore</button>`);
+  if (gid === 'unknown' && x.keys.length === 1 && x.line) b.push(`<button class="link inl" type="button" data-bgpark="${code}">Park it</button>`);
+  if (gid === 'parked' && x.keys.length === 1) b.push(`<button class="link inl" type="button" data-bgunpark="${esc(x.keys[0])}">Unpark</button>`);
+  if (gid === 'undone' && x.undone && me.super) b.push(`<button class="link inl" type="button" data-bgrestore="${esc(x.undone)}" aria-label="Restore ${esc(x.undone)}">Restore</button>`);
   if (gid === 'outApp' && otherNo(x)) {
-    b.push(`<button class="mini alt bad" type="button" data-bgreject="${code}">Reject</button>`);
-    b.push(`<button class="mini alt" type="button" data-bgcorrect="${code}">Correct</button>`);
+    b.push(`<button class="link inl bad" type="button" data-bgreject="${code}">Reject</button>`);
+    b.push(`<button class="link inl" type="button" data-bgcorrect="${code}">Correct</button>`);
   }
   const pays = (x.refs || []).filter((r) => /^P-\d{4,6}$/.test(r));
-  if (gid === 'dateFar' && me.super && pays.length === 1 && x.bankDay && x.bankDay !== x.paidOn) b.push(`<button class="mini alt" type="button" data-bgdate="${code}" aria-label="Set the paid date to ${esc(day(x.bankDay))}">Use bank date</button>`);
+  if (gid === 'dateFar' && me.super && pays.length === 1 && x.bankDay && x.bankDay !== x.paidOn) b.push(`<button class="link inl" type="button" data-bgdate="${code}" aria-label="Set the paid date to ${esc(day(x.bankDay))}">Use bank date</button>`);
   return b;
 }
 /** What a row's group says when the fix is someone else's (a full admin who is not a super admin sees why there is no button). */

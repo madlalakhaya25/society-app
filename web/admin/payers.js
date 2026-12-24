@@ -7,6 +7,7 @@
 // is gone (it was run once, on 19 Dec 2026); its server action stays for one more release.
 // 2.59.0: "Learned from bank ties": the payer memory (what the app learned from ties two admins approved, used only to suggest likely
 // ties), with Forget for a member it learned wrongly. Full admins only, as this page.
+// 2.71.0: Forget and Take off are small red outlined buttons beside the member (were full-width), as on the money screens.
 import { esc, R, fmtDate } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, backMore, loading, run, toast, twoStep, empty } from './shell.js';
@@ -47,7 +48,7 @@ export async function payersView() {
 export function memoryHtml(rows) {
   if (!rows.length) return empty('Nothing learned yet. The app learns when bank lines are tied to payments.');
   return rows.map((m, i) => `<div class="card"><p><b>${esc(m.text)}</b></p>${m.bps.map((x) => `<div class="urow"><span><b>${esc(x.bp)}</b><br><span class="muted">${x.n} ${x.n === 1 ? 'tie' : 'ties'} · last ${esc(fmtDate(x.last))}</span></span>
-    <button class="btn alt bad" type="button" data-forget="${i}" data-bp="${esc(x.bp)}" aria-label="Forget ${esc(x.bp)} for this payer">Forget</button></div>`).join('')}</div>`).join('');
+    <button class="mini alt bad" type="button" data-forget="${i}" data-bp="${esc(x.bp)}" aria-label="Forget ${esc(x.bp)} for this payer">Forget</button></div>`).join('')}</div>`).join('');
 }
 async function memory() {
   const box = $('py-memlist');
@@ -63,7 +64,7 @@ async function memory() {
 
 function payerCard(p, i) {
   return `<details class="card fold" data-pi="${i}"><summary><h2>${esc(p.id)} · ${esc(p.label)}<br><span class="muted">Pays for ${esc((p.pays || []).join(', ') || 'nobody now')}</span></h2></summary>
-    ${(p.links || []).map((l) => `<div class="urow"><span><b>${esc(l.bp)}</b><br><span class="muted">From ${esc(fromText(l.from || {}))}${l.suggestedBy ? ` · suggested by ${esc(l.suggestedBy)}` : ''} · confirmed by ${esc(l.confirmedBy || '?')}${l.confirmedAt ? ` ${esc(fmtDate(l.confirmedAt))}` : ''}</span></span><button class="btn alt bad" type="button" data-unlink="${i}" data-bp="${esc(l.bp)}">Take off</button></div>`).join('')}
+    ${(p.links || []).map((l) => `<div class="urow"><span><b>${esc(l.bp)}</b><br><span class="muted">From ${esc(fromText(l.from || {}))}${l.suggestedBy ? ` · suggested by ${esc(l.suggestedBy)}` : ''} · confirmed by ${esc(l.confirmedBy || '?')}${l.confirmedAt ? ` ${esc(fmtDate(l.confirmedAt))}` : ''}</span></span><button class="mini alt bad" type="button" data-unlink="${i}" data-bp="${esc(l.bp)}">Take off</button></div>`).join('')}
     ${(p.recent || []).length ? `<p class="muted">Recent payments: ${esc(p.recent.map((x) => `${x.no} ${R(x.amount)} (${fmtDate(x.paidOn)})`).join(', '))}</p>` : ''}
     <p class="muted">Known by: ${esc([...(p.names || []), ...(p.refs || []).map((r) => `ref ${r}`)].join(' · ') || 'the account only')}</p>
     <label for="pl-bp${i}">Also pays for (member number)</label><input id="pl-bp${i}" autocomplete="off" placeholder="BP-0000"><button class="btn alt" type="button" data-link="${i}">Add the member</button>
