@@ -157,19 +157,32 @@ export async function loadTodo(rows = false) {
 }
 /**
  * What else To do shows (2.10.0, these were warnings and a list on Home and in More): possible same person, payouts with no
- * proof after 7 days and certificates due to be deleted (adminAlerts, full admins), and people listed on two family lists
- * (adminDuplicates, every admin). Both read the whole member list on the server, so they are kept for 2 minutes rather than
- * asked for on every refresh; force after an admin dealt with one of them.
+ * proof after 7 days and certificates due to be deleted (alerts, full admins), people listed on two family lists (dups, every
+ * admin), and Remind today, extra time, payer links and On hold (more, full admins; 2.26.0). They read the whole member list on
+ * the server, so they are kept for 2 minutes rather than asked for on every refresh; force after an admin dealt with one of them.
+ * 2.63.1: one call (adminTodoExtras) that reads the member list once, instead of three at the same moment (on 23 Dec 2026 the
+ * database stopped them: "statement timeout"). A page asking while a load is on its way waits for it instead of asking again.
  */
 const EXTRA_MS = 2 * 60e3;
-export async function loadExtras(force) {
-  if (!force && S.extra && Date.now() - S.extra.at < EXTRA_MS) return S.extra;
-  // 2.26.0: Remind today, extra time, payer links and flags (adminTodoMore, full admins), in one call.
-  const [alerts, dups, more] = await Promise.all([full() ? run('adminAlerts', {}, false).catch(() => null) : null, run('adminDuplicates', {}, false).catch(() => null),
-    full() ? run('adminTodoMore', {}, false).catch(() => null) : null]);
-  S.extra = { alerts, dups, more, at: Date.now() };
-  updateTitle();
-  return S.extra;
+export function loadExtras(force) {
+  if (!force && S.extra && Date.now() - S.extra.at < EXTRA_MS) return Promise.resolve(S.extra);
+  if (!force && S.extraP) return S.extraP;
+  const p = extrasNow().then((x) => { S.extra = { ...x, at: Date.now() }; updateTitle(); return S.extra; }).finally(() => { if (S.extraP === p) S.extraP = null; });
+  S.extraP = p;
+  return p;
+}
+/** { alerts, dups, more } from the server; a part that failed is null (the list is then left out, as before). */
+async function extrasNow() {
+  try {
+    const r = await run('adminTodoExtras', {}, false);
+    return { alerts: r.alerts || null, dups: r.dups || null, more: r.more || null };
+  } catch (e) {
+    // A server from before 2.63.1 ("This page is out of date"): the three calls, one after another (never all at once).
+    if (!/out of date/i.test(e.message)) return { alerts: null, dups: null, more: null };
+    const one = (fn) => run(fn, {}, false).catch(() => null);
+    const alerts = full() ? await one('adminAlerts') : null, dups = await one('adminDuplicates'), more = full() ? await one('adminTodoMore') : null;
+    return { alerts, dups, more };
+  }
 }
 /** A reminder to one member (remindmsg.js). owes: every contribution they still owe, oldest first. */
 export const callRemindMsg = (c, e, owes) => remindMsg(S.soc, c, e, owes);

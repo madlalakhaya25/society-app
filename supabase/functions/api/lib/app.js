@@ -24,6 +24,7 @@ import * as money from './money.js';
 import * as payout from './payout.js';
 import * as codes from './codes.js';
 import { adminRoster } from './adminroster.js';
+import { adminTodoExtras } from './todoextras.js';
 import * as alerts from './alerts.js';
 import * as refunds from './refunds.js';
 import * as robot from './robot.js';
@@ -56,6 +57,7 @@ const ACTIONS = {
   adminPayers: admin.adminPayers, adminPayerSuggest: admin.adminPayerSuggest, adminPayerBackfill: admin.adminPayerBackfill, adminPayerDecide: admin.adminPayerDecide, adminPayerSave: admin.adminPayerSave, adminPayerTidy: admin.adminPayerTidy, adminPayerMemory: admin.adminPayerMemory, adminPayerForget: admin.adminPayerForget,
   adminFlags: admin.adminFlags, adminFlagReview: admin.adminFlagReview, adminExtraTime: admin.adminExtraTime, adminSetExtraTime: admin.adminSetExtraTime,
   adminTodoMore: admin.adminTodoMore, adminThisWeek: admin.adminThisWeek,
+  adminTodoExtras, // 2.63.1: what To do shows besides its lists, in one call that reads the member list once (todoextras.js)
   adminRebuildRoster: admin.adminRebuildRoster, adminRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
   adminRegExtend: admin.adminRegExtend, adminChangePin: admin.adminChangePin, adminPopiaStats: admin.adminPopiaStats,
   adminNames: adminpin.adminNames, adminPinSignIn: adminpin.adminPinSignIn, adminNewPin: admin.adminNewPin,

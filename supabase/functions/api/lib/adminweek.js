@@ -14,7 +14,8 @@ import { asAdmin } from './adminauth.js';
 import { kinRows } from './kin.js';
 import { remindToday, weekNumbers, weekText } from './week.js';
 import { reviewNow } from './adminpayers.js';
-import { pledgeRows } from './pledge.js';
+import { pledgeRows, OPEN_REQUEST } from './pledge.js';
+import { todoReads } from './todoreads.js';
 
 const col = (sid, c) => db().collection(`societies/${sid}/${c}`);
 const rows = (q) => q.limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data()));
@@ -38,12 +39,20 @@ function remindRows(members, calls, society, now, waiting) {
 export const adminTodoMore = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
-  const now = Date.now();
+  return todoMoreOf(sid, society, todoReads(sid));
+});
+
+/**
+ * What adminTodoMore answers, from the request's shared reads (todoreads.js, 2.63.1): the member list is read once (it was read
+ * twice: the active members, and every member's name for the payer list) and the payments waiting for a check once (they were
+ * read again for On hold).
+ */
+export async function todoMoreOf(sid, society, reads, now = Date.now()) {
   const [review, extra, members, calls, waiting] = await Promise.all([
-    reviewNow(sid),
+    reads.members().then((list) => reviewNow(sid, { members: list })),
     rows(col(sid, 'extraTime').where('status', '==', 'asked')),
-    rows(col(sid, 'members').where('status', '==', 'active')), rows(col(sid, 'calls').where('open', '==', true)),
-    rows(col(sid, 'payments').where('status', '==', 'to-check')),
+    reads.membersIn('active'), reads.openCalls(),
+    reads.toCheck(),
   ]);
   const remind = remindRows(members, calls, society, now, waiting);
   return {
@@ -52,9 +61,10 @@ export const adminTodoMore = onCall(async (req) => {
     extra: extra.map((a) => ({ id: `${a.callId}_${a.bp}`, callId: a.callId, bp: a.bp, days: Number(a.days), reason: a.reason || '', askedBy: a.askedBy || '', askedByEmail: a.askedByEmail || '', until: a.until || null })),
     remind,
     kin: kinRows(members), // the main member died: speak to the family, and sign the new main member in (kin.js)
-    holds: await pledgeRows(sid, society, members, calls, now), // 2.51.0: what members on hold chose (pledge.js)
+    // 2.51.0: what members on hold chose (pledge.js); the payments to check and the open requests from the shared reads.
+    holds: await pledgeRows(sid, society, members, calls, now, { toCheck: waiting, requests: () => reads.requestsIn(...OPEN_REQUEST) }),
   };
-});
+}
 
 /** Full admins: the "This week" numbers, the WhatsApp summary, and the admins' work over 7 and 30 days. */
 export const adminThisWeek = onCall(async (req) => {

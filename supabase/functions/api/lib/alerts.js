@@ -8,7 +8,7 @@
 // statement check (reconcile.js, section E) still lists them when an admin asks for it.
 // Also: saving a bank statement's dates and balances (so the next one can be checked to carry on), and marking two
 // members as not the same person.
-import * as ledger from './ledger.js';
+import { todoReads } from './todoreads.js';
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { samePeople, onwardLate, continuity, certsDue } from './checks.js';
@@ -20,10 +20,18 @@ const money = (v) => (v == null || v === '' || !isFinite(Number(v)) ? null : Mat
 export const adminAlerts = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
+  return alertsOf(sid, society, todoReads(sid));
+});
+
+/**
+ * What adminAlerts answers, from the request's shared reads (todoreads.js; 2.63.1, so To do's one call adminTodoExtras reads the
+ * members and requests once for every list): main members who are active or waiting, and paid or approved requests (2.20.0:
+ * parts paid while members are still contributing).
+ */
+export async function alertsOf(sid, society, reads) {
   const [members, requests, notSame] = await Promise.all([
-    db().collection(`societies/${sid}/members`).where('status', 'in', ['active', 'waiting']).limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
-    // Paid requests, and approved ones (2.20.0: parts paid while members are still contributing).
-    db().collection(`societies/${sid}/requests`).where('status', 'in', ['paid', 'approved']).limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data())),
+    reads.membersIn('active', 'waiting'),
+    reads.requestsIn('paid', 'approved'),
     db().doc(`societies/${sid}/stats/samePeople`).get().then((d) => (d.data() || {}).notSame || []),
   ]);
   const names = Object.fromEntries(members.map((m) => [m.bp, `${m.name} ${m.surname}`.trim()]));
@@ -32,7 +40,7 @@ export const adminAlerts = onCall(async (req) => {
     onward: onwardLate(requests),
     certs: { months: Number(society.certMonths || 0), due: certsDue(requests.filter((r) => r.status === 'paid'), society.certMonths).length },
   };
-});
+}
 
 /** Two main members are not the same person: not shown again. */
 export const adminNotSamePerson = onCall(async (req) => {

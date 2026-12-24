@@ -130,16 +130,17 @@ export const adminPayers = onCall(async (req) => {
 });
 
 /** 2.36.0: the members' names by BP number, for payers.payerReview (admins only; never sent to Claude). */
-export async function memberNames(sid) {
-  const docs = (await SID_COL(sid, 'members').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  return Object.fromEntries(docs.filter((m) => m && m.bp).map((m) => [m.bp, { name: m.name || '', surname: m.surname || '' }]));
+export async function memberNames(sid, docs = null) {
+  const list = docs || (await SID_COL(sid, 'members').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  return Object.fromEntries(list.filter((m) => m && m.bp).map((m) => [m.bp, { name: m.name || '', surname: m.surname || '' }]));
 }
 
 /** 2.36.0: what the admins are asked now (payers.payerReview), from the suggestions waiting, the register and the members. */
-export async function reviewNow(sid) {
+export async function reviewNow(sid, { members: list = null } = {}) {
+  // list (2.63.1): every member, when the caller has read them already (To do's shared reads), so they are not read again.
   const [links, payers, members] = await Promise.all([
     SID_COL(sid, 'payerLinks').where('status', '==', 'suggested').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
-    loadPayers(sid), memberNames(sid),
+    loadPayers(sid), memberNames(sid, list),
   ]);
   return payerReview({ suggestions: links, payers, members });
 }

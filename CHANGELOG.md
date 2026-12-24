@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.63.1] - 2026-12-24
+
+**To do keeps its reminders and warnings when the database is busy.** On 23 Dec the first To do screen sometimes left out Remind
+today, On hold, the warnings and the possible doubles: it asked the server four big questions at the same moment, and the database
+stopped them after 8 seconds. Nothing members see changes, and no list, count or rule changes.
+
+### Fixed
+- **To do asks one question at a time.** It reads its lists (with the possible doubles) first, then everything else in one call:
+  Remind today, extra time, payer links, On hold, main members who died, the same person twice, families paid without proof,
+  certificates due and people listed twice. The member list is read once for all of these (it was read four times), and the payments
+  waiting for a check once (twice before). A page still open from before 2.63.1 keeps working.
+- **The warning counts on Payments to check** read only the payments, credit lines and bank lines of those members and slips, not
+  every payment and credit line the society has. The counts are the same.
+- On invented data three times today's size, with three admins opening To do together, the server read 29% fewer rows and less
+  than half the data (18 MB instead of 41 MB), and the slowest call took 0.6 s instead of 1.7 s.
+
 ## [2.63.0] - 2026-12-23
 
 **Three more looks and three more loading pictures.** They are added beside the ones there are; nothing that is there today changes, and nothing changes for anybody until they choose one.

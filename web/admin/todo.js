@@ -46,7 +46,9 @@ export async function todoView(tab, at) {
     <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
   const extras = ['doubles', 'requests', 'confirm', 'remind', 'holds'].includes(S.tab);
-  await Promise.all([loadTodo(), extras ? loadExtras() : null]).catch((e) => toast(e.message, 'err'));
+  // 2.63.1: the lists first (with the possible doubles), then the extras: never both heavy reads at the same moment.
+  await loadTodo().catch((e) => toast(e.message, 'err'));
+  if (extras) await loadExtras();
   renderTodo();
   showPart();
 }
@@ -87,7 +89,10 @@ async function rowsView() {
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><p class="muted lead0" id="todowait">${esc(todayWords())}</p><div id="todorows">${loading()}</div></section>`);
   S.cur = 'todo';
   busy(true);
-  try { await Promise.all([loadTodo(true), loadExtras(), reloadSociety(), loadMoneyCheck(), loadOpenCalls()]); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  // 2.63.1: the counts (with the possible doubles) first, then the extras (one call): on 23 Dec 2026 asking everything at the same
+  // moment made the database stop the heaviest reads (statement timeout).
+  try { await Promise.all([loadTodo(true), reloadSociety(), loadMoneyCheck(), loadOpenCalls()]); } catch (e) { toast(e.message, 'err'); }
+  try { await loadExtras(); } finally { busy(false); }
   paintRows();
 }
 /**

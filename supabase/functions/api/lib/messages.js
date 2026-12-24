@@ -11,6 +11,7 @@ import * as ledger from './ledger.js';
 import { personKey } from './names.js';
 import { listedTwice, mergeBlock } from './twice.js';
 import { recheckAlsoListed } from './adminfamily.js';
+import { todoReads } from './todoreads.js';
 
 const first = (n) => String(n || '').split(' ')[0];
 const { groupOf } = roster;
@@ -180,11 +181,17 @@ export const adminSetLook = onCall(async (req) => {
 export const adminDuplicates = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid);
-  const notSame = new Set((((await db().doc(`societies/${sid}/private/notdup`).get()).data()) || {}).keys || []);
-  const [ms, waiting] = await Promise.all([
-    db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get().then((q) => q.docs.map((d) => d.data()).filter((m) => m.status !== 'left')),
+  return duplicatesOf(sid, todoReads(sid));
+});
+
+/** What adminDuplicates answers, from the request's shared reads (todoreads.js, 2.63.1: the member list is read once per request). */
+export async function duplicatesOf(sid, reads) {
+  const [notSameKeys, ms, waiting] = await Promise.all([
+    db().doc(`societies/${sid}/private/notdup`).get().then((d) => (d.data() || {}).keys || []),
+    reads.members().then((list) => list.filter((m) => m.status !== 'left')),
     db().collection(`societies/${sid}/approvals`).where('status', '==', 'waiting').get().then((q) => q.docs.map((d) => d.data()).filter((a) => a.kind === 'merge')),
   ]);
+  const notSame = new Set(notSameKeys);
   const twice = [], inTwice = new Set();
   for (const m of ms) {
     for (const t of listedTwice(m)) {
@@ -213,7 +220,7 @@ export const adminDuplicates = onCall(async (req) => {
   }
   twice.sort((x, y) => (x.bp < y.bp ? -1 : 1));
   return { pairs: pairs.slice(0, 200), total: pairs.length, twice: twice.slice(0, 200) };
-});
+}
 
 /** "These are different people": hides the pair from the worklist. */
 export const adminNotDuplicate = onCall(async (req) => {
