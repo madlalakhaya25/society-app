@@ -264,3 +264,16 @@ test('depositMatch alone: a line is tied once, and its pays are left out of the 
   const r = depositMatch({ lines: [l], pays: [p], who: new Map([[l.key, whoOf(l.desc, { people })]]) });
   assert.deepStrictEqual([r.auto.length, [...r.used.keys], [...r.used.nos]], [1, [l.key], ['P-0181']]);
 });
+
+test('admin To do asks "cash deposit slip?" when any reading of an EFT slip says deposit, until it is answered', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../../web/admin/todoitems.js', import.meta.url), 'utf8');
+  const body = src.match(/export const kindAsk = \(x\) => ([^\n]+);/)[1];
+  const kindAsk = new Function('x', 'return ' + body);
+  assert.equal(kindAsk({ method: 'EFT', proofRead: { kind: 'deposit' } }), true);
+  assert.equal(kindAsk({ method: 'EFT', read: { kind: '' }, proofRead: { kind: 'deposit' } }), true, 'a later read of the same slip does not hide it');
+  assert.equal(kindAsk({ method: 'EFT', robotRead: { kind: 'deposit' } }), true);
+  assert.equal(kindAsk({ method: 'EFT', read: { error: 'x', kind: 'deposit' } }), false);
+  assert.equal(kindAsk({ method: 'EFT', proofRead: { kind: 'deposit' }, methodChecked: { by: 'A' } }), false, 'answered once');
+  assert.equal(kindAsk({ method: 'Cash deposit', proofRead: { kind: 'deposit' } }), false);
+  assert.equal(kindAsk({ method: 'EFT', proofRead: { kind: 'eft' } }), false);
+});

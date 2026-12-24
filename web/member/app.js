@@ -1430,7 +1430,7 @@ async function payKindAsked(method) {
   if (!depositAsk({ method, isPdf: f.type === 'application/pdf', via: PICK_VIA.pay, camera, asked: false })) return false;
   const box = $('pay-kindask');
   box.innerHTML = `<p><b>${esc(t('Is this a cash deposit slip?'))}</b></p><p>${esc(t('You chose EFT / app, but this looks like a photo of a paper slip.'))}</p>
-    <div class="row"><button class="btn btn2" type="button" id="pay-kindyes">${esc(t('Yes, cash deposit'))}</button><button class="btn btn2" type="button" id="pay-kindno">${esc(t('No, EFT'))}</button></div>`;
+    <div class="row col kindbtns"><button class="btn" type="button" id="pay-kindyes">${esc(t('Yes, cash deposit'))}</button><button class="btn btn2" type="button" id="pay-kindno">${esc(t('No, EFT'))}</button></div>`;
   box.classList.remove('hide');
   const go = (cash) => {
     KIND_ASKED = f; box.classList.add('hide');

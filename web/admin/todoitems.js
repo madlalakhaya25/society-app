@@ -285,7 +285,8 @@ const depositLineHtml = (x, robot) => { const t = depositLine(x, robot); return 
  * 2.70.0: the slip looks like a cash deposit slip (this page's read or Claude's) but the member chose EFT: "This looks like a cash
  * deposit slip. Is it?" with two answers (adminSetPayMethod). Asked once; nothing changes until a full admin answers.
  */
-export const kindAsk = (x) => !!(x && x.method === 'EFT' && !x.methodChecked && (((x.read && !x.read.error) || x.proofRead || {}).kind === 'deposit' || (x.robotRead || {}).kind === 'deposit'));
+/** Asked while the member chose EFT and any reading of the slip (this browser's, the saved one or Claude's) says cash deposit: the admin decides. */
+export const kindAsk = (x) => !!(x && x.method === 'EFT' && !x.methodChecked && [x.read && !x.read.error ? x.read : null, x.proofRead, x.robotRead].some((r) => r && r.kind === 'deposit'));
 function kindAskHtml(x, i) {
   if (!full() || !kindAsk(x)) return '';
   return `<div class="msg warn kindask" role="group" aria-label="Cash deposit or EFT"><p><b>This looks like a cash deposit slip. Is it?</b> The member chose EFT.</p>
