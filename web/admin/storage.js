@@ -29,7 +29,7 @@ export function storageHtml(s) {
     <details><summary>How this works</summary>
     <p>The free plan has 1 GB for files. Members' slips use about 150 MB a month, so it would be full around May 2027 and members could not send slips.</p>
     <p>Every night the owner's backup script copies the slips of payments settled (confirmed or rejected) more than ${esc(s.copyDays || 90)} days ago to the owner's Google Drive. 4 months after a payment was settled, the app deletes its own copy of the slip, but only when the script has just checked that the Drive copy is there and the same size, and nothing is open on the payment (a fix waiting, a possible double, not seen in the bank, a refund waiting). The payment keeps its record and a "View (Google Drive)" link.</p>
-    <p>Kept for good: death certificates, ID copies, family and claim documents, bank statement pictures, proofs added later, and anything that is not a payment slip. Those are never deleted here.</p></details>`;
+    <p>Never deleted here: death certificates (their own time is set in More > Admins), ID copies, family and claim documents, bank statement pictures, proofs added later, and anything that is not a payment slip.</p></details>`;
 }
 
 /** The page: the panel, loaded after the heading is drawn. A failed read says so. */

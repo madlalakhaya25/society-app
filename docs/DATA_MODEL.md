@@ -338,7 +338,8 @@ driveId, size, driveSize }`). 2.66.0: the app's copy of a payment slip (only the
 the payment was settled, when the script has checked the Drive copy that night and nothing is open on the payment (`lib/slipstore.js`;
 then `file: ''`, `archived.deletedAt`, `deletedBy`, `checkedSize`); the backup and archive accept only the Google client set in
 `BACKUP_CLIENT_IDS`. Times in `stats/storage` (`backupAt`, `archiveAt`, `scriptV`, `deletedAt`, `oldScriptAt`). Death certificates
-are deleted only if an owner sets `certMonths` (not set: kept for good).
+are deleted `certMonths` months after the family was paid or the request was not accepted (an owner sets it; not set: kept). The owner
+chose 6 months on 24 Dec 2026.
 
 ## Who may read what
 

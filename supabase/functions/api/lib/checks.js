@@ -249,9 +249,18 @@ export function certFilePaths(r) {
 /** The certificate history once its files are deleted: who replaced what, when and why stay; the file paths go. */
 export const certFilesDeleted = (list, at) => (Array.isArray(list) ? list.map((c) => (c && c.file ? { ...c, file: null, fileDeletedAt: at } : c)) : list);
 
-/** Paid requests whose death certificate should now be deleted: paid more than `months` ago, file still kept. */
+/**
+ * When a request was finished: the day the family was paid, or the day it was not accepted (2.76.0; older ones have no such day, so
+ * the last day known on the record). 0 while it is open: its certificate is never deleted.
+ */
+export function finishedAt(r) {
+  if (r.status === 'paid') return toMs(r.paidAt) || 0;
+  if (r.status !== 'rejected') return 0;
+  return toMs(r.rejectedAt) || Math.max(0, ...[r.updatedAt, r.migratedAt, r.receivedAt].map((d) => toMs(d) || 0));
+}
+/** Finished requests whose death certificate should now be deleted: finished more than `months` ago, a file still kept. */
 export function certsDue(requests, months, now = Date.now()) {
   const m = Number(months);
   if (!(m >= 1)) return [];
-  return (requests || []).filter((r) => r.status === 'paid' && r.file && !r.fileDeletedAt && toMs(r.paidAt) && now - toMs(r.paidAt) > m * 30.44 * DAY);
+  return (requests || []).filter((r) => certFilePaths(r).length && !r.fileDeletedAt && finishedAt(r) && now - finishedAt(r) > m * 30.44 * DAY);
 }

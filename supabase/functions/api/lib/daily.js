@@ -45,8 +45,8 @@ export async function dailyCheck(now = Date.now()) {
 
 /**
  * Every night, for every society (2.2): a waiting change to the admins or payout approvers takes effect once its 48 hours
- * are up (guard.js), and death certificates are deleted the number of months after the family was paid that the owner
- * chose (certMonths; 0 or unset keeps them). The request keeps the ID number's hash and last 4 digits, and says when the
+ * are up (guard.js), and death certificates are deleted the number of months after the family was paid (2.76.0: or the
+ * request was not accepted) that the owner chose (certMonths; 0 or unset keeps them). The request keeps the ID number's hash and last 4 digits, and says when the
  * file was deleted. A failure here is logged and does not stop the rest of the check.
  */
 async function nightlyExtras(sid, society, now) {
@@ -75,8 +75,8 @@ async function nightlyExtras(sid, society, now) {
   try { await syncFlags(sid, now); } catch (e) { await failed('flags', e); }
   if (!(Number(society.certMonths) > 0)) return;
   try {
-    const paid = (await env.db.collection(`societies/${sid}/requests`).where('status', '==', 'paid').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-    const due = certsDue(paid, society.certMonths, now).slice(0, 50);
+    const finished = (await env.db.collection(`societies/${sid}/requests`).where('status', 'in', ['paid', 'rejected']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+    const due = certsDue(finished, society.certMonths, now).slice(0, 50);
     for (const r of due) {
       // The certificate and any an admin replaced (certFiles, 2.17.2): all of them go at the same time.
       for (const path of certFilePaths(r)) await env.files.remove(path);
@@ -85,7 +85,7 @@ async function nightlyExtras(sid, society, now) {
     }
     if (due.length) {
       await env.db.collection(`societies/${sid}/log`).add({ at: new Date(now), admin: 'System', email: '', action: 'Deleted death certificates',
-        details: `${due.map((r) => r.no).join(', ')}: ${society.certMonths} months after the family was paid` });
+        details: `${due.map((r) => r.no).join(', ')}: ${society.certMonths} months after the family was paid or the request was not accepted` });
     }
   } catch (e) { await failed('certificates', e); }
 }
