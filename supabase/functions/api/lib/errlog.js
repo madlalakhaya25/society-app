@@ -107,6 +107,18 @@ export function issueRecord({ fn, level, kind, e, token, data, who, rid = '', ms
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 /** The admin's first name for whoText (one read, only when something went wrong). */
+/**
+ * Whose problems list a record goes to: data.sid, the caller's society, or (2.64.0) for a read the society in its path, since an
+ * admin's read has no sid of its own (before 2.64.0 an admin's failed read, such as a To do timeout, was never kept).
+ */
+export function sidOf(data, token) {
+  const d = data || {};
+  if (d.sid) return String(d.sid);
+  if (token && token.sid) return String(token.sid);
+  const m = String(d.path || d.parent || '').match(/^societies\/([a-z0-9-]{3,40})(\/|$)/);
+  return m ? m[1] : '';
+}
+
 async function adminName(sid, token) {
   if (!token || token.robot || token.role === 'member' || !token.email) return '';
   try { return ((await env.db.doc(`societies/${sid}/admins/${String(token.email).toLowerCase()}`).get()).data() || {}).name || ''; } catch { return ''; }
@@ -118,7 +130,7 @@ async function adminName(sid, token) {
  */
 export async function recordIssue(token, fn, data, e, opts = {}) {
   try {
-    const sid = String((data && data.sid) || (token && token.sid) || '');
+    const sid = sidOf(data, token);
     if (!SID_RE.test(sid)) return;
     const level = opts.level || levelOf(e);
     const hourKey = Math.floor(Date.now() / 36e5);
