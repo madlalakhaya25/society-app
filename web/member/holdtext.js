@@ -15,24 +15,41 @@ export function backFrom(endMs) {
 }
 
 /**
+ * When the money that ends this hold was all in: the hold ends at the latest payment that put money on something late, whatever order
+ * the admins confirm them in (the server's rules.holdEndAt). So every payment waiting for a check counts (with two or more waiting,
+ * which of them pays what is late depends on that order: the later day is said, never one that could be too early), and every
+ * confirmed one that arrived during the hold and put money on a contribution that was late (wasLate(id, ms): was it late then?
+ * without it: one the hold is for). ms, never before the hold began.
+ */
+export function lastIn(me, payments, msOf, wasLate = null) {
+  const h = (me && me.onHold) || {}, since = msOf(h.since), ids = [h.callId, ...(Array.isArray(h.also) ? h.also : [])];
+  const late = (id, t) => ids.includes(id) || !!(wasLate && wasLate(id, t));
+  const counts = (p, t) => {
+    if (p.status === 'to-check') return true;
+    if (p.status !== 'confirmed' || !(t > since)) return false;
+    const a = p.applied || {}, part = Number((a.parts || {}).contrib) > 0 ? Object.keys(a.short || {}) : [];
+    return [...(a.paid || []), ...part, ...(p.paidByCredit || [])].some((id) => id !== 'REG' && late(id, t));
+  };
+  return (payments || []).reduce((m, p) => { const t = msOf(p && p.receivedAt); return t > m && counts(p, t) ? t : m; }, since);
+}
+
+/**
  * The member's hold as the page tells it, or null when there is nothing to say:
  *   { kind: 'unpaid' }        on hold, and something late is not paid yet (2.55.6: also when only part of it was sent)
  *   { kind: 'sent', from }    on hold, payments for all that is late are waiting for a check: support is back from `from` once checked
  *   { kind: 'gap', from }     the hold ended and the 72 hours (to the end of that day) are not over yet: back from `from`
  * me: the member record (onHold, holds)   payments: her payments   msOf: reads a stored time as ms   now: ms
  * late(list): is something still late once these waiting payments are counted (app.js stillLate)? Without it: do they pay what the
- * hold is for (their plan; an older payment with no plan, what it names)?
+ * hold is for (their plan; an older payment with no plan, what it names)?   wasLate(id, ms): see lastIn
  */
-export function holdState(me, payments, msOf, now = Date.now(), late = null) {
+export function holdState(me, payments, msOf, now = Date.now(), late = null, wasLate = null) {
   const h = me && me.onHold;
   if (h && msOf(h.since)) {
     const ids = [h.callId, ...(Array.isArray(h.also) ? h.also : [])].filter(Boolean);
     const left = late || ((list) => !ids.every((i) => list.some((p) => ((p.plan && p.plan.paid) || p.items || []).includes(i))));
     const sent = (payments || []).filter((p) => p && p.status === 'to-check' && msOf(p.receivedAt)).sort((a, b) => msOf(a.receivedAt) - msOf(b.receivedAt));
-    // The hold ends when the last payment needed reached us (the server's rules.holdEndAt), never at an earlier part of the money.
-    const n = sent.findIndex((_, i) => !left(sent.slice(0, i + 1)));
-    if (n < 0) return { kind: 'unpaid' };
-    return { kind: 'sent', from: backFrom(Math.max(msOf(sent[n].receivedAt), msOf(h.since))) };
+    if (!sent.some((_, i) => !left(sent.slice(0, i + 1)))) return { kind: 'unpaid' };
+    return { kind: 'sent', from: backFrom(lastIn(me, payments, msOf, wasLate)) };
   }
   const last = ((me && me.holds) || []).filter((x) => x && !x.void && msOf(x.until)).sort((a, b) => msOf(b.until) - msOf(a.until))[0];
   if (!last) return null;
