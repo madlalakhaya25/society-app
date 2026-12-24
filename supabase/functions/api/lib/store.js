@@ -50,6 +50,8 @@ export function decode(v) {
 }
 
 export class StoreError extends Error {}
+/** The Postgres error code in a database reply ("code":"57014"), or ''. */
+export const pgCodeOf = (text) => (String(text || '').match(/"code"\s*:\s*"([0-9A-Z]{5})"/) || [])[1] || '';
 
 /** The most rows the database returns for one read (doc_query caps max_rows at 5000). */
 export const READ_CAP = 5000;
@@ -63,7 +65,12 @@ export function createStore({ url, key, fetchImpl = fetch }) {
       body: JSON.stringify(body),
     });
     const text = await res.text();
-    if (!res.ok) throw new StoreError(`Database error (${res.status}): ${text.slice(0, 300)}`);
+    if (!res.ok) {
+      // 2.64.0: keep the database's own error code (57014 is a statement timeout), for the problems list (errlog.js).
+      const e = new StoreError(`Database error (${res.status}): ${text.slice(0, 300)}`);
+      e.status = res.status; e.pg = pgCodeOf(text);
+      throw e;
+    }
     return text ? JSON.parse(text) : null;
   };
 

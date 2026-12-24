@@ -10,6 +10,8 @@ import { archiveFor, slipsToArchive, ARCHIVE_DAYS } from '../../supabase/functio
 import { removeSlipFile, backupHealth } from '../../supabase/functions/api/lib/adminstorage.js';
 import { DELETE_DAYS, isSlipPath, slipKeepReason, busyReasons, deleteCheck, backupAge, storageSummary, SCRIPT_V } from '../../supabase/functions/api/lib/slipstore.js';
 import { slipInDrive } from '../../web/admin/format.js';
+import { moved } from '../../web/admin/adminnav.js';
+import { readFileSync } from 'node:fs';
 
 const SID = 'demo-slips', DAY = 864e5, NOW = Date.parse('2027-04-01T10:00:00Z');
 const OWNER = 'owner@test.local', CLIENT = '111-made-up.apps.googleusercontent.com';
@@ -203,4 +205,12 @@ test('the last backup: from the backup call, or once from the log for backups be
   assert.deepStrictEqual([h.days, h.late], [5, true]);
   assert.ok(docs[`societies/${SID}/stats/storage`].backupAt, 'kept, so the log is read once');
   assert.strictEqual(slipsToArchive([copied('P-0101', 200, { archived: undefined })], NOW).length, 1);
+});
+
+test('Storage and backups is a page for super admins, next to Errors and slow calls; To do\'s Backup row opens it', () => {
+  assert.deepStrictEqual(moved('storage', { full: true, super: true }), { v: 'storage' });
+  assert.deepStrictEqual(moved('storage', { full: true }), { v: 'more' });
+  const app = readFileSync(new URL('../../web/admin/app.js', import.meta.url), 'utf8');
+  assert.match(app, /\['problems', 'Errors and slow calls', 'super'\], \['storage', 'Storage and backups', 'super'\]/);
+  assert.match(readFileSync(new URL('../../web/admin/storage.js', import.meta.url), 'utf8'), /data-go="storage"/);
 });

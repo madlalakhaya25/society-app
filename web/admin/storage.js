@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.66.0, slip storage: More > Society settings > Storage and backups (super admins), and the To do row when the owner's nightly
+// 2.66.0, slip storage: More > Super admin > Storage and backups (super admins; next to Errors and slow calls), and the To do row when the owner's nightly
 // backup is late. The app's copy of a payment slip is deleted 4 months after the payment was settled, once the owner's backup
 // script copied it to Google Drive and checked the copy (supabase/functions/api/lib/slipstore.js). Admin-only English, counts only.
 import { esc, fmtWhen } from './format.js';
-import { $ } from './state.js';
-import { run } from './shell.js';
+import { $, S } from './state.js';
+import { run, view, backMore, loading } from './shell.js';
 
 /** "today", "1 day ago", "5 days ago" (pure). */
 export const daysAgo = (d) => (d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`);
@@ -31,19 +31,19 @@ export function storageHtml(s) {
     <p>Kept for good: death certificates, ID copies, family and claim documents, bank statement pictures, proofs added later, and anything that is not a payment slip. Those are never deleted here.</p></details>`;
 }
 
-/** Load the panel into Society settings (#ss-store-box). A failed read says so; nothing else on the page waits for it. */
-export async function paintStorage() {
-  const box = $('ss-store-box'); if (!box) return;
+/** The page: the panel, loaded after the heading is drawn. A failed read says so. */
+export async function storageView() {
+  view(`<section>${backMore()}<h1>Storage and backups</h1><p class="muted">The app's file storage, payment slips kept in Google Drive, and the owner's nightly backup. Counts only.</p><div id="ss-store-box">${loading()}</div></section>`);
+  S.cur = 'storage';
+  const box = $('ss-store-box');
   let s = null;
-  try { s = await run('adminStorage', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message || 'Could not load.')}</p>`; return; }
+  try { s = await run('adminStorage', {}, false); } catch (e) { if ($('ss-store-box')) box.innerHTML = `<p class="msg err">${esc(e.message || 'Could not load.')}</p>`; return; }
   if ($('ss-store-box')) box.innerHTML = storageHtml(s);
-  const sum = $('ss-store-sum');
-  if (sum && s) { sum.textContent = s.backup && s.backup.late ? backupWords(s.backup) : s.usedMb == null ? 'Files and backups' : `${s.usedMb} MB of 1 GB used`; sum.style.color = s.backup && s.backup.late ? 'var(--bad-ink)' : ''; }
 }
 
 /** To do (super admins): a red row when the last nightly backup is more than 2 days old (adminAlerts' backup). '' otherwise (pure). */
 export function backupLineHtml(a) {
   const b = a && a.backup;
   if (!b || !b.late) return '';
-  return `<button type="button" data-go="society" class="mcline"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Backup<small>${esc(backupWords(b))}. Check the backup script in Google.</small></span><span class="badge red" aria-label="${esc(b.at ? daysAgo(b.days) : 'no backup found')}">!</span></button>`;
+  return `<button type="button" data-go="storage" class="mcline"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Backup<small>${esc(backupWords(b))}. Check the backup script in Google.</small></span><span class="badge red" aria-label="${esc(b.at ? daysAgo(b.days) : 'no backup found')}">!</span></button>`;
 }

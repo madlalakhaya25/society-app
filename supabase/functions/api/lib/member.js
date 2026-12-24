@@ -11,7 +11,7 @@ import * as waiting from './waiting.js';
 import { fmtDay, rand } from './fmt.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
-import { log } from './adminauth.js';
+import { log, memberBy } from './adminauth.js';
 import { lineNow } from './callline.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
 /** What a super admin viewing as a member is told when something would change. */
@@ -114,6 +114,7 @@ export const acceptPopia = onCall(async (req) => {
       popia: { version: society.popiaVersion || '1', acceptedAt: at, where: 'Member page' },
       ...(seen ? { rules: { version: seen, acceptedAt: at, where: 'Member page' } } : {}),
     });
+    await log(sid, memberBy(bp), 'Member accepted the privacy notice', `${bp}${seen ? ` and the rules (${seen})` : ''}`); // 2.64.0
   }
   return { ok: true, ...(seen ? { rulesVersion: seen } : {}) };
 });
@@ -230,6 +231,9 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
     from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(pot ? { pot } : {}), ...(give ? { helps: Object.keys(helpMap) } : {}), ...(held ? { held } : {}), status: 'to-check',
     receivedAt: FieldValue.serverTimestamp(),
   });
+  // 2.64.0: in the activity log too (amounts and numbers only; never the buddy's name, which stays on the payment for the admins).
+  await log(sid, buddy ? { name: `Buddy for ${bp}`, email: '' } : memberBy(bp), buddy ? 'A buddy sent a payment' : 'Member sent a payment',
+    `${no} ${bp}: ${rand(amount)}${give ? ` (${rand(give)} to help finish ${Object.keys(helpMap).join(', ')})` : ''}${pot ? ` (${rand(pot)} for the boost pot)` : ''}${held ? ' · held: may be a double' : ''}`);
   // boost (2.55.10): the help that counted (0: none), so the member's "Payment received" says help only when it counts.
   // 2.62.0: helps, what counted for each family ({ C-…: rands }).
   return { payNo: no, amount, items, boost: give, helps: helpMap, ...(held ? { held: true } : {}) };
@@ -248,7 +252,11 @@ export function helpChosen(d) {
 export const submitRequest = onCall(async (req) => {
   const { sid, bp } = who(req);
   const d = req.data || {};
-  return once(sid, d.rid, () => fileDeathRequest(sid, bp, d, 'Member'));
+  return once(sid, d.rid, async () => {
+    const r = await fileDeathRequest(sid, bp, d, 'Member');
+    await log(sid, memberBy(bp), 'Member reported a death', `${r.requestNo} by ${bp}`); // 2.64.0: the number only (the name is on the request)
+    return r;
+  });
 });
 
 /** When the member's joining fee was confirmed (for the "fully active on the date of death" check). */
@@ -393,6 +401,7 @@ export const memberBankLetter = onCall(async (req) => {
       if (!r || r.bp !== bp || !['pending', 'approved', 'disputed'].includes(r.status)) fail('This request is closed, so the bank letter can no longer be changed.');
       tx.update(ref, { bankLetter: letter, ...(r.bankLetter ? { bankLetterBefore: (r.bankLetterBefore || []).concat([{ ...r.bankLetter, replacedAt: letter.at }]).slice(-MAX_LETTERS) } : {}) });
     });
+    await log(sid, memberBy(bp), r0.bankLetter ? 'Member replaced a bank letter' : 'Member added a bank letter', `${no} ${bp}`); // 2.64.0
     return { ok: true, no, replaced: !!r0.bankLetter };
   });
 });
@@ -408,6 +417,7 @@ export const memberSetId = onCall(async (req) => {
   if (!rules.saIdOk(d)) fail('That is not a valid 13-digit ID number. Please check it.');
   const key = await codes.digestHex('SHA-256', `${await env.secret('code_pepper')}|id|${d}`);
   await db().doc(`societies/${sid}/members/${bp}`).update({ idHash: key, idLast4: d.slice(-4), idBy: 'Member', idAt: new Date() });
+  await log(sid, memberBy(bp), 'Member saved their ID number', bp); // 2.64.0: that it was saved, never the number
   return { ok: true, last4: d.slice(-4) };
 });
 

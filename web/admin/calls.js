@@ -3,7 +3,7 @@
 // open now with their progress bar (the card that was on Home), then the three money tools (Record a payment, Check the bank
 // statement, Money ledger), money paid ahead, today and the closed contributions in one fold. Also the activity log, Add a member
 // and Admins.
-import { db, collection, query, orderBy, limit, getDocs, admin } from './backend.js';
+import { db, collection, query, where, orderBy, limit, getDocs, admin } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, nameCase, first } from './format.js';
 import { $, sp, S, full } from './state.js';
 import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck } from './shell.js';
@@ -13,7 +13,7 @@ import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
 import { icon } from './ui.js';
 import { downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
-import { toPayCount, waitsInLine } from './adminnav.js';
+import { toPayCount, waitsInLine, LOG_KINDS, logMatches, bpOf } from './adminnav.js';
 
 /* ---------- contributions: who has contributed, money paid ahead, today ---------- */
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
@@ -180,24 +180,43 @@ export async function callsView() {
   // 2.32.0: no "Remind all" here: "Remind today ›" opens To do > Remind today (day 3 or 4); each "Still to pay" row keeps its Remind.
   $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} still to pay`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });
 }
+/**
+ * The activity log (More > Activity log): the latest 400 lines, and 400 older at a time with "Show older". 2.64.0: filters by who
+ * wrote it (an admin, a member themselves, the system or Claude), by kind (payments, holds, families, ...: adminnav.js logKind), by
+ * BP number (as a whole word: BP-0012 does not find BP-00123) and by any words. Members' own actions (a payment sent, a pledge, help
+ * given, a new secret code) are in it since 2.64.0, written as "Member BP-…".
+ */
+const LOG_PAGE = 400;
 export async function logView() {
   busy(true);
-  let rows = [];
-  try { rows = (await getDocs(query(collection(db, sp() + '/log'), orderBy('at', 'desc'), limit(400)))).docs.map((d) => d.data()); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
-  // A filter: words (a BP number, a payment number, an action) and which admin, over the latest 400 entries.
-  const admins = [...new Set(rows.map((r) => r.admin).filter(Boolean))].sort();
+  let rows = [], more = false;
+  const page = async (before) => (await getDocs(query(collection(db, sp() + '/log'), ...(before ? [where('at', '<', { $date: new Date(before).toISOString() })] : []), orderBy('at', 'desc'), limit(LOG_PAGE)))).docs.map((d) => d.data());
+  try { rows = await page(); more = rows.length >= LOG_PAGE; } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   view(`<section>${backMore()}<h1>Activity log</h1>
-    <div class="card logf"><label for="lg-q">Find</label><input id="lg-q" type="search" placeholder="BP, payment number or action" autocomplete="off">
-    <label for="lg-a">Admin</label><select id="lg-a"><option value="">Everyone</option>${admins.map((a) => `<option>${esc(a)}</option>`).join('')}</select>
+    <div class="card logf"><label for="lg-q">Find</label><input id="lg-q" type="search" placeholder="Payment number or action" autocomplete="off">
+    <div class="logrow"><div><label for="lg-bp">BP number</label><input id="lg-bp" inputmode="numeric" placeholder="Like 12" autocomplete="off"></div>
+    <div><label for="lg-k">Kind</label><select id="lg-k"><option value="">Everything</option>${LOG_KINDS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div></div>
+    <label for="lg-a">Who</label><select id="lg-a"></select>
     <p class="muted" id="lg-n" aria-live="polite"></p></div>
-    <div class="card" id="lg-list"></div></section>`);
+    <div class="card" id="lg-list"></div><button class="btn alt hide" type="button" id="lg-more">Show older</button></section>`);
+  S.cur = 'log';
+  const who = () => { const a = $('lg-a').value, names = [...new Set(rows.map((r) => r.admin).filter(Boolean))].sort();
+    $('lg-a').innerHTML = `<option value="">Everyone</option>${names.map((x) => `<option${x === a ? ' selected' : ''}>${esc(x)}</option>`).join('')}`; };
   const paint = () => {
-    const q = $('lg-q').value.trim().toLowerCase(), a = $('lg-a').value;
-    const hit = rows.filter((r) => (!a || r.admin === a) && (!q || `${r.action} ${r.details || ''} ${r.admin}`.toLowerCase().includes(q)));
-    $('lg-n').textContent = q || a ? `${hit.length} of the latest ${rows.length}` : `The latest ${rows.length}`;
+    const f = { q: $('lg-q').value, admin: $('lg-a').value, kind: $('lg-k').value, bp: $('lg-bp').value.trim() };
+    const hit = rows.filter((r) => logMatches(r, f));
+    const on = f.q.trim() || f.admin || f.kind || f.bp;
+    $('lg-n').textContent = f.bp && !bpOf(f.bp) ? 'Type a BP number, for example 12 or BP-0012.' : on ? `${hit.length} of the latest ${rows.length}` : `The latest ${rows.length}`;
     $('lg-list').innerHTML = hit.map((r) => `<p><b>${esc(fmtWhen(r.at))}</b> · ${esc(r.admin)}: ${esc(r.action)}${r.details ? ' · <span class="muted">' + esc(r.details) + '</span>' : ''}</p>`).join('') || `<p class="muted">${rows.length ? 'Nothing matches.' : 'Nothing yet.'}</p>`;
+    $('lg-more').classList.toggle('hide', !more);
   };
-  $('lg-q').oninput = paint; $('lg-a').onchange = paint; paint();
+  $('lg-more').onclick = async () => {
+    const last = rows[rows.length - 1], at = last && last.at && (last.at.toMillis ? last.at.toMillis() : Date.parse(last.at));
+    if (!at) return;
+    try { const older = await page(at); rows = rows.concat(older); more = older.length >= LOG_PAGE; who(); paint(); } catch (e) { toast(e.message, 'err'); }
+  };
+  who();
+  ['lg-q', 'lg-bp'].forEach((id) => { $(id).oninput = paint; }); $('lg-a').onchange = paint; $('lg-k').onchange = paint; paint();
 }
 export function addView() {
   view(`<section>${backFind()}<h1>Add a member</h1><div class="card">

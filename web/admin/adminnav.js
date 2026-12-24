@@ -32,6 +32,8 @@ export function moved(v, who = {}, tab = '') {
   // 2.21.0: the start of the waiting period is for super admins; 2.32.0: with Extra time, on one page, Society settings.
   if (v === 'waiting' || v === 'society') return { v: who.super ? 'society' : 'more' };
   if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
+  if (v === 'problems' && !who.super && !who.owner) return { v: 'more' }; // 2.64.0: Errors and slow calls, super admins and the owner
+  if (v === 'storage' && !who.super) return { v: 'more' }; // 2.66.0: Storage and backups, super admins
   // 2.47.0: Other tasks is only Confirm with one tap now (Needs your approval is on To do), so the old page opens that list.
   if (v === 'othertasks') return full ? { v: 'todo', tab: 'confirm' } : { v: 'more' };
   if (v === 'othertools') return { v: who.super ? 'othertools' : 'more' }; // 2.47.0: was at the end of Fix the money
@@ -48,7 +50,7 @@ export function moved(v, who = {}, tab = '') {
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', bankgap: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', othertasks: 'more', how: 'more', log: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more',
+  more: 'more', othertasks: 'more', how: 'more', log: 'more', problems: 'more', storage: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more',
 };
 
 /**
@@ -287,3 +289,68 @@ export function requestGroups(list) {
   });
   return [...known.values(), ...other.values()].filter((g) => g.items.length);
 }
+
+/* ---------------- 2.64.0: the activity log's filters, and the words of Errors and slow calls ---------------- */
+
+/**
+ * The kinds the activity log can be filtered by: [key, label]. Who did it first (a member themselves, the system or Claude), then
+ * what it was about, from the line's words (logKind). Every line has exactly one kind.
+ */
+export const LOG_KINDS = [
+  ['pay', 'Payments and credit'], ['help', 'Help to finish and the pot'], ['hold', 'Holds and reminders'], ['family', 'Members and families'],
+  ['death', 'Deaths, contributions and payouts'], ['bank', 'Bank and money checks'], ['settings', 'Settings, admins and sign-in'], ['members', "Members' own actions"],
+  ['system', 'System and Claude'], ['other', 'Other'],
+];
+const KIND_RULES = [
+  ['help', /help to finish|early help|boost pot|\bpot\b/i],
+  ['bank', /bank|statement|\bties?\b|\btied\b|ledger|money out|deposit|money check|fix the money|book(ed)? out/i],
+  ['death', /death|support request|certificate|payout|pa(y|id|ying) the family|family (was )?paid|part paid|name hold|phoned the (family|claimant)|next of kin took|contribution/i],
+  ['hold', /hold|pledge|promised|extra time|agreed a date|unpaid|remind|buddy|leave\b|left\b|came back/i],
+  ['pay', /payment|payer|cash|slip|credit|paid ahead|refund|undo|undid|restor|amount|joining fee|registration|reopen|copy|double/i],
+  ['family', /family|member|person|next of kin|name|cellphone|ID number|baby|merge|waiting list|brought back|spelling/i],
+  ['settings', /setting|look|loader|loading picture|colour|notice|help number|\bPIN\b|admin|rules|privacy|waiting period|switched|sign-in|signed in|secret code|link/i],
+];
+/** The kind of one activity-log line (LOG_KINDS key). */
+export function logKind(r) {
+  const who = String((r && r.admin) || '');
+  if (/^(Member|Buddy for)\b/.test(who)) return 'members';
+  if (/^(System|Claude)\b/.test(who) || (r && r.via)) return 'system';
+  const text = String((r && r.action) || '');
+  for (const [k, re] of KIND_RULES) if (re.test(text)) return k;
+  for (const [k, re] of KIND_RULES) if (re.test(String((r && r.details) || ''))) return k;
+  return 'other';
+}
+/** "12", "bp12" or "BP-0012" as the app writes it ("BP-0012"), or '' when it is not a BP number. */
+export const bpOf = (q) => { const m = String(q || '').trim().match(/^(?:bp-?)?(\d{1,5})$/i); return m ? `BP-${m[1].padStart(4, '0')}` : ''; };
+/**
+ * Does an activity-log line pass the filters? f: { admin (who wrote it, exactly), kind (LOG_KINDS key), bp (a BP number, matched as a
+ * whole word in the line), q (any words) }. Empty filters let every line through.
+ */
+export function logMatches(r, f = {}) {
+  const text = `${(r && r.action) || ''} ${(r && r.details) || ''} ${(r && r.admin) || ''}`;
+  const bp = bpOf(f.bp);
+  if (f.admin && (r && r.admin) !== f.admin) return false;
+  if (f.kind && logKind(r) !== f.kind) return false;
+  if (f.bp && !(bp && new RegExp(`\\b${bp}\\b`).test(text))) return false;
+  return !f.q || text.toLowerCase().includes(String(f.q).trim().toLowerCase());
+}
+
+/** Plain words for the kind of fault (errlog.js causeOf), with the database's own code when there is one. */
+export function causeText(cause, pg) {
+  const w = { timeout: 'The database took too long (timeout)', busy: 'The system was busy', 'too-many': 'Too many records to read at once', database: 'A database error', code: 'An error in the app' }[cause] || 'Something broke';
+  return `${w}${pg ? ` (code ${pg})` : ''}`;
+}
+/** A call's name in plain words where there is one; otherwise the name the code uses (admins can search for it). */
+export function opLabel(op) {
+  const o = String(op || '');
+  if (o === 'read') return 'Reading records';
+  if (o === 'page') return 'The page itself';
+  if (o === 'load') return 'Opening the app';
+  const n = o.match(/^night:(\w+)$/); if (n) return `Nightly job: ${n[1]}`;
+  const m = o.match(/^moneyCheck:(\w+)$/); if (m) return `Money check: reading ${m[1]}`;
+  return o;
+}
+/** Seconds with one decimal ("4.2 s"); '' for none. */
+export const secs = (ms) => (Number(ms) > 0 ? `${Math.round(Number(ms) / 100) / 10} s` : '');
+/** Who called, in a word: member, admin, Claude or not signed in. */
+export const callerText = (c) => ({ member: 'a member', admin: 'an admin', robot: 'Claude', none: 'not signed in' }[c] || '');

@@ -5,7 +5,7 @@
 //   removeSlipFile          the ONLY place a slip is deleted from storage: it refuses any file that is not a payment's own slip
 //   storageStats / noteStorage   the times kept by the backup script's calls (stats/storage)
 //   backupHealth            when the last nightly backup was (stats/storage, or the log before 2.66.0), for To do
-//   adminStorage            the storage panel in More > Society settings (super admins)
+//   adminStorage            the storage panel, More > Super admin > Storage and backups (super admins)
 import * as ledger from './ledger.js';
 import { onCall, db, env } from './core.js';
 import { asSuper } from './adminsuper.js';
@@ -72,7 +72,7 @@ export async function backupHealth(sid, now = Date.now()) {
 }
 
 /**
- * Super admins (More > Society settings > Storage and backups): files and MB used of the free 1 GB, slips waiting to be copied to
+ * Super admins (More > Super admin > Storage and backups): files and MB used of the free 1 GB, slips waiting to be copied to
  * Google Drive, copied, deleted from the app and due in the next 30 days, files kept for good, the last backup and the last slip
  * archive. Read only. Counts and times only.
  */

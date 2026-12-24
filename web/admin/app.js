@@ -19,6 +19,8 @@ import { takeShared, quickView, findView, memberView } from './members.js';
 import { reconcileView } from './moneycheck.js';
 import { bankGapView } from './bankgap.js'; // 2.56.0, Bank vs app
 import { callsView, logView, addView, adminsView } from './calls.js';
+import { problemsView } from './problems.js'; // 2.64.0: Errors and slow calls
+import { storageView } from './storage.js'; // 2.66.0: Storage and backups
 import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
 import { moved } from './adminnav.js';
@@ -135,7 +137,7 @@ const MORE = [
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
-  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['society', 'Society settings', 'super'], ['othertools', 'Other tools', 'super'], ['thisweek', 'This week', 'fin']]],
+  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['society', 'Society settings', 'super'], ['othertools', 'Other tools', 'super'], ['problems', 'Errors and slow calls', 'super'], ['storage', 'Storage and backups', 'super'], ['thisweek', 'This week', 'fin']]], // 2.64.0: Errors and slow calls
 ];
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin());
 export function moreView() {
@@ -178,6 +180,8 @@ function navTo(name, tabIn) {
     if (v === 'calls') return callsView();
     if (v === 'quick') return quickView();
     if (v === 'log') return logView();
+    if (v === 'problems') return problemsView(); // 2.64.0 (super admins and the owner)
+    if (v === 'storage') return storageView(); // 2.66.0: files, slips in Google Drive and backups (super admins)
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'fixmoney') return fixMoneyView(); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this)
