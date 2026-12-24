@@ -16,7 +16,7 @@ const SIGN_IN = ['memberSignIn', 'memberLinkSignIn', 'requestNewCode', 'adminAct
 /** Read only: pages, lists and figures. Nothing is changed, so there is nothing to log. */
 const READS = [
   // members, and people who are not signed in
-  'memberHold', 'memberRequests', 'requestStatus', 'findMyNumber', 'buddyInfo', 'helpInfo', 'joinInfo', 'memberRefTip',
+  'memberHold', 'memberRequests', 'requestStatus', 'findMyNumber', 'buddyInfo', 'payLinkInfo', 'helpInfo', 'joinInfo', 'memberRefTip',
   // admins
   'adminAlerts', 'adminOwed', 'adminDeposits', 'adminUsage', 'adminIdeas', 'adminDoubles', 'adminPayers', 'adminPayerMemory', 'adminFlags',
   'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
@@ -29,6 +29,7 @@ const MUST_LOG = [
   'adminDecidePayment', 'adminUndoPayment', 'adminUndoClosedPayment', 'adminFixAmount', 'adminRecordCash', 'adminReopenPayment', 'adminRestorePayment', // payments
   'adminEarly', 'adminBoost', 'adminPot', 'memberBoost', // early help, Help to finish, the pot
   'memberBuddy', 'buddyPay', // buddy
+  'adminPayLink', 'payLinkPay', // 2.81.0: each member's own pay link
   'adminRefundPrepare', 'adminRefundPaid', // refunds
   'adminPledge', 'memberChoose', 'adminRunHoldCheck', 'adminRebuildHolds', 'adminSetExtraTime', // holds and pledges
   'adminMember', 'adminAddMember', 'adminFamily', 'adminDecideApproval', 'adminLeftUndo', 'adminKin', // members and families

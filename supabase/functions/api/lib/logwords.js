@@ -4,8 +4,8 @@
 export const WORDS = new Set([
   'Accepted Access Account Active Add Added Admin Admins Advice Africa African After Age Agreed Agreeing All Allow Allowed',
   'Already Also Amount Another Any App Approve Approved Apps Apr Array Ask Asked Aug Authorization Bad Balance Bank Bearer',
-  'Belongs Bereavement Bidvest Book Booking Bookings Boolean Both Branch Bring Brought Buddy Busizwe Capitec Cash Cell',
-  'Cellphone Certificate Change Changed Check Checked Choose Chose Claimant Claude Clear Cleared Close Closed Closing',
+  'Belongs Bereavement Bidvest Book Booking Bookings Boolean Both Branch Bring Brought Buddy Busizwe Cache Capitec Cash',
+  'Cell Cellphone Certificate Change Changed Check Checked Choose Chose Claimant Claude Clear Cleared Close Closed Closing',
   'Collection Confidence Confirm Confirmed Conflict Contacted Content Contribution Contributions Control Copied Copy',
   'Correct Corrected Correction Costs Could Counted Counts Credit Database Date Dealt Death Dec Decide Deleted Did Died',
   'Different Discovery Dismissed Document Done Dotted Doubles Download Drive Due Each Early Edited Enter Entry Error Every',

@@ -154,7 +154,7 @@ const PICK = {};
 // Report a death (2.18.0): the certificate is added only after "I checked: the names on the certificate are the same".
 document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { if (/^rep-/.test(b.dataset.pick) && !namesTicked()) return; $(b.dataset.pick).click(); }; });
 // 'bank' (2.20.0): the optional bank confirmation letter on Report a death, step 3.
-for (const pre of ['pay', 'rep', 'bank', 'bud']) for (const id of [pre + '-cam', pre + '-file']) {
+for (const pre of ['pay', 'rep', 'bank', 'bud', 'pl']) for (const id of [pre + '-cam', pre + '-file']) {
   $(id).onchange = () => {
     const f = $(id).files && $(id).files[0]; if (!f) return;
     $(id).value = ''; if (pre === 'pay') { SHARED = null; kindReset(); } PICK_VIA[pre] = id.endsWith('-cam') ? 'cam' : 'file'; usePick(pre, f);
@@ -168,7 +168,7 @@ let KIND_ASKED = null;
 function kindReset() { KIND_ASKED = null; const b = $('pay-kindask'); if (b) { b.classList.add('hide'); b.innerHTML = ''; } }
 function clearPick(pre) { delete PICK[pre]; delete PICK_VIA[pre]; $(pre + '-prev').classList.add('hide'); if (pre === 'pay') kindReset(); }
 /** Where each form says what is wrong with its file. */
-const PICK_ERR = { pay: 'e-pay', rep: 'e-rep2', bank: 'e-report', bud: 'e-bud' };
+const PICK_ERR = { pay: 'e-pay', rep: 'e-rep2', bank: 'e-report', bud: 'e-bud', pl: 'e-pl' }; // pl: the member's own pay link (2.81.0)
 /**
  * 2.55.14: what is wrong with a file, said as soon as it is chosen (memberux.js proofProblem), in the server's own words; before,
  * only at Send, after a large PDF had been sent in full. '' when it can be used.
@@ -176,14 +176,14 @@ const PICK_ERR = { pay: 'e-pay', rep: 'e-rep2', bank: 'e-report', bud: 'e-bud' }
 function pickTrouble(pre, f) {
   const why = proofProblem(f, pre);
   return why === 'type' ? t('Please use a photo or a PDF file.')
-    : why !== 'size' ? '' : pre === 'pay' || pre === 'bud' ? t('The file is too large (3 MB at most). Please send a photo of the slip instead.')
+    : why !== 'size' ? '' : pre === 'pay' || pre === 'bud' || pre === 'pl' ? t('The file is too large (3 MB at most). Please send a photo of the slip instead.')
       : pre === 'bank' || pre === 'rql' ? t('The bank letter is too large. Please take a new photo of it, or use a smaller PDF.') : t('The file is too large. Please take a new photo of the certificate.');
 }
 /** Show a chosen (or shared) file as the proof for this form; a file that cannot be used is refused at once, and a good one clears the message. */
 function usePick(pre, f) {
   const box0 = $(PICK_ERR[pre]), bad = pickTrouble(pre, f);
-  if (bad) { clearPick(pre); fail(PICK_ERR[pre], new Error(bad)); if (pre === 'bud') box0.classList.remove('hide'); return; }
-  if (box0) { box0.textContent = ''; if (pre === 'bud') box0.classList.add('hide'); }
+  if (bad) { clearPick(pre); fail(PICK_ERR[pre], new Error(bad)); if (pre === 'bud' || pre === 'pl') box0.classList.remove('hide'); return; }
+  if (box0) { box0.textContent = ''; if (pre === 'bud' || pre === 'pl') box0.classList.add('hide'); }
   PICK[pre] = f;
   if (pre === 'bank') $('bank-fold').open = true; // the optional letter's fold (2.33.0) stays open to show it was added
   const box = $(pre + '-prev'), img = box.querySelector('img');
@@ -2466,6 +2466,51 @@ try {
       const r = await run('buddyPay', { sid: SID, token, rid: id, from: $('bud-from').value, amount: readAmount($('bud-amt').value), paidOn: $('bud-date').value, file }, 'Sending…');
       $('bud-body').classList.add('hide'); $('bud-ok').classList.remove('hide');
       $('bud-ok').textContent = t('Thank you for helping {name}. We have your proof ({no}). An admin will check it.', { name: o.name, no: r.payNo });
+    } catch (e) { bad(e); }
+  };
+})();
+
+/*
+ * 2.81.0 (the owner, 24 Dec 2026): a member opens their own pay link (?pay=…), sent by an admin on WhatsApp (the server's paylink.js).
+ * No sign-in and nothing to type but the proof: first name, what they owe, the bank details with their BP number as the reference.
+ * The link leaves the address bar at once (and the page sends no referrer), so it is not kept in the history or passed on. Whoever
+ * is signed in on this phone stays signed in: the page changes nothing else. "I will pay on" and "I need help" are WhatsApp messages
+ * to the society's help number, which the member sends themselves; the page saves nothing for them.
+ */
+(async () => {
+  let token = '';
+  try {
+    const params = new URLSearchParams(location.search); token = params.get('pay') || ''; if (!token) return;
+    params.delete('pay'); const rest = params.toString();
+    history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + location.hash);
+  } catch { return; }
+  const bad = (e) => { fail('e-pl', e); $('e-pl').classList.remove('hide'); };
+  await LANG_READY;
+  show('paylink');
+  let o; try { o = await run('payLinkInfo', { sid: SID, token }); } catch (e) { bad(e); return; }
+  $('pl-who').textContent = o.amount > 0 ? t('Sawubona {name}. You owe R{amount}.', { name: o.name, amount: num(o.amount) }) : t('Sawubona {name}. Nothing to pay right now. Thank you!', { name: o.name });
+  $('pl-body').classList.remove('hide');
+  if (!(o.amount > 0)) { [...$('pl-body').children].forEach((x) => { if (x.id !== 'pl-who') x.classList.add('hide'); }); return; }
+  $('pl-keep').textContent = t('This page is only for you. Please do not share the link. It works until {date}, for one proof.', { date: shortDay(o.until) });
+  $('pl-bank').innerHTML = `<div class="refbig"><span>${esc(t('Payment reference'))}</span><b>${esc(o.bp)}</b><button class="cpy" type="button" data-copy="${esc(o.bp)}" aria-label="Copy the reference">Copy</button></div>` + bankLines(o.bank);
+  $('pl-amt').value = o.amount; $('pl-date').value = $('pl-date').max = today();
+  // "I will pay on…" (at most 14 days away, as "I am staying") and "I need help": only when the society has a help number.
+  const day = $('pl-day'), dayWa = $('pl-daywa');
+  day.min = today(); day.max = new Date(Date.now() + 2 * 36e5 + 14 * 864e5).toISOString().slice(0, 10);
+  waAdmin('pl-helpwa', t('Sawubona. This is {name}, {bp}. I need help to pay.', { name: o.name, bp: o.bp })).then((on) => {
+    $('pl-later').classList.toggle('hide', !on);
+    const point = () => waAdmin('pl-daywa', t('Sawubona. This is {name}, {bp}. I will pay R{amount} on {date}.', { name: o.name, bp: o.bp, amount: num(o.amount), date: shortDay(day.value) }));
+    day.onchange = () => { fieldError(day, ''); point(); };
+    dayWa.onclick = (ev) => { if (!day.value) { ev.preventDefault(); fieldError(day, t('Please choose a day.')); } };
+  });
+  const id = rid();
+  $('pl-go').onclick = async () => {
+    $('e-pl').classList.add('hide');
+    try {
+      const file = await readFile('pl');
+      const r = await run('payLinkPay', { sid: SID, token, rid: id, amount: readAmount($('pl-amt').value), paidOn: $('pl-date').value, file }, 'Sending…');
+      $('pl-body').classList.add('hide'); $('pl-ok').classList.remove('hide');
+      $('pl-ok').textContent = t('Thank you, {name}. We have your proof ({no}). An admin will check it.', { name: o.name, no: r.payNo });
     } catch (e) { bad(e); }
   };
 })();

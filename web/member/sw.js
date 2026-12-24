@@ -81,7 +81,8 @@ self.addEventListener('fetch', (e) => {
     if (V !== 'dev') { const m = await kept(); if (m) return m; }
     try {
       const res = await fetch(r);
-      if (res.ok && !res.redirected) c.put(r, res.clone()).catch(() => {});
+      // 2.81.0: a page opened with something in its address (a pay link, a sign-in link) is never kept: the start page is.
+      if (res.ok && !res.redirected && !(page && new URL(r.url).search)) c.put(r, res.clone()).catch(() => {});
       return res;
     } catch (err) {
       const m = await kept() || (page && await c.match('./'));

@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.81.0] - 2026-12-24
+
+**Each member's own pay link** (the owner said yes on 24 December 2026). No rule, amount, hold or waiting period changes, and no change to who may confirm: a different admin still checks every payment.
+
+### Added
+- **A private pay page for one member, with no code.** A full admin makes it when they WhatsApp a member (To do > On hold: "Add their own pay link"; To do > Remind today: "+ Pay link"; or the member's page, More > Their own pay link) and the WhatsApp message carries it. The app never sends it: the admin does. The page shows the member's first name, "You owe R…", our bank details with their BP number as the reference (with Copy), and where to send the proof (amount, date, photo or PDF). "I will pay on…" and "I need help" open WhatsApp to the society's help number with the member's words. Nothing about the family, no leaving, no change of details, and it never signs anybody in.
+- **One proof for each link, as the member's own payment**: it goes through every check of a payment sent in the app (the same slip, possible doubles, the slip's date), waits for an admin's check as always, pays the oldest first, and never ends a hold before it is checked. Then the link stops working. It never uses up the one buddy help in 6 months.
+- **The link works 14 days**, a new link stops the one before, and "Stop their link" on the member's page stops it at once. Making, stopping and each proof are in the activity log (the BP number only, never the link). Only full admins make or stop a link; never a limited admin, a member or Claude.
+
+### Security
+- The link is 32 letters and digits (about 158 bits) from the system's secure random numbers; only a scrambled copy with the server's secret is kept. The 14 days are checked on the server. A made-up, old, replaced, stopped, used or expired link, or one for a member who left, all read "This link does not work any more. Please ask an admin for a new one." One internet address gets 60 looks a day. The page is told only the first name, BP number, amount, bank details and the end date.
+- The link leaves the address bar as soon as the page opens; the member site sends no referrer (`Referrer-Policy: no-referrer` and a meta tag), and a page opened with something in its address is not kept in the saved copy on the phone (both sites). The server's answers are never cached (`Cache-Control: no-store`).
 ## [2.80.0] - 2026-12-24
 
 **Bead icons everywhere and seven more bead screens** (the owner's choice B and yes on 24 December 2026). No rule, amount, hold or waiting period changes.

@@ -568,6 +568,18 @@ function audit() {
   const bud = await oc.evaluate(() => { const d = document.querySelector('#homebud details'); if (d) d.open = true; return { sum: d ? d.querySelector('summary').textContent : '', text: d ? d.textContent : '', btn: !!document.getElementById('pk-budgo'), after: !!document.querySelector('#owecard + #homebud') }; });
   if (bud.sum !== 'Ask someone you trust to help' || !/what you owe/.test(bud.text) || /late/.test(bud.text) || !bud.btn || !bud.after) { famBad = true; console.log('BUDDY BEFORE A HOLD (2.74.0): expected the fold under the money card with "what you owe" and Make my link, got ' + JSON.stringify(bud)); }
   await oc.waitForTimeout(200); await shot(oc, 'm-home-owes-buddy');
+  // 2.81.0: the member's own pay link (?pay=…): no sign-in, the link leaves the address bar, first name, amount, reference, the proof
+  // and the two WhatsApp buttons; then the proof sent.
+  const pl = await make(() => {});
+  await pl.goto(`${BASE}/member/index.html?pay=abcdefghjkmnpqrstuvwxyz23456789a`); await pl.waitForTimeout(1200);
+  const plv = await pl.evaluate(() => ({ shown: !document.getElementById('v-paylink').classList.contains('hide'), who: document.getElementById('pl-who').textContent, url: location.search,
+    ref: (document.querySelector('#pl-bank .refbig b') || {}).textContent, later: !document.getElementById('pl-later').classList.contains('hide'), in: document.body.classList.contains('in') }));
+  if (!plv.shown || plv.who !== 'Sawubona Jabu. You owe R150.' || plv.url || plv.ref !== 'BP-0104' || !plv.later || plv.in) { famBad = true; console.log('PAY LINK (2.81.0): expected the page with "Sawubona Jabu. You owe R150.", BP-0104, the WhatsApp buttons, an empty address and nobody signed in, got ' + JSON.stringify(plv)); }
+  await shot(pl, 'm-paylink');
+  await pl.setInputFiles('#pl-file', path.join(__dirname, 'slip.png')); await pl.click('#pl-go'); await pl.waitForTimeout(600);
+  const plok = await pl.evaluate(() => document.getElementById('pl-ok').textContent);
+  if (plok !== 'Thank you, Jabu. We have your proof (P-0998). An admin will check it.') { famBad = true; console.log('PAY LINK SENT (2.81.0): got ' + JSON.stringify(plok)); }
+  await shot(pl, 'm-paylink-sent');
   // Member who has not accepted the updated rules: the privacy and rules screen.
   const tok6 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0110', role: 'member' })).toString('base64url') + '.s';
   const ru = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok6);

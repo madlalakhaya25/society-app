@@ -980,4 +980,17 @@ export default {
   "Payment confirmed": "Intlawulo iqinisekisiwe",
   "Payment sent": "Intlawulo ithunyelwe",
   "Your own R{amount} is still to pay. It was due {date}.": "Eyakho i-R{amount} isafuna ukuhlawulwa. Ibifanele ihlawulwe ngomhla we-{date}.",
+  // 2.81.0: the member's own pay link (DRAFT, for first-language review)
+  "Your payment": "Intlawulo yakho",
+  "Cannot pay all of it now?": "Akukwazi ukuhlawula yonke ngoku?",
+  "I will pay on": "Ndiza kuhlawula ngomhla",
+  "Tell an admin on WhatsApp": "Xelela umlawuli kwi-WhatsApp",
+  "Sawubona {name}. You owe R{amount}.": "Molo {name}. Unetyala le-R{amount}.",
+  "Sawubona {name}. Nothing to pay right now. Thank you!": "Molo {name}. Akukho nto ofanele ukuyihlawula ngoku. Enkosi!",
+  "This page is only for you. Please do not share the link. It works until {date}, for one proof.": "Eli phepha lelakho wedwa. Nceda ungabelani ngekhonkco. Lisebenza de kube ngu-{date}, kubungqina obunye.",
+  "Sawubona. This is {name}, {bp}. I need help to pay.": "Molo. Ndingu-{name}, {bp}. Ndifuna uncedo lokuhlawula.",
+  "Sawubona. This is {name}, {bp}. I will pay R{amount} on {date}.": "Molo. Ndingu-{name}, {bp}. Ndiza kuhlawula i-R{amount} ngo-{date}.",
+  "Please choose a day.": "Nceda ukhethe umhla.",
+  "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Enkosi, {name}. Sifumene ubungqina bakho ({no}). Umlawuli uza kububhekisisa.",
+  "This link does not work any more. Please ask an admin for a new one.": "Eli khonkco alisasebenzi. Nceda ucele umlawuli elitsha.",
 };

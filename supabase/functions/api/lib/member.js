@@ -141,7 +141,7 @@ export const submitPayment = onCall(async (req) => {
 });
 
 /** Save a proof of payment for this member (submitPayment, and 2.52.0 buddyPay: buddy, the name of the person who paid for them). */
-export async function saveSlip(sid, bp, d, society, member, buddy = '') {
+export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLink = false } = {}) {
   const [callsSnap, pendingSnap] = await Promise.all([
     db().collection(`societies/${sid}/calls`).where('open', '==', true).get(),
     db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
@@ -197,6 +197,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;
   const checks = [];
   if (buddy) checks.push(`Paid by a buddy, ${buddy}, with the member's own link`);
+  if (payLink) checks.push('Sent with the member\'s own pay link (no sign-in)'); // 2.81.0 (paylink.js)
   const a = rules.planFor(rest, items, owed, society);
   // 2.54.0: R5 the member chose to add for the boost pot. It counts only when it is left over after everything the payment pays.
   const pot = d.pot === true && potOn(society) && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
@@ -243,7 +244,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
     receivedAt: FieldValue.serverTimestamp(),
   });
   // 2.64.0: in the activity log too (amounts and numbers only; never the buddy's name, which stays on the payment for the admins).
-  await log(sid, buddy ? { name: `Buddy for ${bp}`, email: '' } : memberBy(bp), buddy ? 'A buddy sent a payment' : 'Member sent a payment',
+  await log(sid, buddy ? { name: `Buddy for ${bp}`, email: '' } : memberBy(bp), buddy ? 'A buddy sent a payment' : payLink ? 'Member sent a payment with their pay link' : 'Member sent a payment',
     `${no} ${bp}: ${rand(amount)}${give ? ` (${rand(give)} to help finish ${Object.keys(helpMap).join(', ')})` : ''}${pot ? ` (${rand(pot)} for the boost pot)` : ''}${held ? ' · held: may be a double' : ''}`);
   // boost (2.55.10): the help that counted (0: none), so the member's "Payment received" says help only when it counts.
   // 2.62.0: helps, what counted for each family ({ C-…: rands }).

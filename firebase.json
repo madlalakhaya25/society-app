@@ -13,7 +13,7 @@
             },
             {
               "key": "Referrer-Policy",
-              "value": "same-origin"
+              "value": "no-referrer"
             },
             {
               "key": "X-Frame-Options",

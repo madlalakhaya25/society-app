@@ -9,6 +9,7 @@ import { ApiError, STATUS, env } from './core.js';
 import * as member from './member.js';
 import * as pledge from './pledge.js';
 import * as buddy from './buddy.js';
+import * as paylink from './paylink.js';
 import * as admin from './admin.js';
 import * as signin from './signin.js';
 import { read } from './reads.js';
@@ -47,6 +48,7 @@ const ACTIONS = {
   memberBoost: admin.memberBoost, // 2.55.0: members see and give (boost.js)
   adminEarly: admin.adminEarly, adminEarlySuggest: admin.adminEarlySuggest, // 2.55.8, early help for Help to finish (early.js)
   memberBuddy: buddy.memberBuddy, buddyInfo: buddy.buddyInfo, buddyPay: buddy.buddyPay, // 2.52.0 (buddy.js)
+  adminPayLink: paylink.adminPayLink, payLinkInfo: paylink.payLinkInfo, payLinkPay: paylink.payLinkPay, // 2.81.0, each member's own pay link (paylink.js)
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,
   requestStatus: member.requestStatus, memberRequests: member.memberRequests, memberBankLetter: member.memberBankLetter, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
   memberRequestAddPerson: admin.memberRequestAddPerson,
@@ -119,7 +121,8 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
   'Access-Control-Max-Age': '86400',
 };
-const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+// 2.81.0: no-store: an answer (a pay link's page, a member's details) is never kept by a browser or anything in between.
+const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
 /**
  * Who is calling. Admin tokens are checked with the sign-in service (cached for a minute);

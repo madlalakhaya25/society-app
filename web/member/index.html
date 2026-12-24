@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><!-- 2.81.0: a pay link in the address is never sent to another page -->
 <!-- Copyright (c) 2026. All rights reserved. Used under licence. -->
 <title>Member services</title>
 <link rel="icon" href="favicon.ico" sizes="any">
@@ -323,6 +324,38 @@
   </div>
   <p class="msg ok hide" id="bud-ok" role="status"></p>
   <p class="msg err hide" id="e-bud" role="alert"></p>
+</section>
+
+<!-- 2.81.0: a member opens their own pay link (?pay=…), sent by an admin on WhatsApp. Not signed in; only what they need to pay. -->
+<section class="card hide" id="v-paylink">
+  <h1 tabindex="-1">Your payment</h1>
+  <div id="pl-body" class="hide">
+    <p id="pl-who" class="bud-who"></p>
+    <p class="hint" id="pl-keep"></p>
+    <h2 class="step">Pay into this account</h2>
+    <div class="bank" id="pl-bank" aria-label="Bank details"></div>
+    <h2 class="step">Then send the proof here</h2>
+    <div class="field"><label for="pl-amt">Amount you paid (R)</label><input id="pl-amt" type="text" inputmode="decimal" autocomplete="off"></div>
+    <div class="field"><label for="pl-date">Date you paid</label><input id="pl-date" type="date"></div>
+    <div class="field"><span class="lbl" id="pl-l">Proof of payment</span>
+      <div class="row">
+        <button type="button" class="filebtn" data-pick="pl-cam" aria-describedby="pl-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
+        <button type="button" class="filebtn" data-pick="pl-file" aria-describedby="pl-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+      </div>
+      <input id="pl-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
+      <input id="pl-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
+      <div class="preview hide" id="pl-prev"><img alt="" class="hide"><div aria-live="polite"></div></div>
+    </div>
+    <button class="btn" type="button" id="pl-go">Send the proof</button>
+    <div id="pl-later" class="hide">
+      <h2 class="step">Cannot pay all of it now?</h2>
+      <div class="field"><label for="pl-day">I will pay on</label><input id="pl-day" type="date"></div>
+      <a class="btn btn2" id="pl-daywa" target="_blank" rel="noopener noreferrer" href="#">Tell an admin on WhatsApp</a>
+      <a class="btn btn2" id="pl-helpwa" target="_blank" rel="noopener noreferrer" href="#">I need help</a>
+    </div>
+  </div>
+  <p class="msg ok hide" id="pl-ok" role="status"></p>
+  <p class="msg err hide" id="e-pl" role="alert"></p>
 </section>
 
 <!-- Report a death, in three steps -->
