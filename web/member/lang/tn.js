@@ -352,6 +352,9 @@ export default {
   "Stay signed in for 6 months": "Nna o tsene dikgwedi di le 6",
   "Your payment reference": "Referense ya gago ya tuelo",
   "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Kwala se jaaka referense fa o duela, gore re bone tuelo ya gago mo setatamenteng sa banka.",
+  // 2.70.0: Home's card about the BP number as the bank reference (draft, for first-language review).
+  "Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.": "Tsweetswee dirisa {bp} jaaka referense fa o duela. Go re thusa go bona tuelo ya gago mo bankeng ka bonako.",
+  "Got it": "Ke tlhaloganye",
   "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Tuelo {no} (R{amount}) e fitlhile mme e a tlhatlhobiwa. Ga o tlhoke go e romela gape.",
   "Thank you! Payment {no} (R{amount}) is confirmed.": "Re a leboga! Tuelo {no} (R{amount}) e netefaditswe.",
   "Colours": "Mebala",

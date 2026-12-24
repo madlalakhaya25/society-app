@@ -14,6 +14,7 @@ import { holdState } from './holdtext.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
+import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
 import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
@@ -337,8 +338,9 @@ async function renderAcct() {
   HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
   // The main member died and nobody took over yet: the family is told who to speak to.
   const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
-  box.innerHTML = late + homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s);
+  box.innerHTML = late + homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div><div id="homeref"></div>' + checklist(s);
   paintHomeHold();
+  paintRefTip();
   paintBoost();
   paintEarly();
   if (s.hold) paintHoldPick();
@@ -620,6 +622,32 @@ function paintEarly() {
     err.classList.add('hide');
     try { await run('memberBoost', { op: 'unkeep' }, 'Saving…'); ME = null; ACCT = null; await renderAcct(); } catch (x) { err.textContent = x.message; err.classList.remove('hide'); }
   };
+}
+/* ---------- the BP number as the bank reference (2.70.0, the server's reftip.js) ---------- */
+const refKept = () => { try { return JSON.parse(localStorage.getItem(REF_KEY) || 'null'); } catch { return null; } };
+const refKeep = (k) => { try { localStorage.setItem(REF_KEY, JSON.stringify(k)); } catch { /* private window: asked again next time */ } };
+/**
+ * Home: a kind card for a member whose newest confirmed payment came into the bank without their BP number in the reference, with a
+ * big Copy button and "Got it" (hidden until a newer payment without it). The server decides from the member's own tied bank line and
+ * answers only yes or no; the phone asks only when the newest payment went through the bank, and keeps the answer for 12 hours.
+ */
+async function paintRefTip() {
+  const box = $('homeref'); if (!box || !ME || !ACCT || member.viewing) return;
+  const bp = ME.bp, last = refAsk(ACCT.payments);
+  let k = refKept();
+  const step = refPlan(k, bp, last);
+  if (step === 'none') { box.innerHTML = ''; return; }
+  if (step === 'ask') {
+    let r; try { r = await call('memberRefTip', {}); } catch { return; } // no signal: nothing is shown
+    k = refRemember(k, bp, last, r); refKeep(k);
+  }
+  if (!$('homeref') || !ME || ME.bp !== bp || !refShown(k)) { box.innerHTML = ''; return; }
+  // The BP number in bold inside the sentence, in the member's language (the sentence is translated whole, then the number marked).
+  const said = esc(t('Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.', { bp })).replace(esc(bp), `<b class="code">${esc(bp)}</b>`);
+  const copy = t('Copy {what}', { what: bp });
+  box.innerHTML = `<div class="boost reftip"><p>${said}</p><div class="row"><button class="btn" type="button" data-copy="${esc(bp)}" data-label="${esc(copy)}">${esc(copy)}</button>
+    <button class="linkbtn" type="button" id="reftip-ok">${esc(t('Got it'))}</button></div></div>`;
+  $('reftip-ok').onclick = () => { refKeep({ ...k, ok: k.no }); box.innerHTML = ''; };
 }
 /* ---------- on hold: I am staying, I need help, I want to leave (2.51.0, the server's pledge.js) ---------- */
 /** Ask the server what this member may choose, and draw it under the money card. No signal, or a death in the family: nothing is shown. */
@@ -1985,9 +2013,11 @@ document.addEventListener('click', async (ev) => {
   try { await navigator.clipboard.writeText(v); } catch {
     const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* ignore */ } t.remove();
   }
+  // 2.70.0: a button with its own words (Home's "Copy BP-0123") gets them back; the others say Copy again.
+  const was = b.dataset.label || 'Copy';
   b.textContent = 'Copied'; b.classList.add('done'); $('pay-copy-help').textContent = 'Copied: ' + v;
   try { navigator.vibrate && navigator.vibrate(25); } catch { /* not supported */ }
-  setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1600);
+  setTimeout(() => { b.textContent = was; b.classList.remove('done'); }, 1600);
 });
 
 /* Add to home screen. Android offers its own prompt; iPhones need the Share button. */

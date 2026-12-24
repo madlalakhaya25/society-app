@@ -136,7 +136,7 @@ function audit() {
   const ap = await a.evaluate(() => ({ approve: document.querySelectorAll('#todolist [data-fix][data-ok="1"]').length, mine: !!document.getElementById('part-mine') }));
   if (ap.approve !== 1 || !ap.mine) { payBad = true; console.log('NEEDS YOUR APPROVAL (2.47.0): expected one fix to approve and my own under Waiting for another admin; got ' + JSON.stringify(ap)); }
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'othertools', 'reconcile', 'bankgap', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap (Bank vs app); 2.64.0: problems (Errors and slow calls)
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'othertools', 'reconcile', 'bankgap', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap (Bank vs app); 2.64.0: problems (Errors and slow calls)
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.
@@ -345,6 +345,13 @@ function audit() {
   // 2.18.0: one gold line while a request is on a name hold, and "See my request".
   const hh = await s.evaluate(() => ({ line: (document.querySelector('#homehold .msg.warn .mh') || {}).textContent || '', go: !!document.querySelector('#homehold [data-go="report"]') }));
   if (hh.line !== 'Request C-0010: names being checked' || !hh.go) { famBad = true; console.log('HOME NAME HOLD: expected "Request C-0010: names being checked" and "See my request", got ' + JSON.stringify(hh)); }
+  // 2.70.0: the BP number as the bank reference: the card says it once, with a big Copy button and Got it (which hides it).
+  const rt = await s.evaluate(() => ({ text: ((document.querySelector('#homeref .reftip p') || {}).textContent || '').trim(), copy: ((document.querySelector('#homeref .reftip .btn') || {}).textContent || '').trim(), ok: !!document.getElementById('reftip-ok') }));
+  if (rt.text !== 'Please use BP-0101 as the reference when you pay. It lets us find your payment in the bank straight away.' || rt.copy !== 'Copy BP-0101' || !rt.ok) { famBad = true; console.log('HOME REFERENCE CARD (2.70.0): expected the sentence, "Copy BP-0101" and Got it, got ' + JSON.stringify(rt)); }
+  await shot(s, 'm-home-reftip');
+  await s.click('#reftip-ok'); await s.waitForTimeout(200);
+  if (await s.$('#homeref .reftip')) { famBad = true; console.log('HOME REFERENCE CARD (2.70.0): Got it did not hide the card'); }
+  await s.evaluate(() => localStorage.removeItem('bp-reftip'));
   for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
   // 2.49.0: My details is short rows: every row open.
   await go(s, 'me'); await s.waitForTimeout(300); await s.evaluate(() => document.querySelectorAll('#v-me details.merow').forEach((d) => { d.open = true; })); await shot(s, 'm-me-open'); await go(s, 'home');

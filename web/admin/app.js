@@ -32,6 +32,7 @@ import { payersView } from './payers.js';
 const later = (file, name) => (...a) => import(file).then((m) => m[name](...a), (e) => { Promise.reject(e); });
 const reconcileView = later('./moneycheck.js', 'reconcileView');
 const bankGapView = later('./bankgap.js', 'bankGapView'); // 2.56.0, Bank vs app
+const refTipView = later('./reftip.js', 'refTipView'); // 2.70.0, Reference reminders
 const weekView = later('./week.js', 'weekView');
 const problemsView = later('./problems.js', 'problemsView'); // 2.64.0: Errors and slow calls (super admins and the owner)
 const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'), otherToolsView = later('./fixmoney.js', 'otherToolsView');
@@ -194,6 +195,7 @@ function navTo(name, tabIn) {
     if (v === 'ledger') return ledgerView(undefined, to.mode);
     if (v === 'reconcile') return reconcileView(to.at);
     if (v === 'bankgap') return bankGapView(to.at); // 2.56.0
+    if (v === 'reftip') return refTipView(); // 2.70.0
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();

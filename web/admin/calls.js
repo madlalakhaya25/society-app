@@ -172,7 +172,8 @@ export async function callsView() {
       ${tile('quick', 'i-receipt', 'Record a payment')}
       ${tile('ledger', 'i-chart', 'Money ledger')}
       ${tile('bankgap', 'i-coins', 'Bank vs app')}
-      ${tile('reconcile', 'i-bank', 'Check the bank statement', dep && dep.open ? dep.open.length : 0)}</div>
+      ${tile('reconcile', 'i-bank', 'Check the bank statement', dep && dep.open ? dep.open.length : 0)}
+      ${tile('reftip', 'i-chat', 'Reference reminders')}</div>
     ${adv ? aheadCard(adv) : ''}
     ${adv ? todayLine(adv) : ''}
     ${closed.length ? `<details class="acc grp" id="closedcalls"><summary><span>Closed contributions <span class="accn">· ${closed.length}</span></span></summary>${closed.map(card).join('')}</details>` : ''}</section>`);

@@ -130,10 +130,10 @@ test('admin: rarely opened screens load when first opened; each one exists; the 
   const app = read('web/admin/app.js'), dir = join(ROOT, 'web/admin');
   const later = [...app.matchAll(/later\('\.\/([\w.]+\.js)', '(\w+)'\)/g)].map((m) => [m[1], m[2]]);
   for (const [f, n] of [...app.matchAll(/\['([\w', ]+)'\]\.map\(\(n\) => later\('\.\/([\w.]+\.js)', n\)\)/g)].flatMap((m) => m[1].split("', '").map((n) => [m[2], n]))) later.push([f, n]);
-  assert.deepStrictEqual([...new Set(later.map(([f]) => f))].sort(), ['bankgap.js', 'fixmoney.js', 'moneycheck.js', 'pictures.js', 'problems.js', 'week.js']);
+  assert.deepStrictEqual([...new Set(later.map(([f]) => f))].sort(), ['bankgap.js', 'fixmoney.js', 'moneycheck.js', 'pictures.js', 'problems.js', 'reftip.js', 'week.js']); // 2.70.0: reftip.js
   for (const [f, n] of later) assert.match(read(`web/admin/${f}`), new RegExp(`^export (async )?function ${n}\\b`, 'm'), `${f} exports ${n}`);
   const start = startModules(dir);
-  for (const f of ['bankgap.js', 'bankacts.js', 'bankfix.js', 'bankcsv.js', 'moneycheck.js', 'reconcile.js', 'fixmoney.js', 'pictures.js', 'problems.js', 'week.js']) assert.ok(!start.includes(f), `${f} is not loaded at start`);
+  for (const f of ['bankgap.js', 'bankacts.js', 'bankfix.js', 'bankcsv.js', 'moneycheck.js', 'reconcile.js', 'fixmoney.js', 'pictures.js', 'problems.js', 'reftip.js', 'week.js']) assert.ok(!start.includes(f), `${f} is not loaded at start`);
   const kept = JSON.parse(read('web/admin/sw.js').match(/const SHELL = (\[[^\]]*\])/)[1].replace(/'/g, '"')).filter((f) => f.endsWith('.js'));
   assert.ok(start.length <= kept.length - 10, `${start.length} of ${kept.length} modules at start`);
   // 2.64.0 logging: a screen file that did not load is an unhandled problem of its own, so backend.js reports it and shows the message
