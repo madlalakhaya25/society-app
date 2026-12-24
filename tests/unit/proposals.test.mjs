@@ -47,7 +47,7 @@ function world({ credit = 75, calls = {}, extra = {} } = {}) {
       decidedBy: 'Admin a', decidedByEmail: 'a@test.local', decidedAt: t('2026-12-04'), applied: { paid: ['L-0001'], credit: 75, roundup: 0, short: {}, parts: { reg: 0, contrib: 75, ahead: 75, extra: 0 } } },
     [`${S}/ledger/pay-P-0101`]: { id: 'pay-P-0101', dir: 'in', kind: 'payment', amount: 150, cents: true, parts: { reg: 0, contrib: 75, ahead: 75, extra: 0 }, day: '2026-12-03', ref: 'P-0101', bp: 'BP-0001' },
     [`${S}/bankLines/${KEY}`]: { key: KEY, d: '2026-12-03', desc: 'INVENTED LINE', in: 75, out: 0, fee: 0, bal: 1075 },
-    [`${S}/statementLines/${KEY}`]: { key: KEY, payNos: ['P-0101'], how: 'admins' },
+    [`${S}/statementLines/${KEY}`]: { key: KEY, d: '2026-12-03', amount: 75, payNos: ['P-0101'], how: 'admins' },
   };
   env.db = memDb(docs);
   env.files = { signedUrl: async (p) => `https://files.invalid/${encodeURIComponent(p)}`, upload: async () => {} };
@@ -158,15 +158,37 @@ test('setAmount: all three agree on a lower amount; only money paid ahead it mad
   const p = { no: 'P-0101', bp: 'BP-0001', amount: 150, status: 'confirmed', applied: { paid: ['L-0001'], credit: 75, parts: { reg: 0, contrib: 75, ahead: 75, extra: 0 } } };
   const member = { bp: 'BP-0001', status: 'active', credit: 75, calls: { 'L-0001': 'paid' }, family: [] };
   const prop = { target: { payNo: 'P-0101', bp: 'BP-0001' }, before: P.paySnapshot(p), change: { to: 75, lineKey: KEY } };
-  const facts = { p, member, line: { key: KEY, in: 75, out: 0 }, tie: { payNos: ['P-0101'] }, calls: [{ id: 'L-0001', open: false, amount: 75 }], levy: 75, now };
+  const tie = (o = {}) => ({ kind: 'line', id: KEY, key: KEY, amount: 75, nos: ['P-0101'], day: '2026-12-03', desc: '', ...o });
+  const facts = { p, member, line: { key: KEY, in: 75, out: 0 }, ties: [tie()], payEntry: { amount: 150 }, calls: [{ id: 'L-0001', open: false, amount: 75 }], levy: 75, now };
   const ok = P.setAmountPlan(prop, facts);
   assert.strictEqual(ok.state, 'ok');
   assert.deepStrictEqual([ok.diff, ok.credit, ok.unpay, ok.parts], [75, 0, [], { reg: 0, contrib: 0, ahead: -75, extra: 0 }]);
   assert.match(P.setAmountPlan({ ...prop, change: { to: 160, lineKey: KEY } }, facts).why, /top-up/);
   assert.match(P.setAmountPlan({ ...prop, change: { to: 50, lineKey: KEY } }, facts).why, /only R75 of P-0101 became money paid ahead/);
   assert.match(P.setAmountPlan(prop, { ...facts, line: { key: KEY, in: 70, out: 0 } }).why, /is R70, not R75/);
-  assert.match(P.setAmountPlan(prop, { ...facts, tie: { payNos: ['P-0101', 'P-0102'] } }).why, /not tied to P-0101 alone/);
-  assert.strictEqual(P.setAmountPlan(prop, { ...facts, tie: null, deposits: [{ payNo: 'P-0101', status: 'assigned', lineKey: KEY }] }).state, 'ok', 'a deposit with the line key ties it too');
+  assert.match(P.setAmountPlan(prop, { ...facts, ties: [tie({ nos: ['P-0101', 'P-0102'] })] }).why, /not tied to P-0101 alone/);
+  assert.strictEqual(P.setAmountPlan(prop, { ...facts, ties: [{ kind: 'deposit', id: 'D-1', key: KEY, amount: 75, nos: ['P-0101'] }] }).state, 'ok', 'a deposit with the line key ties it too');
+  // The review of #327: a payment over two bank lines (R100 and R50) is never "set" to one of them.
+  const split = { ...prop, change: { to: 100, lineKey: KEY } }, splitLine = { key: KEY, in: 100, out: 0 };
+  assert.match(P.setAmountPlan(split, { ...facts, line: splitLine, ties: [tie({ amount: 100 }), tie({ id: 'Lbbbbbbbbbbbbbbbb', key: 'Lbbbbbbbbbbbbbbbb', amount: 50 })] }).why, /2 bank records, not one/);
+  assert.match(P.setAmountPlan(split, { ...facts, line: splitLine, ties: [tie({ amount: 100 }), { kind: 'deposit', id: 'D-2', amount: 50, nos: ['P-0101'] }] }).why, /2 bank records, not one/, 'a line and a cash deposit: two records');
+  assert.match(P.setAmountPlan(prop, { ...facts, ties: [] }).why, /no bank line tied/);
+  assert.match(P.setAmountPlan(prop, { ...facts, ties: [tie({ amount: 70 })] }).why, /tied as R70, not R75/);
+  // Its own ledger entry must be there and match it (the review of #327), or a person fixes it by hand.
+  assert.match(P.setAmountPlan(prop, { ...facts, payEntry: null }).why, /ledger entry of P-0101 is missing/);
+  assert.match(P.setAmountPlan(prop, { ...facts, payEntry: { amount: 140 } }).why, /ledger entry of P-0101 does not match/);
+  // 2.83.0: a payment with a top-up, or a top-up itself, is fixed by hand.
+  for (const q of [{ ...p, topUpOf: 'P-0099' }, { ...p, topUps: ['P-0102'] }, { ...p, topUpOpen: 'P-0102' }]) {
+    assert.match(P.setAmountPlan({ ...prop, before: P.paySnapshot(q) }, { ...facts, p: q }).why, /top-up/, 'a top-up: by hand');
+    assert.strictEqual(P.setAmountPlan({ ...prop, before: P.paySnapshot(q) }, { ...facts, p: q }).state, 'hand');
+  }
+  // A phone read of the slip must agree too: Claude's own read is never the only check when a person read it otherwise.
+  const phoneNo = { ...p, file: 'x.jpg', robotRead: { amount: 75, confidence: 'high' }, proofRead: { amounts: [150] } };
+  assert.match(P.setAmountPlan({ ...prop, before: P.paySnapshot(phoneNo) }, { ...facts, p: phoneNo }).why, /slip of P-0101 was not read as R75/);
+  const phoneOnly = { ...p, file: 'x.jpg', proofRead: { amounts: [75] } };
+  assert.strictEqual(P.setAmountPlan({ ...prop, before: P.paySnapshot(phoneOnly) }, { ...facts, p: phoneOnly }).state, 'ok', 'read on a phone as R75 alone is enough');
+  const unread = { ...p, file: 'x.jpg' };
+  assert.match(P.setAmountPlan({ ...prop, before: P.paySnapshot(unread) }, { ...facts, p: unread }).why, /slip of P-0101 was not read as R75/, 'a slip nobody read: by hand');
   assert.match(P.setAmountPlan(prop, { ...facts, p: { ...p, file: 'x.jpg', robotRead: { amount: 150, confidence: 'high' } }, }).why, /changed since Claude proposed this|was not read as R75/);
   const withSlip = { ...p, file: 'x.jpg', robotRead: { amount: 150, confidence: 'high' } };
   assert.match(P.setAmountPlan({ ...prop, before: P.paySnapshot(withSlip) }, { ...facts, p: withSlip }).why, /slip of P-0101 was not read as R75/);
@@ -231,6 +253,11 @@ test('Claude proposes, A accepts, B confirms: the payment is R75, money paid ahe
   await assert.rejects(adminProposalOpen(as('b', { no: 'Q-0001', what: 'slip' })), /has no slip/);
   const done = await adminProposalDecide(as('b', { step: 'confirm', no: 'Q-0001' }));
   assert.strictEqual(done.results[0].status, 'confirmed');
+  // The review of #327: a second Confirm changes nothing (never "out of date"), and it can still be put back.
+  await assert.rejects(adminProposalDecide(as('b', { step: 'confirm', no: 'Q-0001' })), /Q-0001 is confirmed now/);
+  await assert.rejects(adminProposalDecide(as('sup2', { step: 'confirm', no: 'Q-0001' })), /Q-0001 is confirmed now/);
+  assert.strictEqual(prop('Q-0001').status, 'confirmed');
+  assert.strictEqual(prop('Q-0001').staleWhy, undefined);
 
   // The amounts: R75 now, R75 taken off money paid ahead, one new ledger entry of -R75 on the payment's day; the first one unchanged.
   assert.strictEqual(pay('P-0101').amount, 75);
@@ -261,6 +288,10 @@ test('Claude proposes, A accepts, B confirms: the payment is R75, money paid ahe
   await assert.rejects(adminProposalPutBack(as('a', { no: 'Q-0001', reason: '' })), /Say why/);
   const pb = await adminProposalPutBack(as('a', { no: 'Q-0001', reason: 'the bank line was the other payment' }));
   assert.strictEqual(pb.no, 'Q-0002');
+  // Claude never reads a person's words on a put-back.
+  const robotList = (await adminProposals(robot({}))).list;
+  assert.strictEqual(robotList.find((x) => x.no === 'Q-0002').reason, undefined);
+  assert.strictEqual(robotList.find((x) => x.no === 'Q-0001').reason, REASON);
   await assert.rejects(adminProposalPutBack(as('b', { no: 'Q-0001', reason: 'again' })), /already waiting \(Q-0002\)/);
   await assert.rejects(adminProposalDecide(as('a', { step: 'confirm', no: 'Q-0002' })), /You accepted Q-0002/);
   await adminProposalOpen(as('sup2', { no: 'Q-0002', what: 'line' }));
@@ -276,6 +307,11 @@ test('Claude proposes, A accepts, B confirms: the payment is R75, money paid ahe
   assert.strictEqual(ledger.ledgerTotals(entries()).in, 150);
   assert.strictEqual((await read(mem, { path: `${S}/payments/P-0101` })).data.corrected, undefined, 'back as it was: no note');
   await assert.rejects(adminProposalPutBack(as('a', { no: 'Q-0001', reason: 'again' })), /already put back/);
+  // A put-back is not counted in the R2,000 a day (the review of #327).
+  assert.strictEqual(docs[`${S}/private/proposalDays`].confirmed, 75);
+  // Claude may not propose the same payment again once a change of it was put back: a person fixes it.
+  await adminProposalSwitch(as('owner', { on: true }));
+  await assert.rejects(propose(), /was put back before/);
 
   // Undone later: the undo takes out what it is now, so the payment, its changes and the undo add up to R0.
   const undo = ledger.undoEntry(pay('P-0101'), docs[`${S}/ledger/pay-P-0101`], { reason: 'test', by: 'x', at: new Date() });
@@ -286,7 +322,7 @@ test('Claude proposes, A accepts, B confirms: the payment is R75, money paid ahe
 
   // This week: counts and rands only.
   const w = weekNumbers({ payments: payments(), proposals: Object.entries(docs).filter(([p]) => p.startsWith(`${S}/proposals/`)).map(([, d]) => d), now: Date.now() });
-  assert.deepStrictEqual(w.proposals, { made: 1, confirmed: 1, amount: 75, rejected: 0, putBack: 1, expired: 0 });
+  assert.deepStrictEqual(w.proposals, { made: 1, confirmed: 1, amount: 75, asked: 0, rejected: 0, putBack: 1, expired: 0 });
   assert.match(weekText(w), /Claude's proposals: 1 made, 1 confirmed \(R75\), 0 turned down, 1 put back\./);
 });
 
@@ -346,7 +382,7 @@ test('caps on the store: R500 a proposal, R2,000 confirmed a day, 50 made a day;
   assert.strictEqual(prop('Q-0001').status, 'accepted');
   // The owner's own membership: Claude never proposes anything about it.
   docs[`${S}/payments/P-0201`] = { ...pay('P-0101'), no: 'P-0201', bp: 'BP-0009' };
-  docs[`${S}/statementLines/${KEY2}`] = { key: KEY2, payNos: ['P-0201'] };
+  docs[`${S}/statementLines/${KEY2}`] = { key: KEY2, amount: 75, payNos: ['P-0201'] };
   docs[`${S}/bankLines/${KEY2}`] = { key: KEY2, d: '2026-12-05', in: 75, out: 0, fee: 0, bal: 2075 };
   await assert.rejects(adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0201', to: 75, read: 75, lineKey: KEY2, reason: REASON })), /membership of the admin Claude works for/);
   // B confirms at most 10 at once.

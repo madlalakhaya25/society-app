@@ -148,6 +148,7 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   const lapsed = (p) => (p.status === 'expired' && inWeek(ms(p.expiredAt))) || (['proposed', 'accepted'].includes(p.status) && ms(p.expiresAt) && ms(p.expiresAt) <= now && inWeek(ms(p.expiresAt)));
   const props = { made: claude.filter((p) => inWeek(ms(p.createdAt))).length, confirmed: conf.length,
     amount: Math.round(conf.reduce((t, p) => t + Math.abs(Number((p.change || {}).diff || 0)), 0) * 100) / 100,
+    asked: claude.filter((p) => p.status === 'asked' && inWeek(ms((p.asked || {}).at))).length, // topUp: asked as a top-up, confirmed in To do
     rejected: claude.filter((p) => p.status === 'rejected' && inWeek(ms((p.rejected || {}).at))).length,
     putBack: proposals.filter((p) => p && p.kind === 'putBack' && p.status === 'confirmed' && inWeek(ms((p.confirmed || {}).at))).length, expired: claude.filter(lapsed).length };
   const oldest = waitingList.reduce((t, p) => (ms(p.receivedAt) && (!t || ms(p.receivedAt) < t) ? ms(p.receivedAt) : t), 0);
@@ -209,7 +210,7 @@ export function weekText(w, societyName = 'Busizwe Phuthuma') {
   lines.push(`Reminders sent: ${w.reminders}.`);
   if ((w.withdrawn || []).length) lines.push(`Recordings withdrawn by the admin who made them: ${w.withdrawn.length}.`); // 2.82.0: a count only
   const q = w.proposals; // 2.84.0: counts and rands only
-  if (q && (q.made || q.confirmed || q.rejected || q.putBack || q.expired)) lines.push(`Claude's proposals: ${q.made} made, ${q.confirmed} confirmed (${rand(q.amount)}), ${q.rejected} turned down, ${q.putBack} put back${q.expired ? `, ${q.expired} expired` : ''}.`);
+  if (q && (q.made || q.confirmed || q.asked || q.rejected || q.putBack || q.expired)) lines.push(`Claude's proposals: ${q.made} made, ${q.confirmed} confirmed (${rand(q.amount)}), ${q.rejected} turned down, ${q.putBack} put back${q.asked ? `, ${q.asked} asked as top-ups` : ''}${q.expired ? `, ${q.expired} expired` : ''}.`);
   lines.push('', 'Izandla Ziyagezana.');
   return lines.join('\n');
 }

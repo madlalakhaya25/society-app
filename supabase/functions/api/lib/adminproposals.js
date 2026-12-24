@@ -13,6 +13,14 @@
 // Never Claude for anything but proposing and reading, never a view as a member (app.js refuses every change in a view), never for an
 // admin's own membership. Every step writes a line to the activity log (numbers only, never a name), and every robot call is kept
 // in robotCalls (app.js).
+// The security review of #327 (24 Dec 2026): a decided proposal is never marked out of date or expired (only in a save, while it waits);
+// the 30-waiting cap and one proposal per payment are checked in the save (private/proposalsOpen); the switch is changed in a save and
+// a kind only ever switches itself OFF; the list reads the waiting ones and the last 37 days, newest first; a put-back is not counted in
+// the R2,000 a day, is checked again for its 30 days when confirmed, and stays possible while Claude's proposals are switched off (off
+// freezes new changes, never undoing one).
+// 2.83.0 merged in: the kind topUp. When a full admin accepts it, the top-up is ASKED as that admin (admintopup.js askTopUp, with every
+// 2.83.0 guard: the held line, the slip read, R1,000 a payment in all, the R5 cash deposit fee) and marked suggested by Claude, so a
+// different full admin confirms it in To do, never the admin Claude works for.
 import { onCall, fail, db, env, HttpsError } from './core.js';
 import { asAdmin, log, withMember, nextNo } from './adminauth.js';
 import * as rules from './rules.js';
@@ -21,6 +29,8 @@ import * as P from './proposals.js';
 import { robotFor } from './robot.js';
 import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
 import { callsInTx } from './admindoubles.js';
+import { tiesOf, topUpPlan } from './topup.js';
+import { topUpFacts, handWarn, askTopUp } from './admintopup.js';
 import { rand } from './fmt.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -36,10 +46,48 @@ const MADE = 'already made';
 /** A reason inside a sentence: without its own full stop (undoPlan's words end with one). */
 const bare = (x) => String(x || '').replace(/\.+$/, '');
 
+const openRef = (sid) => db().doc(`${S(sid)}/private/proposalsOpen`);
+const DAY = 864e5;
 const switchOf = async (sid) => (await switchRef(sid).get()).data() || {};
+/** A random id for one confirm, so only that confirm gives its claim back. */
+const runId = () => Math.random().toString(36).slice(2, 12);
+/** Is this a running confirm that stopped (the server stopped)? */
+const stuck = (x) => !!x && x.status === 'running' && Date.now() - (rules.toMs(x.runAt) || 0) > RUNNING_MS;
+/**
+ * Mark a proposal out of date or expired in a save, only while it still waits (the review of #327: a second Confirm must never turn a
+ * confirmed or turned-down one into "out of date"). A running one that stopped counts as waiting. True when it was marked.
+ */
+function markWaiting(sid, no, fields) {
+  return db().runTransaction(async (tx) => {
+    const cur = (await tx.get(propRef(sid, no))).data();
+    if (!cur || !(P.WAITING.includes(cur.status) || stuck(cur))) return false;
+    tx.update(propRef(sid, no), fields);
+    return true;
+  });
+}
+/**
+ * The proposals still waiting, as the save sees them (the review of #327: the caps are checked inside the save, where a list cannot be
+ * read): private/proposalsOpen keeps { open: { [Q-no]: { payNo, kind, of } } }; each one listed is read again and kept only while it waits.
+ */
+async function openInTx(tx, sid, now = Date.now()) {
+  const o = (await tx.get(openRef(sid))).data() || {};
+  const entries = Object.entries(o.open || {});
+  const snaps = entries.length ? await tx.getAll(...entries.map(([q]) => propRef(sid, q))) : [];
+  const live = {};
+  snaps.forEach((sn, i) => { const d = sn.data(); if (d && (P.WAITING.includes(d.status) || d.status === 'running') && !P.isExpired(d, now)) live[entries[i][0]] = entries[i][1]; });
+  return live;
+}
+/** The proposals an admin may still look at: every one waiting, and those made in the last 37 days (30 to put back, 7 to wait), newest first. */
+async function recentProposals(sid, now = Date.now()) {
+  const col = db().collection(`${S(sid)}/proposals`);
+  const [waiting, recent] = await Promise.all([col.where('status', 'in', [...P.WAITING, 'running']).limit(500).get(),
+    col.where('createdAt', '>=', new Date(now - (P.PUT_BACK_DAYS + P.EXPIRE_DAYS) * DAY)).limit(2000).get()]);
+  const byNo = new Map();
+  for (const d of [...recent.docs, ...waiting.docs]) { const x = d.data(); if (x && x.no) byNo.set(x.no, x); }
+  return [...byNo.values()].sort((a, b) => (a.no < b.no ? 1 : -1));
+}
 /** Today's counts (South African day): { day, made, confirmed (rands) }, reset each day. */
 const today = (c, now = Date.now()) => { const day = rules.saDay(now); return c && c.day === day ? { day, made: Number(c.made || 0), confirmed: c2(c.confirmed) } : { day, made: 0, confirmed: 0 }; };
-const waitingList = async (sid) => (await db().collection(`${S(sid)}/proposals`).where('status', 'in', [...P.WAITING, 'running']).limit(500).get()).docs.map((d) => d.data());
 /** The admin as a person: never Claude, always a full admin. */
 const person = (admin) => { if (!admin || admin.robot) throw new HttpsError('permission-denied', ROBOT_NO); return admin; };
 
@@ -50,19 +98,22 @@ async function setAmountFacts(sid, society, prop, p0 = null) {
   const t = prop.target || {}, key = (prop.change || {}).lineKey;
   const p = p0 || (await payRef(sid, t.payNo).get()).data() || null;
   const bp = (p && p.bp) || t.bp;
-  const [member, line, tie, deposits, calls, requests, boss] = await Promise.all([
+  // Every bank record naming the payment (the review of #327: a payment over two lines must never be set to one of them).
+  const withId = (c, k) => ledger.readAll(db().collection(`${S(sid)}/${c}`), k, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
+  const [member, line, depositsAll, linesAll, calls, requests, boss, payEntry] = await Promise.all([
     bp ? db().doc(`${S(sid)}/members/${bp}`).get().then((d) => d.data() || null) : null,
     db().doc(`${S(sid)}/bankLines/${key}`).get().then((d) => (d.exists ? { ...d.data(), key } : null)),
-    db().doc(`${S(sid)}/statementLines/${key}`).get().then((d) => (d.exists ? d.data() : null)),
-    db().collection(`${S(sid)}/deposits`).where('payNo', '==', t.payNo).limit(20).get().then((x) => x.docs.map((d) => ({ ...d.data(), id: d.id }))),
+    withId('deposits', 'id'), withId('statementLines', 'key'),
     db().collection(`${S(sid)}/calls`).get().then((x) => x.docs.map((d) => ({ id: d.id, ...d.data() }))),
     bp ? db().collection(`${S(sid)}/requests`).where('bp', '==', bp).limit(50).get().then((x) => x.docs.map((d) => d.data())) : [],
     robotFor(sid),
+    p ? ledger.ledgerRef(sid, ledger.payEntryId(p.no, ledger.payRound(p))).get().then((d) => d.data() || null) : null,
   ]);
+  const ties = p ? tiesOf(p.no, depositsAll, linesAll) : [];
   // The requests of the open contributions it could make owed again: was a family already paid from them?
   const open = calls.filter((c) => c.open).map((c) => c.id);
   const callRequests = open.length ? (await Promise.all(open.map((id) => db().collection(`${S(sid)}/requests`).where('callId', '==', id).limit(5).get()))).flatMap((x) => x.docs.map((d) => d.data())) : [];
-  return { p, member, line, tie, deposits, calls, requests, callRequests, levy: Number(society.levy || 0), boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
+  return { p, member, line, ties, payEntry, calls, requests, callRequests, levy: Number(society.levy || 0), boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
 }
 
 /** setAmount, made (a different full admin confirmed it): one save with the member, the payment and the ledger. */
@@ -77,8 +128,13 @@ async function applySetAmount(sid, actor, society, prop) {
     const live = await callsInTx(tx, sid, facts.calls);
     const lineSnap = await tx.get(db().doc(`${S(sid)}/bankLines/${prop.change.lineKey}`));
     const r = ledger.payRound(p);
-    const payEntry = (await tx.get(ledger.ledgerRef(sid, ledger.payEntryId(no, r)))).data() || {};
-    const plan = P.setAmountPlan(prop, { ...facts, p, member: m, calls: live, line: lineSnap.exists ? { ...lineSnap.data(), key: prop.change.lineKey } : null, now: Date.now() });
+    const payEntry = (await tx.get(ledger.ledgerRef(sid, ledger.payEntryId(no, r)))).data() || null;
+    // The bank records found before the save, read again in it: a tie changed meanwhile is caught (a new record is caught by the read just before).
+    const tieRefs = facts.ties.map((x) => db().doc(`${S(sid)}/${x.kind === 'line' ? 'statementLines' : 'deposits'}/${x.id}`));
+    const tieSnaps = tieRefs.length ? await tx.getAll(...tieRefs) : [];
+    const again = tiesOf(no, tieSnaps.filter((x) => x.exists && facts.ties.some((t) => t.kind !== 'line' && t.id === x.id)).map((x) => ({ ...x.data(), id: x.id })),
+      tieSnaps.filter((x) => x.exists && facts.ties.some((t) => t.kind === 'line' && t.id === x.id)).map((x) => ({ ...x.data(), id: x.id })));
+    const plan = P.setAmountPlan(prop, { ...facts, p, member: m, calls: live, ties: again, payEntry, line: lineSnap.exists ? { ...lineSnap.data(), key: prop.change.lineKey } : null, now: Date.now() });
     if (plan.state !== 'ok') { const e = new Error(plan.why); e.plan = plan.state; throw e; }
     const at = new Date();
     // The member: what the difference takes off (money paid ahead first; a contribution credit paid is owed again, as an undo does it).
@@ -139,17 +195,67 @@ async function applyPutBack(sid, actor, society, prop) {
 
 /** What the B rules need about the entry being corrected: who recorded it or added its proof. */
 const recordersOf = (p) => [p && p.recordedBy, p && p.proofAddedByEmail, p && p.payLinkBy && p.payLinkBy.byEmail].filter(Boolean); // as claim.js: recorded it, added its proof, made its pay link
-const setAmountKind = {
-  label: 'Set a confirmed payment to its real amount', changes: 'money', approvers: 2,
-  clean: P.cleanSetAmount, facts: setAmountFacts, plan: P.setAmountPlan, apply: applySetAmount,
+/** What a proposal keeps as its evidence: the bank line and what the slip was read as (numbers only). */
+const evidenceOf = (facts, x) => ({ lineKey: x.lineKey, read: x.read, ...(facts.line ? { line: { d: facts.line.d || '', in: c2(facts.line.in), bal: c2(facts.line.bal) } } : {}),
+  ...(facts.p && facts.p.robotRead && Number(facts.p.robotRead.amount) > 0 ? { slipRead: c2(facts.p.robotRead.amount) } : {}),
+  ...(facts.p && facts.p.proofRead && (facts.p.proofRead.amounts || []).length ? { phoneRead: (facts.p.proofRead.amounts || []).map(c2).slice(0, 4) } : {}) });
+P.registerKind('setAmount', {
+  label: 'Set a confirmed payment to its real amount', changes: 'money', approvers: 2, putBack: true,
+  clean: P.cleanSetAmount, facts: setAmountFacts, plan: P.setAmountPlan, apply: applySetAmount, delta: (plan) => -plan.diff, evidence: evidenceOf,
   needSlip: (facts) => !!(facts.p && facts.p.file), recorders: (facts) => recordersOf(facts.p),
-};
-P.registerKind('setAmount', setAmountKind);
+});
 P.registerKind('putBack', {
-  label: 'Put a change back', changes: 'money', approvers: 2, person: true,
+  label: 'Put a change back', changes: 'money', approvers: 2, person: true, noDayCap: true,
   facts: async (sid, society, prop) => ({ p: (await payRef(sid, prop.target.payNo).get()).data() || null, orig: (await propRef(sid, prop.of).get()).data() || null }),
-  plan: (prop, f) => { const moved = f.p ? P.snapshotDiff(prop.before, f.p) : ''; return moved ? { state: 'stale', why: `${prop.target.payNo} changed since the put-back was asked: ${moved}` } : P.putBackPlan(f.orig, { p: f.p }); },
+  plan: (prop, f) => {
+    const moved = f.p ? P.snapshotDiff(prop.before, f.p) : '';
+    if (moved) return { state: 'stale', why: `${prop.target.payNo} changed since the put-back was asked: ${moved}` };
+    // The review of #327: the 30 days are checked again when it is confirmed, not only when it is asked.
+    const late = f.orig ? Date.now() - (rules.toMs((f.orig.confirmed || {}).at) || 0) > P.PUT_BACK_DAYS * DAY : true;
+    if (late) return { state: 'hand', why: `${prop.of} was confirmed more than ${P.PUT_BACK_DAYS} days ago` };
+    return P.putBackPlan(f.orig, { p: f.p });
+  },
   apply: applyPutBack, needSlip: (f) => !!(f.p && f.p.file), recorders: (f) => recordersOf(f.p),
+});
+
+/* ---------------- topUp: more money is a top-up (2.83.0, merged in) ---------------- */
+
+/** What topUp reads: admintopup.js's own facts (the payment, every bank record naming it, a free line Claude chose), the hand-credit warning. */
+async function topUpKindFacts(sid, society, prop) {
+  const t = prop.target || {}, key = (prop.change || {}).lineKey || '';
+  let f;
+  try {
+    f = await topUpFacts(sid, t.payNo);
+    // A free bank line is chosen only for a payment with none (as the Top up form does).
+    if (!f.ties.length && key) f = await topUpFacts(sid, t.payNo, key);
+  } catch (e) { return { p: null, why: bare(e.message) }; }
+  const [boss, line] = await Promise.all([robotFor(sid), key ? db().doc(`${S(sid)}/bankLines/${key}`).get().then((d) => (d.exists ? { ...d.data(), key } : null)) : null]);
+  const plan = topUpPlan({ ...f, total: c2((prop.change || {}).to), why: prop.reason || '' });
+  const hand = plan.stop ? '' : await handWarn(sid, f.p, plan.diff);
+  return { ...f, line, hand, boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
+}
+/**
+ * topUp, checked: 2.83.0's topUpPlan (every guard there) and, for a proposal, only from a bank line: the payment's one bank line, or a
+ * free line of the member Claude chose (held when the top-up is asked); never a slip alone, and never when money paid ahead was added
+ * by hand that day for the same difference (a person decides that).
+ */
+function topUpKindPlan(prop, f) {
+  const t = prop.target || {}, ch = prop.change || {};
+  if (!f.p) return { state: 'stale', why: f.why || `${t.payNo} was not found` };
+  if (prop.before) { const moved = P.snapshotDiff(prop.before, f.p); if (moved) return { state: 'stale', why: `${f.p.no} changed since Claude proposed this: ${moved}` }; }
+  const plan = topUpPlan({ ...f, total: c2(ch.to), why: prop.reason || '' });
+  if (plan.stop) return { state: 'hand', why: plan.stop };
+  if (!['line', 'chosen'].includes(plan.basis)) return { state: 'hand', why: `${f.p.no} has no bank line: Claude proposes a top-up only from a bank line` };
+  if (plan.basis === 'line' && f.ties.length !== 1) return { state: 'hand', why: `${f.p.no} has ${f.ties.length} bank records, not one` };
+  if (plan.key !== ch.lineKey) return { state: 'hand', why: `the bank line of ${f.p.no} is not ${String(ch.lineKey || '').slice(0, 7)}` };
+  if (f.hand) return { state: 'hand', why: `${bare(f.hand)}: a person decides whether it is the same money` };
+  return { state: 'ok', diff: plan.diff, unpay: [], topUp: plan };
+}
+P.registerKind('topUp', {
+  label: 'Top up a confirmed payment to its bank line', changes: 'money', approvers: 2,
+  clean: P.cleanSetAmount, facts: topUpKindFacts, plan: topUpKindPlan, delta: (plan) => plan.diff, evidence: evidenceOf,
+  // Accepting it asks for the top-up as that admin; a different full admin confirms the top-up in To do (adminDecidePayment).
+  onAccept: true, needSlip: () => false, recorders: (f) => recordersOf(f.p),
 });
 
 /* ---------------- Claude proposes ---------------- */
@@ -172,28 +278,33 @@ export const adminProposalAdd = onCall(async (req) => {
   if (!P.switchedOn(sw, kind)) fail(P.offText(sw, kind));
   const x = def.clean(data);
   if (x.error) fail(x.error);
-  const draft = { kind, target: { payNo: x.payNo }, change: { to: x.to, lineKey: x.lineKey } };
+  const draft = { kind, target: { payNo: x.payNo }, change: { to: x.to, lineKey: x.lineKey }, reason: x.reason };
   const facts = await def.facts(sid, society, draft);
-  if (!facts.p) fail(`${x.payNo} was not found.`);
+  if (!facts.p) fail(facts.why ? `Not proposed: ${bare(facts.why)}.` : `${x.payNo} was not found.`);
   const prop = { ...draft, target: { payNo: x.payNo, bp: facts.p.bp }, before: P.paySnapshot(facts.p), change: { from: c2(facts.p.amount), to: x.to, lineKey: x.lineKey } };
   if (facts.boss && String(facts.p.bp).toUpperCase() === String(facts.boss).toUpperCase()) fail(`${x.payNo} is the membership of the admin Claude works for. Claude never proposes anything about it.`);
   const plan = def.plan(prop, facts);
   if (plan.state !== 'ok') fail(`Not proposed: ${bare(plan.why)}.`);
-  const waiting = (await waitingList(sid)).filter((w) => !P.isExpired(w) && w.kind !== 'putBack');
-  const same = waiting.find((w) => (w.target || {}).payNo === x.payNo);
-  if (same) fail(`${x.payNo} already has a proposal waiting (${same.no}).`);
-  const capFirst = P.capBlock({ amount: plan.diff, waiting: waiting.length, made: today((await countRef(sid).get()).data()).made });
+  const now = Date.now(), at = new Date(now);
+  // A first look, so a refused one takes no Q number; the save checks it all again (below).
+  const first = await db().runTransaction(async (tx) => ({ open: await openInTx(tx, sid, now), c: today((await tx.get(countRef(sid))).data(), now) }));
+  const sameFirst = Object.entries(first.open).find(([, v]) => v && v.payNo === x.payNo);
+  if (sameFirst) fail(`${x.payNo} already has a proposal waiting (${sameFirst[0]}).`);
+  const capFirst = P.capBlock({ amount: plan.diff, waiting: Object.values(first.open).filter((v) => v && v.kind !== 'putBack').length, made: first.c.made });
   if (capFirst) fail(capFirst);
   const no = await nextNo(sid, 'nextProposal', 'Q-');
-  const now = Date.now(), at = new Date(now);
-  const doc = { no, kind, label: def.label, approvers: def.approvers, target: prop.target, before: prop.before, change: { ...prop.change, diff: -plan.diff },
-    evidence: { lineKey: x.lineKey, read: x.read, line: { d: facts.line.d || '', in: c2(facts.line.in), bal: c2(facts.line.bal) }, ...(facts.p.robotRead && Number(facts.p.robotRead.amount) > 0 ? { slipRead: c2(facts.p.robotRead.amount) } : {}) },
-    reason: x.reason, ...(plan.unpay.length ? { owes: plan.unpay } : {}), status: 'proposed', createdAt: at, expiresAt: P.expiresAt(now), by: admin.name, forEmail: admin.forEmail || admin.email };
+  const doc = { no, kind, label: def.label, approvers: def.approvers, payNo: x.payNo, target: prop.target, before: prop.before, change: { ...prop.change, diff: c2(def.delta(plan)) },
+    evidence: def.evidence(facts, x), reason: x.reason, ...((plan.unpay || []).length ? { owes: plan.unpay } : {}), status: 'proposed', createdAt: at, expiresAt: P.expiresAt(now), by: admin.name, forEmail: admin.forEmail || admin.email };
   await db().runTransaction(async (tx) => {
-    const c = today((await tx.get(countRef(sid))).data(), now);
-    const cap = P.capBlock({ amount: plan.diff, waiting: waiting.length, made: c.made });
+    // The caps and one proposal a payment, checked in the save (the review of #327): two calls at once never make 31, or two for one payment.
+    const [cs, open] = await Promise.all([tx.get(countRef(sid)), openInTx(tx, sid, now)]);
+    const c = today(cs.data(), now);
+    const same = Object.entries(open).find(([, v]) => v && v.payNo === x.payNo);
+    if (same) fail(`${x.payNo} already has a proposal waiting (${same[0]}).`);
+    const cap = P.capBlock({ amount: plan.diff, waiting: Object.values(open).filter((v) => v && v.kind !== 'putBack').length, made: c.made });
     if (cap) fail(cap);
     tx.set(countRef(sid), { ...c, made: c.made + 1 });
+    tx.set(openRef(sid), { open: { ...open, [no]: { payNo: x.payNo, kind } } });
     tx.create(propRef(sid, no), doc);
     log(sid, admin, "Claude proposed a fix", `${no} ${def.label}: ${P.propWords(doc)}. Reason: ${x.reason}`, tx);
   });
@@ -209,11 +320,9 @@ const asOpened = (p, admin) => ({ ...p, opened: [{ email: admin.email, slip: tru
 export const adminProposals = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
-  const [sw, count, list, boss] = await Promise.all([switchOf(sid), countRef(sid).get().then((d) => d.data()),
-    db().collection(`${S(sid)}/proposals`).limit(500).get().then((x) => x.docs.map((d) => d.data())), robotFor(sid)]);
   const now = Date.now();
-  const recent = list.filter((p) => P.WAITING.includes(p.status) || p.status === 'running' || now - (rules.toMs(p.createdAt) || 0) < P.PUT_BACK_DAYS * 864e5)
-    .sort((a, b) => (a.no < b.no ? 1 : -1)).slice(0, 200);
+  const [sw, count, list, boss] = await Promise.all([switchOf(sid), countRef(sid).get().then((d) => d.data()), recentProposals(sid, now), robotFor(sid)]);
+  const recent = list.slice(0, 200);
   const pays = new Map();
   for (const no of [...new Set(recent.map((p) => (p.target || {}).payNo).filter(Boolean))]) pays.set(no, (await payRef(sid, no).get()).data() || null);
   const rows = recent.map((p) => {
@@ -221,10 +330,11 @@ export const adminProposals = onCall(async (req) => {
     const ctx = { bosses: [p.forEmail, boss && boss.email].filter(Boolean), recorders: recordersOf(pay), needSlip };
     const statusNow = P.statusNow(p, now);
     // Claude reads numbers and statuses: never who opened, accepted or decided (no admin's email or name).
-    const shown = admin.robot ? { no: p.no, kind: p.kind, label: p.label, target: p.target, change: p.change, evidence: p.evidence, reason: p.reason, status: p.status, createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}) } : p;
+    // A put-back's reason is a person's own words: never sent to Claude (the review of #327).
+    const shown = admin.robot ? { no: p.no, kind: p.kind, label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' ? { reason: p.reason } : {}), status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}) } : p;
     return { ...shown, statusNow, needSlip, mine: P.openedBy(p, admin.email),
       mayAccept: statusNow === 'proposed' ? P.acceptBlock(p, admin) || 'yes' : '', mayConfirm: statusNow === 'accepted' ? P.confirmBlock(asOpened(p, admin), admin, ctx) || 'yes' : '', // 'yes' once this admin opens them (the page asks)
-      mayPutBack: p.status === 'confirmed' && p.kind !== 'putBack' ? P.putBackBlock(p, now) || 'yes' : '' };
+      mayPutBack: p.status === 'confirmed' && (P.kindOf(p.kind) || {}).putBack ? P.putBackBlock(p, now) || 'yes' : '' };
   });
   return { ok: true, on: P.switchedOn(sw), sw: admin.robot ? { on: sw.on === true, kinds: Object.fromEntries(Object.entries(sw.kinds || {}).map(([k, v]) => [k, { on: v.on, auto: !!v.auto }])) } : { on: sw.on === true, by: sw.by || '', at: sw.at || null, why: sw.why || '', kinds: sw.kinds || {} }, kinds: P.kinds().filter((k) => !P.kindOf(k).person).map((k) => ({ kind: k, label: P.kindOf(k).label, on: P.switchedOn(sw, k) })),
     today: today(count, now), caps: { each: P.CAP_EACH, day: P.CAP_DAY, waiting: P.CAP_WAITING, made: P.CAP_MADE, confirmAtOnce: P.CONFIRM_MAX }, super: !!admin.super, list: rows };
@@ -272,8 +382,7 @@ async function checkNow(sid, admin, society, prop, def) {
   const facts = await def.facts(sid, society, prop);
   const plan = def.plan(prop, facts);
   if (plan.state === 'stale') {
-    await propRef(sid, prop.no).update({ status: 'stale', staleWhy: plan.why, staleAt: new Date() });
-    await log(sid, admin, "Claude's proposal out of date", `${prop.no} ${P.propWords(prop)}: ${plan.why}`);
+    if (await markWaiting(sid, prop.no, { status: 'stale', staleWhy: String(plan.why).slice(0, 200), staleAt: new Date() })) await log(sid, admin, "Claude's proposal out of date", `${prop.no} ${P.propWords(prop)}: ${plan.why}`);
     fail(`Out of date: ${bare(plan.why)}. Nothing changed.`);
   }
   if (plan.state !== 'ok') fail(`${prop.no} cannot be made now: ${bare(plan.why)}. Fix it by hand, or turn it down.`);
@@ -281,8 +390,7 @@ async function checkNow(sid, admin, society, prop, def) {
 }
 /** Marks an expired proposal and fails. */
 async function expire(sid, admin, prop) {
-  await propRef(sid, prop.no).update({ status: 'expired', expiredAt: new Date() });
-  await log(sid, admin, "Claude's proposal expired", `${prop.no} ${P.propWords(prop)}: more than ${P.EXPIRE_DAYS} days old`);
+  if (await markWaiting(sid, prop.no, { status: 'expired', expiredAt: new Date() })) await log(sid, admin, "Claude's proposal expired", `${prop.no} ${P.propWords(prop)}: more than ${P.EXPIRE_DAYS} days old`);
   fail(`${prop.no} is more than ${P.EXPIRE_DAYS} days old. It has expired; nothing changed.`);
 }
 
@@ -297,9 +405,10 @@ async function acceptOne(sid, admin, society, no) {
   const block = P.acceptBlock(prop, admin);
   if (block) fail(block);
   if (P.isExpired(prop)) await expire(sid, admin, prop);
-  await checkNow(sid, admin, society, prop, def);
+  const facts = await checkNow(sid, admin, society, prop, def);
   // A kind that only changes notes needs one admin (the owner, 24 Dec): accepting it makes it.
   if (P.approversOf(prop) === 1) return made(sid, admin, society, prop, def, { one: true });
+  if (def.onAccept) return askedOne(sid, admin, society, prop, facts);
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(propRef(sid, no))).data();
     const again = P.acceptBlock(cur, admin);
@@ -315,13 +424,24 @@ async function confirmOne(sid, admin, society, no) {
   if (!prop) fail('Proposal not found.');
   const def = P.kindOf(prop.kind);
   if (!def) fail('This proposal can no longer be made. Turn it down.');
+  // The review of #327: the status first, before anything is checked or marked: a second Confirm changes nothing.
+  if (prop.status === 'asked') fail(`${no} was asked as top-up ${(prop.asked || {}).topUpNo || ''}. A different full admin confirms that payment in To do.`);
+  if (prop.status === 'proposed') fail(`${no} must be accepted by a full admin first.`);
+  if (prop.status === 'running' && !stuck(prop) && !(await payRef(sid, (prop.target || {}).payNo).get()).data()?.amountSets?.some((s) => s && s.prop === no)) fail(`${no} is being confirmed now.`);
+  if (!['accepted', 'running'].includes(prop.status)) fail(`${no} is ${prop.status} now.`);
   // Switched off: Claude's proposals wait (frozen). A put-back a person asked for is not Claude's, so it is never frozen.
   const sw = await switchOf(sid);
   if (!def.person && !P.switchedOn(sw, prop.kind)) fail(P.offText(sw, prop.kind));
   // A confirm that stopped after the change was made (the server stopped): the payment already has it, so it is only marked confirmed.
   const pay = (await payRef(sid, (prop.target || {}).payNo).get()).data();
   if (prop.status === 'running' && pay && (pay.amountSets || []).some((s) => s && s.prop === prop.no)) {
-    await propRef(sid, no).update({ status: 'confirmed', confirmed: { by: prop.runBy || admin.name, byEmail: prop.runByEmail || admin.email, at: new Date() }, result: { already: true } });
+    const marked = await db().runTransaction(async (tx) => {
+      const cur = (await tx.get(propRef(sid, no))).data() || {};
+      if (cur.status !== 'running') return false;
+      tx.update(propRef(sid, no), { status: 'confirmed', confirmed: { by: prop.runBy || admin.name, byEmail: prop.runByEmail || admin.email, at: new Date() }, result: { already: true } });
+      return true;
+    });
+    if (!marked) fail(`${no} is ${(await propRef(sid, no).get()).data()?.status || 'gone'} now.`);
     await log(sid, admin, "Confirmed Claude's proposal", `${no} ${P.propWords(prop)}: it had already been made before the server stopped; nothing was made again`);
     return { no, ok: true, status: 'confirmed', result: { already: true } };
   }
@@ -329,7 +449,6 @@ async function confirmOne(sid, admin, society, no) {
   const facts = await checkNow(sid, admin, society, prop, def);
   const boss = await robotFor(sid);
   const ctx = { bosses: [prop.forEmail, boss && boss.email].filter(Boolean), recorders: def.recorders(facts), needSlip: def.needSlip(facts) };
-  const stuck = (x) => x && x.status === 'running' && Date.now() - (rules.toMs(x.runAt) || 0) > RUNNING_MS;
   const asAccepted = (x) => (stuck(x) ? { ...x, status: 'accepted' } : x);
   const first = P.confirmBlock(asAccepted(prop), admin, ctx);
   if (first) fail(first);
@@ -341,19 +460,23 @@ async function confirmOne(sid, admin, society, no) {
  * mark it confirmed. When making fails nothing changed: it waits again (or is out of date) and today's count is given back.
  */
 async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asAccepted = (x) => x } = {}) {
-  const amount = c2(Math.abs(Number((prop.change || {}).diff ?? ((prop.change || {}).to - (prop.change || {}).from)) || 0));
+  // A put-back undoes a change: it is not counted in the R2,000 a day (the review of #327).
+  const amount = def.noDayCap ? 0 : c2(Math.abs(Number((prop.change || {}).diff ?? ((prop.change || {}).to - (prop.change || {}).from)) || 0));
   let counted = null;
+  const rid = runId();
   await db().runTransaction(async (tx) => {
     const [cur, cs] = await Promise.all([tx.get(propRef(sid, prop.no)), tx.get(countRef(sid))]);
     const x = cur.data();
     const block = one ? P.acceptBlock(x, admin) : P.confirmBlock(asAccepted(x), admin, ctx);
     if (block) fail(block);
     const c = today(cs.data());
-    const cap = P.dayCapBlock(amount, c.confirmed);
-    if (cap) fail(cap);
-    counted = c.day;
-    tx.set(countRef(sid), { ...c, confirmed: c2(c.confirmed + amount) });
-    tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), ...(one ? { accepted: { by: admin.name, byEmail: admin.email, at: new Date(), one: true } } : {}) });
+    if (amount) {
+      const cap = P.dayCapBlock(amount, c.confirmed);
+      if (cap) fail(cap);
+      counted = c.day;
+      tx.set(countRef(sid), { ...c, confirmed: c2(c.confirmed + amount) });
+    }
+    tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), runId: rid, ...(one ? { accepted: { by: admin.name, byEmail: admin.email, at: new Date(), one: true } } : {}) });
   });
   const a = one ? { by: admin.name } : prop.accepted || {};
   const actor = { email: admin.email, name: one ? admin.name : `${a.by}, approved by ${admin.name}`.slice(0, 80), role: 'full', askedBy: a.by || admin.name, approvedBy: admin.name, approvedByEmail: admin.email };
@@ -363,9 +486,12 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
   } catch (e) {
     const msg = String((e && e.message) || e);
     if (msg !== MADE) {
+      // Give back only this confirm's claim (runId), and today's count when it was counted today.
       await db().runTransaction(async (tx) => {
-        const cs = (await tx.get(countRef(sid))).data() || {};
-        if (cs.day === counted) tx.set(countRef(sid), { ...cs, confirmed: c2(Number(cs.confirmed || 0) - amount) });
+        const [cs0, cur0] = await Promise.all([tx.get(countRef(sid)), tx.get(propRef(sid, prop.no))]);
+        const cs = cs0.data() || {}, cur = cur0.data() || {};
+        if (cur.status !== 'running' || cur.runId !== rid) return;
+        if (counted && cs.day === counted) tx.set(countRef(sid), { ...cs, confirmed: c2(Number(cs.confirmed || 0) - amount) });
         tx.update(propRef(sid, prop.no), e && e.plan === 'stale' ? { status: 'stale', staleWhy: msg.slice(0, 200), staleAt: new Date() } : { status: one ? 'proposed' : 'accepted', lastTry: { by: admin.name, at: new Date(), error: msg.slice(0, 200) } });
       }).catch(() => {});
       if (e && e.plan === 'stale') { await log(sid, admin, "Claude's proposal out of date", `${prop.no} ${P.propWords(prop)}: ${msg}`); fail(`Out of date: ${bare(msg)}. Nothing changed.`); }
@@ -374,10 +500,59 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
     }
     result = { already: true };
   }
-  await propRef(sid, prop.no).update({ status: 'confirmed', confirmed: { by: admin.name, byEmail: admin.email, at: new Date() }, result: result || null });
+  await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(propRef(sid, prop.no))).data() || {};
+    if (cur.status !== 'running') return;
+    tx.update(propRef(sid, prop.no), { status: 'confirmed', confirmed: { by: admin.name, byEmail: admin.email, at: new Date() }, result: result || null });
+  });
   await log(sid, admin, one ? "Accepted Claude's proposal (one admin)" : "Confirmed Claude's proposal", `${prop.no} ${P.propWords(prop)}${one ? '' : `. Accepted by ${a.by || 'an admin'}`}`);
   if (prop.kind === 'putBack') await autoSwitch(sid, admin, (await propRef(sid, prop.of).get()).data()?.kind || 'setAmount');
   return { no: prop.no, ok: true, status: 'confirmed', result };
+}
+
+/**
+ * A top-up proposal, accepted (2.83.0 merged in): the top-up is asked as this admin through admintopup.js (every 2.83.0 guard: the held
+ * line, the slip read, R1,000 a payment in all, the R5 cash deposit fee), marked suggested by Claude for the admin Claude works for, so
+ * the asker and that admin never confirm it. The R2,000 a day is counted now (when the money is asked for). A different full admin
+ * confirms the top-up in To do; the proposal reads "asked".
+ */
+async function askedOne(sid, admin, society, prop, facts) {
+  const amount = c2(Math.abs(Number((prop.change || {}).diff || 0)));
+  const rid = runId();
+  let counted = null;
+  await db().runTransaction(async (tx) => {
+    const [cur, cs] = await Promise.all([tx.get(propRef(sid, prop.no)), tx.get(countRef(sid))]);
+    const block = P.acceptBlock(cur.data(), admin);
+    if (block) fail(block);
+    const c = today(cs.data());
+    const cap = P.dayCapBlock(amount, c.confirmed);
+    if (cap) fail(cap);
+    counted = c.day;
+    tx.set(countRef(sid), { ...c, confirmed: c2(c.confirmed + amount) });
+    tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), runId: rid });
+  });
+  const ch = prop.change || {}, chosen = !(facts.ties || []).length;
+  let r;
+  try {
+    r = await askTopUp(sid, admin, society, { no: prop.target.payNo, total: ch.to, key: chosen ? ch.lineKey : '', why: `${prop.reason} (Claude, ${prop.no})`,
+      suggestion: { by: prop.by || 'Claude', byEmail: prop.forEmail || facts.bossEmail || '', total: ch.to, why: prop.reason, proposal: prop.no } });
+  } catch (e) {
+    await db().runTransaction(async (tx) => {
+      const [cs0, cur0] = await Promise.all([tx.get(countRef(sid)), tx.get(propRef(sid, prop.no))]);
+      const cs = cs0.data() || {}, cur = cur0.data() || {};
+      if (cur.status !== 'running' || cur.runId !== rid) return;
+      if (cs.day === counted) tx.set(countRef(sid), { ...cs, confirmed: c2(Number(cs.confirmed || 0) - amount) });
+      tx.update(propRef(sid, prop.no), { status: 'proposed', lastTry: { by: admin.name, at: new Date(), error: String((e && e.message) || e).slice(0, 200) } });
+    }).catch(() => {});
+    fail(`${prop.no} cannot be asked now: ${bare((e && e.message) || e)}. Fix it by hand, or turn it down.`);
+  }
+  await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(propRef(sid, prop.no))).data() || {};
+    if (cur.status !== 'running' || cur.runId !== rid) return;
+    tx.update(propRef(sid, prop.no), { status: 'asked', accepted: { by: admin.name, byEmail: admin.email, at: new Date() }, asked: { topUpNo: r.payNo, by: admin.name, byEmail: admin.email, at: new Date() } });
+    log(sid, admin, "Accepted Claude's proposal", `${prop.no} ${P.propWords(prop)}: top-up ${r.payNo} asked. A different full admin confirms it in To do`, tx);
+  });
+  return { no: prop.no, ok: true, status: 'asked', topUpNo: r.payNo };
 }
 
 /** Turn down with a one-tap reason (Wrong record, Already fixed, Not sure) and an optional note. Any full admin (a person). */
@@ -400,13 +575,18 @@ async function rejectOne(sid, admin, no, chip, note) {
 /** A kind switches itself off when too many of its changes were put back or turned down as wrong (proposals.js autoOff). Logged. */
 async function autoSwitch(sid, admin, kind) {
   if (!kind || kind === 'putBack') return;
-  const all = (await db().collection(`${S(sid)}/proposals`).limit(2000).get()).docs.map((d) => d.data());
+  const all = await recentProposals(sid);
   const mine = all.filter((p) => p.kind === kind), puts = all.filter((p) => p.kind === 'putBack' && mine.some((m) => m.no === p.of));
   const why = P.autoOff(mine, puts);
   if (!why) return;
-  const sw = await switchOf(sid);
-  if (((sw.kinds || {})[kind] || {}).on === false) return;
-  await switchRef(sid).set({ ...sw, kinds: { ...(sw.kinds || {}), [kind]: { on: false, auto: true, why, at: new Date() } } });
+  // In a save, and only ever OFF (the review of #327): it never turns on what a super admin turned off, nor touches the main switch.
+  const done = await db().runTransaction(async (tx) => {
+    const sw = (await tx.get(switchRef(sid))).data() || {};
+    if (((sw.kinds || {})[kind] || {}).on === false) return false;
+    tx.set(switchRef(sid), { ...sw, kinds: { ...(sw.kinds || {}), [kind]: { on: false, auto: true, why, at: new Date() } } });
+    return true;
+  });
+  if (!done) return;
   await log(sid, admin, "Claude's proposals switched off by themselves", `${P.kindOf(kind) ? P.kindOf(kind).label : kind}: ${why}. A super admin can switch it on again`);
 }
 
@@ -448,17 +628,22 @@ export const adminProposalPutBack = onCall(async (req) => {
   const block = P.putBackBlock(orig);
   if (block) fail(block);
   if (admin.bp && P.touchesBps(orig).includes(String(admin.bp).toUpperCase())) fail(`${no} is about your own membership. A different admin must ask.`);
-  const waiting = (await waitingList(sid)).find((w) => w.kind === 'putBack' && w.of === no && !P.isExpired(w));
-  if (waiting) fail(`Putting ${no} back is already waiting (${waiting.no}).`);
   const p = (await payRef(sid, orig.target.payNo).get()).data();
   const plan = P.putBackPlan(orig, { p });
   if (plan.state !== 'ok') fail(`${no} cannot be put back in the app: ${bare(plan.why)}. Fix it by hand.`);
   const q = await nextNo(sid, 'nextProposal', 'Q-');
   const at = new Date();
-  const doc = { no: q, kind: 'putBack', label: P.kindOf('putBack').label, approvers: 2, of: no, target: orig.target, before: P.paySnapshot(p),
+  const doc = { no: q, kind: 'putBack', label: P.kindOf('putBack').label, approvers: 2, of: no, payNo: orig.target.payNo, target: orig.target, before: P.paySnapshot(p),
     change: { from: c2(p.amount), to: c2(p.amount + plan.back), diff: plan.back, lineKey: (orig.change || {}).lineKey }, reason: why,
     status: 'accepted', accepted: { by: admin.name, byEmail: admin.email, at }, createdAt: at, expiresAt: P.expiresAt(at.getTime()), by: admin.name, forEmail: orig.forEmail || '' };
   await db().runTransaction(async (tx) => {
+    // One waiting a payment, checked in the save (the review of #327): never two put-backs, nor one next to a waiting proposal.
+    const [open, o] = await Promise.all([openInTx(tx, sid), tx.get(propRef(sid, no))]);
+    const same = Object.entries(open).find(([, v]) => v && (v.of === no || v.payNo === orig.target.payNo));
+    if (same) fail(same[1].of === no ? `Putting ${no} back is already waiting (${same[0]}).` : `${orig.target.payNo} has a proposal waiting (${same[0]}). Decide it first.`);
+    const again = P.putBackBlock(o.data());
+    if (again) fail(again);
+    tx.set(openRef(sid), { open: { ...open, [q]: { payNo: orig.target.payNo, kind: 'putBack', of: no } } });
     tx.create(propRef(sid, q), doc);
     log(sid, admin, 'Asked to put a change back', `${q}: ${P.propWords(doc)}. Why: ${why}. A different full admin confirms it`, tx);
   });
@@ -477,9 +662,12 @@ export const adminProposalSwitch = onCall(async (req) => {
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (!on && why.length < 3) fail('Say why (it is kept in the log).');
   if (kind && (!P.kindOf(kind) || P.kindOf(kind).person)) fail('Unknown kind of proposal.');
-  const sw = await switchOf(sid), stamp = { by: admin.name, at: new Date(), ...(why ? { why } : {}) };
-  const next = kind ? { ...sw, kinds: { ...(sw.kinds || {}), [kind]: { on, ...stamp } } } : { ...sw, on, ...stamp, ...(why ? {} : { why: '' }) };
-  await switchRef(sid).set(next);
+  const stamp = { by: admin.name, at: new Date(), ...(why ? { why } : {}) };
+  // In a save, changing only what was asked (the review of #327): one kind, or the main switch, never both.
+  await db().runTransaction(async (tx) => {
+    const sw = (await tx.get(switchRef(sid))).data() || {};
+    tx.set(switchRef(sid), kind ? { ...sw, kinds: { ...(sw.kinds || {}), [kind]: { on, ...stamp } } } : { ...sw, on, by: stamp.by, at: stamp.at, why: why || '' });
+  });
   await log(sid, admin, "Claude's proposals switched", `${kind ? `${P.kindOf(kind).label}: ` : ''}${on ? 'On' : 'Off: waiting ones are frozen'}${why ? `. Why: ${why}` : ''}`);
   return { ok: true, on };
 });

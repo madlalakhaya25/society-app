@@ -35,7 +35,7 @@ const withId = (sid, c, key) => ledger.readAll(db().collection(`${S(sid)}/${c}`)
 const basisWords = (plan) => (plan.basis === 'line' ? `its bank line shows ${rand(plan.line)}` : plan.basis === 'chosen' ? `the bank line chosen for it shows ${rand(plan.line)}` : `its slip shows ${rand(plan.total)}`);
 
 /** Everything the checks of one payment need, read once. key: a free bank line the admin chose (only when the payment has none). */
-async function topUpFacts(sid, no, key = '') {
+export async function topUpFacts(sid, no, key = '') {
   if (!PAY.test(String(no || ''))) fail('Payment not found.');
   if (key && !LINE_KEY.test(String(key))) fail('That bank line was not found. Choose it again.');
   const pRef = db().doc(`${S(sid)}/payments/${no}`);
@@ -91,7 +91,7 @@ function holdLine(tx, ref, st, bl, { o, no, admin, at }) {
 }
 
 /** Credit added by hand on the payment's day for the same money (topup.handCredit): the member's credit history. */
-async function handWarn(sid, p, diff) {
+export async function handWarn(sid, p, diff) {
   const [m, kept] = await Promise.all([db().doc(`${S(sid)}/members/${p.bp}`).get(), creditsCol(sid).where('bp', '==', p.bp).limit(ledger.LEDGER_MAX).get()]);
   const lines = [...((m.data() || {}).creditLog || []), ...kept.docs.map((d) => d.data())];
   return handCredit(p, diff, lines, (c) => memberCreditLine(c).reason);
@@ -140,6 +140,16 @@ export const adminTopUps = onCall(async (req) => {
 export const adminTopUp = onCall(async (req) => {
   const { sid, no, total, key, why, handOk, allowDup } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
+  return askTopUp(sid, admin, society, { no, total, key, why, handOk, allowDup });
+});
+
+/**
+ * Ask for a top-up as this full admin (adminTopUp, and 2.84.0 a top-up Claude proposed and a full admin accepted, adminproposals.js).
+ * suggestion: Claude's, when it comes from a proposal ({ by, byEmail: the admin Claude works for, total, why, proposal }): kept on the
+ * top-up as "suggested by Claude", so the admin Claude works for never confirms it (rules.confirmBlock), as for a suggestion on the payment.
+ */
+export async function askTopUp(sid, admin, society, { no, total, key, why, handOk, allowDup, suggestion = null } = {}) {
+  if (!admin || admin.robot) fail('Claude (the robot) cannot do this. A person must do it in the app.');
   const f = await topUpFacts(sid, no, key ? String(key) : '');
   const p = f.p;
   notOwnBp(admin, p.bp, 'its payments', 'top up');
@@ -147,14 +157,14 @@ export const adminTopUp = onCall(async (req) => {
   if (plan.stop) fail(plan.stop);
   const hand = await handWarn(sid, p, plan.diff);
   if (hand && handOk !== true) fail(`Possible double: ${hand}`);
-  const w = cleanWhy(why), at = new Date(), sug = p.topUpSuggest || null;
+  const w = cleanWhy(why), at = new Date(), sug = suggestion || p.topUpSuggest || null;
   const day = p.paidOn || rules.saDay(rules.whenMs(p.decidedAt) || Date.now());
   const topUp = { of: p.no, total: plan.total, was: plan.now, diff: plan.diff, basis: plan.basis, ...(plan.line != null ? { line: plan.line } : {}), ties: plan.ties, key: plan.basis === 'chosen' ? plan.key : '',
     day, why: w, by: admin.name, byEmail: admin.email, at, ...(hand ? { hand } : {}), ...(plan.fee ? { fee: plan.fee } : {}),
     // For the admin who confirms it (the review of #326): the first payment's slip and what was read on it.
     ofFile: p.file || '', slips: slipAmounts(p),
     // The admin Claude works for may ask for it, never confirm it (rules.confirmBlock, the owner's decision on the review of #326).
-    ...(sug ? { suggestedBy: sug.by || 'Claude', suggestedByEmail: String(sug.byEmail || '').toLowerCase(), suggestedTotal: Number(sug.total) || 0, suggestedWhy: sug.why || '' } : {}) };
+    ...(sug ? { suggestedBy: sug.by || 'Claude', suggestedByEmail: String(sug.byEmail || '').toLowerCase(), suggestedTotal: Number(sug.total) || 0, suggestedWhy: sug.why || '', ...(sug.proposal ? { proposal: sug.proposal } : {}) } : {}) };
   const note = `Top-up of ${p.no}: ${basisWords(plan)}; ${p.no} counts ${rand(plan.now)}${plan.fee ? `, less the cash deposit fee (${rand(plan.fee)}, kept by the society)` : ''}, so ${rand(plan.diff)} more. Asked by ${admin.name}${sug ? ` (suggested by ${sug.by || 'Claude'})` : ''}${w ? `: ${w}` : ''}. It counts from when it is confirmed`
     + `${hand ? `. ${hand} ${admin.name} said it is not` : ''}`;
   const origRef = f.pRef;
@@ -174,12 +184,12 @@ export const adminTopUp = onCall(async (req) => {
         if (slRef) await lineFree(sid, sl, bl, tx);
       },
       write: (tx, newNo, mbp, snaps) => {
-        tx.update(origRef, { topUpOpen: newNo, ...(sug ? { topUpSuggest: null, topUpSuggestDone: { ...sug, asked: newNo, askedBy: admin.name, askedAt: at } } : {}) });
+        tx.update(origRef, { topUpOpen: newNo, ...(sug && (p.topUpSuggest || !suggestion) ? { topUpSuggest: null, topUpSuggestDone: { ...sug, asked: newNo, askedBy: admin.name, askedAt: at } } : {}) });
         if (slRef) holdLine(tx, slRef, snaps[1], snaps[2].data(), { o: p, no: newNo, admin, at });
       } } });
   await log(sid, admin, 'Top-up asked', `${r.no} ${p.bp} ${rand(plan.diff)}: top-up of ${p.no} from ${rand(plan.now)} to ${rand(plan.total)} (${basisWords(plan)})${sug ? `, suggested by ${sug.by || 'Claude'}` : ''}${w ? `: ${w}` : ''}${hand ? `; warned: ${hand}` : ''}. A different admin confirms it`);
   return { payNo: r.no, of: p.no, diff: plan.diff, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
-});
+}
 
 /** Claude's words on a suggestion: numbers and plain words only (no line words, no names), as adminbankgap.js cleanWhy. */
 const robotWhy = (s) => String(s || '').replace(/[^A-Za-z0-9 .,:;()\-/R]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);

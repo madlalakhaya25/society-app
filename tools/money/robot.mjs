@@ -143,9 +143,12 @@
 //       [{ "kind": "setAmount", "payNo": "P-0101", "to": 75, "read": 75, "lineKey": "L0123456789abcdef",
 //          "reason": "bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as R150" }]
 //       setAmount: a CONFIRMED payment captured for more than the bank shows, set to the bank line's amount. "to" is the bank line's
-//       money in, "read" what you read on the slip (the same; with no slip, the same as "to"), and the line must be tied to this
-//       payment alone. Only the money it added as paid ahead can come off (more is "fix by hand"); a payment captured for LESS is a
-//       top-up (its own payment), never a proposal. reason: numbers and plain words only, never a name (a name is refused).
+//       money in, "read" what you read on the slip (the same; with no slip, the same as "to"; a phone read must agree too), and the
+//       line must be the payment's ONLY bank record, tied to it alone, for exactly "to" (a payment over two lines is by hand). Only the
+//       money it added as paid ahead can come off (more is "fix by hand"); never a payment that has a top-up or is one.
+//       topUp (2.83.0): a CONFIRMED payment captured for LESS than its bank line: { "kind": "topUp", "payNo", "to": the line's amount,
+//       "read", "lineKey", "reason" }. Accepting it asks the top-up (all of Top up's checks); a different admin confirms it in To do.
+//       reason: numbers and plain words only, never a name, never 9 or more digits in a row (both are refused).
 //       Caps: R500 a proposal, 30 waiting, 50 made a day (R2,000 confirmed a day). Never about the membership of the admin you work for.
 //       Each is checked again when accepted and when confirmed; one whose payment changed is "out of date".
 //   node tools/money/robot.mjs proposals
@@ -414,7 +417,7 @@ async function propose(file) {
 async function proposals() {
   const r = await call('adminProposals', {});
   console.log(JSON.stringify({ on: r.on, kinds: r.kinds, today: r.today, caps: r.caps,
-    list: (r.list || []).map((p) => ({ no: p.no, kind: p.kind, status: p.statusNow, payNo: (p.target || {}).payNo, from: (p.change || {}).from, to: (p.change || {}).to, why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
+    list: (r.list || []).map((p) => ({ no: p.no, kind: p.kind, status: p.statusNow, payNo: (p.target || {}).payNo, from: (p.change || {}).from, to: (p.change || {}).to, ...(p.asked ? { topUpNo: p.asked.topUpNo } : {}), why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
 }
 
 async function topups() {

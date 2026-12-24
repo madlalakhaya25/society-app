@@ -10,7 +10,7 @@ import { S, $, superAdmin } from './state.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
-const STATUS = { proposed: 'Waiting for a first admin', accepted: 'Waiting for a second admin', running: 'Being made', confirmed: 'Done', rejected: 'Turned down', expired: 'Expired', stale: 'Out of date' };
+const STATUS = { proposed: 'Waiting for a first admin', accepted: 'Waiting for a second admin', running: 'Being made', confirmed: 'Done', asked: 'Top-up asked', rejected: 'Turned down', expired: 'Expired', stale: 'Out of date' };
 const ticked = new Set();
 
 export function proposalsView() {
@@ -60,7 +60,7 @@ function switchHtml(o) {
 function cardHtml(p) {
   const ev = p.evidence || {}, line = ev.line || {}, mine = p.mine || {};
   const why = (x) => (x && x !== 'yes' ? `<p class="muted">${esc(x)}</p>` : '');
-  const status = `<span class="chip ${p.statusNow === 'confirmed' ? 'ok' : ['rejected', 'expired', 'stale'].includes(p.statusNow) ? 'warn' : 'info'}">${esc(STATUS[p.statusNow] || p.statusNow)}</span>`;
+  const status = `<span class="chip ${['confirmed', 'asked'].includes(p.statusNow) ? 'ok' : ['rejected', 'expired', 'stale'].includes(p.statusNow) ? 'warn' : 'info'}">${esc(STATUS[p.statusNow] || p.statusNow)}</span>`;
   const facts = [
     `<p><b>${esc(p.no)}</b> ${status}${p.kind === 'putBack' ? ` <small class="muted">puts back ${esc(p.of || '')}</small>` : ''}</p>`,
     `<p>${what(p)}</p>`,
@@ -71,9 +71,10 @@ function cardHtml(p) {
     p.rejected ? `<p class="muted">Turned down by ${esc(p.rejected.by || '')}: ${esc((CHIPS.find((c) => c[0] === p.rejected.chip) || [])[1] || '')}${p.rejected.note ? `. ${esc(p.rejected.note)}` : ''}</p>` : '',
     p.staleWhy ? `<p class="muted">${esc(p.staleWhy)}</p>` : '',
     p.putBack ? `<p class="muted">Put back (${esc(p.putBack)}).</p>` : '',
+    p.asked ? `<p class="muted">Top-up ${esc(p.asked.topUpNo || '')} asked by ${esc(p.asked.by || '')}. A different full admin confirms it in To do (never the admin Claude works for).</p>` : '',
   ].join('');
   let acts = '';
-  if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">Accept</button>` : why(p.mayAccept);
+  if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">${p.kind === 'topUp' ? 'Accept: ask for the top-up' : 'Accept'}</button>` : why(p.mayAccept);
   if (p.statusNow === 'accepted') {
     const opened = !!mine.line && (!p.needSlip || !!mine.slip);
     acts = `${p.needSlip ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="slip">Open the slip${mine.slip ? ' ✓' : ''}</button>` : ''}
@@ -102,7 +103,7 @@ const said = (r, done) => {
 
 function wire(o) {
   const box = $('qp');
-  box.querySelectorAll('[data-qpaccept]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'accept', no: b.dataset.qpaccept }, 'Accepting…').then((r) => { said(r, 'Accepted. A different full admin confirms it.'); again(); }, failed)); });
+  box.querySelectorAll('[data-qpaccept]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'accept', no: b.dataset.qpaccept }, 'Accepting…').then((r) => { said(r, r && r.results && r.results[0] && r.results[0].topUpNo ? `Top-up ${r.results[0].topUpNo} asked. A different full admin confirms it in To do.` : 'Accepted. A different full admin confirms it.'); again(); }, failed)); });
   box.querySelectorAll('[data-qpopen]').forEach((b) => {
     b.onclick = () => run('adminProposalOpen', { no: b.dataset.qpopen, what: b.dataset.what }, 'Opening…').then((r) => {
       if (r && r.url) window.open(r.url, '_blank', 'noopener');

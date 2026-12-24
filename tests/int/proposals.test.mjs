@@ -30,7 +30,7 @@ test.before(async () => {
       applied: { paid: ['L-0001'], credit: 75, roundup: 0, short: {}, parts: { reg: 0, contrib: 75, ahead: 75, extra: 0 } } },
     [`${S}/ledger/pay-P-0101`]: { id: 'pay-P-0101', dir: 'in', kind: 'payment', amount: 150, cents: true, parts: { reg: 0, contrib: 75, ahead: 75, extra: 0 }, day: '2026-12-03', ref: 'P-0101', bp: 'BP-0001' },
     [`${S}/bankLines/${KEY}`]: { key: KEY, d: '2026-12-03', desc: 'INVENTED LINE', in: 75, out: 0, fee: 0, bal: 1075 },
-    [`${S}/statementLines/${KEY}`]: { key: KEY, payNos: ['P-0101'], how: 'admins' },
+    [`${S}/statementLines/${KEY}`]: { key: KEY, d: '2026-12-03', amount: 75, payNos: ['P-0101'], how: 'admins' },
   });
   const signIn = async (who, email) => { who.asAdmin(await adminToken(email)); await who.call('adminActivate', {}); await who.call('adminAcceptPopia', { sid: SID, agree: true }); };
   await signIn(SU, E.s); await signIn(A, E.a); await signIn(B, E.b); await signIn(REC, E.rec);
@@ -77,7 +77,7 @@ test('the owner Claude works for can never be B, even when another admin accepte
     applied: { paid: [], credit: 100, roundup: 0, short: {}, parts: { reg: 0, contrib: 0, ahead: 100, extra: 0 } } },
   [`${S}/ledger/pay-P-0102`]: { id: 'pay-P-0102', dir: 'in', kind: 'payment', amount: 100, cents: true, parts: { reg: 0, contrib: 0, ahead: 100, extra: 0 }, day: '2026-12-05', ref: 'P-0102', bp: 'BP-0001' },
   [`${S}/bankLines/Lb1b2c3d4e5f6a7b8`]: { key: 'Lb1b2c3d4e5f6a7b8', d: '2026-12-05', in: 75, out: 0, fee: 0, bal: 1150 },
-  [`${S}/statementLines/Lb1b2c3d4e5f6a7b8`]: { key: 'Lb1b2c3d4e5f6a7b8', payNos: ['P-0102'], how: 'admins' } }, true);
+  [`${S}/statementLines/Lb1b2c3d4e5f6a7b8`]: { key: 'Lb1b2c3d4e5f6a7b8', d: '2026-12-05', amount: 75, payNos: ['P-0102'], how: 'admins' } }, true);
   await seed({ [`${S}/members/BP-0001`]: { credit: 100 } }, true); // the R100 P-0102 added as paid ahead
   const r = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', payNo: 'P-0102', to: 75, read: 75, lineKey: 'Lb1b2c3d4e5f6a7b8', reason: 'bank line 5 Dec R75; P-0102 captured as R100' });
   await A.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no });

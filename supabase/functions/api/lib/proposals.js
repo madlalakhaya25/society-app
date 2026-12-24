@@ -24,11 +24,16 @@
 // The first kind (2.84.0) is setAmount: a confirmed payment set to its real amount, when the bank line tied to it, the slip read and
 // Claude's own read all agree on a lower amount (for example R150 recorded where R75 came in). It never rewrites history: the payment
 // keeps its first ledger entry and gets one for the difference (ledger.setEntry); the difference comes off the money paid ahead this
-// payment made. Raising an amount is a top-up, its own payment (2.83.0), not this kind.
+// payment made. Raising an amount is a top-up, its own payment (2.83.0): the kind topUp (adminproposals.js) asks for one through
+// admintopup.js when a full admin accepts it, and a different full admin confirms that top-up in To do, with every 2.83.0 guard.
+// The security review of #327 (24 Dec 2026): the bank line must be the payment's ONLY bank record (a payment over two lines is fixed
+// by hand); a phone read of the slip must agree too (Claude's own read is never enough alone); a decided proposal is never marked
+// out of date or expired; the caps and the one-per-payment rule are checked inside the save; a put-back is not counted in the R2,000.
 import * as rules from './rules.js';
 import { EVIDENCE_WORDS } from './bankrepair.js';
 import { mourning } from './pledge.js';
 import { rand } from './fmt.js';
+import { hasSlip } from './topup.js';
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DAY = 864e5;
@@ -49,7 +54,8 @@ export const AUTO_WRONG = 0.2;
 export const HOLD_FIRST_DAYS = 7;
 /** A proposal that a person still has to act on. */
 export const WAITING = Object.freeze(['proposed', 'accepted']);
-export const STATUSES = Object.freeze(['proposed', 'accepted', 'running', 'confirmed', 'rejected', 'expired', 'stale']);
+/** asked: a top-up proposal a full admin accepted, so the top-up was asked for (admintopup.js); its own check decides it in To do. */
+export const STATUSES = Object.freeze(['proposed', 'accepted', 'running', 'confirmed', 'asked', 'rejected', 'expired', 'stale']);
 /** Why a person turned one down (one tap); 'wrong' counts towards switching the kind off. */
 export const CHIPS = Object.freeze({ wrong: 'Wrong record', fixed: 'Already fixed', unsure: 'Not sure' });
 /** The one sentence a member reads on a payment whose amount was changed (translated on the member page). */
@@ -91,7 +97,7 @@ export function registerKind(kind, def) {
   if (!['money', 'records', 'notes'].includes(d.changes)) throw new Error(`${kind}: say what it changes (money, records or notes).`);
   if (![1, 2].includes(d.approvers)) throw new Error(`${kind}: approvers must be 1 or 2.`);
   if (d.approvers === 1 && d.changes !== 'notes') throw new Error(`${kind}: a kind that changes money or member records needs two admins.`);
-  KINDS.set(kind, { ...d, kind });
+  KINDS.set(kind, Object.freeze({ ...d, kind })); // the review of #327: a kind is never changed after it is registered
 }
 export const kindOf = (kind) => KINDS.get(String(kind || '')) || null;
 export const kinds = () => [...KINDS.keys()];
@@ -112,6 +118,9 @@ export function cleanReason(v) {
   if (w.length < 3) return { error: 'Give the reason in numbers and plain words (the slip, the bank line and your read).' };
   const tokens = w.split(/[\s,;:()[\]+=/·|"'?!]+/).map((t) => t.replace(/^[.-]+|[.-]+$/g, '')).filter(Boolean);
   const ok = (t) => /^R?\d[\d.,:-]*%?$/.test(t) || /^(BP|P|L|C|K|F|Q)-\d{3,6}$/i.test(t) || /^L[0-9a-f]{6,16}$/.test(t) || REASON_WORDS.has(t.toLowerCase());
+  // The review of #327: 9 or more digits in a row look like a cellphone, ID or account number (a line key is fine).
+  const longDigits = (t) => !/^L[0-9a-f]{16}$/.test(t) && /\d{9,}/.test(t.replace(/[.,]/g, ''));
+  if (tokens.some(longDigits)) return { error: 'The reason may not hold a cellphone, ID or account number (9 or more digits). Nothing was saved.' };
   if (!tokens.every(ok)) return { error: 'The reason may hold only numbers, amounts, dates, record numbers, line keys and plain words such as "bank line", "slip read" (never a name). Nothing was saved.' };
   return { reason: w };
 }
@@ -140,7 +149,7 @@ export const isExpired = (prop, now = Date.now()) => !!prop && WAITING.includes(
 export const statusNow = (prop, now = Date.now()) => (isExpired(prop, now) ? 'expired' : String((prop && prop.status) || ''));
 /** May this confirmed change still be put back? '' when it may. */
 export function putBackBlock(prop, now = Date.now()) {
-  if (!prop || prop.status !== 'confirmed' || prop.kind === 'putBack') return 'Only a change Claude proposed and two admins confirmed can be put back.';
+  if (!prop || prop.status !== 'confirmed' || !(kindOf(prop.kind) || {}).putBack) return 'Only a change Claude proposed and two admins confirmed can be put back.';
   if (prop.putBack) return `${prop.no} was already put back (${prop.putBack}).`;
   if (now - (rules.toMs((prop.confirmed || {}).at) || 0) > PUT_BACK_DAYS * DAY) return `${prop.no} was confirmed more than ${PUT_BACK_DAYS} days ago. Fix it by hand.`;
   return '';
@@ -231,6 +240,8 @@ export function oweMoreBlock(member, requests = [], now = Date.now()) {
 const LINE_KEY = /^L[0-9a-f]{16}$/;
 const PAY_NO = /^P-\d{4,6}$/;
 const round = (p) => { const n = Math.floor(Number(p && p.round)); return n > 1 ? n : 1; };
+/** What the amount changes of this round add up to (as ledger.setTotal, kept here so the rules need no ledger). */
+const setTotalOf = (p) => c2(((p && p.amountSets) || []).filter((x) => x && x.entry && (Math.floor(Number(x.round)) > 1 ? Math.floor(Number(x.round)) : 1) === round(p)).reduce((t, x) => t + Number(x.change || 0), 0));
 
 /** Claude's proposal of this kind, cleaned: { payNo, to, lineKey, read, reason } or { error }. */
 export function cleanSetAmount(x) {
@@ -245,8 +256,12 @@ export function cleanSetAmount(x) {
   return { payNo, to, lineKey, read, reason: why.reason };
 }
 
-/** What a proposal keeps of the payment when it is made, to see later whether it changed (out of date). */
-export const paySnapshot = (p) => ({ amount: c2(p && p.amount), status: String((p && p.status) || ''), round: round(p), credit: c2(((p && p.applied) || {}).credit), sets: ((p && p.amountSets) || []).length, file: String((p && p.fileHash) || (p && p.file) || '') });
+/**
+ * What a proposal keeps of the payment when it is made, to see later whether it changed (out of date). 2.83.0 top-ups too (the review
+ * of #327): a top-up asked or confirmed after Claude proposed makes it out of date.
+ */
+export const paySnapshot = (p) => ({ amount: c2(p && p.amount), status: String((p && p.status) || ''), round: round(p), credit: c2(((p && p.applied) || {}).credit), sets: ((p && p.amountSets) || []).length, file: String((p && p.fileHash) || (p && p.file) || ''),
+  topUpOf: String((p && p.topUpOf) || ''), topUps: ((p && p.topUps) || []).length, topUpOpen: String((p && p.topUpOpen) || '') });
 /** What changed in the payment since the snapshot, in a few words, or ''. */
 export function snapshotDiff(before, p) {
   const now = paySnapshot(p), b = before || {};
@@ -257,35 +272,50 @@ export function snapshotDiff(before, p) {
   if (c2(b.credit) !== now.credit) what.push('what it paid changed');
   if (Number(b.sets || 0) !== now.sets) what.push('its amount was changed meanwhile');
   if (String(b.file || '') !== now.file) what.push('its proof changed');
+  if (String(b.topUpOf || '') !== now.topUpOf || Number(b.topUps || 0) !== now.topUps || String(b.topUpOpen || '') !== now.topUpOpen) what.push('a top-up was asked or made meanwhile');
   return what.join(', ');
 }
 
-/** The slip as read: does it show this amount? Claude's stored read (not when it was unsure) or else the phone's. Without a slip: true. */
-export function slipShows(p, amount) {
-  if (!p || !p.file) return true;
-  const rr = p.robotRead;
-  if (rr && Number(rr.amount) > 0 && ['high', 'medium'].includes(rr.confidence)) return c2(rr.amount) === c2(amount);
-  const seen = ((p.proofRead || {}).amounts || []).map(c2).filter((v) => v > 0);
-  return seen.includes(c2(amount));
-}
-
 /**
- * Is the bank line tied to this payment, and to it alone? tie: statementLines/{key} (or null); deposits: deposit records naming the payment.
+ * The slip as read: does it show this amount? (the review of #327: never Claude's read alone.) Every read there is must agree: the
+ * phone's read when the slip was sent (proofRead) must include the amount, and Claude's stored read (when it was sure) must be it. With a
+ * slip, at least one read; and Claude's alone is not enough when the phone read something else. Without a slip: true (the payment's only
+ * bank line is then the evidence, oneLine).
  */
-export function tiedAlone(no, key, { tie = null, deposits = [] } = {}) {
-  if (tie && Array.isArray(tie.payNos) && tie.payNos.length) return tie.payNos.length === 1 && tie.payNos[0] === no;
-  return (deposits || []).some((d) => d && d.payNo === no && d.status === 'assigned' && (d.lineKey === key) && !(d.alsoPays || []).length);
+export function slipShows(p, amount) {
+  if (!hasSlip(p)) return true;
+  const a = c2(amount), rr = p.robotRead;
+  const robot = rr && Number(rr.amount) > 0 && ['high', 'medium'].includes(rr.confidence) ? c2(rr.amount) : null;
+  const phone = ((p.proofRead || {}).amounts || []).map(c2).filter((v) => v > 0);
+  if (robot != null && robot !== a) return false;
+  if (phone.length && !phone.includes(a)) return false;
+  return robot != null || phone.length > 0;
 }
 
 /**
- * Set a confirmed payment to its real amount: the plan, checked (pure). facts: { p, member, line: bankLines/{key}, tie, deposits, calls:
+ * Is this bank line the payment's only bank record, tied to it alone, for exactly this amount? ties: every record naming the payment
+ * (topup.js tiesOf: statement lines and deposits, a deposit from a line counted once). The review of #327: a payment split over two lines
+ * (R100 and R50) must never be "set" to one of them. Returns '' or why not.
+ */
+export function oneLine(no, key, to, ties = []) {
+  const list = ties || [];
+  if (list.length !== 1) return list.length ? `${no} has ${list.length} bank records, not one` : `${no} has no bank line tied to it`;
+  const t = list[0];
+  if (t.key !== key) return `${no} is tied to a different bank line`;
+  if (t.nos.length !== 1 || t.nos[0] !== no) return `bank line ${String(key).slice(0, 7)} is not tied to ${no} alone`;
+  if (c2(t.amount) !== c2(to)) return `bank line ${String(key).slice(0, 7)} is tied as ${rand(t.amount)}, not ${rand(to)}`;
+  return '';
+}
+
+/**
+ * Set a confirmed payment to its real amount: the plan, checked (pure). facts: { p, member, line: bankLines/{key}, ties: every bank record naming it (topup.js tiesOf), payEntry: its own ledger entry, calls:
  * every contribution, requests: the member's support requests, callRequests: the requests of contributions it would make owed again, levy,
  * now, boss: BP number of the admin Claude works for }.
  * Returns { state: 'ok', diff, took, credit, calls, unpay, back, backAmount, part, partBeforeCredit, parts } or { state: 'stale' | 'hand', why }.
  * stale: the payment is not what it was when Claude proposed it; hand: it cannot be done this way (an admin fixes it by hand).
  */
 export function setAmountPlan(prop, facts = {}) {
-  const { p, member, line, tie = null, deposits = [], calls = [], requests = [], callRequests = [], levy = 0, now = Date.now(), boss = '' } = facts;
+  const { p, member, line, ties = [], payEntry = null, calls = [], requests = [], callRequests = [], levy = 0, now = Date.now(), boss = '' } = facts;
   const t = (prop && prop.target) || {}, ch = (prop && prop.change) || {};
   const hand = (why) => ({ state: 'hand', why }), stale = (why) => ({ state: 'stale', why });
   if (!p) return stale(`${t.payNo} was not found`);
@@ -303,7 +333,15 @@ export function setAmountPlan(prop, facts = {}) {
   if (diff > c2(ap.credit) + 0.004) return hand(`only ${rand(c2(ap.credit))} of ${p.no} became money paid ahead; taking off ${rand(diff)} would change what it paid`);
   if (!line) return hand(`bank line ${String(ch.lineKey || '').slice(0, 7)} is not saved`);
   if (c2(line.in) !== to || c2(line.out) > 0) return hand(`bank line ${String(line.key || '').slice(0, 7)} is ${rand(c2(line.in))}, not ${rand(to)}`);
-  if (!tiedAlone(p.no, ch.lineKey, { tie, deposits })) return hand(`bank line ${String(ch.lineKey).slice(0, 7)} is not tied to ${p.no} alone`);
+  const alone = oneLine(p.no, ch.lineKey, to, ties);
+  if (alone) return hand(alone);
+  // 2.83.0 (the review of #327): a payment with a top-up, or a top-up, is fixed by hand; and one put back before is never set again.
+  if (p.topUpOf) return hand(`${p.no} is a top-up of ${p.topUpOf}`);
+  if ((p.topUps || []).length || p.topUpOpen) return hand(`${p.no} has a top-up (${[...(p.topUps || []), p.topUpOpen].filter(Boolean).join(', ')})`);
+  if ((p.amountSets || []).some((x) => x && x.putBackOf)) return hand(`a change of ${p.no} was put back before`);
+  // Its own ledger entry must be there and hold what it was before any change (the review of #327).
+  if (!payEntry) return hand(`the ledger entry of ${p.no} is missing`);
+  if (c2(payEntry.amount) !== c2(from - setTotalOf(p))) return hand(`the ledger entry of ${p.no} does not match it`);
   if (!slipShows(p, to)) return hand(`the slip of ${p.no} was not read as ${rand(to)}`);
   // The difference comes off money paid ahead first (undoPlan's rule: what credit already paid comes back from the newest open
   // contribution it paid, so that one is owed again).
@@ -350,5 +388,6 @@ export function propWords(prop) {
   const t = prop.target || {}, ch = prop.change || {};
   if (prop.kind === 'setAmount') return `${t.payNo} ${t.bp}: ${rand(ch.from)} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
   if (prop.kind === 'putBack') return `put back ${prop.of}: ${t.payNo} ${t.bp} ${rand(ch.from)} to ${rand(ch.to)}`;
+  if (prop.kind === 'topUp') return `${t.payNo} ${t.bp}: top-up of ${rand(Math.abs(Number(ch.diff || 0)))} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
   return `${prop.kind} ${t.payNo || t.bp || ''}`.trim();
 }
