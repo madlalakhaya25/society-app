@@ -227,7 +227,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLin
   // The same file sent again: refused for this member (already sent), flagged when it is on someone else's payment.
   const fileHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
   const sameFile = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data())
-    .filter((x) => x.status !== 'rejected' && x.status !== 'undone');
+    .filter((x) => !['rejected', 'undone', 'withdrawn'].includes(x.status)); // 2.82.0: a withdrawn recording is gone
   if (sameFile.some((x) => x.bp === bp)) fail('You already sent this slip. Look under My payments: it is waiting for a check or already counted.');
 
   const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;

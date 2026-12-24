@@ -45,6 +45,7 @@ export * from './adminbankfix.js'; // 2.58.0, Bank vs app R2: fix buttons inside
 export * from './adminfixmoney.js';
 export * from './adminclosedundo.js';
 export * from './adminhistory.js';
+export * from './withdraw.js'; // 2.82.0, an admin withdraws a payment they recorded
 export { adminConfirmChange, adminStopChange } from './guard.js';
 export { adminPinLinkSet } from './adminpin.js';
 export { adminCellDecide } from './admincells.js';

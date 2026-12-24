@@ -14,6 +14,15 @@ const hrs = (h) => (h == null ? '' : h >= 48 ? `${Math.floor(h / 24)} days` : `$
 const mins = (m) => (m == null ? '–' : m >= 120 ? `${Math.round(m / 60)} h` : `${m} min`);
 const dayName = (d) => { const x = new Date(d + 'T12:00:00'); return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][x.getDay()]} ${x.getDate()}`; };
 
+/**
+ * 2.82.0: payments withdrawn this week by the admin who recorded them (withdraw.js), so the other admins see who, when and why. The
+ * member never saw them and nothing counted them.
+ */
+export function withdrawnHtml(list) {
+  if (!(list || []).length) return '';
+  return `<details class="card fold" id="wk-wd"><summary><h2>Recordings withdrawn: ${list.length}</h2></summary><p class="muted">Payments an admin recorded and then withdrew before anyone checked them. Nothing was counted, and the member does not see them.</p>
+    ${list.map((x) => `<div class="urow"><span><b>${esc(x.no)}</b> · ${esc(x.bp)} · ${R(x.amount)}<br><span class="muted">Withdrawn by ${esc(x.by)}: ${esc(x.why)}</span></span></div>`).join('')}</details>`;
+}
 export async function weekView() {
   view(`<section>${backMore()}<h1>This week</h1><div id="wk">${loading()}</div></section>`);
   S.cur = 'week';
@@ -26,6 +35,7 @@ export async function weekView() {
     <details class="card fold"><summary><h2>Money in: ${R(w.moneyIn)}</h2></summary><p class="muted">${w.moneyN} ${w.moneyN === 1 ? 'payment' : 'payments'} confirmed in the last 7 days.</p>
       ${w.days.map((d) => `<div class="urow"><span>${esc(dayName(d.day))}<br><span class="muted">${d.n} ${d.n === 1 ? 'payment' : 'payments'}</span></span><span><span class="bar" style="display:inline-block;height:10px;width:${Math.round((d.amount / top) * 90)}px;background:currentColor;opacity:.35;border-radius:4px;margin-right:6px"></span>${R(d.amount)}</span></div>`).join('')}</details>
     <details class="card fold"><summary><h2>Holds and warnings</h2></summary>${[['On hold now', String(w.onHold)], ['New holds this week', String(w.newHolds)], ['Payments waiting', `${w.waiting.n}${w.waiting.n && w.waiting.oldestHours != null ? ` (oldest ${hrs(w.waiting.oldestHours)})` : ''}`], ["Claude's warnings", `${w.flags.opened} new, ${w.flags.closed} looked at`], ['Reminders sent', String(w.reminders)]].map(([k, v]) => `<div class="urow"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</details>
+    ${withdrawnHtml(w.withdrawn)}
     <details class="card fold"><summary><h2>Admins' work</h2></summary><p class="muted">Payments decided, the middle time from sent to decided, take-overs and reminders sent. Last 7 days, and in brackets the last 30.</p>
     ${w.admins.length ? w.admins.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b><br><span class="muted">${a.d7.decided} decided (${a.d30.decided}) · ${mins(a.d7.medianMinutes)} (${mins(a.d30.medianMinutes)}) · ${a.d7.takeovers} take-overs (${a.d30.takeovers}) · ${a.d7.reminders} reminders (${a.d30.reminders})</span></span></div>`).join('') : '<p class="muted">Nothing decided yet.</p>'}</details>
     ${S.me && S.me.owner ? '<details class="acc grp" id="wk-more"><summary><span>More numbers</span></summary><div id="wk-mn"></div></details>' : ''}`;

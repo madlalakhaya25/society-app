@@ -139,7 +139,7 @@ async function moveFacts(sid, a, b) {
   if (a === b) fail('Choose a different payment to move the bank line to.');
   const target = (await db().doc(`societies/${sid}/payments/${b}`).get()).data();
   if (!target) fail(`${b} was not found.`);
-  if (['rejected', 'undone'].includes(target.status)) fail(`${b} is ${target.status}. Move the bank line to a payment that is confirmed or waiting for a check.`);
+  if (['rejected', 'undone', 'withdrawn'].includes(target.status)) fail(`${b} is ${target.status}. Move the bank line to a payment that is confirmed or waiting for a check.`);
   const deps = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', a).limit(ledger.LEDGER_MAX).get()).docs;
   const lines = (await ledger.readAll(db().collection(`societies/${sid}/statementLines`), 'key', 'statement lines')).filter((x) => (x.data().payNos || []).includes(a));
   if (!deps.length && !lines.length) fail(`No bank statement line is linked to ${a}.`);
@@ -210,7 +210,7 @@ export const adminReopenPayment = onCall(async (req) => {
     if (p.status === 'confirmed') fail(`${n} is confirmed. Use "Undo" to take it back.`);
     for (const d of moved) {
       const o = (await tx.get(db().doc(`societies/${sid}/payments/${d.payNo}`))).data();
-      if (o && !['rejected', 'undone'].includes(o.status)) fail(`The bank line of ${n} is on ${d.payNo} now (${o.bp}). One bank line is never two payments: reject or undo ${d.payNo} first.`);
+      if (o && !['rejected', 'undone', 'withdrawn'].includes(o.status)) fail(`The bank line of ${n} is on ${d.payNo} now (${o.bp}). One bank line is never two payments: reject or undo ${d.payNo} first.`);
     }
     // Free again: it goes back to this payment, so it is not on the list of money not linked to a member.
     for (const d of moved) tx.update(db().doc(`societies/${sid}/deposits/${d.id}`), { payNo: n, bp: p.bp, before: [...new Set(d.before.concat(d.payNo))].filter((x) => x !== n) });

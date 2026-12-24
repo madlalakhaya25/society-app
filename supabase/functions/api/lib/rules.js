@@ -213,6 +213,8 @@ function helpsGiven(p) {
 }
 /** "R20 to help finish for C-0005" or "R20 to help finish for C-0005 and R15 for C-0006", for admins. */
 const helpWords = (list) => (list || []).map((h, i) => (i ? `${rand(h.amount)} for ${h.no}` : `${rand(h.amount)} to help finish for ${h.no}`)).join(' and ');
+/** Payments that do not count (2.82.0: withdrawn too, withdraw.js): never a possible double or the same slip of another. */
+const GONE = ['rejected', 'undone', 'withdrawn'];
 /**
  * Payments that may be the same money as p (entered twice: a member upload and an admin, or two admins): not rejected, the same
  * member and amount, received within 2 days either side or paid on the same date. Closest first. Only a flag: never refuse money.
@@ -220,7 +222,7 @@ const helpWords = (list) => (list || []).map((h, i) => (i ? `${rand(h.amount)} f
 function possibleDoubles(p, others, days = DOUBLE_DAYS) {
   const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
   const gap = (x) => { const t = whenMs(x.receivedAt); return t ? Math.abs(t - at) : Infinity; }; // no time known: only the paid-on date counts
-  return (others || []).filter((x) => x && x.no !== p.no && x.status !== 'rejected' && x.status !== 'undone' && x.bp === p.bp && Number(x.amount) === amt && !twoGifts(x, p)
+  return (others || []).filter((x) => x && x.no !== p.no && !GONE.includes(x.status) && x.bp === p.bp && Number(x.amount) === amt && !twoGifts(x, p)
       && (gap(x) <= days * 864e5 || (p.paidOn && x.paidOn === p.paidOn)))
     .sort((a, b) => gap(a) - gap(b));
 }
@@ -233,7 +235,7 @@ function sameSlip(no, facts, others) {
   const f = facts || {}, has = (a, v) => (Array.isArray(a) ? a : []).some((x) => String(x) === String(v));
   const amts = (f.amounts || []).map(Number), dates = f.dates || [], times = f.times || [];
   if (!amts.length || !dates.length || !times.length) return [];
-  return (others || []).filter((x) => x && x.no !== no && x.status !== 'rejected' && x.status !== 'undone' && x.proofRead
+  return (others || []).filter((x) => x && x.no !== no && !GONE.includes(x.status) && x.proofRead
     && (x.proofRead.amounts || []).some((a) => amts.includes(Number(a))) && dates.some((d) => has(x.proofRead.dates, d)) && times.some((t) => has(x.proofRead.times, t)));
 }
 /** A time as milliseconds, also from the stored form { $date } and from a plain number. */

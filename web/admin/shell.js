@@ -36,7 +36,8 @@ export async function run(name, data, text) {
 }
 /* ---------- 2.78.0: waiting for a different person (waitfor.js) ---------- */
 // The calls that file a payment recorded by this admin, for a different admin to confirm (adminpay.js filePayment, adminbankfix.js).
-const RECORDS = new Set(['adminRecordCash', 'adminRecordFromStatement', 'adminDepositAssign', 'adminBankSplit', 'adminBankGroup']);
+// 2.82.0: and withdrawing one (withdraw.js), so the count goes down at once.
+const RECORDS = new Set(['adminRecordCash', 'adminRecordFromStatement', 'adminDepositAssign', 'adminBankSplit', 'adminBankGroup', 'adminWithdrawPayment']);
 let waitT = 0;
 /** After a recording: the payments this admin may not confirm are read once, after the last of a row of recordings (Record all). */
 function recordedNow() {

@@ -69,7 +69,7 @@ export function tiedLines(p, { deposits = [], lines = [] } = {}) {
  */
 export function payWarnings(p, { pays = [], sameFile = [], credits = [], lines = [], statusOf = () => '' } = {}) {
   if (!p) return [];
-  const out = [], live = (x) => x && x.no !== p.no && x.status !== 'rejected';
+  const out = [], live = (x) => x && x.no !== p.no && x.status !== 'rejected' && x.status !== 'withdrawn'; // 2.82.0: a withdrawn recording is gone
   const day = String(p.paidOn || '');
   // The same amount within 7 days of the paid date: the same money entered twice, or paid twice by mistake.
   for (const x of pays.filter(live)) {

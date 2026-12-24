@@ -130,3 +130,26 @@ export function amountStop(p, lineAmount = null) {
   const seen = ((p.proofRead || {}).amounts || []).map(Number).filter((v) => v > 0);
   return seen.length && seen.every(differs) ? `The slip shows ${seen.map(R).join(' or ')} (read by the phone), but this payment is ${R(amt)}.` : '';
 }
+/**
+ * 2.82.0 (the owner, 24 Dec 2026): an admin withdraws a payment they recorded themselves, when it should never have been recorded
+ * (for example a bank line that was the money behind credit added by hand). A withdrawn payment is gone: it leaves To do, the member
+ * never sees it, and nothing counts it. Rejecting it would show the member "not accepted" for 7 days for a mistake that was ours.
+ * Why this admin may not withdraw this payment, or '' when they may (the server checks the bank lines, cash batches and fixes too):
+ *   - only the admin who recorded it: recordedBy, the same email whatever its capitals. A payment Claude recorded for an admin has
+ *     that admin's email in recordedBy (adminauth.js asRobot), so that admin may withdraw it; nobody else may, and a payment the
+ *     member sent (no recordedBy) never;
+ *   - only while it waits for its first check: never one that was confirmed, rejected, undone, re-opened or restored, nor one whose
+ *     money was ever applied, nor one with early help marked for Help to finish (two admins made that mark).
+ */
+export const WITHDRAW_MIN = 10;
+export function withdrawBlock(email, p) {
+  if (!p) return 'Payment not found.';
+  const me = !!email && !!p.recordedBy && String(p.recordedBy).toLowerCase() === String(email).toLowerCase();
+  if (!me) return `Only the admin who recorded ${p.no} can withdraw it. If it is wrong, a different admin rejects it.`;
+  if (p.status === 'withdrawn') return `${p.no} was already withdrawn.`;
+  if (p.status !== 'to-check') return `${p.no} is ${String(p.status || 'not waiting').replace(/-/g, ' ')}. Only a payment still waiting for its first check can be withdrawn.`;
+  if (p.reopened || p.decidedAt || p.undoneAt || p.restored || Number(p.round) > 1 || (Array.isArray(p.earlier) && p.earlier.length)) return `${p.no} was decided before and sent back to check. A different admin must reject it instead.`;
+  if (p.applied) return `Money from ${p.no} was already counted. A different admin must deal with it.`;
+  if (p.early || p.earlyDone) return `${p.no} has early help marked for Help to finish. Take the mark off first, or ask a different admin to reject it.`;
+  return '';
+}
