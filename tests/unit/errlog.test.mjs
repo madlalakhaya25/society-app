@@ -178,3 +178,10 @@ test('each level has its own hourly limit, so refusals cannot crowd out faults',
   assert.strictEqual(recs.filter((x) => x.level === 'refusal').length, E.PER_HOUR.refusal);
   assert.strictEqual(recs.filter((x) => x.level === 'fault').length, 1);
 });
+
+test("an admin's failed read goes to the society in its path (a read has no sid of its own)", () => {
+  assert.strictEqual(E.sidOf({ parent: 'societies/s-abc/members' }, { email: 'a@x.test' }), 's-abc');
+  assert.strictEqual(E.sidOf({ path: 'societies/s-abc/members/BP-0001' }, null), 's-abc');
+  assert.strictEqual(E.sidOf({ sid: 's-one', parent: 'societies/s-two/members' }, null), 's-one');
+  assert.strictEqual(E.sidOf({ path: 'users/x' }, null), '');
+});
