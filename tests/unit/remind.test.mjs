@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.26.0: To do > Remind today (day 3 and day 4 after a contribution opened) and the member's Home lines (days left, paid on time in
 // a row). All names, numbers and dates are made up.
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { remindToday, remindDay, REMIND_DAYS } from '../../supabase/functions/api/lib/week.js';
@@ -105,15 +105,21 @@ test('the new Home lines are said with t() so they are translated', () => {
   assert.match(app, /const when = o\.no === dated \? \(extra \? '' : dueWords\(o\.due\)\) : rowDated\(\{ no: o\.no, dueMs: due \}, dated, Date\.now\(\)\) \? dueWords\(o\.due\) : '';/);
 });
 
-test('2.27.2: ticking a reminder again keeps the earlier one (before), so This week counts each reminder', async () => {
+test('2.27.2: ticking a reminder again keeps the earlier one (before), so This week counts each reminder; 2.77.0: not twice on one day', async () => {
   const S = 'societies/demo', A = 'a@test.local';
   const docs = { [S]: { name: 'Demo', levy: 75, popiaVersion: '2' }, [`${S}/admins/${A}`]: { email: A, name: 'Admin A', role: 'full', popia: { version: '2' } }, [`${S}/calls/L-0901`]: { ...CALL } };
   env.secret = async () => 'unit-test-pepper';
   env.db = memDb(docs);
-  const tick = () => adminMarkReminded({ auth: { token: { email: A, email_verified: true } }, data: { sid: 'demo', callId: 'L-0901', bp: 'BP-0901' } });
-  await tick();
+  const tick = async (when) => {
+    mock.timers.enable({ apis: ['Date'], now: Date.parse(when) });
+    try { await adminMarkReminded({ auth: { token: { email: A, email_verified: true } }, data: { sid: 'demo', callId: 'L-0901', bp: 'BP-0901' } }); } finally { mock.timers.reset(); }
+  };
+  await tick('2026-12-20T08:00:00+02:00');
   assert.strictEqual(docs[`${S}/calls/L-0901`].reminded['BP-0901'].before, undefined, 'the first one');
-  await tick(); await tick();
+  await tick('2026-12-20T23:50:00+02:00');
+  assert.strictEqual(docs[`${S}/calls/L-0901`].reminded['BP-0901'].before, undefined, 'a second tap the same South African day is not another reminder');
+  await tick('2026-12-21T00:10:00+02:00'); await tick('2026-12-22T09:00:00+02:00'); await tick('2026-12-22T09:05:00+02:00');
   const r = docs[`${S}/calls/L-0901`].reminded['BP-0901'];
-  assert.deepStrictEqual([r.by, r.before.length, r.before.every((x) => x.at && x.by === 'Admin A')], ['Admin A', 2, true]);
+  assert.deepStrictEqual([r.by, r.before.length, r.before.every((x) => x.at && x.by === 'Admin A')], ['Admin A', 2, true], 'three days, three reminders');
+  assert.strictEqual(new Date(r.at).toISOString(), new Date('2026-12-22T09:05:00+02:00').toISOString(), 'the time moves to the last tap');
 });

@@ -208,3 +208,37 @@ test('300 made-up members: what the page asks for, paid today and confirmed in a
   }
   assert.ok(asked > 100 && sent > 15, `asked ${asked}, sent ${sent}, skipped ${skipped}`);
 });
+
+// The review of 24 Dec (B1): the page may not have every contribution (a closed one read once per visit, or the read failed). One
+// it does not know must count as late, so the day is never earlier than the server's; and with no closed contributions read, no day.
+test('a contribution the page does not have counts as late: never a day earlier than the server', async () => {
+  const m = mem(), p1 = pay(m, [L1], 75, '2026-12-21 08:00'), p2 = pay(m, [L1, L2], 80, '2026-12-22 08:00', [p1]); // R80: not the same amount, so not a possible double
+  assert.deepStrictEqual([p1.items, p2.items], [['L-0001'], ['L-0002']]);
+  const s = server(m, [L1, L2], [p1, p2]);
+  await s.confirm(p2.no, at('2026-12-23 08:00'));
+  const w = way(s.me(), [L1], s.payments());
+  assert.deepStrictEqual([w.kind, w.from], ['sent', '2026-12-26'], 'P-2 reached us on the 22nd and paid L-0002 late: from Sat 26 Dec, not Fri 25');
+  assert.strictEqual(way(s.me(), [L1, L2], s.payments()).from, '2026-12-26', 'the same with every contribution');
+  // (L-0002 closed after the page read the contributions: the page has only L-0001.)
+  await s.confirm(p1.no, at('2026-12-24 08:00'));
+  assert.strictEqual(backDay(s.me()), '2026-12-26', 'the server says the same day');
+  // The closed contributions could not be read: no day at all.
+  const u = wayBack({ me: m, payments: [p1], calls: [L1], callsOk: false, msOf, now: NOW, dueOf: (o) => msOf(o.due), feeOpen: false,
+    owedOf: (list) => rules.owedItems(SOC, m, [L1, L2], list.filter((p) => p.status === 'to-check')), isLate: () => true });
+  assert.deepStrictEqual([u.kind, u.from], ['unclear', ''], 'the closed read failed');
+});
+
+// The review of 24 Dec (S2, S3 and the words): the way back's member sentences use none of the words members must not see; the line
+// for money paid ahead says "within the hour" only while a contribution is open (the hold check uses money paid ahead only then);
+// Pay and My family say what falls due before the day, as Home does.
+test('the way back\'s words: no banned word, "within the hour" only with an open contribution, the short line says what is due soon', async () => {
+  const { readFileSync } = await import('node:fs');
+  const zu = readFileSync(new URL('../../web/member/lang/zu.js', import.meta.url), 'utf8'), app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
+  const from = zu.indexOf('// The way back (24 Dec 2026)'), block = zu.slice(from, zu.indexOf('// 2.76.0', from));
+  const keys = [...block.matchAll(/^ {2}"((?:[^"\\]|\\.)*)":/gm)].map((m) => m[1]);
+  assert.ok(keys.length >= 29, `${keys.length} sentences`);
+  for (const k of keys) assert.doesNotMatch(k, /\b(cover|covers|covered|claim|payout|premium|insurance|guarantee\w*|fines?|forfeit)\b/i, k);
+  assert.ok(keys.includes('The proof must reach us today too, and an admin must check it before that day.'));
+  assert.match(app, /const anyOpen = \(ACCT\.allCalls \|\| \[\]\)\.some\(\(c\) => c\.open === true\);\n\s*return `<div class="st paused" id="waycredit">\$\{esc\(anyOpen \? t\('[^']*the app uses it within the hour\.'\)\n\s*: t\('[^']*it pays what is late when the next contribution opens\.'\)\)\}<\/div>`;/);
+  assert.match(app, /return \[back, soonLine\(h\)\]\.filter\(Boolean\)\.join\(' '\);/);
+});

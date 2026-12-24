@@ -43,7 +43,7 @@ test('the order: one contribution late first, then two, then the rest; contacted
 
 test('the WhatsApp: answer with a number, with the amount, R75 at a time, the BP reference and when support is back', () => {
   const msg = holdMsg({ kind: 'silent', n: 'thandi invented', bp: 'BP-0007', amount: 150, owes: 2, helped: 2, levy: 75 });
-  assert.strictEqual(msg, 'Sawubona Thandi, this is Busizwe Phuthuma. You helped 2 families. Thank you.\n\nR150 is still to pay, so your family\'s support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave\n\nR75 at a time is fine. Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when your payment reaches us. Your payment reference: BP-0007. Only the admins know. Siyabonga.');
+  assert.strictEqual(msg, 'Sawubona Thandi, this is Busizwe Phuthuma. You helped 2 families. Thank you.\n\nR150 is still to pay, so your family\'s support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave (you must also ask in the app)\n\nYou can pay R75 at a time. Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when your payment reaches us. Your payment reference: BP-0007. Only the admins know. Siyabonga.');
   assert.match(holdMsg({ kind: 'silent', n: 'Sipho', bp: 'BP-0003', amount: 75, owes: 1, helped: 1, levy: 75 }), /You helped 1 family\. Thank you\./);
   const never = holdMsg({ kind: 'silent', n: 'Sipho', bp: 'BP-0003', amount: 225, owes: 3, helped: 0, levy: 75 });
   assert.doesNotMatch(never, /You helped/, 'never paid one: no thank-you for helping');
@@ -118,4 +118,17 @@ test('the same limits: a full admin, not their own membership, not while the fam
 test('an answer from an earlier hold does not show on a new one', async () => {
   setup({ [`${S}/pledges/BP-0001`]: { bp: 'BP-0001', leaveSaidAt: ago(20), leaveSaidBy: 'Admin One' } });
   assert.strictEqual((await rows())[0].said3, undefined);
+});
+
+test('a day that passed stays on record when an admin saves "2" or a day: the member cannot then choose a new day themselves (60 days)', async () => {
+  const mine = { auth: { uid: 'm', token: { role: 'member', sid: 'demo', bp: 'BP-0001' } } };
+  for (const [op, more] of [['help', {}], ['agree', { until: day(10) }], ['agree', { until: day(10), said: 1 }]]) {
+    setup({ [`${S}/pledges/BP-0001`]: { bp: 'BP-0001', choice: 'stay', until: day(-3), at: ago(10), items: ['L-0001'], amount: 75 } });
+    assert.strictEqual((await memberHold({ ...mine, data: {} })).choice.state, 'passed');
+    await adminPledge(admin({ op, bp: 'BP-0001', ...more }));
+    assert.strictEqual(new Date(pledge().brokenAt).toISOString(), new Date(Date.parse(day(-3) + 'T23:59:59+02:00')).toISOString(), `${op}: the passed day is kept`);
+    const c = (await memberHold({ ...mine, data: {} })).choice;
+    assert.strictEqual(c.mayStay, false, `${op}: no new day of their own within 60 days`);
+    if (op === 'help') await assert.rejects(memberChoose({ ...mine, data: { choice: 'stay', until: day(5) } }), /I need help/, 'their own new day is refused');
+  }
 });

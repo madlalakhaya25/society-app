@@ -16,7 +16,7 @@ const PARTS = [
   ['leave', 'Want to leave', 'They have 7 days to change their mind. Phone them once: we would love them to stay. Money paid ahead is given back on their member page afterwards.'],
   ['help', 'Asked for help', 'Contact each one privately. You can agree on a day, at most 28 days away. Their support stays on hold until everything late is paid.'],
   ['passed', 'Their day has passed', 'Send one kind reminder. There is no fine, and nobody is removed.'],
-  ['silent', 'No choice yet', 'On hold, and nothing chosen in the app yet. Send each one the WhatsApp: they answer with a number. Save what they answer here. Owe one contribution first, then two, then the rest. Their support stays on hold until everything late is paid and checked.'],
+  ['silent', 'No choice yet', 'On hold, and nothing chosen in the app yet. Send each one the WhatsApp: they answer with a number. Save what they answer here. Members who owe one contribution are listed first, then two, then more. Their support stays on hold until everything late is paid and checked.'],
   ['stay', 'Promised a day', 'Nothing to do. If the day passes, they move up this list. Saved a wrong day, or agreed on a new one? Change it here.'],
 ];
 const card = (r) => `<div class="card">${r.kind === 'silent' ? '' /* its row says it */ : `<h3>${esc(r.n)} ${esc(r.s)}</h3><p class="muted">${esc(r.bp)} · owes ${R(r.amount)} that is late</p>`}

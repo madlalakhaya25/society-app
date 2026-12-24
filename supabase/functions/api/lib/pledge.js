@@ -203,7 +203,9 @@ export const adminPledge = onCall(async (req) => {
       return { ok: true };
     }
     if (c.state === 'leave') fail('This member asked to leave. They must change their mind in the app first.');
-    const keep = { bp: B, at: new Date(now), items: late.map((o) => o.no), amount: c.amount, ...(p && p.brokenAt ? { brokenAt: p.brokenAt } : {}) };
+    // A day that passed is kept as brokenAt, as memberChoose does: without it the member could choose a new day themselves after an
+    // admin saved "2: needs help" or agreed a day, and skip the AGAIN_DAYS rule (the review of 24 Dec, S1).
+    const keep = { bp: B, at: new Date(now), items: late.map((o) => o.no), amount: c.amount, ...(c.state === 'passed' ? { brokenAt: new Date(Date.parse(p.until + 'T23:59:59+02:00')) } : p && p.brokenAt ? { brokenAt: p.brokenAt } : {}) };
     if (op === 'help') {
       if (c.state === 'help') return { ok: true }; // saved already (by them in the app, or by another admin)
       tx.set(ref(sid, B), { ...keep, choice: 'help', helpBy: admin.name, ...told, toldFor: 'help' });

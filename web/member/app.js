@@ -241,15 +241,22 @@ const readAcct = (bp) => Promise.all([
     getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', true))),
     getDocs(query(collection(db, `societies/${SID}/payments`), where('bp', '==', bp))),
     CLOSED && CLOSED.sid === SID ? CLOSED : getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', false)))
-      .then((r) => ({ sid: SID, list: r.docs.map((d) => ({ id: d.id, ...d.data() })) }), () => ({ sid: SID, list: [] })),
+      .then((r) => ({ sid: SID, list: r.docs.map((d) => ({ id: d.id, ...d.data() })) }), () => ({ sid: SID, list: [], failed: true })),
 ]);
+/** The closed contributions, read again (the review of 24 Dec, B1: one that closed during the visit was in neither list). */
+const readClosed = () => getDocs(query(collection(db, `societies/${SID}/calls`), where('open', '==', false)))
+  .then((r) => ({ sid: SID, list: r.docs.map((d) => ({ id: d.id, ...d.data() })) }), () => ({ sid: SID, list: [], failed: true }));
 async function loadAcct() {
   const p = PRE; PRE = null;
   const early = p && p.bp === ME.bp && Date.now() - p.at < 15e3 ? await p.got.catch(() => null) : null;
-  const [calls, mine, closed] = early || await readAcct(ME.bp);
-  CLOSED = closed;
+  const [calls, mine, read] = early || await readAcct(ME.bp);
   const open = calls.docs.map((d) => ({ id: d.id, ...d.data() }));
-  ACCT = { calls: keptOwing().concat(open.filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), allCalls: open.concat(closed.list), payments: mine.docs.map((d) => d.data()) };
+  // A contribution that was open at the last read and is now in neither list has closed since: read the closed ones again. A read that
+  // failed is not kept, and the way back then says no day (wayback.js callsOk).
+  const gone = ((ACCT && ACCT.allCalls) || []).some((c) => c.open !== false && !open.some((o) => o.id === c.id) && !read.list.some((o) => o.id === c.id));
+  const closed = gone ? await readClosed() : read;
+  CLOSED = closed.failed ? null : closed;
+  ACCT = { calls: keptOwing().concat(open.filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), allCalls: open.concat(closed.list), closedOk: !closed.failed, payments: mine.docs.map((d) => d.data()) };
   return ACCT;
 }
 /** Contributions that were closed while this member still owed them, kept owing by the admins: shown and paid like open ones, first. */
@@ -390,7 +397,7 @@ const isLate = (o) => {
 };
 const stillLate = (list) => owedNow(list).some(isLate);
 /** Where this member stands on the way back from a hold (wayback.js): the one place Home, Pay and My family take the day from. */
-const homeWay = (payments) => wayBack({ me: ME, payments, calls: ACCT.allCalls || [], msOf, isLate, owedOf: owedNow,
+const homeWay = (payments) => wayBack({ me: ME, payments, calls: ACCT.allCalls || [], callsOk: ACCT.closedOk !== false, msOf, isLate, owedOf: owedNow,
   dueOf: (o) => msOf(((ME.arrears || {})[o.no] || {}).extraUntil) || dueMsOf(o.due),
   feeOpen: Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' });
 /** What is already in for an owed item, each in a few words: paid, sent and being checked (2.55.6), and from money paid ahead. */
@@ -436,7 +443,9 @@ function holdLine(payments, short) {
   const date = h.from ? shortDay(h.from) : '', open = ['unpaid', 'pay', 'unclear'].includes(h.kind);
   if (short) {
     if (open) return t('Your family’s support is on hold until everything late is paid and checked. The start page says when it is back.');
-    return h.kind === 'sent' ? t('Your family’s support is on hold. Once your payment is checked, it is back from {date}.', { date }) : t('Your family’s support is back from {date}.', { date });
+    // With what falls due before that day, as Home says it (the review of 24 Dec).
+    const back = h.kind === 'sent' ? t('Your family’s support is on hold. Once your payment is checked, it is back from {date}.', { date }) : t('Your family’s support is back from {date}.', { date });
+    return [back, soonLine(h)].filter(Boolean).join(' ');
   }
   if (open) return t('Your family’s support is on hold until everything late is paid and checked. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.');
   return h.kind === 'sent' ? t('Your family’s support is on hold. We have your payment: once it is checked, support is back from {date}, after the 72-hour gap. A death before then cannot be supported.', { date })
@@ -493,7 +502,7 @@ function wayCard(s, w) {
   const btns = !s.owed.length ? '' : `<li class="pay"><span class="btns"><button class="btn" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount: num(s.total) }))}</button>`
     + (first ? `<button class="btn btn2" type="button" data-go="pay" data-first="1">${esc(t('Pay R{amount} first', { amount: num(first) }))}</button>` : '') + '</span></li>';
   const date = shortDay(w.from).replace(/ /g, '\u00a0'), end = w.kind === 'pay' // the day on one line ("Mon, 28" and "Dec" were split at 320 px)
-    ? [t('If you pay R{amount} today, support is back from {date}', { amount: num(w.need), date }), t('The proof must reach us today too, and an admin must have checked it by then.'), t('A death before support is back cannot be supported.')]
+    ? [t('If you pay R{amount} today, support is back from {date}', { amount: num(w.need), date }), t('The proof must reach us today too, and an admin must check it before that day.'), t('A death before support is back cannot be supported.')]
     : [gap ? t('Support is back from {date}', { date }) : t('Once it is checked, support is back from {date}', { date }), soonLine(w), t('A death before support is back cannot be supported.')];
   const lead = gap ? t('Everything late is paid. This is the last step.') : w.kind === 'sent' ? t('We have your payment. This is the way back.') : t('You owe R{amount}. This is the way back.', { amount: num(s.total) });
   const bad = s.payments.some((p) => p.status === 'to-check') ? '' : payStatLine(s.payments); // a payment not accepted, and why (one being checked has its own bead)
@@ -518,8 +527,14 @@ function homeCard(s) {
     : t('Your membership is paused until your joining fee is paid and checked.');
   const way = pausedTxt ? null : homeWay(s.payments);
   if (way && (way.kind === 'pay' || way.kind === 'sent' || (way.kind === 'gap' && !s.owed.length))) return wayCard(s, way);
-  // Their own money paid ahead covers everything late: the hold check (every 15 minutes) uses it, so they are not asked to pay again.
-  if (way && way.credit) return `<div class="st paused" id="waycredit">${esc(t('Your family’s support is on hold. Your money paid ahead covers what is late. Please do not pay again now: the app uses it within the hour.'))}</div>`;
+  // Their own money paid ahead is enough for everything late, so they are not asked to pay again. While a contribution is open the
+  // hold check (every 15 minutes) uses it; with none open it is used when the next one opens (adminmembers.js applyHolds runs only
+  // with an open contribution; admincalls.js applyCredit): the review of 24 Dec, S3.
+  if (way && way.credit) {
+    const anyOpen = (ACCT.allCalls || []).some((c) => c.open === true);
+    return `<div class="st paused" id="waycredit">${esc(anyOpen ? t('Your family’s support is on hold. Your money paid ahead is enough for what is late. Please do not pay again now: the app uses it within the hour.')
+      : t('Your family’s support is on hold. Your money paid ahead is enough for what is late. Please do not pay again: it pays what is late when the next contribution opens.'))}</div>`;
+  }
   if (s.owed.length) {
     // 2.27.2: with extra time, the time of day is said, and never an earlier "due" than the extra time an admin gave.
     const cd = countdown(ME, s.owed, ACCT.calls, msOf);

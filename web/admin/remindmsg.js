@@ -74,6 +74,6 @@ export function holdMsg(r) {
  */
 function answerMsg(r) {
   const n = Number(r.helped) || 0, thanks = n ? ` You helped ${n} ${n === 1 ? 'family' : 'families'}. Thank you.` : '';
-  const step = Number(r.levy) > 0 && Number(r.amount) > Number(r.levy) ? `${R(r.levy)} at a time is fine. ` : '';
-  return `Sawubona ${first(r.n)}, this is Busizwe Phuthuma.${thanks}\n\n${R(r.amount)} is still to pay, so your family's support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave\n\n${step}Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when your payment reaches us. Your payment reference: ${r.bp}. Only the admins know. Siyabonga.`;
+  const step = Number(r.levy) > 0 && Number(r.amount) > Number(r.levy) ? `You can pay ${R(r.levy)} at a time. ` : '';
+  return `Sawubona ${first(r.n)}, this is Busizwe Phuthuma.${thanks}\n\n${R(r.amount)} is still to pay, so your family's support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave (you must also ask in the app)\n\n${step}Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when your payment reaches us. Your payment reference: ${r.bp}. Only the admins know. Siyabonga.`;
 }
