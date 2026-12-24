@@ -148,8 +148,18 @@ test('the robot runs the money check: marks payments seen and saves lines, never
   assert.match(await errOf(R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005' }, { key: K2, note: 'robot try' }] })),
     /Claude must give a reason from the list for a line without a payment \(L00000000000000a2\): bank-charges, interest/);
   assert.strictEqual(await doc(`statementLines/${K1}`), null, 'nothing saved');
-  const s = await R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005' }, { key: K2, reason: 'bank-charges', note: 'robot try' }] });
-  assert.deepStrictEqual([s.saved, s.skipped], [1, 1]);
+  // 2.72.1 (the owner: "make claude suggest only"): a line with a payment is never tied by Claude. Not on a saved statement: nothing.
+  const s0 = await R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005' }, { key: K2, reason: 'bank-charges', note: 'robot try' }] });
+  assert.deepStrictEqual([s0.saved, s0.skipped, s0.notSaved, s0.suggested, s0.tied], [0, 1, 1, 0, 0]);
+  assert.strictEqual(await doc(`statementLines/${K1}`), null, 'no tie');
+  // On a saved statement (the line as Bank vs app keeps it): Claude's suggestion on the line, for two admins; still no tie.
+  await seed({ [`societies/${SID}/bankLines/${K1}`]: { key: K1, d: '2026-12-02', in: 75, out: 0, fee: 0, bal: 1075, desc: 'Payment Received: BP0005' } });
+  const s = await R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005', why: 'Same amount and date, BP number in the reference' }] });
+  assert.deepStrictEqual([s.saved, s.suggested, s.tied], [0, 1, 0]);
+  assert.strictEqual(await doc(`statementLines/${K1}`), null, 'still no tie');
+  const sg = (await doc(`bankLines/${K1}`)).suggest;
+  assert.deepStrictEqual([sg.payNos, sg.by, sg.why, sg.from], [[a.payNo], 'Claude for Sipho', 'Same amount and date, BP number in the reference', undefined]);
+  assert.strictEqual((await doc(`payments/${a.payNo}`)).status, 'to-check', 'nothing about the payment changed');
   const K3 = 'L00000000000000a3';
   await R.call('adminSettleLines', { sid: SID, lines: [{ key: K3, d: '2026-12-03', desc: 'MONTHLY FEE', amount: -7.5, reason: 'bank-charges', note: 'Monthly account fee' }] });
   const l3 = await doc(`statementLines/${K3}`);
@@ -157,10 +167,9 @@ test('the robot runs the money check: marks payments seen and saves lines, never
   // The nightly money check lists it for a person to look at (numbers only).
   const mc = (await Y.call('adminMoneyCheck', { sid: SID, run: true })).check;
   assert.match(mc.checks.find((c) => c.id === 'robotLines').items.join('\n'), /Line 000000 · −R7\.50 on 2026-12-03: Bank charges or fees\. A person should look at it/);
-  assert.deepStrictEqual([(await doc(`statementLines/${K1}`)).robot, (await doc(`statementLines/${K1}`)).by], [true, 'Claude for Sipho']);
   assert.strictEqual((await doc(`statementLines/${K2}`)).note, 'Kept by the fund (Admin Y)');
-  assert.strictEqual((await R.call('adminSettleLines', { sid: SID, undo: K1 }).catch((e) => e)).code, 'permission-denied');
-  assert.ok(await doc(`statementLines/${K1}`), 'still on the list');
+  assert.strictEqual((await R.call('adminSettleLines', { sid: SID, undo: K3 }).catch((e) => e)).code, 'permission-denied');
+  assert.ok(await doc(`statementLines/${K3}`), 'still on the list');
 });
 
 test('every forbidden action is refused for the robot key', async () => {
@@ -174,6 +183,8 @@ test('every forbidden action is refused for the robot key', async () => {
     adminFamily: { bp: 'BP-0003', op: 'addMany', persons: [] }, adminSetAdmin: { email: 'new@test.local', role: 'full', name: 'New' }, adminNewPin: { email: E.b },
     adminViewAs: { bp: 'BP-0003' }, adminFixPaidDate: { no, paidOn: '2026-12-01', reason: 'robot try' }, adminFixProof: { no, file: freshPdf(), reason: 'robot try' },
     adminMoveBankLine: { from: no, to: 'P-0001', reason: 'robot try' }, adminReopenPayment: { no, reason: 'robot try' }, adminSettleLines: { undo: 'pay-P-0001' },
+    // 2.72.1: never ties, asks for a tie, takes one off or saves the statement the app ties from.
+    adminAutoTie: {}, adminTiePutBack: { key: 'L00000000000000a1' }, adminSetAutoTie: { on: false, reason: 'robot try' }, adminSaveBankLines: { statement: {} },
     adminFileLink: { path: `societies/${SID}/payments/${no}/x.pdf` }, submitPayment: { amount: 75 }, adminActivate: {},
     // One admin, one decision (2.6.0): the robot never claims a payment, takes one over, or clears a possible double.
     // The name check (2.17.0): the robot only reads. It never asks to reject, confirms, clears a name hold or rejects a request.

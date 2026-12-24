@@ -510,11 +510,16 @@ export const adminSetAutoTie = onCall(async (req) => {
  * ("From the money check") in the likely list, where one admin ticks it and a different full admin approves (tieLines).
  * lines: [{ key, payNos }]. Returns { tied, suggested, already, busy, notSaved, over }: counts, and the keys the statement must be
  * saved for first (notSaved), and the lines whose payments are worth more than the bank shows (over, linetotals.js).
+ * 2.72.1 (the owner: "make claude suggest only"): when Claude (the robot) sends the lines, nothing is ever tied, not even a certain one
+ * (the app still ties those itself, when a statement is saved, on Tie now and every night). Each line is kept as Claude's suggestion,
+ * exactly as adminTieAsk keeps it ("Suggested by Claude", with its reason: lines [{ key, payNos, why }], cleanWhy), never over a match a
+ * person sent from the money check. Also returns kept (left as a person's) and refused ([{ key, why }], a reason that was not allowed).
  */
 export async function routeChecked(sid, admin, list) {
   const f = await tieFacts(sid);
   const byKey = new Map(f.lines.map((l) => [l.key, l])), tieBy = new Map(f.ties.map((t) => [t.key, t]));
-  const out = { tied: 0, suggested: 0, already: 0, busy: 0, notSaved: [], over: [] };
+  const out = { tied: 0, suggested: 0, already: 0, busy: 0, notSaved: [], over: [], kept: 0, refused: [] };
+  const claude = !!admin.robot;
   let certain = null;
   const auto = autoOn(await societyOf(sid));
   const learn = [];
@@ -526,6 +531,14 @@ export async function routeChecked(sid, admin, list) {
     if (f.viaDeposit.has(x.key)) { out.busy += 1; continue; }
     const over = overLines([{ key: x.key, amount: Number(line.in), payNos: x.payNos }], f.ties, f.payments);
     if (over.length) { out.over.push(...over); continue; }
+    if (claude) {
+      if (line.suggest && line.suggest.from === 'check') { out.kept += 1; continue; } // a person's match waits as it is
+      const w = cleanWhy(x.why);
+      if (w.error) { out.refused.push({ key: x.key, why: `${x.payNos.join(' and ')}: ${w.error}` }); continue; }
+      await db().doc(`${S(sid)}/bankLines/${line.key}`).update({ suggest: { keys: [line.key], payNos: x.payNos, by: admin.name, why: w.why, at: new Date() } });
+      out.suggested += 1;
+      continue;
+    }
     if (!certain) certain = (await matchNow(sid, f)).certain;
     const t = auto && !line.noAuto && x.payNos.length === 1 && certain.find((c) => c.keys.length === 1 && c.keys[0] === x.key && c.payNos[0] === x.payNos[0]);
     if (t) {
@@ -541,6 +554,11 @@ export async function routeChecked(sid, admin, list) {
     }
     await db().doc(`${S(sid)}/bankLines/${line.key}`).update({ suggest: { keys: [line.key], payNos: x.payNos, by: admin.name, from: 'check', why: 'The money check matched it (a BP number or a name, within R5 and 10 days)', at: new Date() } });
     out.suggested += 1;
+  }
+  if (claude) {
+    const n = out.suggested;
+    await log(sid, admin, 'Claude suggests bank line ties', `${n} ${n === 1 ? 'tie' : 'ties'} from the money check, none tied${out.kept ? `, ${out.kept} left as a person sent them` : ''}${out.refused.length ? `, ${out.refused.length} not suggested (the reason was not allowed)` : ''}${out.already ? `, ${out.already} already tied` : ''}${out.busy ? `, ${out.busy} tied to something else` : ''}${out.notSaved.length ? `, ${out.notSaved.length} not on a saved statement` : ''}${out.over.length ? `, ${out.over.length} worth more than the bank shows` : ''}. A person ticks them in Bank vs app; a different full admin approves`);
+    return out;
   }
   await memoryLearnTies(sid, learn);
   await log(sid, admin, 'Money check: matches sent through the tiers', `${out.tied} tied by the app, ${out.suggested} sent to the likely list for two admins, ${out.already} already tied${out.busy ? `, ${out.busy} tied to something else` : ''}${out.notSaved.length ? `, ${out.notSaved.length} not on a saved statement` : ''}${out.over.length ? `, ${out.over.length} worth more than the bank shows` : ''}`);
