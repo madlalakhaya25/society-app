@@ -36,6 +36,15 @@ export function stopBlock(r, call, m) {
 /* ---------- what one member paid for it ---------- */
 
 /**
+ * What was already paid towards contribution x before payment p, for a payment confirmed before that was kept (applied.partBefore):
+ * the latest confirmed payment before it that left x short says so (as rules.js partBefore). 0 when there is none, or no dates.
+ */
+function partThen(p, x, mine, amounts) {
+  const q = mine.filter((y) => y.applied && (y.applied.short || {})[x] != null && ms(y.decidedAt) > 0 && ms(y.decidedAt) < ms(p.decidedAt)).sort((a, b) => ms(b.decidedAt) - ms(a.decidedAt))[0];
+  return q ? Math.max(0, r2(Number(amounts[x] || 0) - Number(q.applied.short[x]))) : 0;
+}
+
+/**
  * What each confirmed payment of this member put on contribution id. payments: all of the member's. full: the contribution's amount.
  * amounts: { callId: rand } of every contribution, for payments that paid several. used: the credit used for it by the member's whole
  * credit history (creditUsed), or null when not looked at.
@@ -62,8 +71,11 @@ export function sharesOf(m, id, full, payments, { amounts = {}, used = null } = 
     if ((ap.parts || {}).contrib == null) return no(`${p.no} does not say how much of it was for contributions`);
     // All it put on contributions must be what it paid: this one, the others it finished, and part of another at most.
     const contrib = r2(ap.parts.contrib), others = (ap.paid || []).filter((x) => x !== 'REG' && x !== id);
-    const half = Object.keys(ap.short || {}).some((x) => x !== 'REG' && x !== id && !(Number(ap.short[x]) >= Number(amounts[x] || 0) - 0.005));
-    const gap = r2(take + others.reduce((t, x) => t + Number(amounts[x] || 0) - Number(before[x] || 0), 0) - contrib);
+    const halves = Object.keys(ap.short || {}).filter((x) => x !== 'REG' && x !== id && !(Number(ap.short[x]) >= Number(amounts[x] || 0) - 0.005));
+    // An older payment that finished another one after a part payment: that part is worked out, and then everything must add up to the cent.
+    const then = ap.partBefore ? {} : Object.fromEntries(others.map((x) => [x, partThen(p, x, mine, amounts)])), exact = others.some((x) => then[x] > 0);
+    const inHalves = exact ? halves.reduce((t, x) => t + Number(amounts[x] || 0) - Number(ap.short[x]) - partThen(p, x, mine, amounts), 0) : 0, half = !exact && halves.length > 0;
+    const gap = r2(take + inHalves + others.reduce((t, x) => t + Number(amounts[x] || 0) - Number(before[x] || then[x] || 0), 0) - contrib);
     // Before 2.30.0 up to R5 short counted as paid: only what was really paid comes back, when it paid nothing else.
     if (done && !others.length && !half && gap > 0.005 && gap <= ROUND + 0.005) take = contrib;
     else if (gap > 0.005 || (gap < -0.005 && !half)) return no(`${p.no}: ${rand(contrib)} of it was for contributions, and that does not match what it paid`);
