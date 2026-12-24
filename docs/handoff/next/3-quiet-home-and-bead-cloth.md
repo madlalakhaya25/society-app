@@ -13,3 +13,7 @@ At most one bead detail on a screen, always with a meaning, never on lists where
 - **Member:** the way back (its bead string); the quiet Home; "your own beads", one for each family helped, seen only by that member, never gaps or scores; the motto with a thin bead band on the sign-in page.
 - **Admin:** a small bead cloth on an open contribution instead of the plain bar; the motto and band on sign-in; "All done" when To do is empty; the thank-you picture after a family is paid.
 One shared drawing for all of them (small code, no image files), so they look the same everywhere.
+**The owner, later the same day: "add more, it's fine, but not too much".** So also:
+- **Member:** a thin bead band under the greeting on Home; "All paid" with a small bead mark; "Payment sent" and "Payment confirmed"; the joining steps as beads that fill; the top of My family; the loading picture.
+- **Admin:** the heading of Families to pay; the letterhead pictures and the report after each death; the member's card when a hold ends.
+Still at most one bead detail on a screen, and still none on money lists, forms, errors or warnings.
