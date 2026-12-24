@@ -35,7 +35,8 @@ export function lateItems(society, member, openCalls, sent, now = Date.now()) {
   });
 }
 const sum = (items) => Math.round(items.reduce((n, o) => n + o.amount, 0) * 100) / 100;
-const paidAll = (p, m) => (p.items || []).every((id) => (id === 'REG' ? (m.regFee || {}).status === 'paid' : (m.calls || {})[id]));
+// 2.76.0: a contribution that was stopped (callstop.js) is not owed any more, so it never breaks a promise.
+const paidAll = (p, m) => (p.items || []).every((id) => (id === 'REG' ? (m.regFee || {}).status === 'paid' : (m.calls || {})[id] || (m.callStops || []).some((x) => x.callId === id)));
 /** Did the member's own date pass without everything promised being paid? */
 const datePassed = (p, m, now) => p.choice === 'stay' && !!p.until && saDay(now) > p.until && !paidAll(p, m);
 

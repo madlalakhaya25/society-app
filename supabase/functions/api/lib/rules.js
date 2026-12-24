@@ -711,7 +711,7 @@ function partsFromPayments(member, payments = [], calls = [], levy = 0) {
   const short = (q, id) => q && q.applied && q.applied.short && q.applied.short[id] != null;
   for (const c of calls || []) {
     const id = c.id, full = Number(c.amount || levy || 0);
-    if (!/^L-\d+$/.test(String(id)) || done[id] || !(full > 0)) continue;
+    if (!/^L-\d+$/.test(String(id)) || c.stopped || done[id] || !(full > 0)) continue; // stopped: its money is paid ahead (2.76.0)
     const was = Math.max(0, Number(part[id] || 0));
     const gone = (payments || []).find((q) => q && q.status !== 'confirmed' && short(q, id) && Number(q.applied.short[id]) < full - 0.005);
     if (gone) { unsure.push({ id, why: `${gone.no} put money towards ${id} and is ${gone.status} now` }); continue; }
@@ -1165,6 +1165,8 @@ function memberRequestView(x, call, opensMs = 0) {
     ...(status === 'approved' && x.heldBack ? { ended: true } : {}),
     letter: x && x.bankLetter && x.bankLetter.file ? iso(x.bankLetter.at) || 'yes' : '',
     canLetter: ['pending', 'approved', 'disputed'].includes(status),
+    // 2.76.0: approved, and then its contribution was stopped (callstop.js): the family reads only that it is being checked again.
+    ...(status === 'disputed' && x.stops && x.stops.length ? { again: true } : {}),
     // 2.17.0: the names on the certificate are being checked (a name hold), or did not match the family list. Then, and only
     // then, the member also sees the name on their list and the certificate's names as read, and what differs.
     // 2.18.0: on a hold the member also sees the name on their list and the certificate's names as read (first names, then the
@@ -1175,6 +1177,9 @@ function memberRequestView(x, call, opensMs = 0) {
       certName: [x.certNamesRead, x.certSurnameRead].filter(Boolean).join(' ').slice(0, 120), diff: ['surname', 'first', 'both'].includes(x.nameDiff) ? x.nameDiff : 'both' } : {}),
   };
 }
+
+/** 2.76.0: a request whose contribution was stopped (callstop.js). Never why, or who. */
+const CHECK_AGAIN_TEXT = 'We are checking this request again. We are sorry for the wait. An admin will phone you.';
 
 /**
  * "Check a request with its number" while the names are checked, and when they did not match ({no}: the request number). The
@@ -1198,6 +1203,7 @@ function requestStatusText(s, x, call = null, now = Date.now()) {
   if (s === 'approved' && x && x.inLine && !x.callId) return WAITS_TURN_TEXT;
   if (s === 'approved' && call && call.open !== false && toMs(call.due) > now) return MEMBERS_PAYING_TEXT;
   if (s === 'rejected' && x && x.rejectedFor === NAME_MISMATCH) return NAME_MISMATCH_TEXT;
+  if (s === 'disputed' && x && (x.stops || []).length) return CHECK_AGAIN_TEXT;
   return ({
     pending: 'Received. Our admins are checking it and will phone you.',
     approved: 'Approved. The payment is being arranged.',
@@ -1404,7 +1410,7 @@ function owesAtClose(member, call, society = {}) {
 function missedWhileAway(member, calls, society = {}) {
   if (feeInUse(society) && !regPaid(member)) return [];
   const left = toMs(member.leftAt), paid = member.calls || {}, kept = member.arrears || {};
-  return (calls || []).filter((c) => !c.open && !paid[c.id] && !kept[c.id] && joinedInTime(member, c) &&
+  return (calls || []).filter((c) => !c.open && !c.stopped && !paid[c.id] && !kept[c.id] && joinedInTime(member, c) && // stopped (2.76.0, callstop.js): owed by nobody
     ((c.removedAtClose || []).includes(member.bp) || (left && toMs(c.closedAt) >= left)))
     .sort((a, b) => (toMs(a.openedAt) - toMs(b.openedAt)) || String(a.id).localeCompare(String(b.id)));
 }
@@ -1416,7 +1422,7 @@ function missedWhileAway(member, calls, society = {}) {
  */
 function owedWhenLeft(member, calls, society = {}) {
   const left = toMs(member.leftAt), paid = member.calls || {}, kept = member.arrears || {}, levy = Number(society.levy || 0), fee = !feeInUse(society) || regPaid(member);
-  const then = (calls || []).filter((c) => fee && !paid[c.id] && !kept[c.id] && joinedInTime(member, c) && ((c.removedAtClose || []).includes(member.bp) || (left && toMs(c.openedAt) <= left)));
+  const then = (calls || []).filter((c) => fee && !c.stopped && !paid[c.id] && !kept[c.id] && joinedInTime(member, c) && ((c.removedAtClose || []).includes(member.bp) || (left && toMs(c.openedAt) <= left)));
   const rows = Object.entries(kept).filter(([id]) => !paid[id]).map(([id, a]) => ({ id, amount: (a || {}).amount })).concat(then);
   const owed = r2(rows.reduce((n, c) => n + Math.max(0, Number(c.amount || levy) - Number((member.part || {})[c.id] || 0)), 0));
   return owed > ROUND ? owed : 0;
@@ -1439,9 +1445,9 @@ const HOLD_GAP_MS = HOLD_GAP_HOURS * 36e5;
  * (adminmembers.js applyHolds): the member joined after the contribution was due, or the contribution was not due yet once
  * members had 5 days (2.16.0). Those holds should never have been on, so they are kept marked void and never stop a death.
  */
-const HOLD_ENDS = ['payment', 'credit', 'joined-late', 'not-due', 'paid-in-time', 'left-mistake']; // left-mistake: our own wrong "Mark as left" (leftundo.js)
+const HOLD_ENDS = ['payment', 'credit', 'joined-late', 'not-due', 'paid-in-time', 'left-mistake', 'stopped']; // left-mistake: our own wrong "Mark as left" (leftundo.js); stopped: the contribution was stopped (callstop.js)
 /** 2.30.0: 'paid-in-time': the payment that paid it reached the app before the hold began (its due time), so it was never late. */
-const VOID_ENDS = ['joined-late', 'not-due', 'paid-in-time', 'left-mistake'];
+const VOID_ENDS = ['joined-late', 'not-due', 'paid-in-time', 'left-mistake', 'stopped'];
 
 /** The contributions a hold is for: its own, and any put back on it after an undo (holdBack: also). */
 const holdIds = (h) => (h ? [h.callId, ...(Array.isArray(h.also) ? h.also : [])].filter(Boolean).map(String) : []);
@@ -1740,4 +1746,4 @@ export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'ember', '
 export const LOADERS = ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine', 'circle', 'gold', 'motto'];
 export const DEFAULT_LOADER = 'beads';
 export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, helpsOf, helpTotal, helpsGiven, helpWords, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };
+export { CHECK_AGAIN_TEXT, hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, helpsOf, helpTotal, helpsGiven, helpWords, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };

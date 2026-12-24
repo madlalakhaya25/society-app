@@ -12,8 +12,11 @@ import * as ledger from './ledger.js';
 import { log, asAdmin, withMember, notOwnBp } from './adminauth.js';
 import { nameLocked, protectedFix, mainRenamed } from './adminfamily.js';
 import { applyCredit, putFact } from './admincalls.js';
+import { callsInTx } from './admindoubles.js';
 import { same } from './same.js';
 import { openNext } from './callline.js';
+import { finishStops } from './callstop.js';
+import { recordFault } from './errlog.js';
 import { askCellChange } from './admincells.js';
 import { registerFix, noWaitingFix } from './fixes.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
@@ -411,6 +414,7 @@ async function extraArrearsHolds(sid, now, facts) {
   let n = 0;
   for (const bp of Object.keys(due)) {
     const ok = await holdWith(sid, facts, bp, async (m, tx) => {
+      if (await owesStopped(tx, sid, m)) return false; // 2.76.0: stopped just now (callstop.js): the next run looks again
       const held = rules.arrearsHold(m, now, ctx); // 2.30.0: from their own due time, not from when this check ran
       if (!held) return false;
       log(sid, SYSTEM, 'Support on hold', held, tx);
@@ -419,6 +423,12 @@ async function extraArrearsHolds(sid, now, facts) {
     if (ok) n++;
   }
   return n;
+}
+
+/** 2.76.0: is this member still kept owing a contribution that was stopped at the same moment (callstop.js has not reached them yet)? */
+async function owesStopped(tx, sid, m) {
+  const ids = Object.keys(m.arrears || {});
+  return ids.length > 0 && (await tx.getAll(...ids.map((id) => db().doc(`societies/${sid}/calls/${id}`)))).some((d) => d.exists && !!d.data().stopped);
 }
 
 /** 2.65.0: withMember for the hold check: the member as saved goes back into facts, so later steps see it as it is now. */
@@ -488,11 +498,12 @@ async function applyHolds(sid, now, facts) {
   for (const m0 of members.filter((m) => m.onHold && byId[m.onHold.callId] && !rules.joinedInTime(m, byId[m.onHold.callId]))) {
     await holdWith(sid, facts, m0.bp, async (m, tx) => {
       if (!m.onHold || !byId[m.onHold.callId] || rules.joinedInTime(m, byId[m.onHold.callId])) return;
+      const live = (await callsInTx(tx, sid, calls)).filter((c) => c.open); // 2.76.0: as they are now, never one stopped at the same moment
       log(sid, SYSTEM, 'Support hold lifted', `${m.bp}: joined after ${m.onHold.callId} was due, so does not owe it`, tx);
       rules.endHold(m, 'joined-late', new Date(now)); // 2.23.0: kept, marked void (the app's own correction never stops a death)
       // 2.57.2 (finding G): another open contribution they do owe and is late keeps them on hold, in the same save, as when a payment
       // ends a hold (2.55.2). Before, support showed as back until the next check (they were not in `due`, read while still on hold).
-      if (rules.holdAgain(m, calls, { society, waiting, now })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx);
+      if (rules.holdAgain(m, live, { society, waiting, now })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx);
     });
   }
   // A hold for an open contribution that is not due yet, now that members have 5 days (2.16.0), is lifted, unless something
@@ -509,6 +520,7 @@ async function applyHolds(sid, now, facts) {
   for (const bp of Object.keys(due)) {
     const ok = await holdWith(sid, facts, bp, async (m, tx) => {
       if (m.onHold || (m.calls || {})[due[bp]]) return false;
+      if (((await tx.get(db().doc(`societies/${sid}/calls/${due[bp]}`))).data() || {}).stopped) return false; // 2.76.0: stopped at the same moment
       m.onHold = rules.holdStart(m, byId[due[bp]], now, society); // 2.30.0: from the member's own due time (2.55.2: never before the joining fee was paid)
       log(sid, SYSTEM, 'Support on hold', `${bp}: ${due[bp]} not paid in ${rules.PAY_DAYS} days (on hold from ${saDay(rules.toMs(m.onHold.since))})`, tx);
       return true;
@@ -519,12 +531,24 @@ async function applyHolds(sid, now, facts) {
 }
 
 /**
- * The whole check: the next contribution in line opens when its turn has come (2.50.0, callline.openNext), then applyHolds.
+ * The whole check: a stopped contribution is finished (2.76.0, callstop.finishStops), the next contribution in line opens when its turn has come (2.50.0, callline.openNext), then applyHolds.
  * quiet: a problem opening the next contribution never stops the holds (it is logged, and the run is not complete).
  * Returns { onHold, facts, complete }.
  */
 async function runHoldCheck(sid, now, { quiet = false } = {}) {
   let facts = await holdFacts(sid), complete = true;
+  // 2.76.0: a stopped contribution whose money was not all given back yet (the server stopped part way): go on with it first
+  // (callstop.js), and read again, so what this run goes on with is as it is after that. One still not finished means the next run is
+  // in full too (never skipped, holdSkip); a finished one is looked at again on every full run for WATCH_MS (a change starts one).
+  try {
+    const s = await finishStops(sid, now, facts.calls);
+    if (s.ran) facts = await holdFacts(sid);
+    if (s.left) complete = false;
+  } catch (e) {
+    complete = false;
+    console.error('finishStops', sid, e && e.message);
+    await recordFault(sid, 'stopCall', e);
+  }
   try {
     // A contribution opened just now changes the contributions and the members (money paid ahead pays it): read them again.
     if (await openNext(sid, now, facts)) facts = await holdFacts(sid);

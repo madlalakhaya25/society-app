@@ -86,7 +86,7 @@ export function summary(list, society, now = Date.now()) {
  * call, who was kept owing at closing and still has not paid.
  */
 export function calls(list, callDocs, society, { owing }) {
-  const owesCall = (e, c) => e.st === 'active' && (!rules.feeInUse(society) || e.fee === 'paid') && !(rules.joinBy(c) && e.j && e.j >= rules.joinBy(c));
+  const owesCall = (e, c) => !c.stopped && e.st === 'active' && (!rules.feeInUse(society) || e.fee === 'paid') && !(rules.joinBy(c) && e.j && e.j >= rules.joinBy(c));
   const openOldest = callDocs.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
   const liable = Object.fromEntries(callDocs.map((c) => [c.id, list.filter((e) => owesCall(e, c))]));
   const out = {};
@@ -94,7 +94,7 @@ export function calls(list, callDocs, society, { owing }) {
     const owe = liable[c.id].filter((e) => !paidCall(e, c.id));
     // open and openedMs (2.20.0): when collection ends for paying a family in parts (7 days after it opened, or closed).
     const r = { liable: liable[c.id].length, done: liable[c.id].length - owe.length, oweN: owe.length, collected: list.filter((e) => paidCall(e, c.id)).length,
-      open: c.open !== false, openedMs: rules.toMs(c.openedAt) };
+      open: c.open !== false, openedMs: rules.toMs(c.openedAt), ...(c.stopped ? { stopped: true } : {}) }; // stopped (2.76.0): owed by nobody
     if (owing) {
       r.owe = owe.map((e) => ({ ...pub(e), owes: openOldest.filter((x) => !paidCall(e, x.id) && liable[x.id].some((y) => y.bp === e.bp)).map((x) => x.id) }));
       if (!c.open) {

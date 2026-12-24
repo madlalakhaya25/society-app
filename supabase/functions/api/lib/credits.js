@@ -30,7 +30,7 @@ export const lineId = (bp, e, n = 0) => `${bp}-${rules.whenMs(e.at) || 0}-${fnv(
 /** The contribution and payment a line is about, when its words say (for finding them later). */
 function about(e) {
   const why = String(e.reason || ''), ref = String(e.ref || '');
-  const call = /^Used for (L-\d+)$/.exec(why) || /^(L-\d+) owed again/.exec(why);
+  const call = /^Used for (L-\d+)$/.exec(why) || /^(L-\d+) (?:owed again|was stopped)/.exec(why);
   const pay = /^P-\d+$/.test(ref) ? ref : (/\((?:more than due on )?(P-\d+)\)/.exec(why) || [])[1] || '';
   return { ...(call ? { callId: call[1] } : {}), ...(pay ? { payNo: pay } : {}) };
 }

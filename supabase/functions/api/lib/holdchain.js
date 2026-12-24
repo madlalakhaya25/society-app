@@ -104,7 +104,8 @@ export function shortTimes(money, owed) {
 const inside = (s, t) => s.from <= t && (!s.to || t < s.to);
 const was = (h) => ({ until: h.until || null, endedBy: h.endedBy || '', ref: h.ref || '', void: !!h.void });
 /** A hold a restore (2.37.0) made void, with what it was before. */
-const restoreVoided = (h) => !!(h && h.void && h.endedBy === 'paid-in-time' && h.restored && h.restored.was && !h.restored.was.void && h.restored.was.until);
+const restoreVoided = (h) => !!(h && h.void && !h.stopped && // stopped (2.76.0): never put back, that contribution is owed by nobody
+  h.endedBy === 'paid-in-time' && h.restored && h.restored.was && !h.restored.was.void && h.restored.was.until);
 
 /**
  * What the rule does to the member's past holds that began after `after` (ms: when the restored payment reached the app).

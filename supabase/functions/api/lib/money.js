@@ -44,7 +44,7 @@ export async function moneyFigures(sid, society) {
   for (const m of members) {
     const c = Number(m.credit || 0);
     if (c > 0) { creditNow += c; creditMembers += 1; }
-    for (const e of m.creditLog || []) entries.push({ at: day(e.at), amount: Number(e.amount || 0), auto: /^Paid .* in advance/.test(String(e.reason || '')), used: /^Used for /.test(String(e.reason || '')) });
+    for (const e of m.creditLog || []) entries.push({ at: day(e.at), amount: Number(e.amount || 0), auto: /^Paid .* in advance/.test(String(e.reason || '')), used: /^Used for |^L-\d+ was stopped\b/.test(String(e.reason || '')) }); // 2.76.0: a stopped contribution takes its own use back (callstoprules.js)
     for (const [id, how] of Object.entries(m.calls || {})) { per[id] = per[id] || { paid: 0, fromCredit: 0 }; if (how === 'credit') per[id].fromCredit += 1; else if (how === 'paid') per[id].paid += 1; }
   }
   return {

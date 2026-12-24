@@ -5,9 +5,8 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **24 Dec 2026**, main at **2.75.0** (cash deposit slips, #311; 2.74.0 ask a buddy before a hold, #313; 2.72.3 Claude's "seen in the bank" marks wait for a person, #314). Reviews behind this work are in `docs/reviews/` (performance; bank auto-linking, with options 3, 5 and 6 not built). **Help to finish is ON and running for L-0003 and L-0004** (section 2). Also being built:
-stopping a wrongly approved death request (the `ccr-...` profile, see `HANDOFF-2.58.0-build.md`; take the next free version).
-Coordinate versions: whoever opens the PR second takes the next number.
+Last updated: **24 Dec 2026**, main at **2.75.0** (cash deposit slips, #311; 2.74.0 ask a buddy before a hold, #313; 2.72.3 Claude's "seen in the bank" marks wait for a person, #314). Reviews behind this work are in `docs/reviews/` (performance; bank auto-linking, with options 3, 5 and 6 not built). **Help to finish is ON and running for L-0003 and L-0004** (section 2).
+**2.76.0** (stop a wrongly approved death request, the `ccr-...` profile) is on branch `stop76`, not merged. Coordinate versions: whoever opens the PR second takes the next number.
 
 ## 0. Working with the owner (Khaya Madlala)
 - Short replies in plain words; lists and short sections. Ask only when a decision is really the owner's; otherwise pick
@@ -34,6 +33,7 @@ Coordinate versions: whoever opens the PR second takes the next number.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.76.0 | branch `stop76` | **Stop a wrongly approved request before the family is paid**, two full admins (the owner said yes on 23 Dec): fix kind `stopCall`, `lib/callstop.js` (the job, safe to run again; the 15-minute check finishes it first, `finishStops`, and is never skipped while one is unfinished), `lib/callstoprules.js` (pure), `web/admin/callstop.js`. The contribution has `stopped`; the money moves on the payment itself (`applied`, with `stoppedCalls` keeping what it was); the ledger and bank ties do not change; the request goes to `disputed` with `stops`; holds end void (`stopped`); only that family's help goes back (`boosts.callStopped`); night check `stopped` |
 | 2.75.0 | #311 | **Cash deposit slips** (the owner's idea of 24 Dec). Pay: no method ticked (`renderPay`), "Please choose how you paid."; EFT + a camera photo (`memberux.depositAsk`, `cameraPhoto`: Take a photo, or a JPEG with an EXIF Make tag) asks "Is this a cash deposit slip?" before sending (`payKindAsked`; `kindReset` on any change of method, file or step; Yes ticks Cash deposit, No ticks EFT; one send). No OCR on members' phones. `slipfacts.js` (both copies): `slipKind` (not Send Cash/Cash Send/eWallet), times incl. AM/PM and 14h32, `depositWhere`, `depositorOf`; `proofRead.time/kind/where/depositor`; robot fields `time`, `kind`, `where`. `adminSetPayMethod` (full, never robot, not own BP; EFT <-> Cash deposit only; `methodChecked`; logged). To do asks full admins when any read says deposit and method is EFT (`todoitems.kindAsk`). Matching `lib/depositmatch.js`, **only method "Cash deposit"** ("Bank deposit" = recorded from a statement line, mostly EFT, never a deposit): cd-ref (BP or every typed-ref word, exact amount, slip day ±1, unique, no rival within R5/3 days, and tiematch's grid says the only pair = automatic, decided before t0/t1, `RULE_VERSION` 3); cd-name and cd-time (slip times vs the day's line order from the running balance, `lineOrder`) likely, dropped when t0/t1 take any of their lines or payments; payer register/memory naming someone else blocks. Live 24 Dec: 32 confirmed cash deposits, 8 untied; from scratch 3 auto (all same as admins), 0 likely; 0 of the 8 untied. Translations are drafts |
 | 2.74.0 | #313 | **Ask a buddy before a hold** (the owner, 24 Dec: "does the buddy link appear when member owes only?" then "yes"). `lib/buddy.js` `askOf`: on hold with something late, what is late (as 2.52.0); otherwise what `rules.owedItems` counts (Home's money card, less payments waiting for a check). `memberBuddy` now refuses during `pledge.mourning` (also on hold; `requestsOf` exported) and a leave choice for the current hold; nothing owed: "Nothing to pay right now. Thank you!". Returns and `buddyInfo` send `late`. Member Home: `paintOweBuddy` (not on hold, owes, not viewing, client `mourningNow`), one fold `#homebud` under the money card; `budLink` shared with the hold card. 3 new member texts (zu/xh/st/tn drafts). Tests: unit `buddy.test.mjs`, int `buddyowe.test.mjs`, screens BP-0102. `buddyPay` unchanged (accepts a proof even if the member paid meanwhile: the money is already in the bank). |
 | 2.72.3 | #314 | **Claude's "seen in the bank" marks wait for a person** (the owner's decision of 24 Dec: Claude's `adminMarkSeen` marks must not count for the payout cap until a human confirms). Rule in `banked.js seenCounts`/`seenPending` (a mark counts when not `robot`, or `robot` with `ok.by`), used by `seenIn` (payout cap and credit), `nightcheck.notSeenInBank` (so robot-only marks stay on the nightly bank list and the robot's bank queue, item words "Claude saw it on the statement; a person must confirm it"), `bankrepair` notSeen and `money.payRow` (money check). New `adminSeenPending` (full, read) and `adminSeenDecide { no, seen }` (full, never the robot, logged; yes = `seenOnStatement.ok { by, email, at }`, no = mark set to null + `seenNot`, which the robot's `adminMarkSeen` skips). Web: "Claude saw these in the bank" card on the Money check page (`nightcheck.js seenCardHtml`/`seenDecide`), buttons on a waiting payment's card (`todoitems.robotSeenText`), app.js `data-seenyes`/`data-seenno`. **Live 24 Dec (counts only): 97 confirmed payments carry a Claude mark; 67 also have a tied bank line (count anyway); 30 (R2,525) now count only after an admin confirms (2 more on undone payments).** Admins should go through the card; the nightly money check's bank list grows by those in a saved statement's dates until then. `adminRecordFromStatement`'s link unchanged |
@@ -178,6 +178,10 @@ it is hash-pinned and still says "group"); time holds by the bank date; turn the
 warnings into stops; a catch-up plan for members on hold; the bereaved family's own R75; removing the fund top-up in
 draft constitution 4.3; when to switch the language picker on (after a first-language read-through).
 
+**For the owner to know about 2.76.0:** after a stop, a new approval runs every check again, the waiting period included; Help to finish
+stays once per death; a round-up of R5 or less that was confirmed before stays with the fund or the pot; a stop is refused, with the BP
+numbers, when what a member paid cannot be worked out for certain or a refund to a member who left is filled in and not paid.
+
 **Translations:** all new member lines since 2.55.8 are translator-checked drafts (early help, Pay lines, ~30 lines and
 the day/month names of 2.55.14, Sesotho/Setswana months most of all). A first-language speaker should read them aloud
 before the language picker goes on (`config.js LANGUAGE_PICKER`).
@@ -185,6 +189,8 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 `translator` agent; still drafts for a first-language reader.
 
 **Code, not yet done:**
+- 2.76.0: if a stopped contribution had collected more than R15,000 and the boost pot already gave that extra to another family, the
+  pot goes below R0 and gives no more until it is filled again. Only possible while the pot is on.
 - **K, owner to confirm:** since 2.57.2 a refund to a member who left keeps back what they owed then (`rules.owedWhenLeft`) as
   their money paid ahead, and gives back only the rest (the careful default). If the owner wants all of it given back, or the
   owed part paid into those contributions, change `refunds.js refundSplit`.
@@ -224,7 +230,7 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 ## 6. Suggested next steps (ask the owner which first)
 1. Help the owner through the Help to finish rollout and the statement upload; then check Bank vs app's groups with them.
 2. Money plan R3 (being built).
-   In progress in the `ccr-...` profile: stopping a wrongly approved death request, then the privacy notice and the 12-month deletion
-   of death certificates. Coordinate so two profiles don't take the same version or files.
+   In the `ccr-...` profile: stopping a wrongly approved death request (2.76.0, ready on `stop76`), then the privacy notice and the
+   12-month deletion of death certificates. Coordinate so two profiles don't take the same version or files.
 3. Announcement + admin steps for Help to finish, fact-checked and translated.
 4. The owner's answer on K (section 4); a follow-up review of the files the reviews didn't cover.

@@ -70,6 +70,9 @@ test('money check: each check finds its own break, with record numbers and no na
     ['statement', (d) => { d.statements[0].closing = 1400; }, ['2026-12-01 to 2026-12-10: the bank went up R400, the ledger up R305: R95 apart']],
     ['bank', (d) => { d.statementLines[1].payNos = []; d.statementLines[1].note = 'checked'; }, ['P-0003 R100 paid 2026-12-02: confirmed but not seen in the bank']],
     ['twoOpen', (d) => { d.calls.push({ id: 'L-0002', amount: 75, open: true, requestNo: 'C-0001' }); }, ['C-0001: L-0001 and L-0002 are both open']],
+    // 2.76.0: L-0003 was stopped, but BP-0101 is still kept owing it.
+    ['stopped', (d) => { d.calls.push({ id: 'L-0003', amount: 75, open: false, requestNo: 'C-0003', stopped: { no: 'C-0003', doneAt: at('2026-12-18') } }); d.members[0].arrears = { 'L-0003': { amount: 75 } }; },
+      ['BP-0101 L-0003: still kept owing, but it was stopped']],
     ['robotLines', (d) => { d.statementLines.push({ key: 'L00000000000000bb', d: '2026-12-04', amount: 12.5, payNos: [], robot: true, reasonCode: 'bank-charges', note: 'Bank charges or fees' }); },
       ['Line 000000 · R12.50 on 2026-12-04: Bank charges or fees. A person should look at it']],
     // 2.55.0: help to finish says BP-0102 gave R20, but the member's credit history has no such line.
@@ -115,9 +118,9 @@ test('money check: a check whose records could not be read, or that breaks while
   const d = clean();
   d.calls = null; // reading the contributions went wrong in a way nobody expected
   const r2 = run(d);
-  assert.deepStrictEqual(r2.checks.filter((c) => c.status === 'unchecked').map((c) => c.id), ['collected', 'paidOut', 'parts', 'twoOpen']);
+  assert.deepStrictEqual(r2.checks.filter((c) => c.status === 'unchecked').map((c) => c.id), ['collected', 'paidOut', 'parts', 'twoOpen', 'stopped']);
   assert.strictEqual(byId(r2).twoOpen.note, 'Could not check: something went wrong while checking.');
-  assert.match(logLine(r2), /^9 of 13 checks passed\. Could not check: What each contribution collected matches the money for it; No family was paid more than was collected; Part payments match confirmed payments; One contribution per support request$/);
+  assert.match(logLine(r2), /^9 of 14 checks passed\. Could not check: What each contribution collected matches the money for it; No family was paid more than was collected; Part payments match confirmed payments; One contribution per support request; Nothing is left on a stopped contribution$/);
 });
 
 test('money check: at most 50 numbers are kept for one check; the count says how many there are', () => {

@@ -129,6 +129,7 @@ export const CHECK_ROW = Object.freeze({
   paidOut: ['Family paid more than collected', 'A family received more than its contribution has collected now (and was given), or more than the limit.', 'Open Money', 'calls'],
   parts: ['Part payments do not add up', 'Money kept towards a contribution is not what the member\'s confirmed payments left.', 'Find the member', 'find'],
   twoOpen: ['Two contributions for one request', 'More than one contribution was opened for the same support request.', 'Open Money', 'calls'],
+  stopped: ['Stopped contribution not finished', 'Something is still left on a contribution that was stopped. The app tries again by itself. Do not pay the family.', 'Open Money', 'calls'],
   boost: ['Help to finish does not add up', 'What members gave a family, or got back, is not the same as their credit history.', 'Open Money', 'calls'],
   early: ['Early help does not add up', 'Money kept for Help to finish is not the same as the member\'s credit history.', 'Find the member', 'find'],
 });

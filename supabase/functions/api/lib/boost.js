@@ -96,7 +96,7 @@ export function askable(m, society, familyBp) {
 export function startBlock({ r, call, collected, limit, on, now = Date.now() }) {
   if (!on) return 'Help to finish is off. A super admin switches it on in Society settings, after members voted.';
   if (!r || r.status !== 'approved') return 'Only an approved request that is not fully paid yet can get help to finish.';
-  if (r.boost) return 'This family already had help to finish. It is once per death.';
+  if (r.boost || r.boostEnded) return 'This family already had help to finish. It is once per death.'; // boostEnded: before its contribution was stopped (2.76.0)
   if (r.potTop) return 'This family has help from the boost pot. A family gets one or the other, never both.';
   if (r.partsStop && r.partsStop.stopped) return 'Further payments to this family are stopped (two full admins).';
   if (r.heldBack && r.heldBack.released) return 'The family\'s last payment was already made.';
@@ -166,6 +166,7 @@ export function openAt(b, at) {
 export function giveInTx(tx, sid, { member, b, r, want, room, via, at, by, early = false }) {
   const amount = c2(Math.min(Number(want || 0), Number(room || 0), Number(member.credit || 0)));
   if (!(amount > 0) || (b.gifts || {})[member.bp]) return 0;
+  if (b.callStopped) return 0; // 2.76.0: the contribution was stopped (callstop.js): what was given went back, nothing more is taken
   if (giftBlock(r)) return 0; // 2.55.1: no payment is left to reach the family: the money stays the member's credit
   member.credit = c2(Number(member.credit || 0) - amount);
   rules.creditNote(member, { amount: -amount, reason: giftWhy(b), ...(/^P-\d+$/.test(String(via)) ? { ref: via } : {}), by, at });
@@ -280,7 +281,7 @@ function adminRow(b, collected, limit, on, now) {
     done: b.done ? b.done.kind : '', doneAt: b.done ? ms(b.done.at) : 0, by: b.by || '', at: ms(b.at), stopped: b.stopped ? { by: b.stopped.by, why: b.stopped.why, at: ms(b.stopped.at) } : null,
     room: roomOf(b, collected, limit), backUntil: ms(b.opensAt) + BACK_DAYS * DAY, early: earlyGiven(b),
     // 2.61.0: what members contributed for this death now, and the limit, for the progress bar and picture (web/admin/cards.js boostShown).
-    collected: c2(collected), limit };
+    collected: c2(collected), limit, ...(b.callStopped ? { callStopped: true } : {}) }; // 2.76.0: its contribution was stopped (callstop.js)
 }
 
 /** 2.55.8: how many members gave from early help, and how much (only counts: who gave is never shown). */
@@ -638,10 +639,14 @@ export function giveFromPayment(tx, sid, ctx, { b, r }, { member, p, by, at }) {
  * bp: its member; amount: what it gave (applied). Only while nothing of it can have reached the family or come back to the member:
  * the record has the gift from this payment, nothing was given back to the member, it is still running, the family can still be paid
  * and no payment to the family is filled in or was made since the gift. Otherwise a person decides (undone by hand), as before.
+ * 2.76.0: when the family's contribution was stopped (callstop.js), all of the gift came back to the member already: nothing stops
+ * the undo then, and nothing is taken back again (giftIsBack). Not while the stop still has to give it back.
  */
+export const giftIsBack = (b, bp) => !!(b && b.callStopped && (b.gifts || {})[bp]) && Math.abs(c2((b.back || {})[bp]) - c2(b.gifts[bp].amount)) < 0.005;
 export function ungiveBlock({ b, r, bp, pay, amount }) {
   const g = b && (b.gifts || {})[bp];
   if (!g || g.via !== pay || Math.abs(c2(g.amount) - c2(amount)) > 0.004) return `${pay}'s help is not on ${b ? b.no : 'the family'}'s help to finish as it was given`;
+  if (giftIsBack(b, bp)) return '';
   if (c2((b.back || {})[bp]) > 0) return `money was already given back to ${bp} for ${b.no}`;
   if (!b.active) return `help to finish for ${b.no} has ended`;
   if (giftBlock(r)) return `the family of ${b.no} was paid or cannot be paid any more`;
@@ -656,6 +661,7 @@ export function ungiveBlock({ b, r, bp, pay, amount }) {
  * Changes member; writes the boost and the request. Returns the rands taken back.
  */
 export function ungiveInTx(tx, sid, { member, b, r, pay, by, at, collected, limit }) {
+  if (giftIsBack(b, member.bp)) return 0; // 2.76.0: it is in the member's money paid ahead already
   const g = (b.gifts || {})[member.bp], amount = c2(g.amount);
   member.credit = c2(Number(member.credit || 0) + amount);
   rules.creditNote(member, { amount, reason: giftWhy(b), ref: pay, by, at });
@@ -683,7 +689,7 @@ export async function ungiveContexts(sid, society, p) {
 /**
  * 2.62.0: undo a payment's gifts (in the undo's transaction; reads: giftReads of ctxs, made before anything was written). Refused
  * (fail) when any of them cannot be taken back (ungiveBlock): then the payment is undone by hand, as before 2.62.0. Changes member.
- * Returns [{ no, amount }] taken back.
+ * Returns [{ no, amount }] taken back (amount 0: it had come back already, giftIsBack).
  */
 export function ungiveAll(tx, sid, ctxs, reads, { member, pay, by, at }) {
   const why = ctxs.map((ctx, i) => (reads[i].b ? ungiveBlock({ b: reads[i].b, r: reads[i].r, bp: member.bp, pay, amount: ctx.want }) : `${ctx.no} has no help to finish`)).filter(Boolean);
