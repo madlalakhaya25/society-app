@@ -8,6 +8,7 @@ import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './bac
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, setSocietyLoader, icon, bigWriting, watchUpdate, fieldError } from './ui.js';
 import { esc, fmtDate, R } from './format.js';
+import { bandSvg } from './beads.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, pageCheck } from './shell.js';
@@ -47,7 +48,8 @@ function loginView(msg) {
   document.body.classList.remove('role-full');
   $('who').textContent = '';
   view(`<section class="lg">
-    <div class="lghero"><img src="logo.jpg" alt=""><h1>Welcome back</h1><p>Thank you for looking after our members. Sign in to continue.</p></div>
+    <div class="lghero"><img src="logo.jpg" alt=""><h1>Welcome back</h1></div>
+    <div class="motto"><p class="motto1" lang="zu">Izandla Ziyagezana</p><p class="motto2">Hands wash each other</p>${bandSvg(32)}</div>
     <div class="msg err" id="lerr" role="alert">${esc(msg || '')}</div>
     <div class="card lgcard">
       <label for="lname">Your name</label><select id="lname"><option value="">Loading…</option></select>

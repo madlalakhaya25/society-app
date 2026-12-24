@@ -193,7 +193,9 @@ test('2.67.0: withPreload needs the marked line', () => {
   assert.strictEqual(withPreload('<!-- preload -->old<!-- /preload -->', ['a.js', 'b.js']), '<!-- preload --><link rel="modulepreload" href="a.js"><link rel="modulepreload" href="b.js"><!-- /preload -->');
 });
 
-test('the confetti is only for a payment that reached us', () => {
-  const app = read('web/member/app.js'), calls = [...app.matchAll(/\bdone\(t\('([^']+)'\)[\s\S]*?\);\n/g)];
-  assert.deepStrictEqual(calls.map((m) => [m[1], /, true\);\n$/.test(m[0])]), [['Saved on this phone', false], ['Payment received', true], ['Request received', false]]);
+test('the confetti is only for a payment that reached us, and never for a grieving family (2.79.0)', () => {
+  const app = read('web/member/app.js'), calls = [...app.matchAll(/\bdone\(t\('([^']+)'\)[\s\S]*?, ('calm'|await grieving\(\) \? 'calm' : '(?:joy)?')\);\n/g)];
+  assert.deepStrictEqual(calls.map((m) => [m[1], m[2]]), [['Saved on this phone', "await grieving() ? 'calm' : ''"], ['Payment received', "await grieving() ? 'calm' : 'joy'"], ['We are sorry for your loss.', "'calm'"]]);
+  assert.match(app, /const joy = look === 'joy', calm = look === 'calm';/);
+  assert.match(app, /if \(joy && !window\.matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\)/);
 });

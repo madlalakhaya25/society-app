@@ -21,17 +21,17 @@ test('the figures: help given, still missing, capped at the limit, never negativ
 
 const D = { society: 'Busizwe Phuthuma', motto: 'Izandla Ziyagezana', id: 'L-0004', person: 'Nomsa Sample', collected: 11850, given: 1240, limit: 15000,
   each: 20, closesAt: '2026-12-30T18:51:00Z', open: true, givers: 87, asked: 162 };
-// The amounts are written as on the contribution picture ("R15 000"); the phone's en-ZA numbers use a no-break space, read as a space.
+// The amounts are written as in the app ("R15,000", fmt.js, 2.79.0).
 const words = (t) => JSON.stringify(t).replace(/[\u00a0\u202f]/g, ' ');
 const textOf = (d) => JSON.parse(words(boostPictureText(d)));
 
 test('the picture asks in plain words: your choice, Give R20 on Home, open until, and thanks', () => {
   const t = textOf(D);
   assert.strictEqual(t.chip, 'Help to finish · L-0004');
-  assert.strictEqual(t.title, 'Help the family reach R15 000');
+  assert.strictEqual(t.title, 'Help the family reach R15,000');
   assert.strictEqual(t.sub, 'For the family of the late Nomsa Sample');
-  assert.deepStrictEqual(t.tiles, [['HELP GIVEN SO FAR', 'R1 240'], ['STILL MISSING', 'about R1 910']]);
-  assert.strictEqual(t.big, 'R13 090');
+  assert.deepStrictEqual(t.tiles, [['HELP GIVEN SO FAR', 'R1,240'], ['STILL MISSING', 'about R1,910']]);
+  assert.strictEqual(t.big, 'R13,090');
   assert.match(t.until, /^Wednesday 30 December, \d\d:51$/);
   assert.strictEqual(t.cta.map((p) => p[0]).join(''), 'Your choice: tap Give R20 on Home. Still owe a contribution? Pay that first.');
   assert.strictEqual(t.thanks, 'Thank you to everyone who helped.');
@@ -40,7 +40,7 @@ test('the picture asks in plain words: your choice, Give R20 on Home, open until
   assert.deepStrictEqual([closed.asking, closed.until, closed.title], [false, '', 'Thank you to everyone who helped']);
   assert.doesNotMatch(words(closed), /Give R/);
   const full = textOf({ ...D, collected: 14000, given: 1240 });
-  assert.deepStrictEqual([full.asking, full.big, full.tiles[1][1], full.title], [false, 'R15 000', 'Nothing', 'Together we reached the full amount']);
+  assert.deepStrictEqual([full.asking, full.big, full.tiles[1][1], full.title], [false, 'R15,000', 'Nothing', 'Together we reached the full amount']);
 });
 
 test('the picture never shows a member count, a promise or words members must not read', () => {
@@ -69,7 +69,7 @@ test('the drawn picture has only those words: no member count (drawn with a stan
   globalThis.Image = class { set src(v) { setTimeout(() => this.onerror && this.onerror(), 0); } };
   try { await boostProgressCard(D); } finally { Object.assign(globalThis, was); }
   const all = drawn.join(' ').replace(/\s+/g, ' '); // word by word, with the spaces between them
-  for (const s of ['Help to finish · L-0004', 'R13 090', 'R1 240', 'Open until', 'Give R20', 'Izandla Ziyagezana. Thank you.']) assert.ok(all.includes(s), s);
+  for (const s of ['Help to finish · L-0004', 'R13,090', 'R1,240', 'Open until', 'Give R20', 'Izandla Ziyagezana. Thank you.']) assert.ok(all.includes(s), s);
   assert.doesNotMatch(all, /\b87\b|\b162\b/);
   assert.doesNotMatch(all, /member/i);
 });

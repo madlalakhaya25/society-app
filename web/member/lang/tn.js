@@ -583,8 +583,6 @@ export default {
   "What happens now?": "Go diragala eng jaanong?",
   "An admin will phone you soon. If a wrong or unclear file was sent, tell the admin and send the right certificate on WhatsApp.": "Motsamaisi o tla go leletsa go ise go ye kae. Fa go rometswe faele e e phoso kgotsa e e sa bonaleng sentle, bolelela motsamaisi mme o romele setifikeiti se se siameng ka WhatsApp.",
   "Sawubona, the names on my request {no} are being checked. Please help me with it.": "Dumela, maina a kopo ya me {no} a a tlhatlhobiwa. Tsweetswee nthuse ka yone.",
-  "Request {no}: names being checked": "Kopo {no}: maina a a tlhatlhobiwa",
-  "For the late {name}. An admin will phone you soon.": "Ka ntlha ya loso lwa {name}. Motsamaisi o tla go leletsa go ise go ye kae.",
   "See my request": "Bona kopo ya me",
   // 2.19.0: one person, one entry (the next of kin is supported too). DRAFT for first-language review.
   "{name} is already on your family list. Your next of kin is supported too, so there is no need to add them again.": "{name} o setse a le mo lenaaneng la lelapa la gago. Wa losika lo lo gaufi le ene o a tshegediwa, ka jalo ga go tlhokege go mo tsenya gape.",
@@ -627,10 +625,9 @@ export default {
   // 2.27.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
   "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.": "Tshegetso e simolola malatsi a le 30 morago ga o tsena. Batho ba o ba tsenyang mo lenaaneng la lelapa la gago ba tshegediwa malatsi a le 30 morago ga go tsenngwa.",
   "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Tsotlhe di duetswe. O tshegediwa go simolola ka {date}. Maloko a masha a tshegediwa malatsi a le {days} morago ga go tsena.",
-  // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
+  // 2.26.0: Home, the days left to pay (drafts: the translator checks them).
   // 2.27.2: the extra time ends at a time of day too ({when} is the date and the time, e.g. "Thu, 24 Dec, 15:00"); drafts.
   "You have until {when} for the late {name}.": "O na le nako go fitlha {when} go duelela loso lwa {name}.",
-  "{n} in a row paid on time. Thank you!": "O duetse ka nako makgetlo a le {n} ka tatelano. Re a leboga!",
   "Your last contribution was paid on time. Thank you!": "Kabelo ya gago ya bofelo o duetswe ka nako. Re a leboga!",
   // 2.28.0: the rules box the owner checked on 19 December 2026 (holds, the 72-hour gap, the waiting period line by line), what
   // is new in it, and which of the rules and the privacy notice is still to accept. DRAFT for first-language review.
@@ -947,4 +944,27 @@ export default {
   "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.": "Kabelo {id} e emisitswe. R{amount} e o e dueletseng yona jaanong ke madi a a duetsweng pele. E duela pele se o santseng o se kolota, morago kabelo ya gago e e latelang. Ga go sepe se o tshwanetseng go se dira.",
   "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Re tlhatlhoba kopo e gape. Re kopa maitshwarelo ka go go letisa. Motsamaisi o tla go leletsa.",
   "{id} was stopped: paid ahead again": "{id} e emisitswe: madi a boetse a nna a a duetsweng pele",
+  // 2.79.0: the quiet Home and the bead work. DRAFT for first-language review.
+  "Izandla Ziyagezana": "Izandla Ziyagezana",
+  "Hands wash each other": "Re a thusana.",
+  "Done": "Go dirilwe",
+  "After you join": "Morago ga o tsene",
+  "We are sorry for your loss, {name}": "Re go gomotsa ka tatlhegelo ya gago, {name}",
+  "Your own beads": "Dibaga tsa gago",
+  "Only you see this.": "Ke wena fela o di bonang.",
+  "You helped 1 family. Siyabonga.": "O thusitse lelapa le le 1. Re a leboga.",
+  "You helped {n} families. Siyabonga.": "O thusitse malapa a le {n}. Re a leboga.",
+  "Tap a bead to see the name.": "Tobetsa sebaga go bona leina.",
+  "until {date}": "go fitlha ka {date}",
+  "You do not need to do anything.": "Ga o tlhoke go dira sepe.",
+  "We are checking your request": "Re sa ntse re tlhatlhoba kopo ya gago",
+  "Your request is approved": "Kopo ya gago e amogetswe",
+  "Members are paying now": "Maloko a duela jaanong",
+  "Part of the money has been sent": "Karolo ya madi e rometswe",
+  "Your own R{amount} is still to pay, by {date}.": "R{amount} ya gago e sa ntse e tshwanetse go duelwa, ka {date}.",
+  "Your own R{amount} is still to pay.": "R{amount} ya gago e sa ntse e tshwanetse go duelwa.",
+  "We have your payment. An admin will check it.": "Re amogetse tuelo ya gago. Motsamaisi o tla e tlhatlhoba.",
+  "Your own contribution is paid. Thank you.": "Kabelo ya gago e duetswe. Re a leboga.",
+  "Sawubona, I am writing about my request {no}.": "Dumela, ke kwala ka ga kopo ya me {no}.",
+  "R{n}, once. This is next.": "R{n}, gangwe fela. Ke yone e e latelang.",
 };

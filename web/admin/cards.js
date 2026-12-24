@@ -2,6 +2,8 @@
 // Pictures admins share on WhatsApp: a death notice, a contribution progress card and (2.61.0) Help to finish progress (1080 x 1350, PNG).
 // Drawn on this phone from the details on the screen; nothing is sent to a server.
 import { nameCase } from './names.js';
+import { rand } from './fmt.js'; // 2.79.0: amounts as in the app ("R8,550"), on every picture
+import { beadCount, clothBeads, clothCols, HEX } from './beads.js';
 
 const W = 1080, H = 1350;
 const NAVY = '#0B1F45', NAVY2 = '#1B3F7A', GOLD = '#EBB963', GOLD2 = '#EBB963', CREAM = '#F6F0E6', INK = '#1B2B40', MUTED = '#4A5468', WHITE = '#FFFFFF';
@@ -49,7 +51,6 @@ async function logo(g, x, y, d) {
 }
 const canvas = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
 export const fmtDay = (d) => { const t = d ? new Date(d) : null; return t && !isNaN(t) ? t.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; };
-const rand = (n) => 'R' + Math.round(Number(n) || 0).toLocaleString('en-ZA').replace(/,/g, ' ');
 
 /** "the Nombela and Ngcobo families" from the surnames of the member and the person who passed away. */
 export function familiesLine(memberName, personName) {
@@ -149,41 +150,64 @@ export function progressShown(collected, limit) {
   return l > 0 && got >= l ? { amount: l, reached: true } : { amount: got, reached: false };
 }
 
-/** Contribution progress. d: { society, motto, id, person, collected, limit, due (date), each, site }.
- *  Members see at most the limit; once it is reached the picture thanks everyone for reaching the full amount. */
-export async function progressCard(d0) {
-  const sh = progressShown(d0.collected, d0.limit), d = { ...named(d0), collected: sh.amount };
-  const c = canvas(), g = c.getContext('2d');
-  await letterhead(g, d.society);
-  // Title.
-  const chip = `Contribution progress · ${d.id}`;
-  g.font = `700 30px ${SANS}`; const cw = g.measureText(chip).width + 52;
-  rr(g, 70, 284, cw, 56, 28); g.fillStyle = '#FBEFD9'; g.fill(); g.fillStyle = '#8A5512'; g.fillText(chip, 96, 323);
-  let y = flow(g, [[sh.reached ? 'Together we reached the full amount' : 'Thank you to everyone who has contributed', true]], 70, 396, 900, 50, 56, INK);
-  g.font = `400 32px ${SANS}`; g.fillStyle = MUTED; g.fillText(`For the late ${d.person}`, 70, y - 6);
-  // The amount and the bar.
-  const by = y + 30;
-  rr(g, 70, by, W - 140, 320, 26); g.fillStyle = WHITE; g.fill(); g.strokeStyle = '#D7E1EA'; g.lineWidth = 2; g.stroke();
-  g.font = `500 32px ${SANS}`; g.fillStyle = MUTED; g.fillText(sh.reached ? 'Collected for the family' : 'Collected so far', 116, by + 60);
-  g.font = `800 ${fit(g, rand(d.collected), 800, SANS, 128, 840)}px ${SANS}`; g.fillStyle = INK; g.fillText(rand(d.collected), 112, by + 176);
-  const bx = 116, bw = W - 232, pct = Math.max(0, Math.min(1, d.limit ? d.collected / d.limit : 0));
-  rr(g, bx, by + 200, bw, 40, 20); g.fillStyle = '#D8E1EA'; g.fill();
-  if (pct > 0) { const pg = g.createLinearGradient(bx, 0, bx + bw * pct, 0); pg.addColorStop(0, '#C9822F'); pg.addColorStop(1, GOLD2); rr(g, bx, by + 200, Math.max(40, bw * pct), 40, 20); g.fillStyle = pg; g.fill(); }
-  g.font = `700 28px ${SANS}`; g.fillStyle = INK; g.fillText(rand(d.collected), bx, by + 284);
-  g.font = `500 28px ${SANS}`; g.fillStyle = MUTED; g.textAlign = 'right'; g.fillText(sh.reached ? 'The full amount ✓' : `of the ${rand(d.limit)} limit`, bx + bw, by + 284); g.textAlign = 'left';
-  y = flow(g, [[sh.reached
-    ? `Thank you to everyone who contributed: the family receives the full ${rand(d.limit)}. If you have not paid yet, please still pay.`
-    : `The family receives what is collected, up to ${rand(d.limit)}. Every contribution still counts, so please pay if you have not yet.`, false]], 70, by + 370, W - 140, 30, 40, '#33405A');
-  // Due.
-  const dy = y + 4;
-  if (d.due) {
-    rr(g, 70, dy, W - 140, 90, 20); g.fillStyle = '#0B2A55'; g.fill();
-    g.font = `500 28px ${SANS}`; g.fillStyle = WHITE; g.fillText('Due', 104, dy + 56);
-    const dueTxt = longWhen(d.due);
-    g.textAlign = 'center'; g.fillStyle = GOLD2; g.font = `800 ${fit(g, dueTxt, 800, SANS, 40, 560)}px ${SANS}`; g.fillText(dueTxt, W / 2, dy + 60);
-    g.textAlign = 'right'; g.font = `500 28px ${SANS}`; g.fillStyle = WHITE; g.fillText(`${rand(d.each)} each`, W - 104, dy + 56); g.textAlign = 'left';
+/**
+ * The words and beads of the contribution progress picture (pure, so a test can read them). d: { person, collected, limit,
+ * each (one contribution: one bead), due (date) }. Members see at most the limit; once it is reached the beadwork is full and the
+ * picture thanks everyone. Amounts and the late person's name only: never who paid, or how many.
+ */
+export function progressPictureText(d) {
+  const sh = progressShown(d.collected, d.limit), limit = Number(d.limit) || 0, each = Number(d.each) || 0;
+  const beads = beadCount(sh.amount, limit, each);
+  return { reached: sh.reached, beads,
+    title: sh.reached ? 'Together we filled it' : each > 0 ? `Every ${rand(each)} adds a bead` : 'Thank you to everyone who has contributed',
+    sub: `For the late ${d.person}`,
+    big: rand(sh.amount),
+    after: sh.reached ? 'for the family' : 'collected so far',
+    note: sh.reached ? 'Thank you to everyone who contributed. If you have not paid yet, please still pay.'
+      : `The beadwork is full at ${rand(limit)}. The family receives what is collected, up to ${rand(limit)}.`,
+    due: !sh.reached && d.due ? longWhen(d.due) : '',
+    how: sh.reached ? '' : 'Type your BP number as the reference when you pay.' };
+}
+
+/** The bead cloth on a canvas, at (x, y), w wide: beads in the pattern, the rest as empty rings. Returns the y below it. */
+function cloth(g, total, filled, x, y, w, maxH) {
+  const cols = clothCols(total), rows = Math.ceil(total / cols), cell = Math.min(w / cols, rows ? maxH / rows : w / cols);
+  const left = x + (w - cell * cols) / 2, r = cell * 0.43;
+  for (const b of clothBeads(total, filled)) {
+    const cx = left + (b.col + 0.5) * cell, cy = y + (b.row + 0.5) * cell;
+    g.beginPath(); g.arc(cx, cy, b.filled ? r : r - 1.5, 0, Math.PI * 2);
+    if (!b.filled) { g.strokeStyle = '#B9C6D3'; g.lineWidth = 2.5; g.stroke(); continue; }
+    g.fillStyle = HEX[b.colour]; g.fill();
+    g.beginPath(); g.arc(cx - r * 0.3, cy - r * 0.3, r * 0.22, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
   }
-  flow(g, [['How to pay:', true], [' use your BP number as the reference (for example BP-0123)', false], ...(d.site ? [[', pay in the app at ', false], [d.site, true]] : []), [', or send your proof of payment to an admin.', false]], 70, dy + 140, W - 140, 27, 38, '#33405A');
+  return y + rows * cell;
+}
+
+/** Contribution progress (1080 x 1350), 2.79.0: the bead cloth. d: { society, motto, id, person, collected, limit, due, each }. */
+export async function progressCard(d0) {
+  const d = named(d0), t = progressPictureText(d);
+  const c = canvas(), g = c.getContext('2d');
+  g.fillStyle = '#F2F6FA'; g.fillRect(0, 0, W, H);
+  g.fillStyle = HEX.n; g.fillRect(0, 0, W, 156);
+  band(g, 156);
+  await logo(g, 66, 26, 104);
+  g.fillStyle = WHITE; g.font = `800 ${fit(g, d.society, 800, SANS, 52, 800)}px ${SANS}`; g.fillText(d.society, 204, 96);
+  // Title and who it is for.
+  let y = flow(g, [[t.title, true]], 70, 260, W - 140, 56, 62, HEX.n);
+  g.font = `400 34px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.sub, 70, y - 8);
+  y = cloth(g, t.beads.total, t.beads.filled, 70, y + 22, W - 140, 470);
+  // The amount, with its few words beside it.
+  g.font = `800 ${fit(g, t.big, 800, SANS, 120, 560)}px ${SANS}`; g.fillStyle = HEX.n; g.fillText(t.big, 66, y + 132);
+  const bw = g.measureText(t.big).width;
+  g.font = `400 36px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.after, 66 + bw + 24, y + 132);
+  y = flow(g, [[t.note, false]], 70, y + (t.reached ? 210 : 192), W - 140, t.reached ? 40 : 30, t.reached ? 54 : 42, '#33405A');
+  if (t.due) {
+    rr(g, 70, y - 8, W - 140, 90, 20); g.fillStyle = HEX.n; g.fill();
+    g.font = `500 30px ${SANS}`; g.fillStyle = WHITE; g.fillText('Please pay by', 104, y + 48);
+    g.textAlign = 'right'; g.fillStyle = GOLD2; g.font = `800 ${fit(g, t.due, 800, SANS, 40, 600)}px ${SANS}`; g.fillText(t.due, W - 104, y + 50); g.textAlign = 'left';
+    y += 82;
+  }
+  if (t.how) flow(g, [[t.how, false]], 70, y + 48, W - 140, 28, 38, '#33405A');
   footer(g, d.motto);
   return c;
 }

@@ -93,7 +93,7 @@ test('the new Home lines are said with t() so they are translated', () => {
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
   // 2.33.0: the days left are said after the name of the one item that carries a date ("due Mon, 21 Dec (2 days left)"), no
   // longer in a sentence of their own with the amount again.
-  for (const s of ['due {date} ({n} days left)', 'due {date} (1 day left)', 'due today at {time}', 'You have until {when} for the late {name}.', '{n} in a row paid on time. Thank you!'])
+  for (const s of ['due {date} ({n} days left)', 'due {date} (1 day left)', 'due today at {time}', 'You have until {when} for the late {name}.', 'Your own beads', 'You helped {n} families. Siyabonga.'])
     assert.ok(app.includes(`t('${s}'`), s);
   assert.ok(!app.includes("t('R{amount} for the late {name} is due"), 'the old countdown sentence, with the amount a second time, is gone');
   // 2.27.2: the extra time is said with its time of day ("Thu, 24 Dec, 15:00"); 2.33.0: only one item has a date, and never a

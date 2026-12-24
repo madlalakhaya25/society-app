@@ -54,11 +54,15 @@ export function slipKeeper({ ask, get, now = () => Date.now(), made = (b) => URL
     bytes(path);
     const e = kept.get(path);
     if (!e.url) {
-      // Made once and freed when the slip is dropped. One dropped while it was downloading gets no address kept (nothing to free later).
-      e.url = e.bytes.then((b) => { if (!b || kept.get(path) !== e) return b ? made(b) : null; if (!e.made) e.made = made(b); return e.made; });
+      // Made once and freed when the slip is dropped. One dropped while it was downloading gets none: it could never be freed (2.79.0).
+      e.url = e.bytes.then((b) => { if (!b || kept.get(path) !== e) return null; if (!e.made) e.made = made(b); return e.made; });
       e.url.catch(() => {});
     }
     return e.url;
+  }
+  /** 2.79.0: the large view of a slip is closed. One that is not waiting for a check (opened from a member page) is not kept. */
+  function shut(path, waiting) {
+    if (path && !(waiting || []).includes(path)) forget(path);
   }
   /** Keep only the slips of these paths (the payments still waiting); the others are dropped. */
   function keepOnly(paths) {
@@ -66,5 +70,5 @@ export function slipKeeper({ ask, get, now = () => Date.now(), made = (b) => URL
     [...kept.keys()].forEach((p) => { if (!keep.has(p)) forget(p); });
     [...links.keys()].forEach((p) => { if (!keep.has(p)) links.delete(p); });
   }
-  return { link, bytes, picture, keepOnly, forget, size: () => kept.size };
+  return { link, bytes, picture, keepOnly, forget, shut, size: () => kept.size };
 }

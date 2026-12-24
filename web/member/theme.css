@@ -56,6 +56,10 @@
   --ease:cubic-bezier(.2,.8,.2,1);--t-press:150ms;--t-view:220ms;
   --bead-h:10px;
   --bead:radial-gradient(circle,#EBB963 1.2px,transparent 1.6px) 0 0/8px 8px,#002F57;
+  /* 2.79.0: the bead work (beads.js): navy, blue, silver-blue, gold, orange; cream, flame and white for the quiet Home's candle,
+     the light on a bead, and the soft glow behind the candle */
+  --bd-n:#002F57;--bd-b:#2B70A4;--bd-s:#A7D0ED;--bd-g:#EBB963;--bd-o:#CC842C;--bd-c:#FFF3D6;--bd-f:#F8DA98;--bd-w:#F4F8FC;
+  --bd-hl:rgba(255,255,255,.45);--glow:rgba(255,214,140,.22);
   --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
   --hero-ink:#fff;--head-bg:#fff;--head-ink:var(--navy);--head-sub:var(--muted);
 }
@@ -91,6 +95,7 @@
   --bead-h:8px;--bead:radial-gradient(circle,#A7D0ED 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#EBB963 1px,transparent 1.6px) 8px 0/16px 8px,#002F57;
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
   --hero-ink:#fff;--head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
+  --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;
 }
 :root[data-look="indigo"]{
   /* Shweshwe indigo (2.63.0): indigo cloth, the white shweshwe print in the header and a gold zig-zag hem under it. Light, like
@@ -134,6 +139,7 @@
   --head-base:#10161E;
   --head-bg:radial-gradient(1px 1px at 14% 30%,#F3CE8A,transparent),radial-gradient(1px 1px at 52% 70%,#AEB8C4,transparent),radial-gradient(1px 1px at 78% 24%,#F3CE8A,transparent),#10161E;
   --head-ink:#F5F7FA;--head-sub:#AEB8C4;
+  --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;
 }
 :root[data-look="clear"]{
   /* Big and clear (2.63.0), for older members and bright sunlight: black words on white, thick dark lines, bigger writing and taller
@@ -150,6 +156,18 @@
   --head-bg:#002F57;--head-ink:#fff;--head-sub:#fff;
 }
 /* Shared pieces used by both sites. Site layout is in each site's style.css. */
+/* 2.79.0: the bead work (beads.js draws it; only the colours are here) */
+.beadsvg{display:block}
+.beadsvg .bd-n{fill:var(--bd-n)}.beadsvg .bd-b{fill:var(--bd-b)}.beadsvg .bd-s{fill:var(--bd-s)}.beadsvg .bd-g{fill:var(--bd-g)}
+.beadsvg .bd-o{fill:var(--bd-o)}.beadsvg .bd-c{fill:var(--bd-c)}.beadsvg .bd-f{fill:var(--bd-f)}.beadsvg .bd-w{fill:var(--bd-w)}
+.beadsvg .bd-hl{fill:var(--bd-hl)}
+.beadsvg .bd-e{fill:none;stroke:var(--border);stroke-width:.8;opacity:.45}
+.beadsvg.mark{width:44px;height:44px;flex-shrink:0}
+.beadsvg.cloth,.beadsvg.band{width:100%;height:auto}
+.motto{text-align:center;margin:0 0 16px}
+.motto .motto1{margin:0;font-size:var(--fs-h2);font-weight:800;color:var(--navy)}
+.motto .motto2{margin:var(--s1) 0 var(--s3);font-size:var(--fs-small);color:var(--muted)}
+.motto .beadsvg.band{max-width:260px;margin:0 auto}
 /* The header: the bead strip under it */
 header{background:var(--head-bg);position:relative}
 header::after{content:'';display:block;height:var(--bead-h);background:var(--bead)}

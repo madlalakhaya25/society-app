@@ -406,9 +406,6 @@ function audit() {
   const home = await s.evaluate(() => ({ h: document.getElementById('home-h').textContent, ok: !!document.querySelector('#acct #okcard'), owe: !!document.querySelector('#acct #owecard'),
     tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), big: ((document.querySelector('#okcard .big') || {}).textContent || '').trim() }));
   if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || !/^All paid\./.test(home.big) || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details') { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the calm "All paid." card and five tiles, got ' + JSON.stringify(home)); }
-  // 2.18.0: one gold line while a request is on a name hold, and "See my request".
-  const hh = await s.evaluate(() => ({ line: (document.querySelector('#homehold .msg.warn .mh') || {}).textContent || '', go: !!document.querySelector('#homehold [data-go="report"]') }));
-  if (hh.line !== 'Request C-0010: names being checked' || !hh.go) { famBad = true; console.log('HOME NAME HOLD: expected "Request C-0010: names being checked" and "See my request", got ' + JSON.stringify(hh)); }
   // 2.70.0: the BP number as the bank reference: the card says it once, with a big Copy button and Got it (which hides it).
   const rt = await s.evaluate(() => ({ text: ((document.querySelector('#homeref .reftip p') || {}).textContent || '').trim(), copy: ((document.querySelector('#homeref .reftip .btn') || {}).textContent || '').trim(), ok: !!document.getElementById('reftip-ok') }));
   if (rt.text !== 'Please use BP-0101 as the reference when you pay. It lets us find your payment in the bank straight away.' || rt.copy !== 'Copy BP-0101' || !rt.ok) { famBad = true; console.log('HOME REFERENCE CARD (2.70.0): expected the sentence, "Copy BP-0101" and Got it, got ' + JSON.stringify(rt)); }
@@ -540,6 +537,15 @@ function audit() {
   if (!/on hold/i.test(holdLine) || /fully active/i.test(holdLine)) { famBad = true; console.log('ON HOLD: the status line should say support is on hold, got ' + JSON.stringify(holdLine)); }
   // 2.74.0: on hold, the buddy link stays inside the three choices (I need help), not under the money card.
   if (await hm.$('#homebud details')) { famBad = true; console.log('BUDDY ON HOLD (2.74.0): the fold under the money card is only for a member not on hold'); }
+  // 2.79.0: a family dealing with a death (BP-0103, a request on a name hold) gets the quiet Home: no "All paid", no tips or asks.
+  const tokQ = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0103', role: 'member' })).toString('base64url') + '.s';
+  const qh = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokQ);
+  await qh.goto(`${BASE}/member/index.html`); await qh.waitForTimeout(1200); await shot(qh, 'm-home-quiet');
+  const quiet = await qh.evaluate(() => ({ h: document.getElementById('home-h').textContent, rest: /Lala ngoxolo/.test(document.getElementById('acct').textContent),
+    words: [...document.querySelectorAll('#acct .qcard h2')].map((e) => e.textContent), see: !!document.querySelector('#acct .qcard [data-go="report"]'),
+    cheer: !!document.querySelector('#acct #okcard, #acct #ownbeads, #acct #homeboost .card, #homeref .reftip'),
+    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()) }));
+  if (!/^We are sorry for your loss, /.test(quiet.h) || !quiet.rest || !quiet.words.includes('Names being checked') || !quiet.see || quiet.cheer || quiet.tiles.join('|') !== 'Pay|My family|Report another death|Help|My details') { famBad = true; console.log('QUIET HOME (2.79.0): expected the sorry greeting, "Lala ngoxolo", "Names being checked" with "See my request", nothing cheerful and "Report another death", got ' + JSON.stringify(quiet)); }
   // Member who owes the registration fee: the "Pay now" card must be visible without scrolling.
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
