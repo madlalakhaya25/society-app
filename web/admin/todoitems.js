@@ -23,7 +23,7 @@ import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
 import { needsSecond, tapTwice } from './adminnav.js';
-import { run, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
+import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
@@ -576,8 +576,7 @@ export async function readProofFor(i, btn) {
   const x = S.todo.payments[i]; if (!x || !x.file) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Reading… (the first time takes longer)'; }
   try {
-    const r = await run('adminFileLink', { path: x.file }, false);
-    x.read = await readProof(r.url, /\.pdf(\?|$)/i.test(x.file));
+    x.read = await readProof(await slips.bytes(x.file), /\.pdf(\?|$)/i.test(x.file)); // 2.78.0: the same bytes as the picture
     // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
     if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: proofFacts(x.read) }, (r) => {
       const m = [sameSlipMsg(x.no, r), ...((r && r.flags) || [])].filter(Boolean).join('; '); if (!m) return;
@@ -618,12 +617,12 @@ export async function loadThumbs() {
     while (n < todo.length) {
       const b = todo[n++]; b.dataset.done = '1';
       try {
-        const r = await run('adminFileLink', { path: b.dataset.thumb }, false);
-        if (!r || !r.url || !document.body.contains(b)) continue;
+        const src = await slips.picture(b.dataset.thumb); // 2.78.0: downloaded once, read from the same bytes (slipkeep.js)
+        if (!src || !document.body.contains(b)) { if (!src) { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); } continue; }
         const img = new Image(); img.alt = 'Proof of payment';
         img.onload = () => { b.textContent = ''; b.appendChild(img); };
         img.onerror = () => { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); };
-        img.src = r.url;
+        img.src = src;
       } catch { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); }
     }
   };
@@ -1342,12 +1341,14 @@ export function checkingNow(x) {
 }
 export async function openFile(path) {
   // Opening a payment's proof on To do claims it (app.js: phoneClaim; on a laptop the payment shown is claimed already).
+  // 2.78.0: the link and the picture this page already has are used (slipkeep.js); a link near its end is asked again.
+  busy(true, 'Opening…');
   try {
-    const r = await run('adminFileLink', { path }, 'Opening…');
+    const r = await slips.link(path);
     if (r.drive) return driveNote(r.drive); // 2.66.0: the app's copy was deleted; the slip is in Google Drive
     if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }
-    openLightbox(r.url);
-  } catch (e) { toast(e.message, 'err'); }
+    openLightbox(await slips.picture(path));
+  } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
 }
 /** 2.66.0: a slip kept only in Google Drive: say so, with the link (a new tab opened after a wait is often blocked by the phone). */
 function driveNote(url) {
