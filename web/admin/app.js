@@ -17,7 +17,6 @@ import { moneyCheckView } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
-import { problemsView } from './problems.js'; // 2.64.0: Errors and slow calls
 import { storageView } from './storage.js'; // 2.66.0: Storage and backups
 import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
@@ -27,13 +26,14 @@ import { reasonEl } from './reasons.js';
 import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.56.1: Back closes an open bottom sheet
 import { payersView } from './payers.js';
 // 2.67.0: screens most admins open rarely load the first time they are opened, so there is less to download before the sign-in
-// page shows (Bank check and Bank vs app, Fix the money, the pictures, This week). They are still kept for offline use (sw.js).
+// page shows (Bank check and Bank vs app, Fix the money, the pictures, This week, Errors and slow calls). They are still kept for offline use (sw.js).
 // A file that does not load is left as a problem of its own (Promise.reject), whatever the caller does with it (Back ignores
 // errors): backend.js shows the usual message and reports it to Errors and slow calls as a page file that did not load.
 const later = (file, name) => (...a) => import(file).then((m) => m[name](...a), (e) => { Promise.reject(e); });
 const reconcileView = later('./moneycheck.js', 'reconcileView');
 const bankGapView = later('./bankgap.js', 'bankGapView'); // 2.56.0, Bank vs app
 const weekView = later('./week.js', 'weekView');
+const problemsView = later('./problems.js', 'problemsView'); // 2.64.0: Errors and slow calls (super admins and the owner)
 const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'), otherToolsView = later('./fixmoney.js', 'otherToolsView');
 const [helpCellView, lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['helpCellView', 'lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
 

@@ -17,7 +17,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   the same amount, date, reference and account number as before. Photos admins add with "Record a payment" are made smaller the
   same way.
 - **Both sites open faster on slow data:** the phone asks for all the start files at once, and on the admin site Bank check, Bank
-  vs app, Fix the money, the pictures and This week load the first time they are opened. In a slow-3G test the admin sign-in page
+  vs app, Fix the money, the pictures, This week and Errors and slow calls load the first time they are opened. In a slow-3G test the admin sign-in page
   was ready in 7.7 s instead of 9.1 s, and the member page in 3.3 s instead of 3.9 s.
 - **Files that never change are kept on the phone longer:** the proof-reading libraries for a year (their folders now carry their
   version), the how-to videos and the icons for a week. The pages, the code and the version are still checked every time.
