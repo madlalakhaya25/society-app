@@ -270,7 +270,7 @@ function slipLineHtml(x) {
   return (x.read && !x.read.error ? `<p class="muted robotread">${readLine(x)}</p>` : '') + depositLineHtml(x);
 }
 /**
- * 2.70.0: what a cash deposit slip says that helps find its bank line: the time (the order of the day's lines), the reference or the
+ * 2.73.0: what a cash deposit slip says that helps find its bank line: the time (the order of the day's lines), the reference or the
  * depositor's name, and where it was paid. One short line, from this page's read or Claude's. '' when it is not a deposit slip.
  */
 export function depositLine(x, robot = true) {
@@ -282,7 +282,7 @@ export function depositLine(x, robot = true) {
 }
 const depositLineHtml = (x, robot) => { const t = depositLine(x, robot); return t ? `<p class="muted robotread cdline">${esc(t)}</p>` : ''; };
 /**
- * 2.70.0: the slip looks like a cash deposit slip (this page's read or Claude's) but the member chose EFT: "This looks like a cash
+ * 2.73.0: the slip looks like a cash deposit slip (this page's read or Claude's) but the member chose EFT: "This looks like a cash
  * deposit slip. Is it?" with two answers (adminSetPayMethod). Asked once; nothing changes until a full admin answers.
  */
 /** Asked while the member chose EFT and any reading of the slip (this browser's, the saved one or Claude's) says cash deposit: the admin decides. */
@@ -576,9 +576,9 @@ export async function readProofFor(i, btn) {
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
   const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
   const ln = $('pl' + i); if (ln) ln.innerHTML = slipLineHtml(x); // 2.32.0: the one line at the top of the card
-  const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i); // 2.70.0: "This looks like a cash deposit slip. Is it?"
+  const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i); // 2.73.0: "This looks like a cash deposit slip. Is it?"
 }
-/** What is kept on the payment from a read (adminSaveProofFacts); 2.70.0: a cash deposit slip's kind, time, place and depositor. */
+/** What is kept on the payment from a read (adminSaveProofFacts); 2.73.0: a cash deposit slip's kind, time, place and depositor. */
 export const proofFacts = (f) => ({ amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref, accounts: f.accounts, edited: f.edited,
   ...(f.time ? { time: f.time } : {}), ...(f.kind === 'deposit' ? { kind: 'deposit', where: f.where || '', depositor: f.depositor || '' } : {}) });
 /** 2.39.0: an element of a payment card that is not inside a closed fold-out (To do > Payments to check on a phone). */

@@ -153,9 +153,9 @@ for (const pre of ['pay', 'rep', 'bank', 'bud']) for (const id of [pre + '-cam',
     $(id).value = ''; if (pre === 'pay') { SHARED = null; kindReset(); } PICK_VIA[pre] = id.endsWith('-cam') ? 'cam' : 'file'; usePick(pre, f);
   };
 }
-/** 2.70.0: how each form's file came: 'cam' (Take a photo), 'file' (Choose from phone) or 'share' (shared from the banking app). */
+/** 2.73.0: how each form's file came: 'cam' (Take a photo), 'file' (Choose from phone) or 'share' (shared from the banking app). */
 const PICK_VIA = {};
-/** 2.70.0: the Pay file "Is this a cash deposit slip?" was answered for (asked once per file). */
+/** 2.73.0: the Pay file "Is this a cash deposit slip?" was answered for (asked once per file). */
 let KIND_ASKED = null;
 /** 2.73.0: the question goes, and is asked afresh, whenever the way of paying, the file or the step changes (never a stale answer). */
 function kindReset() { KIND_ASKED = null; const b = $('pay-kindask'); if (b) { b.classList.add('hide'); b.innerHTML = ''; } }
@@ -1309,7 +1309,7 @@ function payTop() {
 }
 async function renderPay() {
   $('e-pay').textContent = ''; clearPick('pay'); PAY_ONLY_HELP = () => false; payBigAsk(false);
-  // 2.70.0 (the owner, 24 Dec 2026): nothing is ticked: the member chooses, so a cash deposit is not kept as EFT by mistake.
+  // 2.73.0 (the owner, 24 Dec 2026): nothing is ticked: the member chooses, so a cash deposit is not kept as EFT by mistake.
   document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = false; });
   kindReset();
   if (SHARED) { PICK_VIA.pay = 'share'; usePick('pay', SHARED); } // a proof shared from the banking app or WhatsApp
@@ -1422,7 +1422,7 @@ function payStep2Problem() {
   return '';
 }
 /**
- * 2.70.0: the member chose EFT but the proof is a photo of a paper slip (memberux.js depositAsk): "Is this a cash deposit slip?" once
+ * 2.73.0: the member chose EFT but the proof is a photo of a paper slip (memberux.js depositAsk): "Is this a cash deposit slip?" once
  * for this file. Yes ticks Cash deposit, No ticks EFT; either answer sends the proof at once, once (2.73.0: a second tap in the same
  * instant does nothing). true: the question is shown (nothing sent yet).
  */
@@ -1512,7 +1512,7 @@ $('b-pay').onclick = async () => {
     if (!$('pay-date').value) { $('pay-datebox').open = true; throw new Error('Please choose the date you paid.'); }
     const how = document.querySelector('input[name="pay-how"]:checked');
     if (!how) throw new Error(t('Please choose how you paid.'));
-    if (await payKindAsked(how.value)) return; // 2.70.0: "Is this a cash deposit slip?"
+    if (await payKindAsked(how.value)) return; // 2.73.0: "Is this a cash deposit slip?"
     const file = await readFile('pay');
     // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead. 2.55.10: the help goes with it
     // only when it counts (helpGive), so money never goes to help after Pay said "nothing goes to help this time".

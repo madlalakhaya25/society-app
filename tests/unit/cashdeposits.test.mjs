@@ -341,3 +341,10 @@ test('admin To do asks "cash deposit slip?" when any reading of an EFT slip says
   assert.equal(kindAsk({ method: 'Cash deposit', proofRead: { kind: 'deposit' } }), false);
   assert.equal(kindAsk({ method: 'EFT', proofRead: { kind: 'eft' } }), false);
 });
+
+test('"N tied by the app" names the cash deposit rule in plain words', async () => {
+  const { ruleWords } = await import('../../web/admin/autoties.js').catch(() => ({}));
+  const src = read('../../web/admin/autoties.js');
+  assert.match(src, /r === 'cd-ref' \? 'cash deposit: BP number or the slip reference, the only pair'/);
+  if (ruleWords) assert.strictEqual(ruleWords('cd-ref'), 'cash deposit: BP number or the slip reference, the only pair');
+});

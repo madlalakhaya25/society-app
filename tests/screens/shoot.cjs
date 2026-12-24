@@ -28,7 +28,7 @@ const handle = require('./mock.cjs');
       // 2.61.0: an open one on the approved request (made up; a real family has the pot or help to finish, never both), so its progress
       // bar, line and picture button are checked on Families to pay, and the picture is drawn.
       { no: 'C-0006', callId: 'L-0007', person: 'Mavis Ndlovu', short: 2750, asked: 150, each: 20, opensAt: D('2026-11-30T10:00Z'), closesAt: D('2026-12-07T10:00Z'), state: 'open', given: 1240, givers: 62, back: 0, off: 0, done: '', by: 'Owner', at: D('2026-11-30T10:00Z'), stopped: null, room: 1510, backUntil: D('2027-02-28T10:00Z'), collected: 12250, limit: 15000 }] };
-  // 2.70.0, cash deposit slips (made up): a cash deposit whose slip was read (time, place, depositor), and an EFT whose slip reads as a
+  // 2.73.0, cash deposit slips (made up): a cash deposit whose slip was read (time, place, depositor), and an EFT whose slip reads as a
   // cash deposit slip, so the payment card asks "This looks like a cash deposit slip. Is it?".
   const dep = (no, bp, member, method, proofRead, at) => { fx.docs[`${fx.P}/payments/${no}`] = { no, bp, member, items: ['L-0007'], amount: 75, paidOn: at.slice(0, 10), method, from: member, recordedBy: '', file: 'slips/x.jpg', checks: '', status: 'to-check', receivedAt: { $date: at }, proofRead }; };
   dep('P-0457', 'BP-0107', 'Ayanda Ndlovu', 'Cash deposit', { amounts: [75], dates: ['2026-11-26'], times: ['14:32'], time: '14:32', ref: 'BP0107', kind: 'deposit', where: 'ATM S1234', depositor: 'A Ndlovu' }, '2026-11-26T15:00:00.000Z');
@@ -240,13 +240,13 @@ function audit() {
     if (!(k.rows >= 2 && k.on === '0' && moved === '1' && after.rows === k.rows - 1 && after.undo && back === k.rows)) { payBad = true; console.log('LAPTOP KEYS: expected rows, arrow to move, R to reject with Undo; got ' + JSON.stringify({ k, moved, after, back })); }
     else console.log('ok: laptop payments: list and chosen payment, arrow keys, R with undo');
   }
-  // 2.70.0: a cash deposit's card says "Cash deposit" and what its slip says (time, place, depositor); an EFT whose slip reads as a cash
+  // 2.73.0: a cash deposit's card says "Cash deposit" and what its slip says (time, place, depositor); an EFT whose slip reads as a cash
   // deposit slip asks "This looks like a cash deposit slip. Is it?".
   if (W < 900) { // on a phone every payment is its own fold-out (on a laptop only the chosen one shows)
     await a.evaluate(() => document.querySelectorAll('details.payf').forEach((d) => { d.open = true; })); await a.waitForTimeout(300);
     await shot(a, 'a-pay-deposit');
     const cd = await a.evaluate(() => ({ chip: document.querySelectorAll('.card.pay .cdchip').length, line: [...document.querySelectorAll('.card.pay .cdline')].map((x) => x.textContent), ask: document.querySelectorAll('.card.pay .kindask [data-paykind]').length }));
-    if (cd.chip < 1 || !cd.line.some((x) => /^Deposit slip: paid at 14:32 · ATM S1234 · ref "BP0107" · depositor "A Ndlovu"$/.test(x)) || cd.ask !== 2) { payBad = true; console.log('CASH DEPOSIT CARD (2.70.0): expected the Cash deposit label, the slip line and the question with two answers; got ' + JSON.stringify(cd)); }
+    if (cd.chip < 1 || !cd.line.some((x) => /^Deposit slip: paid at 14:32 · ATM S1234 · ref "BP0107" · depositor "A Ndlovu"$/.test(x)) || cd.ask !== 2) { payBad = true; console.log('CASH DEPOSIT CARD (2.73.0): expected the Cash deposit label, the slip line and the question with two answers; got ' + JSON.stringify(cd)); }
   }
   // The contribution tools sit under each card's folds ("See who still owes" since 2.10.0): open them before clicking.
   const openFolds = (pg) => pg.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));
@@ -430,11 +430,11 @@ function audit() {
   const ps2 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s1: !document.getElementById('pay-s1').classList.contains('hide'), s2: !document.getElementById('pay-s2').classList.contains('hide') }));
   await shot(s, 'm-pay-2');
   await s.evaluate(() => { const d = document.getElementById('pay-datebox'); if (d) d.open = true; }); await shot(s, 'm-pay-date');
-  // 2.70.0: no way of paying is ticked; Next asks the member to choose (then EFT is chosen for the rest of the steps).
+  // 2.73.0: no way of paying is ticked; Next asks the member to choose (then EFT is chosen for the rest of the steps).
   const howNone = await s.evaluate(() => document.querySelectorAll('input[name="pay-how"]:checked').length);
   await s.click('#pay-next2'); await s.waitForTimeout(200); await shot(s, 'm-pay-choice');
   const howSaid = await s.evaluate(() => ({ err: document.getElementById('e-pay2').textContent, s2: !document.getElementById('pay-s2').classList.contains('hide'), cash: /Cash deposit at the bank or ATM/.test(document.getElementById('pay-s2').textContent) }));
-  if (howNone !== 0 || !/choose how you paid/.test(howSaid.err) || !howSaid.s2 || !howSaid.cash) { payBad = true; console.log('PAY CHOICE (2.70.0): expected nothing ticked, "Please choose how you paid." on step 2 and "Cash deposit at the bank or ATM"; got ' + JSON.stringify({ howNone, howSaid })); }
+  if (howNone !== 0 || !/choose how you paid/.test(howSaid.err) || !howSaid.s2 || !howSaid.cash) { payBad = true; console.log('PAY CHOICE (2.73.0): expected nothing ticked, "Please choose how you paid." on step 2 and "Cash deposit at the bank or ATM"; got ' + JSON.stringify({ howNone, howSaid })); }
   await s.click('#v-pay .choice:has(input[value="EFT"])');
   // 2.55.14: a very large amount is asked about once ("You typed R5,000. Is that right?"); the amount is put back after.
   const amt0 = await s.inputValue('#pay-amt');
@@ -445,11 +445,11 @@ function audit() {
   await s.click('#pay-next2'); await s.waitForTimeout(300);
   const ps3 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s3: !document.getElementById('pay-s3').classList.contains('hide'), send: !!document.querySelector('#pay-s3 #b-pay') }));
   await shot(s, 'm-pay-3');
-  // 2.70.0: EFT chosen, and a photo taken here: "Is this a cash deposit slip?" before anything is sent.
+  // 2.73.0: EFT chosen, and a photo taken here: "Is this a cash deposit slip?" before anything is sent.
   await s.setInputFiles('#pay-cam', path.join(__dirname, 'slip.png')); await s.waitForTimeout(200);
   await s.click('#b-pay'); await s.waitForTimeout(300); await shot(s, 'm-pay-kindask');
   const ka = await s.evaluate(() => ({ shown: !document.getElementById('pay-kindask').classList.contains('hide'), text: document.getElementById('pay-kindask').textContent, yes: !!document.getElementById('pay-kindyes'), no: !!document.getElementById('pay-kindno'), s3: !document.getElementById('pay-s3').classList.contains('hide') }));
-  if (!ka.shown || !/Is this a cash deposit slip\?/.test(ka.text) || !ka.yes || !ka.no || !ka.s3) { payBad = true; console.log('DEPOSIT SLIP QUESTION (2.70.0): expected "Is this a cash deposit slip?" with two answers on step 3; got ' + JSON.stringify(ka)); }
+  if (!ka.shown || !/Is this a cash deposit slip\?/.test(ka.text) || !ka.yes || !ka.no || !ka.s3) { payBad = true; console.log('DEPOSIT SLIP QUESTION (2.73.0): expected "Is this a cash deposit slip?" with two answers on step 3; got ' + JSON.stringify(ka)); }
   if (ps1.step !== 'Step 1 of 3' || ps1.s2 || !ps1.warn || ps2.step !== 'Step 2 of 3' || ps2.s1 || !ps2.s2 || ps3.step !== 'Step 3 of 3' || !ps3.s3 || !ps3.send) { famBad = true; console.log('PAY STEPS (2.35.0): expected Step 1 of 3 with the bank warning, then 2, then 3 with Send; got ' + JSON.stringify({ ps1, ps2, ps3 })); }
   await go(s, 'home');
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in). 2.33.0: BP-0101 has requests, so the form opens

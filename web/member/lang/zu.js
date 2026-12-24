@@ -894,7 +894,7 @@ export default {
   "No, it is a normal payment": "Cha, yinkokhelo evamile",
   "Give R{amount} to both families": "Nikela ngo-R{amount} emindenini yomibili",
   "Give R{amount} to all {n} families": "Nikela ngo-R{amount} emindenini yonke engu-{n}",
-  // 2.70.0: cash deposit slips on Pay (drafts for a first-language reader)
+  // 2.73.0: cash deposit slips on Pay (drafts for a first-language reader)
   "Cash deposit at the bank or ATM": "Idiphozithi yemali ebhange noma e-ATM",
   "Is this a cash deposit slip?": "Ingabe lena yislip sediphozithi yemali?",
   "You chose EFT / app, but this looks like a photo of a paper slip.": "Ukhethe i-EFT / app, kodwa lokhu kubukeka njengesithombe seslip sephepha.",

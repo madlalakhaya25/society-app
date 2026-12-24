@@ -894,7 +894,7 @@ export default {
   "No, it is a normal payment": "Che, ke tefo e tlwaelehileng",
   "Give R{amount} to both families": "Fana ka R{amount} ho malapa a mabedi",
   "Give R{amount} to all {n} families": "Fana ka R{amount} ho malapa ohle a {n}",
-  // 2.70.0: cash deposit slips on Pay (drafts for a first-language reader)
+  // 2.73.0: cash deposit slips on Pay (drafts for a first-language reader)
   "Cash deposit at the bank or ATM": "Depositi ea chelete bankeng kapa ATM",
   "Is this a cash deposit slip?": "Na ena ke slip ya depositi ea chelete?",
   "You chose EFT / app, but this looks like a photo of a paper slip.": "O kgethile EFT / app, empa sena se shebahala jwalo ka foto ya slip ya pampiri.",

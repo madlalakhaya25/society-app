@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.70.0, cash deposit slips and their bank lines (the owner, 24 Dec 2026: "some [cash deposits] on the bank statements do have reference
+// 2.73.0, cash deposit slips and their bank lines (the owner, 24 Dec 2026: "some [cash deposits] on the bank statements do have reference
 // number somewhere, or the name somewhere… the most important is the time, cash deposit slips do have the time and dates, and we can
 // almost figure out from the statements"). Pure functions, used by tiematch.js (the screen, the save and the night run find the same
 // pairs). A cash deposit (method "Cash deposit" only) is looked for only on its own rules:

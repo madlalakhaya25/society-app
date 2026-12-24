@@ -39,7 +39,7 @@ import { memoryMap } from './payers.js';
 import { depositKeys, depositIds, rands } from './banklines.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 import { recordFault } from './errlog.js'; // 2.64.0: a read the night check could not make is a fault too
-import { isDepositMethod } from './depositmatch.js'; // 2.70.0: a cash deposit is named as one
+import { isDepositMethod } from './depositmatch.js'; // 2.73.0: a cash deposit is named as one
 
 /**
  * 2.56.0: Bank vs app for a saved statement whose lines were kept (bankStatements, bankLines), or null (a statement saved before

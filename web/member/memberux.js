@@ -116,7 +116,7 @@ export const repStepOf = (state) => (state && state.v === 'report' && [1, 2, 3].
 export const boostMineLine = ({ state, back }) => (state === 'off' || state === 'back' ? state : Number(back) > 0.004 ? 'some' : 'thanks');
 
 /*
- * 2.70.0, cash deposit slips (the owner, 24 Dec 2026: "have an option like a cash deposit slip, EFT etc. when paying, so we know we're
+ * 2.73.0, cash deposit slips (the owner, 24 Dec 2026: "have an option like a cash deposit slip, EFT etc. when paying, so we know we're
  * dealing with a cash deposit slip"). Pay no longer ticks EFT by itself: the member chooses. A member who chose EFT but adds a photo
  * of a paper slip is asked once "Is this a cash deposit slip?". The slip's words are not read on the member's phone (the reader is
  * about 9 MB: too much data); a photo taken with the phone's camera is what a paper slip looks like, and an EFT proof is a

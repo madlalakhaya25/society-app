@@ -23,7 +23,7 @@ export function factsFrom(text) {
   for (const m of t.matchAll(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/g)) { const d = iso(+m[3], +m[2], +m[1]); if (d) dates.add(d); }
   for (const m of t.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(20\d{2})\b/g)) { const mo = MONTHS[m[2].slice(0, 4).toLowerCase()] || MONTHS[m[2].slice(0, 3).toLowerCase()]; const d = mo && iso(+m[3], mo, +m[1]); if (d) dates.add(d); }
   // Times ("09:12", "14:32:05"): the statement has no times, but the order of payments in a day helps tell two R75s apart.
-  // 2.70.0: "2:32 PM", "2.32pm" and "14h32" too (a cash deposit slip or an ATM receipt), always kept as 24-hour "14:32".
+  // 2.73.0: "2:32 PM", "2.32pm" and "14h32" too (a cash deposit slip or an ATM receipt), always kept as 24-hour "14:32".
   const times = new Set();
   for (const m of t.matchAll(/\b([01]?\d|2[0-3])([:h.])([0-5]\d)(?::[0-5]\d)?(?!\d)(?:\s?([ap])\.?\s?m\b\.?)?/gi)) {
     const h = +m[1], ap = (m[4] || '').toLowerCase();
@@ -48,7 +48,7 @@ export function factsFrom(text) {
 }
 
 /*
- * 2.70.0, cash deposit slips (the owner, 24 Dec 2026: "cash deposit slips do have the time and dates, and we can almost figure out
+ * 2.73.0, cash deposit slips (the owner, 24 Dec 2026: "cash deposit slips do have the time and dates, and we can almost figure out
  * from the statements"). A slip from a bank branch or an ATM says so in its words; an EFT proof from a banking app talks about a
  * beneficiary or a transfer. "Branch code" is on EFT proofs too (the society's bank details), so it never counts.
  */

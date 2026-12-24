@@ -37,7 +37,7 @@ const MUST_LOG = [
   'adminRobotSuggest', 'adminRobotDoubleNote', 'adminRobotSuggestUndo', 'adminPayerSuggest', // Claude (the robot)
   'submitPayment', 'submitRequest', 'memberChangeCode', 'memberSaveFamily', 'acceptPopia', 'memberSetId', 'memberBankLetter', 'memberRequestAddPerson', // members themselves
   'adminMarkReminded', 'adminSaveProofFacts', // were not logged before 2.64.0
-  'adminSetPayMethod', // 2.70.0: EFT or a cash deposit
+  'adminSetPayMethod', // 2.73.0: EFT or a cash deposit
 ];
 
 test('every action of the api is sorted, and the lists name only actions that exist', () => {

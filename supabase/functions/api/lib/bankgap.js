@@ -204,7 +204,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     }
   }
   const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no)).map(payRow);
-  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory, allLines: lines }); // 2.70.0: the day order
+  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory, allLines: lines }); // 2.73.0: the day order
   const inTie = new Map();
   // 2.72.0: while automatic tying is switched off (autoOff), nothing is certain: two admins tie every line.
   for (const t of match.certain) { const tier = autoOff || t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }

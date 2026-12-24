@@ -57,7 +57,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // 2.35.0: Pay is one step per screen. Back (the phone's, and the Back button at the top) goes to the step before, then Home.
   await go(s, 'pay'); await seen(s, '#pay-s1:not(.hide)');
   await s.click('#pay-next1'); await seen(s, '#pay-s2:not(.hide)');
-  await s.fill('#pay-amt', '75'); await s.click('#v-pay .choice:has(input[value="EFT"])'); await s.click('#pay-next2'); await seen(s, '#pay-s3:not(.hide)'); // 2.70.0: nothing is ticked by itself
+  await s.fill('#pay-amt', '75'); await s.click('#v-pay .choice:has(input[value="EFT"])'); await s.click('#pay-next2'); await seen(s, '#pay-s3:not(.hide)'); // 2.73.0: nothing is ticked by itself
   await s.goBack(); ok(await seen(s, '#pay-s2:not(.hide)') && (await s.inputValue('#pay-amt')) === '75', "member: the phone's Back button on Pay step 3 returns to step 2, with the amount kept");
   await s.click('#v-pay .backtop'); ok(await seen(s, '#pay-s1:not(.hide)'), 'member: the Back button at the top of Pay step 2 returns to step 1');
   await s.goBack(); ok(await seen(s, '#v-home:not(.hide)'), "member: the phone's Back button on Pay step 1 returns to the start page");

@@ -197,7 +197,7 @@ test('saving a statement: t0 and t1 tied by the app with the rule, its version a
   assert.ok(!tieOf(L4), 'a name alone is never tied by the app');
   moneyAsWas();
   const lg = pick('log').find((x) => x.action === 'Bank lines tied by the app');
-  assert.match(lg.details, /^3 lines \(R225\.00\): .*\(1 bp number \(or a linked payer\), the only pair; 2 same member, same amount, in date order; rules version 2\)/);
+  assert.match(lg.details, /^3 lines \(R225\.00\): .*\(1 bp number \(or a linked payer\), the only pair; 2 same member, same amount, in date order; rules version 3\)/);
   // Bank vs app: "3 tied by the app", and the rule on each row.
   const g = (await adminBankGap(as(B, {}))).gap;
   assert.deepStrictEqual([g.byApp.lines, g.byApp.amount, g.byApp.rows.map((x) => x.rule)], [3, 22500, ['t0', 't1', 't1']]);
@@ -212,7 +212,7 @@ test('Put back: the tie is off, the line and its payments are kept as never agai
   assert.deepStrictEqual([l.noAuto, l.noAutoWith], [true, ['P-0002']]);
   assert.strictEqual((await adminAutoTie(as(B, {}))).tied, 0);
   assert.ok(!tieOf(L2));
-  assert.match(pick('log').find((x) => x.action === 'Bank line put back').details, /by the app \(rule t1, version 2\)/);
+  assert.match(pick('log').find((x) => x.action === 'Bank line put back').details, /by the app \(rule t1, version 3\)/);
   moneyAsWas();
 });
 

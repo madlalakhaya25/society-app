@@ -367,7 +367,7 @@ const TWICE = {
     await d.see('#pay-boostbox'); await d.say('Pay just the R20 in your bank app. Use your BP number as the reference.', 2600);
     await d.tap('#pay-next1');
     await d.see('#pay-amt'); await d.wait(1600); // the R20, and where it goes: seen, not read out
-    await d.tap('#v-pay .choice:has(input[value="EFT"])'); await d.tap('#pay-next2'); await d.see('#pay-s3'); await d.file('#pay-file', 'proof.png'); await d.tap('#b-pay'); // 2.70.0: the member chooses how
+    await d.tap('#v-pay .choice:has(input[value="EFT"])'); await d.tap('#pay-next2'); await d.see('#pay-s3'); await d.file('#pay-file', 'proof.png'); await d.tap('#b-pay'); // 2.73.0: the member chooses how
     await d.say('Send the slip here in the app. A slip sent to an admin does not count as help.', 2600);
     await d.tap('#v-done [data-go="home"]');
     await boostConfirmed(d); await d.see('#homeboost');

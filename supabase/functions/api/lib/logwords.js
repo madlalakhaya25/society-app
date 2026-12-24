@@ -22,7 +22,7 @@ export const WORDS = new Set([
   'Restore Restored Robot Row Rows Rules Run Same Save Saved Sawubona Say Script Second Seen Send Sent Sep Set Shown Sign',
   'Signed Skipped Slip Society Someone Something South Speak Split Standard Start Started Statement Status Stop Stopped',
   'String Suggested Suggestion Suggestions Supabase Support Switched Symbol System Take Taken Thank That The Then There',
-  'These They This Those Tick Tie Tied Ties Timestamp Timing Too Took Transaction Transactions Try Turn Two Type Typed',
-  'Undid Undo Undoing Undone Unknown Unpark Unparked Untick Updated Upload Use Used Viewed Viewing Wait Waiting Was Watch',
-  'Welcome What Where Why Within Write Wrong You Your Ziyagezana',
+  'These They This Those Tick Tie Tied Ties Timestamp Timing Too Took Transaction Transactions Try Turn Two Tying Type',
+  'Typed Undid Undo Undoing Undone Unknown Unpark Unparked Untick Updated Upload Use Used Viewed Viewing Wait Waiting Was',
+  'Watch Welcome What Where Why Within Write Wrong You Your Ziyagezana',
 ].join(' ').split(' '));
