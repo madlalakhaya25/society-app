@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.77.0: To do opens in two waves. The first asks what the admin sees first (what waits, the money check, a waiting change) and it is
+// 2.78.0: To do opens in two waves. The first asks what the admin sees first (what waits, the money check, a waiting change) and it is
 // shown at once; the second asks the rest (possible doubles, reminders, who still owes) and is added when it comes. Before, everything
 // was asked together and nothing was shown until the last answer. Pure rules, no page access: the unit tests check them.
 

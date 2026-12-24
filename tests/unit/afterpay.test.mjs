@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.77.0: confirming a payment answers at once. Everything about the money is saved before the answer; what the app only learns from it
+// 2.78.0: confirming a payment answers at once. Everything about the money is saved before the answer; what the app only learns from it
 // (who pays for whom) runs after it. A failure there is kept as a fault and the nightly run does what was missed. Real actions on the
 // small in-memory store; every name, number and amount is invented.
 import test from 'node:test';
@@ -140,4 +140,19 @@ test('no browser reads the notes', async () => {
   const token = { email: 'two@test.local', email_verified: true };
   assert.strictEqual(await canRead(token, `${S}/payments/P-0001`, docs[`${S}/payments/P-0001`]), true);
   assert.strictEqual(await canRead(token, `${S}/learnQueue/P-0001`, { no: 'P-0001' }), false);
+});
+
+test('2.78.0: the two-admin rule is as before: the admin who recorded it cannot confirm it, and a refused confirm saves and notes nothing', async () => {
+  world();
+  const before = money();
+  await assert.rejects(adminDecidePayment(as({ no: 'P-0001', decision: 'confirmed' }, 'one@test.local')), /A different admin must confirm it/);
+  await assert.rejects(adminDecidePayment(as({ no: 'P-0001', decision: 'confirmed' }, 'ONE@test.local')), /A different admin must confirm it/, 'whatever its capitals');
+  docs[`${S}/payments/P-0001`].recordedVia = 'claude';
+  await assert.rejects(adminDecidePayment(as({ no: 'P-0001', decision: 'confirmed' }, 'one@test.local')), /Claude recorded this payment for you/);
+  delete docs[`${S}/payments/P-0001`].recordedVia;
+  assert.deepStrictEqual(money(), before, 'nothing about the money moved');
+  assert.deepStrictEqual([of('learnQueue').length, after.length, logged('Payment confirmed').length], [0, 0, 0], 'nothing noted, nothing left to run after');
+  assert.strictEqual((await decide()).ok, true, 'a different admin confirms it');
+  await Promise.all(after);
+  assert.deepStrictEqual([docs[`${S}/payments/P-0001`].status, docs[`${S}/payments/P-0001`].decidedByEmail, of('learnQueue').length], ['confirmed', 'two@test.local', 0]);
 });

@@ -54,7 +54,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      2.36.0: names are only people's names (payers.cleanName); refs are kept but no longer recognise a payer. A
                                      link with confirmedBy "Own name (the app)" was made when a payment was confirmed for a member whose own name
                                      is on the line (payerLearn); it is taken off (removedLinks) when that payment is undone or rejected
-  learnQueue/{P-0001}                2.77.0: a note { no, key, by, byEmail, at }, saved with an admin's decision on a payment and deleted once the
+  learnQueue/{P-0001}                2.78.0: a note { no, key, by, byEmail, at }, saved with an admin's decision on a payment and deleted once the
                                      payer register and memory have learned from it, after the answer (afterpay.js). One still there was
                                      missed: the nightly run does it. Never readable by a browser; nothing about money
   payerLinks/{pl + 16 hex}           2.26.0: a suggestion "this payer pays for BP-…" (from Claude or the backfill): { key, ident, payer { bank,

@@ -35,7 +35,7 @@ export function wireGuard(again) {
   if ($('gc-ok')) $('gc-ok').onclick = () => act('adminConfirmChange', 'Done: the change is made.');
 }
 /** Read the society again (a change may have been asked for or made on another phone). */
-/** ifOlder (2.77.0): only when it was read longer ago than this; signing in has just read it (S.socAt, app.js activate). */
+/** ifOlder (2.78.0): only when it was read longer ago than this; signing in has just read it (S.socAt, app.js activate). */
 export async function reloadSociety(ifOlder = 0) {
   if (ifOlder && S.socAt && Date.now() - S.socAt < ifOlder) return;
   try { S.soc = (await getDoc(doc(db, sp()))).data() || S.soc; S.socAt = Date.now(); } catch { /* keep what we have */ }

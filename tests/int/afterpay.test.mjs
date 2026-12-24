@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.77.0: a payment confirmed through the api: the money is saved when the answer comes, what the app learns from it follows by
+// 2.78.0: a payment confirmed through the api: the money is saved when the answer comes, what the app learns from it follows by
 // itself, and the nightly run does what was missed (a note left over). Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';

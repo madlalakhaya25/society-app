@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.77.0: the held amount's dates for To do (adminPayoutHeld) count what was collected from the roster instead of reading every member
+// 2.78.0: the held amount's dates for To do (adminPayoutHeld) count what was collected from the roster instead of reading every member
 // once for each contribution. The numbers are proved to be the same, through the real saves of members. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
