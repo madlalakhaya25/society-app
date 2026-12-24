@@ -912,7 +912,7 @@ export default {
   "You chose EFT / app, but this looks like a photo of a paper slip.": "O tlhophile EFT / app, mme se se lebega jaaka senepe sa slip sa pampiri.",
   "Yes, cash deposit": "Ee, depositi ya madi",
   "No, EFT": "Nnyaa, ke EFT",
-  // The way back (24 Dec 2026): Home while on hold, and one contribution first on Pay (drafts for a first-language reader)
+  // The way back (24 Dec 2026): Home while on hold, and one contribution first on Pay. DRAFT for first-language review.
   "Your family’s support is on hold. We have your payment. Once an admin has checked it, we show the day support is back.": "Tshegetso ya lelapa la gago e emisitswe. Re amogetse tuelo ya gago. Fa motsamaisi a sena go e tlhatlhoba, re tla go bontsha letsatsi le tshegetso e boang ka lone.",
   "Please also pay R{amount} by {when}, or support goes on hold again.": "Tsweetswee duela le R{amount} pele ga {when}, go seng jalo tshegetso e tla emisiwa gape.",
   "Pay R{amount} first": "Duela R{amount} pele",
@@ -928,7 +928,7 @@ export default {
   "Your family’s support is on hold": "Tshegetso ya lelapa la gago e emisitswe",
   "An admin checked your payment": "Motsamaisi o tlhatlhobile tuelo ya gago",
   "An admin checks your payment": "Motsamaisi o tlhatlhoba tuelo ya gago",
-  "The 72 hours": "Diura di le 72",
+  "The 72-hour gap": "Sekgala sa diura di le 72",
   "Counted from when all of it has reached us": "Di balwa go tloga fa madi otlhe a setse a gorogile kwa go rona",
   "Your family’s support is on hold. Your money paid ahead covers what is late. Please do not pay again now: the app uses it within the hour.": "Tshegetso ya lelapa la gago e emisitswe. Madi a gago a a duetsweng go sa le gale a lekane tse di leng morago. Tsweetswee o se ka wa duela gape jaanong: app e a dirisa pele ga ura e fela.",
   "Promise a day to pay": "Solofetsa letsatsi la go duela",

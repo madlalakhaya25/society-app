@@ -912,7 +912,7 @@ export default {
   "You chose EFT / app, but this looks like a photo of a paper slip.": "Ukhethe i-EFT / app, kodwa lokhu kubukeka njengesithombe seslip sephepha.",
   "Yes, cash deposit": "Yebo, idiphozithi yemali",
   "No, EFT": "Cha, i-EFT",
-  // The way back (24 Dec 2026): Home while on hold, and one contribution first on Pay (drafts for a first-language reader)
+  // The way back (24 Dec 2026): Home while on hold, and one contribution first on Pay. DRAFT for first-language review.
   "Your family’s support is on hold. We have your payment. Once an admin has checked it, we show the day support is back.": "Usizo lomndeni wakho lumisiwe. Siyitholile inkokhelo yakho. Uma umphathi eseyihlolile, siyakukhombisa usuku usizo olubuya ngalo.",
   "Please also pay R{amount} by {when}, or support goes on hold again.": "Sicela ukhokhe no-R{amount} ngaphambi kuka-{when}, noma usizo luzomiswa futhi.",
   "Pay R{amount} first": "Khokha u-R{amount} kuqala",
@@ -928,7 +928,7 @@ export default {
   "Your family’s support is on hold": "Usizo lomndeni wakho lumisiwe",
   "An admin checked your payment": "Umphathi uyihlolile inkokhelo yakho",
   "An admin checks your payment": "Umphathi uhlola inkokhelo yakho",
-  "The 72 hours": "Amahora angu-72",
+  "The 72-hour gap": "Igebe lamahora angu-72",
   "Counted from when all of it has reached us": "Abalwa kusukela lapho yonke imali isifikile kithi",
   "Your family’s support is on hold. Your money paid ahead covers what is late. Please do not pay again now: the app uses it within the hour.": "Usizo lomndeni wakho lumisiwe. Imali yakho ekhokhwe kusengaphambili iyakwanela okuphuzile. Sicela ungaphindi ukhokhe manje: i-app iyisebenzisa lingakapheli ihora.",
   "Promise a day to pay": "Thembisa usuku lokukhokha",
@@ -940,7 +940,7 @@ export default {
   "Everything R{n}": "Konke u-R{n}",
   "Choose what to pay now": "Khetha ozokukhokha manje",
   "Support is back only when everything late is paid and checked.": "Usizo lubuya kuphela uma konke okuphuzile sekukhokhiwe futhi kuhloliwe.",
-  "Please pay the rest by its day, so your family’s support stays on.": "Sicela ukhokhe okusele ngaphambi kosuku lwakho, ukuze usizo lomndeni wakho luqhubeke.",
+  "Please pay the rest by its day, so your family’s support stays on.": "Sicela ukhokhe okusele ngosuku okufanele kukhokhwe ngalo, ukuze usizo lomndeni wakho luqhubeke.",
   // 2.76.0: a wrongly approved request was stopped, and what the member paid is money paid ahead. DRAFT for first-language review.
   "Your money is safe": "Imali yakho iphephile",
   "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.": "Umnikelo {id} umisiwe. I-R{amount} oyikhokhele wona manje useyimali ekhokhwe kusengaphambili. Ikhokha kuqala lokho osakukweleta, bese kuba umnikelo wakho olandelayo. Akudingeki wenze lutho.",

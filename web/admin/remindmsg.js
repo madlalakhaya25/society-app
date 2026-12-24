@@ -69,10 +69,11 @@ export function holdMsg(r) {
 /**
  * The way back (the owner, 24 Dec 2026): "Just answer with a number". Most members on hold never open the app, so the three choices
  * come to them on WhatsApp; the admin saves the answer with the buttons on the card (1 a day, 2 needs help, 3 a note). The thank-you
- * only for those who helped a family before; R75 at a time, and that support is back only once everything late is paid and checked.
+ * only for those who helped a family before; R75 at a time, and when support is back (society-facts: paid and checked, the day after
+ * the 72 hours end, counted from when the payment reaches us).
  */
 function answerMsg(r) {
   const n = Number(r.helped) || 0, thanks = n ? ` You helped ${n} ${n === 1 ? 'family' : 'families'}. Thank you.` : '';
   const step = Number(r.levy) > 0 && Number(r.amount) > Number(r.levy) ? `${R(r.levy)} at a time is fine. ` : '';
-  return `Sawubona ${first(r.n)}, this is Busizwe Phuthuma.${thanks}\n\n${R(r.amount)} is still to pay, so your family's support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave\n\n${step}Support is back once everything late is paid and checked. Your payment reference: ${r.bp}. Only the admins know. Siyabonga.`;
+  return `Sawubona ${first(r.n)}, this is Busizwe Phuthuma.${thanks}\n\n${R(r.amount)} is still to pay, so your family's support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave\n\n${step}Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when your payment reaches us. Your payment reference: ${r.bp}. Only the admins know. Siyabonga.`;
 }

@@ -912,7 +912,7 @@ export default {
   "You chose EFT / app, but this looks like a photo of a paper slip.": "O kgethile EFT / app, empa sena se shebahala jwalo ka foto ya slip ya pampiri.",
   "Yes, cash deposit": "E, depositi ea chelete",
   "No, EFT": "Che, ke EFT",
-  // The way back (24 Dec 2026): Home while on hold, and one contribution first on Pay (drafts for a first-language reader)
+  // The way back (24 Dec 2026): Home while on hold, and one contribution first on Pay. DRAFT for first-language review.
   "Your family’s support is on hold. We have your payment. Once an admin has checked it, we show the day support is back.": "Tšehetso ea lelapa la hao e emisitsoe. Re amohetse tefo ea hao. Ha motsamaisi a se a e hlahlobile, re tla u bontša letsatsi leo tšehetso e khutlang ka lona.",
   "Please also pay R{amount} by {when}, or support goes on hold again.": "Ka kopo patala le R{amount} pele ho {when}, ho seng joalo tšehetso e tla emisoa hape.",
   "Pay R{amount} first": "Patala R{amount} pele",
@@ -928,7 +928,7 @@ export default {
   "Your family’s support is on hold": "Tšehetso ea lelapa la hao e emisitsoe",
   "An admin checked your payment": "Motsamaisi o hlahlobile tefo ea hao",
   "An admin checks your payment": "Motsamaisi o hlahloba tefo ea hao",
-  "The 72 hours": "Lihora tse 72",
+  "The 72-hour gap": "Sekgeo sa lihora tse 72",
   "Counted from when all of it has reached us": "Li baloa ho tloha ha chelete eohle e se e fihlile ho rona",
   "Your family’s support is on hold. Your money paid ahead covers what is late. Please do not pay again now: the app uses it within the hour.": "Tšehetso ea lelapa la hao e emisitsoe. Chelete ea hao e patetsoeng esale pele e lekane bakeng sa tse morao. Ka kopo u se ke ua patala hape hona joale: app e e sebelisa pele hora e fela.",
   "Promise a day to pay": "Tšepisa letsatsi la ho patala",
@@ -936,7 +936,7 @@ export default {
   "You have 7 days to change your mind": "U na le matsatsi a 7 ho fetola mohopolo",
   "Cannot pay it all today? Please choose one. Only our admins see your answer.": "Na u sitoa ho patala tsohle kajeno? Ka kopo khetha e le 'ngoe. Batsamaisi ba rona feela ba bona karabo ya hao.",
   "Paying cash at a bank or ATM? Use {bp} as the reference and take a photo of the slip.": "Na u patala ka chelete bankeng kapa ATM? Sebelisa {bp} e le referense 'me u nke senepe sa slip.",
-  "One contribution R{n}": "Monehelo o le mong R{n}",
+  "One contribution R{n}": "Kabelo e le 'ngoe R{n}",
   "Everything R{n}": "Tsohle R{n}",
   "Choose what to pay now": "Khetha seo u se patalang hona joale",
   "Support is back only when everything late is paid and checked.": "Tšehetso e khutla feela ha tsohle tse morao li se li patetsoe 'me li hlahlobiloe.",

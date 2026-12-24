@@ -492,7 +492,7 @@ function wayCard(s, w) {
   const first = firstPay(s.owed), gap = w.kind === 'gap';
   const btns = !s.owed.length ? '' : `<li class="pay"><span class="btns"><button class="btn" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount: num(s.total) }))}</button>`
     + (first ? `<button class="btn btn2" type="button" data-go="pay" data-first="1">${esc(t('Pay R{amount} first', { amount: num(first) }))}</button>` : '') + '</span></li>';
-  const date = shortDay(w.from), end = w.kind === 'pay'
+  const date = shortDay(w.from).replace(/ /g, '\u00a0'), end = w.kind === 'pay' // the day on one line ("Mon, 28" and "Dec" were split at 320 px)
     ? [t('If you pay R{amount} today, support is back from {date}', { amount: num(w.need), date }), t('The proof must reach us today too, and an admin must have checked it by then.'), t('A death before support is back cannot be supported.')]
     : [gap ? t('Support is back from {date}', { date }) : t('Once it is checked, support is back from {date}', { date }), soonLine(w), t('A death before support is back cannot be supported.')];
   const lead = gap ? t('Everything late is paid. This is the last step.') : w.kind === 'sent' ? t('We have your payment. This is the way back.') : t('You owe R{amount}. This is the way back.', { amount: num(s.total) });
@@ -500,7 +500,7 @@ function wayCard(s, w) {
   return `<div class="owecard way" id="owecard"><h2>${esc(gap ? t('Thank you for paying') : t('Your family’s support is on hold'))}</h2><p class="lead">${esc(lead)}</p>${bad ? `<p class="sm">${bad}</p>` : ''}
     <ol class="string${w.rows.length > 3 ? ' many' : ''}">${beads}${btns}
     ${li('step', icon('check'), gap ? t('An admin checked your payment') : t('An admin checks your payment'), [], 's')}
-    ${li('step', icon('clock'), t('The 72 hours'), [t('Counted from when all of it has reached us')], 's')}
+    ${li('step', icon('clock'), t('The 72-hour gap'), [t('Counted from when all of it has reached us')], 's')}
     ${li('end', '<svg class="i" aria-hidden="true"><use href="#i-cover"/></svg>', end[0], end.slice(1))}</ol></div>`;
 }
 /**
@@ -1435,7 +1435,8 @@ async function renderPay() {
     // 2.33.0: no "Already paid: joining fee" or "Waiting for an admin to check" notes: Your payments (below) shows each payment's step.
     const b = SOC.bank || {};
     $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + bankLines(b);
-    $('pay-cash').textContent = t('Paying cash at a bank or ATM? Use {bp} as the reference and take a photo of the slip.', { bp: ME.bp });
+    // The BP number in bold and on one line ("BP-" and "0121" were split at 360 px).
+    $('pay-cash').innerHTML = esc(t('Paying cash at a bank or ATM? Use {bp} as the reference and take a photo of the slip.', { bp: '\u0001' })).replace('\u0001', `<b class="bpno">${esc(ME.bp)}</b>`);
     $('pay-date').value = today(); $('pay-date').max = today(); $('pay-datebox').open = false; payDateSum();
     OWED_TOTAL = owedTotal;
     // 2.35.0: no "Total to pay" bar: the big "You owe R…" at the top of step 1 is the total, said once.

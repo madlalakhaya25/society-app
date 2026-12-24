@@ -912,7 +912,7 @@ export default {
   "You chose EFT / app, but this looks like a photo of a paper slip.": "Ukhethe i-EFT / app, kodwa oku kubonakala ngathi yifoto yesilipi sephepha.",
   "Yes, cash deposit": "Ewe, idiphozithi yemali",
   "No, EFT": "Hayi, yi-EFT",
-  // The way back (24 Dec 2026): Home while on hold, and one contribution first on Pay (drafts for a first-language reader)
+  // The way back (24 Dec 2026): Home while on hold, and one contribution first on Pay. DRAFT for first-language review.
   "Your family’s support is on hold. We have your payment. Once an admin has checked it, we show the day support is back.": "Inkxaso yosapho lwakho imisiwe. Siyifumene intlawulo yakho. Xa umlawuli sele eyihlolile, siza kukubonisa umhla inkxaso ebuya ngawo.",
   "Please also pay R{amount} by {when}, or support goes on hold again.": "Nceda uhlawule ne-R{amount} phambi komhla we-{when}, okanye inkxaso iza kumiswa kwakhona.",
   "Pay R{amount} first": "Hlawula i-R{amount} kuqala",
@@ -928,7 +928,7 @@ export default {
   "Your family’s support is on hold": "Inkxaso yosapho lwakho imisiwe",
   "An admin checked your payment": "Umlawuli uyihlolile intlawulo yakho",
   "An admin checks your payment": "Umlawuli uhlola intlawulo yakho",
-  "The 72 hours": "Iiyure ezingama-72",
+  "The 72-hour gap": "Isithuba seeyure ezingama-72",
   "Counted from when all of it has reached us": "Zibalwa ukusukela xa yonke imali sele ifikile kuthi",
   "Your family’s support is on hold. Your money paid ahead covers what is late. Please do not pay again now: the app uses it within the hour.": "Inkxaso yosapho lwakho imisiwe. Imali yakho ehlawulwe kwangaphambili iyakwanela okusemva. Nceda ungaphindi uhlawule ngoku: i-app iyisebenzisa ingaphelanga iyure.",
   "Promise a day to pay": "Thembisa usuku lokuhlawula",

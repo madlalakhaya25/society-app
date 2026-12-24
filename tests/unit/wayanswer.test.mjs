@@ -41,9 +41,9 @@ test('the order: one contribution late first, then two, then the rest; contacted
   assert.strictEqual(helpedOf({ calls: { 'L-0001': 'paid', 'L-0002': 'credit', 'L-0003': '' }, callStops: [{ callId: 'L-0002' }] }), 1, 'a stopped contribution helped no family');
 });
 
-test('the WhatsApp: answer with a number, with the amount, R75 at a time, the BP reference and "paid and checked"', () => {
+test('the WhatsApp: answer with a number, with the amount, R75 at a time, the BP reference and when support is back', () => {
   const msg = holdMsg({ kind: 'silent', n: 'thandi invented', bp: 'BP-0007', amount: 150, owes: 2, helped: 2, levy: 75 });
-  assert.strictEqual(msg, 'Sawubona Thandi, this is Busizwe Phuthuma. You helped 2 families. Thank you.\n\nR150 is still to pay, so your family\'s support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave\n\nR75 at a time is fine. Support is back once everything late is paid and checked. Your payment reference: BP-0007. Only the admins know. Siyabonga.');
+  assert.strictEqual(msg, 'Sawubona Thandi, this is Busizwe Phuthuma. You helped 2 families. Thank you.\n\nR150 is still to pay, so your family\'s support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave\n\nR75 at a time is fine. Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when your payment reaches us. Your payment reference: BP-0007. Only the admins know. Siyabonga.');
   assert.match(holdMsg({ kind: 'silent', n: 'Sipho', bp: 'BP-0003', amount: 75, owes: 1, helped: 1, levy: 75 }), /You helped 1 family\. Thank you\./);
   const never = holdMsg({ kind: 'silent', n: 'Sipho', bp: 'BP-0003', amount: 225, owes: 3, helped: 0, levy: 75 });
   assert.doesNotMatch(never, /You helped/, 'never paid one: no thank-you for helping');

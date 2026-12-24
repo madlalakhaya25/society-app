@@ -397,6 +397,7 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .qbtns .mini:active{background:var(--soft)}
 #pay-one .mini[aria-pressed=true]{background:var(--fill);color:var(--fill-ink);border-color:var(--fill)}
 #pay-one .mini{min-height:var(--h-btn)}
+#pay-cash .bpno{white-space:nowrap;color:var(--navy)}
 /* Where the money goes: each line with a drawn icon in front (.il in theme.css): paid, still owed, kept for the next, to the fund. */
 ul.plan{margin:8px 0;padding:8px 12px;background:var(--soft);border-radius:var(--r-s);font-size:var(--fs-body);line-height:1.45}
 ul.plan li{color:var(--text)}
