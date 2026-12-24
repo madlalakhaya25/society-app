@@ -2,6 +2,25 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.72.3] - 2026-12-24
+
+**Claude's "seen in the bank" marks wait for a person** (the owner's decision of 24 Dec 2026). No rule for members changes.
+
+### Changed
+- **A payment Claude marked as seen on a bank statement no longer counts as money in the bank** until a full admin checks it.
+  Until then it does not count towards what a family can be paid (the payout cap), and it stays on the nightly money check's
+  "Confirmed payments seen in the bank" list as "Claude saw it on the statement; a person must confirm it".
+- **Money check page:** a new card, "Claude saw these in the bank", lists each of Claude's marks (payment number, BP number,
+  amount, the statement's dates). Find it on the statement and tap **Yes, seen in the bank** (it counts from then on) or
+  **Not seen** (Claude's mark is taken off, and Claude does not mark that payment again; an admin still can). Any full admin
+  can decide; Claude cannot. A payment still waiting for a check shows the same two buttons on its card in To do.
+- Both answers are written in the activity log.
+- **Marks Claude made before this version wait too.** On 24 Dec there were 97 on confirmed payments: 67 also have a bank line
+  tied, so they count anyway; **30 (R2,525) count only once an admin confirms them**. Admins: please go through the card.
+- Unchanged: a mark an admin makes (the money check's "Save this check") counts at once, as before, and replaces Claude's.
+  Claude's recording from the statement (`adminRecordFromStatement`) still links the bank line to the new payment it records,
+  which a different admin confirms.
+
 ## [2.72.2] - 2026-12-24
 
 **Fixes from a hands-on test of the money screens and the BP reference card.** No rule, tier or matching change.

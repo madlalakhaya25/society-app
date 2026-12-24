@@ -27,7 +27,7 @@ import { onCall, fail, db } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { earlyProblems } from './earlyrules.js';
-import { isCash, bankLineNos } from './banked.js';
+import { isCash, bankLineNos, seenCounts, seenPending } from './banked.js';
 import { ROBOT_LINE_REASONS } from './robotlines.js';
 import { useBackOf } from './advance.js';
 import { outState, refundsOf } from './moneyout.js';
@@ -90,7 +90,8 @@ const byBp = (payments) => { const o = new Map(); for (const p of payments || []
 /**
  * I6, the rule of "Confirmed payments seen in the bank" (pure): confirmed payments, not cash to an admin, paid inside the saved
  * statements' dates and at least BANK_DAYS ago, with no bank line (a deposit or statement line tied to them), no "seen on
- * statement" mark and no line a person saved for them (pay-P-…; Claude's do not count). 2.40.0: shared with the robot's bank queue
+ * statement" mark and no line a person saved for them (pay-P-…; Claude's do not count; 2.72.3: nor Claude's "seen" marks until a person
+ * confirms them). 2.40.0: shared with the robot's bank queue
  * (adminrobot.js adminRobotBankQueue), so the robot reads exactly the slips on this list. data: { payments, deposits,
  * statementLines, statements }. Returns { payments (by number), none: true when no statement is saved }.
  */
@@ -103,7 +104,7 @@ export function notSeenInBank(d, now = Date.now()) {
   // A person saved the app payment as dealt with in the bank statement check (key pay-P-…): they looked at it. Claude's do not count.
   const looked = new Set(lines.filter((l) => l && !l.robot && /^pay-P-\d+$/.test(String(l.key || ''))).map((l) => String(l.key).slice(4)));
   const payments = (d.payments || []).filter((p) => p && p.status === 'confirmed' && !isCash(p) && p.paidOn && p.paidOn >= from && p.paidOn <= to && p.paidOn <= until
-    && !lineNos.has(p.no) && !p.seenOnStatement && !looked.has(p.no)).sort((a, b) => (a.no < b.no ? -1 : 1));
+    && !lineNos.has(p.no) && !seenCounts(p.seenOnStatement) && !looked.has(p.no)).sort((a, b) => (a.no < b.no ? -1 : 1));
   return { payments, none: false };
 }
 
@@ -271,7 +272,7 @@ export const CHECKS = [
       const spare = d.members ? lineRest({ lines: d.statementLines, payments: d.payments, members: d.members }).spare : new Map();
       const rows = r.payments.map((p) => ({ p, at: probableLine(p, { lines: d.statementLines, payments: d.payments, spare }) }));
       const n = rows.filter((x) => x.at).length;
-      return { items: [...rows.filter((x) => x.at), ...rows.filter((x) => !x.at)].map(({ p, at }) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: ${at ? at.why : 'confirmed but not seen in the bank'}`),
+      return { items: [...rows.filter((x) => x.at), ...rows.filter((x) => !x.at)].map(({ p, at }) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: ${at ? at.why : seenPending(p.seenOnStatement) ? 'Claude saw it on the statement; a person must confirm it' : 'confirmed but not seen in the bank'}`),
         note: n ? `${n} of ${rows.length} ${n === 1 ? 'is' : 'are'} probably on a bank line already saved.` : '' };
     },
   },
