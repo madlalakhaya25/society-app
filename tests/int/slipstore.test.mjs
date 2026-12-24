@@ -17,7 +17,7 @@ const KEY = process.env.SUPABASE_SERVICE_KEY || JSON.parse(execSync('supabase st
 const S = newSid('slips'), OWNER = 'owner@test.local', CLIENT = '222-made-up.apps.googleusercontent.com', DAY = 864e5;
 const who = { email: OWNER, aud: CLIENT };
 const call = (body) => archiveFor(who, { sid: S, ...body });
-const slip = (no) => `societies/${S}/payments/${no}/${no} BP-0001.png`;
+const slip = (no) => `societies/${S}/payments/${no}/${no} ${no === 'P-0002' ? 'BP-0002' : 'BP-0001'}.png`;
 const CERT = `societies/${S}/requests/C-0001/C-0001 BP-0001.png`;
 const png = (n) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(n, 7)]);
 const exists = (path) => env.files.signedUrl(path, 60).then(() => true, () => false);
@@ -26,12 +26,14 @@ test.before(async () => {
   env.db = createStore({ url: URL_, key: KEY });
   env.files = createFiles({ url: URL_, publicUrl: URL_, key: KEY });
   env.backupClientIds = [CLIENT];
-  const settled = new Date(Date.now() - 200 * DAY);
+  // Two members and different amounts and days: two payments alike would be an open pair of possible doubles, and those keep their slips.
+  const settled = new Date(Date.now() - 200 * DAY), settled2 = new Date(Date.now() - 180 * DAY);
   await seed({
     [`societies/${S}`]: { name: 'Slip test', owners: [OWNER], levy: 75 },
     [`societies/${S}/members/BP-0001`]: { bp: 'BP-0001', name: 'Made', surname: 'Up', status: 'active', cell: '0820000001' },
     [`societies/${S}/payments/P-0001`]: { no: 'P-0001', bp: 'BP-0001', amount: 75, items: ['L-0001'], status: 'confirmed', decidedAt: settled, receivedAt: settled, paidOn: '2026-06-01', file: slip('P-0001') },
-    [`societies/${S}/payments/P-0002`]: { no: 'P-0002', bp: 'BP-0001', amount: 75, items: ['L-0002'], status: 'confirmed', decidedAt: settled, receivedAt: settled, paidOn: '2026-06-02', file: slip('P-0002') },
+    [`societies/${S}/members/BP-0002`]: { bp: 'BP-0002', name: 'Also', surname: 'Madeup', status: 'active', cell: '0820000002' },
+    [`societies/${S}/payments/P-0002`]: { no: 'P-0002', bp: 'BP-0002', amount: 150, items: ['L-0002', 'L-0003'], status: 'confirmed', decidedAt: settled2, receivedAt: settled2, paidOn: '2026-06-20', file: slip('P-0002') },
     [`societies/${S}/requests/C-0001`]: { no: 'C-0001', bp: 'BP-0001', status: 'paid', file: CERT },
   });
   await env.files.upload(slip('P-0001'), png(1200), 'image/png');
@@ -67,7 +69,7 @@ test('list -> done -> deleteList -> Drive check -> delete: only the checked paym
   // The Drive copy of P-0002 was put in the bin: the new script sends only P-0001.
   drive.FakeDrive_P0002_0123.trashed = true;
   const dl = await call({ op: 'deleteList', v: 2 });
-  assert.deepStrictEqual(dl.body.items.map((x) => x.no).sort(), ['P-0001', 'P-0002']);
+  assert.deepStrictEqual(dl.body.items.map((x) => x.no).sort(), ['P-0001', 'P-0002'], JSON.stringify(dl.body));
   const checked = dl.body.items.filter((it) => drive[it.driveId] && !drive[it.driveId].trashed && drive[it.driveId].size === it.size)
     .map((it) => ({ no: it.no, driveId: it.driveId, size: drive[it.driveId].size, checked: true }));
   const r = await call({ op: 'delete', v: 2, items: checked });

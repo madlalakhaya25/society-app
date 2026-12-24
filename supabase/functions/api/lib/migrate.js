@@ -314,7 +314,9 @@ export async function archiveFor(who, body, now = Date.now()) {
     const sizes = await fileSizes(sid, free.map((p) => p.file));
     const items = free.filter((p) => sizes[p.file] > 0 && (p.archived.size == null || Number(p.archived.size) === sizes[p.file]))
       .map((p) => ({ no: p.no, driveId: p.archived.driveId, size: sizes[p.file] }));
-    return { status: 200, body: { items, kept: busy.size } };
+    const kept = {}; // why the others stay for now (counts only), for the script's log
+    for (const why of busy.values()) kept[why] = (kept[why] || 0) + 1;
+    return { status: 200, body: { items, kept } };
   }
   if (body.op === 'delete') {
     // 2.66.0: only from a script that checked each Drive copy (v 2, items with checked, driveId and size). An older script asks
