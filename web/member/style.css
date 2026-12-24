@@ -395,6 +395,8 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .qbtns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 4px}
 .qbtns .mini{flex:1 1 auto;min-height:var(--h-btn-s);padding:0 12px;border-radius:var(--r-btn);background:var(--card);color:var(--navy);border:var(--bw-btn) solid var(--navy);font:inherit;font-size:var(--fs-body);font-weight:var(--fw-btn);cursor:pointer}
 .qbtns .mini:active{background:var(--soft)}
+#pay-one .mini[aria-pressed=true]{background:var(--fill);color:var(--fill-ink);border-color:var(--fill)}
+#pay-one .mini{min-height:var(--h-btn)}
 /* Where the money goes: each line with a drawn icon in front (.il in theme.css): paid, still owed, kept for the next, to the fund. */
 ul.plan{margin:8px 0;padding:8px 12px;background:var(--soft);border-radius:var(--r-s);font-size:var(--fs-body);line-height:1.45}
 ul.plan li{color:var(--text)}
@@ -483,9 +485,36 @@ small.code{font-weight:400;white-space:nowrap}
 .frow .samesn{margin-top:4px}
 .msg.boostmine{margin:0 0 12px}
 .pick .pk-said{font-weight:700;color:var(--navy);font-size:var(--fs-big)}
-.pk-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 16px}
-.pk-tabs button{min-height:64px;padding:8px 4px;border-radius:var(--r-s);border:1px solid var(--card-line);background:var(--soft);color:var(--navy);font:inherit;font-size:var(--fs-small);font-weight:700;line-height:1.25;cursor:pointer;transition:background-color .2s,color .2s}
-.pk-tabs button[aria-pressed=true]{background:var(--fill);color:var(--fill-ink);border-color:var(--fill)}
+.pick.open{background:none;border:0;box-shadow:none;padding:0;margin:24px 0 16px}
+.pick.open>p{color:var(--muted)}
+.pk-tabs button[data-pick]{display:flex;align-items:center;gap:8px;width:100%;min-height:68px;padding:8px 12px 8px 16px;margin:0 0 8px;border-radius:var(--r-m);border:1px solid var(--card-line);background:var(--card);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.pk-tabs button span{flex:1;min-width:0}.pk-tabs button b{display:block;font-size:var(--fs-big);line-height:1.3;color:var(--navy)}
+.pk-tabs button small{display:block;font-size:var(--fs-body);font-weight:400;line-height:1.35;color:var(--muted)}
+.pk-tabs button .i{flex:none;width:20px;height:20px;color:var(--muted);transition:transform .2s}
+.pk-tabs button[aria-expanded=true]{border:2px solid var(--fill)}.pk-tabs button[aria-expanded=true] .i{transform:rotate(90deg)}
+.pk-body{padding:8px 4px 16px}
+/* The way back (24 Dec 2026), Home while on hold: a string of beads from what is late to the day support is back (app.js wayCard) */
+.way{padding:20px 16px 16px}
+.way h2{margin:0;font-size:var(--fs-h1);line-height:1.25;color:var(--navy);text-wrap:balance}
+.way .lead{margin:4px 0 16px;font-size:var(--fs-big);line-height:1.4;color:var(--text)}
+.way .sm{margin:0 0 16px}
+.string{list-style:none;margin:0;padding:0}
+.string li{position:relative;display:flex;gap:12px;padding:0 0 16px}
+.string li::before{content:'';position:absolute;left:25px;top:0;bottom:0;width:3px;border-radius:2px;background:repeating-linear-gradient(var(--navy) 0 3px,var(--blue) 3px 6px)}
+.string li:first-child::before{top:24px}
+.string li:last-child{padding-bottom:0}.string li:last-child::before{bottom:auto;height:20px}
+.bd{position:relative;flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;font-weight:800;letter-spacing:-.02em;font-size:var(--fs-body);font-variant-numeric:tabular-nums}
+.bd.open{background:var(--card);color:var(--navy);border:4px solid var(--gold);box-shadow:0 0 0 3px var(--goldtint)}
+.bd.step{width:40px;height:40px;margin:0 6px;background:var(--soft);color:var(--navy);box-shadow:inset 0 0 0 2px var(--silver)}
+.bd.step .i{width:22px;height:22px}
+.bd.end{background:var(--endbead);color:var(--endbead-ink)}.bd.end .i{width:28px;height:28px}
+.string .tx{flex:1;min-width:0;padding-top:4px;overflow-wrap:anywhere}.string li.s .tx{padding-top:0;align-self:center}
+.string b{display:block;font-size:var(--fs-big);line-height:1.3;color:var(--navy)}
+.string .d{display:block;font-size:var(--fs-body);line-height:1.4;color:var(--muted)}.string .d::first-letter{text-transform:uppercase}
+.string .btns{position:relative;z-index:1;flex:1}
+.way .btns .btn{margin:0;min-height:52px}.way .btns .btn+.btn{margin-top:8px}
+/* four late or more: smaller beads, so the day is still near the top */
+.string.many li{padding-bottom:8px}.string.many .bd.open{width:44px;height:44px;margin:0 4px;font-size:var(--fs-small);border-width:3px}
 @media (prefers-reduced-motion:no-preference){.pk-body,.pick.said{animation:pkin .22s ease-out}@keyframes pkin{from{opacity:0;transform:translateY(6px)}}}
 /* 2.53.0: the place of the Home card while it loads. */
 .acct-wait{height:236px}

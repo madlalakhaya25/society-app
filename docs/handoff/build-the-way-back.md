@@ -1,37 +1,34 @@
-# Build "The way back" (branch wayback): working notes
+# Build "The way back" (branch wayback): handover, 24 Dec 2026
 
-The lead removes this file before release. Kept current with each commit. Not pushed by the builder; no version, CHANGELOG or HANDOFF change here.
+The lead removes this file before release. No version, CHANGELOG or HANDOFF change was made here. Brief: build1.md (four parts).
 
-## Done
-- `web/member/wayback.js`: the pure rule for Home while on hold (kind, day, what must be paid, rows). In `SHELL` of `sw.js`.
-- `web/member/holdtext.js`: `lastIn`, and `holdState` counts from the latest payment that matters (it could say a day too early).
-- `quickSteps` (both `money.js`): `first` (one contribution first) and `late` (nothing ahead while something is late).
+## Done and tested
+- Part 3, the day: `web/member/wayback.js`, `holdtext.js` (`lastIn`, `holdState`), `quickSteps` in both `money.js`.
+  `tests/unit/wayback.test.mjs` compares each day with the server's own confirm code, in every order and at random (300 members).
 
-## Not done yet (in this order)
-1. (done) `tests/unit/wayback.test.mjs`: the days against the server's own confirm code, also at random; each guard was broken once.
-2. Home card in `app.js` and `style.css` (design idea 1), Pay (R75 first, cash line), zu/xh/st/tn drafts.
-3. Admin On hold: the "answer with a number" WhatsApp, order, "Phone them", answer buttons; `adminPledge` ops `help` and `saidLeave`.
-4. Remind: last day, days 1 and 3 of a hold, at most three, "N reminded, N paid"; Help's "You get a reminder first".
-5. tests/int for the new server ops, logwords (`node tools/logwords.mjs`), pages looked at by eye at 360 px.
+## Written, NOT yet looked at in a browser
+- Home, `web/member/app.js`: `isLate`, `homeWay`, `holdLine`, `soonLine`, `wayCard`, `homeCard`, `drawHoldPick` (three rows, opened
+  by a tap). Styles `.way`, `.string`, `.bd`, `.pk-tabs` in `style.css`; `--endbead` in both `theme.css`.
+- Part 2, Pay, `renderPay` in `app.js`: `PAY_FIRST`, `PAY_ONE`, `chooseOne`, `oneShow`; `#pay-one` and `#pay-cash` in `index.html`.
+- Help's "You get a reminder first" is corrected. 28 new sentences have zu/xh/st/tn DRAFTS (a first-language reader must check).
+- No test yet for `wayCard` or the Pay choice. The full unit run has not been done since these changes, only the nearest files.
 
-## Decisions about the days
-- The hold ends when the last payment that cleared what was late reached the app, once an admin has checked it. Support is back the
-  day after those 72 hours end: paid any time today means today + 4.
-- To pay: everything (oldest first) up to the last item that is late or falls due before that day; else a new hold would start.
-- Sent: counted from the latest waiting payment, as admins may confirm in any order; so the day may be late, never too early.
-- CI on 13c6008, waitingpays "on hold: back from": the old test's rule was wrong, not the new code. It said money paid ahead, sent
-  after what was late, changes nothing. The server agrees only if admins confirm in the order sent; if the ahead payment is
-  confirmed first (or in between), the hold ends at ITS arrival, up to days later. `wayback.test.mjs` proves all three orders with
-  the server's code; the test now expects the later day. No time of day or time zone matters (checked at 5 clock times and 4 zones).
-- No day at all when: joining fee owed, a payment held for a double check or with no plan, money paid ahead about to pay a
-  contribution, on hold with nothing left to pay, or the member is not active.
-- Extra time: not late, shown as "due". Kept owing: shown like the others. A death before support is back is always mentioned.
+## Not started
+- Part 1, admin On hold: "answer with a number" WhatsApp (`web/admin/holdtalk.js` `holdMsg`), order (one owed, two, the rest), "Phone
+  them" for those who never paid, buttons 1 (op `agree`), 2 (new op `help`), 3 (note only, new op) in `lib/pledge.js` `adminPledge`.
+- Part 4, reminders (`lib/week.js` `remindToday`, `lib/adminweek.js`): last day, days 1 and 3 of a hold, at most three for each
+  contribution, "N reminded, N paid". Then tests/int for the new ops and `node tools/logwords.mjs`.
 
-## Decisions about the steps
-- Keep the ids `owecard`, `holdpick`, `pk-*` and `data-go="pay"`, `data-pick`: the screens check and the demos use them.
-- "Pay R75 first" is hidden while the joining fee is owed (money pays that first).
-- "3" from a WhatsApp answer only leaves a note; the member confirms leaving in the app, as today.
-- Hold reminders skip members who chose something, were contacted, or have a death in the family.
+## Exact next step
+Run `npm test --prefix tests` (4 minutes) and fix what fails. Then open Home (on hold: nothing paid, part, sent, gap) and Pay at
+360 px with made-up data, against design/1-the-way-back.png, and check that "Pay R75 first" fills R75. Update `tests/demos/record.cjs`
+(about line 349): "I am staying" must now be tapped before `#pk-date` shows. Then part 1, then part 4.
 
-## How to test
-`npm test --prefix tests` (about 4 minutes), or one file: `cd tests && node --test unit/wayback.test.mjs`. CI runs the rest.
+## Decisions about the day
+- Paid any time today means today + 4, once checked. To pay: all up to the last item late or due before that day (else a new hold).
+- Sent: counted from the latest waiting payment, as admins may confirm in any order: it may be late, never too early.
+- No day when: joining fee owed, a payment held or with no plan, or money paid ahead about to pay a contribution.
+- CI on 13c6008 (waitingpays "on hold: back from"): the OLD test's rule was wrong. It held only if admins confirm in the order sent;
+  money ahead confirmed first moves the hold's end to its own arrival. Proven with the server's code in three orders. Checked at 5
+  clock times and in 4 time zones. (A time in my own test helper had no zone; fixed.)
+- Hold reminders should skip members who chose something, were contacted, or have a death. "3" only leaves a note.

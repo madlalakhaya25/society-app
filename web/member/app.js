@@ -11,6 +11,7 @@ import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
 import { holdState } from './holdtext.js';
+import { wayBack, firstPay } from './wayback.js';
 import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
@@ -340,6 +341,7 @@ async function renderAcct() {
   try { await loadAcct(); } catch (e) { payTile(true); if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
   homeTitle();
   mePill(ME.bp);
+  HOME_DAY = today();
   const s = homeState();
   HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
   // The main member died and nobody took over yet: the family is told who to speak to.
@@ -382,10 +384,15 @@ function owedNow(payments) {
 }
 /** Is something still late, once these waiting payments are counted (holdtext.js)? Kept owing (unless extra time still runs), what the
  * hold is for, or past its due time: the same as the server (pledge.js lateItems, rules.holdPaid). */
-const stillLate = (list) => owedNow(list).some((o) => {
-  const kept = (ME.arrears || {})[o.no], h = ME.onHold || {}, due = typeof o.due === 'number' ? o.due : msOf(o.due);
+const isLate = (o) => {
+  const kept = (ME.arrears || {})[o.no], h = ME.onHold || {}, due = dueMsOf(o.due);
   return o.no !== 'REG' && (kept ? !(msOf(kept.extraUntil) > Date.now()) : [h.callId].concat(h.also || []).includes(o.no) || (due > 0 && due < Date.now()));
-});
+};
+const stillLate = (list) => owedNow(list).some(isLate);
+/** Where this member stands on the way back from a hold (wayback.js): the one place Home, Pay and My family take the day from. */
+const homeWay = (payments) => wayBack({ me: ME, payments, calls: ACCT.allCalls || [], msOf, isLate, owedOf: owedNow,
+  dueOf: (o) => msOf(((ME.arrears || {})[o.no] || {}).extraUntil) || dueMsOf(o.due),
+  feeOpen: Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' });
 /** What is already in for an owed item, each in a few words: paid, sent and being checked (2.55.6), and from money paid ahead. */
 const partWords = (o) => [
   (o.part || 0) - (o.sent || 0) > 0.004 ? t('R{n} already paid', { n: num(o.part - (o.sent || 0)) }) : '',
@@ -422,14 +429,16 @@ function aheadLine(s) {
  * 2.33.0: the whole explanation once, on Home; Pay and My family say it in one short line (short).
  */
 function holdLine(payments, short) {
-  const h = holdState(ME, payments, msOf, Date.now(), stillLate);
+  // The way back (24 Dec 2026): the same day as Home's steps; no day while it is not certain (wayback.js), whatever has been sent.
+  const h = ACCT ? homeWay(payments) : holdState(ME, payments, msOf, Date.now(), stillLate);
   if (!h) return '';
-  const date = h.from ? shortDay(h.from) : '';
+  if (h.kind === 'unclear' && h.checking && !h.total) return t('Your family’s support is on hold. We have your payment. Once an admin has checked it, we show the day support is back.');
+  const date = h.from ? shortDay(h.from) : '', open = ['unpaid', 'pay', 'unclear'].includes(h.kind);
   if (short) {
-    if (h.kind === 'unpaid') return t('Your family’s support is on hold until everything late is paid and checked. The start page says when it is back.');
+    if (open) return t('Your family’s support is on hold until everything late is paid and checked. The start page says when it is back.');
     return h.kind === 'sent' ? t('Your family’s support is on hold. Once your payment is checked, it is back from {date}.', { date }) : t('Your family’s support is back from {date}.', { date });
   }
-  if (h.kind === 'unpaid') return t('Your family’s support is on hold until everything late is paid and checked. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.');
+  if (open) return t('Your family’s support is on hold until everything late is paid and checked. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.');
   return h.kind === 'sent' ? t('Your family’s support is on hold. We have your payment: once it is checked, support is back from {date}, after the 72-hour gap. A death before then cannot be supported.', { date })
     : t('Thank you for paying. Your family’s support is back from {date}, after the 72-hour gap. A death before then cannot be supported.', { date });
 }
@@ -465,6 +474,35 @@ function bigAmt(tpl, amount) {
 function oweBig(total) {
   return bigAmt(t('You owe R{amount}'), total);
 }
+/** 'sent' and 'gap' (wayback.js): something still to pay falls due before support is back, so it must be paid too. '' when nothing does. */
+const soonLine = (w) => (w && w.soon ? t('Please also pay R{amount} by {when}, or support goes on hold again.', { amount: num(w.soon.amount), when: whenDay(w.soon.due) }) : '');
+/**
+ * The way back (the owner, 24 Dec 2026): on hold, the money card is a string of beads: each contribution late, paid or being checked,
+ * the Pay buttons, the check, the 72 hours, and a gold bead with the day support is back. The day is always said with what it needs
+ * ("If you pay R150 today…"), never alone while something is unpaid (wayback.js).
+ */
+function wayCard(s, w) {
+  const li = (cls, bead, head, more = [], row = '') => `<li${row ? ` class="${row}"` : ''}><span class="bd ${cls}">${bead}</span><span class="tx"><b>${esc(head)}</b>${more.filter(Boolean).map((x) => `<span class="d">${esc(x)}</span>`).join('')}</span></li>`;
+  const beads = w.rows.map((o) => {
+    const who = t('For the late {name}', { name: callWho(o.no) || mask(o.person) || o.no });
+    if (o.state === 'paid') return li('step', icon('check'), who, [t('Paid')], 's');
+    if (o.state === 'sent') return li('step', icon('clock'), who, [t('R{n} sent, being checked', { n: num(o.amount) })], 's');
+    return li('open', esc(rand(o.amount)), who, [dueWords(o.due), ...partWords(o)]);
+  }).join('');
+  const first = firstPay(s.owed), gap = w.kind === 'gap';
+  const btns = !s.owed.length ? '' : `<li class="pay"><span class="btns"><button class="btn" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount: num(s.total) }))}</button>`
+    + (first ? `<button class="btn btn2" type="button" data-go="pay" data-first="1">${esc(t('Pay R{amount} first', { amount: num(first) }))}</button>` : '') + '</span></li>';
+  const date = shortDay(w.from), end = w.kind === 'pay'
+    ? [t('If you pay R{amount} today, support is back from {date}', { amount: num(w.need), date }), t('The proof must reach us today too, and an admin must have checked it by then.'), t('A death before support is back cannot be supported.')]
+    : [gap ? t('Support is back from {date}', { date }) : t('Once it is checked, support is back from {date}', { date }), soonLine(w), t('A death before support is back cannot be supported.')];
+  const lead = gap ? t('Everything late is paid. This is the last step.') : w.kind === 'sent' ? t('We have your payment. This is the way back.') : t('You owe R{amount}. This is the way back.', { amount: num(s.total) });
+  const bad = s.payments.some((p) => p.status === 'to-check') ? '' : payStatLine(s.payments); // a payment not accepted, and why (one being checked has its own bead)
+  return `<div class="owecard way" id="owecard"><h2>${esc(gap ? t('Thank you for paying') : t('Your family’s support is on hold'))}</h2><p class="lead">${esc(lead)}</p>${bad ? `<p class="sm">${bad}</p>` : ''}
+    <ol class="string${w.rows.length > 3 ? ' many' : ''}">${beads}${btns}
+    ${li('step', icon('check'), gap ? t('An admin checked your payment') : t('An admin checks your payment'), [], 's')}
+    ${li('step', icon('clock'), t('The 72 hours'), [t('Counted from when all of it has reached us')], 's')}
+    ${li('end', '<svg class="i" aria-hidden="true"><use href="#i-cover"/></svg>', end[0], end.slice(1))}</ol></div>`;
+}
 /**
  * The one status card at the top of Home (2.11.0). It replaces the Pay-now box, the "Contributions: N to pay" row, the number on
  * the Pay tile and the Pay-ahead box. It always tells the truth about the waiting list, a paused membership, support on hold and
@@ -478,6 +516,10 @@ function homeCard(s) {
   const holdTxt = holdLine(s.payments);
   const pausedTxt = !s.paused ? '' : s.feeSent ? t('Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.')
     : t('Your membership is paused until your joining fee is paid and checked.');
+  const way = pausedTxt ? null : homeWay(s.payments);
+  if (way && (way.kind === 'pay' || way.kind === 'sent' || (way.kind === 'gap' && !s.owed.length))) return wayCard(s, way);
+  // Their own money paid ahead covers everything late: the hold check (every 15 minutes) uses it, so they are not asked to pay again.
+  if (way && way.credit) return `<div class="st paused" id="waycredit">${esc(t('Your family’s support is on hold. Your money paid ahead covers what is late. Please do not pay again now: the app uses it within the hour.'))}</div>`;
   if (s.owed.length) {
     // 2.27.2: with extra time, the time of day is said, and never an earlier "due" than the extra time an admin gave.
     const cd = countdown(ME, s.owed, ACCT.calls, msOf);
@@ -499,7 +541,7 @@ function homeCard(s) {
       return `<div class="ln"><b>${esc(rand(o.amount))}</b><span>${esc(text)}</span></div>`;
     }).join('');
     // Why it matters, in this member's case: extra time (several things owed), paused, on hold, or support not started yet.
-    const why = [one ? '' : extra, pausedTxt, holdTxt].filter(Boolean);
+    const why = [one ? '' : extra, pausedTxt, holdTxt, soonLine(way)].filter(Boolean);
     // 2.27.0: a new member also waits 30 days from joining (waiting.js), so the day is said when it is still ahead.
     const mainFrom = waitDay({ role: 'Main member' });
     if (!why.length && s.fee && !s.paid) why.push(mainFrom ? t('Support starts once an admin confirms your joining fee, and not before {date}.', { date: shortDay(mainFrom) }) : t('Support starts when an admin confirms your joining fee.'));
@@ -666,29 +708,31 @@ async function paintHoldPick() {
 function drawHoldPick(c, tab = '') {
   const box = $('holdpick'); if (!box) return;
   if (!c) { box.innerHTML = ''; return; }
+  const shut = tab === '-'; if (shut) tab = ''; // the open row was tapped again: all three closed
   const R = { amount: num(c.amount) }, day = (d) => shortDay(d + 'T12:00:00+02:00');
   const said = c.state === 'stay' ? t('Siyabonga. You promised to pay R{amount} by {date}.', { ...R, date: day(c.until) })
     : c.state === 'passed' ? t('Your date has passed. You still owe R{amount}. Please pay, or talk to us.', R)
       : c.state === 'help' ? t('Thank you for telling us. An admin will contact you privately.')
         : c.state === 'leave' ? t('You asked to leave. An admin can confirm it from {date}. Until then you can change your mind.', { date: day(c.confirmFrom) }) : '';
-  if (said && !tab) {
+  if (said && !tab && !shut) {
     box.innerHTML = `<div class="pick said" role="status"><p class="pk-said">${esc(said)}</p>${c.state === 'stay' ? `<p>${esc(t('Your support stays on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday.'))}</p>` : ''}
       <button class="btn btn2" type="button" id="pk-other">${esc(c.state === 'leave' ? t('I want to stay') : c.state === 'passed' ? t('I need help') : t('Choose something else'))}</button><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
     askBuddy(c);
     $('pk-other').onclick = () => (c.state === 'leave' ? choosePick({ choice: 'undo' }) : drawHoldPick(c, c.state === 'stay' || c.state === 'passed' ? 'help' : 'stay'));
     return;
   }
-  const on = tab || 'stay', tabs = [['stay', t('I am staying')], ['help', t('I need help')], ['leave', t('I want to leave')]];
+  // The way back (24 Dec 2026): three rows, each with what happens in a few words; the one tapped opens under it (tapped again, it closes).
+  const on = tab, tabs = [['stay', t('I am staying'), t('Promise a day to pay')], ['help', t('I need help'), t('An admin contacts you privately')], ['leave', t('I want to leave'), t('You have 7 days to change your mind')]];
   const soon = new Date(Date.parse(c.today + 'T12:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
-  const panel = on === 'stay' ? (c.mayStay ? `<p>${esc(t('I will pay the R{amount} that is late by this day:', R))}</p><input type="date" id="pk-date" aria-label="${esc(t('The day I will pay'))}" min="${esc(c.today)}" max="${esc(c.last)}" value="${esc(soon)}">
+  const panel = !on ? '' : on === 'stay' ? (c.mayStay ? `<p>${esc(t('I will pay the R{amount} that is late by this day:', R))}</p><input type="date" id="pk-date" aria-label="${esc(t('The day I will pay'))}" min="${esc(c.today)}" max="${esc(c.last)}" value="${esc(soon)}">
       <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
     : `<p>${esc(t('Please choose “I need help”. An admin will agree on a new date with you.'))}</p>`)
     : on === 'help' ? `<p>${esc(t('Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Ask an admin'))}</button>`
       : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
-  box.innerHTML = `<div class="pick"><h2>${esc(t('We would love you to stay'))}</h2><p>${esc(t('Please choose one. Only our admins see your answer.'))}</p>
-    <div class="pk-tabs" role="group">${tabs.map(([k, l]) => `<button type="button" data-pick="${k}" aria-pressed="${k === on}">${esc(l)}</button>`).join('')}</div>
-    <div class="pk-body">${panel}</div><p class="msg err hide" id="pk-err" role="alert"></p></div>`;
-  box.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { drawHoldPick(c, b.dataset.pick); const n = box.querySelector(`[data-pick="${b.dataset.pick}"]`); if (n) n.focus(); }; });
+  box.innerHTML = `<div class="pick open"><h2>${esc(t('We would love you to stay'))}</h2><p>${esc(t('Cannot pay it all today? Please choose one. Only our admins see your answer.'))}</p>
+    <div class="pk-tabs">${tabs.map(([k, l, m]) => `<button type="button" data-pick="${k}" aria-expanded="${k === on}"><span><b>${esc(l)}</b><small>${esc(m)}</small></span><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>${k === on ? `<div class="pk-body">${panel}</div>` : ''}`).join('')}</div>
+    <p class="msg err hide" id="pk-err" role="alert"></p></div>`;
+  box.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { drawHoldPick(c, b.dataset.pick === on ? '-' : b.dataset.pick); const n = box.querySelector(`[data-pick="${b.dataset.pick}"]`); if (n) n.focus(); }; });
   if (on === 'help') askBuddy(c);
   const go = $('pk-go');
   if (go) go.onclick = () => {
@@ -698,7 +742,7 @@ function drawHoldPick(c, tab = '') {
 }
 /** 2.52.0: "Ask a buddy": the member's own link for someone they choose (the server's buddy.js). Under I need help, and after a choice to stay. */
 function askBuddy(c) {
-  const box = $('holdpick') && $('holdpick').querySelector('.pick'); if (!box || c.state === 'leave') return;
+  const box = $('holdpick') && ($('holdpick').querySelector('.pk-body') || $('holdpick').querySelector('.pick')); if (!box || c.state === 'leave') return;
   budLink(box, 'pk-err', true);
 }
 /**
@@ -1320,6 +1364,11 @@ function payShow() {
   const plan = its.length && rest > 0 ? planFor(rest, its, OWED, { regFee: SOC.regFee, levy: SOC.levy }) : {};
   show(`<ul class="plan il">${payPlanLines(plan).map(([k, x, id]) => `<li class="pl-${k} ${MARK[k]}">${esc(x)}${codeTag(id)}</li>`).join('')}</ul>`);
 }
+/**
+ * The way back (24 Dec 2026): "Pay R75 first" on Home, or "One contribution" on Pay: this payment is for the oldest contribution only.
+ * PAY_FIRST: Home asked for it; PAY_ONE: chosen on this visit to Pay (what one costs, else 0).
+ */
+let PAY_FIRST = false, PAY_ONE = 0;
 /** Pay is only for the help (2.55.12, boostpick.js helpOnly), as renderPay set it up for this visit. */
 let PAY_ONLY_HELP = () => false;
 /**
@@ -1376,15 +1425,35 @@ async function renderPay() {
     // 2.33.0: no "Already paid: joining fee" or "Waiting for an admin to check" notes: Your payments (below) shows each payment's step.
     const b = SOC.bank || {};
     $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + bankLines(b);
+    $('pay-cash').textContent = t('Paying cash at a bank or ATM? Use {bp} as the reference and take a photo of the slip.', { bp: ME.bp });
     $('pay-date').value = today(); $('pay-date').max = today(); $('pay-datebox').open = false; payDateSum();
     OWED_TOTAL = owedTotal;
     // 2.35.0: no "Total to pay" bar: the big "You owe R…" at the top of step 1 is the total, said once.
     $('pay-order').classList.toggle('hide', OWED.length < 2); // more than one thing owed: the money pays them from the top
     // Quick amounts fill the box (what you owe, then more ahead); the box can always be typed over. 2.33.0: only when there is a
     // choice: with one amount, the box below is already filled with it.
-    const quick = quickSteps({ owed: OWED, levy, room: canAhead ? ROOM : 0 });
-    $('pay-quick').innerHTML = quick.length < 2 ? '' : quick.map((q, k) => `<button class="mini alt" type="button" data-q="${k}">${esc(q.n === 0 ? t('What you owe R{n}', { n: num(q.amount) }) : q.owed ? t('+{n} ahead R{amount}', { n: q.n, amount: num(q.amount) }) : t('{n} ahead R{amount}', { n: q.n, amount: num(q.amount) }))}</button>`).join('');
-    $('pay-quick').querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { $('pay-amt').value = quick[Number(b.dataset.q)].amount + potAdd() + boostAdd(); payShow(); }; });
+    // The way back (24 Dec 2026): one contribution first, then everything; nothing ahead while something is late.
+    const one = firstPay(OWED), late = OWED.some(isLate), quick = quickSteps({ owed: OWED, levy, room: canAhead ? ROOM : 0, first: one, late });
+    PAY_ONE = PAY_FIRST ? one : 0; PAY_FIRST = false;
+    const qLabel = (q) => (q.one ? t('One contribution R{n}', { n: num(q.amount) }) : one ? t('Everything R{n}', { n: num(q.amount) }) : t('What you owe R{n}', { n: num(q.amount) }));
+    $('pay-quick').innerHTML = quick.length < 2 ? '' : quick.map((q, k) => `<button class="mini alt" type="button" data-q="${k}">${esc(q.n === 0 ? qLabel(q) : q.owed ? t('+{n} ahead R{amount}', { n: q.n, amount: num(q.amount) }) : t('{n} ahead R{amount}', { n: q.n, amount: num(q.amount) }))}</button>`).join('');
+    $('pay-quick').querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => {
+      const q = quick[Number(b.dataset.q)];
+      if (one && q.n === 0) { chooseOne(q.one ? one : 0); return; }
+      $('pay-amt').value = q.amount + potAdd() + boostAdd(); payShow();
+    }; });
+    // The same two on step 1, before the bank details, because most members pay before they come back for step 2.
+    const chooseOne = (n) => {
+      PAY_ONE = n;
+      if (n) { $('pay-pot').checked = false; boostTick([]); } // help counts only on top of everything owed (money.js helpCounts)
+      PAY_REDRAW(); $('pay-amt').value = Math.round((PAY_ONE || start()) * 100) / 100; payShow();
+    };
+    const oneShow = () => {
+      $('pay-one').classList.toggle('hide', !one);
+      $('pay-one').innerHTML = !one ? '' : `<div class="qbtns" role="group" aria-label="${esc(t('Choose what to pay now'))}">${quick.filter((q) => q.n === 0).map((q) => `<button class="mini alt" type="button" data-one="${q.one ? 1 : 0}" aria-pressed="${!!q.one === !!PAY_ONE}">${esc(qLabel(q))}</button>`).join('')}</div>`
+        + `<p class="hint">${esc(late || ME.onHold ? t('Support is back only when everything late is paid and checked.') : t('Please pay the rest by its day, so your family’s support stays on.'))}</p>`;
+      $('pay-one').querySelectorAll('[data-one]').forEach((b) => { b.onclick = () => { chooseOne(b.dataset.one === '1' ? one : 0); $('pay-one').querySelector(`[data-one="${b.dataset.one}"]`).focus(); }; });
+    };
     const first = owedTotal || (canAhead ? levy : 0);
     // 2.55.0: help to finish, the member's choice (ticked when they came from Home's "Add it to a payment"). With nothing owed, the
     // payment can be for that alone.
@@ -1416,13 +1485,13 @@ async function renderPay() {
       $('pay-potsay').classList.toggle('hide', !on); $('pay-potsay').textContent = t('Thank you. Please pay R{amount} in total.', { amount: num(start()) });
     };
     $('pay-pot').checked = false; $('pay-potbox').classList.toggle('hide', !(first > 0 && (SOC.pot || {}).on)); $('pay-potsay').classList.add('hide');
-    $('pay-pot').onchange = () => { $('pay-amt').value = Math.round(start() * 100) / 100; payShow(); payTop(); said(); };
+    $('pay-pot').onchange = () => { if (potAdd() || boostAdd()) PAY_ONE = 0; oneShow(); $('pay-amt').value = Math.round((PAY_ONE || start()) * 100) / 100; payShow(); payTop(); said(); };
     $('pay-boost').onchange = () => { aheadShow(); $('pay-pot').onchange(); };
     $('pay-boostmore').querySelectorAll('input').forEach((x) => { x.onchange = $('pay-boost').onchange; });
     PAY_ONLY_HELP = () => helpOnly({ owed: OWED.length, fromHelp: choice.ticked.length > 0, ticked: boostAdd() > 0 });
-    PAY_REDRAW = () => { aheadShow(); payShow(); payTop(); said(); };
-    $('pay-amt').value = Math.round(start() * 100) / 100 || '';
-    payTop(); said();
+    PAY_REDRAW = () => { oneShow(); aheadShow(); payShow(); payTop(); said(); };
+    $('pay-amt').value = Math.round((PAY_ONE || start()) * 100) / 100 || '';
+    oneShow(); payTop(); said();
     $('pay-amt').oninput = payShow; payShow();
     $('pay-steps').classList.toggle('hide', !OWED.length && !canAhead && !BOOST_ASKS.length);
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead || !!BOOST_ASKS.length);
@@ -2120,10 +2189,14 @@ $('me-inst').onclick = async () => {
 };
 watchUpdate((use) => { const b = $('newver'); b.classList.remove('hide'); b.onclick = () => { b.disabled = true; use(); }; });
 
+/** Home left open past midnight says "today" about a new day: it is read again when the page is looked at (the way back's day moves on). */
+let HOME_DAY = today();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ME && ACCT && HOME_DAY !== today() && !$('v-home').classList.contains('hide')) renderAcct(); });
 /* ---------- navigation ---------- */
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-go]'); if (!t) return;
   const v = t.getAttribute('data-go');
+  if (v === 'pay') PAY_FIRST = t.hasAttribute('data-first'); // Home's "Pay R75 first"
   if (t.hasAttribute('data-back') && DEPTH > 0) { history.back(); return; }
   if (v === 'mine') needMember('home').catch((e) => alertBox(e));
   else if (MEMBER_ONLY.includes(v)) needMember(v).catch((e) => alertBox(e));
