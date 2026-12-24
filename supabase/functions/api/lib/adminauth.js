@@ -65,6 +65,12 @@ export function notOwnBp(admin, bp, what = 'this', act = 'confirm or approve') {
 }
 
 /** Write an entry to the activity log (inside a transaction when one is given). */
+/**
+ * 2.64.0: who wrote a line for something a member did themselves (sent a payment, chose a pledge, gave help, changed their secret
+ * code): "Member BP-0001", as Help to finish's lines already were. The BP number only, never a name or cellphone.
+ */
+export const memberBy = (bp) => ({ name: `Member ${String(bp || '').toUpperCase()}`, email: '' });
+
 export function log(sid, admin, action, details, tx) {
   const ref = db().collection(`societies/${sid}/log`).doc();
   const data = { at: FieldValue.serverTimestamp(), admin: admin.name, email: admin.email || '', ...(admin.via ? { via: admin.via } : {}), action, details: String(details || '').slice(0, 500) };

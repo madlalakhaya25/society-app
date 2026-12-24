@@ -623,3 +623,9 @@ details.bggrp>summary h2 small.chip{display:flex;width:max-content;margin:4px 0 
 .bgsplit{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.bglines p{margin:4px 0;word-break:break-word}
 .mini.alt.bad{color:var(--bad);border-color:var(--bad)}
 
+/* 2.64.0: Errors and slow calls (problems.js): each fault group folds; its call, a count, and one muted line of why and where. */
+details.prob>summary .psum{flex:1;min-width:0;overflow-wrap:anywhere}
+details.prob>summary .ph{font-size:var(--fs-big);margin-right:4px}
+details.prob>summary .psub{display:block;margin-top:4px;font-weight:400;font-size:var(--fs-small);color:var(--muted)}
+details.prob .urow{overflow-wrap:anywhere}
+.logf .logrow{display:flex;gap:8px;flex-wrap:wrap}.logf .logrow>div{flex:1 1 140px;min-width:0}

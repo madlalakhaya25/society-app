@@ -14,6 +14,7 @@ import { newLinkToken } from './loginlink.js';
 import { dailyIpTry } from './throttle.js';
 import { load, who, saveSlip, once } from './member.js';
 import { choiceOf, lateItems, openCallsOf, sentOf } from './pledge.js';
+import { log, memberBy } from './adminauth.js';
 
 export const LINK_DAYS = 14, BUDDY_DAYS = 180, LOOKS_PER_IP = 60;
 const DAY = 864e5;
@@ -45,6 +46,7 @@ export const memberBuddy = onCall(async (req) => {
     if (old && old.hash) tx.delete(linkRef(sid, old.hash));
     tx.set(linkRef(sid, hash), { bp, exp: now + LINK_DAYS * DAY });
     tx.set(mineRef(sid, bp), { ...(old || {}), hash, at: new Date(now) });
+    log(sid, memberBy(bp), 'Member made a buddy link', `${bp}: works ${LINK_DAYS} days, once${old && old.hash ? ' (the earlier link stopped working)' : ''}`, tx); // 2.64.0
   });
   return { token, amount: c.amount };
 });

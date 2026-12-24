@@ -528,6 +528,6 @@
 </main>
 <button type="button" class="newver hide" id="newver">New version ready. Tap to update.</button>
 <div id="loader" class="hide" role="status" aria-live="polite"><div class="ldbox"><div class="ldlogo" aria-hidden="true"><img src="logo.jpg" alt=""><svg viewBox="0 0 112 112"><circle class="ldtrack" cx="56" cy="56" r="52"/><circle class="ldarc" cx="56" cy="56" r="52"/></svg><i></i><i></i><i></i></div><p id="loadtxt">Loading…</p></div></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js" onerror="try{localStorage.setItem('loadFail',JSON.stringify({at:Date.now(),on:navigator.onLine}))}catch(e){}"></script>
 </body>
 </html>

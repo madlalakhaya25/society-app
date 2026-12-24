@@ -71,6 +71,7 @@ export const adminMarkReminded = onCall(async (req) => {
     const B = codes.normBp(bp), was = (c.reminded || {})[B];
     const before = was && was.at ? [...(Array.isArray(was.before) ? was.before : []), { at: was.at, by: was.by || '' }].slice(-12) : [];
     tx.update(ref, { reminded: { ...(c.reminded || {}), [B]: { at: new Date(), by: admin.name, ...(before.length ? { before } : {}) } } });
+    log(sid, admin, 'Reminded a member', `${B} for ${ref.id}${before.length ? ` (reminder ${before.length + 1})` : ''}`, tx); // 2.64.0
   });
   return { ok: true };
 });

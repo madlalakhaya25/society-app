@@ -22,6 +22,24 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   version), the how-to videos and the icons for a week. The pages, the code and the version are still checked every time.
 - **App icons are about 70% smaller** (the same pictures and sizes).
 
+## [2.64.0] - 2026-12-24
+
+**Better error records and a fuller activity log, so problems are caught early.** For admins only; members see nothing new, and no rule changes.
+
+### Added
+- **Errors and slow calls** (More > Super admin, for super admins and the owner): what went wrong in the app in the last 7 days, faults first. At the top: faults, slow calls, network trouble and refusals, each counted for today and the last 7 days. Faults are grouped by what the app was doing (the busiest first) and fold open to each time it happened: when, the request number, the screen, who was calling (a member, an admin, Claude or nobody signed in), how long it took, and the version. A fault the page saw and the server's own record of the same reply are one row. "Page loads with more than one fault" shows screens where several things broke at once. Slow calls show how many, the slowest and the typical time. Refusals (a normal "no", such as a wrong code or a slip sent twice) are hidden until "Show refusals" is ticked.
+- **Every error record now says** its level (fault, refusal, slow or network), the version of the app, what the app was doing, how long it took, a short request number, the kind of caller, the screen, and for a database problem the database's own code (57014 is a timeout) in plain words.
+- **Slow calls are kept** even when they work: anything over 3 seconds, so timeouts are seen coming.
+- **The pages report more:** script errors, page files that did not load (also when the whole page failed to open: it is reported the next time the app opens), sending while offline (kept on the phone and reported once it is back online), and the network giving up. Each with the screen, the version, the kind of phone in a few words ("Android 13 Chrome 120") and whether it was online. The same problem is sent at most once a minute, and only a few a minute.
+- **An admin's failed read is kept now** (it went to no society's list before, so a To do read that timed out was never seen there).
+- **Nightly jobs that fail** (holds, Help to finish, early help, bank ties, the money check and its reads, flags, certificates) are kept as faults too, not only in the server's own log.
+- **Activity log filters:** by who (an admin, a member themselves, the system or Claude), by kind (payments and credit; Help to finish and the pot; holds and reminders; members and families; deaths, contributions and payouts; bank and money checks; settings, admins and sign-in; members' own actions; system and Claude) and by BP number, and "Show older" for the lines before the latest 400.
+- **More in the activity log:** what members do themselves is now written as "Member BP-…": a payment sent (and a buddy's payment, without the buddy's name), a death reported (the request number only), a bank letter added, the ID number saved (never the number), a person asked for, the privacy notice accepted, and a buddy link made. Choosing on hold, giving help, saving a first family list and changing the secret code were logged already. For admins, Remind ("Reminded a member"), a slip read on the phone and "Check unpaid now" are logged now too. A test lists every action that changes something and fails if one does not write a log line.
+
+### Changed
+- **No personal details in error records:** names are taken out of the messages kept (only the app's own words stay), as are cellphone, ID and account numbers and emails. An admin is named by first name, no longer by email; a member by BP number, as before. A cellphone number typed into the BP box at sign-in is no longer kept.
+- **The problems list does not grow for ever:** each night refusals, slow calls and network trouble older than 30 days and faults older than 180 days are removed, and the nightly money check's line in the activity log says how many. The activity log itself is never trimmed (it cannot be changed or deleted).
+- The Insights page counts the page's own errors as errors (they were counted as refusals).
 ## [2.63.1] - 2026-12-24
 
 **To do keeps its reminders and warnings when the database is busy.** On 23 Dec the first To do screen sometimes left out Remind

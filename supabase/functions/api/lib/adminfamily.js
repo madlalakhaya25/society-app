@@ -4,7 +4,7 @@ import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db } from './core.js';
-import { asAdmin, log, withMember, withTwoMembers, notOwnBp } from './adminauth.js';
+import { asAdmin, log, memberBy, withMember, withTwoMembers, notOwnBp } from './adminauth.js';
 import { firstTwice, sameOnList, refuseMember, refuseMemberLimit, adminTwiceText, mergeBlock, applyMerge } from './twice.js';
 import * as waiting from './waiting.js';
 import * as ledger from './ledger.js';
@@ -223,6 +223,7 @@ export const memberRequestAddPerson = onCall(async (req) => {
   const soc = (await db().doc(`societies/${t.sid}`).get()).data() || {};
   if (waiting.listsLocked(rules.toMs(soc.familyLockAt))) fail(LISTS_CLOSED); // 2.55.5: also for a member with no list yet: they save a whole first list
   const id = await queueAddPerson(t.sid, t.bp, req.data || {}, 'Member', '', soc, { member: true });
+  await log(t.sid, memberBy(t.bp), 'Member asked to add a person', `${t.bp}: waiting for an admin (Family changes)`); // 2.64.0: no names here
   return { ok: true, id };
 });
 

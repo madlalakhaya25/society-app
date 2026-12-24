@@ -13,6 +13,7 @@ import { nightMoneyCheck } from './nightcheck.js';
 import { nightAutoTie } from './adminbankgap.js';
 import { settleBoosts } from './boost.js';
 import { earlyNightly } from './early.js';
+import { recordFault, trimIssues } from './errlog.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -49,21 +50,27 @@ export async function dailyCheck(now = Date.now()) {
  * file was deleted. A failure here is logged and does not stop the rest of the check.
  */
 async function nightlyExtras(sid, society, now) {
-  try { await applyIfDue(sid, now); } catch (e) { console.error('daily: change', sid, e && e.message); }
+  // 2.64.0: a step that fails is also kept as a fault (night:<step>) for Errors and slow calls, not only in the function's own log.
+  const failed = (step, e) => { console.error('daily:', step, sid, e && e.message); return recordFault(sid, `night:${step}`, e); };
+  try { await applyIfDue(sid, now); } catch (e) { await failed('change', e); }
   // 2.30.0: the hold check runs at night too (and every 15 minutes, holdCheck), not only when someone opens the app.
-  try { await maybeApplyHolds(sid, now); } catch (e) { console.error('daily: holds', sid, e && e.message); }
+  try { await maybeApplyHolds(sid, now); } catch (e) { await failed('holds', e); }
   // 2.31.0: the nightly money check, after the hold check (nightcheck.js): once a day, saved in stats/moneyCheck and logged. A
   // check that cannot run is saved as "could not check" inside it; this catch is only for a failure to save at all.
   // 2.55.0: help to finish (boost.js): give back to the helpers what late members paid, and close what is over (before the money
   // check, so it sees tonight's credit).
-  try { await settleBoosts(sid, now); } catch (e) { console.error('daily: help to finish', sid, e && e.message); }
+  try { await settleBoosts(sid, now); } catch (e) { await failed('helpToFinish', e); }
   // 2.55.8: early help that is due goes back to money paid ahead (early.js), after help to finish has used what it could.
-  try { await earlyNightly(sid, now); } catch (e) { console.error('daily: early help', sid, e && e.message); }
+  try { await earlyNightly(sid, now); } catch (e) { await failed('earlyHelp', e); }
   // 2.56.0: the certain bank line ties first (Bank vs app), so the money check counts them.
-  try { await nightAutoTie(sid); } catch (e) { console.error('daily: bank line ties', sid, e && e.message); }
-  try { await nightMoneyCheck(sid, now); } catch (e) { console.error('daily: money check', sid, e && e.message); }
+  try { await nightAutoTie(sid); } catch (e) { await failed('bankTies', e); }
+  // 2.64.0: the problems list is trimmed first (refusals, slow and network calls after 30 days, faults after 180), and the money
+  // check's log line says how many went.
+  let trimmed = null;
+  try { trimmed = await trimIssues(sid, now); } catch (e) { await failed('trimProblems', e); }
+  try { await nightMoneyCheck(sid, now, { trimmed }); } catch (e) { await failed('moneyCheck', e); }
   // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
-  try { await syncFlags(sid, now); } catch (e) { console.error('daily: flags', sid, e && e.message); }
+  try { await syncFlags(sid, now); } catch (e) { await failed('flags', e); }
   if (!(Number(society.certMonths) > 0)) return;
   try {
     const paid = (await env.db.collection(`societies/${sid}/requests`).where('status', '==', 'paid').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
@@ -78,7 +85,7 @@ async function nightlyExtras(sid, society, now) {
       await env.db.collection(`societies/${sid}/log`).add({ at: new Date(now), admin: 'System', email: '', action: 'Deleted death certificates',
         details: `${due.map((r) => r.no).join(', ')}: ${society.certMonths} months after the family was paid` });
     }
-  } catch (e) { console.error('daily: certificates', sid, e && e.message); }
+  } catch (e) { await failed('certificates', e); }
 }
 
 /**
@@ -91,7 +98,7 @@ export async function holdCheck(now = Date.now()) {
   const out = [];
   for (const s of (await env.db.collection('societies').get()).docs) {
     // At most every 14 minutes, so each 15-minute run checks.
-    try { out.push({ sid: s.id, onHold: await maybeApplyHolds(s.id, now, 14 * 60e3) }); } catch (e) { console.error('holdCheck', s.id, e && e.message); out.push({ sid: s.id, error: true }); }
+    try { out.push({ sid: s.id, onHold: await maybeApplyHolds(s.id, now, 14 * 60e3) }); } catch (e) { console.error('holdCheck', s.id, e && e.message); await recordFault(s.id, 'night:holdCheck', e); out.push({ sid: s.id, error: true }); }
   }
   return out;
 }

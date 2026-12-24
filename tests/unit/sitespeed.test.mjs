@@ -134,6 +134,9 @@ test('admin: rarely opened screens load when first opened; each one exists; the 
   for (const [f, n] of later) assert.match(read(`web/admin/${f}`), new RegExp(`^export (async )?function ${n}\\b`, 'm'), `${f} exports ${n}`);
   const start = startModules(dir);
   for (const f of ['bankgap.js', 'bankacts.js', 'bankfix.js', 'bankcsv.js', 'moneycheck.js', 'reconcile.js', 'fixmoney.js', 'pictures.js', 'week.js']) assert.ok(!start.includes(f), `${f} is not loaded at start`);
-  assert.ok(start.length <= 52, `${start.length} modules at start`);
-  assert.match(app, /toast\('This page could not open\. Check your signal and try again\.', 'err'\)/, 'an admin is told when a screen could not load');
+  const kept = JSON.parse(read('web/admin/sw.js').match(/const SHELL = (\[[^\]]*\])/)[1].replace(/'/g, '"')).filter((f) => f.endsWith('.js'));
+  assert.ok(start.length <= kept.length - 9, `${start.length} of ${kept.length} modules at start`);
+  // 2.64.0 logging: a screen file that did not load is an unhandled problem of its own, so backend.js reports it and shows the message
+  assert.match(app, /const later = \(file, name\) => \(\.\.\.a\) => import\(file\)\.then\(\(m\) => m\[name\]\(\.\.\.a\), \(e\) => \{ Promise\.reject\(e\); \}\);/);
+  assert.match(read('web/admin/backend.js'), /addEventListener\('unhandledrejection'[\s\S]{0,300}isChunkError\(r\) \? 'chunk'/);
 });

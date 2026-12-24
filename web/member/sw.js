@@ -6,7 +6,7 @@
 const V = 'dev';
 // Each kept file's own fingerprint (2.67.0), written with V when the site is published (tools/stamp.mjs). Empty when not published.
 const H = {};
-const SHELL = ['./', 'app.js', 'style.css', 'theme.css', 'ui.js', 'backend.js', 'config.js', 'i18n.js', 'money.js', 'fmt.js', 'names.js', 'waiting.js', 'saved.js', 'holdtext.js', 'streak.js', 'boostpick.js', 'payreasons.js', 'memberux.js', 'slipsize.js', 'logo.jpg'];
+const SHELL = ['./', 'app.js', 'style.css', 'theme.css', 'ui.js', 'backend.js', 'issues.js', 'config.js', 'i18n.js', 'money.js', 'fmt.js', 'names.js', 'waiting.js', 'saved.js', 'holdtext.js', 'streak.js', 'boostpick.js', 'payreasons.js', 'memberux.js', 'slipsize.js', 'logo.jpg'];
 const KEEP = 'vendor'; // the proof-reading libraries, kept across versions (admin site; the member site has none)
 // 2.67.0, less data: a new version downloads only the files that changed. Each file is taken from a copy already on the phone
 // when its bytes are exactly the new version's (an older saved version, or the browser's own copy from the page that just
