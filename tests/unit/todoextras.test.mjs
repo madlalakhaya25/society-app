@@ -184,3 +184,23 @@ test('the To do pages ask for the lists first and the extras after, in one call,
   assert.match(shell, /run\('adminTodoExtras', \{\}, false\)/);
   assert.ok(!/Promise\.all\(\[full\(\) \? run\('adminAlerts'/.test(shell), 'not the three calls at once');
 });
+
+test('the 60-second To do poll reuses the possible doubles for 5 minutes; opening To do or saving reads them again', () => {
+  const src = (f) => readFileSync(new URL(`../../web/admin/${f}`, import.meta.url), 'utf8');
+  const shell = src('shell.js'), todo = src('todo.js');
+  assert.match(shell, /const DBL_POLL_MS = 5 \* 60e3;/);
+  assert.match(shell, /if \(poll && S\.dbl && Date\.now\(\) - S\.dbl\.at < DBL_POLL_MS\) return Promise\.resolve\(S\.dbl\.r\);/);
+  assert.match(shell, /const dblP = loadDoubles\(poll\);/);
+  assert.match(todo, /await loadTodo\(false, \{ poll: true \}\)/, 'only the poll passes poll');
+  assert.strictEqual((todo.match(/poll: true/g) || []).length, 1);
+});
+
+test('the migration drops the unused gin index and adds btree indexes that match doc_query\'s filters', () => {
+  const sql = readFileSync(new URL('../../supabase/migrations/20261224080000_docs_btree_indexes.sql', import.meta.url), 'utf8').replace(/^--.*$/gm, '');
+  assert.match(sql, /drop index if exists public\.docs_data_idx;/);
+  // doc_query writes "data #> '{field}' = value": the index expression must be the same for Postgres to use it.
+  assert.match(sql, /create index if not exists docs_parent_status_idx on public\.docs \(parent, \(data #> '\{status\}'\)\);/);
+  assert.match(sql, /create index if not exists docs_parent_bp_idx on public\.docs \(parent, \(data #> '\{bp\}'\)\);/);
+  const fn = readFileSync(new URL('../../supabase/migrations/20261120150000_documents.sql', import.meta.url), 'utf8');
+  assert.match(fn, /format\(' and data #> %L = %L::jsonb', fpath, v\)/);
+});

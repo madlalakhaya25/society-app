@@ -109,8 +109,19 @@ export const loading = (t) => loadingState(esc(t || 'Loading…'));
  * slip or reconcile (see supabase/functions/api/lib/adminroster.js).
  */
 export const roster = (op, d = {}, text = false) => run('adminRoster', { op, ...d }, text);
-/** rows: only what the first screen counts; the payout figures are read when a list opens (2.53.0). */
-export async function loadTodo(rows = false) {
+/**
+ * 2.63.1: the possible doubles read every payment on the server (adminDoubles), the heaviest To do read. To do's 60-second poll
+ * reuses the answer it got in the last 5 minutes; opening To do, a list or saving anything reads it again at once. Confirming is
+ * never affected: the server checks the pairs again itself (adminDecidePayment).
+ */
+const DBL_POLL_MS = 5 * 60e3;
+function loadDoubles(poll) {
+  if (!full()) return Promise.resolve(null);
+  if (poll && S.dbl && Date.now() - S.dbl.at < DBL_POLL_MS) return Promise.resolve(S.dbl.r);
+  return run('adminDoubles', {}, false).then((r) => { S.dbl = { r, at: Date.now() }; return r; }, () => null);
+}
+/** rows: only what the first screen counts; the payout figures are read when a list opens (2.53.0). poll: the 60-second poll (2.63.1). */
+export async function loadTodo(rows = false, { poll = false } = {}) {
   if (S.inflight) await S.inflight.catch(() => {});
   const qs = [
     getDocs(query(collection(db, sp() + '/approvals'), where('status', '==', 'waiting'))),
@@ -120,7 +131,7 @@ export async function loadTodo(rows = false) {
   // 2.55.6: any request that was not approved too. Full admins only: a limited admin never gets the family's number.
   const phone = !full() ? null : getDocs(query(collection(db, sp() + '/requests'), where('phoneOpen', '==', true))).catch(() => null);
   if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/cellChanges'), where('status', '==', 'to-check'))).catch(() => null)); qs.push(getDocs(query(collection(db, sp() + '/fixes'), where('status', 'in', ['to-check', 'running']))).catch(() => null)); }
-  const dblP = full() ? run('adminDoubles', {}, false).catch(() => null) : Promise.resolve(null); // possible doubles: worked out on the server
+  const dblP = loadDoubles(poll); // possible doubles: worked out on the server
   // 2.56.1 (item 9 of the admin review): family changes this admin keyed in that were rejected, with why (To do says each once).
   const mineRej = getDocs(query(collection(db, sp() + '/approvals'), where('keyedByEmail', '==', String(S.me.email || '').toLowerCase()), where('status', '==', 'rejected'))).catch(() => null);
   const [[a, r, p, c, k, n, f], dbl, ph, rj] = await Promise.all([Promise.all(qs), dblP, phone, mineRej]);

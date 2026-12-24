@@ -15,6 +15,12 @@ stopped them after 8 seconds. Nothing members see changes, and no list, count or
   waiting for a check once (twice before). A page still open from before 2.63.1 keeps working.
 - **The warning counts on Payments to check** read only the payments, credit lines and bank lines of those members and slips, not
   every payment and credit line the society has. The counts are the same.
+- **To do's refresh every minute** no longer reads every payment each time: it keeps the possible doubles it read in the last 5
+  minutes. Opening To do or a list, or saving anything, still reads them again at once, and confirming a payment is checked on
+  the server as before.
+- **Database indexes that the app uses.** A large index the app never used (9.6 MB, not used once since 13 Nov) is removed, and two
+  small ones are added for what To do and the member pages ask most: a list's status (payments to check, active members, approvals
+  waiting) and a member's BP number.
 - On invented data three times today's size, with three admins opening To do together, the server read 29% fewer rows and less
   than half the data (18 MB instead of 41 MB), and the slowest call took 0.6 s instead of 1.7 s.
 

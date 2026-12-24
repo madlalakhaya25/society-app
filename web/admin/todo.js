@@ -621,7 +621,8 @@ export const todoCount = () => (S.me ? waitingCount(mainRows(rowsNow())) : 0);
 export const otherCount = () => (S.me ? waitingCount(otherRows(rowsNow())) : 0);
 export function updateTitle() { const n = todoCount(); document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
 /**
- * Every 30 seconds while To do is open. Every other time (once a minute, as before) the whole of To do is read again. In between
+ * Every 30 seconds while To do is open. Every other time (once a minute, as before) the whole of To do is read again (2.63.1: the
+ * possible doubles, the heaviest read, at most every 5 minutes; anything an admin saves reads them again at once). In between
  * (2.25.0), only when another admin holds a payment on the list, just the payments to check are read again (one small read), so
  * "checking now (active 20 s ago)", "has not been active for 2 min" and the chip going away when it is free stay right.
  */
@@ -635,7 +636,7 @@ setInterval(async () => {
     if (tick % 2) {
       if (S.tab !== 'payments' || !(S.todo.payments || []).some(checkingNow)) return;
       await loadClaims();
-    } else await loadTodo();
+    } else await loadTodo(false, { poll: true }); // 2.63.1: the possible doubles at most every 5 minutes here (shell.js loadDoubles)
     if (!S.tab) paintRows();
     else if (!($('todolist') && $('todolist').contains(document.activeElement))) {
       // Redraw when new items arrive, or when another admin starts or stops checking a payment.
