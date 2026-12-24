@@ -7,13 +7,17 @@
 //                confirms it as always; it pays the oldest contribution first. The link then stops working.
 // The society loses nothing and owes the buddy nothing: they settle it between themselves (the page says so). A payment never ends a
 // hold early: the 72 hours count from when it reached us, as for every payment. Only a hash of the link is kept.
+// 2.74.0 (the owner, 24 Dec 2026): also a member who owes but is not on hold yet, so a buddy can help before a hold starts. The buddy
+// is then asked for what the member owes now (rules.owedItems, as Home's money card: less what payments waiting for a check pay);
+// while support is on hold, for what is late, as before. Never while the family is dealing with a death (pledge.js mourning), and
+// never once the member asked to leave.
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { onCall, fail, db, env } from './core.js';
 import { newLinkToken } from './loginlink.js';
 import { dailyIpTry } from './throttle.js';
 import { load, who, saveSlip, once } from './member.js';
-import { choiceOf, lateItems, openCallsOf, sentOf } from './pledge.js';
+import { lateItems, mourning, openCallsOf, requestsOf, sentOf } from './pledge.js';
 import { log, memberBy } from './adminauth.js';
 
 export const LINK_DAYS = 14, BUDDY_DAYS = 180, LOOKS_PER_IP = 60;
@@ -31,13 +35,26 @@ async function helpedLately(sid, mine, now) {
   return !!p && !['rejected', 'undone'].includes(p.status);
 }
 
+/**
+ * What the buddy is asked to pay: { late, items }. On hold with something late: what is late (2.52.0). Otherwise what the member owes
+ * now (2.74.0), the same items as Home's money card. Empty items: nothing to pay.
+ */
+export function askOf(society, member, openCalls, sent, now = Date.now()) {
+  const late = lateItems(society, member, openCalls, sent, now);
+  if (member.onHold && late.length) return { late: true, items: late };
+  return { late: false, items: rules.owedItems(society, member, openCalls, sent || []).filter((o) => o.amount > 0) };
+}
+/** Did the member ask to leave during this hold (as pledge.js choiceOf: a choice counts only for the hold it was made in)? */
+const leaving = (member, p) => !!(p && p.choice === 'leave' && !p.doneAt && member.onHold && rules.toMs(p.at) >= rules.toMs(member.onHold.since));
+
 export const memberBuddy = onCall(async (req) => {
   const { sid, bp } = who(req);
   const { society, member } = await load(sid, bp), now = Date.now();
-  const p = (await db().doc(`societies/${sid}/pledges/${bp}`).get()).data();
-  const c = choiceOf(member, p, lateItems(society, member, await openCallsOf(sid), await sentOf(sid, bp), now), now);
-  if (!c) fail('Your support is not on hold any more. Thank you.');
-  if (c.state === 'leave') fail('You asked to leave. Please change your mind first.');
+  const [p, calls, sent, requests] = await Promise.all([db().doc(`societies/${sid}/pledges/${bp}`).get().then((d) => d.data()), openCallsOf(sid), sentOf(sid, bp), requestsOf(sid, bp)]);
+  if (mourning(member, requests, now)) fail('Please speak to an admin. We will help you.');
+  if (leaving(member, p)) fail('You asked to leave. Please change your mind first.');
+  const ask = askOf(society, member, calls, sent, now);
+  if (!ask.items.length) fail('Nothing to pay right now. Thank you!');
   const mine = (await mineRef(sid, bp).get()).data();
   if (await helpedLately(sid, mine, now)) fail('Someone already helped you in the last 6 months. Please choose “I need help”.');
   const token = newLinkToken(), hash = await hashOf(sid, token);
@@ -48,10 +65,10 @@ export const memberBuddy = onCall(async (req) => {
     tx.set(mineRef(sid, bp), { ...(old || {}), hash, at: new Date(now) });
     log(sid, memberBy(bp), 'Member made a buddy link', `${bp}: works ${LINK_DAYS} days, once${old && old.hash ? ' (the earlier link stopped working)' : ''}`, tx); // 2.64.0
   });
-  return { token, amount: c.amount };
+  return { token, amount: round(ask.items.reduce((n, o) => n + o.amount, 0)), late: ask.late };
 });
 
-/** The link as opened: the member, what is late, or a refusal that says the same for every link that does not work. */
+/** The link as opened: the member, what they are asked for (askOf), or a refusal that says the same for every link that does not work. */
 async function open(req) {
   const { sid, token } = req.data || {}, now = Date.now();
   if (!/^[a-z0-9-]{3,40}$/.test(String(sid || '')) || !/^[a-z0-9]{20}$/.test(String(token || ''))) fail(NO_LINK);
@@ -61,12 +78,13 @@ async function open(req) {
   const [s, m] = await db().getAll(db().doc(`societies/${sid}`), db().doc(`societies/${sid}/members/${l.bp}`));
   const society = s.data() || {}, member = m.data();
   if (!member || member.status !== 'active') fail(NO_LINK);
-  return { sid, hash, link: l, society, member, late: lateItems(society, member, await openCallsOf(sid), await sentOf(sid, l.bp), now) };
+  return { sid, hash, link: l, society, member, ask: askOf(society, member, await openCallsOf(sid), await sentOf(sid, l.bp), now) };
 }
 
+/** late: true while support is on hold (the page says "is late"); false for a member not on hold yet (2.74.0). */
 export const buddyInfo = onCall(async (req) => {
-  const { society, member, late } = await open(req);
-  return { name: String(member.name || '').trim().split(/\s+/)[0], bp: member.bp, amount: round(late.reduce((n, o) => n + o.amount, 0)), levy: Number(society.levy || 0), bank: society.bank || {}, society: society.name || '' };
+  const { society, member, ask } = await open(req);
+  return { name: String(member.name || '').trim().split(/\s+/)[0], bp: member.bp, amount: round(ask.items.reduce((n, o) => n + o.amount, 0)), late: ask.late, levy: Number(society.levy || 0), bank: society.bank || {}, society: society.name || '' };
 });
 
 export const buddyPay = onCall(async (req) => {

@@ -2,6 +2,24 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.74.0] - 2026-12-24
+
+**Ask a buddy before a hold.** The owner's decision of 24 Dec 2026: the "Ask someone you trust to help" link is no longer only for
+members on hold, so someone can help before a hold starts.
+
+### Changed
+- **Home, for a member who owes but is not on hold:** "Ask someone you trust to help" is folded right under the money card. It
+  makes the same private link as before (works 14 days, for one payment). The WhatsApp message reads "Hi. I need help with my
+  burial society contribution (R75). Can you help me? This is my private link: …". It is not shown when nothing is owed (a payment
+  waiting for a check counts, as on the money card), while viewing as a member, or while the family is dealing with a death.
+- **The buddy page** for that member says "Jabu asked you to help with R75." (never "late"). The person sees the same as before:
+  the first name, the BP number, the amount and our bank details. Their proof pays the oldest contribution first and an admin
+  checks it as always.
+- **The server checks it all again:** a link only when the member owes something now (what Home's money card counts); never while
+  the family is dealing with a death (an open support request, or a death in the last 30 days, now also checked by the server for
+  members on hold), never once the member asked to leave; once in 6 months. On hold, nothing changes: the link asks for what is
+  late, under "I need help".
+- New member text in isiZulu, isiXhosa, Sesotho and Setswana (drafts for first-language review).
 ## [2.72.3] - 2026-12-24
 
 **Claude's "seen in the bank" marks wait for a person** (the owner's decision of 24 Dec 2026). No rule for members changes.

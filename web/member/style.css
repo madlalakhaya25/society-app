@@ -449,6 +449,10 @@ details.merow[open]{padding-bottom:16px}
 .pick p{margin:0 0 12px;line-height:1.4}
 .pick .btn{width:100%;margin:4px 0 0}
 .pick input[type=date]{width:100%;margin:0 0 12px}
+/* 2.74.0: owing but not on hold: "Ask someone you trust to help", one quiet fold right under the money card (app.js paintOweBuddy) */
+.owebud{margin:-8px 0 16px}
+.owebud p{margin:0 0 12px;line-height:1.4}
+.owebud .btn{width:100%;margin:4px 0 0}
 /* 2.55.0: help to finish on Home: a gentle card, the member's choice (app.js paintBoost) */
 .boost{border-radius:var(--r-m);background:var(--card);border:1px solid var(--card-line);box-shadow:var(--shadow);padding:16px;margin:0 0 16px}
 .boost h3{margin:0 0 6px;font-size:1.05rem;line-height:1.3}
