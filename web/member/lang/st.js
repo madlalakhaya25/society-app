@@ -352,6 +352,9 @@ export default {
   "Stay signed in for 6 months": "Dula o kene dikgwedi tse 6",
   "Your payment reference": "Referense ya hao ya tefo",
   "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Ngola sena e le referense ha o lefa, e le hore re fumane tefo ya hao setatementeng sa banka.",
+  // 2.70.0: Home's card about the BP number as the bank reference (draft, for first-language review).
+  "Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.": "Ka kopo sebedisa {bp} e le referense ha o lefa. E re thusa ho fumana tefo ya hao bankeng hang-hang.",
+  "Got it": "Ke utlwisisitse",
   "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Tefo {no} (R{amount}) e fihlile mme e a hlahlojwa. Ha o hloke ho e romela hape.",
   "Thank you! Payment {no} (R{amount}) is confirmed.": "Re a leboha! Tefo {no} (R{amount}) e netefaditswe.",
   "Colours": "Mebala",

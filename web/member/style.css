@@ -457,6 +457,11 @@ details.merow[open]{padding-bottom:16px}
 .boost .btn{width:100%;margin:0}
 /* 2.55.14: how help to finish works, said once under all the families, folded */
 .boosthow{margin:0 0 16px}
+/* 2.70.0: Home's card about the BP number as the bank reference: the number stands out, Got it is a quiet link under the button */
+.reftip{border-left:4px solid var(--owe-line)}
+.reftip p{font-size:var(--fs-body)}
+.reftip b.code{white-space:nowrap;letter-spacing:.04em;color:var(--navy)}
+.reftip .linkbtn{align-self:center;min-height:var(--h-btn-s)}
 /* Pay: the large-amount question (a question, never a stop) */
 #pay-bigask{margin:8px 0}
 /* The question after signing in: "Is this your own phone?" */

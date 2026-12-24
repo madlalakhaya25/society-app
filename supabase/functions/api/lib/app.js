@@ -32,6 +32,7 @@ import { VIEW_ONLY } from './member.js';
 import { VERSION } from './version.js';
 import { clientIp } from './throttle.js';
 import { adminFixDecide } from './fixes.js';
+import { memberRefTip, adminRefTips } from './adminreftip.js';
 import { adminMoneyCheck } from './nightcheck.js';
 import { recordIssue, levelOf, newRid, cleanCtx, SLOW_MS, adminProblems } from './errlog.js';
 
@@ -93,6 +94,7 @@ const ACTIONS = {
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
   adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminSettleLines: money.adminSettleLines, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminLedgerCredits: money.adminLedgerCredits, adminSetPayoutApprovers: payout.adminSetPayoutApprovers, adminPayoutPrepare: payout.adminPayoutPrepare, adminPayoutWithdraw: payout.adminPayoutWithdraw, adminPayoutApprove: payout.adminPayoutApprove, adminPayoutPaid: payout.adminPayoutPaid, adminPayoutProof: payout.adminPayoutProof, adminPayoutCall: payout.adminPayoutCall, adminPayoutFinish: payout.adminPayoutFinish, adminPayoutHeld: payout.adminPayoutHeld, adminLine: admin.adminLine, adminPartsStop: payout.adminPartsStop, adminBankLetterFacts: payout.adminBankLetterFacts, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook, adminSetLoader: admin.adminSetLoader,
   adminProblems, // 2.64.0: Errors and slow calls (errlog.js), super admins
+  memberRefTip, adminRefTips, // 2.70.0: the BP number as the bank reference: Home's card and the admins' reminder list (reftip.js)
 };
 /** 2.64.0: every action's name, for the unit test that checks each one is sorted into reads and changes (oplog.js). */
 export const ACTION_NAMES = Object.keys(ACTIONS);
