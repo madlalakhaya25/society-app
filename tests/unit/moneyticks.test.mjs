@@ -59,11 +59,14 @@ test('Bank vs app: the record buttons say what one tap does; "each for its membe
   assert.deepStrictEqual(F.tickedPlan([]).main, { label: 'Record the ticked lines', off: true, hide: true });
   assert.deepStrictEqual(F.tickedPlan([row('BP-0001')]).main, { label: 'Record 1 ticked line', off: false });
   assert.strictEqual(F.tickedPlan([row('BP-0001')]).each.show, false, 'one line: its own Record');
-  const four = ['BP-0001', 'BP-0002', 'BP-0003', 'BP-0004'].map((bp) => row(bp));
+  // 2.72.2: one member's lines can be one payment; different members' lines are recorded each for its member (recordall.test.mjs).
+  const four = [1, 2, 3, 4].map((n) => row('BP-0001', { keys: [`L${n}000000000000000`] }));
   assert.deepStrictEqual(F.tickedPlan(four), { main: { label: 'Record 4 ticked as one payment', off: false }, each: { label: 'Record each for its member (4)', show: true } });
-  const five = [...four, row('BP-0005')];
+  const five = [...four, row('BP-0001', { keys: ['L5000000000000000'] })];
   assert.deepStrictEqual(F.tickedPlan(five).main, { label: 'One payment: 4 lines at most', off: true });
   assert.strictEqual(F.tickedPlan(five).each.show, true);
+  const fourMembers = ['BP-0001', 'BP-0002', 'BP-0003', 'BP-0004'].map((bp) => row(bp));
+  assert.deepStrictEqual(F.tickedPlan(fourMembers).each, { label: 'Record each for its member (4)', show: true, main: true });
   assert.strictEqual(F.eachHasMember([row('BP-0001'), row('', { bp: '' })]), false, 'a line with no member: recorded one by one');
   assert.strictEqual(F.eachHasMember([row('BP-0001'), row('BP-0002', { keys: ['La', 'Lb'] })]), false, 'a bundle of lines is not one line');
   assert.strictEqual(F.eachHasMember([row('BP-0001'), row('BP-0002', { line: { in: 0, bal: 900 } })]), false, 'only money in');

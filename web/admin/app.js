@@ -15,7 +15,7 @@ import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, de
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist } from './todoitems.js';
-import { takeShared, quickView, findView, memberView } from './members.js';
+import { takeShared, quickView, findView, memberView, endQueue } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { storageView } from './storage.js'; // 2.66.0: Storage and backups
 import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
@@ -178,6 +178,7 @@ watchSheets();
  * taken away in 2.9.0) open the place where that job is now (moved() in adminnav.js), so old links and Back keep working.
  */
 function navTo(name, tabIn) {
+    endQueue(); // 2.72.2: "Remind N one after another" ends when another screen opens (its bar was shared by every screen)
     const to = moved(name, { owner: !!S.me.owner, full: full(), super: superAdmin() }), v = to.v, tab = 'tab' in to ? to.tab : tabIn;
     S.navOn = v; trackView(S.sid, 'a', v);
     if (v === 'todo') return todoView(tab, to.at);
@@ -234,7 +235,7 @@ document.addEventListener('click', (ev) => {
   // 2.38.0: "Run the money check now" after a repair: open the Money check page and run it once (not again on Back).
   if (d.mcnow) { S.mcRunNow = true; pushNav({ v: 'nightcheck' }); return navTo('nightcheck'); }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.innerHTML = `${icon('check')}Reminded`; t.classList.add('done'); }, () => {}); return; }
-  if (d.bp) { S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
+  if (d.bp) { endQueue(); S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
   if (d.cell != null) return decideCell(Number(d.cell), d.ok === '1');

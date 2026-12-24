@@ -20,6 +20,41 @@ members on hold, so someone can help before a hold starts.
   members on hold), never once the member asked to leave; once in 6 months. On hold, nothing changes: the link asks for what is
   late, under "I need help".
 - New member text in isiZulu, isiXhosa, Sesotho and Setswana (drafts for first-language review).
+## [2.72.2] - 2026-12-24
+
+**Fixes from a hands-on test of the money screens and the BP reference card.** No rule, tier or matching change.
+
+### Fixed
+- **Money check, "Record all" recorded lines just marked "Dealt with…"** (money safety). After "Dealt with N ticked…" (or one line's
+  "Dealt with…", or "Yes, this is it"), the filled "Record all 3 (R300)" was still there and recorded all of them. Now Record all
+  leaves those lines out, its count and amount follow, and it goes once fewer than 2 lines are left. The page also sends each line's
+  key, so the server refuses by itself a line that has a note or is already tied to a payment ("This bank line already has a note…",
+  "…already tied to P-…"), names it, and records the rest. A line put back on the list can be recorded again.
+- **Bank vs app: ticked lines for different members were offered "as one payment"** (its sheet says "One member paid in parts"). When
+  the ticked lines show different members' BP numbers, "Record each for its member" is the filled button, first, and "as one payment"
+  is off with "Lines for different members". Lines of one member, or with no BP number, work as before.
+- **Member Home: the "Please use BP-… as the reference" card came late** (6 to 9 seconds on slow data) above the admins' notice and the
+  tiles, and pushed them about 190 px down, so a member reaching for Pay could tap Copy. The card is now under the tiles, so nothing
+  moves when it comes. Same words.
+- **The "Reminders" bar** of "Remind N one after another" stayed on screen after opening another screen. It now ends when another
+  screen opens.
+- **A "None ticked · Tick all" bar** stayed over a money check group after every line in it was done. It is hidden now.
+
+## [2.72.1] - 2026-12-24
+
+**Claude only suggests bank line ties** (the owner: "make claude suggest only", 24 Dec 2026). No rule for members changes.
+
+### Changed
+- **Claude never ties a bank line to a payment.** When Claude runs the money check (`settle`), a line with a payment is now
+  kept as its suggestion in Bank vs app's likely list, marked "Suggested by Claude" with its reason. One admin ticks it and a
+  different full admin approves, as with every other likely tie. Before, Claude's line was tied straight away.
+- Claude's suggestion is only for a line on a statement an admin saved in Bank vs app, and it never replaces a match an admin
+  sent from the money check. Its reason may hold only numbers and plain words, never a name or a cellphone number.
+- Claude may not name a payment on an app payment's line (that would count the payment as seen in the bank).
+- Each time, the activity log says "Claude suggests bank line ties" with the counts.
+- Unchanged: the app still ties certain lines itself (the BP number or a linked payer, and the same member in date order);
+  Claude's notes on lines with no payment (bank charges and the like, from the fixed list) are saved as before and listed in
+  the nightly money check; and admins' own money check works as in 2.72.0.
 
 ## [2.72.0] - 2026-12-24
 
