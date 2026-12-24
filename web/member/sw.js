@@ -4,7 +4,7 @@
 // V is a fingerprint of the site's files, written when the site is published (tools/stamp.mjs). 'dev' (not published): always ask the
 // network first, the saved copy only when it fails.
 const V = 'dev';
-const SHELL = ['./', 'app.js', 'style.css', 'theme.css', 'ui.js', 'backend.js', 'config.js', 'i18n.js', 'money.js', 'fmt.js', 'names.js', 'waiting.js', 'saved.js', 'holdtext.js', 'streak.js', 'boostpick.js', 'payreasons.js', 'memberux.js', 'logo.jpg'];
+const SHELL = ['./', 'app.js', 'style.css', 'theme.css', 'ui.js', 'backend.js', 'issues.js', 'config.js', 'i18n.js', 'money.js', 'fmt.js', 'names.js', 'waiting.js', 'saved.js', 'holdtext.js', 'streak.js', 'boostpick.js', 'payreasons.js', 'memberux.js', 'logo.jpg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(V).then((c) => c.addAll(SHELL))); });
 // 'use': the page was asked to use the new version. 'who': the page asks whether this helper already opens from the saved copy.
 self.addEventListener('message', (e) => {

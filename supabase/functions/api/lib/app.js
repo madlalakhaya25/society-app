@@ -33,6 +33,7 @@ import { VERSION } from './version.js';
 import { clientIp } from './throttle.js';
 import { adminFixDecide } from './fixes.js';
 import { adminMoneyCheck } from './nightcheck.js';
+import { recordIssue, levelOf, newRid, cleanCtx, SLOW_MS, adminProblems } from './errlog.js';
 
 const ACTIONS = {
   memberSignIn: signin.memberSignIn, memberLinkSignIn: signin.memberLinkSignIn, requestNewCode: signin.requestNewCode, memberChangeCode: signin.memberChangeCode,
@@ -90,7 +91,10 @@ const ACTIONS = {
   adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
   adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminSettleLines: money.adminSettleLines, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminLedgerCredits: money.adminLedgerCredits, adminSetPayoutApprovers: payout.adminSetPayoutApprovers, adminPayoutPrepare: payout.adminPayoutPrepare, adminPayoutWithdraw: payout.adminPayoutWithdraw, adminPayoutApprove: payout.adminPayoutApprove, adminPayoutPaid: payout.adminPayoutPaid, adminPayoutProof: payout.adminPayoutProof, adminPayoutCall: payout.adminPayoutCall, adminPayoutFinish: payout.adminPayoutFinish, adminPayoutHeld: payout.adminPayoutHeld, adminLine: admin.adminLine, adminPartsStop: payout.adminPartsStop, adminBankLetterFacts: payout.adminBankLetterFacts, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook, adminSetLoader: admin.adminSetLoader,
+  adminProblems, // 2.64.0: Errors and slow calls (errlog.js), super admins
 };
+/** 2.64.0: every action's name, for the unit test that checks each one is sorted into reads and changes (oplog.js). */
+export const ACTION_NAMES = Object.keys(ACTIONS);
 
 /**
  * The midnight job's key (2.29.0): a server secret in the database vault (server_secret('cron_key')). The database's own scheduled job
@@ -170,30 +174,6 @@ async function caller(req) {
   return adminFromToken(bearer);
 }
 
-/**
- * Keep a short record of every refused request and every system error, for the problems list in the owner's Insights page.
- * What is kept: when, which action, the kind of caller, the BP number or page asked for, and the reason.
- * Never kept: codes, PINs, cellphone numbers or anything else the person typed. At most 150 an hour.
- */
-async function recordIssue(token, fn, data, e, kind) {
-  try {
-    const sid = String((data && data.sid) || (token && token.sid) || '');
-    if (!/^[a-z0-9-]{3,40}$/.test(sid)) return;
-    const hourKey = Math.floor(Date.now() / 36e5);
-    const ref = env.db.doc(`societies/${sid}/private/errlog`);
-    const cur = (await ref.get()).data() || {};
-    const n = cur.hourKey === hourKey ? (cur.count || 0) : 0;
-    if (n >= 150) return;
-    await ref.set({ hourKey, count: n + 1 });
-    const who = !token ? 'not signed in' : token.robot ? 'Claude (robot)' : token.role === 'member' ? `member ${token.bp}${token.viewAs ? ' (viewed by a super admin)' : ''}` : `admin ${token.email || ''}${token.via === 'pin' ? ' (PIN)' : ''}`;
-    const what = fn === 'read' ? String((data && (data.path || data.parent)) || '').replace(/^societies\/[^/]+\//, '').slice(0, 80)
-      : (data && data.bp ? String(data.bp).slice(0, 12) : '');
-    await env.db.collection(`societies/${sid}/errors`).add({
-      at: new Date(), fn, kind, code: (e && e.code) || 'internal', who, what, message: String((e && e.message) || e).slice(0, 300),
-    });
-  } catch { /* never let error logging hide the original error */ }
-}
-
 /** What the usage page counts when it succeeds. */
 const COUNTED = { memberSignIn: 'signIn', submitPayment: 'slip', adminRecordCash: 'cash', submitRequest: 'claim', memberSaveFamily: 'family', acceptPopia: 'popia' };
 /** What a super admin viewing as a member may call: reads, the two public facts the member page asks for, and the member's own requests (read only). */
@@ -236,17 +216,31 @@ export async function handle(req) {
     await usage.recordViews({ sid: data.sid, side: data.side, screens: data.screens || (data.screen ? [data.screen] : []) }, ip);
     return json(200, { result: null });
   }
-  if (fn === 'clientIssue') { // a page tells us it was shown the "Something went wrong" message; keep it for the Problems page
+  if (fn === 'clientIssue') { // a page tells us it broke (or could not reach us); kept for Errors and slow calls (errlog.js)
     try {
       token = await caller(req).catch(() => null);
       const clean = (s, n) => String(s == null ? '' : s).replace(/[^\w ./:#-]/g, '').slice(0, n);
       const code = clean(data.code, 30), what = clean(data.what, 60), screen = clean(data.screen, 30);
       const detail = String(data.detail == null ? '' : data.detail).replace(/[^\w ./:#'()\[\]$-]/g, '').slice(0, 140);
-      const message = `The page saw ${Number(data.status) || 'no'} reply${code ? ` (${code})` : ''} on ${clean(data.action, 30) || 'an action'}${what ? ` ${what}` : ''}${screen ? `, screen ${screen}` : ''}, version ${clean(data.version, 12)}${detail ? `. ${detail}` : ''}`;
-      await recordIssue(token, `browser:${clean(data.action, 30)}`, { sid: data.sid }, { code: 'browser', message }, 'browser');
+      // 2.64.0: what went wrong on the page (type), whether the phone was online, the phone kind (a short form such as "Android 13
+      // Chrome"), and the request id of the server's reply, so the page's report and the server's record are one row.
+      const type = ['server', 'script', 'chunk', 'promise', 'timeout', 'offline', 'network'].includes(data.type) ? data.type : 'server';
+      const net = data.level === 'network' || type === 'timeout' || type === 'offline' || type === 'network';
+      const phone = clean(data.phone, 40), online = data.online === false ? 'offline' : data.online === true ? 'online' : '';
+      const message = `The page saw ${Number(data.status) || 'no'} reply${code ? ` (${code})` : ''} on ${clean(data.action, 30) || 'an action'}${what ? ` ${what}` : ''}${screen ? `, screen ${screen}` : ''}, version ${clean(data.version, 12)}${detail ? `. ${detail}` : ''}${phone ? `. Phone: ${phone}` : ''}${online ? `, ${online}` : ''}`;
+      const ctx = cleanCtx({ s: screen, p: data.pid, v: data.version });
+      const rid = /^[a-z0-9]{8}$/.test(String(data.rid || '')) ? data.rid : '';
+      const ms = Number(data.ms) > 0 ? Math.min(Number(data.ms), 600e3) : null;
+      await recordIssue(token, `browser:${clean(data.action, 30)}`, { sid: data.sid }, { code: type, message }, { level: net ? 'network' : 'fault', kind: 'browser', rid, ms, ctx, message });
     } catch { /* reporting must never fail the page */ }
     return json(200, { result: null });
   }
+  // 2.64.0: each call gets a short id (sent back with an error) and is timed; what the page says about itself (screen, page load,
+  // version) comes in body.ctx. A call slower than SLOW_MS is kept as "slow" even when it worked. The local test stack only may lower
+  // the limit for one call (x-test-slow-ms), so the integration test need not wait 3 seconds.
+  const t0 = Date.now(), rid = newRid(), ctx = cleanCtx(body && body.ctx);
+  const slowMs = env.local && Number(req.headers.get('x-test-slow-ms')) > 0 ? Number(req.headers.get('x-test-slow-ms')) : SLOW_MS;
+  const issue = (e, level) => recordIssue(token, fn, data, e, { level, rid, ms: Date.now() - t0, ctx });
   try {
     token = await caller(req);
     // Viewing as a member changes nothing, whatever the action (member.js refuses it again).
@@ -260,19 +254,21 @@ export async function handle(req) {
     else throw new ApiError('not-found', 'Unknown action.');
     if (COUNTED[fn]) await usage.track(String(data.sid || (token && token.sid) || ''), COUNTED[fn], fn === 'memberSignIn' ? codes.normBp(data.bp) : undefined);
     if (token && token.robot) await robot.robotRecord(fn, data, null);
+    if (Date.now() - t0 > slowMs) await issue(null, 'slow');
     return json(200, { result: result === undefined ? null : result });
   } catch (e) {
     if (token && token.robot && !(e && e.code === 'resource-exhausted')) await robot.robotRecord(fn, data, e); // past the hourly limit nothing more is written
-    if (e instanceof ApiError) {
-      if (fn !== 'ping') await recordIssue(token, fn, data, e, 'refused');
+    if (e instanceof ApiError && levelOf(e) === 'refusal') {
+      await issue(e, 'refusal');
       if (fn === 'memberSignIn' && e.code === 'permission-denied') await usage.track(String(data.sid || ''), 'signInFail');
       if ((fn === 'memberSignIn' || fn === 'memberLinkSignIn') && e.reason) await usage.track(String(data.sid || ''), e.reason); // counts only, no BP number
-      return json(STATUS[e.code] || 400, { error: { code: e.code, message: e.message } });
+      return json(STATUS[e.code] || 400, { error: { code: e.code, message: e.message, rid } });
     }
-    console.error(fn, e);
-    await recordIssue(token, fn, data, e, 'error');
+    console.error(fn, rid, e);
+    await issue(e, 'fault');
     // 2.30.0: a read that would have left rows out failed on purpose (store.js): say so plainly, so nobody trusts a page without it.
-    if (e instanceof StoreError && /^Too many rows/.test(String(e.message))) return json(500, { error: { code: 'internal', message: e.message } });
-    return json(500, { error: { code: 'internal', message: 'Something went wrong. Please try again.' } });
+    if (e instanceof StoreError && /^Too many rows/.test(String(e.message))) return json(500, { error: { code: 'internal', message: e.message, rid } });
+    if (e instanceof ApiError) return json(500, { error: { code: 'internal', message: e.message, rid } }); // an internal error we wrote ourselves
+    return json(500, { error: { code: 'internal', message: 'Something went wrong. Please try again.', rid } });
   }
 }

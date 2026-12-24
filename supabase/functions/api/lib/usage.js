@@ -7,6 +7,7 @@ import { asAdmin } from './adminauth.js';
 import { VERSION } from './version.js';
 import { digestHex } from './codes.js';
 import * as ledger from './ledger.js';
+import { levelOfRow } from './errlog.js';
 
 const DAY = 864e5;
 const dayKey = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
@@ -35,7 +36,7 @@ export async function track(sid, event, bp) {
 export const VIEW_SCREENS = {
   m: ['home', 'signin', 'link', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join', 'help'],
   a: ['todo', 'find', 'member', 'calls', 'log', 'add', 'admins', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'helpcell', 'quick',
-    'reconcile', 'ledger', 'more'],
+    'reconcile', 'ledger', 'more', 'problems'], // 2.64.0: Errors and slow calls
 };
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 
@@ -104,7 +105,8 @@ export const adminUsage = onCall(async (req) => {
     signIns: { ok24h: sum(now - DAY, 'signIn'), fail24h: sum(now - DAY, 'signInFail'), ok7d: sum(d7, 'signIn'), fail7d: sum(d7, 'signInFail') },
     payments: { week: recent.length, slips, byAdmin, waiting: payments.filter((p) => p.status === 'to-check').length, medianHoursToConfirm: med == null ? null : Math.round(med * 10) / 10 },
     family: { saves7d: sum(d7, 'family') },
-    problems: { refused24h: errors.filter((e) => rules.toMs(e.at) >= d24 && e.kind !== 'error').length, errors24h: errors.filter((e) => rules.toMs(e.at) >= d24 && e.kind === 'error').length },
+    // 2.64.0: by level (errlog.js): faults are errors (the page's own too, which were counted as refused before); slow calls are neither.
+    problems: { refused24h: errors.filter((e) => rules.toMs(e.at) >= d24 && levelOfRow(e) === 'refusal').length, errors24h: errors.filter((e) => rules.toMs(e.at) >= d24 && levelOfRow(e) === 'fault').length },
     days,
     rates: { signInSuccess7d: pct(sum(d7, 'signIn'), sum(d7, 'signIn') + sum(d7, 'signInFail')), selfService7d: pct(slips, recent.length) },
   };

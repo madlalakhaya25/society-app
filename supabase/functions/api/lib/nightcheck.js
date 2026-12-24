@@ -38,6 +38,7 @@ import { bankGap, groupLines, headline } from './bankgap.js';
 import { memoryMap } from './payers.js';
 import { depositKeys, depositIds, rands } from './banklines.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
+import { recordFault } from './errlog.js'; // 2.64.0: a read the night check could not make is a fault too
 
 /**
  * 2.56.0: Bank vs app for a saved statement whose lines were kept (bankStatements, bankLines), or null (a statement saved before
@@ -383,38 +384,43 @@ async function loadAll(sid) {
     payerMemory: () => all('payerMemory', 'key'), // 2.59.0 (payers.js memoryMap)
   };
   await Promise.all(Object.entries(jobs).map(async ([k, f]) => {
-    try { data[k] = await f(); } catch (e) { missing.push(k); console.error('moneyCheck read', sid, k, e && e.message); }
+    try { data[k] = await f(); } catch (e) { missing.push(k); console.error('moneyCheck read', sid, k, e && e.message); await recordFault(sid, `moneyCheck:${k}`, e); } // 2.64.0: kept as a fault too
   }));
   // The ids deposits recorded from a statement had before 2.56.0 (banklines.depositIds), so the night check reads both keys.
   if (Array.isArray(data.bankLines)) data.depositIds = await depositIds(data.bankLines.filter((l) => Number(l.in) > 0));
   return { data, missing };
 }
 
-/** The log line: counts and check names only. */
-export function logLine(r) {
+/**
+ * The log line: counts and check names only. 2.64.0: trimmed, what the night took off the problems list (errlog.js trimIssues), said
+ * only when something went.
+ */
+export function logLine(r, trimmed = null) {
   const total = r.checks.length;
   const bad = r.checks.filter((c) => c.status === 'fail').map((c) => `${c.title} (${c.count})`);
   const un = r.checks.filter((c) => c.status === 'unchecked').map((c) => c.title);
-  return `${r.passed} of ${total} checks passed${bad.length ? `. Failed: ${bad.join('; ')}` : ''}${un.length ? `. Could not check: ${un.join('; ')}` : ''}`;
+  const t = trimmed && (trimmed.refusals || trimmed.faults) ? `. Problems list: ${trimmed.refusals} refusals and slow calls older than 30 days and ${trimmed.faults} faults older than 180 days removed` : '';
+  return `${r.passed} of ${total} checks passed${bad.length ? `. Failed: ${bad.join('; ')}` : ''}${un.length ? `. Could not check: ${un.join('; ')}` : ''}${t}`;
 }
 
 /**
  * Run the money check for one society, save it (stats/moneyCheck) and log it. by: who ran it ('System' at night). Returns the result.
  */
-export async function runMoneyCheck(sid, now = Date.now(), by = { name: 'System', email: '' }) {
+export async function runMoneyCheck(sid, now = Date.now(), by = { name: 'System', email: '' }, { trimmed = null } = {}) {
   const { data, missing } = await loadAll(sid);
   const r = moneyChecks(data, { now, missing });
-  const out = { day: saDay(now), at: new Date(now), by: by.name, ...r, counts: { payments: (data.payments || []).length, members: (data.members || []).length, entries: (data.ledger || []).length } };
+  const out = { day: saDay(now), at: new Date(now), by: by.name, ...r, counts: { payments: (data.payments || []).length, members: (data.members || []).length, entries: (data.ledger || []).length },
+    ...(trimmed ? { trimmed } : {}) };
   await db().doc(`societies/${sid}/stats/moneyCheck`).set(out);
-  await log(sid, by, 'Money check', logLine(r));
+  await log(sid, by, 'Money check', logLine(r, trimmed));
   return out;
 }
 
-/** Every night, from daily.js, once a day for each society. */
-export async function nightMoneyCheck(sid, now = Date.now()) {
+/** Every night, from daily.js, once a day for each society. extra.trimmed: what the night took off the problems list (2.64.0). */
+export async function nightMoneyCheck(sid, now = Date.now(), extra = {}) {
   const last = (await db().doc(`societies/${sid}/stats/moneyCheck`).get()).data() || {};
   if (last.day === saDay(now) && last.by === 'System') return null;
-  return runMoneyCheck(sid, now);
+  return runMoneyCheck(sid, now, undefined, extra);
 }
 
 /**

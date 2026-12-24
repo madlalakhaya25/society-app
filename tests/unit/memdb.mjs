@@ -9,7 +9,10 @@ export function memDb(docs) {
   const update = (path, d) => { if (!(path in docs)) throw new Error(`No document to update: ${path}`); docs[path] = { ...docs[path], ...stamp(d) }; };
   const create = (path, d) => { if (path in docs) throw new Error(`Already exists: ${path}`); docs[path] = stamp(d); };
   // 2.30.0: also count(), orderBy(field) and > (ledger.readAll reads page by page), and page(n) (a limit for one page).
-  const ops = { in: (a, v) => v.includes(a), '>': (a, v) => a != null && String(a) > String(v), '==': (a, v) => a === v };
+  // 2.64.0: dates compare as dates (the problems list is trimmed by date: errlog.js trimIssues), and < and >= too.
+  const n = (x) => (x instanceof Date ? x.getTime() : x);
+  const cmp = (a, v, f) => a != null && (a instanceof Date || v instanceof Date ? f(n(a), n(v)) : f(String(a), String(v)));
+  const ops = { in: (a, v) => v.includes(a), '>': (a, v) => cmp(a, v, (x, y) => x > y), '<': (a, v) => cmp(a, v, (x, y) => x < y), '>=': (a, v) => cmp(a, v, (x, y) => x >= y), '==': (a, v) => a === v };
   const query = (path, filters = [], n = Infinity, order = null) => {
     const rows = () => {
       const out = Object.keys(docs).filter((p) => p.startsWith(path + '/') && p.split('/').length === path.split('/').length + 1)

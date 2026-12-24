@@ -14,6 +14,8 @@ const list = (v: string | undefined, d: string) => (v || d).split(',').map((x) =
 const local = /^http:\/\/(kong|127\.0\.0\.1|localhost)(:\d+)?$/.test(url);
 
 env.url = url;
+// 2.64.0: the local test stack only (lib/app.js: a test may lower the slow-call limit for one call).
+env.local = local;
 env.key = key;
 env.publicKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
 env.db = createStore({ url, key });
