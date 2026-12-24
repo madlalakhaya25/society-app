@@ -157,3 +157,14 @@ function tiffHasMake(b, t) {
  * camera here or with the phone's camera (cameraPhoto), not shared from a banking app, and not asked already for this file.
  */
 export const depositAsk = ({ method, isPdf, via, camera, asked }) => method === 'EFT' && !asked && !isPdf && via !== 'share' && (via === 'cam' || !!camera);
+
+/** Home tells about a stopped contribution for this many days: a new phone does not bring back an old one. */
+export const STOP_NEWS_DAYS = 60;
+/**
+ * 2.76.0: a contribution this member paid for was stopped, and what they paid is money paid ahead now (the server's callstop.js). Told
+ * once: the newest one not closed on this phone yet, or null. seen: what was closed ('L-0009 L-0012').
+ */
+export function stopNews(me, seen, msOf, now = Date.now()) {
+  const done = String(seen || '').split(' ');
+  return ((me && me.callStops) || []).filter((x) => x && /^L-\d+$/.test(x.callId) && Number(x.amount) > 0 && !done.includes(x.callId) && now - msOf(x.at) < STOP_NEWS_DAYS * 864e5).pop() || null;
+}

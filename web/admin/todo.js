@@ -17,6 +17,7 @@ import { icon } from './ui.js';
 import { moreHtml, moreWire } from './todomore.js';
 import { holdsHtml, holdsWire } from './holdtalk.js';
 import { kinTodo } from './kin.js';
+import { stopWire } from './callstop.js';
 import { payerWaiting } from './flags.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
 import { backupLineHtml } from './storage.js'; // 2.66.0: the owner's nightly backup is late (super admins)
@@ -180,7 +181,7 @@ export function renderTodo() {
   const pre = $('todopre'), post = $('todopost');
   if (pre) pre.innerHTML = ''; if (post) post.innerHTML = '';
   if (S.tab !== 'payments') box.classList.remove('splitmode');
-  if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); return; }
+  if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); stopWire(box, reopenRequests); return; }
   if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); return; }
   if (S.tab === 'second') { box.innerHTML = secondHtml(); return; }
   if (S.tab === 'confirm') { box.innerHTML = confirmHtml(); moreWire(box, S.tab); return; }

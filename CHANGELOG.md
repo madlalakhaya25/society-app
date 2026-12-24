@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.76.0] - 2026-12-24
+
+**A wrongly approved death request can be stopped before the first money is paid to the family** (the owner's decision of 23 December 2026). Before, once its contribution had opened, nobody could stop it.
+
+### Added
+- **"Approved by mistake?"** on an approved request (Families to pay). One full admin asks and says what went wrong; a different full admin approves (To do, Needs your approval), never for their own family. Both see how many members paid and how much moves. Everything is checked again when it is approved.
+- **Every rand goes back to the member who paid it, as money paid ahead**: from a payment, a part payment or money paid ahead, to the cent, once only. Help to finish goes back to the members who gave it (when one payment helped several families, only this family's part), and help from the boost pot goes back to the pot. Money paid ahead then pays what a member still owes, as always. A round-up of R5 or less that was already confirmed stays with the fund or the pot. If the server stops half way, the app goes on by itself, and nothing is given twice.
+- **Nobody owes it any more, and nobody is on hold for it.** A hold only for this contribution counts as if it never was; a hold for another late contribution stays. A payment for it that still waits for a check becomes money paid ahead when it is confirmed.
+- **A hold for the next contribution can count as if it never happened too** (the owner, 24 December 2026). A member who paid for the stopped contribution, then was late for the next one and went on hold: if that money, had there been no mistake, would have paid the next one on time, that hold is void. The day the payment reached the app decides, not the day an admin confirmed it. Only when it would have paid everything that was late then, and never when it would hide another late payment's 72 hours. The activity log says which holds.
+- **The request needs more checks again**: reject it with a reason, or approve it again. A new approval runs every check again and opens a new contribution. The next request in line opens as usual.
+- **A text for the members' group** to send on WhatsApp, with no name and no reason. A member who paid sees once on Home that the contribution was stopped and that what they paid is money paid ahead. The family reads that their request is being checked again. Members never see why, or which admins.
+- **The nightly money check** has one more check: nothing is left on a stopped contribution. A stop that cannot go on is also on the Problems page as a fault.
+- **The stopped contribution's card** (Money, Closed contributions) shows how many members got how much back, and the help to finish given back, worked out again from each member's record every time the app goes on with it, so it is right also after the server stopped half way.
+- **The bank stays as it is.** A bank line stays tied to its payment, so Bank vs app says the same before and after a stop. A payment for a stopped contribution can still be tied, moved, undone or restored.
+
+### Changed
+- **Death certificates: 6 months** (the owner, 24 December 2026). The owner's setting (More > Admins > Death certificates) now also counts for a request that was not accepted, from the day it was not accepted; before, only from the day a family was paid, so those certificates stayed for good. A certificate of an open request is never deleted. Nothing is deleted until the owner sets it.
+- **Privacy notice:** says that Claude (made by Anthropic) may read slips, certificates, bank papers and member records to help the admins, that it can hold a request until an admin has checked it, and that admins always decide about payments and support; that admins write on WhatsApp (Meta); that backup copies and older slips are kept in a private Google Drive; and that death certificates are deleted after 6 months. Translations are drafts.
+
+### Not possible
+- After any part was paid to the family, or while a payment to the family is filled in (cancel that one first), or when the next of kin took over because of this death (put that back first). It also stops, with the BP numbers, when what one member paid cannot be worked out for certain, so nothing is ever guessed. The same when a refund to a member who left is filled in and not paid yet.
+- Help to finish a second time for the same death: it stays once per death, also after a new approval.
+
 ## [2.75.0] - 2026-12-24
 
 **Cash deposit slips: members say how they paid, and cash deposits find their bank lines.** The owner's idea of 24 Dec 2026: a

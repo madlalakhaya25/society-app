@@ -44,7 +44,7 @@ export function deathNoticeView(x) {
 export async function progressView(id, collected) {
   let c = null;
   try { c = (await getDoc(doc(db, sp() + '/calls/' + id))).data(); } catch (e) { toast(e.message, 'err'); }
-  if (!c) return;
+  if (!c || c.stopped) return;
   const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
   const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: nameCase(c.person), collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
   view(`<section>${backMoney()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(nameCase(c.person))}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
@@ -57,6 +57,7 @@ export async function progressView(id, collected) {
 export function boostProgressView(no) {
   const b = ((S.boost || {}).list || []).find((y) => y.no === no);
   if (!b) { toast('Open the request again: Help to finish was not loaded.', 'err'); return; }
+  if (b.callStopped) { toast(`${b.callId} was stopped, so there is no picture for it.`, 'err'); return; } // 2.76.0
   const limit = Number(b.limit || S.soc.payout || 15000), collected = b.collected != null ? b.collected : collectedNow(b.callId).amount;
   const sh = boostShown(collected, b.given, limit), person = nameCase(b.person || ((S.callList || []).find((c) => c.id === b.callId) || {}).person || '');
   const box = pictureBox(() => `${b.callId} help to finish`, () => boostProgressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id: b.callId, person, collected, given: b.given, limit, each: b.each, closesAt: b.closesAt, open: b.state === 'open' }));
@@ -90,7 +91,7 @@ export async function thanksView(id) {
     const all = (await getDocs(collection(db, sp() + '/calls'))).docs.map((x) => x.data());
     c = all.find((x) => x.id === id);
     const ms = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
-    first = !!c && !all.some((x) => x.id !== id && ms(x.openedAt) < ms(c.openedAt));
+    first = !!c && !all.some((x) => x.id !== id && !x.stopped && ms(x.openedAt) < ms(c.openedAt));
   } catch (e) { toast(e.message, 'err'); }
   if (!c) return;
   // 2.20.0: only once the family has received everything (the final part, or the one payment). Before, an empty amount showed the limit.

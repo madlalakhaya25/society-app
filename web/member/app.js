@@ -17,7 +17,7 @@ import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
 import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
-import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk } from './memberux.js';
+import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -332,7 +332,7 @@ async function renderAcct() {
   // 2.35.0: the Pay tile is hidden only while the big card's own Pay button is on screen. Signed out, or when the card cannot be
   // drawn, the tile is shown, so Pay can always be reached from Home. While the card loads, the tile stays as it was (no flicker).
   const payTile = (on) => $('tile-pay').classList.toggle('hide', !on);
-  if (!signed) { payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); $('homeref').innerHTML = ''; nudge('tile-family', 0); return; }
+  if (!signed) { payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); $('stopnote').classList.add('hide'); $('homeref').innerHTML = ''; nudge('tile-family', 0); return; }
   // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
   if (!ACCT && box.classList.contains('hide')) { box.innerHTML = '<div class="acct-wait" aria-hidden="true"></div>'; box.classList.remove('hide'); } // 2.53.0: the card's place is kept, so the page does not jump
   const st = await meState();
@@ -357,7 +357,7 @@ async function renderAcct() {
   // that button is there); the other tiles are small under it. Nothing owed: the Pay tile is back across the top (payments, paying ahead).
   payTile(!box.querySelector('#owecard [data-go="pay"]'));
   nudge('tile-family', s.live ? 0 : '!');
-  renderNotice();
+  renderNotice(); renderStopNote();
   box.classList.remove('hide');
 }
 
@@ -835,6 +835,16 @@ function renderNotice() {
   if (!n || !n.text || seen === at) { box.classList.add('hide'); return; }
   box.innerHTML = `${icon('megaphone')}<div><b class="mh">From the admins</b><p>${esc(n.text)}</p></div><button type="button" class="xbtn" aria-label="Close this notice">${icon('x')}</button>`;
   box.querySelector('button').onclick = () => { box.classList.add('hide'); try { localStorage.setItem('bp-notice', at); } catch { /* ignore */ } };
+  box.classList.remove('hide');
+}
+/** 2.76.0: a contribution they paid for was stopped: what they paid is money paid ahead now. Shown until they close it; never why. */
+function renderStopNote() {
+  const box = $('stopnote'), key = 'bp-stopped';
+  let seen = ''; try { seen = localStorage.getItem(key) || ''; } catch { /* ignore */ }
+  const x = stopNews(ME, seen, msOf);
+  if (!x) { box.classList.add('hide'); return; }
+  box.innerHTML = `${icon('coins')}<div><b class="mh">${esc(t('Your money is safe'))}</b><p>${esc(t('Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.', { id: x.callId, amount: num(x.amount) }))}</p></div><button type="button" class="xbtn" aria-label="${esc(t('Close'))}">${icon('x')}</button>`;
+  box.querySelector('button').onclick = () => { try { localStorage.setItem(key, `${seen} ${x.callId}`.trim().slice(-200)); } catch { /* ignore */ } box.classList.add('hide'); };
   box.classList.remove('hide');
 }
 /* ---------- society and member data ---------- */
@@ -1837,7 +1847,7 @@ function requestCard(r) {
     : r.status === 'approved' && msOf(r.opens) ? t('Members start paying about {date}. An admin will phone you when the money is sent.', { date: day(r.opens) }) // 2.50.0: waits its turn, one contribution at a time
     : r.status === 'approved' ? (due > Date.now() ? t('Members pay by {date}. An admin will phone you when the money is sent.', { date: day(r.due) }) : t('An admin will phone you when the money is sent.'))
       : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: day(r.paid) }) : t('The family has been paid.'))
-        : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : t('On hold. An admin will contact you.');
+        : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : r.again ? t('We are checking this request again. We are sorry for the wait. An admin will phone you.') : t('On hold. An admin will contact you.');
   const who = r.person ? ' · ' + t('for the late {name}', { name: nameCase(r.person) }) : ''; // 2.20.2: capitals per word
   const head = `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad || r.why ? '' : `<ol class="steps">${steps}</ol>`}</div>`;
   if (r.why === 'name-hold') return heldCard(r, who);
@@ -2045,7 +2055,7 @@ const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b c
 function creditTxt(reason) {
   const [, kind, id] = String(reason || '').match(/^(.*?):? ((?:L|P)-\d+)$/) || [];
   return kind === 'Used for' ? t('Used for contribution {id}', { id }) : kind === 'Paid ahead' ? t('Paid ahead: {id}', { id }) : kind === 'Undone' ? t('Payment {id} was undone', { id })
-    : kind === 'Owed again' ? t('{id} is owed again', { id }) : kind === 'Help to finish' ? t('Help to finish: {id}', { id }) : kind === 'Help to finish given back' ? t('Help to finish given back: {id}', { id })
+    : kind === 'Owed again' ? t('{id} is owed again', { id }) : kind === 'Stopped' ? t('{id} was stopped: paid ahead again', { id }) : kind === 'Help to finish' ? t('Help to finish: {id}', { id }) : kind === 'Help to finish given back' ? t('Help to finish given back: {id}', { id })
       : kind === 'Kept for Help to finish' ? t('Kept for Help to finish: {id}', { id }) : kind === 'Early help used' ? t('Early help used: {id}', { id }) : kind === 'Early help back' ? t('Early help back: {id}', { id })
       : reason === 'Given back after leaving' ? t('Given back after leaving') : reason === 'Taken off by an admin' ? t('Taken off by an admin') : t('Added by an admin');
 }

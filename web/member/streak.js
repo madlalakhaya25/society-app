@@ -71,13 +71,13 @@ function paidOnTime(paid, call, due, payments, msOf) {
 /**
  * How many contributions in a row, newest first, this member paid on time. Counts only contributions the member owed (active,
  * joined or came back before it was due). Stops at the first one paid late, put on hold for, or not paid. 0 when the newest
- * was not on time.
+ * was not on time. A contribution that was stopped (2.76.0) counts for nobody: it never breaks the row.
  *   me: the member record   calls: every contribution { id, openedAt, due, firstDue }   payments: the member's own payments
  */
 export function onTimeStreak(me, calls, payments, msOf, now = Date.now()) {
   if (!me || me.status !== 'active') return 0;
   const since = Math.max(msOf(me.joinedAt), msOf(me.rejoinedAt));
-  const owed = (calls || []).filter((c) => { const d = msOf(c.firstDue || c.due); return d && (!since || since < d); })
+  const owed = (calls || []).filter((c) => { if (c.stopped) return false; const d = msOf(c.firstDue || c.due); return d && (!since || since < d); })
     .sort((a, b) => msOf(b.openedAt) - msOf(a.openedAt) || String(b.id).localeCompare(String(a.id)));
   let n = 0;
   for (const c of owed) {

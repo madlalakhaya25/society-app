@@ -29,6 +29,7 @@ export * from './adminweek.js';
 export { adminPledge } from './pledge.js';
 export { adminKin } from './kin.js';
 export { adminLeftUndo } from './leftundo.js';
+export { adminStopCall } from './callstop.js';
 export { adminPot } from './pot.js';
 export { adminBoost, memberBoost } from './boost.js';
 export { adminEarly, adminEarlySuggest } from './early.js'; // 2.55.8, early help for Help to finish

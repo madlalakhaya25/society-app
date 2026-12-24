@@ -34,14 +34,14 @@ export async function alertsOf(sid, society, reads, admin = null) {
   const backupP = admin && admin.super ? backupHealth(sid).catch(() => null) : null;
   const [members, requests, notSame] = await Promise.all([
     reads.membersIn('active', 'waiting'),
-    reads.requestsIn('paid', 'approved'),
+    reads.requestsIn('paid', 'approved', 'rejected'), // rejected: only for the certificates due
     db().doc(`societies/${sid}/stats/samePeople`).get().then((d) => (d.data() || {}).notSame || []),
   ]);
   const names = Object.fromEntries(members.map((m) => [m.bp, `${m.name} ${m.surname}`.trim()]));
   return {
     same: samePeople(members, notSame).map((x) => ({ ...x, an: names[x.a] || '', bn: names[x.b] || '' })),
-    onward: onwardLate(requests),
-    certs: { months: Number(society.certMonths || 0), due: certsDue(requests.filter((r) => r.status === 'paid'), society.certMonths).length },
+    onward: onwardLate(requests.filter((r) => r.status !== 'rejected')),
+    certs: { months: Number(society.certMonths || 0), due: certsDue(requests, society.certMonths).length },
     ...(backupP ? { backup: await backupP } : {}),
   };
 }

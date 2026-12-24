@@ -18,7 +18,11 @@ export function createFiles({ url, publicUrl, key, bucket = 'files', fetchImpl =
     },
     async remove(path) {
       const res = await fetchImpl(`${url}/storage/v1/object/${bucket}/${enc(path)}`, { method: 'DELETE', headers });
-      if (!res.ok && res.status !== 404) throw new Error(`Could not delete the file (${res.status}).`);
+      if (res.ok || res.status === 404) return;
+      // Storage says "already gone" with a 400 that carries statusCode 404 (2.76.0: one such file stopped the whole night's deleting).
+      const why = await res.json().catch(() => ({}));
+      if (res.status === 400 && String((why || {}).statusCode) === '404') return;
+      throw new Error(`Could not delete the file (${res.status}).`);
     },
     async signedUrl(path, seconds = 600) {
       const res = await fetchImpl(`${url}/storage/v1/object/sign/${bucket}/${enc(path)}`, {

@@ -91,6 +91,12 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   back. A member comes back on the old BP number and pays what they missed; the whole family then waits 30 days again.
   Our own mistake is different (2.57.1): two full admins can undo a wrong "Mark as left". It then counts as if the member never left (no
   30 days, a death in between is treated like any other); what they owed stays owed.
+- **A death request approved by mistake** (2.76.0, the owner, 23 Dec 2026): before any money is paid to the family, two full admins can
+  stop its contribution. Nobody owes it any more, nobody is on hold for it, and what each member paid for it becomes their money paid
+  ahead (their money is safe; they do nothing). The request is checked again: rejected, or approved again with a new contribution.
+  Not while a payment to the family is filled in, or after the next of kin took over because of this death.
+  After the first payment to the family only "Stop further payments" is possible. To members: say only that the contribution was
+  stopped, never why, who, or the family's name.
 - **Who approves a death** (2.57.0, the owner, 23 Dec 2026): never the admin who reported it, never for their own family. A certificate with
   a passport or permit number, or no ID number, always needs two different full admins.
 - **Family lists are closed to members** (since 23 Nov 2026), with one exception since 2.55.5 (**the owner's decision of 23 Dec 2026**: "new

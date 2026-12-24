@@ -131,6 +131,18 @@ test('death certificates: deleted a set time after the family was paid', () => {
   assert.deepStrictEqual(c.certsDue(reqs, 0, now), [], 'switched off');
 });
 
+test('2.76.0: a certificate also goes a set time after its request was not accepted, never while a request is open', () => {
+  const now = Date.parse('2027-07-01T10:00:00Z'), old = new Date('2026-12-01'), late = new Date('2027-06-01');
+  const r = (no, status, more) => ({ no, status, file: `${no}.pdf`, ...more });
+  const due = (list) => c.certsDue(list, 6, now).map((x) => x.no);
+  assert.deepStrictEqual(due([r('C-1', 'rejected', { rejectedAt: old }), r('C-2', 'rejected', { rejectedAt: late, receivedAt: old })]), ['C-1']);
+  assert.deepStrictEqual(due([r('C-3', 'rejected', { receivedAt: old, migratedAt: old }), r('C-4', 'rejected', { receivedAt: old, updatedAt: late })]), ['C-3'], 'an old one with no rejected day: the last day known');
+  assert.deepStrictEqual(due(['pending', 'approved', 'checking'].map((s, i) => r(`C-${i}`, s, { receivedAt: old, updatedAt: old, paidAt: old, rejectedAt: old }))), [], 'open');
+  assert.deepStrictEqual(due([r('C-5', 'rejected')]), [], 'no day known: kept');
+  assert.deepStrictEqual(due([{ no: 'C-6', status: 'paid', paidAt: old, file: null, certFiles: [{ file: 'first.pdf' }] }]), ['C-6'], 'one an admin replaced is still kept');
+  assert.deepStrictEqual(due([{ no: 'C-7', status: 'paid', paidAt: old, file: null, fileDeletedAt: old, certFiles: [{ file: null }] }]), []);
+});
+
 test('2.17.0: a name on a family list that only two full admins may change', async () => {
   const { nameLocked } = await import('../../supabase/functions/api/lib/adminfamily.js');
   assert.strictEqual(nameLocked({ name: 'Made Up' }), '');

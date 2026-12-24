@@ -12,6 +12,7 @@ import { ring } from './todo.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
 import { icon } from './ui.js';
+import { stoppedCard } from './callstop.js';
 import { downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
 import { toPayCount, waitsInLine, LOG_KINDS, logMatches, bpOf } from './adminnav.js';
 
@@ -49,6 +50,7 @@ function heldLine(c) {
 }
 /** One contribution: who owes it, who has contributed (paid themselves or from money paid ahead) and who still has to pay. */
 function callCard(c, x, owe, liableN) {
+  if (c.stopped) return stoppedCard(c); // 2.76.0: stopped by two full admins: nobody owes it, no progress and no thank-you
   const paidSelf = x ? x.paidLiable : liableN - owe.length, fromAhead = x ? x.creditLiable : 0, still = owe.length;
   const done = paidSelf + fromAhead, total = x ? x.liable : liableN;
   const pct = total ? Math.round(100 * done / total) : 0;
@@ -260,7 +262,7 @@ export async function adminsView() {
     ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Tick 2 to 5 full admins. Any 2 of the people ticked must approve a payout to a family before the money is sent (both, when 2 are ticked). A change to this list waits 48 hours, unless a second owner confirms it.</p>
       ${rows.filter((a) => a.role === 'full').map((a) => `<label class="check"><input type="checkbox" data-appr="${esc(a.email)}" ${approvers().some((x) => x.email === a.email) ? 'checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}
       <button class="btn" type="button" id="ap-go">Save</button></div>` : ''}
-    ${S.me.owner ? `<h2 class="sec">Death certificates</h2><div class="card"><p class="muted">How long to keep a death certificate after the family is paid. After that it is deleted each night (the request and its details stay). This keeps less personal information.</p>
+    ${S.me.owner ? `<h2 class="sec">Death certificates</h2><div class="card"><p class="muted">How long to keep a death certificate after the family is paid or the request is not accepted. After that it is deleted at night and cannot be brought back (the request and its details stay). The privacy notice tells members 6 months.</p>
       <label for="cm-m">Keep for</label><select id="cm-m">${[0, 6, 12, 24, 36, 60].map((m) => `<option value="${m}" ${Number(S.soc.certMonths || 0) === m ? 'selected' : ''}>${m ? `${m} months` : 'Always (never delete)'}</option>`).join('')}</select>
       <button class="btn" type="button" id="cm-go">Save</button></div>` : ''}
     <details class="card fold"><summary><h2>Add or change an admin</h2></summary><label for="ad-n">Name</label><input id="ad-n"><label for="ad-e">Google account email</label><input id="ad-e" type="email">
