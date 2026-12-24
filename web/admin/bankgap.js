@@ -18,7 +18,7 @@ import { esc } from './format.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
 import { full, $, superAdmin } from './state.js';
-import { busy, toast, view, backMoney, run, loading } from './shell.js';
+import { busy, toast, view, backMoney, run, loading, waitSlot } from './shell.js';
 import { askSure, askText, recDeps } from './todoitems.js';
 import { pdfRows, saveOutLines, withSecond, statementOf } from './moneycheck.js';
 import { parseStatement } from './reconcile.js';
@@ -53,7 +53,7 @@ const span = (g) => `${day(g.from)} to ${day(g.to)}`;
 
 export async function bankGapView(id) {
   if (!full()) return todoView();
-  view(`<section>${backMoney()}<h1>Bank vs app</h1><div id="bg-out">${loading('Adding up…')}</div>
+  view(`<section>${backMoney()}<h1>Bank vs app</h1>${waitSlot()}<div id="bg-out">${loading('Adding up…')}</div>
     <input id="bg-f" type="file" accept="application/pdf,.pdf" class="sr-only" aria-label="Choose the statement PDF">
     <input id="bg-c" type="file" accept=".csv,text/csv,text/comma-separated-values" class="sr-only" aria-label="Choose the CSV file from Capitec"></section>`);
   $('bg-f').onchange = () => upload($('bg-f').files[0]);

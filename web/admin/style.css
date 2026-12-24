@@ -442,6 +442,8 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 /* Payments the bank statement shows arrived (money check, Save this check) */
 .onbank{margin:4px 0;color:var(--ok);font-weight:600}
 .onbankbar{border-left:4px solid var(--ok)}.onbankbar p{margin:0 0 8px}
+/* 2.78.0: this admin's own payments wait for a different admin (shell.js waitCard): the line, then the WhatsApp button */
+.waitc p{margin:0 0 8px}
 .logf input,.logf select{margin-bottom:8px}
 @media (prefers-reduced-motion:no-preference){#app>section{animation:vin var(--t-view) var(--ease)}}
 @media (max-width:359px){.hsearch button{padding:0 12px}.grid .tile .badge{right:auto;left:30px}}

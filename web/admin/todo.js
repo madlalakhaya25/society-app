@@ -3,7 +3,7 @@
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin } from './state.js';
-import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, kv } from './shell.js';
+import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, kv, waitCard } from './shell.js';
 import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
@@ -25,6 +25,7 @@ import { goneWords } from './sheet.js';
 import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, payoutsForMe } from './adminux.js';
 import { approvers, moneyNow } from './payouts.js';
 import { inWaves } from './todowaves.js';
+import { waitingMine } from './waitfor.js';
 
 /* ---------- to do ---------- */
 const ICON = { payments: 'i-pay', approvals: 'i-family', requests: 'i-candle', second: 'i-check', confirm: 'i-search', remind: 'i-bell', codes: 'i-chat', doubles: 'i-dups', holds: 'i-chat' };
@@ -92,7 +93,7 @@ async function rowsView() {
   view(`<section><h1>Hello, ${esc(first(S.me.name))}</h1><p class="muted lead0" id="todowait">${esc(todayWords())}</p><div id="todorows">${loading()}</div></section>`);
   S.cur = 'todo';
   busy(true);
-  // 2.77.0: two waves (todowaves.js): what waits is shown at once, then the rest is added. The possible doubles and the extras are
+  // 2.78.0: two waves (todowaves.js): what waits is shown at once, then the rest is added. The possible doubles and the extras are
   // still never asked at the same moment (2.63.1: on 23 Dec 2026 the database stopped the heaviest reads, statement timeout).
   const mine = S.wave = {};
   await inWaves({
@@ -110,7 +111,7 @@ async function loadOpenCalls() {
   if (!full()) return;
   if (S.openCalls && Date.now() - S.openCalls.at < CALLS_MS) return;
   try {
-    // 2.77.0: one call: the server knows which are open (before, they were read here and then asked about).
+    // 2.78.0: one call: the server knows which are open (before, they were read here and then asked about).
     const fig = (await roster('calls', { open: true })).calls || {};
     S.openCalls = { at: Date.now(), list: Object.keys(fig).sort().map((id) => ({ id, amount: fig[id].amount, owe: fig[id].oweN })) };
   } catch (e) { S.openCalls = { at: Date.now(), list: [] }; }
@@ -216,8 +217,10 @@ export function renderTodo() {
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
   const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in the bank statement check.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
-  if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); loadHist(S.sel); loadPayWarns(); return; }
-  box.innerHTML = bankBar + list.map((x, i) => (S.tab === 'payments' ? payFold(x, i) : codeCard(x, i))).join('');
+  // 2.78.0: this admin's own payments wait for a different admin: one button to tell the others (waitfor.js).
+  const waitBar = S.tab === 'payments' ? waitCard(waitingMine(list, S.me.email)) : '';
+  if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + waitBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); loadHist(S.sel); loadPayWarns(); return; }
+  box.innerHTML = bankBar + waitBar + list.map((x, i) => (S.tab === 'payments' ? payFold(x, i) : codeCard(x, i))).join('');
   if (S.tab === 'payments') { seenWire(); wirePayFolds(box); loadThumbs(); autoReadProofs(); loadPayWarns(); }
 }
 /**

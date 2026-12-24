@@ -16,7 +16,7 @@ import { parseStatement, lineKey } from './reconcile.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
 import { full, $ } from './state.js';
-import { busy, toast, view, backMoney, roster, run, empty, loading } from './shell.js';
+import { busy, toast, view, backMoney, roster, run, empty, loading, waitSlot } from './shell.js';
 import { askSure, askText, recDeps } from './todoitems.js';
 import { downloadCsv } from './members.js';
 import { icon } from './ui.js';
@@ -55,7 +55,7 @@ export async function reconcileView(at) {
   view(`<section>${backMoney()}<h1>Check the bank statement</h1>
     <div class="card"><label for="mc-f" class="btn" style="margin-top:0">Choose the statement PDF</label><input id="mc-f" type="file" accept="application/pdf,.pdf" class="sr-only">
     <details><summary>How this works</summary><p>Choose the Capitec statement PDF. The app compares it with what it records, and marks the waiting payments it finds "in the bank", so To do can confirm them in one go. Nothing changes until you tap "Save this check" at the end.</p>
-    <p>The statement is read on this phone. Its lines are sent to compare them with the app. "Save this check" keeps them, for admins only, so Bank vs app can explain the difference line by line.</p></details></div><div id="mc-out"></div>
+    <p>The statement is read on this phone. Its lines are sent to compare them with the app. "Save this check" keeps them, for admins only, so Bank vs app can explain the difference line by line.</p></details></div><div id="mc-out"></div>${waitSlot()}
     <div id="dep">${loading()}</div></section>`);
   depositsBox().then(() => { if (at === 'deposits' && $('dep')) $('dep').scrollIntoView({ block: 'start' }); });
   $('mc-f').onchange = async () => {

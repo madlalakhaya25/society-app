@@ -47,9 +47,9 @@ export async function proofText(blob, isPdf) {
 /** Whether the last proof read was saved by editing software (slipmeta.js): a warning, or ''. */
 export const editedNote = () => lastEdited;
 
-/** Fetch the proof (a short-lived link from the server) and return the facts found in it. */
-export async function readProof(url, isPdf) {
-  const res = await fetch(url); if (!res.ok) throw new Error('Could not open the proof.');
-  const f = factsFrom(await proofText(await res.blob(), isPdf));
+/** The facts found in a proof. 2.78.0: from the bytes already downloaded for the picture (slipkeep.js), not downloaded again. */
+export async function readProof(blob, isPdf) {
+  if (!blob) throw new Error('Could not open the proof.');
+  const f = factsFrom(await proofText(blob, isPdf));
   return { ...f, edited: lastEdited };
 }

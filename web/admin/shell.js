@@ -14,6 +14,8 @@ import { tapAgain, formProblems } from './adminux.js';
 import { reasonEl } from './reasons.js';
 import { lostWords } from './deathform.js';
 import { onlyReads, doublesFrom, needsOf } from './todowaves.js';
+import { waitingMine, waitText, todoLink } from './waitfor.js';
+import { slipKeeper } from './slipkeep.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -26,12 +28,44 @@ export function toast(m, kind) {
   t.className = 'msg ' + (kind || (DONE.test(String(m)) && !/^(nothing|could not|not )/i.test(String(m)) ? 'ok' : 'info')); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), Math.max(3500, String(m).length * 70)); }
 export async function run(name, data, text) {
   if (text !== false) busy(true, text);
-  const changed = () => { if (!onlyReads(name)) S.changes = (S.changes || 0) + 1; }; // 2.77.0: counted as it starts and as it ends (todowaves.js)
+  const changed = () => { if (!onlyReads(name)) S.changes = (S.changes || 0) + 1; }; // 2.78.0: counted as it starts and as it ends (todowaves.js)
   changed();
-  try { return await call(name, { sid: S.sid, ...data }); }
+  try { const r = await call(name, { sid: S.sid, ...data }); if (RECORDS.has(name)) recordedNow(); return r; }
   catch (e) { if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); } throw new Error(e.message || 'Could not reach the system.'); }
   finally { changed(); if (text !== false) busy(false); }
 }
+/* ---------- 2.78.0: waiting for a different person (waitfor.js) ---------- */
+// The calls that file a payment recorded by this admin, for a different admin to confirm (adminpay.js filePayment, adminbankfix.js).
+const RECORDS = new Set(['adminRecordCash', 'adminRecordFromStatement', 'adminDepositAssign', 'adminBankSplit', 'adminBankGroup']);
+let waitT = 0;
+/** After a recording: the payments this admin may not confirm are read once, after the last of a row of recordings (Record all). */
+function recordedNow() {
+  S.recorded = true;
+  clearTimeout(waitT);
+  waitT = setTimeout(() => { readWaiting().then(paintWait, () => {}); }, 800);
+}
+/** The payments waiting for a check (the same read as To do's first wave), counted for this admin. One read, only after a recording. */
+async function readWaiting() {
+  const snap = await getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')));
+  S.waitMine = waitingMine(snap.docs.map((d) => d.data()), S.me.email);
+}
+/** The card: how many of this admin's payments wait, and one button that writes the WhatsApp text. '' when none wait. */
+export function waitCard(w) {
+  if (!w || !w.n) return '';
+  const link = todoLink({ origin: location.origin, path: location.pathname, sid: S.sid, many: (S.societies || []).length > 1 });
+  return `<div class="card waitc"><p><b>${w.n} ${w.n === 1 ? 'payment' : 'payments'} (${esc(R(w.cents / 100))})</b> you recorded ${w.n === 1 ? 'waits' : 'wait'} for a different admin to check.</p>
+    <a class="btn wa" href="${esc(shareWa(waitText(w, link, (c) => R(c / 100))))}" target="_blank" rel="noopener">Ask an admin on WhatsApp</a></div>`;
+}
+/** Where a screen shows the card after this admin recorded payments on this visit (filled in again when the count is read). */
+export const waitSlot = () => `<div data-waitbox>${S.recorded ? waitCard(S.waitMine) : ''}</div>`;
+function paintWait() { document.querySelectorAll('[data-waitbox]').forEach((el) => { el.innerHTML = waitCard(S.waitMine); }); }
+
+/* ---------- 2.78.0: one slip, one download (slipkeep.js) ---------- */
+export const slips = slipKeeper({
+  ask: (path) => run('adminFileLink', { path }, false),
+  get: async (url) => { const res = await fetch(url); if (!res.ok) throw new Error('Could not open the proof.'); return res.blob(); },
+});
+
 /**
  * 2.31.0: risky fixes are only asked here; a different full admin approves them in To do, Needs your approval. 2.34.0: only
  * undoing a payment, paying more than banked, a bank line, the waiting period and the day asked. True (and the note shown) when the answer
@@ -114,7 +148,7 @@ export const loading = (t) => loadingState(esc(t || 'Loading…'));
 export const roster = (op, d = {}, text = false) => run('adminRoster', { op, ...d }, text);
 /**
  * 2.63.1: the possible doubles read every payment on the server (adminDoubles), the heaviest To do read. To do's 60-second poll
- * reuses the answer it got in the last 5 minutes; saving anything reads it again at once. 2.77.0: opening a list within a minute of
+ * reuses the answer it got in the last 5 minutes; saving anything reads it again at once. 2.78.0: opening a list within a minute of
  * To do uses the answer To do just got, or waits for the one on its way (todowaves.js doublesFrom). Confirming is never affected: the
  * server checks the pairs again itself (adminDecidePayment).
  */
@@ -128,7 +162,7 @@ function loadDoubles(poll) {
   return p;
 }
 const withDoubles = (dbl) => ({ doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] });
-/** What waits (the first wave, 2.77.0): every list of To do except the possible doubles, oldest first. */
+/** What waits (the first wave, 2.78.0): every list of To do except the possible doubles, oldest first. */
 async function readLists() {
   const list = (coll, ...w) => getDocs(query(collection(db, sp() + '/' + coll), ...w)), none = () => null;
   const [a, r, ph, p, c, k, n, f] = await Promise.all([
@@ -141,14 +175,17 @@ async function readLists() {
       list('cellChanges', where('status', '==', 'to-check')).catch(none), list('fixes', where('status', 'in', ['to-check', 'running'])).catch(none)]),
   ]);
   const ms = (v) => (v && v.toMillis ? v.toMillis() : 0), rows = (x, by) => (x ? x.docs.map((d) => d.data()).sort((m, q) => ms(m[by]) - ms(q[by])) : []);
-  return { approvals: rows(a, 'submittedAt'), requests: rows(r, 'receivedAt'), phone: rows(ph, 'receivedAt'), payments: rows(p, 'receivedAt'), codes: rows(c, 'at'), credits: rows(k, 'at'), cells: rows(n, 'at'), fixes: rows(f, 'at') };
+  const payments = rows(p, 'receivedAt');
+  // 2.78.0: a slip is kept in memory only while its payment waits (one that was decided is dropped), and the waiting count is fresh.
+  if (p) { slips.keepOnly(payments.map((x) => x.file)); S.waitMine = waitingMine(payments, S.me.email); }
+  return { approvals: rows(a, 'submittedAt'), requests: rows(r, 'receivedAt'), phone: rows(ph, 'receivedAt'), payments, codes: rows(c, 'at'), credits: rows(k, 'at'), cells: rows(n, 'at'), fixes: rows(f, 'at') };
 }
 /** 2.56.1 (item 9 of the admin review): family changes this admin keyed in that were rejected, with why (To do says each once). */
 async function loadRejected() {
   const rj = await getDocs(query(collection(db, sp() + '/approvals'), where('keyedByEmail', '==', String(S.me.email || '').toLowerCase()), where('status', '==', 'rejected'))).catch(() => null);
   S.myRejected = rj ? rj.docs.map((d) => d.data()) : [];
 }
-/** The first screen's first wave (2.77.0): what waits. The possible doubles stay as they were until loadRest brings them. */
+/** The first screen's first wave (2.78.0): what waits. The possible doubles stay as they were until loadRest brings them. */
 export async function loadFirst() {
   if (S.inflight) await S.inflight.catch(() => {});
   const was = S.todo || {}, lists = await readLists();
@@ -156,7 +193,7 @@ export async function loadFirst() {
   S.todo = { ...lists, doubles: was.doubles || [], copies: was.copies || [] };
   updateTitle();
 }
-/** The first screen's second wave (2.77.0): the possible doubles, and this admin's rejected family changes. */
+/** The first screen's second wave (2.78.0): the possible doubles, and this admin's rejected family changes. */
 export async function loadRest() {
   const t = S.todo;
   const [dbl] = await Promise.all([loadDoubles(false), loadRejected()]);
@@ -165,7 +202,7 @@ export async function loadRest() {
   Object.assign(S.todo, withDoubles(dbl)); S.dblDone = dbl ? dbl.done : [];
   updateTitle();
 }
-/** All of To do, for a list or the 60-second poll (poll: 2.63.1). 2.77.0: only what the open list shows is read besides the lists. */
+/** All of To do, for a list or the 60-second poll (poll: 2.63.1). 2.78.0: only what the open list shows is read besides the lists. */
 export async function loadTodo({ poll = false } = {}) {
   if (S.inflight) await S.inflight.catch(() => {});
   const need = needsOf(S.tab);
