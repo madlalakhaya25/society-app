@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Money check (full admins): the app's own money figures for comparing with the bank statement, and a marker on
 // payments that were seen on a statement. The statement's lines are compared in adminroster.js and never saved.
-import { overLines } from './linetotals.js';
 import * as rules from './rules.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, nextNo } from './adminauth.js';
@@ -107,6 +106,11 @@ export const adminMarkSeen = onCall(async (req) => {
  * 2.72.0 (auto-linking): a person's bank line with payments (the money check's "Save this check" and "Yes, this is it") is no longer
  * tied with one tap. It goes through the same tiers as Bank vs app (adminbankgap.js routeChecked): a certain tie is made by the app,
  * anything else waits in the likely list for two admins. Notes (no payment) and app payments ("pay-P-…") are saved as before.
+ * 2.72.1 (the owner: "make claude suggest only"): Claude never ties a bank line here either. Its lines with payments are kept as its
+ * suggestions in the likely list ("Suggested by Claude", with its reason why: routeChecked), for one admin to tick and a different full
+ * admin to approve; nothing is tied, not even a certain line (the app ties those itself). Claude may not name a payment on an app
+ * payment's line ("pay-P-…"): that would count the payment as seen in the bank. Its notes (no payment, a reason from the list) are
+ * saved as before: they move no money and the nightly money check lists each one for a person.
  */
 export const adminSettleLines = onCall(async (req) => {
   const { sid, lines, undo } = req.data || {};
@@ -126,34 +130,32 @@ export const adminSettleLines = onCall(async (req) => {
     amount: Math.round(Number(l.amount || 0) * 100) / 100, payNos: (Array.isArray(l.payNos) ? l.payNos : []).map(String).filter((n) => /^P-\d{4,6}$/.test(n)).slice(0, 5),
     bp: /^BP-\d{4}$/.test(String(l.bp || '')) ? String(l.bp) : '', note: String(l.note || '').replace(/\s+/g, ' ').trim().slice(0, 160),
     ...(admin.robot && !(Array.isArray(l.payNos) && l.payNos.length) ? { reasonCode: robotLineReason(l.reason) } : {}),
+    ...(admin.robot && Array.isArray(l.payNos) && l.payNos.length && l.why != null ? { why: String(l.why).slice(0, 400) } : {}), // checked in routeChecked (cleanWhy)
     ...(!admin.robot && String(l.rest || '').trim().length >= 10 ? { rest: String(l.rest).replace(/\s+/g, ' ').trim().slice(0, 160) } : {}),
   }));
   if (!clean.every((l) => KEY.test(l.key))) fail('Unknown line.');
   // 2.31.0: Claude says why with a reason from the list (its words become the note, with Claude's own note after them).
   if (admin.robot) {
+    const pk = clean.filter((l) => l.payNos.length && !l.key.startsWith('L'));
+    if (pk.length) fail(`Claude cannot name a payment on an app payment's line (${pk.slice(0, 5).map((l) => l.key).join(', ')}). Nothing was saved.`);
     const bad = clean.filter((l) => !l.payNos.length && !l.reasonCode);
     if (bad.length) fail(`Claude must give a reason from the list for a line without a payment (${bad.slice(0, 5).map((l) => l.key).join(', ')}): ${Object.keys(ROBOT_LINE_REASONS).join(', ')}.`);
     clean.forEach((l) => { if (l.reasonCode) l.note = `${ROBOT_LINE_REASONS[l.reasonCode]}${l.note ? ` · ${l.note}` : ''}`.slice(0, 160); });
   }
   if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-0157 extra R125, kept by the fund".');
   let saved = 0, skipped = 0, over = [], routed = null;
-  if (!admin.robot && clean.some((l) => l.payNos.length && l.key.startsWith('L'))) {
+  // Every bank line with payments (a person's or Claude's) goes through the tiers; for Claude that means a suggestion only.
+  if (clean.some((l) => l.payNos.length && l.key.startsWith('L'))) {
     const go = clean.filter((l) => l.payNos.length && l.key.startsWith('L'));
-    routed = await routeChecked(sid, admin, go.map((l) => ({ key: l.key, payNos: l.payNos })));
+    routed = await routeChecked(sid, admin, go.map((l) => ({ key: l.key, payNos: l.payNos, ...(admin.robot ? { why: l.why } : {}) })));
     over = routed.over;
     for (let i = clean.length - 1; i >= 0; i -= 1) if (go.includes(clean[i])) clean.splice(i, 1);
   }
-  const tiers = routed ? { tied: routed.tied, suggested: routed.suggested, already: routed.already, busy: routed.busy, notSaved: routed.notSaved.length } : {};
+  const tiers = routed ? { tied: routed.tied, suggested: routed.suggested, already: routed.already, busy: routed.busy, notSaved: routed.notSaved.length,
+    ...(routed.kept ? { kept: routed.kept } : {}), ...(routed.refused.length ? { refused: routed.refused } : {}) } : {};
   if (!clean.length) return { ok: true, saved: 0, ...tiers, ...(over.length ? { over } : {}) };
-  if (clean.some((l) => l.payNos.length && l.key.startsWith('L'))) {
-    const [pays, had] = await Promise.all([all(sid, 'payments', 'no', (q) => q.where('status', 'in', ['confirmed', 'to-check'])), all(sid, 'statementLines', 'key')]);
-    // Claude never changes a line already saved, so those count as they are and are skipped below.
-    const known = new Set(had.map((l) => l.key)), next = admin.robot ? clean.filter((l) => !known.has(l.key)) : clean;
-    over = overLines(next, had, pays);
-    const bad = new Set(over.map((o) => o.key));
-    for (let i = clean.length - 1; i >= 0; i -= 1) if (bad.has(clean[i].key)) clean.splice(i, 1);
-    if (!clean.length) return { ok: true, saved: 0, ...tiers, over };
-  }
+  // Left now: notes (no payment) and a person's app payment lines ("pay-P-…"). Bank lines with payments were checked against what
+  // the bank shows in routeChecked (linetotals.js), so nothing here can tie a line to more money than it holds.
   for (let i = 0; i < clean.length; i += 20) {
     const done = await Promise.all(clean.slice(i, i + 20).map(async (l) => {
       const ref = db().doc(`societies/${sid}/statementLines/${l.key}`);

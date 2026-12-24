@@ -116,14 +116,19 @@ Then attach each picture to its payment:
 After recording and proofs, mark in the app what the statement showed, so the admins' bank statement check (in Money) and To do agree with it:
 - `node tools/money/robot.mjs seen <first date> <last date> nos.txt` (nos.txt: one P-no per line) for every payment you tied to a
   statement line with certainty (BP number or a payer used only for that member). Never mark a payment you only guessed.
-- `node tools/money/robot.mjs settle lines.json` for those lines: `[{ "d", "desc", "amount", "bal", "payNos": [...], "bp" }]`
-  (the key is made from the date, amount and balance). A line with no payment needs a `reason` from the fixed list (2.31.0):
+- `node tools/money/robot.mjs settle lines.json` for those lines: `[{ "d", "desc", "amount", "bal", "payNos": [...], "bp", "why" }]`
+  (the key is made from the date, amount and balance). Since 2.72.1 (the owner: "make claude suggest only") a line with `payNos`
+  is **never tied** by you: it is kept as your suggestion in Bank vs app's likely list ("Suggested by Claude", with `why`: numbers
+  and plain words only, never a name or cellphone; the server refuses it otherwise), one admin ticks it and a different full admin
+  approves. The line must be on a statement an admin saved in Bank vs app (otherwise it comes back as `notSaved`); a match an admin
+  already sent from the money check is left as it is (`kept`). `payNos` on an app payment's line (`pay-P-…`) is refused.
+  Certain lines (BP number or a linked payer) are tied by the app itself, not by you. A line with no payment needs a `reason` from the fixed list (2.31.0):
   `bank-charges`, `interest`, `payout`, `refund`, `other-money`, `reversal`, `own-transfer`, and may add a `note`. Without one the
   app saves nothing. A line tied to payments worth more than the bank shows is not saved and comes back in `over` (2.48.0): leave it
   for an admin. A line with more on it than the payment may be the payment and credit an admin added by hand (until 2 Dec 2026).
   Only use a reason you are certain of; otherwise leave the line for an admin. Every line Claude saves without a
   payment is listed in the nightly money check until a person saves it themselves.
-Notes only. Payments Claude marks are not in To do's "Confirm the N on the statement": an admin still opens each one.
+Notes and suggestions only. Payments Claude marks are not in To do's "Confirm the N on the statement": an admin still opens each one.
 
 ## 6c. "Robot, read today's slips" (robot key only, 2.8.0)
 When the owner asks, read the pictures waiting in the app and leave what you read next to each one for the admin who checks it.
@@ -195,7 +200,7 @@ them. Many are only untied: the money is on the statement. Right after `settle` 
    before. No other confirmed payment's file is given; links last 10 minutes, so run it again if a download failed.
 2. Read each slip as in step 6c and send it with `suggest` (`{ "kind": "payment", ... }`). On a confirmed payment only your read
    is kept; nothing else on the payment changes. A confirmed payment not on the list is refused.
-3. Tie a line to the payment (`settle` with `payNos`, step 6b) **only** when your 100%-sure rules prove it: the slip and the line
+3. Suggest a line for the payment (`settle` with `payNos` and `why`, step 6b; two admins approve it) **only** when your 100%-sure rules prove it: the slip and the line
    have the **same amount and date**, **plus** at least one of a reference, a time, a branch or a transaction number that is the
    same on both. The line must not be tied to anything else, and no other line of that amount within 3 days could be this
    payment's money. Anything less goes on the "please check" list (payment number, line date and amount, what is missing).

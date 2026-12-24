@@ -19,8 +19,10 @@ and send them with `suggest` as usual; saving your read clears the ask, so the c
 robot". When the owner says an admin pressed it, run the queue and read at least the asked ones. The app never reads a slip
 itself: you are the reader. 2.40.0: right after `settle`, run `node tools/money/robot.mjs queue --bank` and read the slips of
 the confirmed payments on the nightly "Confirmed payments seen in the bank" list first (skill step 6e; send each read with
-`suggest`). Tie a line to one of them with `settle` only when your 100%-sure rules prove it: the same amount and date, plus a
-reference, time, branch or transaction number that is the same on slip and line. A line tied to the wrong payment, or a confirmed
+`suggest`). Suggest a line for one of them with `settle` only when your 100%-sure rules prove it: the same amount and date, plus a
+reference, time, branch or transaction number that is the same on slip and line. Since 2.72.1 (the owner: "make claude suggest only")
+`settle` never ties a line: a line with `payNos` is kept as your suggestion ("Suggested by Claude", with your `why`) and two admins
+approve it in Bank vs app. A line tied to the wrong payment, or a confirmed
 payment that is the same money as another or as credit added by hand: suggest it with `node tools/money/robot.mjs repair-suggest
 rows.json` (step 6f; evidence in numbers only). A super admin checks the rows again and a different full admin approves; you never
 apply, approve, move or undo. 2.41.0: when the ledger and the statement are apart, book the money out that is not in the ledger

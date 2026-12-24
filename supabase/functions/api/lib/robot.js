@@ -7,8 +7,9 @@
 // adminRecordFromStatement always does), and add a proof to a payment that has none, while it waits for a check or after it was
 // confirmed (never to a rejected or undone one, and never replacing a proof: rules.proofAddBlock). It also runs the money check
 // after a statement check (2.6.1): marks payments as seen on the statement and saves statement lines as dealt with (notes only;
-// it never overwrites what a person saved, and never takes a line back off). The To do button "Confirm the N on the statement"
-// leaves out what the robot marked, so a person opens each of those. Robot suggestions (2.8.0, adminrobot.js): it gets the queue
+// it never overwrites what a person saved, and never takes a line back off; since 2.72.1 a line with payments is only its suggestion
+// in Bank vs app, never a tie: money.js adminSettleLines, adminbankgap.js routeChecked). The To do button "Confirm the N on the
+// statement" leaves out what the robot marked, so a person opens each of those. Robot suggestions (2.8.0, adminrobot.js): it gets the queue
 // of proofs, death certificates and possible doubles to look at, and sends back what it read (robotRead) and a note on a pair
 // (robotNote); suggestions only, shown to the admin who checks. Since 2.22.0 it may also say that a confirmed payment is a copy
 // (adminRobotSuggestUndo, kept as robotUndo); a full admin undoes it, as themselves, or dismisses it. Since 2.26.0 it may read the
