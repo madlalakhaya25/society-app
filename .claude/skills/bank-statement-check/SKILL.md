@@ -294,6 +294,33 @@ only when your read of it (high or medium) shows the amount; the admin Claude wo
 suggest when the line is tied to another member's payment too, or when credit was already added by hand that day for the same
 difference (say so on the "please check" list instead).
 
+## 6j. Claude's proposals: a confirmed payment set to its real amount (robot key only, 2.84.0)
+A **confirmed** payment captured for MORE than the bank shows (e.g. R150 captured, R75 on the bank line and on the slip): propose
+setting it to the bank's amount. Nothing changes until a full admin accepts it and a **different** full admin opens the slip and the
+bank line and confirms it (never the admin you work for, never the admin who recorded it). Only when a super admin switched
+"Claude's proposals" on (Fix the money > Claude's proposals); `node tools/money/robot.mjs proposals` shows whether it is on.
+1. All three must agree: the bank line's money in, your read of the slip, and the amount you propose; a phone read of the slip, when
+   there is one, must agree too. The payment must have exactly ONE bank record (statement line or deposit), that line, tied to it
+   alone, for exactly the new amount: a payment over two lines is fixed by hand. With no slip, the bank line alone (say so in the reason).
+2. Write fixes.json in the scratchpad: `[{ "kind": "setAmount", "payNo": "P-0101", "to": 75, "read": 75, "lineKey": "L…",
+   "reason": "bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as R150" }]`, then `node tools/money/robot.mjs propose
+   fixes.json`. `reason` in numbers and plain words only, never a name, never 9 or more digits in a row (a cellphone, ID or account).
+   **Captured for LESS** (R75 confirmed, R90 on its bank line): `{ "kind": "topUp", "payNo": "P-0101", "to": 90, "read": 90, "lineKey":
+   "L…", "reason": "bank line 3 Dec R90 and slip read R90 agree; P-0101 captured as R75" }`. Only from the payment's one bank line, or a
+   free line of the member when it has none; never from a slip alone. Accepting it asks the top-up (2.83.0, all its checks); a different
+   admin confirms it in To do. Use it instead of `topup-suggest` when proposals are on.
+3. The server refuses (and says why): more than R500 a proposal, 30 waiting, 50 made today; a payment captured for LESS (that is a
+   top-up, its own payment); a difference bigger than what the payment added as money paid ahead; a payment that gave help to finish
+   or early help; the membership of the admin you work for; and anything that would make the member owe a contribution that is
+   already past due, while the family has an open request or in the 30 days after a death, or in the first 7 days on hold; a payment
+   that has a top-up or is one; a payment with a waiting proposal, or one that was put back before. Those go on the "please check" list
+   to fix by hand.
+4. Never propose a payout, a death decision, a hold, a family list change, a leaver or refund, cellphones or codes, roles or
+   settings, Help to finish or the pot, or a message: the server refuses those kinds. Tell the owner: "N proposals are in Fix the
+   money > Claude's proposals".
+Members see only the new amount and "The amount was corrected to match the bank." A change can be put back within 30 days (two admins;
+also while proposals are switched off). You never read why a person put one back.
+
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
   answer to "is slow paying because of missing captures" (usually: only a little of it).

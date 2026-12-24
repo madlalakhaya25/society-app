@@ -137,6 +137,23 @@
 //       refused. Only confirmed payments with no bank line, and lines that are free. Sending one again replaces your earlier one on
 //       that line. You can never tie, ask, approve or put back.
 //
+// Claude's proposals (2.84.0; the rules are in supabase/functions/api/lib/proposals.js; a super admin switches them on):
+//   node tools/money/robot.mjs propose fixes.json
+//       proposes fixes, each for a full admin to accept and a DIFFERENT full admin to confirm (never the admin you work for):
+//       [{ "kind": "setAmount", "payNo": "P-0101", "to": 75, "read": 75, "lineKey": "L0123456789abcdef",
+//          "reason": "bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as R150" }]
+//       setAmount: a CONFIRMED payment captured for more than the bank shows, set to the bank line's amount. "to" is the bank line's
+//       money in, "read" what you read on the slip (the same; with no slip, the same as "to"; a phone read must agree too), and the
+//       line must be the payment's ONLY bank record, tied to it alone, for exactly "to" (a payment over two lines is by hand). Only the
+//       money it added as paid ahead can come off (more is "fix by hand"); never a payment that has a top-up or is one.
+//       topUp (2.83.0): a CONFIRMED payment captured for LESS than its bank line: { "kind": "topUp", "payNo", "to": the line's amount,
+//       "read", "lineKey", "reason" }. Accepting it asks the top-up (all of Top up's checks); a different admin confirms it in To do.
+//       reason: numbers and plain words only, never a name, never 9 or more digits in a row (both are refused).
+//       Caps: R500 a proposal, 30 waiting, 50 made a day (R2,000 confirmed a day). Never about the membership of the admin you work for.
+//       Each is checked again when accepted and when confirmed; one whose payment changed is "out of date".
+//   node tools/money/robot.mjs proposals
+//       the list (numbers only): each proposal, its status and why it waits, and today's counts against the caps.
+//
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
 import path from 'path';
@@ -384,6 +401,25 @@ async function tieSuggest(file) {
   }
 }
 
+async function propose(file) {
+  const fixes = list(file, 'propose');
+  let made = 0;
+  for (const f of fixes) {
+    try {
+      const r = await call('adminProposalAdd', { kind: f.kind || 'setAmount', payNo: f.payNo, to: f.to, read: f.read, lineKey: f.lineKey, reason: f.reason });
+      made += 1;
+      console.log(`${r.no} proposed: ${r.words}. A full admin accepts it and a different full admin confirms it.`);
+    } catch (e) { console.log(`NOT proposed (${f.payNo || '?'}): ${e.message}`); process.exitCode = 2; }
+  }
+  console.log(`${made} of ${fixes.length} proposed.`);
+}
+
+async function proposals() {
+  const r = await call('adminProposals', {});
+  console.log(JSON.stringify({ on: r.on, kinds: r.kinds, today: r.today, caps: r.caps,
+    list: (r.list || []).map((p) => ({ no: p.no, kind: p.kind, status: p.statusNow, payNo: (p.target || {}).payNo, from: (p.change || {}).from, to: (p.change || {}).to, ...(p.asked ? { topUpNo: p.asked.topUpNo } : {}), why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
+}
+
 async function topups() {
   const r = await call('adminTopUps', {});
   console.log(JSON.stringify(r.rows, null, 2));
@@ -428,6 +464,7 @@ if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
   queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1),
-  gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json');
+  gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1),
+  propose: () => propose(a1), proposals: () => proposals() }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals');
 run().catch((e) => stop(e.message));

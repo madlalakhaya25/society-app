@@ -20,6 +20,7 @@ import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
+import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
 
 /* ---------------- payments ---------------- */
 
@@ -60,6 +61,9 @@ export const adminDecidePayment = onCall(async (req) => {
   const helpCtx = decision === 'confirmed' ? await giftContexts(sid, society, p0.data()) : [];
   // 2.83.0, the review of #326: a top-up's bank records, read before the save and again in it (topUpInTx).
   const tuPre = await topUpPre(sid, p0.data());
+  // 2.84.0, the re-review of #327: a top-up Claude proposed: the switch and who opened its bank line and slip (claim.js proposalTopUpBlock).
+  const pctx = decision === 'confirmed' ? await proposalTopUpCtx(sid, p0.data()) : null;
+  const proposedTopUp = p0.data().topUpOf && p0.data().topUp && p0.data().topUp.proposal ? p0.data() : null; // read once, before the save
   let thanks = null, decided = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -78,9 +82,12 @@ export const adminDecidePayment = onCall(async (req) => {
     const claimed = rules.claimBlock(admin.email, p, Date.now());
     if (claimed) fail(claimed);
     // Two-admin rule: not the admin who recorded it, who re-opened it, or for whom Claude recorded it or added its proof.
-    const blocked = decision === 'confirmed' ? rules.confirmBlock(admin.email, p) : '';
+    const blocked = decision === 'confirmed' ? rules.confirmBlock(admin.email, p, pctx) : '';
     const stuck = blocked && sWhy ? rules.stuckWith(admin.email, p) : '';
     if (blocked && !stuck) fail(blocked);
+    // A top-up Claude proposed: the owner's rules for B, never passed by a super admin's "confirm anyway" (stuckWith).
+    const proposed = decision === 'confirmed' ? rules.proposalTopUpBlock(admin.email, p, pctx || {}) : '';
+    if (proposed) fail(proposed);
     // 2.29.0: never for your own membership; and not a payment sent from a member's account by the admin who sent that member a
     // sign-in link or asked to change their cellphone number in the last 30 days (resets.js).
     if (decision === 'confirmed') {
@@ -222,6 +229,7 @@ export const adminDecidePayment = onCall(async (req) => {
   // answer, so the admin does not wait for it. Everything about the money was saved above. afterpay.js keeps a failure as a fault,
   // and the nightly run does what was missed (the note queued in the transaction above).
   if (decided) await afterAnswer(() => learnNow(sid, decided.no));
+  if (proposedTopUp) await proposalTopUpDecided(sid, admin, proposedTopUp, decision); // 2.84.0: a top-up Claude proposed, rejected here: the proposal reads turned down
   return { ok: true, thanks };
 });
 

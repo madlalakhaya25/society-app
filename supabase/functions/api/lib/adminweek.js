@@ -83,10 +83,10 @@ export const adminThisWeek = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
   const now = Date.now();
-  const [payments, members, calls, flags, log] = await Promise.all([
+  const [payments, members, calls, flags, log, proposals] = await Promise.all([
     rows(col(sid, 'payments')), rows(col(sid, 'members')), rows(col(sid, 'calls')), rows(col(sid, 'flags')),
-    rows(col(sid, 'log').where('action', '==', 'Took over a payment')),
+    rows(col(sid, 'log').where('action', '==', 'Took over a payment')), rows(col(sid, 'proposals')), // 2.84.0: Claude's proposals
   ]);
-  const w = weekNumbers({ payments, members, calls, flags, log, limit: Number(society.payout || 15000), now });
+  const w = weekNumbers({ payments, members, calls, flags, log, proposals, limit: Number(society.payout || 15000), now });
   return { ...w, text: weekText(w, society.name || 'Busizwe Phuthuma') };
 });

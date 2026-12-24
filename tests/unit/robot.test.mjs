@@ -118,7 +118,8 @@ test('the robot is refused every action it may never do, before the action runs'
 });
 
 test('the robot may read, record from the statement, add a proof, look up what is owed, run the money check and leave suggestions; nothing else', () => {
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankGap', 'adminBankRepairSuggest', 'adminBookOutSuggest', 'adminDeposits', 'adminEarlySuggest', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminRecordFromStatement',
+  // 2.84.0: propose a fix and read the list of proposals (adminproposals.js); a full admin accepts and a different one confirms.
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankGap', 'adminBankRepairSuggest', 'adminBookOutSuggest', 'adminDeposits', 'adminEarlySuggest', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminProposalAdd', 'adminProposals', 'adminRecordFromStatement',
     'adminRobotBankQueue', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSaveOutLines', 'adminSettleLines', 'adminTieAsk', 'adminTopUpSuggest', 'adminTopUps']);
   assert.ok(robot.robotMay('read'));
 });

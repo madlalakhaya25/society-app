@@ -37,6 +37,7 @@ const refTipView = later('./reftip.js', 'refTipView'); // 2.70.0, Reference remi
 const weekView = later('./week.js', 'weekView');
 const problemsView = later('./problems.js', 'problemsView'); // 2.64.0: Errors and slow calls (super admins and the owner)
 const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'), otherToolsView = later('./fixmoney.js', 'otherToolsView');
+const proposalsView = later('./proposals.js', 'proposalsView'); // 2.84.0: Claude's proposals (Fix the money)
 const [helpCellView, lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['helpCellView', 'lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
@@ -196,6 +197,7 @@ function navTo(name, tabIn) {
     if (v === 'admins') return adminsView();
     if (v === 'fixmoney') return fixMoneyView(); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this)
     if (v === 'othertools') return otherToolsView(); // 2.47.0
+    if (v === 'proposals') return proposalsView(); // 2.84.0: Claude proposes, two admins approve (full admins; adminnav.js moved)
     if (v === 'ledger') return ledgerView(undefined, to.mode);
     if (v === 'reconcile') return reconcileView(to.at);
     if (v === 'bankgap') return bankGapView(to.at); // 2.56.0
@@ -226,6 +228,15 @@ window.addEventListener('popstate', (e) => {
   Promise.resolve(r).catch(() => {}).finally(() => { POPPING = false; });
 });
 
+/* ---------- a top-up Claude proposed (2.84.0): open its bank line or slip on the To do card; the server keeps who opened them ---------- */
+function openForTopUp(t) {
+  return run('adminProposalOpen', { no: t.dataset.qtopen, what: t.dataset.what }, 'Opening…').then((r) => {
+    if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener');
+    if (r && r.line) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = `Bank line ${r.line.d}: ${R(r.line.in)} in, balance ${R(r.line.bal)}. ${r.line.desc}`; t.after(p); }
+    t.textContent = t.textContent.replace(/ ✓$/, '') + ' ✓';
+  }, (e) => toast(e.message, 'err'));
+}
+
 /* ---------- one click handler for the whole site ---------- */
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
@@ -239,6 +250,7 @@ document.addEventListener('click', (ev) => {
   if (d.mcnow) { S.mcRunNow = true; pushNav({ v: 'nightcheck' }); return navTo('nightcheck'); }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.innerHTML = `${icon('check')}Reminded`; t.classList.add('done'); }, () => {}); return; }
   if (d.bp) { endQueue(); S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
+  if (d.qtopen) return openForTopUp(t); // 2.84.0: a top-up Claude proposed, opened before it is confirmed
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
   if (d.cell != null) return decideCell(Number(d.cell), d.ok === '1');

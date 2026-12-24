@@ -7,6 +7,7 @@
 // super admin checks and sends (the server checks again, lib/adminfixmoney.js and each fix's own call). The one-off tools are a page
 // of their own, Other tools (otherToolsView, More > Super admin). The words are in fixtext.js (tested).
 // 2.71.0: the buttons of a money-out line sit side by side at their own width (were stretched), its note folded under "How this works".
+// 2.84.0: a line to Claude's proposals (proposals.js): Claude proposes, a full admin accepts, a different full admin confirms.
 import { esc, fmtWhen } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, backMore, loading, run, toast, twoStep, sentToSecond } from './shell.js';
@@ -50,7 +51,8 @@ function paint(o, openKey) {
     ${waiting.length ? `<button type="button" class="othert" data-go="todo" data-tab="second"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${forMe ? `Needs your approval (${forMe})` : `Waiting for another admin (${waiting.length})`}<small>Fixes already sent, in To do</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
     ${fine ? `<details class="acc grp" id="fm-fine"><summary><span>${icon('check')} ${fine} ${fine === 1 ? 'check is' : 'checks are'} fine</span></summary>${[...(o.clear || []), ...(o.clearNotes || [])].map((t) => `<p>${esc(t)}</p>`).join('')}${c && c.passed ? `<p>${c.passed} of the nightly checks</p>` : ''}</details>` : ''}
     ${c && c.unchecked ? `<p class="msg warn">${c.unchecked} nightly ${c.unchecked === 1 ? 'check' : 'checks'} could not run.</p>` : ''}
-    <button class="btn alt" type="button" data-go="nightcheck">Open the nightly check</button>`;
+    <button class="btn alt" type="button" data-go="nightcheck">Open the nightly check</button>
+    <button type="button" class="othert" data-go="proposals"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Claude's proposals<small>Claude proposes a fix; a full admin accepts, a different one confirms</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`; // 2.84.0
   $('fm').querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
 }
 

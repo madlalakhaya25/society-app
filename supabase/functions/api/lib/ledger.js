@@ -14,6 +14,8 @@
 //   societies/{sid}/ledger/ref-BP-0007-1764494239745   money out: credit given back to a member who left (refunds.js)
 //   societies/{sid}/ledger/fix-P-0123-1766150000000   2.31.0: a correction, R0: the paid date of P-0123 was corrected (the payment's own
 //                                                      entry is never edited; the pages show it on the corrected day)
+//   societies/{sid}/ledger/pay-P-0123-set1   2.84.0: a confirmed payment set to its real amount (Claude proposed it, two admins approved,
+//                                                      proposals.js): the difference, below zero when it was less; -set2 puts it back
 // 2.31.0: the database itself refuses to change or delete a ledger entry (migration 20261219200000_append_only.sql).
 import * as rules from './rules.js';
 import { db, fail } from './core.js';
@@ -88,6 +90,24 @@ export const otherEntryId = (no) => `oth-${no}`;
 export const creditEntryId = (bp, atMs) => `crd-${bp}-${atMs}`;
 export const refundEntryId = (bp, atMs) => `ref-${bp}-${atMs}`;
 export const correctionEntryId = (no, atMs) => `fix-${no}-${atMs}`;
+/**
+ * 2.84.0: the n-th change of a confirmed payment's amount in its round (pay-P-0123-set1, -r2-set1 …): "set to its real amount" from Claude's
+ * proposals, and putting that back (adminproposals.js). The payment's own entry is never changed.
+ */
+export const setEntryId = (no, round, n) => `${payEntryId(no, round)}-set${n}`;
+/** 2.84.0: the amount changes of a payment in one round (payment.amountSets, adminproposals.js), oldest first. */
+export const setsOf = (p, round) => (Array.isArray(p && p.amountSets) ? p.amountSets : []).filter((s) => s && s.entry && (Math.floor(Number(s.round)) > 1 ? Math.floor(Number(s.round)) : 1) === round);
+/** 2.84.0: what the amount changes of that round add up to (below zero when the payment was set lower). */
+export const setTotal = (p, round) => cents(setsOf(p, round).reduce((t, s) => t + Number(s.change || 0), 0));
+/**
+ * 2.84.0: the entry for one amount change: money in (below zero when the payment was set lower), with its parts. It is on the day of the
+ * payment's own entry (day), so Bank vs app sees the payment and its change with the bank line they belong to; at is when it was made.
+ */
+export function setEntry(p, { n, change, parts, day: d, note, by, byEmail, at }) {
+  return { id: setEntryId(p.no, payRound(p), n), dir: 'in', kind: 'payment', amount: cents(change), cents: true,
+    parts: Object.fromEntries(['reg', 'contrib', 'ahead', 'extra'].map((k) => [k, cents((parts || {})[k] || 0)])),
+    day: String(d || day(at)), ref: p.no, bp: p.bp || '', method: p.method || '', set: n, note: String(note || '').slice(0, 160), by: by || '', byEmail: byEmail || '', at };
+}
 /** 2.58.0: the n-th correction of other money out (otherFixEntry): oth-M-0003-fix1, -fix2 … */
 export const otherFixEntryId = (no, n) => `${otherEntryId(no)}-fix${n}`;
 
@@ -182,9 +202,12 @@ export function restoredEntry(p, society, { by, byEmail, at, pair }) {
  */
 export function undoEntry(p, orig, { reason, by, byEmail, at }) {
   // 2.30.0: exactly what the payment's own entry put in (a whole rand for an entry made before 2.30.0), so the two add up to 0.
-  const amount = cents((orig && orig.amount) ?? p.amount ?? 0), parts = (orig && orig.parts) || {};
+  // 2.84.0: and what its amount changes in this round added (setEntry), so the payment, its changes and the undo add up to 0.
+  const sets = orig ? setsOf(p, payRound(p)) : [];
+  const amount = cents(Number((orig && orig.amount) ?? p.amount ?? 0) + sets.reduce((t, s) => t + Number(s.change || 0), 0)), parts = (orig && orig.parts) || {};
+  const part = (k) => Number(parts[k] || 0) + sets.reduce((t, s) => t + Number((s.parts || {})[k] || 0), 0);
   return {
-    id: undoEntryId(p.no, payRound(p)), dir: 'in', kind: 'payment', amount: -amount, ...(orig && !orig.cents ? {} : { cents: true }), parts: Object.fromEntries(['reg', 'contrib', 'ahead', 'extra'].map((k) => [k, -Number(parts[k] || 0)])),
+    id: undoEntryId(p.no, payRound(p)), dir: 'in', kind: 'payment', amount: -amount, ...(orig && !orig.cents ? {} : { cents: true }), parts: Object.fromEntries(['reg', 'contrib', 'ahead', 'extra'].map((k) => [k, sets.length ? -cents(part(k)) : -Number(parts[k] || 0)])),
     day: day(at), ref: p.no, bp: p.bp || '', method: p.method || '', note: `Undone: ${reason}`.slice(0, 160),
     by: by || '', byEmail: byEmail || '', at,
   };
@@ -310,14 +333,17 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
   const byId = new Map(entries.map((e) => [e.id, e]));
   const missing = [], wrong = [], extra = [];
   const want = new Map();
+  // 2.84.0: a payment whose amount was changed in a round (setEntry) has an entry for each change; its own entry is what it was before
+  // the first change (its amount now less the changes), and an undo takes out its amount now.
+  const sets = (p, r) => { for (const s of setsOf(p, r)) want.set(s.entry, cents(s.change)); return setTotal(p, r); };
   for (const p of payments) {
     // Earlier rounds of a payment that was undone and re-opened (2.15.0): each kept its entry and the one taking it back out.
     for (const e of Array.isArray(p.earlier) ? p.earlier : []) {
       const r = payRound(e), a = cents(e.amount);
-      want.set(payEntryId(p.no, r), a); want.set(undoEntryId(p.no, r), -a);
+      want.set(payEntryId(p.no, r), cents(a - sets(p, r))); want.set(undoEntryId(p.no, r), -a);
     }
     const r = payRound(p), a = cents(p.amount);
-    if (p.status === 'confirmed' || p.status === 'undone') want.set(payEntryId(p.no, r), a);
+    if (p.status === 'confirmed' || p.status === 'undone') want.set(payEntryId(p.no, r), cents(a - sets(p, r)));
     if (p.status === 'undone') want.set(undoEntryId(p.no, r), -a); // taken back out
   }
   const partsOf = (r) => (Array.isArray(r.parts) ? r.parts.filter((p) => p && Number(p.amount) > 0) : []);

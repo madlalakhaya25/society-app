@@ -1,0 +1,397 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.84.0, "Claude proposes, two admins approve" (the owner's decisions of 24 Dec 2026). Claude (the robot) finds money that is wrong in the
+// app when it checks the bank statement. Until now it could only say so in a note, and an admin fixed each one by hand, slowly and with
+// mistakes. Now Claude can PROPOSE a fix of a few kinds; a full admin accepts it (A) and a different full admin confirms it (B), and only
+// then is it made. These are the pure rules (tested with made-up data); lib/adminproposals.js reads the records, asks and makes them.
+//   who   Claude proposes, never anything else (it never accepts, confirms, rejects or switches). A and B are full admins, people, never a
+//         view as a member. The admin Claude works for may be A, never B. B is never A, never the admin who recorded or added the entry
+//         being corrected, never an admin whose own membership it touches. A kind that only changes notes (no money, no member record)
+//         needs one admin (the owner, 24 Dec); a kind that changes money or member records always needs two (registerKind refuses
+//         otherwise).
+//   caps  R500 a proposal, R2,000 a South African day of confirmed changes, at most 30 waiting at once and 50 made a day. Over a cap
+//         it is refused with a plain message; admins can still fix it by hand.
+//   never a hard-coded list of things Claude may never propose (NEVER_WORDS): payouts, deaths, name holds, holds, family lists,
+//         leaving, refunds, next of kin, cellphones, codes, sign-in, pay links, buddies, roles, settings, switches, Help to finish, the
+//         pot, messages, and anything about the membership of the admin Claude works for.
+//   time  a proposal waits at most 7 days (as a fix, fixes.js FIX_DAYS); everything is checked again when it is accepted and when it is
+//         confirmed, and one whose record changed meanwhile is "out of date" (stale). A confirmed change can be put back within 30 days,
+//         by the same two-admin steps.
+//   off   a super admin switches Claude's proposals off (with why) or one kind off; waiting ones are then frozen. A kind switches itself
+//         off when, in 30 days, 2 or more of its changes were put back or more than 20% were turned down as wrong.
+//   members never see Claude or a proposal; they see only the result, with a fixed reason. Nothing makes a member owe more while their
+//         family has an open support request or in the 30 days after a death (quiet Home), or in their first 7 days on hold, and never
+//         so that a hold would start on a day already past.
+// The first kind (2.84.0) is setAmount: a confirmed payment set to its real amount, when the bank line tied to it, the slip read and
+// Claude's own read all agree on a lower amount (for example R150 recorded where R75 came in). It never rewrites history: the payment
+// keeps its first ledger entry and gets one for the difference (ledger.setEntry); the difference comes off the money paid ahead this
+// payment made. Raising an amount is a top-up, its own payment (2.83.0): the kind topUp (adminproposals.js) asks for one through
+// admintopup.js when a full admin accepts it, and a different full admin confirms that top-up in To do, with every 2.83.0 guard.
+// The security review of #327 (24 Dec 2026): the bank line must be the payment's ONLY bank record (a payment over two lines is fixed
+// by hand); a phone read of the slip must agree too (Claude's own read is never enough alone); a decided proposal is never marked
+// out of date or expired; the caps and the one-per-payment rule are checked inside the save; a put-back is not counted in the R2,000.
+import * as rules from './rules.js';
+import { EVIDENCE_WORDS } from './bankrepair.js';
+import { mourning } from './pledge.js';
+import { rand } from './fmt.js';
+import { hasSlip } from './topup.js';
+
+const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+const DAY = 864e5;
+export const CAP_EACH = 500;
+export const CAP_DAY = 2000;
+export const CAP_WAITING = 30;
+export const CAP_MADE = 50;
+/** B confirms at most this many in one press. */
+export const CONFIRM_MAX = 10;
+/** A proposal waits at most this many days (the same as a fix, fixes.js FIX_DAYS). */
+export const EXPIRE_DAYS = 7;
+export const PUT_BACK_DAYS = 30;
+/** A kind switches itself off when, in AUTO_DAYS, AUTO_PUT_BACKS changes were put back or more than AUTO_WRONG were turned down as wrong. */
+export const AUTO_DAYS = 30;
+export const AUTO_PUT_BACKS = 2;
+export const AUTO_WRONG = 0.2;
+/** Nothing makes a member owe more in their first days on hold. */
+export const HOLD_FIRST_DAYS = 7;
+/** A proposal that a person still has to act on. */
+export const WAITING = Object.freeze(['proposed', 'accepted']);
+/** asked: a top-up proposal a full admin accepted, so the top-up was asked for (admintopup.js); its own check decides it in To do. */
+export const STATUSES = Object.freeze(['proposed', 'accepted', 'running', 'confirmed', 'asked', 'rejected', 'expired', 'stale']);
+/** Why a person turned one down (one tap); 'wrong' counts towards switching the kind off. */
+export const CHIPS = Object.freeze({ wrong: 'Wrong record', fixed: 'Already fixed', unsure: 'Not sure' });
+/** The one sentence a member reads on a payment whose amount was changed (translated on the member page). */
+export const MEMBER_TEXT = 'The amount was corrected to match the bank.';
+export const PROPOSAL_NO = /^Q-\d{4,6}$/;
+
+/* ---------------- what Claude may never propose ---------------- */
+
+/**
+ * The words of a kind's name that are never allowed (the name split at its capitals: "putHoldOn" is put, hold, on). A kind with any of
+ * them is refused when it is registered and when Claude sends it, whatever the rest of the name says. Hard-coded: no setting opens them.
+ */
+export const NEVER_WORDS = Object.freeze(['payout', 'payouts', 'part', 'parts', 'family', 'families', 'death', 'deaths', 'request', 'requests', 'approve', 'approval', 'reject',
+  'name', 'names', 'hold', 'holds', 'lift', 'extend', 'extra', 'list', 'person', 'people', 'dependant', 'left', 'leave', 'refund', 'refunds', 'kin', 'next',
+  'cell', 'cellphone', 'phone', 'code', 'codes', 'sign', 'signin', 'login', 'pin', 'link', 'links', 'paylink', 'buddy', 'role', 'roles', 'admin', 'admins',
+  'setting', 'settings', 'switch', 'switches', 'rule', 'rules', 'help', 'finish', 'boost', 'pot', 'message', 'messages', 'whatsapp', 'sponsor', 'owner', 'member', 'members',
+  'cert', 'certificate', 'wait', 'waiting', 'close', 'stop', 'credit']);
+/** The parts of a kind's name, small letters. */
+export const kindWords = (kind) => String(kind || '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(Boolean);
+/** Why Claude may never propose this kind, or ''. */
+export function neverKind(kind) {
+  const bad = kindWords(kind).filter((w) => NEVER_WORDS.includes(w));
+  return bad.length ? `Claude may never propose this (${bad.join(', ')}). A person does it in the app.` : '';
+}
+
+/* ---------------- the kinds ---------------- */
+
+const KINDS = new Map();
+/**
+ * A kind of proposal: { label, changes: 'money' | 'records' | 'notes', approvers: 1 | 2, check, apply, ... } (the server module adds
+ * what it needs). Refused (thrown, so a mistake in the code never ships quietly): a name with a never word, approvers other than 1 or
+ * 2, and one admin for a kind that changes money or member records (the owner, 24 Dec: two admins for those, always).
+ */
+export function registerKind(kind, def) {
+  if (!/^[a-z][A-Za-z]{2,30}$/.test(String(kind || ''))) throw new Error(`Bad kind name: ${kind}`);
+  const never = neverKind(kind);
+  if (never) throw new Error(`${kind}: ${never}`);
+  const d = def || {};
+  if (!['money', 'records', 'notes'].includes(d.changes)) throw new Error(`${kind}: say what it changes (money, records or notes).`);
+  if (![1, 2].includes(d.approvers)) throw new Error(`${kind}: approvers must be 1 or 2.`);
+  if (d.approvers === 1 && d.changes !== 'notes') throw new Error(`${kind}: a kind that changes money or member records needs two admins.`);
+  KINDS.set(kind, Object.freeze({ ...d, kind })); // the review of #327: a kind is never changed after it is registered
+}
+export const kindOf = (kind) => KINDS.get(String(kind || '')) || null;
+export const kinds = () => [...KINDS.keys()];
+/** Approvers a proposal needs: from its kind; never fewer than 2 when its kind is unknown. */
+export const approversOf = (prop) => { const k = kindOf(prop && prop.kind); return k && k.approvers === 1 && k.changes === 'notes' ? 1 : 2; };
+
+/* ---------------- Claude's reason: numbers and plain words only ---------------- */
+
+/** Words a reason may use besides numbers, amounts, dates and record numbers (bankrepair.js EVIDENCE_WORDS and a few more). */
+export const REASON_WORDS = new Set([...EVIDENCE_WORDS, 'real', 'new', 'set', 'correct', 'corrected', 'should', 'be', 'came', 'into', 'all', 'three',
+  'agree', 'agrees', 'read', 'claude', 'captured', 'lower', 'higher', 'difference', 'put', 'back', 'out', 'too', 'much', 'little', 'ahead']);
+/**
+ * Claude's reason, cleaned (up to 160 characters), or { error }. Numbers, amounts, dates, P-, BP-, L-, C-, K-, F-, Q- numbers, line keys
+ * and REASON_WORDS only: never a name. The refusal never repeats what was sent (a robot call's error is kept in robotCalls).
+ */
+export function cleanReason(v) {
+  const w = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (w.length < 3) return { error: 'Give the reason in numbers and plain words (the slip, the bank line and your read).' };
+  const tokens = w.split(/[\s,;:()[\]+=/·|"'?!]+/).map((t) => t.replace(/^[.-]+|[.-]+$/g, '')).filter(Boolean);
+  const ok = (t) => /^R?\d[\d.,:-]*%?$/.test(t) || /^(BP|P|L|C|K|F|Q)-\d{3,6}$/i.test(t) || /^L[0-9a-f]{6,16}$/.test(t) || REASON_WORDS.has(t.toLowerCase());
+  // The review of #327: 9 or more digits in a row look like a cellphone, ID or account number (a line key is fine).
+  const longDigits = (t) => !/^L[0-9a-f]{16}$/.test(t) && /\d{9,}/.test(t.replace(/[.,]/g, ''));
+  // The re-review: also when spaced out ("071 234 5678"): the spaces between digits are taken out first (line keys left aside).
+  const spaced = w.replace(/\bL[0-9a-f]{16}\b/g, ' ').replace(/(\d)[.,]+(?=\d)/g, '$1').replace(/(\d)\s+(?=\d)/g, '$1');
+  if (tokens.some(longDigits) || /\d{9,}/.test(spaced)) return { error: 'The reason may not hold a cellphone, ID or account number (9 or more digits). Nothing was saved.' };
+  if (!tokens.every(ok)) return { error: 'The reason may hold only numbers, amounts, dates, record numbers, line keys and plain words such as "bank line", "slip read" (never a name). Nothing was saved.' };
+  return { reason: w };
+}
+
+/* ---------------- caps ---------------- */
+
+/** Why Claude may not make this proposal now (the caps), or ''. amount: what it changes, in rands; waiting, made: counts now. */
+export function capBlock({ amount = 0, waiting = 0, made = 0 } = {}) {
+  if (c2(Math.abs(amount)) > CAP_EACH) return `${rand(c2(Math.abs(amount)))} is more than ${rand(CAP_EACH)}, the most one proposal may change. An admin fixes it by hand.`;
+  if (waiting >= CAP_WAITING) return `${CAP_WAITING} proposals are already waiting for the admins. Wait until they are dealt with.`;
+  if (made >= CAP_MADE) return `Claude already made ${CAP_MADE} proposals today. Try again tomorrow, or an admin fixes it by hand.`;
+  return '';
+}
+/** Why this change may not be confirmed today (R2,000 of confirmed changes a day), or ''. done: rands confirmed today already. */
+export function dayCapBlock(amount, done) {
+  const a = c2(Math.abs(amount)), d = c2(done);
+  return d + a > CAP_DAY + 0.004 ? `${rand(d)} of changes were already confirmed today; ${rand(a)} more is over ${rand(CAP_DAY)} a day. Confirm it tomorrow, or fix it by hand.` : '';
+}
+
+/* ---------------- time ---------------- */
+
+export const expiresAt = (createdMs) => new Date(createdMs + EXPIRE_DAYS * DAY);
+/** Has this proposal waited too long? (from when it was made; a put-back from when it was asked) */
+export const isExpired = (prop, now = Date.now()) => !!prop && WAITING.includes(prop.status) && now - (rules.toMs(prop.createdAt) || 0) > EXPIRE_DAYS * DAY;
+/** The status as an admin sees it now: a waiting one past its 7 days reads "expired". */
+export const statusNow = (prop, now = Date.now()) => (isExpired(prop, now) ? 'expired' : String((prop && prop.status) || ''));
+/** May this confirmed change still be put back? '' when it may. */
+export function putBackBlock(prop, now = Date.now()) {
+  if (!prop || prop.status !== 'confirmed' || !(kindOf(prop.kind) || {}).putBack) return 'Only a change Claude proposed and two admins confirmed can be put back.';
+  if (prop.putBack) return `${prop.no} was already put back (${prop.putBack}).`;
+  if (now - (rules.toMs((prop.confirmed || {}).at) || 0) > PUT_BACK_DAYS * DAY) return `${prop.no} was confirmed more than ${PUT_BACK_DAYS} days ago. Fix it by hand.`;
+  return '';
+}
+
+/* ---------------- who ---------------- */
+
+const low = (e) => String(e || '').toLowerCase();
+const ROBOT_NO = 'Claude (the robot) cannot do this. A person must do it in the app.';
+/** The BP numbers a proposal touches (its target), upper case. */
+export const touchesBps = (prop) => [...new Set([((prop || {}).target || {}).bp, ...((((prop || {}).target || {}).bps) || [])].filter(Boolean).map((b) => String(b).toUpperCase()))];
+
+/**
+ * Why this admin may not accept (A) this proposal, or ''. Any full admin, a person (the admin Claude works for too), never for their own
+ * membership. A put-back is accepted by the admin who asks for it (adminProposalPutBack), so it is never accepted here.
+ */
+export function acceptBlock(prop, admin) {
+  if (!admin || admin.robot) return ROBOT_NO;
+  if (admin.role !== 'full') return 'Only full admins can do this.';
+  if (!prop) return 'Proposal not found.';
+  if (prop.status !== 'proposed') return prop.status === 'accepted' ? `${prop.no} was already accepted. A different full admin confirms it.` : `${prop.no} is ${prop.status} now.`;
+  if (admin.bp && touchesBps(prop).includes(String(admin.bp).toUpperCase())) return `${prop.no} is about your own membership. A different admin must deal with it.`;
+  return '';
+}
+/**
+ * Why this admin may not confirm (B) this proposal, or ''. ctx: { bosses: emails of the admins Claude works for (when it was made and
+ * now), recorders: emails of who recorded or added the entry being corrected, needSlip: the slip must be opened too }.
+ */
+export function confirmBlock(prop, admin, { bosses = [], recorders = [], needSlip = false } = {}) {
+  if (!admin || admin.robot) return ROBOT_NO;
+  if (admin.role !== 'full') return 'Only full admins can do this.';
+  if (!prop) return 'Proposal not found.';
+  if (prop.status !== 'accepted') return prop.status === 'proposed' ? `${prop.no} must be accepted by a full admin first.` : `${prop.no} is ${prop.status} now.`;
+  const me = low(admin.email);
+  if (!me) return 'Only full admins can do this.';
+  if (me === low((prop.accepted || {}).byEmail)) return `You accepted ${prop.no}. A different full admin must confirm it.`;
+  if (bosses.map(low).includes(me)) return `Claude works for you, so you can accept its proposals but never confirm them. A different full admin confirms ${prop.no}.`;
+  if (recorders.map(low).includes(me)) return `You recorded or added what ${prop.no} corrects. A different full admin must confirm it.`;
+  if (admin.bp && touchesBps(prop).includes(String(admin.bp).toUpperCase())) return `${prop.no} is about your own membership. A different admin must confirm it.`;
+  const o = openedBy(prop, me);
+  if (!o.line || (needSlip && !o.slip)) return `Open ${needSlip ? 'the slip and the bank line' : 'the bank line'} on the card first.`;
+  return '';
+}
+/** What this admin opened on the card: { slip, line } (true once each was opened, server's record). */
+export function openedBy(prop, email) {
+  const o = ((prop && prop.opened) || []).find((x) => x && low(x.email) === low(email)) || {};
+  return { slip: !!o.slip, line: !!o.line };
+}
+
+/* ---------------- the switch ---------------- */
+
+/** Are Claude's proposals on, and this kind? sw: private/proposals { on, kinds: { [kind]: { on } } }. Off unless a super admin switched it on. */
+export const switchedOn = (sw, kind = '') => !!(sw && sw.on === true) && !(kind && sw.kinds && sw.kinds[kind] && sw.kinds[kind].on === false);
+export const offText = (sw, kind = '') => (!(sw && sw.on === true) ? "Claude's proposals are switched off. Waiting ones stay as they are until a super admin switches them on."
+  : `Claude's proposals of this kind are switched off${((sw.kinds || {})[kind] || {}).auto ? ' by themselves (too many put back or turned down as wrong)' : ''}. Waiting ones stay as they are.`);
+
+/**
+ * Should this kind switch itself off? list: its proposals (any status), puts: the put-backs confirmed. In the last AUTO_DAYS: AUTO_PUT_BACKS
+ * or more of its changes were put back, or more than AUTO_WRONG of those decided (confirmed or turned down) were turned down as wrong.
+ * Returns the reason, or ''.
+ */
+export function autoOff(list, puts = [], now = Date.now()) {
+  const recent = (t) => t && now - t <= AUTO_DAYS * DAY;
+  const back = (puts || []).filter((p) => p && p.status === 'confirmed' && recent(rules.toMs((p.confirmed || {}).at))).length;
+  if (back >= AUTO_PUT_BACKS) return `${back} of its changes were put back in ${AUTO_DAYS} days`;
+  // The re-review of #327: a top-up asked (decided by the admin who accepted it) counts as decided; one rejected in To do reads rejected.
+  const decided = (list || []).filter((p) => p && ((p.status === 'confirmed' && recent(rules.toMs((p.confirmed || {}).at))) || (p.status === 'asked' && recent(rules.toMs((p.asked || {}).at)))
+    || (p.status === 'rejected' && recent(rules.toMs((p.rejected || {}).at)))));
+  const wrong = decided.filter((p) => p.status === 'rejected' && (p.rejected || {}).chip === 'wrong').length;
+  if (decided.length && wrong / decided.length > AUTO_WRONG) return `${wrong} of ${decided.length} decided in ${AUTO_DAYS} days were turned down as wrong`;
+  return '';
+}
+
+/* ---------------- owing more ---------------- */
+
+/**
+ * Why a change that makes this member owe more may not be made now, or ''. requests: the member's support requests. Never while their
+ * family has an open support request or in the 30 days after a death (pledge.js mourning, quiet Home), never in their first 7 days on hold.
+ */
+export function oweMoreBlock(member, requests = [], now = Date.now()) {
+  if (!member) return 'Member not found.';
+  if (mourning(member, requests, now)) return `${member.bp}'s family is dealing with a death, so nothing may make them owe more now. Fix it by hand later.`;
+  const since = rules.toMs((member.onHold || {}).since);
+  if (member.onHold && since && now - since < HOLD_FIRST_DAYS * DAY) return `${member.bp} is in the first ${HOLD_FIRST_DAYS} days on hold, so nothing may make them owe more now.`;
+  return '';
+}
+
+/* ---------------- setAmount: a confirmed payment set to its real amount ---------------- */
+
+const LINE_KEY = /^L[0-9a-f]{16}$/;
+const PAY_NO = /^P-\d{4,6}$/;
+const round = (p) => { const n = Math.floor(Number(p && p.round)); return n > 1 ? n : 1; };
+/** What the amount changes of this round add up to (as ledger.setTotal, kept here so the rules need no ledger). */
+const setTotalOf = (p) => c2(((p && p.amountSets) || []).filter((x) => x && x.entry && (Math.floor(Number(x.round)) > 1 ? Math.floor(Number(x.round)) : 1) === round(p)).reduce((t, x) => t + Number(x.change || 0), 0));
+
+/** Claude's proposal of this kind, cleaned: { payNo, to, lineKey, read, reason } or { error }. */
+export function cleanSetAmount(x) {
+  const r = x || {};
+  const payNo = String(r.payNo || ''), lineKey = String(r.lineKey || ''), to = c2(r.to), read = c2(r.read);
+  if (!PAY_NO.test(payNo)) return { error: 'payNo must be a payment number like P-0101.' };
+  if (!LINE_KEY.test(lineKey)) return { error: `${payNo}: lineKey must be the key of the bank line tied to it (L and 16 letters or digits).` };
+  if (!(to > 0 && to < 100000)) return { error: `${payNo}: "to" must be the real amount, more than R0.` };
+  if (read !== to) return { error: `${payNo}: your own read of the slip or line ("read") must be the same as "to".` };
+  const why = cleanReason(r.reason);
+  if (why.error) return { error: `${payNo}: ${why.error}` };
+  return { payNo, to, lineKey, read, reason: why.reason };
+}
+
+/**
+ * What a proposal keeps of the payment when it is made, to see later whether it changed (out of date). 2.83.0 top-ups too (the review
+ * of #327): a top-up asked or confirmed after Claude proposed makes it out of date.
+ */
+export const paySnapshot = (p) => ({ amount: c2(p && p.amount), status: String((p && p.status) || ''), round: round(p), credit: c2(((p && p.applied) || {}).credit), sets: ((p && p.amountSets) || []).length, file: String((p && p.fileHash) || (p && p.file) || ''),
+  topUpOf: String((p && p.topUpOf) || ''), topUps: ((p && p.topUps) || []).length, topUpOpen: String((p && p.topUpOpen) || '') });
+/** What changed in the payment since the snapshot, in a few words, or ''. */
+export function snapshotDiff(before, p) {
+  const now = paySnapshot(p), b = before || {};
+  const what = [];
+  if (b.status !== now.status) what.push(`it is ${now.status || 'gone'} now`);
+  if (b.round !== now.round) what.push('it was undone and checked again');
+  if (c2(b.amount) !== now.amount) what.push(`its amount is ${rand(now.amount)} now`);
+  if (c2(b.credit) !== now.credit) what.push('what it paid changed');
+  if (Number(b.sets || 0) !== now.sets) what.push('its amount was changed meanwhile');
+  if (String(b.file || '') !== now.file) what.push('its proof changed');
+  if (String(b.topUpOf || '') !== now.topUpOf || Number(b.topUps || 0) !== now.topUps || String(b.topUpOpen || '') !== now.topUpOpen) what.push('a top-up was asked or made meanwhile');
+  return what.join(', ');
+}
+
+/**
+ * The slip as read: does it show this amount? (the review of #327: never Claude's read alone.) Every read there is must agree: the
+ * phone's read when the slip was sent (proofRead) must include the amount, and Claude's stored read (when it was sure) must be it. With a
+ * slip, at least one read; and Claude's alone is not enough when the phone read something else. Without a slip: true (the payment's only
+ * bank line is then the evidence, oneLine).
+ */
+export function slipShows(p, amount) {
+  if (!hasSlip(p)) return true;
+  const a = c2(amount), rr = p.robotRead;
+  const robot = rr && Number(rr.amount) > 0 && ['high', 'medium'].includes(rr.confidence) ? c2(rr.amount) : null;
+  const phone = ((p.proofRead || {}).amounts || []).map(c2).filter((v) => v > 0);
+  if (robot != null && robot !== a) return false;
+  if (phone.length && !phone.includes(a)) return false;
+  return robot != null || phone.length > 0;
+}
+
+/**
+ * Is this bank line the payment's only bank record, tied to it alone, for exactly this amount? ties: every record naming the payment
+ * (topup.js tiesOf: statement lines and deposits, a deposit from a line counted once). The review of #327: a payment split over two lines
+ * (R100 and R50) must never be "set" to one of them. Returns '' or why not.
+ */
+export function oneLine(no, key, to, ties = []) {
+  const list = ties || [];
+  if (list.length !== 1) return list.length ? `${no} has ${list.length} bank records, not one` : `${no} has no bank line tied to it`;
+  const t = list[0];
+  if (t.key !== key) return `${no} is tied to a different bank line`;
+  if (t.nos.length !== 1 || t.nos[0] !== no) return `bank line ${String(key).slice(0, 7)} is not tied to ${no} alone`;
+  if (c2(t.amount) !== c2(to)) return `bank line ${String(key).slice(0, 7)} is tied as ${rand(t.amount)}, not ${rand(to)}`;
+  return '';
+}
+
+/**
+ * Set a confirmed payment to its real amount: the plan, checked (pure). facts: { p, member, line: bankLines/{key}, ties: every bank record naming it (topup.js tiesOf), payEntry: its own ledger entry, calls:
+ * every contribution, requests: the member's support requests, callRequests: the requests of contributions it would make owed again, levy,
+ * now, boss: BP number of the admin Claude works for }.
+ * Returns { state: 'ok', diff, took, credit, calls, unpay, back, backAmount, part, partBeforeCredit, parts } or { state: 'stale' | 'hand', why }.
+ * stale: the payment is not what it was when Claude proposed it; hand: it cannot be done this way (an admin fixes it by hand).
+ */
+export function setAmountPlan(prop, facts = {}) {
+  const { p, member, line, ties = [], payEntry = null, calls = [], requests = [], callRequests = [], levy = 0, now = Date.now(), boss = '' } = facts;
+  const t = (prop && prop.target) || {}, ch = (prop && prop.change) || {};
+  const hand = (why) => ({ state: 'hand', why }), stale = (why) => ({ state: 'stale', why });
+  if (!p) return stale(`${t.payNo} was not found`);
+  if (!member || member.status !== 'active') return hand(`${(member && member.bp) || t.bp} is not an active member`);
+  const moved = snapshotDiff(prop.before, p);
+  if (moved) return stale(`${p.no} changed since Claude proposed this: ${moved}`);
+  if (p.status !== 'confirmed') return stale(`${p.no} is ${p.status} now`);
+  if (boss && String(p.bp).toUpperCase() === String(boss).toUpperCase()) return hand(`${p.no} is the membership of the admin Claude works for`);
+  const from = c2(p.amount), to = c2(ch.to), diff = c2(from - to);
+  if (to >= from) return hand(`${rand(to)} is not less than ${rand(from)}: more money is a top-up, its own payment`);
+  if (diff > CAP_EACH) return hand(`${rand(diff)} is more than ${rand(CAP_EACH)}, the most one proposal may change`);
+  const ap = p.applied;
+  if (!ap) return hand(`${p.no} was confirmed before the app kept where its money went`);
+  if (rules.helpsGiven(p).length || p.boost || (p.helps || []).length || p.early || (p.earlyDone && Number(p.earlyDone.kept) > 0) || ap.early) return hand(`${p.no} gave help to finish or early help`);
+  if (diff > c2(ap.credit) + 0.004) return hand(`only ${rand(c2(ap.credit))} of ${p.no} became money paid ahead; taking off ${rand(diff)} would change what it paid`);
+  if (!line) return hand(`bank line ${String(ch.lineKey || '').slice(0, 7)} is not saved`);
+  if (c2(line.in) !== to || c2(line.out) > 0) return hand(`bank line ${String(line.key || '').slice(0, 7)} is ${rand(c2(line.in))}, not ${rand(to)}`);
+  const alone = oneLine(p.no, ch.lineKey, to, ties);
+  if (alone) return hand(alone);
+  // 2.83.0 (the review of #327): a payment with a top-up, or a top-up, is fixed by hand; and one put back before is never set again.
+  if (p.topUpOf) return hand(`${p.no} is a top-up of ${p.topUpOf}`);
+  if ((p.topUps || []).length || p.topUpOpen) return hand(`${p.no} has a top-up (${[...(p.topUps || []), p.topUpOpen].filter(Boolean).join(', ')})`);
+  if ((p.amountSets || []).some((x) => x && x.putBackOf)) return hand(`a change of ${p.no} was put back before`);
+  // Its own ledger entry must be there and hold what it was before any change (the review of #327).
+  if (!payEntry) return hand(`the ledger entry of ${p.no} is missing`);
+  if (c2(payEntry.amount) !== c2(from - setTotalOf(p))) return hand(`the ledger entry of ${p.no} does not match it`);
+  if (!slipShows(p, to)) return hand(`the slip of ${p.no} was not read as ${rand(to)}`);
+  // The difference comes off money paid ahead first (undoPlan's rule: what credit already paid comes back from the newest open
+  // contribution it paid, so that one is owed again).
+  const u = rules.undoPlan(member, { no: p.no, status: 'confirmed', applied: { paid: [], credit: diff, short: {} } }, calls, levy, []);
+  if (u.error) return hand(u.error);
+  if (u.unpay.length) {
+    const why = oweMoreBlock(member, requests, now);
+    if (why) return hand(why);
+    const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
+    for (const id of u.unpay) {
+      const c = byId[id];
+      if (!c || c.open === false) return hand(`${id} is closed`);
+      const due = rules.memberDue(member, c);
+      if (!due || due <= now) return hand(`${id} is past its due time, so owing it again would put support on hold for days already past`);
+      if ((callRequests || []).some((r) => r && r.callId === id && (r.status === 'paid' || (Array.isArray(r.parts) && r.parts.some((x) => x && Number(x.amount) > 0))))) return hand(`the family for ${id} was already paid`);
+    }
+    const copy = { ...member, holds: Array.isArray(member.holds) ? member.holds.slice() : member.holds, ...(member.onHold ? { onHold: { ...member.onHold } } : {}) };
+    if (rules.holdBack(copy, u.unpay, p.no).length) return hand('a hold that ended would start again on a day already past');
+  }
+  // The ledger parts the difference comes off: what was more than due first (extra), then money paid ahead.
+  const ps = ap.parts || {}, fromExtra = c2(Math.min(diff, Math.max(0, Number(ps.extra || 0)))), fromAhead = c2(diff - fromExtra);
+  return { state: 'ok', diff, from, to, took: u.took, credit: u.credit, calls: u.calls, unpay: u.unpay, back: u.back, backAmount: u.backAmount, part: u.part, partBeforeCredit: u.partBeforeCredit,
+    parts: { reg: 0, contrib: 0, ahead: c2(0 - fromAhead), extra: c2(0 - fromExtra) } };
+}
+
+/**
+ * Putting a setAmount change back (pure): the payment must still be confirmed in the same round, with that change as its last one. facts:
+ * { p, orig: the confirmed proposal }. Returns { state: 'ok', set, back } or { state: 'stale' | 'hand', why }.
+ */
+export function putBackPlan(orig, { p } = {}) {
+  if (!p) return { state: 'stale', why: 'the payment was not found' };
+  if (p.status !== 'confirmed') return { state: 'stale', why: `${p.no} is ${p.status} now` };
+  const sets = (p.amountSets || []).filter((s) => s && s.round === round(p));
+  const last = sets[sets.length - 1];
+  if (!last || last.prop !== orig.no) return { state: 'stale', why: `${p.no} was changed again after ${orig.no}` };
+  return { state: 'ok', set: last, back: c2(-Number(last.change || 0)) };
+}
+
+/** On the member's page: did this payment's amount change in this round (and is it not back as it was)? */
+export const amountCorrected = (p) => Math.abs((Array.isArray(p && p.amountSets) ? p.amountSets : []).filter((s) => s && (Math.floor(Number(s.round)) > 1 ? Math.floor(Number(s.round)) : 1) === round(p)).reduce((t, s) => t + Number(s.change || 0), 0)) >= 0.005;
+
+/** A proposal in one line for the log and the cards: numbers only, never a name. */
+export function propWords(prop) {
+  const t = prop.target || {}, ch = prop.change || {};
+  if (prop.kind === 'setAmount') return `${t.payNo} ${t.bp}: ${rand(ch.from)} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
+  if (prop.kind === 'putBack') return `put back ${prop.of}: ${t.payNo} ${t.bp} ${rand(ch.from)} to ${rand(ch.to)}`;
+  if (prop.kind === 'topUp') return `${t.payNo} ${t.bp}: top-up of ${rand(Math.abs(Number(ch.diff || 0)))} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
+  return `${prop.kind} ${t.payNo || t.bp || ''}`.trim();
+}

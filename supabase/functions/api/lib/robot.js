@@ -15,7 +15,8 @@
 // (adminRobotSuggestUndo, kept as robotUndo); a full admin undoes it, as themselves, or dismisses it. Since 2.26.0 it may read the
 // payer register and suggest a payer link (adminPayers, adminPayerSuggest); an admin confirms each. Since 2.40.0 it may suggest bank
 // line repairs (adminBankRepairSuggest: a person checks, a different full admin approves) and read the slips of the confirmed payments
-// on the nightly bank list (adminRobotBankQueue; adminRobotSuggest keeps the read). Nothing else: never confirm,
+// on the nightly bank list (adminRobotBankQueue; adminRobotSuggest keeps the read). Since 2.84.0 it may propose a fix of a few kinds
+// (adminProposalAdd: a full admin accepts it and a different full admin confirms it; never the admin it works for). Nothing else: never confirm,
 // reject or undo, never payouts, member or admin changes, or viewing as a member. Two locks keep it so: app.js refuses
 // any action not listed in ROBOT_ACTIONS before it runs, and asAdmin (adminauth.js) refuses the robot unless the action itself
 // says it may ({ robot: true }). For the two-admin rule, what it records or adds counts as done by the super admin it works for
@@ -47,7 +48,10 @@ export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentP
   'adminBankGap', 'adminTieAsk',
   // 2.83.0 (the owner: "give Claude more permission but two admins approve"): read the payments smaller than their bank line (numbers only)
   // and suggest top-ups, kept on the payment. A full admin asks for one and a different full admin confirms it; Claude never does either.
-  'adminTopUps', 'adminTopUpSuggest']);
+  'adminTopUps', 'adminTopUpSuggest',
+  // 2.84.0: propose a fix of a kind it may (adminproposals.js; the first: a confirmed payment set to its real amount) and read the list.
+  // A full admin accepts it and a different full admin confirms it. Never accept, confirm, turn down, open, put back or switch.
+  'adminProposalAdd', 'adminProposals']);
 export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
 /** At most this many robot calls an hour for one society, so a runaway script stops. */
 export const ROBOT_PER_HOUR = 300;
@@ -93,6 +97,7 @@ export function robotWhat(fn, data) {
   if (fn === 'adminRobotSuggestUndo') return [d.no, d.copyOf ? 'copy of ' + d.copyOf : ''].filter(Boolean).map(String).join(' ').slice(0, 80);
   if (fn === 'adminPayerSuggest') return [d.bp, d.payer && d.payer.bank, d.from && d.from.kind].filter(Boolean).map(String).join(' ').slice(0, 80); // never the payer's name
   if (fn === 'adminBankRepairSuggest') return `${Array.isArray(d.rows) ? d.rows.length : 0} rows`;
+  if (fn === 'adminProposalAdd') return [d.kind, d.payNo, d.to != null ? rand(Number(d.to)) : ''].filter(Boolean).map(String).join(' ').slice(0, 80); // never the reason's words
   if (fn === 'adminRobotDoubleNote') return [Array.isArray(d.pair) ? d.pair.join('+') : d.pair, d.verdict].filter(Boolean).map(String).join(' ').slice(0, 80);
   return [d.op, d.bp, d.no, d.amount != null ? `${rand(Number(d.amount))}` : '', d.date].filter((x) => x != null && x !== '').map(String).join(' ').slice(0, 80);
 }
