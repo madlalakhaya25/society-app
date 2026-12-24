@@ -116,6 +116,9 @@ Then attach each picture to its payment:
 After recording and proofs, mark in the app what the statement showed, so the admins' bank statement check (in Money) and To do agree with it:
 - `node tools/money/robot.mjs seen <first date> <last date> nos.txt` (nos.txt: one P-no per line) for every payment you tied to a
   statement line with certainty (BP number or a payer used only for that member). Never mark a payment you only guessed.
+  Since 2.72.3 (the owner's decision of 24 Dec 2026) your mark is only a suggestion: it does **not** count as seen in the bank,
+  nor for the payout cap, until a full admin taps "Yes, seen in the bank" on the Money check page ("Claude saw these in the
+  bank"). Never say a payment you marked is banked. A payment an admin said "Not seen" for is skipped if you mark it again.
 - `node tools/money/robot.mjs settle lines.json` for those lines: `[{ "d", "desc", "amount", "bal", "payNos": [...], "bp", "why" }]`
   (the key is made from the date, amount and balance). Since 2.72.1 (the owner: "make claude suggest only") a line with `payNos`
   is **never tied** by you: it is kept as your suggestion in Bank vs app's likely list ("Suggested by Claude", with `why`: numbers
@@ -196,7 +199,7 @@ second), do not leave it as a note and never try to undo it (you cannot: `adminU
 The nightly money check lists "Confirmed payments seen in the bank" that fail: confirmed, but no bank line or deposit is tied to
 them. Many are only untied: the money is on the statement. Right after `settle` (step 6b), read their slips first:
 1. `node tools/money/robot.mjs queue --bank "<scratchpad>/robot-bank"`: ONLY the confirmed payments on that list right now (the
-   same rule as the nightly check), unread first, with their slips saved there (P-0101.jpg) and what the phone and Claude read
+   same rule as the nightly check; since 2.72.3 also the ones only you marked as seen, until a person confirms), unread first, with their slips saved there (P-0101.jpg) and what the phone and Claude read
    before. No other confirmed payment's file is given; links last 10 minutes, so run it again if a download failed.
 2. Read each slip as in step 6c and send it with `suggest` (`{ "kind": "payment", ... }`). On a confirmed payment only your read
    is kept; nothing else on the payment changes. A confirmed payment not on the list is refused.

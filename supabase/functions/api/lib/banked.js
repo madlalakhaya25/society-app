@@ -4,7 +4,7 @@
 // for a contribution may not be more than the money "banked" for it:
 //   - a contribution a member paid with a confirmed payment counts when that payment (and any part paid earlier towards it) has a
 //     bank line: a deposit or statement line it was recorded from or linked to (deposits payNo, statementLines payNos), or it was
-//     marked as seen on a bank statement (seenOnStatement);
+//     marked as seen on a bank statement (seenOnStatement) by a person (2.72.3: Claude's mark only once a full admin confirmed it);
 //   - cash handed to an admin counts only once its bank deposit is linked to the payment (a statement line saved as dealt with with
 //     the payment's number, or a deposit linked to it). A "seen" mark alone is not enough for cash: the admin paid it in later;
 //   - a contribution paid from money paid ahead counts for the part of that credit that came from banked payments (the credit
@@ -23,6 +23,14 @@ import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 const c2 = ledger.cents;
 /** "Cash to an admin" (adminRecordCash), the only way money reaches the society without passing the bank first. */
 export const isCash = (p) => !!p && (p.method === 'Cash to an admin' || p.source === 'cash');
+/**
+ * 2.72.3 (the owner: Claude's "seen in the bank" marks must not count until a person confirms them). A mark a person made counts, as
+ * before. Claude's (robot: true) is only a suggestion until a full admin taps "Yes, seen in the bank" (ok: { by, at }): until then
+ * it counts nowhere (the payout cap, the nightly bank list, the money check). Marks Claude made before 2.72.3 wait the same way.
+ */
+export const seenCounts = (mark) => !!mark && (!mark.robot || !!(mark.ok && mark.ok.by));
+/** Claude's mark, not confirmed by a person yet (shown to full admins with "Yes, seen in the bank" and "Not seen"). */
+export const seenPending = (mark) => !!mark && !!mark.robot && !seenCounts(mark);
 /** The payment number a credit line is about (its ref, or "(P-…)" in its words). */
 const payOf = (e) => (e && e.payNo) || (/^P-\d+$/.test(String((e && e.ref) || '')) ? String(e.ref) : (/\((?:more than due on )?(P-\d+)\)/.exec(String((e && e.reason) || '')) || [])[1] || '');
 /** The contributions a confirmed payment paid in full (applied, since 2.22) or, for an older payment, the items it was for. */
@@ -46,7 +54,7 @@ export function seenIn(payments, lineNos) {
     const p = byNo.get(no);
     if (!p || p.status !== 'confirmed') return false;
     if (lineNos.has(no)) return true;
-    return !!p.seenOnStatement && !isCash(p);
+    return seenCounts(p.seenOnStatement) && !isCash(p);
   };
 }
 

@@ -200,7 +200,7 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
     payerlinks: isFull ? len(more.payerLinks) + tidyOne : 0,
   };
   const quiet = isFull ? noChoice(list(m.holds)) : 0;
-  const seen = list(t.payments).filter((p) => p.seenOnStatement).length;
+  const seen = list(t.payments).filter((p) => p.seenOnStatement && (!p.seenOnStatement.robot || !!(p.seenOnStatement.ok && p.seenOnStatement.ok.by))).length; // 2.72.3: Claude's mark once a person confirmed it
   // 2.18.0: how many support requests are on a name hold, for the red "Names do not match" label on the Support requests row.
   const held = open.filter((r) => r.nameHold).length;
   // 2.23.0: how many open requests have a hold stop (holdClash), for the red "Support was on hold" label.
