@@ -17,3 +17,10 @@ One shared drawing for all of them (small code, no image files), so they look th
 - **Member:** a thin bead band under the greeting on Home; "All paid" with a small bead mark; "Payment sent" and "Payment confirmed"; the joining steps as beads that fill; the top of My family; the loading picture.
 - **Admin:** the heading of Families to pay; the letterhead pictures and the report after each death; the member's card when a hold ends.
 Still at most one bead detail on a screen, and still none on money lists, forms, errors or warnings.
+
+## The owner's answer on the bead places (24 Dec 2026, after seeing 4-beads-member.jpg and 5-beads-admin.jpg)
+"Yes" to this list, "we can even add more beads on more screens" (earlier the same day: "add more, its fine, but not too much").
+- **Build:** sign-in motto and band (both sites); "All paid" with the bead mark (choice B); Payment sent; joining steps; your own beads; the cloth on an open contribution; "All done" on an empty To do.
+- **Leave out:** the bands on My family and on Families to pay, and the extra band on the thank-you picture.
+- **More screens (our suggestion, show a picture first):** Payment confirmed; the loading picture; the top of Help; the welcome after joining; support is back after a hold; the after-death report picture; an admin's "Bank and app agree".
+- Still: at most one bead detail on a screen, none on money lists, forms, errors, warnings or a grieving family's screens.
