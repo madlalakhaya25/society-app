@@ -403,7 +403,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   // the payment for the admin who confirms it, and in the admin log.
   let warn = '';
   if (fileHash) {
-    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.status !== 'rejected' && x.status !== 'undone');
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => !['rejected', 'undone', 'withdrawn'].includes(x.status));
     if (same) warn = `this proof was already used for ${same.no} (${same.bp}, ${rand(same.amount)}).`;
   }
   const when = (d) => { const h = d.at ? Math.max(0, Math.round((Date.now() - d.at) / 36e5)) : null; return h == null ? `paid on ${d.paidOn || paidOn}` : h < 1 ? 'less than an hour ago' : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`; };
@@ -533,7 +533,7 @@ export async function saveProof(sid, p, file, allowDup) {
   const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo or a smaller PDF.');
   const fileHash = await bytesHash(f.buf);
   if (allowDup !== true) {
-    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.no !== p.no && x.status !== 'rejected' && x.status !== 'undone');
+    const same = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data()).find((x) => x.no !== p.no && !['rejected', 'undone', 'withdrawn'].includes(x.status));
     if (same) fail(`Possible duplicate: this proof was already used for ${same.no} (${same.bp}, ${rand(same.amount)}).`);
   }
   const path = `societies/${sid}/payments/${p.no}/${p.no} ${p.bp} proof-${Date.now()}${f.ext}`;
@@ -603,7 +603,7 @@ async function sameMoney(sid, how, { date, amount, id = '', robot = false }) {
   const deps = (await get('deposits', 'date')).filter((d) => d.id !== id && d.status !== 'set aside' && (how !== 'record' || d.status === 'open' || !fromStatement(d.id)));
   const lines = how === 'record' ? [] : (await get('statementLines', 'd')).filter((l) => /^L/.test(l.id));
   const pays = await paysOf(sid, [...deps.map((d) => d.payNo), ...lines.flatMap((l) => l.payNos || [])]);
-  const live = (n) => pays[n] && !['rejected', 'undone'].includes(pays[n].status);
+  const live = (n) => pays[n] && !['rejected', 'undone', 'withdrawn'].includes(pays[n].status);
   const said = (t) => (robot ? '' : ` ("${String(t || '').slice(0, 60)}")`);
   const out = [], seen = new Set();
   for (const d of deps) {
@@ -713,7 +713,7 @@ async function lineHolder(sid, d, tx) {
 /** The same for a payment already read (pure). A bank line repair says "Same money as hand credit …": then it is that credit's. */
 function lineHeld(d, p) {
   const no = String(d.payNo || '');
-  if (!p || !['rejected', 'undone'].includes(p.status)) return `This statement line was already recorded as ${no}.`;
+  if (!p || !['rejected', 'undone', 'withdrawn'].includes(p.status)) return `This statement line was already recorded as ${no}.`; // 2.82.0: withdrawn frees it too
   const same = d.sameAs || p.undonePair || (/^Same money as (P-\d{4,6}|hand credit [^(]+?)(?: \(|$)/.exec(p.undoneReason || '') || [])[1] || '';
   return same ? `This statement line was recorded as ${no}, which was ${p.status} because it is the same money as ${same}.${/^P-/.test(same) ? ` A super admin can move the line to ${same}.` : ''}` : '';
 }

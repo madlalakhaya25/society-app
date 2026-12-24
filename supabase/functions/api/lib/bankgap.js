@@ -120,6 +120,8 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   // 2.58.0: a bank line recorded as payments that wait for a check (a split, a group of lines, or one line recorded): "waiting".
   const waitOn = (id, no) => { const f = flags.get(id) || {}; flags.set(id, { ...f, wait: [...new Set([...(f.wait || []), no])] }); };
   const payStatus = new Map(payments.map((p) => [p.no, p.status]));
+  // 2.82.0: a payment withdrawn by the admin who recorded it (withdraw.js) holds no bank line: a tie still naming it ties nothing.
+  const holds = (n) => payStatus.has(n) && payStatus.get(n) !== 'withdrawn';
   const tieTo = (key, nos, how, day = '') => {
     const line = lineBy.get(key);
     for (const no of nos) {
@@ -141,7 +143,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   };
   for (const t of ties || []) {
     if (!t || !t.key) continue;
-    const nos = (t.payNos || []).filter((n) => payStatus.has(n));
+    const nos = (t.payNos || []).filter(holds);
     if (/^L/.test(t.key)) {
       if (nos.length) {
         tieTo(t.key, nos, t.how === 'app' ? 'app' : t.robot ? 'robot' : 'admin', t.d || '');
@@ -155,7 +157,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   for (const d of deposits || []) {
     const k = depositKey.get(d.id);
     if (!k) continue;
-    if (d.status === 'assigned' && d.payNo) tieTo(k, [d.payNo, ...(d.alsoPays || [])].filter((n) => payStatus.has(n)), 'admin', d.date || '');
+    if (d.status === 'assigned' && d.payNo) tieTo(k, [d.payNo, ...(d.alsoPays || [])].filter(holds), 'admin', d.date || '');
     else if (d.status === 'set aside' && lineBy.has(k)) flag(k, { note: true });
   }
   // A credit added by hand that a line proves (the admin split one deposit in two, before members could pay ahead).

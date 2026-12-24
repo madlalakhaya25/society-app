@@ -46,6 +46,7 @@ export * from './adminfixmoney.js';
 export { adminTopUps, adminTopUp, adminTopUpSuggest, adminTopUpDismiss } from './admintopup.js'; // 2.83.0, top up a payment
 export * from './adminclosedundo.js';
 export * from './adminhistory.js';
+export * from './withdraw.js'; // 2.82.0, an admin withdraws a payment they recorded
 export { adminConfirmChange, adminStopChange } from './guard.js';
 export { adminPinLinkSet } from './adminpin.js';
 export { adminCellDecide } from './admincells.js';

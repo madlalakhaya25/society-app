@@ -6,7 +6,7 @@
 import * as rules from './rules.js';
 import { R } from './fixmoney.js';
 
-const STATUS = { confirmed: 'Confirmed', 'to-check': 'Waiting to be checked', rejected: 'Rejected', undone: 'Undone' };
+const STATUS = { confirmed: 'Confirmed', 'to-check': 'Waiting to be checked', rejected: 'Rejected', undone: 'Undone', withdrawn: 'Withdrawn by the admin who recorded it' };
 const day = (v) => { const t = rules.whenMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; };
 const uniq = (l) => [...new Set(l.filter(Boolean))];
 const find = (re, text) => uniq(String(text || '').match(re) || []);

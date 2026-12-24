@@ -295,3 +295,14 @@ test('the three member sentences are translated (drafts) in every language, with
   // Never the words the society avoids with members.
   for (const k of keys) assert.ok(!/\b(cover|covered|claim|payout|premium|insurance|guaranteed)\b/i.test(k));
 });
+
+test('the member never reads a top-up before it is confirmed (waiting or not accepted); once confirmed, only where it went', async () => {
+  const { hiddenFromMember } = await import('../../supabase/functions/api/lib/reads.js');
+  const tok = { role: 'member', sid: 'demo', bp: 'BP-0001' }, path = `${S}/payments/P-0002`;
+  const t = { no: 'P-0002', bp: 'BP-0001', topUpOf: 'P-0001', topUp: { total: 90, day: '2026-12-01', why: 'x', by: 'Admin one' } };
+  assert.strictEqual(hiddenFromMember(tok, path, { ...t, status: 'to-check' }), true);
+  assert.strictEqual(hiddenFromMember(tok, path, { ...t, status: 'rejected' }), true);
+  assert.strictEqual(hiddenFromMember(tok, path, { ...t, status: 'confirmed' }), false);
+  assert.strictEqual(hiddenFromMember({ role: 'admin' }, path, { ...t, status: 'to-check' }), false);
+  assert.strictEqual(hiddenFromMember(tok, path, { no: 'P-0003', status: 'rejected' }), false, 'any other payment as before');
+});

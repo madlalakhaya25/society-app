@@ -101,7 +101,8 @@ export function median(list) {
  *   payments: every payment   members: every member   calls: every contribution   flags: flags/{key} records   log: log lines
  *   'Took over a payment' (admin, at)   limit: what a family receives at most (R15,000)   now: ms
  * Returns { days: [{ day, n, amount }], moneyIn, moneyN, deaths: [{ id, collected, limit, short, daysLeft, paidBy }], onHold,
- *   newHolds, waiting: { n, oldestHours }, flags: { opened, closed }, reminders, admins: [{ name, d7, d30 }] } where d7 and d30 are
+ *   newHolds, waiting: { n, oldestHours }, flags: { opened, closed }, reminders, admins: [{ name, d7, d30 }], withdrawn: [{ no, bp, amount,
+ *   by, why, at }] (2.82.0) } where d7 and d30 are
  *   { decided, medianMinutes, takeovers, reminders }.
  */
 export function weekNumbers({ payments = [], members = [], calls = [], flags = [], log = [], limit = 15000, now = Date.now() } = {}) {
@@ -134,6 +135,10 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
     for (const h of m.holds || []) if (h && !h.void && inWeek(ms(h.since))) newHolds += 1;
   }
   const waitingList = payments.filter((p) => p && p.status === 'to-check');
+  // 2.82.0: payments the admin who recorded them withdrew this week (withdraw.js), newest first: who, when and why, for the other admins.
+  const withdrawn = payments.filter((p) => p && p.status === 'withdrawn' && p.withdrawn && inWeek(ms(p.withdrawn.at)))
+    .sort((a, b) => ms(b.withdrawn.at) - ms(a.withdrawn.at))
+    .map((p) => ({ no: p.no, bp: p.bp || '', amount: Number(p.amount || 0), by: String(p.withdrawn.by || ''), why: String(p.withdrawn.why || ''), at: ms(p.withdrawn.at) }));
   const oldest = waitingList.reduce((t, p) => (ms(p.receivedAt) && (!t || ms(p.receivedAt) < t) ? ms(p.receivedAt) : t), 0);
   const flagsOpened = flags.filter((f) => f && inWeek(ms(f.firstSeen))).length;
   const flagsClosed = flags.filter((f) => f && f.status === 'fine' && inWeek(ms(f.at))).length;
@@ -168,7 +173,7 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   return {
     from: first, to: today, days, moneyIn: Math.round(days.reduce((t, d) => t + d.amount, 0) * 100) / 100, moneyN: days.reduce((t, d) => t + d.n, 0),
     deaths, onHold, newHolds, waiting: { n: waitingList.length, oldestHours: oldest ? Math.floor((now - oldest) / 36e5) : null },
-    flags: { opened: flagsOpened, closed: flagsClosed }, reminders, admins,
+    flags: { opened: flagsOpened, closed: flagsClosed }, reminders, admins, withdrawn,
   };
 }
 
@@ -191,6 +196,7 @@ export function weekText(w, societyName = 'Busizwe Phuthuma') {
   lines.push(`Payments waiting to be checked: ${w.waiting.n}${w.waiting.n && w.waiting.oldestHours != null ? ` (the oldest waits ${w.waiting.oldestHours >= 48 ? plural(Math.floor(w.waiting.oldestHours / 24), 'day', 'days') : plural(w.waiting.oldestHours, 'hour', 'hours')})` : ''}.`);
   lines.push(`Flags: ${w.flags.opened} new, ${w.flags.closed} looked at and fine.`);
   lines.push(`Reminders sent: ${w.reminders}.`);
+  if ((w.withdrawn || []).length) lines.push(`Recordings withdrawn by the admin who made them: ${w.withdrawn.length}.`); // 2.82.0: a count only
   lines.push('', 'Izandla Ziyagezana.');
   return lines.join('\n');
 }

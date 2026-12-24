@@ -56,6 +56,27 @@ member before; initial + surname when one active member fits; surname alone (mar
 - **Two lines on the same day, same name, same amount** may be a real double payment (credit, or a second claim) or a family
   paying for two members. Ask.
 - **Tiny amounts** (R0.65 and the like) are bank test payments when a member adds the account: ignore.
+- **Lessons from the 24 Dec 2026 check (bank vs app, 3 Nov to 24 Dec):**
+  - **Check credit added by hand before recording any line.** Before 2 Dec admins often added the bank money as credit by hand on
+    the day it arrived ("Advance Payment"), then the same line was later recorded from the statement: 8 of the 17 payments waiting
+    that day were such copies. A line whose member got hand credit of the same amount within a day is already counted: tie it, do
+    not record it.
+  - **Short captures.** A slip or line of R90, R100 or R150 was sometimes confirmed as R75 (or R65), and the rest was not given
+    (15 found, R715; 8 fixed by hand credit the same day, 7 never fixed). A later full-amount copy of that line is not new money:
+    only the difference is owed (Top up a payment, 2.83.0), and the copy is withdrawn (Withdraw my recording, 2.82.0).
+  - **The reverse.** A payment captured from a bank-history screenshot or a slip already counted elsewhere counts money twice.
+    Compare each slip with the member's other payments and hand credit before calling it new.
+  - **R5 on a cash deposit is the fee** (the owner, 24 Dec 2026): R80 for R75 or R70 for R65 at an ATM is kept by the society as
+    the deposit fee; nothing is given back and no top-up is made for R5 or less on a cash deposit. The bank's own cash fee is a
+    separate line in the fee column.
+  - **R65 lines are joining fees** (usually a member's first payment). Check the member's `regFee` and how it was paid (161 of the
+    first 261 were "cash to an admin", many with a bank line) before calling an R65 line missing or a copy: usually it needs a
+    tie, not a payment.
+  - **A "both real" decision on Possible doubles** stops `suggest-undo` for that pair. If the bank shows only one line, say so and
+    ask a full admin to look at the pair again.
+  - **`suggest-undo` only fits a whole copy with the line's amount.** A copy of hand credit, a part of a bigger line, or a payment
+    counted too high (R150 where R75 was new) needs an admin by hand, or the two-admin proposals of 2.84.0.
+  - **Robot calls from a cloud session** need `NODE_USE_ENV_PROXY=1` for Node to use the session's proxy ("fetch failed" otherwise).
 - **A cellphone number in the reference** (082 123 4567, 27821234567, +27 82 …) is not a BP number ("0821" is not BP-0821). Since
   2.59.0 the app compares it with the members' numbers and shows the member as likely. Never write a cellphone number in a
   reason, a report or the chat.
