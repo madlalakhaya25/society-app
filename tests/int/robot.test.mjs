@@ -154,11 +154,11 @@ test('the robot runs the money check: marks payments seen and saves lines, never
   assert.strictEqual(await doc(`statementLines/${K1}`), null, 'no tie');
   // On a saved statement (the line as Bank vs app keeps it): Claude's suggestion on the line, for two admins; still no tie.
   await seed({ [`societies/${SID}/bankLines/${K1}`]: { key: K1, d: '2026-12-02', in: 75, out: 0, fee: 0, bal: 1075, desc: 'Payment Received: BP0005' } });
-  const s = await R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005', why: 'Same amount and date, BP number in the reference' }] });
+  const s = await R.call('adminSettleLines', { sid: SID, lines: [{ key: K1, d: '2026-12-02', desc: 'Payment Received: BP0005', amount: 75, payNos: [a.payNo], bp: 'BP-0005', why: 'Same amount and date, BP-0005 in the reference' }] });
   assert.deepStrictEqual([s.saved, s.suggested, s.tied], [0, 1, 0]);
   assert.strictEqual(await doc(`statementLines/${K1}`), null, 'still no tie');
   const sg = (await doc(`bankLines/${K1}`)).suggest;
-  assert.deepStrictEqual([sg.payNos, sg.by, sg.why, sg.from], [[a.payNo], 'Claude for Sipho', 'Same amount and date, BP number in the reference', undefined]);
+  assert.deepStrictEqual([sg.payNos, sg.by, sg.why, sg.from], [[a.payNo], 'Claude for Sipho', 'Same amount and date, BP-0005 in the reference', undefined]);
   assert.strictEqual((await doc(`payments/${a.payNo}`)).status, 'to-check', 'nothing about the payment changed');
   const K3 = 'L00000000000000a3';
   await R.call('adminSettleLines', { sid: SID, lines: [{ key: K3, d: '2026-12-03', desc: 'MONTHLY FEE', amount: -7.5, reason: 'bank-charges', note: 'Monthly account fee' }] });
