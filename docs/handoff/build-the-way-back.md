@@ -8,7 +8,7 @@ The lead removes this file before release. Kept current with each commit. Not pu
 - `quickSteps` (both `money.js`): `first` (one contribution first) and `late` (nothing ahead while something is late).
 
 ## Not done yet (in this order)
-1. `tests/unit/wayback.test.mjs`: the days against the server's own confirm code, also at random. NOTHING above is tested yet.
+1. (done) `tests/unit/wayback.test.mjs`: the days against the server's own confirm code, also at random; each guard was broken once.
 2. Home card in `app.js` and `style.css` (design idea 1), Pay (R75 first, cash line), zu/xh/st/tn drafts.
 3. Admin On hold: the "answer with a number" WhatsApp, order, "Phone them", answer buttons; `adminPledge` ops `help` and `saidLeave`.
 4. Remind: last day, days 1 and 3 of a hold, at most three, "N reminded, N paid"; Help's "You get a reminder first".
