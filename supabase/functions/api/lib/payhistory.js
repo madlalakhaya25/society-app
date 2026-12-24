@@ -94,7 +94,7 @@ export function payWarnings(p, { pays = [], sameFile = [], credits = [], lines =
   }
   // A bank line of this payment that is also tied to another payment.
   for (const l of lines) {
-    const others = l.nos.filter((n) => n !== p.no && statusOf(n) !== 'rejected');
+    const others = l.nos.filter((n) => n !== p.no && !['rejected', 'undone', 'withdrawn'].includes(statusOf(n))); // 2.82.0: a payment that is gone holds no line
     if (others.length) out.push({ kind: 'line', no: others[0], text: `Its bank line${l.date ? ` of ${l.date}` : ''} (${money(l.amount)}) is also tied to ${others.join(', ')}` });
   }
   return out;

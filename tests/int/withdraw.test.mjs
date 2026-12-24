@@ -60,8 +60,14 @@ test('record from the statement, withdraw: the recorder may, another admin may n
   assert.deepStrictEqual(mine.docs.map((x) => x.id), [p2.payNo]);
   assert.strictEqual((await m.read({ path: `societies/${SID}/payments/${p1.payNo}` })).exists, false);
 
+  // Cash given to an admin, still waiting: never withdrawn (the review of #324); a different admin rejects it.
+  const cash = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0002', amount: 90, paidOn: '2026-12-05', method: 'Cash to an admin' });
+  assert.strictEqual(await errOf(A.call('adminWithdrawPayment', { sid: SID, no: cash.payNo, why: WHY })), 'Cash and slips must be rejected by a different admin.');
+  assert.strictEqual((await pay(cash.payNo)).status, 'to-check');
+  await B.call('adminDecidePayment', { sid: SID, no: cash.payNo, decision: 'rejected' });
+
   // Once confirmed (by a different admin), the one who recorded it cannot withdraw it.
-  const p3 = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0002', amount: 75, paidOn: '2026-12-04', method: 'Cash to an admin' });
+  const p3 = await A.call('adminRecordCash', { sid: SID, bp: 'BP-0002', amount: 75, paidOn: '2026-12-04', method: 'Cash to an admin', allowDup: true });
   await B.call('adminDecidePayment', { sid: SID, no: p3.payNo, decision: 'confirmed' });
   assert.match(await errOf(A.call('adminWithdrawPayment', { sid: SID, no: p3.payNo, why: WHY })), /is confirmed\. Only a payment still waiting/);
   assert.strictEqual((await pay(p3.payNo)).status, 'confirmed');

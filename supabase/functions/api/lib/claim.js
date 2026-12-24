@@ -139,9 +139,19 @@ export function amountStop(p, lineAmount = null) {
  *     that admin's email in recordedBy (adminauth.js asRobot), so that admin may withdraw it; nobody else may, and a payment the
  *     member sent (no recordedBy) never;
  *   - only while it waits for its first check: never one that was confirmed, rejected, undone, re-opened or restored, nor one whose
- *     money was ever applied, nor one with early help marked for Help to finish (two admins made that mark).
+ *     money was ever applied, nor one with early help marked for Help to finish (two admins made that mark);
+ *   - only one recorded from a bank record (the review of #324): from a statement line (source 'statement': one line, Record all,
+ *     lines recorded as one payment) or from a deposit on the bank list (source 'deposit'). Its bank line is the proof the money was
+ *     there and it is free again after the withdraw. Never cash given to an admin or a slip sent to an admin (source 'cash' or
+ *     'proof', or none on an older payment): one admin could make the member's proof or cash vanish quietly, and cash has no bank
+ *     line to show up again. Nor one that a different admin added a proof to later (it may be the member's slip); a proof the
+ *     recorder added (Claude's picture of the statement line, for the admin it works for) does not stop it. A different admin
+ *     rejects those.
  */
 export const WITHDRAW_MIN = 10;
+/** 2.82.0: the recordings that came from a bank record, the only ones that can be withdrawn. */
+export const WITHDRAW_SOURCES = ['statement', 'deposit'];
+export const CASH_SLIP_NO = 'Cash and slips must be rejected by a different admin.';
 export function withdrawBlock(email, p) {
   if (!p) return 'Payment not found.';
   const me = !!email && !!p.recordedBy && String(p.recordedBy).toLowerCase() === String(email).toLowerCase();
@@ -151,5 +161,7 @@ export function withdrawBlock(email, p) {
   if (p.reopened || p.decidedAt || p.undoneAt || p.restored || Number(p.round) > 1 || (Array.isArray(p.earlier) && p.earlier.length)) return `${p.no} was decided before and sent back to check. A different admin must reject it instead.`;
   if (p.applied) return `Money from ${p.no} was already counted. A different admin must deal with it.`;
   if (p.early || p.earlyDone) return `${p.no} has early help marked for Help to finish. Take the mark off first, or ask a different admin to reject it.`;
+  const proofByOther = !!(p.proofAddedBy || p.proofAddedByEmail) && String(p.proofAddedByEmail || '').toLowerCase() !== String(email).toLowerCase();
+  if (!WITHDRAW_SOURCES.includes(p.source) || proofByOther) return CASH_SLIP_NO;
   return '';
 }

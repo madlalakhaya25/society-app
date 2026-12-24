@@ -8,9 +8,9 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { adminRecordFromStatement, adminRecordCash, adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminRecordFromStatement, adminRecordCash, adminDecidePayment, adminDepositAdd, adminDepositAssign } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminWithdrawPayment, bankUndo } from '../../supabase/functions/api/lib/withdraw.js';
-import { withdrawBlock, WITHDRAW_MIN } from '../../supabase/functions/api/lib/claim.js';
+import { withdrawBlock, WITHDRAW_MIN, WITHDRAW_SOURCES, CASH_SLIP_NO } from '../../supabase/functions/api/lib/claim.js';
 import { read } from '../../supabase/functions/api/lib/reads.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
@@ -40,7 +40,7 @@ const fromLine = (who, bp, amount, d, extra) => adminRecordFromStatement(as(who,
 /* ---------------- who may, and when (claim.js withdrawBlock, shared with the admin page) ---------------- */
 
 test('only the admin who recorded it, only while it waits for its first check', () => {
-  const p = { no: 'P-0101', status: 'to-check', recordedBy: 'one@test.local' };
+  const p = { no: 'P-0101', status: 'to-check', recordedBy: 'one@test.local', source: 'statement' };
   assert.strictEqual(withdrawBlock('one@test.local', p), '');
   assert.strictEqual(withdrawBlock('ONE@test.local', p), '', 'the same email in any case');
   assert.match(withdrawBlock('two@test.local', p), /Only the admin who recorded P-0101 can withdraw it\. If it is wrong, a different admin rejects it\./);
@@ -59,6 +59,15 @@ test('only the admin who recorded it, only while it waits for its first check', 
   assert.match(withdrawBlock('one@test.local', { ...p, early: { amount: 75 } }), /early help/);
   assert.strictEqual(withdrawBlock('one@test.local', undefined), 'Payment not found.');
   assert.strictEqual(WITHDRAW_MIN, 10);
+  // The review of #324: only a recording from a bank record. Cash given to an admin and a slip sent to an admin are never withdrawn
+  // (one admin could make the member's proof or cash vanish), nor an older payment with no source, nor one a different admin added
+  // a proof to (it may be the member's slip). A proof the recorder added (Claude's picture of the line, for them) does not stop it.
+  assert.deepStrictEqual(WITHDRAW_SOURCES, ['statement', 'deposit']);
+  assert.strictEqual(CASH_SLIP_NO, 'Cash and slips must be rejected by a different admin.');
+  for (const source of ['statement', 'deposit']) assert.strictEqual(withdrawBlock('one@test.local', { ...p, source }), '', source);
+  for (const source of ['cash', 'proof', '', undefined, 'other']) assert.strictEqual(withdrawBlock('one@test.local', { ...p, source }), CASH_SLIP_NO, String(source));
+  assert.strictEqual(withdrawBlock('one@test.local', { ...p, proofAddedBy: 'Admin two', proofAddedByEmail: 'two@test.local' }), CASH_SLIP_NO);
+  assert.strictEqual(withdrawBlock('one@test.local', { ...p, proofAddedBy: 'Claude for Admin one', proofAddedByEmail: 'one@test.local', proofAddedVia: ROBOT_EMAIL }), '');
   // The page and the server share the rule, word for word (copies.test.mjs checks the whole file).
   assert.strictEqual(src('web/admin/claim.js'), src('supabase/functions/api/lib/claim.js'));
 });
@@ -129,16 +138,50 @@ test('after a confirm or a reject it cannot be withdrawn; Claude\'s recording fo
   const b = await adminRecordCash(as('one', { bp: 'BP-0002', amount: 80, paidOn: '2026-12-05', method: 'Cash to an admin', allowDup: true }));
   await adminDecidePayment(as('two', { no: b.payNo, decision: 'rejected', reason: 'Not on the statement' }));
   await assert.rejects(adminWithdrawPayment(as('one', { no: b.payNo, why: WHY })), /is rejected/);
+  // Cash and a slip sent to an admin, still waiting: never withdrawn, a different admin rejects them.
+  const cash = await adminRecordCash(as('one', { bp: 'BP-0002', amount: 90, paidOn: '2026-12-06', method: 'Cash to an admin', allowDup: true }));
+  // A slip sent to an admin (adminRecordCash with a file, source 'proof'), as saved: the store for files is not in these tests.
+  docs[`${S}/payments/P-0940`] = { no: 'P-0940', bp: 'BP-0002', amount: 95, status: 'to-check', recordedBy: 'one@test.local', recordedByName: 'Admin one', source: 'proof', file: 'slips/P-0940.pdf' };
+  const slip = { payNo: 'P-0940' };
+  assert.deepStrictEqual([pay(cash.payNo).source, pay(slip.payNo).source], ['cash', 'proof']);
+  for (const x of [cash, slip]) {
+    await assert.rejects(adminWithdrawPayment(as('one', { no: x.payNo, why: WHY })), { message: 'Cash and slips must be rejected by a different admin.' });
+    assert.strictEqual(pay(x.payNo).status, 'to-check');
+  }
   // As Claude records it for the owner (asAdmin: email the owner's, via Claude).
-  docs[`${S}/payments/P-0950`] = { no: 'P-0950', bp: 'BP-0001', amount: 65, status: 'to-check', recordedBy: 'one@test.local', recordedByName: 'Claude for Admin one', recordedVia: ROBOT_EMAIL, items: ['REG'] };
+  docs[`${S}/payments/P-0950`] = { no: 'P-0950', bp: 'BP-0001', amount: 65, status: 'to-check', recordedBy: 'one@test.local', recordedByName: 'Claude for Admin one', recordedVia: ROBOT_EMAIL, items: ['REG'], source: 'statement',
+    proofAddedBy: 'Claude for Admin one', proofAddedByEmail: 'one@test.local', proofAddedVia: ROBOT_EMAIL }; // Claude's picture of the statement line
   await assert.rejects(adminWithdrawPayment(as('two', { no: 'P-0950', why: WHY })), /Only the admin who recorded/);
   await adminWithdrawPayment(as('one', { no: 'P-0950', why: WHY }));
   assert.strictEqual(pay('P-0950').status, 'withdrawn');
   assert.match(logs('Payment withdrawn')[0].details, /^P-0950 BP-0001 R65, recorded by Claude for Admin one: /);
   // Another admin has it open to decide (claim.js): not while they hold it.
-  docs[`${S}/payments/P-0951`] = { no: 'P-0951', bp: 'BP-0001', amount: 75, status: 'to-check', recordedBy: 'one@test.local', checking: { email: 'two@test.local', name: 'Admin two', at: new Date() } };
+  docs[`${S}/payments/P-0951`] = { no: 'P-0951', bp: 'BP-0001', amount: 75, status: 'to-check', recordedBy: 'one@test.local', source: 'statement', checking: { email: 'two@test.local', name: 'Admin two', at: new Date() } };
   await assert.rejects(adminWithdrawPayment(as('one', { no: 'P-0951', why: WHY })));
   assert.strictEqual(pay('P-0951').status, 'to-check');
+});
+
+test('a deposit added by hand and linked: withdrawn, it is back on the list as before it was linked', async () => {
+  const { id } = await adminDepositAdd(as('two', { date: '2026-12-08', desc: 'CASH DEPOSIT INVENTED', amount: 75 }));
+  const r = await adminDepositAssign(as('one', { id, bp: 'BP-0002' }));
+  const no = r.payNo || r.no;
+  assert.strictEqual(pay(no).source, 'deposit');
+  assert.strictEqual(docs[`${S}/deposits/${id}`].payNo, no);
+  assert.deepStrictEqual(await adminWithdrawPayment(as('one', { no, why: WHY })), { ok: true, freed: 1 });
+  const d = docs[`${S}/deposits/${id}`];
+  assert.deepStrictEqual([d.status, d.bp, d.payNo, d.by, d.decidedAt, d.second, d.before], ['open', '', '', '', null, null, [no]]);
+  assert.strictEqual(pay(no).withdrawn.deposits[0].by, 'Admin one', 'who linked it is kept in the copy on the payment');
+  // It can be linked again, to the right member.
+  const again = await adminDepositAssign(as('two', { id, bp: 'BP-0001' }));
+  assert.strictEqual(docs[`${S}/deposits/${id}`].payNo, again.payNo || again.no);
+});
+
+test('the bank records are read again in the save itself', () => {
+  const w = src('supabase/functions/api/lib/withdraw.js');
+  const save = w.slice(w.indexOf('await withMember('));
+  assert.match(save, /where\('payNo', '==', no\)/, 'the deposits naming it, on every try of the save');
+  assert.match(save, /all\(sid, 'statementLines', 'key'\)/, 'the ties naming it');
+  assert.match(save, /await tx\.getAll\(batchRef, \.\.\.deposits\.map/, 'each one found is read in the transaction');
 });
 
 test('the member never sees a withdrawn payment: not in their list, not read alone', async () => {
