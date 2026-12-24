@@ -1,0 +1,28 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.64.0: written by tools/logwords.mjs (do not edit by hand). The capitalised words of the server's own messages: the problems list
+// keeps these and takes out any other capitalised word, which may be a person's name (errlog.js scrub).
+export const WORDS = new Set([
+  'Accepted Access Account Active Add Added Admin Admins Advice Africa African After Age Agreed Agreeing All Allow Allowed',
+  'Already Also Amount Another Any App Approve Approved Apr Array Ask Asked Aug Authorization Bad Balance Bank Bearer',
+  'Belongs Bereavement Bidvest Book Booking Bookings Boolean Both Bring Brought Buddy Busizwe Capitec Cash Cell Cellphone',
+  'Certificate Change Changed Check Checked Choose Chose Claimant Claude Clear Cleared Close Closed Closing Collection',
+  'Confidence Confirm Confirmed Conflict Contacted Content Contribution Contributions Control Copied Copy Correct Corrected',
+  'Correction Costs Could Counted Counts Credit Database Date Dealt Death Dec Decide Deleted Did Died Different Discovery',
+  'Dismissed Document Done Dotted Doubles Download Drive Due Each Early Edited Enter Entry Error Every Everything Evidence',
+  'Explained Extended Extra Failed Family Feb File Fill Filled Final Find Finish Finished Finishing First Fix Fixed Flag',
+  'Flags Free From Further Gave Give Given Gone Google Headers Held Help Helped Here Hold Imported Infinity Interest Intl',
+  'Investec Invites Items Its Izandla Jan Johannesburg Joined Joining Jul Jun Keep Kept Keyed Known Last Leave Leaving Line',
+  'Link Linked List Listed Locked Look Looked Mac Made Main Make Map Mar Mark Marked Matched Math Max May Member Members',
+  'Merged Methods Missing Money More Move Moved Moving Mutual Name Names Nedbank Needs New Ngiyabonga Nightly Nobody None',
+  'Not Nothing Notice Nov November Now Number Object Oct Odd Off Old Once One Only Open Opened Opening Origin Other',
+  'Otherwise Our Owed Own Paid Pair Park Parked Part Passport Past Pay Payee Payer Payment Payments Payouts People Person',
+  'Phone Phoned Phuthuma Please Possible Postbank Print Problems Promise Promised Proof Put Putting Query Questions Read',
+  'Reason Rebuilt Received Record Recorded Reference Refresh Registration Reject Rejected Release Reminded Reminders Remove',
+  'Removed Repair Replaced Report Reported Request Reset Response Restarted Restore Restored Robot Row Rows Rules Run Same',
+  'Save Saved Sawubona Say Second Seen Send Sent Sep Set Shown Sign Signed Skipped Slip Society Someone Something South',
+  'Speak Split Standard Start Started Statement Status Stop Stopped String Suggested Suggestion Suggestions Supabase',
+  'Support Switched Symbol System Take Taken Thank That The Then There These They This Those Tick Tie Tied Ties Timestamp',
+  'Timing Too Took Transaction Transactions Try Turn Two Type Typed Undid Undo Undoing Undone Unknown Unpark Unparked',
+  'Untick Updated Upload Use Used Viewed Viewing Wait Waiting Was Watch Welcome What Why Within Write Wrong You Your',
+  'Ziyagezana',
+].join(' ').split(' '));

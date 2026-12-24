@@ -447,7 +447,7 @@ export const adminRecordCash = onCall(async (req) => {
  */
 export const adminSaveProofFacts = onCall(async (req) => {
   const { sid, no, facts } = req.data || {};
-  const { society } = await asAdmin(req, sid, { full: true });
+  const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Unknown payment.');
   const f = facts || {};
   const list = (a, re) => (Array.isArray(a) ? a : []).map(String).filter((x) => re.test(x)).slice(0, 5);
@@ -473,6 +473,8 @@ export const adminSaveProofFacts = onCall(async (req) => {
     .filter((x) => x && !String(up.checks || p.checks || '').includes(x));
   if (flags.length) up.checks = [up.checks || p.checks || '', ...flags].filter(Boolean).join('; ');
   await ref.update(up);
+  // 2.64.0: logged, with what it found (the slip's own words are on the payment, not here).
+  await log(sid, admin, 'Read a slip on the phone', `${no} ${p.bp}${fresh.length ? `: same slip as ${fresh.map((x) => x.no).join(', ')}` : ''}${flags.length ? `${fresh.length ? ';' : ':'} ${flags.length} ${flags.length === 1 ? 'thing' : 'things'} to look at` : ''}`);
   return { ok: true, flags, same: same.map((x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), status: x.status })) };
 });
 

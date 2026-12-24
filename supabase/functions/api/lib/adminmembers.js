@@ -602,6 +602,9 @@ export async function maybeApplyHolds(sid, now = Date.now(), every = 30 * 60e3) 
 }
 export const adminRunHoldCheck = onCall(async (req) => {
   const { sid } = req.data || {};
-  await asAdmin(req, sid, { full: true });
-  return { onHold: (await runHoldCheck(sid, Date.now())).onHold };
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const { onHold } = await runHoldCheck(sid, Date.now());
+  // 2.64.0: the tap itself is logged too (the holds it puts on or lifts are logged one by one, as before).
+  await log(sid, admin, 'Checked unpaid now', `${Number(onHold) || 0} on hold after the check`);
+  return { onHold };
 });
