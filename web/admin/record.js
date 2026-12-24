@@ -17,6 +17,20 @@ export function planHtml(plan, levy, closedIds) {
   return lines.length ? `<ul class="plan il">${lines.map((l) => `<li class="pl-${l.kind} ${MARK[l.kind]}">${esc(l.text)}</li>`).join('')}</ul>` : '';
 }
 
+/**
+ * 2.83.0, a top-up on the confirm card (the review of #326): what it tops up, the real amount and how it is known, the first payment's
+ * slip and what was read on it, the cash deposit fee taken off, and, highlighted, credit added by hand that day for the same difference
+ * (the server asks the confirming admin to say it is not the same money).
+ */
+export function topUpCardHtml(x) {
+  const t = x && x.topUpOf ? x.topUp || {} : null;
+  if (!t) return '';
+  const how = t.basis === 'slip' ? 'its slip' : t.basis === 'chosen' ? 'the bank line chosen for it' : 'its bank line';
+  const read = (t.slips || []).length ? ` Read on the slip of ${esc(x.topUpOf)}: ${t.slips.map((v) => esc(R(v))).join(' or ')}.` : '';
+  return `<p class="msg info">Top-up of <b>${esc(x.topUpOf)}</b>: ${esc(how)} shows ${esc(R(t.total))}; ${esc(x.topUpOf)} counted ${esc(R(t.was))}${t.fee ? `, less the cash deposit fee (${esc(R(t.fee))}, kept by the society)` : ''}.${read}${t.ofFile ? ` <button class="lnk" type="button" data-file="${esc(t.ofFile)}">View the slip of ${esc(x.topUpOf)}</button>` : ''}${t.suggestedBy ? ` Suggested by ${esc(t.suggestedBy)}.` : ''}</p>`
+    + (t.hand ? `<p class="msg warn stop">Possible double: ${esc(t.hand)} Confirm only if it is not the same money.</p>` : '');
+}
+
 /** Who recorded a payment and from what, for the confirm card. */
 export function sourceText(x) {
   if (!x.recordedBy) return 'Sent by the member';

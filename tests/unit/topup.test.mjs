@@ -29,7 +29,7 @@ const own = (...ps) => Object.fromEntries(ps.map((p) => [p.no, { bp: p.bp, statu
 test('the real amount must be the bank line, larger, at most R1,000 more; one open top-up per payment', () => {
   const p = conf('P-0001', 75);
   const base = { p, payments: [p], ties: [line(90, ['P-0001'])], owners: own(p) };
-  assert.deepStrictEqual(tu.topUpPlan({ ...base, total: 90 }), { diff: 15, now: 75, total: 90, basis: 'line', line: 90, ties: [{ kind: 'line', id: KEY }], key: KEY, cash: false, day: day(10) });
+  assert.deepStrictEqual(tu.topUpPlan({ ...base, total: 90 }), { diff: 15, now: 75, total: 90, basis: 'line', line: 90, ties: [{ kind: 'line', id: KEY }], key: KEY, cash: false, fee: 0, day: day(10) });
   assert.match(tu.topUpPlan({ ...base, total: 100 }).stop, /shows R90\. The real amount must be exactly that/);
   assert.match(tu.topUpPlan({ ...base, total: 75 }).stop, /must be more than R75/);
   const big = { ...base, ties: [line(1200, ['P-0001'])] };
@@ -52,7 +52,15 @@ test('the owner\'s R5 rule: R5 or less more on a cash deposit is the cash deposi
   const eft = conf('P-0001', 75);
   assert.match(tu.topUpPlan({ p: eft, payments: [eft], owners: own(eft), ties: [line(78, ['P-0001'], { desc: 'ATM CASH DEPOSIT BP0001' })], total: 78 }).stop, /cash deposit fee/);
   assert.strictEqual(tu.topUpPlan({ p: eft, payments: [eft], owners: own(eft), ties: [line(80, ['P-0001'])], total: 80 }).diff, 5, 'R5 on an EFT is a top-up');
-  assert.strictEqual(tu.topUpPlan({ ...base, ties: [line(90, ['P-0001'])], total: 90 }).diff, 15, 'R15 on a cash deposit is a top-up');
+  // More than R5: R5 comes off once per cash line (the owner, on the review of #326): R155 cash captured as R75 is R75 more, not R80.
+  assert.strictEqual(tu.topUpPlan({ ...base, ties: [line(90, ['P-0001'])], total: 90 }).diff, 10, 'R15 on a cash deposit is R10 more');
+  const big = tu.topUpPlan({ ...base, ties: [line(155, ['P-0001'])], total: 155 });
+  assert.deepStrictEqual([big.diff, big.fee], [75, 5]);
+  const two = tu.topUpPlan({ ...base, ties: [line(80, ['P-0001'], { id: 'A', key: 'A' }), line(80, ['P-0001'], { id: 'B', key: 'B' })], total: 160 });
+  assert.deepStrictEqual([two.diff, two.fee], [75, 10], 'two cash lines: R5 each');
+  // Once the fee was taken by a confirmed top-up, nothing more is left on that line.
+  const done = { no: 'P-0002', bp: 'BP-0001', amount: 75, status: 'confirmed', topUpOf: 'P-0001' };
+  assert.match(tu.topUpPlan({ ...base, payments: [cash, done], owners: own(cash, done), ties: [line(155, ['P-0001', 'P-0002'])], total: 155 }).stop, /cash deposit fee/);
 });
 
 test('a line tied to another member, or a waiting copy of the same line, is refused and named', () => {
@@ -79,19 +87,38 @@ test('a chosen free line must name the member (or a payer known as theirs), be f
   assert.match(tu.topUpPlan({ ...base, chosen: ch('BP0001 INVENTED'), chosenTie: { payNos: [], note: 'dealt with' } }).stop, /already has a note/);
 });
 
-test('a slip needs the amount: read on the slip, or said in the reason (at least 10 letters); no slip and no line is refused', () => {
+test('a slip: only an amount a read of the slip shows (never only typed), once per payment, with a reason; no slip and no line is refused', () => {
   const p = conf('P-0001', 75, { proofRead: { amounts: [150] } });
   assert.strictEqual(tu.topUpPlan({ p, payments: [p], why: 'The slip shows R150', total: 150 }).basis, 'slip');
   assert.match(tu.topUpPlan({ p, payments: [p], why: 'short', total: 150 }).stop, /at least 10 letters/);
+  const sure = conf('P-0001', 75, { robotRead: { amount: 150, confidence: 'high' } });
+  assert.strictEqual(tu.topUpPlan({ p: sure, payments: [sure], why: 'Claude read R150 on it', total: 150 }).diff, 75, 'Claude\'s sure read counts');
+  const unsure = conf('P-0001', 75, { robotRead: { amount: 150, confidence: 'low' } });
+  assert.match(tu.topUpPlan({ p: unsure, payments: [unsure], why: 'The slip shows R150', total: 150 }).stop, /No read of the slip of P-0001 shows R150\. Tie its bank line first/);
   const q = conf('P-0001', 75);
-  assert.match(tu.topUpPlan({ p: q, payments: [q], why: 'the slip is bigger than this', total: 150 }).stop, /with the amount \(R150\)/);
-  assert.strictEqual(tu.topUpPlan({ p: q, payments: [q], why: 'The slip shows R150.00 paid', total: 150 }).diff, 75);
+  assert.match(tu.topUpPlan({ p: q, payments: [q], why: 'The slip shows R150.00 paid', total: 150 }).stop, /No read of the slip/, 'what an admin types is not enough');
+  const was = { no: 'P-0002', bp: 'BP-0001', amount: 10, status: 'confirmed', topUpOf: 'P-0001', topUp: { basis: 'slip' } };
+  assert.match(tu.topUpPlan({ p, payments: [p, was], why: 'The slip shows R150', total: 150 }).stop, /already had a top-up from its slip \(P-0002\)/);
   const none = conf('P-0001', 75, { file: '' });
   assert.match(tu.topUpPlan({ p: none, payments: [none], why: 'The slip shows R150', total: 150 }).stop, /no bank line and no slip/);
 });
 
+test('all top-ups of one payment give at most R1,000 together; a parked line or a line held for another top-up is refused', () => {
+  const p = conf('P-0001', 75);
+  const t1 = { no: 'P-0002', bp: 'BP-0001', amount: 900, status: 'confirmed', topUpOf: 'P-0001' };
+  const ties = [line(1175, ['P-0001', 'P-0002'])];
+  assert.match(tu.topUpPlan({ p, payments: [p, t1], owners: own(p, t1), ties, total: 1175 }).stop, /after R900 in top-ups already\. Top-ups of one payment give at most R1,000 in all/);
+  assert.match(tu.topUpPlan({ p, payments: [p], owners: own(p), ties: [line(90, ['P-0001'])], parked: [KEY], total: 90 }).stop, /parked in Bank vs app/);
+  const ch = { key: KEY2, d: day(10), desc: 'BP0001 INVENTED', in: 90 };
+  assert.match(tu.topUpPlan({ p, payments: [p], owners: own(p), chosen: { ...ch, park: true }, total: 90 }).stop, /parked/);
+  assert.match(tu.topUpPlan({ p, payments: [p], owners: own(p), chosen: { ...ch, pendingTopUp: 'P-0007' }, total: 90 }).stop, /held for top-up P-0007/);
+  assert.strictEqual(tu.topUpHold('P-0001', [p, { ...t1, status: 'to-check' }]), 'P-0001 has a top-up (P-0002). Undo or reject it first, then undo P-0001.');
+  assert.strictEqual(tu.topUpHold('P-0001', [p, { ...t1, status: 'rejected' }]), '');
+});
+
 test('credit added by hand that day for the same difference is a warning', () => {
-  const p = conf('P-0001', 75, { decidedAt: ago(9) });
+  // The South African day (the rule's own days), so the test reads the same at any hour.
+  const p = conf('P-0001', 75, { decidedAt: ago(9), paidOn: new Date(NOW - 10 * DAY + 2 * 36e5).toISOString().slice(0, 10) });
   const reasonOf = (c) => (c.ref ? 'Paid ahead' : 'Added by an admin');
   assert.match(tu.handCredit(p, 15, [{ amount: 15, at: ago(10), by: 'Admin one', reason: 'R15 extra on the deposit' }], reasonOf), /R15 was added by hand as money paid ahead on .* by Admin one\. If that was this money, do not top up/);
   assert.strictEqual(tu.handCredit(p, 15, [{ amount: 15, at: ago(20), reason: 'x' }], reasonOf), '', 'another day');
@@ -305,4 +332,117 @@ test('the member never reads a top-up before it is confirmed (waiting or not acc
   assert.strictEqual(hiddenFromMember(tok, path, { ...t, status: 'confirmed' }), false);
   assert.strictEqual(hiddenFromMember({ role: 'admin' }, path, { ...t, status: 'to-check' }), false);
   assert.strictEqual(hiddenFromMember(tok, path, { no: 'P-0003', status: 'rejected' }), false, 'any other payment as before');
+});
+
+/* ---------------- the review of #326 ---------------- */
+
+import { lineKey } from '../../supabase/functions/api/lib/reconcile.js';
+import { adminRecordFromStatement, adminFixAmount } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminUndoPayment } from '../../supabase/functions/api/lib/admindoubles.js';
+import { adminReopenPayment } from '../../supabase/functions/api/lib/adminsuper.js';
+import { confirmBlock } from '../../supabase/functions/api/lib/claim.js';
+
+/** P-0001 with no bank line tied, and a free bank line of BP-0001 (R90) the admin chooses for its top-up. */
+function chosenWorld() {
+  world();
+  delete docs[`${S}/statementLines/${KEY}`]; delete docs[`${S}/bankLines/${KEY}`];
+  const d = day(10), key = lineKey({ d, in: 90, out: 0, fee: 0, bal: 990 });
+  docs[`${S}/bankLines/${key}`] = { key, d, desc: 'BP0001 INVENTED', in: 90, out: 0, fee: 0, bal: 990 };
+  return { key, d };
+}
+
+test('a chosen bank line is held from the ask: nobody records it meanwhile; a reject gives it back; a confirm keeps both on it', async () => {
+  const { key, d } = chosenWorld();
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90, key }));
+  assert.deepStrictEqual([docs[`${S}/statementLines/${key}`].payNos, docs[`${S}/statementLines/${key}`].pendingTopUp], [['P-0001', r.payNo], r.payNo]);
+  assert.match(await err(adminRecordFromStatement(as({ bp: 'BP-0002', amount: 90, date: d, line: 'BP0001 INVENTED 90.00 990.00', amounts: [90, 990], key }, 'two'))), new RegExp(`already tied to P-0001 and ${r.payNo}`));
+  await adminDecidePayment(as({ no: r.payNo, decision: 'rejected', memberWhy: 'other' }, 'two'));
+  assert.ok(!(`${S}/statementLines/${key}` in docs), 'given back: the record made for it is gone');
+  const r2 = await adminTopUp(as({ no: 'P-0001', total: 90, key }, 'two'));
+  await adminDecidePayment(as({ no: r2.payNo, decision: 'confirmed' }));
+  const st = docs[`${S}/statementLines/${key}`];
+  assert.deepStrictEqual([st.payNos, st.pendingTopUp, docs[`${S}/payments/${r2.payNo}`].status], [['P-0001', r2.payNo], null, 'confirmed']);
+});
+
+test('the confirm reads the bank records again: a record made from the chosen line, or a line tied to the first payment meanwhile, stops it', async () => {
+  const { key, d } = chosenWorld();
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90, key }));
+  docs[`${S}/payments/P-0009`] = { no: 'P-0009', bp: 'BP-0002', amount: 90, status: 'to-check' };
+  docs[`${S}/deposits/line${'c'.repeat(24)}`] = { id: `line${'c'.repeat(24)}`, date: d, amount: 90, status: 'assigned', payNo: 'P-0009', bp: 'BP-0002', lineKey: key };
+  assert.match(await err(adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'))), /also tied to P-0009/);
+  // A slip top-up, and the first payment tied to a line meanwhile: ask again on that line.
+  world();
+  delete docs[`${S}/statementLines/${KEY}`];
+  docs[`${S}/payments/P-0001`].proofRead = { amounts: [90] };
+  const s = await adminTopUp(as({ no: 'P-0001', total: 90, why: 'The slip shows R90' }));
+  assert.strictEqual(docs[`${S}/payments/${s.payNo}`].topUp.basis, 'slip');
+  docs[`${S}/statementLines/${KEY}`] = { key: KEY, d: day(10), amount: 90, payNos: ['P-0001'] };
+  assert.match(await err(adminDecidePayment(as({ no: s.payNo, decision: 'confirmed' }, 'two'))), /P-0001 was tied to a bank line meanwhile\. Reject this top-up and ask again from that line/);
+  // The tie record no longer names the first payment.
+  world();
+  const t = await adminTopUp(as({ no: 'P-0001', total: 90 }));
+  docs[`${S}/statementLines/${KEY}`].payNos = [];
+  assert.match(await err(adminDecidePayment(as({ no: t.payNo, decision: 'confirmed' }, 'two'))), /no longer tied to it/);
+});
+
+test('a payment with a top-up that counts or waits is never undone or re-opened on its own; a top-up\'s amount is never changed', async () => {
+  world({ owes: false });
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90 }));
+  assert.match(await err(adminUndoPayment(as({ no: 'P-0001', reason: 'same money', dryRun: true }, 'two'))), new RegExp(`P-0001 has a top-up \\(${r.payNo}\\)\\. Undo or reject it first, then undo P-0001`));
+  assert.match(await err(adminFixAmount(as({ no: r.payNo, amount: 20 }, 'two'))), /The amount of a top-up is the difference/);
+  await adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'));
+  assert.match(await err(adminUndoPayment(as({ no: 'P-0001', reason: 'same money' }, 'two'))), /has a top-up/);
+  assert.match(await err(adminUndoPayment(as({ no: r.payNo, reason: 'check it', again: true }, 'two'))), /is not checked again/);
+});
+
+test('a rejected top-up re-opened is the open top-up of its payment again', async () => {
+  world();
+  docs[`${S}/admins/boss@test.local`].super = true;
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90 }));
+  await adminDecidePayment(as({ no: r.payNo, decision: 'rejected', memberWhy: 'other' }, 'two'));
+  assert.strictEqual(docs[`${S}/payments/P-0001`].topUpOpen, null);
+  await adminReopenPayment(as({ no: r.payNo, reason: 'rejected by mistake' }, 'boss'));
+  assert.strictEqual(docs[`${S}/payments/P-0001`].topUpOpen, r.payNo);
+  assert.match(await err(adminTopUp(as({ no: 'P-0001', total: 90 }, 'two'))), /is waiting for a check/);
+});
+
+test('the owner\'s decision: Claude suggested it, so the admin Claude works for may ask for it but never confirm it', async () => {
+  world();
+  await adminTopUpSuggest(asRobot({ items: [{ no: 'P-0001', total: 90 }] }));
+  assert.strictEqual(docs[`${S}/payments/P-0001`].topUpSuggest.byEmail, 'boss@test.local');
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90 }));
+  assert.strictEqual(docs[`${S}/payments/${r.payNo}`].topUp.suggestedByEmail, 'boss@test.local');
+  assert.match(await err(adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'boss'))), /Claude suggested this top-up for you, so a different admin must confirm it/);
+  assert.strictEqual(confirmBlock('two@test.local', docs[`${S}/payments/${r.payNo}`]), '');
+  await adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'));
+  // The admin Claude works for asks for it; a different admin confirms.
+  world();
+  await adminTopUpSuggest(asRobot({ items: [{ no: 'P-0001', total: 90 }] }));
+  const b = await adminTopUp(as({ no: 'P-0001', total: 90 }, 'boss'));
+  assert.match(await err(adminDecidePayment(as({ no: b.payNo, decision: 'confirmed' }, 'boss'))), /You asked for this top-up/);
+  await adminDecidePayment(as({ no: b.payNo, decision: 'confirmed' }, 'one'));
+});
+
+test('the hand-credit warning: the admin who confirms says it is not the same money too', async () => {
+  world();
+  docs[`${S}/members/BP-0001`].creditLog = [{ amount: 15, reason: 'Extra on the deposit', by: 'Admin two', at: docs[`${S}/payments/P-0001`].decidedAt }];
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90, handOk: true }));
+  assert.match(await err(adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'))), /^Possible double: R15 was added by hand/);
+  await adminDecidePayment(as({ no: r.payNo, decision: 'confirmed', handOk: true }, 'two'));
+  assert.strictEqual(docs[`${S}/payments/${r.payNo}`].status, 'confirmed');
+});
+
+test('a cash line: R5 comes off once (R155 cash captured as R75 gives R75); the confirm never counts more than the line less the fee', async () => {
+  world({ owes: false });
+  docs[`${S}/payments/P-0001`].method = 'Cash deposit';
+  docs[`${S}/statementLines/${KEY}`].amount = 155; docs[`${S}/bankLines/${KEY}`].in = 155;
+  const r = await adminTopUp(as({ no: 'P-0001', total: 155 }));
+  assert.deepStrictEqual([r.diff, docs[`${S}/payments/${r.payNo}`].topUp.fee], [75, 5]);
+  assert.match(docs[`${S}/payments/${r.payNo}`].checks, /less the cash deposit fee \(R5, kept by the society\)/);
+  docs[`${S}/payments/${r.payNo}`].amount = 80; // as if changed some other way: the confirm still stops it
+  assert.match(await err(adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'))), /more than the bank line holds \(R155, less the cash deposit fee of R5\)/);
+  docs[`${S}/payments/${r.payNo}`].amount = 75;
+  await adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'));
+  assert.strictEqual(docs[`${S}/members/BP-0001`].credit, 75);
+  assert.match(await err(adminTopUp(as({ no: 'P-0001', total: 155 }))), /cash deposit fee/);
 });

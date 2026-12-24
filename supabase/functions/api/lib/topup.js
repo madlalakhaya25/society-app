@@ -15,13 +15,16 @@
 //   - Claude may suggest a top-up (adminTopUpSuggest, the same checks); a full admin asks for it (then it is theirs) and a different full
 //     admin confirms it. Claude never asks or confirms one.
 // The owner's decision of 24 December 2026: up to R5 more on a cash deposit (R80 for R75, R70 for R65) is the cash deposit fee, kept by
-// the society. No top-up for a difference of R5 or less on a cash or ATM deposit.
+// the society. No top-up for a difference of R5 or less on a cash or ATM deposit, and R5 is taken off once per cash line when the
+// difference is more (R155 cash captured as R75: R75 more, not R80).
+// The review of #326 (24 Dec 2026): a slip top-up only when a read of the slip shows the amount, once per payment; at most R1,000 in
+// top-ups per payment in all; never on a parked bank line or one held for another top-up.
 // Pure rules only (tested with made-up data); admintopup.js reads the records and saves.
 import { refBps, lineFacts, matchPayers } from './payers.js';
 import { isDepositMethod } from './depositmatch.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 
-/** The largest difference one top-up may give. */
+/** The most all top-ups of one payment may add, together (the review of #326: not R1,000 again and again). */
 export const TOPUP_MAX = 1000;
 /** The cash deposit fee members add (the owner, 24 Dec 2026: kept by the society). A top-up of this much or less on a cash deposit is refused. */
 export const CASH_FEE = 5;
@@ -47,6 +50,16 @@ export const isTopUpOf = (x, no) => !!x && !!no && x.topUpOf === no;
 export const topUpsOf = (no, payments) => (payments || []).filter((x) => isTopUpOf(x, no));
 /** The one top-up of no still waiting for a check, or null (one open top-up per payment). */
 export const openTopUp = (no, payments) => topUpsOf(no, payments).find((x) => x.status === 'to-check') || null;
+/** The top-ups of no that count or may count (waiting or confirmed). */
+export const liveTopUps = (no, payments) => topUpsOf(no, payments).filter((x) => LIVE.includes(x.status));
+/**
+ * The review of #326: a payment with a top-up that counts or waits is never undone, re-opened or changed on its own (its top-up would
+ * keep counting money the payment no longer has). Why not, or ''.
+ */
+export function topUpHold(no, payments, act = 'undo') {
+  const t = liveTopUps(no, payments).map((x) => x.no);
+  return t.length ? `${no} has a top-up (${t.join(', ')}). Undo or reject ${t.length === 1 ? 'it' : 'them'} first, then ${act} ${no}.` : '';
+}
 /** What payment p counts now: its own amount and every confirmed top-up of it. */
 export function amountNow(p, payments) {
   return r2(Number((p && p.amount) || 0) + topUpsOf(p && p.no, payments).filter((x) => x.status === 'confirmed').reduce((t, x) => t + Number(x.amount || 0), 0));
@@ -120,18 +133,19 @@ export function handCredit(p, diff, lines = [], reasonOf = () => '') {
  *   chosen: a free bank line { key, d, desc, in } the admin picked (only when p has no line), with chosenTie: its statement line record
  *           or null, chosenDeps: deposit records made from it   payers: the payer register (for a chosen line with no BP number)
  *   why: the admin's (or Claude's) words   copies: to-check payments recorded from the same bank line (not p's top-ups)
- * Returns { stop } or { diff, now, total, basis: 'line' | 'chosen' | 'slip', line: rand or null, ties: [{ kind, id }], key, cash, day }.
+ *   parked: keys of the bank lines involved that are parked in Bank vs app (bankLines park)
+ * Returns { stop } or { diff, now, total, basis: 'line' | 'chosen' | 'slip', line: rand or null, ties: [{ kind, id }], key, cash, fee, day }.
+ * diff is what the top-up gives: the real amount less what p counts now, less the cash deposit fee (R5 once per cash line).
  */
-export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, chosen = null, chosenTie = null, chosenDeps = [], payers = [], why = '', copies = [] } = {}) {
+export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, chosen = null, chosenTie = null, chosenDeps = [], payers = [], why = '', copies = [], parked = [] } = {}) {
   if (!p) return { stop: 'Payment not found.' };
   if (p.topUpOf) return { stop: `${p.no} is a top-up of ${p.topUpOf}. Top up ${p.topUpOf} instead.` };
   if (p.status !== 'confirmed') return { stop: `Only a confirmed payment can be topped up. ${p.no} is ${String(p.status || 'not decided').replace(/-/g, ' ')}.` };
   const open = openTopUp(p.no, payments);
   if (open) return { stop: `${open.no}, a top-up of ${p.no}, is waiting for a check. A different admin confirms or rejects it first.` };
-  const amt = r2(total), now = amountNow(p, payments), diff = r2(amt - now);
+  const amt = r2(total), now = amountNow(p, payments), more = r2(amt - now);
   if (!(amt > 0) || !Number.isFinite(amt)) return { stop: 'Type the real amount: what the bank line or the slip shows.' };
-  if (!(diff > CENT)) return { stop: `The real amount must be more than ${rand(now)}, what ${p.no} counts now.` };
-  if (diff > TOPUP_MAX + CENT) return { stop: `That is ${rand(diff)} more. A top-up gives at most ${rand(TOPUP_MAX)}: ask a super admin to look at ${p.no}.` };
+  if (!(more > CENT)) return { stop: `The real amount must be more than ${rand(now)}, what ${p.no} counts now.` };
   const family = (n) => n === p.no || isTopUpOf(owners[n], p.no);
   const live = (n) => owners[n] && LIVE.includes(owners[n].status);
   let basis, line = null, key = '', desc = '', day = '';
@@ -143,12 +157,16 @@ export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, cho
       if (other.length) return { stop: `The bank line of ${p.no} is also tied to ${other.join(' and ')}. Put that right in Bank vs app first.` };
     }
     if (chosen && !ties.some((t) => t.key === chosen.key)) return { stop: `${p.no} is already tied to a bank line. The real amount is what that line shows.` };
+    const park = ties.filter((t) => t.key && (parked || []).includes(t.key));
+    if (park.length) return { stop: `The bank line of ${p.no} is parked in Bank vs app. Take it off the parked list first.` };
     line = r2(ties.reduce((s, t) => s + t.amount, 0));
     if (Math.abs(line - amt) >= CENT) return { stop: `The bank line of ${p.no} shows ${rand(line)}. The real amount must be exactly that.` };
     basis = 'line'; desc = ties.map((t) => t.desc).join(' '); key = (ties.find((t) => t.key) || {}).key || ''; day = ties[0].day;
   } else if (chosen) {
     const inAmt = r2(chosen.in);
     if (!(inAmt > 0)) return { stop: 'That bank line is not money in.' };
+    if (chosen.park || (parked || []).includes(chosen.key)) return { stop: 'That bank line is parked in Bank vs app. Take it off the parked list first.' };
+    if (chosen.pendingTopUp && chosen.pendingTopUp !== p.no) return { stop: `That bank line is held for top-up ${chosen.pendingTopUp}, waiting for a check.` };
     if (Math.abs(inAmt - amt) >= CENT) return { stop: `The bank line shows ${rand(inAmt)}. The real amount must be exactly that.` };
     const tied = ((chosenTie && chosenTie.payNos) || []).filter(live);
     const theirs = tied.filter((n) => owners[n].bp !== p.bp);
@@ -164,17 +182,26 @@ export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, cho
     basis = 'chosen'; line = inAmt; key = chosen.key; desc = chosen.desc || ''; day = chosen.d || '';
   } else {
     if (!hasSlip(p)) return { stop: `${p.no} has no bank line and no slip, so nothing shows the larger amount. Choose its bank line, or tie it in Bank vs app first.` };
+    // The review of #326: a slip top-up only when a read of the slip (the phone's, or Claude's when it was sure) shows the amount; what an
+    // admin types is not enough. Once per payment: a second one needs its bank line.
+    if (!slipAmounts(p).some((v) => Math.abs(v - amt) < CENT)) return { stop: `No read of the slip of ${p.no} shows ${rand(amt)}. Tie its bank line first (Bank vs app), then top up from the line.` };
+    const slipDone = liveTopUps(p.no, payments).filter((x) => x.topUp && x.topUp.basis === 'slip');
+    if (slipDone.length) return { stop: `${p.no} already had a top-up from its slip (${slipDone.map((x) => x.no).join(', ')}). Tie its bank line first, then top up from the line.` };
     const w = cleanWhy(why);
     if (w.length < WHY_MIN) return { stop: `Say what the slip of ${p.no} shows, in at least ${WHY_MIN} letters (it is kept in the log).` };
-    if (!slipAmounts(p).some((v) => Math.abs(v - amt) < CENT) && !amountIn(w, amt)) return { stop: `Say what the slip shows, with the amount (${rand(amt)}), in at least ${WHY_MIN} letters.` };
     basis = 'slip';
   }
-  // The owner's decision of 24 Dec 2026: up to R5 more on a cash deposit is the cash deposit fee, kept by the society.
-  const cash = isCashDeposit(p, desc);
-  if (cash && diff <= CASH_FEE + CENT) return { stop: `${rand(diff)} more on a cash deposit is the cash deposit fee (${rand(CASH_FEE)}, kept by the society). There is no top-up for ${rand(CASH_FEE)} or less on a cash or ATM deposit.` };
+  // The owner's decision of 24 Dec 2026: up to R5 more on a cash deposit is the cash deposit fee, kept by the society. When it is more, R5
+  // is taken off once per cash line (a top-up already confirmed on that line counts in what p counts now, so the fee is never taken twice).
+  const cashLines = basis === 'line' ? ties.filter((t) => isCashDeposit(p, t.desc)).length : isCashDeposit(p, desc) ? 1 : 0;
+  const cash = cashLines > 0, fee = r2(CASH_FEE * cashLines);
+  if (cash && more <= fee + CENT) return { stop: `${rand(more)} more on a cash deposit is the cash deposit fee (${rand(CASH_FEE)}, kept by the society). There is no top-up for ${rand(CASH_FEE)} or less on a cash or ATM deposit.` };
+  const diff = r2(more - fee);
+  const before = r2(liveTopUps(p.no, payments).reduce((t, x) => t + Number(x.amount || 0), 0));
+  if (before + diff > TOPUP_MAX + CENT) return { stop: `That is ${rand(diff)} more${before ? `, after ${rand(before)} in top-ups already` : ''}. Top-ups of one payment give at most ${rand(TOPUP_MAX)} in all: ask a super admin to look at ${p.no}.` };
   const waiting = (copies || []).filter((x) => x && x.status === 'to-check' && x.no !== p.no && !isTopUpOf(x, p.no));
   if (waiting.length) return { stop: `${waiting.map((x) => x.no).join(' and ')} ${waiting.length === 1 ? 'was' : 'were'} recorded from this bank line and ${waiting.length === 1 ? 'waits' : 'wait'} for a check. It is the same money: withdraw it (the admin who recorded it) or reject it first, then top up.` };
-  return { diff, now, total: amt, basis, line, ties: basis === 'line' ? ties.map((t) => ({ kind: t.kind, id: t.id })) : [], key, cash, day };
+  return { diff, now, total: amt, basis, line, ties: basis === 'line' ? ties.map((t) => ({ kind: t.kind, id: t.id })) : [], key, cash, fee, day };
 }
 
 /** Waiting payments recorded from the same bank line (pure): deposit records with its key, or made from it (same day and amount). */
@@ -198,8 +225,8 @@ export function smallerThanLine(payments = [], deposits = [], lines = []) {
     if (firsts.length !== 1) return;
     const p = firsts[0];
     if (p.status !== 'confirmed' || ps.some((x) => x !== p && !isTopUpOf(x, p.no))) return;
-    const o = out.get(p.no) || { p, line: 0, day, desc: '' };
-    o.line = r2(o.line + amount); o.desc += ` ${desc}`;
+    const o = out.get(p.no) || { p, line: 0, day, desc: '', fee: 0 };
+    o.line = r2(o.line + amount); o.desc += ` ${desc}`; if (isCashDeposit(p, desc)) o.fee = r2(o.fee + CASH_FEE);
     out.set(p.no, o);
   };
   const keys = new Set();
@@ -207,9 +234,9 @@ export function smallerThanLine(payments = [], deposits = [], lines = []) {
   for (const d of deposits || []) if (d && d.status === 'assigned' && d.payNo && !(d.lineKey && keys.has(d.lineKey))) add([d.payNo, ...(d.alsoPays || [])], r2(d.amount), d.date || '', d.desc || '');
   const all = [...by.values()];
   const rows = [];
-  for (const { p, line, day, desc } of out.values()) {
-    const now = amountNow(p, all), diff = r2(line - now), cash = isCashDeposit(p, desc);
-    if (!(diff > CENT) || (cash && diff <= CASH_FEE + CENT)) continue;
+  for (const { p, line, day, fee } of out.values()) {
+    const now = amountNow(p, all), diff = r2(line - now - fee), cash = fee > 0;
+    if (!(diff > CENT)) continue;
     const open = openTopUp(p.no, all);
     rows.push({ no: p.no, bp: p.bp, amount: now, line, diff, d: day || p.paidOn || '', cash, open: open ? open.no : '', ...(p.topUpSuggest ? { suggest: p.topUpSuggest } : {}) });
   }

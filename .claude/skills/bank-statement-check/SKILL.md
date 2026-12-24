@@ -288,7 +288,9 @@ difference was never counted. `node tools/money/robot.mjs topups` lists the conf
 (numbers only). For each one you are sure of, write topups.json `[{ "no": "P-0101", "total": 90, "why": "Bank line R90, payment R75" }]`
 and run `node tools/money/robot.mjs topup-suggest topups.json`. It shows in Fix the money as "Suggested by Claude"; a full admin
 asks for the top-up and a **different** full admin confirms it. You never ask or confirm. The owner's rule (24 Dec 2026): **R5 or less
-more on a cash or ATM deposit is the cash deposit fee, kept by the society**: never suggest those (the server refuses them). Never
+more on a cash or ATM deposit is the cash deposit fee, kept by the society**: never suggest those (the server refuses them); when a
+cash line holds more, R5 still comes off once per cash line (the server works it out: give the line's amount as "total"). From a slip
+only when your read of it (high or medium) shows the amount; the admin Claude works for never confirms what you suggest. Never
 suggest when the line is tied to another member's payment too, or when credit was already added by hand that day for the same
 difference (say so on the "please check" list instead).
 

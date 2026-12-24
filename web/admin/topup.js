@@ -18,7 +18,7 @@ export async function topUpSection(box) {
   if (!rows.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<details class="acc fmrow" id="tu-fold"><summary><span class="fmt">Payments smaller than their bank line</span><small class="chip warn">${rows.length}</small></summary><div class="fmbody">
     <p class="muted">Each payment was confirmed for less than the bank line tied to it (or the slip). Top up gives the difference to the member: it pays what they owe now, the rest is money paid ahead, from when a different full admin confirms it. ${R(o.fee)} or less more on a cash deposit is the cash deposit fee, kept by the society, so it is not listed.</p>
-    ${rows.map((r) => `<div class="urow"><span><b>${esc(r.no)}</b> · ${esc(r.bp)} · ${R(r.amount)} confirmed, bank line ${R(r.line)}${r.d ? ` (${esc(r.d)})` : ''}<br><span class="muted">${R(r.diff)} more${r.cash ? ' · cash deposit' : ''}</span>${r.suggest ? `<br><small class="chip info">Suggested by Claude</small> <span class="muted">${R(r.suggest.total)}${r.suggest.why ? ` · ${esc(r.suggest.why)}` : ''}</span>` : ''}${r.open ? `<br><span class="muted">${esc(r.open)} waits for a check (To do)</span>` : ''}</span>
+    ${rows.map((r) => `<div class="urow"><span><b>${esc(r.no)}</b> · ${esc(r.bp)} · ${R(r.amount)} confirmed, bank line ${R(r.line)}${r.d ? ` (${esc(r.d)})` : ''}<br><span class="muted">${R(r.diff)} more${r.cash ? ' · cash deposit (R5 fee kept by the society)' : ''}</span>${r.suggest ? `<br><small class="chip info">Suggested by Claude</small> <span class="muted">${R(r.suggest.total)}${r.suggest.why ? ` · ${esc(r.suggest.why)}` : ''}</span>` : ''}${r.open ? `<br><span class="muted">${esc(r.open)} waits for a check (To do)</span>` : ''}</span>
       ${r.open ? '' : `<span><button type="button" class="btn alt sm" data-tu="${esc(r.no)}">Top up</button>${r.suggest ? `<button type="button" class="btn alt sm" data-tudrop="${esc(r.no)}">Dismiss</button>` : ''}</span>`}</div>`).join('')}</div></details>`;
   box.querySelectorAll('[data-tu]').forEach((b) => { b.onclick = () => topUpAsk(b.dataset.tu, () => topUpSection(box)); });
   box.querySelectorAll('[data-tudrop]').forEach((b) => { b.onclick = () => dismiss(b.dataset.tudrop, () => topUpSection(box)); });
@@ -44,9 +44,11 @@ export async function topUpAsk(no, after = () => {}) {
   let total = 0, key = '', why = '';
   if (f.line) {
     total = f.line.total;
-    if (!(total > p.now)) { toast(`Its bank line shows ${R(total)}, not more than ${R(p.now)}. Nothing to top up.`, 'err'); return; }
+    const pv = f.preview || {};
+    if (pv.stop) { toast(pv.stop, 'err'); return; }
     const sug = f.suggest ? ` Suggested by Claude${f.suggest.why ? `: ${f.suggest.why}` : ''}.` : '';
-    if (!await askSure(`Top up ${no} by ${R(total - p.now)}? Its bank line${f.line.d ? ` (${f.line.d})` : ''} shows ${R(total)}; ${no} counts ${R(p.now)}.${sug} A different full admin confirms it.`, 'Ask for the top-up')) return;
+    const fee = pv.fee ? `, less the cash deposit fee (${R(pv.fee)}, kept by the society)` : '';
+    if (!await askSure(`Top up ${no} by ${R(pv.diff)}? Its bank line${f.line.d ? ` (${f.line.d})` : ''} shows ${R(total)}; ${no} counts ${R(p.now)}${fee}.${sug} A different full admin confirms it.`, 'Ask for the top-up')) return;
   } else {
     const c = f.candidates || [];
     const pick = c.length ? await askText(`${no} has no bank line tied. Type the number of a bank line of ${p.bp}, or 0 to use the slip.`, { label: c.map((x, i) => `${i + 1}: ${x.d} ${R(x.amount)} ${x.desc || ''}`).join(' · '), value: '1', ok: 'Next' }) : '0';
@@ -54,8 +56,10 @@ export async function topUpAsk(no, after = () => {}) {
     const n = Number(pick);
     if (n >= 1 && n <= c.length) { key = c[n - 1].key; total = c[n - 1].amount; }
     else {
-      if (!p.slip) { toast(`${no} has no bank line and no slip. Tie it to its bank line first (Money > Bank vs app).`, 'err'); return; }
-      const t = await askText(`The real amount on the slip of ${no} (it counts ${R(p.now)})`, { label: 'Amount in rand', value: p.slips && p.slips[0] ? String(p.slips[0]) : '', ok: 'Next' });
+      // The review of #326: only an amount read on the slip (by the phone, or by Claude when it was sure); otherwise tie the line first.
+      const read = (p.slips || []).filter((v) => v > p.now);
+      if (!p.slip || !read.length) { toast(`No read of the slip of ${no} shows more than ${R(p.now)}. Tie its bank line first (Money > Bank vs app), then top up from the line.`, 'err'); return; }
+      const t = read.length === 1 ? String(read[0]) : await askText(`Which amount on the slip of ${no}? (it counts ${R(p.now)})`, { label: `Read on the slip: ${read.map(R).join(' or ')}`, value: String(read[0]), ok: 'Next' });
       if (t == null) return;
       total = Number(String(t).replace(/[^\d.]/g, ''));
       why = await askText('Why (at least 10 letters, with the amount on the slip)', { label: `For example: The slip shows ${R(total)}`, value: `The slip shows ${R(total)}`, ok: 'Next' });

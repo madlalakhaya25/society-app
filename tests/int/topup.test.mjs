@@ -50,6 +50,8 @@ test('ask, the asker is refused, a different admin confirms: the member owes les
   assert.strictEqual((m.part || {})['L-0002'], 15, 'the R15 pays towards what is owed now; the member owes R60 more');
   assert.deepStrictEqual((await doc(`statementLines/${KEY}`)).payNos, [p.payNo, r.payNo], 'one bank line for both');
   assert.strictEqual((await doc(`payments/${p.payNo}`)).amount, 75, 'the first payment is never rewritten');
+  // The review of #326: the first payment is never undone on its own while its top-up counts.
+  assert.match(await errOf(A.call('adminUndoPayment', { sid: SID, no: p.payNo, reason: 'test undo', dryRun: true })), /has a top-up/);
   const seen = (await M1.read({ path: `${S}/payments/${r.payNo}` })).data;
   assert.deepStrictEqual(seen.topUp, { of: p.payNo, total: 90, day: '2026-12-01' });
   assert.strictEqual(seen.checks, undefined, 'the admins\' notes stay with the admins');

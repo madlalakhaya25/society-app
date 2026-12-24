@@ -19,7 +19,7 @@ import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
-import { topUpInTx } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
+import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
 
 /* ---------------- payments ---------------- */
 
@@ -32,7 +32,7 @@ import { topUpInTx } from './admintopup.js'; // 2.83.0: a top-up of a confirmed 
  * although the slip or its bank line shows another one (rules.amountStop); kept in the activity log only.
  */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note, superWhy, amountWhy, memberWhy } = req.data || {};
+  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
   if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
@@ -58,6 +58,8 @@ export const adminDecidePayment = onCall(async (req) => {
   // 2.55.0: the help to finish this payment gives to (boost.js), read before the transaction (what that death collected). 2.62.0: one
   // for each family it helps.
   const helpCtx = decision === 'confirmed' ? await giftContexts(sid, society, p0.data()) : [];
+  // 2.83.0, the review of #326: a top-up's bank records, read before the save and again in it (topUpInTx).
+  const tuPre = await topUpPre(sid, p0.data());
   let thanks = null, decided = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -68,7 +70,10 @@ export const adminDecidePayment = onCall(async (req) => {
     const openCalls = live.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
     // 2.83.0: a top-up (topup.js): the payment it tops up and its bank line are read here, before anything is written.
-    const topUp = p.topUpOf ? await topUpInTx(tx, sid, p, decision) : null;
+    const topUp = p.topUpOf ? await topUpInTx(tx, sid, p, decision, tuPre) : null;
+    // The review of #326: credit added by hand that day for the same difference was a warning to the admin who asked; the admin who
+    // confirms sees it too, and says it is not the same money.
+    if (decision === 'confirmed' && p.topUpOf && p.topUp && p.topUp.hand && handOk !== true) fail(`Possible double: ${p.topUp.hand} Confirm only if it is not the same money.`);
     // One admin, one decision: while another admin holds the payment (still checking it, claim.js), nobody else decides it.
     const claimed = rules.claimBlock(admin.email, p, Date.now());
     if (claimed) fail(claimed);
@@ -274,6 +279,8 @@ export const adminFixAmount = onCall(async (req) => {
   if (!p0.exists) fail('Payment not found.');
   const p1 = p0.data();
   if (p1.status !== 'to-check') fail('The amount can only be changed while the payment is waiting for a check.');
+  // 2.83.0, the review of #326: a top-up's amount is the difference to its bank line or slip, worked out when it was asked for.
+  if (p1.topUpOf) fail(`The amount of a top-up is the difference to the bank line or slip of ${p1.topUpOf}. Reject it and ask for a new top-up instead.`);
   const claimed = rules.claimBlock(admin.email, p1, Date.now());
   if (claimed) fail(claimed);
   if (amt === Number(p1.amount)) fail(`The amount is already ${rand(amt)}.`);

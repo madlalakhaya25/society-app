@@ -8,7 +8,11 @@
 //                      asks for it (then it is theirs) and a different full admin confirms it
 //   adminTopUpDismiss  a full admin takes Claude's suggestion off, with why
 //   topUpInTx          adminDecidePayment, inside its save: checks again that the first payment is still confirmed and that the bank line
-//                      holds both, and ties the line to the top-up when it is confirmed
+//                      holds both, and ties the line to the top-up when it is confirmed (topUpPre reads, before that save, which bank
+//                      records name the first payment or the chosen line now, so a line tied meanwhile is caught)
+// The review of #326 (24 Dec 2026): a free bank line chosen for a top-up is held from the moment it is asked for: the line's record names
+// the first payment and the waiting top-up (pendingTopUp), so nobody records it again or ties it elsewhere meanwhile, and it is given
+// back as it was when the top-up is rejected.
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
 import * as ledger from './ledger.js';
@@ -24,7 +28,7 @@ const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`${S
 const PAY = /^P-\d{4,6}$/, LINE_KEY = /^L[0-9a-f]{16}$/;
 const CENT = 0.005;
 /** The fields of a payment the top-up checks read for every payment (the rest stays in the database). */
-export const TOPUP_FIELDS = ['no', 'bp', 'amount', 'status', 'topUpOf', 'topUpSuggest', 'topUpOpen', 'method', 'paidOn', 'file', 'archived', 'proofRead', 'robotRead', 'decidedAt', 'receivedAt'];
+export const TOPUP_FIELDS = ['no', 'bp', 'amount', 'status', 'topUpOf', 'topUp', 'topUpSuggest', 'topUpOpen', 'method', 'paidOn', 'file', 'archived', 'proofRead', 'robotRead', 'decidedAt', 'receivedAt'];
 const livePays = (sid) => all(sid, 'payments', 'no', (q) => ledger.only(q.where('status', 'in', ['to-check', 'confirmed']), TOPUP_FIELDS));
 const withId = (sid, c, key) => ledger.readAll(db().collection(`${S(sid)}/${c}`), key, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
 /** How the real amount is known, in words for the log and the confirm card. */
@@ -45,14 +49,45 @@ async function topUpFacts(sid, no, key = '') {
   if (key && !ties.length) {
     const l = (await db().doc(`${S(sid)}/bankLines/${key}`).get()).data();
     if (!l) fail('That bank line was not found. Save the statement in Bank vs app first.');
-    chosen = { key, d: l.d, desc: l.desc || '', in: Number(l.in || 0) };
+    chosen = { key, d: l.d, desc: l.desc || '', in: Number(l.in || 0), park: !!l.park };
     chosenTie = lines.find((x) => x.id === key) || null;
     chosenDeps = deposits.filter((d) => d.lineKey === key);
     payers = (await all(sid, 'payers', 'id').catch(() => [])).filter((x) => x && !x.removed);
   }
   const copies = ties.length ? ties.flatMap((t) => copiesOf({ key: t.key || '', day: t.day, amount: t.amount }, deposits, owners))
     : chosen ? copiesOf({ key, day: chosen.d, amount: chosen.in }, deposits, owners) : [];
-  return { p, pRef, payments: mine, owners, ties, chosen, chosenTie, chosenDeps, payers, copies, deposits, lines };
+  // Its bank lines parked in Bank vs app (the review of #326: never a top-up on a parked line).
+  const tieKeys = [...new Set(ties.map((t) => t.key).filter((k) => LINE_KEY.test(String(k || ''))))];
+  const parked = tieKeys.length ? (await db().getAll(...tieKeys.map((k) => db().doc(`${S(sid)}/bankLines/${k}`)))).filter((x) => x.exists && x.data().park).map((x) => x.id) : [];
+  return { p, pRef, payments: mine, owners, ties, chosen, chosenTie, chosenDeps, payers, copies, deposits, lines, parked };
+}
+
+/**
+ * A chosen free bank line, read again in the save that asks for the top-up (the review of #326): still saved, not parked, with no
+ * note and no payment that counts or waits on it. Fails with why not.
+ */
+async function lineFree(sid, sl, bl, tx) {
+  if (!bl || !bl.exists) fail('That bank line was not found. Save the statement in Bank vs app first.');
+  if (bl.data().park) fail('That bank line is parked in Bank vs app. Take it off the parked list first.');
+  if (!sl || !sl.exists) return;
+  const nos = sl.data().payNos || [];
+  if (!nos.length) fail('That bank line already has a note (dealt with). Put it back on the list in Bank vs app first if that is wrong.');
+  for (const n of nos) {
+    const x = (await tx.get(db().doc(`${S(sid)}/payments/${n}`))).data();
+    if (x && ['to-check', 'confirmed'].includes(x.status)) fail(`That bank line is tied to ${n} now. Choose it again.`);
+  }
+}
+/**
+ * Hold a chosen bank line for a waiting top-up: its record names the first payment and the top-up (pendingTopUp), so recording it again
+ * (adminRecordFromStatement), tying it (Bank vs app) or the app's own ties see it as used. What it held before is kept (pendingBefore),
+ * to give it back as it was if the top-up is rejected (topUpInTx).
+ */
+function holdLine(tx, ref, st, bl, { o, no, admin, at }) {
+  const had = st && st.exists ? st.data() : null;
+  const row = { key: ref.id, d: bl.d, desc: bl.desc || '', amount: Number(bl.in), payNos: [o.no, no], bp: o.bp, how: 'topup', pendingTopUp: no,
+    pendingBefore: had ? { payNos: had.payNos || [], how: had.how || '', note: had.note || '' } : null,
+    note: `Held for top-up ${no} of ${o.no}, asked by ${admin.name}: waiting for a check`.slice(0, 160), by: admin.name, byEmail: admin.email, at };
+  if (had) tx.update(ref, row); else tx.create(ref, row);
 }
 
 /** Credit added by hand on the payment's day for the same money (topup.handCredit): the member's credit history. */
@@ -91,6 +126,8 @@ export const adminTopUps = onCall(async (req) => {
   return {
     pay: { no: p.no, bp: p.bp, amount: Number(p.amount), now, status: p.status, method: p.method || '', paidOn: p.paidOn || '', slip: hasSlip(p), slips: slipAmounts(p), cash: isCashDeposit(p), topUpOf: p.topUpOf || '' },
     line, candidates: admin.robot ? candidates.map(({ desc, ...x }) => x) : candidates, open: open ? open.no : '',
+    // What a top-up to its bank line would give (after the cash deposit fee), or why not.
+    ...(line ? { preview: (({ stop, diff, fee }) => (stop ? { stop } : { diff, fee }))(topUpPlan({ ...f, total: line.total })) } : {}),
     ...(p.topUpSuggest ? { suggest: admin.robot ? { total: p.topUpSuggest.total } : p.topUpSuggest } : {}), max: TOPUP_MAX, fee: CASH_FEE,
   };
 });
@@ -113,23 +150,33 @@ export const adminTopUp = onCall(async (req) => {
   const w = cleanWhy(why), at = new Date(), sug = p.topUpSuggest || null;
   const day = p.paidOn || rules.saDay(rules.whenMs(p.decidedAt) || Date.now());
   const topUp = { of: p.no, total: plan.total, was: plan.now, diff: plan.diff, basis: plan.basis, ...(plan.line != null ? { line: plan.line } : {}), ties: plan.ties, key: plan.basis === 'chosen' ? plan.key : '',
-    day, why: w, by: admin.name, byEmail: admin.email, at, ...(hand ? { hand } : {}),
-    ...(sug ? { suggestedBy: sug.by || 'Claude', suggestedTotal: Number(sug.total) || 0, suggestedWhy: sug.why || '' } : {}) };
-  const note = `Top-up of ${p.no}: ${basisWords(plan)}; ${p.no} counts ${rand(plan.now)}, so ${rand(plan.diff)} more. Asked by ${admin.name}${sug ? ` (suggested by ${sug.by || 'Claude'})` : ''}${w ? `: ${w}` : ''}. It counts from when it is confirmed`
+    day, why: w, by: admin.name, byEmail: admin.email, at, ...(hand ? { hand } : {}), ...(plan.fee ? { fee: plan.fee } : {}),
+    // For the admin who confirms it (the review of #326): the first payment's slip and what was read on it.
+    ofFile: p.file || '', slips: slipAmounts(p),
+    // The admin Claude works for may ask for it, never confirm it (rules.confirmBlock, the owner's decision on the review of #326).
+    ...(sug ? { suggestedBy: sug.by || 'Claude', suggestedByEmail: String(sug.byEmail || '').toLowerCase(), suggestedTotal: Number(sug.total) || 0, suggestedWhy: sug.why || '' } : {}) };
+  const note = `Top-up of ${p.no}: ${basisWords(plan)}; ${p.no} counts ${rand(plan.now)}${plan.fee ? `, less the cash deposit fee (${rand(plan.fee)}, kept by the society)` : ''}, so ${rand(plan.diff)} more. Asked by ${admin.name}${sug ? ` (suggested by ${sug.by || 'Claude'})` : ''}${w ? `: ${w}` : ''}. It counts from when it is confirmed`
     + `${hand ? `. ${hand} ${admin.name} said it is not` : ''}`;
   const origRef = f.pRef;
+  // A free bank line chosen for it (the review of #326): held in the same save, so nobody records or ties it meanwhile.
+  const slRef = plan.basis === 'chosen' ? db().doc(`${S(sid)}/statementLines/${plan.key}`) : null;
+  const blRef = plan.basis === 'chosen' ? db().doc(`${S(sid)}/bankLines/${plan.key}`) : null;
   const r = await filePayment(sid, admin, society, { bp: p.bp, items: [], amount: plan.diff, paidOn: day, method: p.method || 'EFT', from: `Top-up of ${p.no}`, source: 'topup', note, allowDup: allowDup === true, topUp,
-    claim: { refs: [origRef],
+    claim: { refs: slRef ? [origRef, slRef, blRef] : [origRef],
       // Checked again in the save: still confirmed, and no other top-up of it waiting (two admins at once make one, never two).
-      check: async ([snap], tx) => {
+      check: async ([snap, sl, bl], tx) => {
         const o = snap.exists ? snap.data() : null;
         if (!o || o.status !== 'confirmed') fail(`${p.no} is not confirmed any more.`);
         if (o.topUpOpen) {
           const x = (await tx.get(db().doc(`${S(sid)}/payments/${o.topUpOpen}`))).data();
           if (x && x.status === 'to-check') fail(`${o.topUpOpen}, a top-up of ${p.no}, is waiting for a check. A different admin confirms or rejects it first.`);
         }
+        if (slRef) await lineFree(sid, sl, bl, tx);
       },
-      write: (tx, newNo) => tx.update(origRef, { topUpOpen: newNo, ...(sug ? { topUpSuggest: null, topUpSuggestDone: { ...sug, asked: newNo, askedBy: admin.name, askedAt: at } } : {}) }) } });
+      write: (tx, newNo, mbp, snaps) => {
+        tx.update(origRef, { topUpOpen: newNo, ...(sug ? { topUpSuggest: null, topUpSuggestDone: { ...sug, asked: newNo, askedBy: admin.name, askedAt: at } } : {}) });
+        if (slRef) holdLine(tx, slRef, snaps[1], snaps[2].data(), { o: p, no: newNo, admin, at });
+      } } });
   await log(sid, admin, 'Top-up asked', `${r.no} ${p.bp} ${rand(plan.diff)}: top-up of ${p.no} from ${rand(plan.now)} to ${rand(plan.total)} (${basisWords(plan)})${sug ? `, suggested by ${sug.by || 'Claude'}` : ''}${w ? `: ${w}` : ''}${hand ? `; warned: ${hand}` : ''}. A different admin confirms it`);
   return { payNo: r.no, of: p.no, diff: plan.diff, items: r.items, plan: r.plan, ...(r.held ? { held: r.held } : {}) };
 });
@@ -158,7 +205,8 @@ export const adminTopUpSuggest = onCall(async (req) => {
       const plan = topUpPlan({ ...f, total: Number(it.total), why });
       if (plan.stop) throw new Error(plan.stop);
       const hand = await handWarn(sid, f.p, plan.diff);
-      const sug = { total: plan.total, diff: plan.diff, basis: plan.basis, key: plan.basis === 'chosen' ? plan.key : '', why, ...(hand ? { hand } : {}), by: admin.name, at: new Date() };
+      // byEmail: the admin Claude works for, who may ask for it but never confirm it (rules.confirmBlock).
+      const sug = { total: plan.total, diff: plan.diff, basis: plan.basis, key: plan.basis === 'chosen' ? plan.key : '', why, ...(hand ? { hand } : {}), by: admin.name, byEmail: String(admin.forEmail || admin.email || '').toLowerCase(), at: new Date() };
       await f.pRef.update({ topUpSuggest: sug });
       await log(sid, admin, 'Top-up suggested by Claude', `${no} ${f.p.bp}: ${rand(plan.now)} to ${rand(plan.total)}, ${rand(plan.diff)} more (${basisWords(plan)})${why ? `: ${why}` : ''}${hand ? `; ${hand}` : ''}. A full admin asks for it, a different one confirms it`);
       saved.push({ no, diff: plan.diff });
@@ -185,57 +233,99 @@ export const adminTopUpDismiss = onCall(async (req) => {
   return { ok: true, total: s.total };
 });
 
+/** A deposit record made from a statement line (adminRecordFromStatement), not one added by hand. As adminpay.js fromStatement. */
+const fromStatement = (id) => /^line[0-9a-f]{24}$/.test(String(id || ''));
+
 /**
- * Inside adminDecidePayment's save, for a top-up (p.topUpOf), before anything is written: reads the first payment, the bank line records
- * and the payments on them. Confirming: the first payment must still be confirmed, and what is tied to the line with the top-up may never
- * be more than the line (a slip: never more than the slip's amount). Returns write(tx), which ties the line to the top-up (confirmed) and
- * clears the first payment's open top-up (either way).
+ * Before adminDecidePayment's save, for a top-up (the review of #326; a save reads records, never lists): which bank records name its
+ * first payment now, and, for a chosen line, which deposit records were made from that line. topUpInTx reads each of them again in the
+ * save. Returns { paths: { [path]: 'tie' | 'copy' } } or null for any other payment.
  */
-export async function topUpInTx(tx, sid, p, decision) {
+export async function topUpPre(sid, p) {
+  if (!p || !p.topUpOf) return null;
+  const t = p.topUp || {}, o = p.topUpOf;
+  const [deposits, lines, bl] = await Promise.all([withId(sid, 'deposits', 'id'), withId(sid, 'statementLines', 'key'),
+    t.basis === 'chosen' && LINE_KEY.test(String(t.key || '')) ? db().doc(`${S(sid)}/bankLines/${t.key}`).get() : null]);
+  const paths = {};
+  for (const l of lines) if ((l.payNos || []).includes(o)) paths[`${S(sid)}/statementLines/${l.id}`] = 'tie';
+  for (const d of deposits) if (d.status === 'assigned' && (d.payNo === o || (d.alsoPays || []).includes(o))) paths[`${S(sid)}/deposits/${d.id}`] = 'tie';
+  if (bl && bl.exists) {
+    const b = bl.data();
+    for (const d of deposits) if (d.lineKey === t.key || (fromStatement(d.id) && d.date === b.d && Math.abs(Number(d.amount) - Number(b.in)) < CENT)) paths[`${S(sid)}/deposits/${d.id}`] ||= 'copy';
+  }
+  return { paths };
+}
+
+/**
+ * Inside adminDecidePayment's save, for a top-up (p.topUpOf), before anything is written: reads the first payment, the bank records that
+ * name it (pre: topUpPre) and the payments on them. Confirming: the first payment must still be confirmed, tied to the same bank records
+ * as when the top-up was asked (a line tied meanwhile: ask again on that line), with no other payment on them, and what is tied to the
+ * line with the top-up may never be more than the line less the cash deposit fee (a slip: never more than the slip shows). Returns
+ * write(tx), which ties the line to the top-up (confirmed), gives a held line back as it was (rejected), and clears the first payment's
+ * open top-up either way.
+ */
+export async function topUpInTx(tx, sid, p, decision, pre = null) {
   const t = p.topUp || {}, oRef = db().doc(`${S(sid)}/payments/${p.topUpOf}`);
   const o = (await tx.get(oRef)).data();
   if (!o) fail(`${p.topUpOf}, the payment this tops up, was not found. Reject this top-up.`);
   const clear = (tx2, more = {}) => tx2.update(oRef, { ...(o.topUpOpen === p.no ? { topUpOpen: null } : {}), ...more });
-  if (decision !== 'confirmed') return { write: (tx2) => clear(tx2) };
+  const heldRef = t.basis === 'chosen' && LINE_KEY.test(String(t.key || '')) ? db().doc(`${S(sid)}/statementLines/${t.key}`) : null;
+  const held = heldRef ? await tx.get(heldRef) : null;
+  const holding = !!(held && held.exists && held.data().pendingTopUp === p.no);
+  if (decision !== 'confirmed') {
+    return { write: (tx2) => { if (holding) giveBack(tx2, heldRef, held.data()); clear(tx2); } };
+  }
   if (o.status !== 'confirmed') fail(`${o.no}, the payment this tops up, is ${String(o.status || '').replace(/-/g, ' ')} now. Reject this top-up.`);
-  const refs = (t.ties || []).map((x) => db().doc(`${S(sid)}/${x.kind === 'deposit' ? 'deposits' : 'statementLines'}/${x.id}`));
-  const chosenRefs = t.basis === 'chosen' && t.key ? [db().doc(`${S(sid)}/statementLines/${t.key}`), db().doc(`${S(sid)}/bankLines/${t.key}`)] : [];
-  const snaps = [];
-  for (const r of [...refs, ...chosenRefs]) snaps.push(await tx.get(r));
-  const tieDocs = snaps.slice(0, refs.length).map((s) => (s.exists ? s.data() : null));
-  if (tieDocs.some((d) => !d)) fail(`The bank line of ${o.no} is no longer tied to it. Reject this top-up, or ask again.`);
-  if (chosenRefs.length && snaps[refs.length].exists && !(snaps[refs.length].data().payNos || []).length) fail('The bank line chosen for this top-up was dealt with in the meantime (it has a note). Reject this top-up.');
-  const nos = [...new Set([o.no, ...(o.topUps || []), ...tieDocs.flatMap((d) => [d.payNo, ...(d.alsoPays || []), ...(d.payNos || [])].filter(Boolean)), ...(chosenRefs.length && snaps[refs.length].exists ? snaps[refs.length].data().payNos || [] : [])])].filter((n) => n !== p.no);
+  if (heldRef && !holding) fail(`The bank line chosen for ${p.no} is not held for it any more. Reject this top-up, or ask again.`);
+  // Every bank record that named the first payment, or was made from the chosen line, read again in this save.
+  const prePaths = Object.keys((pre && pre.paths) || {});
+  const tieRefs = (t.ties || []).map((x) => db().doc(`${S(sid)}/${x.kind === 'deposit' ? 'deposits' : 'statementLines'}/${x.id}`));
+  const want = new Set([...tieRefs.map((r) => r.path), ...(heldRef ? [heldRef.path] : [])]);
+  const paths = [...new Set([...tieRefs.map((r) => r.path), ...prePaths])].filter((x) => !heldRef || x !== heldRef.path);
+  const docs = {};
+  for (const path of paths) { const x = await tx.get(db().doc(path)); docs[path] = x.exists ? x.data() : null; }
+  if (heldRef) docs[heldRef.path] = held.data();
+  const names = (d) => !!d && ((d.payNos || []).includes(o.no) || ((d.status === 'assigned') && (d.payNo === o.no || (d.alsoPays || []).includes(o.no))));
+  const tieDocs = tieRefs.map((r) => docs[r.path]);
+  // The review of #326: the tie records must still name the first payment.
+  if (tieDocs.some((d) => !names(d))) fail(`The bank line of ${o.no} is no longer tied to it. Reject this top-up, or ask again.`);
+  // The first payment tied to another bank record meanwhile (a slip top-up whose line was found, or a second line): ask again on it.
+  const lineKeys = new Set([...(t.ties || []).filter((x) => x.kind !== 'deposit').map((x) => x.id), ...tieDocs.map((d) => d && d.lineKey).filter(Boolean)]);
+  const extra = Object.entries(docs).filter(([path, d]) => names(d) && !want.has(path) && !(d.lineKey && lineKeys.has(d.lineKey)));
+  if (extra.length) fail(`${o.no} was tied to a bank line meanwhile. Reject this top-up and ask again from that line.`);
+  // Payments on those records, and records made from the chosen line.
+  const onThem = [...new Set([...tieDocs, ...(heldRef ? [held.data()] : []), ...Object.entries(docs).filter(([path]) => (pre && pre.paths || {})[path] === 'copy').map(([, d]) => d)]
+    .filter(Boolean).flatMap((d) => [...(d.payNos || []), ...(d.status === 'assigned' ? [d.payNo, ...(d.alsoPays || [])] : [])]).filter(Boolean))];
+  const nos = [...new Set([o.no, ...(o.topUps || []), ...onThem])];
   const pays = [];
-  for (const n of nos) { const s = await tx.get(db().doc(`${S(sid)}/payments/${n}`)); if (s.exists) pays.push(s.data()); }
+  for (const n of nos) { if (n === p.no) continue; const x = await tx.get(db().doc(`${S(sid)}/payments/${n}`)); if (x.exists) pays.push(x.data()); }
   const counted = pays.filter((x) => x.status === 'confirmed' && (x.no === o.no || isTopUpOf(x, o.no)));
   const others = pays.filter((x) => ['to-check', 'confirmed'].includes(x.status) && x.no !== o.no && !isTopUpOf(x, o.no));
   if (others.length) fail(`The bank line of ${o.no} is also tied to ${others.map((x) => x.no).join(' and ')} now. Reject this top-up, or put the line right in Bank vs app first.`);
-  const sum = Math.round((counted.reduce((s, x) => s + Number(x.amount || 0), 0) + Number(p.amount || 0)) * 100) / 100;
-  let line = null;
-  if (refs.length) line = Math.round(tieDocs.reduce((s, d) => s + Math.abs(Number(d.amount || 0)), 0) * 100) / 100;
-  else if (chosenRefs.length) {
-    const bl = snaps[refs.length + 1].exists ? snaps[refs.length + 1].data() : null;
-    if (!bl) fail('The bank line chosen for this top-up was not found. Reject it, or ask again.');
-    line = Math.round(Number(bl.in || 0) * 100) / 100;
-  } else line = Number(t.total || 0);
-  if (sum > line + CENT) fail(`${o.no} and its top-ups would be ${rand(sum)}, more than the ${t.basis === 'slip' ? 'slip shows' : 'bank line holds'} (${rand(line)}). Reject this top-up.`);
+  const sum = Math.round((counted.reduce((s2, x) => s2 + Number(x.amount || 0), 0) + Number(p.amount || 0)) * 100) / 100;
+  let line;
+  if (tieRefs.length) line = Math.round(tieDocs.reduce((s2, d) => s2 + Math.abs(Number(d.amount || 0)), 0) * 100) / 100;
+  else if (heldRef) line = Math.round(Number(held.data().amount || 0) * 100) / 100;
+  else line = Number(t.total || 0);
+  const fee = Number(t.fee || 0);
+  if (sum > line - fee + CENT) fail(`${o.no} and its top-ups would be ${rand(sum)}, more than the ${t.basis === 'slip' ? 'slip shows' : 'bank line holds'} (${rand(line)}${fee ? `, less the cash deposit fee of ${rand(fee)}` : ''}). Reject this top-up.`);
   return {
     write: (tx2, by) => {
       const at = new Date(), note = { no: p.no, why: 'top-up', by: by.name, at };
-      refs.forEach((r, i) => {
+      tieRefs.forEach((r, i) => {
         const d = tieDocs[i];
         if (/\/deposits\//.test(r.path)) tx2.update(r, { alsoPays: [...new Set([...(d.alsoPays || []), p.no])], tied: (d.tied || []).concat([note]).slice(-20) });
         else tx2.update(r, { payNos: [...new Set([...(d.payNos || []), p.no])], tied: (d.tied || []).concat([note]).slice(-20) });
       });
-      if (chosenRefs.length) {
-        const st = snaps[refs.length], bl = snaps[refs.length + 1].data();
-        const nosNow = [...new Set([...((st.exists && st.data().payNos) || []), o.no, p.no])];
-        const row = { key: t.key, d: bl.d, desc: bl.desc || '', amount: Number(bl.in), payNos: nosNow, bp: o.bp, note: `Top-up of ${o.no} (${p.no}): asked by ${t.by || 'an admin'}, confirmed by ${by.name}`.slice(0, 160),
-          how: 'topup', by: by.name, byEmail: by.email || '', at };
-        if (st.exists) tx2.update(chosenRefs[0], row); else tx2.create(chosenRefs[0], row);
-      }
+      if (heldRef) tx2.update(heldRef, { pendingTopUp: null, pendingBefore: null, note: `Top-up of ${o.no} (${p.no}): asked by ${t.by || 'an admin'}, confirmed by ${by.name}`.slice(0, 160), by: by.name, byEmail: by.email || '', at });
       clear(tx2, { topUps: [...new Set([...(o.topUps || []), p.no])] });
     },
   };
+}
+
+/** A line held for a top-up that was not accepted, given back as it was: deleted when the top-up made it, else what it held before. */
+function giveBack(tx, ref, d) {
+  const b = d.pendingBefore;
+  if (!b) { tx.delete(ref); return; }
+  tx.update(ref, { payNos: b.payNos || [], how: b.how || '', pendingTopUp: null, pendingBefore: null, note: b.note || '' });
 }

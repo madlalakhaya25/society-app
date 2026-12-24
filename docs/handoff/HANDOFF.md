@@ -177,6 +177,12 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
   **The owner's decision of 24 Dec 2026: R5 or less more on a cash or ATM deposit is the cash deposit fee, kept by the society: no
   top-up** (also in `society-facts`). Known gaps: a slip-based top-up stays "not seen in the bank" until its line is tied; tying the
   first payment's line later does not add an already confirmed top-up to it (an admin ties it as usual). Member translations are drafts.
+  After the review of #326: a chosen free line is held at the ask (`statementLines/{key}` with `payNos` [first, top-up] and
+  `pendingTopUp`, `pendingBefore` to give it back on reject); `topUpPre` + `topUpInTx` read the first payment's bank records again in
+  the confirm (a save reads documents, not lists: a record created between the two reads is not seen; the held line covers the keyed
+  paths). Undo/re-open of a payment with a live top-up is refused (`topup.topUpHold`); `adminFixAmount` refuses top-ups. Slip top-ups
+  need a read amount, once per payment; R1,000 in all per payment; R5 cash fee once per cash line (`topUp.fee`). The admin Claude works
+  for never confirms a top-up Claude suggested (`topUp.suggestedByEmail`, `claim.confirmBlock`); B ticks the hand-credit warning (`handOk`).
 
 ## 4. Open items
 

@@ -24,11 +24,16 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   bank yet, wrong amount, counted twice, belongs to someone else, an admin will contact you). What an admin types is never shown to members.
 - **The cash deposit fee** (the owner's decision of 24 Dec 2026): a member who pays by cash deposit or at an ATM adds R5 for the
   bank's charge (R80 for R75, R70 for R65). Those R5 are the cash deposit fee, kept by the society: never money paid ahead, never
-  given back, no top-up. Say "the cash deposit fee (R5, kept by the society)", not "the bank's fee".
+  given back, no top-up. When a cash or ATM line holds more than R5 extra, R5 is still taken off once per cash line (R155 in cash
+  captured as R75: the top-up is R75, not R80). Say "the cash deposit fee (R5, kept by the society)", not "the bank's fee".
 - **A top-up** (2.83.0): when a payment was confirmed for less than the money in the bank (R90 in the bank, R75 confirmed), a full admin
-  asks for a top-up of the difference and a **different** full admin confirms it (Claude may only suggest one). It pays what the member
+  asks for a top-up of the difference and a **different** full admin confirms it (Claude may only suggest one; when it did, the admin
+  Claude works for may ask for it but never confirm it). The admins who recorded or confirmed the first payment may confirm its top-up;
+  only the admin who asked for it may not. It pays what the member
   owes now (joining fee, then contributions oldest first), the rest becomes money paid ahead. It counts from when it is confirmed, never
-  earlier: it never ends a hold or makes a payment "on time" back in time. At most R1,000 more; never for R5 or less on a cash deposit.
+  earlier: it never ends a hold or makes a payment "on time" back in time. At most R1,000 in top-ups per payment in all; never for R5 or
+  less on a cash deposit; from a slip only when a read of the slip shows the amount, once per payment. A payment with a top-up that
+  counts or waits is never undone or re-opened on its own: its top-up is undone or rejected first.
   The member reads "R15 added to your money paid ahead (your R90 payment on 1 Dec 2026)." (or "paid what you owed").
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.

@@ -20,6 +20,14 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - A warning before asking when money paid ahead was added by hand the day the payment was confirmed for the same difference ("If that was this money, do not top up"); the admin must say it is not the same money, and the top-up keeps the warning.
 - The confirm is checked again in the same save: the first payment still confirmed, no other member's payment on the line, and the total not more than the line.
 
+### The review of this release (24 December 2026), fixed before release
+- **A free bank line chosen for a top-up is held from the moment it is asked for**: its record names the first payment and the waiting top-up, so nobody records it from the statement, ties it in Bank vs app or has the app tie it meanwhile ("already tied to P-… and P-…"). A rejected top-up gives the line back as it was. The confirm reads every bank record of the first payment again in its save: a record made from the chosen line, a line tied to the first payment meanwhile ("ask again from that line"), or a tie that no longer names it, stops the confirm.
+- **A payment with a top-up that counts or waits is never undone or re-opened on its own** ("P-… has a top-up (P-…). Undo or reject it first"); a top-up's amount is never changed (reject it and ask again), and a top-up is not "undone and checked again". A rejected top-up re-opened by a super admin is its payment's open top-up again (never one whose chosen line was given back).
+- **From a slip only when a read of the slip shows the amount** (the phone's, or Claude's when it was sure), once per payment; otherwise tie the bank line first. **At most R1,000 in top-ups per payment in all.** Never on a parked bank line.
+- **The cash deposit fee once per cash line** (the owner): when a cash or ATM line holds more than R5 extra, R5 is still taken off (R155 in cash captured as R75: a R75 top-up).
+- **The owner's decision: when Claude suggested a top-up, the admin Claude works for may ask for it, never confirm it** ("Claude suggested this top-up for you, so a different admin must confirm it."). The admins who recorded or confirmed the first payment may confirm its top-up.
+- **The confirm card** shows what the top-up is of, the real amount and how it is known, the first payment's slip ("View the slip of P-…") and what was read on it, the cash deposit fee taken off, and, highlighted, credit added by hand that day for the same difference: the admin who confirms says "It is not the same money" too.
+
 ## [2.82.0] - 2026-12-24
 
 **Withdraw my recording** (the owner, 24 December 2026). No rule, amount, hold or waiting period changes, and the two-admin rule is untouched: withdrawing confirms nothing.
