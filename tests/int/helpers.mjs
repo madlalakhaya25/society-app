@@ -46,6 +46,11 @@ export async function readDoc(path) {
   const [row] = await rpc('doc_get', { paths: [path] });
   return row.data;
 }
+/** 2.65.0: the version of each document (how many times it was written; 0 when it does not exist), straight from the database. */
+export async function versionsOf(paths) {
+  const rows = await rpc('doc_get', { paths });
+  return Object.fromEntries(rows.map((r) => [r.path, Number(r.version)]));
+}
 /** 2.30.0: every document of one collection (up to 5,000), data only, straight from the database (for checking what was saved). */
 export async function listDocs(parent, filters = []) {
   const rows = await rpc('doc_query', { parent_path: parent, filters: filters.map(([f, op, v]) => ({ f, op, v })), order_field: null, order_desc: false, max_rows: 5000, grp: false, count_only: false });

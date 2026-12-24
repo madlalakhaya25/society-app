@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.66.0, slip storage (the rules are in slipstore.js): the server parts.
-//   fileStats / fileSizes   what the file storage holds (the database functions file_stats and file_sizes, 20261224120000)
+//   fileStats / fileSizes   what the file storage holds (the database functions file_stats and file_sizes, 20261224130000)
 //   busyFor                 what the rest of the app still has open on payments whose slip could be deleted
 //   removeSlipFile          the ONLY place a slip is deleted from storage: it refuses any file that is not a payment's own slip
 //   storageStats / noteStorage   the times kept by the backup script's calls (stats/storage)
