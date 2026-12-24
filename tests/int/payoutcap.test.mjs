@@ -74,7 +74,16 @@ test('the final part is refused while the family would get more than the money s
     'This would pay the family R3,500 in all, but only R2,000 of the R4,000 collected has been seen in the bank (R2,000 still to be seen, of which R1,000 is cash handed to an admin). '
     + 'Upload a newer bank statement in the bank statement check and link its lines, then try again. To pay it anyway, ask a second admin (Pay more than banked).');
   assert.strictEqual((await req()).parts.length, 1, 'nothing was paid');
-  // P-0003's bank line is linked: R3,000 seen, still less than R3,500.
+  // 2.72.3: Claude's "seen in the bank" mark on P-0003 does not count until a full admin confirms it.
+  await seed({ [`${S}/payments/P-0003`]: { seenOnStatement: { at: new Date(), from: '2026-12-01', to: '2026-12-05', by: 'Claude for Admin A', robot: true } } }, true);
+  assert.deepStrictEqual([(await C.call('adminPayoutBanked', PAY)).banked, (await C.call('adminPayoutBanked', PAY)).unseen], [2000, ['P-0003', 'P-0004']]);
+  assert.deepStrictEqual((await C.call('adminSeenPending', { sid: SID })).list.map((x) => x.no), ['P-0003']);
+  const ok = await B.call('adminSeenDecide', { sid: SID, no: 'P-0003', seen: true });
+  assert.deepStrictEqual([ok.ok, ok.seen], [true, true]);
+  assert.strictEqual((await readDoc(`${S}/payments/P-0003`)).seenOnStatement.ok.by, 'Admin B');
+  assert.strictEqual((await C.call('adminPayoutBanked', PAY)).banked, 3000, 'confirmed by a person: it counts');
+  assert.deepStrictEqual((await C.call('adminSeenPending', { sid: SID })).list, []);
+  // P-0003's bank line is linked too: R3,000 seen, still less than R3,500.
   await seed({ [`${S}/statementLines/L00000000000000c2`]: line('L00000000000000c2', ['P-0003']) });
   assert.match(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP FINAL' })), /only R3,000 of the R4,000 collected has been seen in the bank \(R1,000 still to be seen, of which R1,000 is cash handed to an admin\)\. Up to R500 can be paid now\./);
 });

@@ -21,7 +21,7 @@ const READS = [
   'adminAlerts', 'adminOwed', 'adminDeposits', 'adminUsage', 'adminIdeas', 'adminDoubles', 'adminPayers', 'adminPayerMemory', 'adminFlags',
   'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
   'adminSendList', 'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
-  'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches',
+  'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches', 'adminSeenPending',
 ];
 
 /** The money and member-changing actions the owner named (2.64.0): each must be an action, sorted as a change, and log. */
@@ -35,6 +35,7 @@ const MUST_LOG = [
   'adminSetLook', 'adminSetLoader', 'adminSetWaitFrom', 'adminSetRulesVersion', 'adminSetNotice', 'adminSetHelpCell', 'adminSetAdmin', 'adminSetPayoutApprovers', // settings
   'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', // bank vs app
   'adminRobotSuggest', 'adminRobotDoubleNote', 'adminRobotSuggestUndo', 'adminPayerSuggest', 'adminSettleLines', // Claude (the robot); 2.72.1: its ties are suggestions, logged
+  'adminMarkSeen', 'adminSeenDecide', // 2.72.3: a person confirms or takes off Claude's "seen in the bank" mark
   'submitPayment', 'submitRequest', 'memberChangeCode', 'memberSaveFamily', 'acceptPopia', 'memberSetId', 'memberBankLetter', 'memberRequestAddPerson', // members themselves
   'adminMarkReminded', 'adminSaveProofFacts', // were not logged before 2.64.0
   'adminSetPayMethod', // 2.73.0: EFT or a cash deposit

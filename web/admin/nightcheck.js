@@ -21,7 +21,7 @@ export const WHAT_TO_DO = {
   // 2.41.0: money out (costs, bank charges, a bank fee on a payout) is booked from the statement in Fix the money.
   // 2.56.0: Bank vs app explains the gap group by group, each with one button.
   statement: 'Open Money, Bank vs app: it shows what makes up the gap, group by group, with one button for each. If its lines are not saved, upload the statement there.',
-  bank: 'Open Money, Bank vs app: these are in "In the app, not seen in the bank", or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin.',
+  bank: 'Open Money, Bank vs app: these are in "In the app, not seen in the bank", or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": look for it on the bank statement and tap Yes, seen in the bank or Not seen at the top of this page.',
   twoOpen: 'Close the extra contribution, or ask a developer.',
   robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
   boost: 'Open the support request (Help to finish) and the member\'s credit history. Gifts and money given back are only made by the app: ask a developer, and do not change credit by hand for it.',
@@ -81,10 +81,41 @@ export async function moneyCheckView() {
     <p class="muted">Every night the app checks that its money records agree with each other: payments, credit, contributions, payouts, the ledger and the bank statement. It only reads. It shows record numbers, never names.</p>
     <div id="mc">${loading()}</div></section>`);
   S.cur = 'nightcheck';
-  await loadMoneyCheck(true);
+  await Promise.all([loadMoneyCheck(true), loadSeenPending()]);
   paint();
   // 2.38.0: opened with "Run the money check now" (after a repair): run it once, as Run it now does.
   if (S.mcRunNow) { S.mcRunNow = false; const b = $('mc-run'); if (b) b.click(); }
+}
+
+/**
+ * 2.72.3 (the owner: Claude's "seen in the bank" marks must not count until a person confirms them): the card of Claude's marks no
+ * person has confirmed yet (pure). list: adminSeenPending's list (null: could not be read). Each with "Yes, seen in the bank" and
+ * "Not seen" (any full admin; app.js sends them to seenDecide). Numbers only, never names.
+ */
+export function seenCardHtml(list) {
+  if (!Array.isArray(list) || !list.length) return '';
+  const row = (x) => `<p class="iline" data-seenrow="${esc(x.no)}"><b>${esc(x.no)} · ${esc(rands(Math.round(Number(x.amount) * 100)))}</b> <span class="muted">${esc(x.bp)} · paid ${esc(fmtDate(x.paidOn) || x.paidOn)}${x.status === 'to-check' ? ' · still waiting for a check' : ''} · Claude: on the statement ${esc(fmtDate(x.from) || x.from)} to ${esc(fmtDate(x.to) || x.to)}</span><br>
+    <button class="link inl" type="button" data-seenyes="${esc(x.no)}">Yes, seen in the bank</button> <button class="link inl" type="button" data-seenno="${esc(x.no)}">Not seen</button></p>`;
+  return `<div class="card" id="seenwait"><h2 style="margin-top:0">Claude saw these in the bank <small>${list.length}</small></h2>
+    <p class="muted">Claude matched these payments to a bank statement. They do not count as seen in the bank, and not for paying a family, until a full admin finds each one on the statement and taps Yes. Not seen takes Claude's mark off.</p>
+    ${list.slice(0, 100).map(row).join('')}${list.length > 100 ? `<p class="muted">The first 100 of ${list.length}.</p>` : ''}</div>`;
+}
+/** Claude's marks waiting for a person (full admins); null when they cannot be read. */
+export async function loadSeenPending() {
+  if (!full()) return null;
+  const r = await run('adminSeenPending', {}, false).catch(() => null);
+  S.seenPending = r ? r.list : null;
+  return S.seenPending;
+}
+/** "Yes, seen in the bank" or "Not seen" on one of Claude's marks (this page and a payment's card in To do). true when saved. */
+export async function seenDecide(no, seen) {
+  try {
+    await run('adminSeenDecide', { no, seen }, 'Saving…');
+  } catch (e) { toast(e.message, 'err'); return false; }
+  toast(seen ? `${no}: seen in the bank. It counts now.` : `${no}: Claude's mark is taken off.`);
+  if (Array.isArray(S.seenPending)) S.seenPending = S.seenPending.filter((x) => x.no !== no);
+  if (S.cur === 'nightcheck') paint();
+  return true;
 }
 
 function paint() {
@@ -92,7 +123,7 @@ function paint() {
   if (S.moneyCheck && S.moneyCheck.failedToLoad) { box.innerHTML = '<p class="msg err">Could not load the money check. Try again in a moment.</p>'; return; }
   const c = S.moneyCheck && S.moneyCheck.check;
   const runBtn = '<button class="btn" type="button" id="mc-run">Run it now</button>';
-  if (!c) { box.innerHTML = `<div class="card"><p>Not run yet. It runs every night after the hold check.</p>${runBtn}</div>`; wire(); return; }
+  if (!c) { box.innerHTML = `<div class="card"><p>Not run yet. It runs every night after the hold check.</p>${runBtn}</div>${seenCardHtml(S.seenPending)}`; wire(); return; }
   const bad = c.checks.filter((x) => x.status === 'fail'), un = c.checks.filter((x) => x.status === 'unchecked'), ok = c.checks.filter((x) => x.status === 'ok');
   // 2.41.0: when a check found something, Fix the money shows it with the fixes for it.
   const fixBtn = bad.length ? '<button class="btn alt" type="button" data-go="fixmoney">Fix the money</button>' : '';
@@ -104,7 +135,7 @@ function paint() {
     <p class="muted"><b>What to do:</b> ${esc(WHAT_TO_DO[x.id] || 'Ask a developer.')}</p></div>`;
   const unCard = un.length ? `<div class="card"><h2 style="margin-top:0">Could not check</h2>${un.map((x) => `<p><b>${esc(x.title)}</b><br><span class="muted">${esc(x.note || '')}</span></p>`).join('')}<p class="muted">The other checks still ran. Run it again later; if it keeps happening, ask a developer.</p></div>` : '';
   const okCard = ok.length ? `<div class="card"><h2 style="margin-top:0">Passed</h2>${ok.map((x) => `<p>${icon('check')}${esc(x.title)}${x.note ? ` <span class="muted">${esc(x.note)}</span>` : ''}</p>`).join('')}</div>` : '';
-  box.innerHTML = head + bad.map(card).join('') + unCard + okCard;
+  box.innerHTML = head + seenCardHtml(S.seenPending) + bad.map(card).join('') + unCard + okCard;
   wire();
 }
 

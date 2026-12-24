@@ -370,10 +370,10 @@ function doublesHtml() {
   return parts.join('') || empty('No possible doubles right now.');
 }
 /** Waiting payments the bank statement shows arrived, that this admin may confirm (not cash they recorded themselves). Payments
- * Claude matched are left out: a person opens each of those. */
+ * Claude matched are left out: a person opens each of those (2.72.3: unless a full admin already confirmed Claude's mark). */
 function seenToConfirm() {
   const me = String(S.me.email || '').toLowerCase();
-  return (S.todo.payments || []).filter((x) => x.seenOnStatement && !x.seenOnStatement.robot && !amountStop(x) && String(x.recordedBy || '').toLowerCase() !== me);
+  return (S.todo.payments || []).filter((x) => x.seenOnStatement && (!x.seenOnStatement.robot || !!(x.seenOnStatement.ok && x.seenOnStatement.ok.by)) && !amountStop(x) && String(x.recordedBy || '').toLowerCase() !== me);
 }
 function seenWire() { const b = $('seen-go'); if (b) b.onclick = confirmSeen; }
 /** "Confirm the N on the statement": the statement decides. One by one on the server, with the usual 5-second undo first. */

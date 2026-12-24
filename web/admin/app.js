@@ -13,7 +13,7 @@ import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, pageCheck } from './shell.js';
 import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
-import { moneyCheckView } from './nightcheck.js';
+import { moneyCheckView, seenDecide } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind } from './todoitems.js';
 import { takeShared, quickView, findView, memberView, endQueue } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
@@ -282,6 +282,8 @@ document.addEventListener('click', (ev) => {
     if (amt === Number(x.amount)) return toast(`It is already ${R(amt)}.`);
     return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`); return loadTodo().then(() => todoView('payments')); }, (e) => toast(e.message, 'err')));
   }
+  // 2.72.3: one of Claude's "seen in the bank" marks, decided by a person (Money check page, or the payment's card in To do).
+  if (d.seenyes || d.seenno) return seenDecide(d.seenyes || d.seenno, !!d.seenyes).then((ok) => ok && S.cur !== 'nightcheck' && loadTodo().then(() => todoView('payments')));
   if (d.addproof != null) {
     const i = Number(d.addproof), x = S.todo.payments[i], f = $('apf' + i) && $('apf' + i).files[0];
     if (!x) return; if (!f) return toast('Choose the photo or PDF first.');

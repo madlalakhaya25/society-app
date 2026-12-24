@@ -22,7 +22,8 @@ the confirmed payments on the nightly "Confirmed payments seen in the bank" list
 `suggest`). Suggest a line for one of them with `settle` only when your 100%-sure rules prove it: the same amount and date, plus a
 reference, time, branch or transaction number that is the same on slip and line. Since 2.72.1 (the owner: "make claude suggest only")
 `settle` never ties a line: a line with `payNos` is kept as your suggestion ("Suggested by Claude", with your `why`) and two admins
-approve it in Bank vs app. A line tied to the wrong payment, or a confirmed
+approve it in Bank vs app. Since 2.72.3 your `seen` marks are suggestions too: they count as seen in the bank (and for the payout
+cap) only once a full admin confirms each one ("Yes, seen in the bank" on the Money check page). A line tied to the wrong payment, or a confirmed
 payment that is the same money as another or as credit added by hand: suggest it with `node tools/money/robot.mjs repair-suggest
 rows.json` (step 6f; evidence in numbers only). A super admin checks the rows again and a different full admin approves; you never
 apply, approve, move or undo. 2.41.0: when the ledger and the statement are apart, book the money out that is not in the ledger

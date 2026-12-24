@@ -11,7 +11,7 @@
 // (fixes.js kind bankRepair), and only then is each row made, in its own transaction, everything checked again.
 // These are the pure rules (tested with made-up data); lib/adminbankrepair.js reads the records, asks and applies.
 import * as rules from './rules.js';
-import { isCash, bankLineNos } from './banked.js';
+import { isCash, bankLineNos, seenCounts } from './banked.js';
 import { byHand } from './payhistory.js';
 
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
@@ -136,7 +136,7 @@ export function moveCheck(r, { lines = [], deposits = [], pays = new Map() } = {
   if (!r.shared) {
     const p = pays.get(r.fromPayNo);
     const looked = others.some((l) => !l.robot && l.key === `pay-${r.fromPayNo}`);
-    notSeen = !!p && p.status === 'confirmed' && !isCash(p) && !tied.has(r.fromPayNo) && !p.seenOnStatement && !looked;
+    notSeen = !!p && p.status === 'confirmed' && !isCash(p) && !tied.has(r.fromPayNo) && !seenCounts(p.seenOnStatement) && !looked; // 2.72.3: Claude's mark counts only once confirmed
   }
   return ok({ after, bp: to.bp || '', fromBp: (pays.get(r.fromPayNo) || {}).bp || '', line: { d: line.d || '', amount }, notSeen });
 }

@@ -225,6 +225,16 @@ const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt s
  */
 export const confirmBlocked = (x) => (S.me && S.me.email ? confirmBlock(S.me.email, x) : '');
 /**
+ * 2.72.3: Claude's mark on the "In the bank" line. It counts only once a full admin confirmed it, so until then the card asks:
+ * "Yes, seen in the bank" or "Not seen" (app.js, nightcheck.js seenDecide). Confirming the mark does not confirm the payment.
+ */
+export function robotSeenText(x) {
+  const m = x.seenOnStatement;
+  if (!m || !m.robot) return '';
+  if (m.ok && m.ok.by) return `. Matched by Claude, seen in the bank by ${esc(m.ok.by)}`;
+  return `. Matched by Claude: it does not count until a full admin finds it on the statement. Open the proof and check it yourself before confirming.${full() ? ` <button class="link inl" type="button" data-seenyes="${esc(x.no)}">Yes, seen in the bank</button> <button class="link inl" type="button" data-seenno="${esc(x.no)}">Not seen</button>` : ''}`;
+}
+/**
  * One payment to check. 2.32.0, phone first: the member and amount, the proof, one line about the slip (what Claude read, or else
  * what this page read: slipLineHtml), the warnings (only when there are any), then Reject and Slide to confirm. Everything else is
  * in a "Details" fold: the number and BP, when it was sent and from whom, how and when it was paid, what it pays, the payer, the
@@ -250,7 +260,7 @@ export function payCard(x, i) {
     <div id="pl${i}">${slipLineHtml(x)}</div>
     <div id="pk${i}">${kindAskHtml(x, i)}</div>
     ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
-    ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${x.seenOnStatement.robot ? '. Matched by Claude: open the proof and check it yourself before confirming.' : ''}</p>` : ''}
+    ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${robotSeenText(x)}</p>` : ''}
     ${checkingNow(x) ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
     <div id="pw${i}">${payWarn(x)}</div>
     ${!x.plan && x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}
