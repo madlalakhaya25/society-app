@@ -94,11 +94,11 @@ test('a member who left: the same words', async () => {
 });
 
 test('60 looks a day from one internet address; the reply is never cached', async () => {
-  const { token } = await make();
+  const { token } = await make('BP-0002'); // BP-0001's payment waits for nothing now: it was paid above
   for (let i = 0; i < 60; i++) await errOf(look('b'.repeat(32), '203.0.113.9'));
   assert.match(await errOf(look(token, '203.0.113.9')), /Too many tries today/);
-  assert.strictEqual((await look(token, '203.0.113.10')).bp, 'BP-0001');
+  assert.strictEqual((await look(token, '203.0.113.10')).bp, 'BP-0002');
   const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: ANON_KEY, ...from() }, body: JSON.stringify({ fn: 'payLinkInfo', data: { sid: SID, token } }) });
   assert.strictEqual(r.headers.get('cache-control'), 'no-store');
-  assert.strictEqual((await r.json()).result.bp, 'BP-0001');
+  assert.strictEqual((await r.json()).result.bp, 'BP-0002');
 });
