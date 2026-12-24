@@ -45,7 +45,7 @@ const PAY = '#owecard [data-go="pay"]:visible, #tile-pay:visible';
   if (!/arrived and is being checked/.test(await p.textContent('#acct'))) throw new Error('the card should say the payment arrived');
   log('account summary: ' + (await p.textContent('#acct')).replace(/\s+/g, ' ').slice(0, 90)); await shot('6b-home-signed-in'); await p.click(PAY); await p.waitForTimeout(1200); await p.waitForSelector('#pay-mine [data-go="history"]'); await shot('7-pay-again'); if (!(await p.$('[data-copy]'))) throw new Error('no copy button'); log('pay again: ' + (await p.textContent('#pay-mine')).replace(/\s+/g, ' ').slice(0, 60));
   await goTo('history'); // the old "My payments" screen name still opens every payment
-  await p.waitForSelector('#v-history:not(.hide) .trk .steps'); await p.waitForSelector('#v-history .prow'); await shot('7b-history'); log('history: ' + (await p.textContent('#hist-list')).replace(/\s+/g, ' ').slice(0, 60));
+  await p.waitForSelector('#v-history:not(.hide) .receipt-bead .bi-hourglass'); await p.waitForSelector('#v-history .prow'); // 2.80.0: being checked is the hourglass await shot('7b-history'); log('history: ' + (await p.textContent('#hist-list')).replace(/\s+/g, ' ').slice(0, 60));
   await p.click('#mebtn'); await p.waitForSelector('#v-me:not(.hide)'); if (!/BP-0001/.test(await p.textContent('#me-kv'))) throw new Error('My details does not show the BP number'); await shot('7c-me');
   await goTo('home'); await p.click('#tile-report'); await p.waitForTimeout(600); await shot('8-report'); log('report: ' + (await p.textContent('#rep-block')).slice(0, 60));
   if (await p.isVisible('#rep-mine')) throw new Error('Your requests should be hidden for a member with no requests');

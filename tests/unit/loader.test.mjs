@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.60.0: the loader (the moving picture while a page loads) is a society setting only a super admin changes, with six choices and
-// Bead ring (the one the app always had) as the default. Both sites carry the same pieces and draw every choice. Made-up data only.
+// the bead one as the default (2.80.0: the diamond filling in turn, in place of the ring). Both sites carry the same pieces and draw every choice. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -26,13 +26,13 @@ test.beforeEach(() => {
 });
 const logs = () => Object.keys(docs).filter((p) => p.startsWith(`${S}/log/`)).map((p) => docs[p]);
 
-test('the nine loaders, the same on the server and both sites, with Bead ring (today\'s) as the default', () => {
+test('the nine loaders, the same on the server and both sites, with Beads filling as the default', () => {
   assert.deepStrictEqual(SERVER_LOADERS, ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine', 'circle', 'gold', 'motto']);
   assert.deepStrictEqual(LOADERS.map(([k]) => k), SERVER_LOADERS);
-  assert.deepStrictEqual(LOADERS.map(([, n]) => n), ['Bead ring (today)', 'Comet orbit', 'Drawing ring', 'Heartbeat ripple', 'Three hands', 'Shine and bar', 'Community circle', 'Gathering gold', 'Motto ring']);
+  assert.deepStrictEqual(LOADERS.map(([, n]) => n), ['Beads filling (today)', 'Comet orbit', 'Drawing ring', 'Heartbeat ripple', 'Three hands', 'Shine and bar', 'Community circle', 'Gathering gold', 'Motto ring']);
   assert.strictEqual(SERVER_DEFAULT, 'beads');
   assert.strictEqual(DEFAULT_LOADER, 'beads');
-  assert.strictEqual(currentLoader(), 'beads', 'nothing remembered on this phone: Bead ring');
+  assert.strictEqual(currentLoader(), 'beads', 'nothing remembered on this phone: Beads filling');
   assert.strictEqual(web('member/ui.js'), web('admin/ui.js'));
 });
 
@@ -105,7 +105,12 @@ test('2.63.0: Community circle, Gathering gold and Motto ring bring their own dr
   assert.strictEqual((loaderSvg('gold').match(/class="spk /g) || []).length, 16, 'sixteen specks');
   assert.match(loaderSvg('motto', 'p'), /<path id="ldmpp"[^>]*\/><text><textPath href="#ldmpp"[^>]*>IZANDLA ZIYAGEZANA · BUSIZWE PHUTHUMA ·<\/textPath>/, 'the motto as real words on a path, with its own id');
   assert.notStrictEqual(loaderSvg('motto', ''), loaderSvg('motto', 'p'), 'the loader and the preview never share an id');
-  for (const k of ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine', 'nope']) assert.strictEqual(loaderSvg(k), '', `${k}: no extra drawing`);
+  for (const k of ['comet', 'draw', 'ripple', 'hands', 'shine', 'nope']) assert.strictEqual(loaderSvg(k), '', `${k}: no extra drawing`);
+  // 2.80.0: the default draws the bead diamond: thirteen rings, their beads filling one after another; still under less motion.
+  const fill = loaderSvg('beads');
+  assert.match(fill, /^<svg class="beadsvg ldx" viewBox="0 0 50 50" aria-hidden="true"/);
+  assert.deepStrictEqual([(fill.match(/class="bd-e"/g) || []).length, (fill.match(/class="bd-[ngo] ldb"/g) || []).length], [13, 13]);
+  assert.match(web('member/theme.css'), /\.ld-beads \.ldb\{animation:none;opacity:1\}/);
   const ui = web('member/ui.js');
   assert.match(ui, /box\.insertAdjacentHTML\('afterbegin', loaderSvg\(l\)\)/, 'only the chosen one is put in the page, before the logo');
   assert.match(ui, /<span class="ldlogo">\$\{loaderSvg\(k, 'p'\)\}\$\{LOADER_INNER\}<\/span>/, 'each preview gets its own');

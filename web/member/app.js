@@ -10,10 +10,10 @@ import { planFor, defaultItems, quickSteps, stillOwed, helpCounts } from './mone
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
-import { holdState } from './holdtext.js';
+import { holdState, backAgain } from './holdtext.js';
 import { wayBack, firstPay } from './wayback.js';
 import { dueFor, countdown, daysLeft } from './streak.js';
-import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour } from './beads.js';
+import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, beadIcon } from './beads.js';
 import { quietMarks, quietNow, quietState, quietSteps, quietCalled } from './quiet.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
@@ -24,6 +24,10 @@ import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bi
 const num = (n) => rand(n).replace('R', '');
 
 const $ = (id) => document.getElementById(id);
+// 2.80.0: each Home tile's bead icon (index.html data-bead), and the bead band at the top of Help. The quiet Home keeps the line
+// icons: its candle is the only bead work there.
+for (const e of document.querySelectorAll('.tic[data-bead]')) e.insertAdjacentHTML('beforeend', beadIcon(e.dataset.bead, { cls: 'not-quiet' }));
+$('help-band').innerHTML = bandSvg(32);
 
 /*
  * Language (2.55.14: started first, and Home waits for it). The sentences the page builds were sometimes made before the language
@@ -361,7 +365,9 @@ async function renderAcct() {
   // The main member died and nobody took over yet: the family is told who to speak to.
   const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
   if (QUIET) return paintQuiet(box, late, s, payTile);
-  box.innerHTML = late + homeCard(s) + '<div id="homebud"></div><div id="holdpick"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s); // 2.72.2: #homeref is under the tiles (index.html)
+  // 2.80.0: welcomed once, on the visit they joined: over what is owed, or (all paid) with that line inside it (homeCard).
+  const fresh = isFresh(), card = homeCard(s);
+  box.innerHTML = late + (fresh && !card.includes('id="welcome"') ? welcomeCard() : '') + card + '<div id="homebud"></div><div id="holdpick"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s); // 2.72.2: #homeref is under the tiles (index.html)
   wireOwnBeads(box);
   paintRefTip();
   paintBoost();
@@ -514,7 +520,18 @@ function wayCard(s, w) {
     <ol class="string${w.rows.length > 3 ? ' many' : ''}">${beads}${btns}
     ${li('step', icon('check'), gap ? t('An admin checked your payment') : t('An admin checks your payment'), [], 's')}
     ${li('step', icon('clock'), t('The 72-hour gap'), [t('Counted from when all of it has reached us')], 's')}
-    ${li('end', '<svg class="i" aria-hidden="true"><use href="#i-cover"/></svg>', end[0], end.slice(1))}</ol></div>`;
+    ${li('end', '<svg class="i" aria-hidden="true"><use href="#i-cal"/></svg>', end[0], end.slice(1))}</ol></div>`;
+}
+/** The visit a member joined on (the BP number; kept in the page only), while there is nothing of concern to say first. */
+let WELCOME = '';
+const isFresh = () => WELCOME === ME.bp && ME.status === 'active';
+/**
+ * 2.80.0, welcome after joining: the bead diamond, the society's name, what is true for them now (line: only once nothing is owed;
+ * before that the money card under it says when support starts), and the family list while they are here, if it is still empty.
+ */
+function welcomeCard(line = '') {
+  return `<div class="bhero welcome" id="welcome">${markSvg()}<h2>${esc(t('Welcome to {name}', { name: SOC.name || SOCIETY_NAME }))}</h2>${line ? `<p>${esc(line)}</p>` : ''}`
+    + ((ME.family || []).length ? '' : `<p>${esc(t('Add your family list while you are here.'))}</p>`) + '</div>';
 }
 /**
  * The one status card at the top of Home (2.11.0). It replaces the Pay-now box, the "Contributions: N to pay" row, the number on
@@ -579,6 +596,13 @@ function homeCard(s) {
   // The whole family waits again after coming back (backAt on the people listed); before that release only the main member did.
   const allWait = mainWait && (ME.family || []).some((p) => p.backAt);
   const okTxt = allWait ? t('All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.', { date: shortDay(mainWait), days: WAIT_DAYS }) : mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
+  if (isFresh()) return welcomeCard(okTxt) + (payLine || ahead ? `<div class="st todo">${extra}</div>` : '');
+  // 2.80.0: the first week after a hold is over (holdtext.js backAgain): the day support came back, with the bead calendar.
+  const back = !mainWait && !allWait && backAgain(ME, msOf);
+  if (back) {
+    return `<div class="okcard bhero backcard" id="okcard">${beadIcon('calendar', { big: true })}<p class="big">${esc(t('Your family is supported again.'))}</p>`
+      + `<p>${esc(t('From {date}. Everything late is paid and checked. Siyabonga.', { date: shortDay(back) }))}</p>${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
+  }
   // 2.35.0 (the calm status of layout B): "All paid." on its own line, then the rest, in big words.
   // 2.79.0: the bead mark, or (once they have helped a family) the tick and "Your own beads" under it: one bead detail on a screen.
   const own = ownBeadsCard();
@@ -1402,7 +1426,7 @@ $('b-jn-in').onclick = async () => {
     const own = $('jn-keep').checked;
     const r = await run('memberSignIn', { sid: SID, bp: JOINED.bp, cell: JOINED.cell, code: JOINED.code, ...(own ? { trusted: true } : {}) }, t('Signing in…'));
     member.set(r.token, own);
-    JOINED = null; ME = null; await needMember('home');
+    WELCOME = JOINED.bp; JOINED = null; ME = null; await needMember('home');
   } catch (e) { fail('e-jn-in', e); }
 };
 
@@ -2194,14 +2218,29 @@ function creditTxt(reason) {
       : kind === 'Kept for Help to finish' ? t('Kept for Help to finish: {id}', { id }) : kind === 'Early help used' ? t('Early help used: {id}', { id }) : kind === 'Early help back' ? t('Early help back: {id}', { id })
       : reason === 'Given back after leaving' ? t('Given back after leaving') : reason === 'Taken off by an admin' ? t('Taken off by an admin') : t('Added by an admin');
 }
+/** Being checked, or confirmed in the last 7 days. */
+const freshNews = (p) => p.status === 'to-check' || (p.status === 'confirmed' && Date.now() - msOf(p.decidedAt) < 7 * 864e5);
+/**
+ * 2.80.0: the newest payment as a bead screen: the green tick once it is confirmed (for 7 days), the hourglass while it is being
+ * checked. A payment not accepted or undone, an older one, and a grieving family's keep the card with its steps (trackCard).
+ */
+function receiptCard(p) {
+  const ok = p.status === 'confirmed', items = p.items || [];
+  const name = items.length === 1 && /^L-/.test(items[0]) && !p.boost && !(p.helps || []).length ? callWho(items[0]) : '';
+  const forLine = name ? esc(t('R{amount} for the late {name}', { amount: num(p.amount), name })) : `${esc(rand(p.amount))} · ${forHtml(p)}`;
+  const lines = ok ? [forLine + esc(appliedTxt(p)), esc(t('{no} · checked on {date}. Siyabonga.', { no: p.no, date: shortDay(msOf(p.decidedAt)) }))]
+    : p.held ? [esc(t('Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.', { no: p.no, amount: num(p.amount) }))]
+      : [esc(t('R{amount} is waiting for an admin to check it.', { amount: num(p.amount) })), esc(t('You do not need to send it again.')), `<span class="muted">${esc(p.no)} · ${forHtml(p)}</span>`];
+  return `<div class="receipt-bead bhero">${beadIcon(ok ? 'check' : 'hourglass', { big: true })}<h2>${esc(ok ? t('Payment confirmed') : t('Payment sent'))}</h2>${lines.map((x) => `<p>${x}</p>`).join('')}</div>`;
+}
 /* ---------- Every payment (Pay > Your payments): the newest with its steps (2.49.0, it was on Pay), then every one ---------- */
 async function renderHistory() {
   $('hist-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
   $('hist-new').innerHTML = $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
   busy(true);
   try { await loadAcct(); } catch (e) { $('hist-list').innerHTML = `<p class="msg err">${esc(e.message || String(e))}</p>`; return; } finally { busy(false); }
-  const all = historyList(), newest = newestPayment(all);
-  $('hist-new').innerHTML = newest ? trackCard(newest) : '';
+  const all = historyList(), newest = newestPayment(all), beads = newest && freshNews(newest) && !(await grieving());
+  $('hist-new').innerHTML = newest ? (beads ? receiptCard(newest) : trackCard(newest)) : '';
   $('hist-list').innerHTML = all.length
     ? `<div class="plist">${all.map(payRow).join('')}</div>`
     : `<div class="empty"><span class="eic" aria-hidden="true"><svg class="i"><use href="#i-receipt"/></svg></span><p>${esc(t('No payments yet.'))}</p><button class="btn btn2" type="button" data-go="pay">${esc(t('Pay a contribution'))}</button></div>`;
@@ -2251,8 +2290,9 @@ $('b-me-id').onclick = async () => {
 
 /* The "received" screen after a payment or a support request. */
 /**
- * look: 'joy', a payment that reached us (the bead mark, 2.79.0); 'calm', after a death is reported and for a grieving family: no
- * green tick and nothing cheerful, the candle (2.79.0); '' a payment only saved on this phone: the tick and nothing more (2.53.0).
+ * look: 'joy', a payment that reached us and waits for a check (the bead hourglass, 2.80.0); 'calm', after a death is reported and
+ * for a grieving family: no green tick and nothing cheerful, the muted bead candle; '' a payment only saved on this phone: the tick
+ * and nothing more (2.53.0).
  */
 function done(h, box, what, next, look = '') {
   const joy = look === 'joy', calm = look === 'calm';
@@ -2260,8 +2300,7 @@ function done(h, box, what, next, look = '') {
   $('ok-box').className = calm ? 'msg note' : 'msg ok';
   const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('i, .beadsvg').forEach((x) => x.remove());
   ic.classList.toggle('calm', calm); ic.classList.toggle('beaded', joy);
-  if (joy) ic.insertAdjacentHTML('beforeend', markSvg());
-  if (calm) ic.insertAdjacentHTML('beforeend', '<svg class="i beadsvg" aria-hidden="true"><use href="#i-candle"/></svg>');
+  if (joy || calm) ic.insertAdjacentHTML('beforeend', beadIcon(joy ? 'hourglass' : 'candle-muted', { big: true }));
   if (joy && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     for (let i = 0; i < 14; i++) { const c = document.createElement('i'), a = (i / 14) * 6.283, r = 70 + Math.random() * 40; c.style.cssText = `--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${(Math.random() * 0.2).toFixed(2)}s`; if (!(i % 3)) c.className = 'c2'; ic.appendChild(c); }
   }

@@ -56,3 +56,19 @@ export function holdState(me, payments, msOf, now = Date.now(), late = null, was
   const from = backFrom(Math.max(msOf(last.until), msOf(last.since) || 0));
   return from > saDay(now) ? { kind: 'gap', from } : null;
 }
+
+/** How many days Home says support is back after a hold. */
+export const BACK_SHOW_DAYS = 7;
+
+/**
+ * 2.80.0: the South African day support came back (yyyy-mm-dd), for BACK_SHOW_DAYS days from that day, else ''. Only after a hold that
+ * was really paid for (ended by a payment or by money paid ahead, never one the app took back or a stopped contribution), and only once
+ * its 72 hours are over (holdState says 'gap' until then).
+ */
+export function backAgain(me, msOf, now = Date.now()) {
+  if (!me || (me.onHold && msOf(me.onHold.since))) return '';
+  const last = (me.holds || []).filter((x) => x && !x.void && msOf(x.until)).sort((a, b) => msOf(b.until) - msOf(a.until))[0];
+  if (!last || !['payment', 'credit'].includes(last.endedBy)) return '';
+  const from = backFrom(Math.max(msOf(last.until), msOf(last.since) || 0));
+  return from <= saDay(now) && from > saDay(now - BACK_SHOW_DAYS * 864e5) ? from : '';
+}

@@ -2,8 +2,8 @@
 // Pictures admins share on WhatsApp: a death notice, a contribution progress card and (2.61.0) Help to finish progress (1080 x 1350, PNG).
 // Drawn on this phone from the details on the screen; nothing is sent to a server.
 import { nameCase } from './names.js';
-import { rand } from './fmt.js'; // 2.79.0: amounts as in the app ("R8,550"), on every picture
-import { beadCount, clothBeads, clothCols, HEX } from './beads.js';
+import { rand, fmtDay as appDay } from './fmt.js'; // 2.79.0: amounts as in the app ("R8,550"), on every picture
+import { beadCount, clothBeads, clothCols, iconBeads, HEX } from './beads.js';
 
 const W = 1080, H = 1350;
 const NAVY = '#0B1F45', NAVY2 = '#1B3F7A', GOLD = '#EBB963', GOLD2 = '#EBB963', CREAM = '#F6F0E6', INK = '#1B2B40', MUTED = '#4A5468', WHITE = '#FFFFFF';
@@ -297,45 +297,54 @@ export function thanksAmount(paid, limit) {
   return p > 0 ? (l > 0 ? Math.min(p, l) : p) : l;
 }
 
+/** The words on the after-death picture (pure, so a test can read them). d: as thanksCard. Gentle words: nothing cheerful. */
+export function thanksText(d) {
+  const day = appDay(d.paidOn), on = day ? ` on ${day}` : '';
+  return { title: 'What we did together',
+    sub: d.person ? `For the late ${d.person}` : '',
+    big: rand(d.amount),
+    after: `given to the family${on}`,
+    note: `Thank you to everyone who contributed. When one of us loses someone, none of us stands alone.${d.first ? ' This was our first official support payment.' : ''}`,
+    from: `From ${d.from || `the ${d.society} admins`}` };
+}
+
+/** A bead icon (beads.js) on a canvas, its top at y, centred on cx, one bead every cell px. Returns the y below it. */
+function beadsOn(g, name, cx, y, cell) {
+  const { w, h, beads } = iconBeads(name), left = cx - (w * cell) / 2, r = cell * 0.47;
+  for (const b of beads) {
+    const x = left + (b.x + 0.5) * cell, yy = y + (b.y + 0.5) * cell;
+    g.beginPath(); g.arc(x, yy, r, 0, Math.PI * 2); g.fillStyle = HEX[b.colour]; g.fill();
+    g.beginPath(); g.arc(x - r * 0.3, yy - r * 0.3, r * 0.22, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
+  }
+  return y + h * cell;
+}
+
 /**
- * Thank-you to the members after a support payment. d: { society, motto, id, person, amount, first (the first official support
- * payment), from }. Gentle words: "support payment", "in support for the family", thanks for paying and for trying.
+ * The after-death picture, for the members once the family has received the money (1080 x 1350). 2.80.0 (the owner, 24 Dec 2026):
+ * calm, with the muted bead candle and no heart or other cheer. d: { society, motto, person, amount, paidOn (the day the family was
+ * paid), first (the first official support payment), from }.
  */
 export async function thanksCard(d0) {
-  const d = named(d0);
+  const d = named(d0), t = thanksText(d);
   const c = canvas(), g = c.getContext('2d');
   g.fillStyle = '#F2F6FA'; g.fillRect(0, 0, W, H);
-  const hg = g.createLinearGradient(0, 0, W, 230); hg.addColorStop(0, '#1F5A93'); hg.addColorStop(1, '#0B2A55');
-  g.fillStyle = hg; g.fillRect(0, 0, W, 230);
-  g.fillStyle = 'rgba(255,255,255,.08)'; for (let x = 10; x < W; x += 22) for (let yy = 10; yy < 230; yy += 22) { g.beginPath(); g.arc(x, yy, 1.6, 0, Math.PI * 2); g.fill(); }
-  const band = (y) => { const bg2 = g.createLinearGradient(0, 0, W, 0); bg2.addColorStop(0, '#C9822F'); bg2.addColorStop(1, GOLD2); g.fillStyle = bg2; g.fillRect(0, y, W, 18); g.fillStyle = NAVY; for (let x = 11; x < W; x += 22) { g.beginPath(); g.arc(x, y + 9, 2.6, 0, Math.PI * 2); g.fill(); } };
-  band(230);
-  await logo(g, 62, 40, 150);
-  spaced(g, 'BURIAL SOCIETY', 252, 72, 26, GOLD2, 4);
-  g.fillStyle = WHITE; g.font = `800 ${fit(g, d.society, 800, SANS, 60, 760)}px ${SANS}`; g.fillText(d.society, 252, 150);
-  // Chip, headline and who it was for.
-  const chip = `${d.first ? 'Our first official support payment' : 'Support payment'}${d.id ? ' · ' + d.id : ''}`;
-  g.font = `700 30px ${SANS}`; const cw = Math.min(W - 140, g.measureText(chip).width + 52);
-  rr(g, 70, 290, cw, 58, 29); g.fillStyle = '#FBEFD9'; g.fill(); g.fillStyle = '#8A5512'; g.fillText(chip, 96, 330);
-  g.font = `800 62px ${SANS}`;
-  let y = flow(g, [[`Siyabonga. Thank you, ${d.society} family`, true]], 70, 440, W - 140, 62, 68, INK);
-  if (d.person) y = flow(g, [[`Together we stood with the family of the late ${d.person}.`, false]], 70, y + 4, W - 140, 33, 44, MUTED);
-  // The amount, with a heart.
-  const by = y + 24;
-  rr(g, 70, by, W - 140, 186, 26); g.fillStyle = WHITE; g.fill(); g.strokeStyle = '#D7E1EA'; g.lineWidth = 2; g.stroke();
-  const hx = 116 + 59, hy = by + 93, hgd = g.createLinearGradient(hx - 59, hy - 59, hx + 59, hy + 59); hgd.addColorStop(0, '#C9822F'); hgd.addColorStop(1, GOLD2);
-  g.beginPath(); g.arc(hx, hy, 59, 0, Math.PI * 2); g.fillStyle = hgd; g.fill();
-  g.save(); g.translate(hx, hy + 4); g.scale(2.6, 2.6); g.fillStyle = WHITE; g.beginPath();
-  g.moveTo(0, 9); g.bezierCurveTo(-7, 4, -11, 0, -11, -4); g.bezierCurveTo(-11, -9, -5, -11, 0, -6); g.bezierCurveTo(5, -11, 11, -9, 11, -4); g.bezierCurveTo(11, 0, 7, 4, 0, 9); g.fill(); g.restore();
-  g.fillStyle = INK; g.font = `800 ${fit(g, rand(d.amount), 800, SANS, 96, 600)}px ${SANS}`; g.fillText(rand(d.amount), 270, by + 100);
-  g.font = `400 30px ${SANS}`; g.fillStyle = MUTED; g.fillText('in support for the family, from all of us', 270, by + 146);
-  // The thank-you.
-  y = flow(g, [['This was our ', false], [d.first ? 'first official support payment' : 'support payment', true], [', and it happened because of you. Every contribution counted, and so did every proof sent, every question asked and every effort made to pay on time, even when it was hard.', false]], 70, by + 250, W - 140, 31, 45, '#33405A');
-  y = flow(g, [['When one of us loses someone, none of us stands alone. ', false], ['Siyabonga kakhulu.', true]], 70, y + 18, W - 140, 31, 45, '#33405A');
-  g.font = `italic 400 30px ${SANS}`; g.fillStyle = MUTED; g.fillText(`From ${d.from || `the ${d.society} admins`}`, 70, Math.min(y + 30, H - 152));
-  // Footer.
-  band(H - 114); g.fillStyle = '#0B2A55'; g.fillRect(0, H - 96, W, 96);
-  g.textAlign = 'center'; g.font = `800 38px ${SANS}`; g.fillStyle = GOLD2; g.fillText(`${d.motto ? d.motto + '. ' : ''}Thank you.`, W / 2, H - 36); g.textAlign = 'left';
+  g.fillStyle = HEX.n; g.fillRect(0, 0, W, 168);
+  g.fillStyle = GOLD2; g.fillRect(0, 168, W, 12);
+  await logo(g, 66, 32, 104);
+  g.fillStyle = WHITE; g.font = `800 ${fit(g, d.society, 800, SANS, 52, 800)}px ${SANS}`; g.fillText(d.society, 204, 102);
+  let y = beadsOn(g, 'candle-muted', W / 2, 218, 19); // sized so the longest words (the first payment's) end above the footer
+  y = flow(g, [[t.title, true]], 90, y + 88, W - 180, 62, 72, HEX.n, SANS, 'center');
+  if (t.sub) y = flow(g, [[t.sub, false]], 90, y, W - 180, 42, 52, MUTED, SANS, 'center');
+  g.textAlign = 'center';
+  g.font = `800 ${fit(g, t.big, 800, SANS, 136, W - 180)}px ${SANS}`; g.fillStyle = HEX.n; g.fillText(t.big, W / 2, y + 126);
+  g.font = `400 38px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.after, W / 2, y + 204);
+  g.textAlign = 'left';
+  y = flow(g, [[t.note, false]], 90, y + 288, W - 180, 38, 52, '#33405A', SANS, 'center');
+  g.textAlign = 'center'; g.font = `italic 400 30px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.from, W / 2, Math.min(y + 18, H - 146));
+  g.fillStyle = GOLD2; g.fillRect(0, H - 122, W, 12);
+  g.fillStyle = HEX.n; g.fillRect(0, H - 110, W, 110);
+  if (d.motto) { g.font = `800 38px ${SANS}`; g.fillStyle = GOLD2; g.fillText(d.motto, W / 2, H - 42); }
+  g.textAlign = 'left';
   return c;
 }
 

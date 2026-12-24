@@ -97,7 +97,7 @@ export async function thanksView(id) {
   // 2.20.0: only once the family has received everything (the final part, or the one payment). Before, an empty amount showed the limit.
   if (!thanksReady(c)) { toast('The thank-you picture can be made once the family has received the money (after the final part).', 'err'); return callsView(); }
   const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
-  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
+  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, paidOn: c.paidAt, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
   const box = pictureBox(() => `${id} thank you`, () => thanksCard(data()));
   view(`<section>${backMoney()}<h1>Thank-you picture</h1><p class="muted">To thank the members after a support payment. Share it once the family has received the money. Nothing here is saved.</p>
     <div class="card"><label for="th-p">Name of the person who passed away</label><input id="th-p" value="${esc(nameCase(c.person))}">

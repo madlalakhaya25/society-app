@@ -404,8 +404,9 @@ function audit() {
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
   // 2.11.0: "Sawubona, Thandi", one calm card when nothing is owed (BP-0101 has paid; a payment is being checked), and five tiles.
   const home = await s.evaluate(() => ({ h: document.getElementById('home-h').textContent, ok: !!document.querySelector('#acct #okcard'), owe: !!document.querySelector('#acct #owecard'),
-    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), big: ((document.querySelector('#okcard .big') || {}).textContent || '').trim() }));
-  if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || !/^All paid\./.test(home.big) || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details') { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the calm "All paid." card and five tiles, got ' + JSON.stringify(home)); }
+    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), big: ((document.querySelector('#okcard .big') || {}).textContent || '').trim(),
+    beads: [...document.querySelectorAll('#v-home .tile .tic .bico')].filter((e) => e.getBoundingClientRect().width >= 30).length })); // 2.80.0: each tile's bead icon
+  if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || !/^All paid\./.test(home.big) || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details' || home.beads !== 5) { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the calm "All paid." card and five tiles, got ' + JSON.stringify(home)); }
   // 2.70.0: the BP number as the bank reference: the card says it once, with a big Copy button and Got it (which hides it).
   const rt = await s.evaluate(() => ({ text: ((document.querySelector('#homeref .reftip p') || {}).textContent || '').trim(), copy: ((document.querySelector('#homeref .reftip .btn') || {}).textContent || '').trim(), ok: !!document.getElementById('reftip-ok') }));
   if (rt.text !== 'Please use BP-0101 as the reference when you pay. It lets us find your payment in the bank straight away.' || rt.copy !== 'Copy BP-0101' || !rt.ok) { famBad = true; console.log('HOME REFERENCE CARD (2.70.0): expected the sentence, "Copy BP-0101" and Got it, got ' + JSON.stringify(rt)); }
@@ -474,8 +475,9 @@ function audit() {
   if (!hq.chip || hq.held !== 1 || !hq.box || hq.names !== 2 || !hq.wa) { famBad = true; console.log('NAME HOLD (member): expected the gold label, Checked held, the gold box, both names and WhatsApp, got ' + JSON.stringify(hq)); }
   await shot(s, 'm-report-held');
   await go(s, 'pay'); await s.waitForTimeout(700);
-  const mine = await s.evaluate(() => ({ row: (document.querySelector('#pay-mine [data-go="history"]') || {}).textContent || '', trk: !!document.querySelector('#v-history .trk .steps') }));
-  if (!/^Your paymentsP-/.test(mine.row) || !mine.trk) { famBad = true; console.log('YOUR PAYMENTS (2.49.0): expected one row on Pay with the newest payment, and its steps on the page it opens, got ' + JSON.stringify(mine)); }
+  // 2.80.0: the newest payment (being checked here) is the bead screen with the hourglass.
+  const mine = await s.evaluate(() => ({ row: (document.querySelector('#pay-mine [data-go="history"]') || {}).textContent || '', trk: !!document.querySelector('#v-history .receipt-bead .beadsvg.bi-hourglass') }));
+  if (!/^Your paymentsP-/.test(mine.row) || !mine.trk) { famBad = true; console.log('YOUR PAYMENTS (2.80.0): expected one row on Pay with the newest payment, and its bead screen on the page it opens, got ' + JSON.stringify(mine)); }
   await go(s, 'home');
   // An invite link (/?bp=0101) shows the sign-in screen with BP-0101 filled in, and the address is cleaned.
   const lk = await make(() => {});
@@ -544,8 +546,9 @@ function audit() {
   const quiet = await qh.evaluate(() => ({ h: document.getElementById('home-h').textContent, rest: /Lala ngoxolo/.test(document.getElementById('acct').textContent),
     words: [...document.querySelectorAll('#acct .qcard h2')].map((e) => e.textContent), see: !!document.querySelector('#acct .qcard [data-go="report"]'),
     cheer: !!document.querySelector('#acct #okcard, #acct #ownbeads, #acct #homeboost .card, #homeref .reftip'),
+    beads: [...document.querySelectorAll('#v-home .beadsvg')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getAttribute('class')).join(','), // 2.80.0: one candle only
     tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()) }));
-  if (!/^We are sorry for your loss, /.test(quiet.h) || !quiet.rest || !quiet.words.includes('Names being checked') || !quiet.see || quiet.cheer || quiet.tiles.join('|') !== 'Pay|My family|Report another death|Help|My details') { famBad = true; console.log('QUIET HOME (2.79.0): expected the sorry greeting, "Lala ngoxolo", "Names being checked" with "See my request", nothing cheerful and "Report another death", got ' + JSON.stringify(quiet)); }
+  if (!/^We are sorry for your loss, /.test(quiet.h) || !quiet.rest || !quiet.words.includes('Names being checked') || !quiet.see || quiet.cheer || quiet.beads !== 'beadsvg bico bi-candle-muted candle' || quiet.tiles.join('|') !== 'Pay|My family|Report another death|Help|My details') { famBad = true; console.log('QUIET HOME (2.79.0): expected the sorry greeting, "Lala ngoxolo", "Names being checked" with "See my request", nothing cheerful and "Report another death", got ' + JSON.stringify(quiet)); }
   // Member who owes the registration fee: the "Pay now" card must be visible without scrolling.
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
