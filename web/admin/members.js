@@ -420,7 +420,9 @@ export function downloadCsv(name, head, rows) {
 }
 export const rosterRows = (L) => L.map((e) => [e.bp, e.n, e.s, e.c, e.st, e.g || '', e.fee === 'paid' ? 'Paid' : 'Not paid', e.fam || 0, e.fa ? 'Yes' : 'No', e.hold ? 'Yes' : 'No']);
 export const ROSTER_HEAD = ['BP number', 'Name', 'Surname', 'Cellphone', 'Status', 'Group', 'Joining fee', 'Family people', 'Fully active', 'On hold'];
-/** Opens WhatsApp for each person in turn: tap Send, come back, tap Next. */
+/** The reminders bar of remindQueue, taken away (2.72.2: when the admin opens another screen, it no longer stays on top of it). */
+export function endQueue() { const q = $('rq'); if (q) q.remove(); }
+/** Opens WhatsApp for each person in turn: tap Send, come back, tap Next. Opening another screen ends it (app.js navTo, endQueue). */
 export function remindQueue(list, msg, onSent) {
   const q = list.filter((e) => wa(e.c, '')); let i = 0;
   const bar = document.createElement('div'); bar.id = 'rq'; bar.className = 'card';
@@ -435,7 +437,7 @@ export function remindQueue(list, msg, onSent) {
     bar.querySelector('#rq-skip').onclick = () => { i++; paint(); };
     bar.querySelector('#rq-stop').onclick = () => bar.remove();
   };
-  const old = $('rq'); if (old) old.remove();
+  endQueue();
   document.body.appendChild(bar); paint();
 }
 

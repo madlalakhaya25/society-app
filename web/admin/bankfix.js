@@ -34,7 +34,7 @@ export const tickHtml = (gid, x, i) => (tickable(gid, x) ? `<label class="bgtick
  * the money check). Both groups' buttons count the ticks in both groups.
  */
 export const tickButton = (gid, total = 0) => (TICK_GROUPS.includes(gid) ? `${tickBarHtml(gid, total)}<button class="btn hide" type="button" disabled data-bgticked="${gid}">Record the ticked lines</button>
-  <button class="btn alt hide" type="button" data-bgeach="${gid}">Record each for its member</button>
+  <p class="muted hide" data-bgwhy="${gid}"></p><button class="btn alt hide" type="button" data-bgeach="${gid}">Record each for its member</button>
   <details class="mhow"><summary>How ticking works</summary><p>Tick one line for one member, or to split it across members. Or tick 2 to ${MAX_GROUP} lines that are one payment (they can be in both "In the bank" groups).</p>
   <p>Ticked lines that each show a member: "Record each for its member" records every line for its own member, for what they owe (oldest first) and the rest paid ahead. A different admin confirms each one in To do. A line that looks like a payment already in the app is skipped, to record by hand.</p></details>` : '');
 /** The ticked rows can each be recorded for their own member: 2 or more, every one a money-in line that shows a BP number. */
@@ -43,12 +43,20 @@ export const eachHasMember = (list) => (list || []).length > 1 && list.every((x)
 export const eachSend = (x) => ({ bp: x.bp, amount: x.line.in, date: x.d, line: x.desc, amounts: [x.line.in, x.line.bal], key: x.keys[0], fee: x.line.fee });
 /** What it says after (done: payment numbers; skipped: { bp, why }). */
 export const eachWords = (done, skipped) => `${done.length} recorded${done.length ? ` (${done.join(', ')})` : ''}, each for a different admin to confirm.${skipped.length ? ` ${skipped.length} not recorded (${skipped.map((s) => s.bp).join(', ')}): ${skipped[0].why}` : ''}`;
-/** What the two buttons say for the ticked rows (pure): { main: { label, off, hide }, each: { label, show } }. */
+/** The different members (BP numbers) the ticked rows show (pure); a row with no BP number adds none. */
+export const tickedBps = (list) => [...new Set((list || []).map((x) => String((x && x.bp) || '')).filter((bp) => /^BP-\d{4}$/.test(bp)))];
+/**
+ * What the two buttons say for the ticked rows (pure): { main: { label, off, hide, why, alt }, each: { label, show, main } }.
+ * 2.72.2 (a hands-on test): ticked lines that show different members' BP numbers are not "one member paid in parts", so "as one
+ * payment" is off with the reason, and "Record each for its member" is the filled button (main). One member, or no BP: as before.
+ */
 export function tickedPlan(list) {
-  const n = (list || []).length;
+  const n = (list || []).length, many = n > 1 && tickedBps(list).length > 1;
   const main = !n ? { label: 'Record the ticked lines', off: true, hide: true } : n === 1 ? { label: 'Record 1 ticked line', off: false }
-    : n <= MAX_GROUP ? { label: `Record ${n} ticked as one payment`, off: false } : { label: `One payment: ${MAX_GROUP} lines at most`, off: true };
-  return { main, each: { label: `Record each for its member (${n})`, show: eachHasMember(list) } };
+    : many ? { label: `Record ${n} ticked as one payment`, off: true, why: 'Lines for different members', alt: true }
+      : n <= MAX_GROUP ? { label: `Record ${n} ticked as one payment`, off: false } : { label: `One payment: ${MAX_GROUP} lines at most`, off: true };
+  const show = eachHasMember(list);
+  return { main, each: { label: `Record each for its member (${n})`, show, ...(many && show ? { main: true } : {}) } };
 }
 /** The other money (M-…) of a row, when it is money out the app has and the bank does not. */
 const otherNo = (x) => (x.refs || []).find((r) => /^M-\d{4,6}$/.test(r)) || '';

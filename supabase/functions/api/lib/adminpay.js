@@ -729,7 +729,7 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const id = nums.length >= 2 ? 'line' + (await bytesHash(new TextEncoder().encode(`${paidOn}|${nums.map((v) => v.toFixed(2)).join('|')}`))).slice(0, 24) : textId;
   const ref = db().doc(`societies/${sid}/deposits/${id}`);
   const deps = id === textId ? [ref] : [ref, db().doc(`societies/${sid}/deposits/${textId}`)];
-  // 2.56.0, one key per bank line: Bank vs app sends the line's key (reconcile.js lineKey, from its date, amounts, fee and balance). It
+  // 2.56.0, one key per bank line: Bank vs app (and since 2.72.2 the money check) sends the line's key (reconcile.js lineKey, from its date, amounts, fee and balance). It
   // must be this line's, it is kept on the deposit, and a line already tied to a payment in the money check is not recorded again.
   const lk = key ? String(key) : '';
   if (lk && (nums.length < 2 || lineKey({ d: paidOn, in: nums[0], out: 0, fee: Number(fee || 0), bal: nums[1] }) !== lk)) fail('This bank line does not match its key. Choose the statement again.');
@@ -741,6 +741,9 @@ export const adminRecordFromStatement = onCall(async (req) => {
     const snaps = all.slice(0, deps.length), sl = slRef ? all[deps.length] : null;
     if (sl && sl.exists) {
       const nos = (sl.data().payNos || []);
+      // 2.72.2 (a hands-on test: the money check's "Record all" recorded lines just marked "Dealt with"): a line with a note and no
+      // payment was dealt with by a person (or Claude, with a reason). It is not recorded until it is put back on the list.
+      if (!nos.length) fail(`This bank line already has a note (dealt with${sl.data().note ? `: "${String(sl.data().note).slice(0, 60)}"` : ''}). Put it back on the list first if that is wrong.`);
       const live = nos.length ? (await Promise.all(nos.map((n) => (tx ? tx.get(db().doc(`societies/${sid}/payments/${n}`)) : db().doc(`societies/${sid}/payments/${n}`).get())))).filter((x) => x.exists && ['confirmed', 'to-check'].includes(x.data().status)).map((x) => x.data().no) : [];
       if (live.length) fail(`This bank line is already tied to ${live.join(' and ')}. If that is wrong, put it back in Bank vs app first.`);
     }

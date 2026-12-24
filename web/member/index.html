@@ -72,6 +72,9 @@
   </div>
   <!-- 2.33.0: after the tiles, and only until it is closed once (then Add to home screen is in My details) -->
   <div class="msg notice own inst hide" id="inst" role="note"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg><div><b class="mh">Put this app on your home screen</b><p>Then you can open it with one tap, like WhatsApp.</p><button class="btn alt" type="button" id="inst-go">Add to home screen</button><p class="hint hide" id="inst-help"></p></div><button type="button" class="xbtn" id="inst-x" aria-label="Close"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <!-- 2.72.2: the BP reference card (app.js paintRefTip, 2.70.0) sits under the tiles. It may need the server (6-9 s on slow data), and
+       above the tiles it pushed the notice and the tiles down under a finger reaching for Pay. Here nothing moves when it comes. -->
+  <div class="only-in" id="homeref"></div>
   <!-- 2.33.0: signed out, one row of three links instead of "Other help" (Join is the button above; the questions are in Help) -->
   <div class="linkrow only-out"><button class="link inl" type="button" data-go="help">Help</button><button class="link inl" type="button" data-go="find" id="tile-find">Find my BP number</button><button class="link inl" type="button" data-go="status">Check a request</button></div>
   <details class="small only-out"><summary>How we use your information</summary><p>We use your details only to manage your membership and support requests. Only the society’s admins can see them.</p><button class="link inl" type="button" data-go="privacy">Read the full privacy notice</button></details>

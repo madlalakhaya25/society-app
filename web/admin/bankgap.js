@@ -260,8 +260,14 @@ function wireRows(r, again) {
   // 2.71.0: Tick all in each "In the bank" group; both groups' buttons count the ticks in both (2 to 4 lines can be one payment).
   const paintTicks = () => {
     const list = [...box.querySelectorAll('[data-bgtick]')].filter((c) => c.checked).map((c) => rowOf(c.dataset.bgtick)).filter(Boolean), p = tickedPlan(list);
-    box.querySelectorAll('[data-bgticked]').forEach((b) => { b.textContent = p.main.label; b.disabled = p.main.off; b.classList.toggle('hide', !!p.main.hide); });
-    box.querySelectorAll('[data-bgeach]').forEach((b) => { b.textContent = p.each.label; b.classList.toggle('hide', !p.each.show); });
+    box.querySelectorAll('[data-bgticked]').forEach((b) => { b.textContent = p.main.label; b.disabled = p.main.off; b.classList.toggle('hide', !!p.main.hide); b.classList.toggle('alt', !!p.main.alt); });
+    box.querySelectorAll('[data-bgwhy]').forEach((w) => { w.textContent = p.main.why || ''; w.classList.toggle('hide', !p.main.why); });
+    // 2.72.2: lines for different members: "Record each for its member" is the filled button, above the one that is off.
+    box.querySelectorAll('[data-bgeach]').forEach((b) => {
+      b.textContent = p.each.label; b.classList.toggle('hide', !p.each.show); b.classList.toggle('alt', !p.each.main);
+      const g = b.dataset.bgeach, m = box.querySelector(`[data-bgticked="${g}"]`), w = box.querySelector(`[data-bgwhy="${g}"]`);
+      if (m && w) { if (p.each.main) m.before(b); else w.after(b); }
+    });
   };
   box.querySelectorAll('[data-bggrp="unrecorded"], [data-bggrp="unknown"]').forEach((d) => wireTicks(d, d.dataset.bggrp, '[data-bgtick]', paintTicks));
   wireFixes(r, rowOf, again); // 2.58.0: the R2 buttons (bankacts.js)

@@ -8,6 +8,9 @@
 // when it is done one by one.
 // 2.72.0 (auto-linking): "Save this check" and "Yes, this is it" no longer tie a line to a payment with one tap. The server sends each
 // match through the same tiers as Bank vs app: certain ones are tied by the app, the rest wait in the likely list for two admins.
+// 2.72.2 (a hands-on test): "Record all" leaves out a line just marked "Dealt with…" or sent on with "Yes, this is it" (its count and
+// amount follow, and it goes once fewer than 2 are left), and each line is sent with its key, so the server refuses a line that has a
+// note or is tied already (named in the toast; the rest are recorded).
 import { esc, fmtDate, R, methodLabel } from './format.js';
 import { parseStatement, lineKey } from './reconcile.js';
 import { recordForm } from './record.js';
@@ -17,7 +20,7 @@ import { busy, toast, view, backMoney, roster, run, empty, loading } from './she
 import { askSure, askText, recDeps } from './todoitems.js';
 import { downloadCsv } from './members.js';
 import { icon } from './ui.js';
-import { tickBarHtml, dealtLabel, wireTicks, dealtLine, dealtWords, mcTickable } from './ticks.js';
+import { tickBarHtml, dealtLabel, wireTicks, dealtLine, dealtWords, mcTickable, recallLeft, recallLabel, mcRecordSend } from './ticks.js';
 
 /** Every row of text in a statement PDF (read on this phone with pdf.js; nothing is uploaded). */
 export async function pdfRows(file) {
@@ -68,11 +71,9 @@ export async function reconcileView(at) {
 }
 /** Groups whose lines have a known member and can be recorded straight from the statement (a different admin confirms). */
 const RECORDABLE = ['A', 'D'];
-/** What the record-from-statement call needs for one money check line: the bank amounts identify the line on every export. */
-function lineFor(x, parsed) {
-  const l = parsed.lines.find((y) => lineKey(y) === x.key);
-  return { bp: x.bp, amount: x.amount, date: x.date, line: x.line, amounts: l ? [l.in, l.bal] : [x.amount] };
-}
+/** What the record-from-statement call needs for one money check line: the bank amounts identify the line on every export, and its key
+ *  lets the server refuse a line already dealt with or tied (2.72.2, ticks.js mcRecordSend). */
+const lineFor = (x, parsed) => mcRecordSend(x, parsed.lines.find((y) => lineKey(y) === x.key));
 /** A number or date that must not break over two lines. */
 const nw = (t) => `<span class="nw">${esc(t)}</span>`;
 /** A row is done (saved, recorded, put back): its words take the whole row, with no tick. */
@@ -92,7 +93,7 @@ function mcRow(k, x, i, ticks) {
 function mcGroup(k, name, list) {
   const rows = list.slice(0, 150), ticks = mcTickable(k, rows.length), withBp = k === 'A' ? list.filter((x) => x.bp) : [];
   const all = withBp.length > 1 ? `<div class="mcbulk"><button class="btn" type="button" id="mc-recall">Record all ${withBp.length} (${R(withBp.reduce((t, x) => t + x.amount, 0))})</button>
-    <details class="mhow"><summary>How Record all works</summary><p>Each line is recorded for its member, for what they owe (oldest first) and the rest paid ahead. A different admin confirms each one in To do. A line that looks like a payment already in the app is skipped, to record by hand.</p></details></div>` : '';
+    <details class="mhow"><summary>How Record all works</summary><p>Each line is recorded for its member, for what they owe (oldest first) and the rest paid ahead. A different admin confirms each one in To do. A line that looks like a payment already in the app is skipped, to record by hand. A line with a note ("Dealt with…") or already tied to a payment is never recorded.</p></details></div>` : '';
   const bulk = ticks ? `${tickBarHtml(`mc${k}`, rows.length)}<button class="btn alt hide" type="button" disabled data-mcdealt="${k}">${dealtLabel(0)}</button>` : '';
   return `<details class="card fold mcgrp"${k === 'W' && list.length ? ' open' : ''}><summary><h2>${esc(name)} <small class="chip ${!list.length || k === 'S' ? 'ok' : 'warn'}">${list.length} · ${R(list.reduce((a, x) => a + x.amount, 0))}</small></h2></summary>
     ${list.length ? `${all}${bulk}<div data-mcgrp="${k}">${rows.map((x, i) => mcRow(k, x, i, ticks)).join('')}</div>` : '<p class="muted">Nothing here.</p>'}</details>`;
@@ -192,12 +193,18 @@ function renderMoney(res, parsed, fig) {
     } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   };
   const item = (code) => g[code[0]][Number(code.slice(1))];
-  const draws = [], redraw = () => draws.forEach((d) => d()); // the Tick all bars, counted again after a line is done
+  // The Tick all bars, and "Record all" (2.72.2: only the lines still to record), counted again after a line is done.
+  const paintRecall = () => {
+    const b = $('mc-recall'); if (!b) return;
+    const words = recallLabel(recallLeft(g.A), R);
+    if (words) b.textContent = words; else b.closest('.mcbulk').remove();
+  };
+  const draws = [paintRecall], redraw = () => draws.forEach((d) => d());
   $('mc-out').querySelectorAll('[data-mcdone]').forEach((b) => { b.onclick = async () => {
     const x = item(b.dataset.mcdone); if (!x) return;
     const note = await askText('What is this line?', { label: `${R(x.amount)} · ${x.line}. Your note is kept, and the line is not shown again.`, ok: 'Save note', value: x.bp ? x.bp + ': ' : '' });
     if (!note) return;
-    run('adminSettleLines', { lines: [dealtLine(x, note)] }, 'Saving…').then(() => { settle(b.closest('.mcrow'), `<p class="msg ok">Saved: ${esc(note)}</p>`); redraw(); }, (e) => toast(e.message, 'err'));
+    run('adminSettleLines', { lines: [dealtLine(x, note)] }, 'Saving…').then(() => { x.noted = note; settle(b.closest('.mcrow'), `<p class="msg ok">Saved: ${esc(note)}</p>`); redraw(); }, (e) => toast(e.message, 'err'));
   }; });
   // 2.71.0: Tick all in a group, and one "Dealt with…" note saved on each ticked line, one call per line (each saved and logged on its
   // own, as when it is done one by one; one that fails does not stop the others and keeps its tick).
@@ -215,7 +222,7 @@ function renderMoney(res, parsed, fig) {
       busy(true, 'Saving…');
       try {
         for (const [j, x] of list.entries()) {
-          try { await run('adminSettleLines', { lines: [dealtLine(x, note)] }, false); ok++; settle(boxes[j].closest('.mcrow'), `<p class="msg ok">Saved: ${esc(note)}</p>`); }
+          try { await run('adminSettleLines', { lines: [dealtLine(x, note)] }, false); ok++; x.noted = note; settle(boxes[j].closest('.mcrow'), `<p class="msg ok">Saved: ${esc(note)}</p>`); }
           catch (e) { failed.push(e.message); }
         }
       } finally { busy(false); }
@@ -230,6 +237,7 @@ function renderMoney(res, parsed, fig) {
     run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, payNos: [c.no], bp: c.bp, note }] }, 'Saving…').then((r) => {
       if (r.over && r.over.length) return toast(`${r.over[0].why} Nothing was sent. If the rest came in on another bank line, group the lines in Bank vs app.`, 'err');
       if (r.notSaved) return toast('Save this check first (it keeps the statement\'s lines), then try again.', 'err');
+      x.done = x.done || 'paired'; // tied, sent to the likely list, or tied to something else: never recorded again by Record all
       settle(b.closest('.mcrow'), r.tied || r.already ? `<p class="msg ok">${esc(R(x.amount))} is ${esc(c.no)} for ${esc(c.bp)}: tied by the app (certain).</p>`
         : r.busy ? '<p class="msg err">This bank line is already tied to another payment. See Bank vs app.</p>'
           : `<p class="msg ok">Sent to the likely list in Bank vs app: ${esc(c.no)} for ${esc(c.bp)}. Tick it there; a different full admin approves.</p>`); redraw();
@@ -241,11 +249,11 @@ function renderMoney(res, parsed, fig) {
     const box = document.createElement('div'), send = lineFor(x, parsed), save = withSecond('adminRecordFromStatement');
     b.closest('.mcact').replaceWith(box);
     // A preview first: what they owe and where this amount goes. Saving files it for a different admin to confirm.
-    recordForm(box, { bp: x.bp, fixed: { amount: x.amount, date: x.date }, saveLabel: `Save for ${x.bp}`, done: (r) => { x.done = r.payNo; },
+    recordForm(box, { bp: x.bp, fixed: { amount: x.amount, date: x.date }, saveLabel: `Save for ${x.bp}`, done: (r) => { x.done = r.payNo; redraw(); },
       save: (d) => save({ ...send, items: d.items, allowDup: d.allowDup === true }) }, recDeps);
   }; });
   if ($('mc-recall')) $('mc-recall').onclick = async () => {
-    const todo = g.A.filter((x) => x.bp && !x.done);
+    const todo = recallLeft(g.A); // 2.72.2: never a line just marked "Dealt with…" or sent on with "Yes, this is it"
     if (!todo.length) return toast('Nothing left to record here.');
     const total = todo.reduce((t, x) => t + x.amount, 0);
     if (!(await askSure(`Record ${todo.length} bank lines (${R(total)}) for the members shown? Each one waits for a different admin to confirm it.`, `Record ${todo.length}`))) return;
@@ -255,11 +263,11 @@ function renderMoney(res, parsed, fig) {
       for (const x of todo) {
         const row = $('mc-out').querySelector(`[data-mc="A${g.A.indexOf(x)}"]`);
         try { const r = await run('adminRecordFromStatement', lineFor(x, parsed), false); x.done = r.payNo; ok++; if (row) recorded(row, r); }
-        catch (e) { skipped.push(x.bp); if (row) (row.querySelector('.mbody') || row).insertAdjacentHTML('beforeend', `<p class="msg err">Not recorded: ${esc(e.message)}</p>`); }
+        catch (e) { skipped.push(x.bp); x.skip = true; if (row) (row.querySelector('.mbody') || row).insertAdjacentHTML('beforeend', `<p class="msg err">Not recorded: ${esc(e.message)}</p>`); }
       }
     } finally { busy(false); }
-    toast(`${ok} recorded for a different admin to confirm.${skipped.length ? ` ${skipped.length} skipped (${skipped.join(', ')}): see the note on each.` : ''}`);
-    if ($('mc-recall') && !g.A.some((x) => x.bp && !x.done)) $('mc-recall').closest('.mcbulk').remove();
+    toast(`${ok} recorded for a different admin to confirm.${skipped.length ? ` ${skipped.length} not recorded (${skipped.join(', ')}): see the note on each.` : ''}`, skipped.length ? 'err' : undefined);
+    redraw();
   };
   $('mc-out').querySelectorAll('[data-mcundo]').forEach((b) => { b.onclick = () => {
     const x = item(b.dataset.mcundo); if (!x) return;
