@@ -56,11 +56,12 @@ export function writeCall(tx, { sid, r, society, counters, openedBy, now }) {
  * Open the next contribution in line when no member still has time to pay another one. Run by the regular check (adminmembers.js
  * maybeApplyHolds: every 15 minutes from the database's own job). A request that is no longer approved leaves the line. Opens at
  * most one. Returns its number, or null.
+ * facts (2.65.0, the hold check): { society, open } it has read already, so they are not read again.
  */
-export async function openNext(sid, now = Date.now()) {
+export async function openNext(sid, now = Date.now(), facts = null) {
   if (!waitingIn((await lineRef(sid).get()).data()).length) return null;
-  const society = (await db().doc(`societies/${sid}`).get()).data() || {};
-  const ids = (await openCallsOldestFirst(sid)).map((c) => c.id);
+  const society = facts ? facts.society : (await db().doc(`societies/${sid}`).get()).data() || {};
+  const ids = (facts ? facts.open : await openCallsOldestFirst(sid)).map((c) => c.id);
   const got = await db().runTransaction(async (tx) => {
     const { waiting, calls } = await readLine(tx, sid, ids);
     if (!waiting.length || runningUntil(calls, now)) return null;

@@ -5,6 +5,7 @@ import { FieldValue } from './store.js';
 import { HttpsError, fail, db } from './core.js';
 import { ROBOT_EMAIL, robotFor, robotName } from './robot.js';
 import { saveCreditMoves } from './credits.js';
+import { canon } from './same.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 export const REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
@@ -80,6 +81,10 @@ export function log(sid, admin, action, details, tx) {
 /**
  * Read a member and the roster, let fn change the member, then save both together. 2.30.0: every credit line fn added
  * (rules.creditNote) is saved as its own document in the same transaction (credits.js), so the history is never cut at 20.
+ * 2.65.0: only what changed is saved. A member fn did not change is not written again, and the roster and the society's counts
+ * only when they change (roster.put). Before, every save rewrote the member, the 88 KB roster and the society document, so saves at
+ * the same moment (an admin confirming while the hold check ran) waited for each other or had to try again. What fn writes itself
+ * (a log line, for example) is still saved, and the member and roster read here are still checked to be unchanged at the save.
  */
 export async function withMember(sid, bp, fn) {
   let missingRoster = false;
@@ -88,19 +93,24 @@ export async function withMember(sid, bp, fn) {
   return db().runTransaction(async (tx) => {
     const [m, r] = await Promise.all([tx.get(mRef), tx.get(rRef)]);
     if (!m.exists) fail('Member not found.');
-    const member = m.data();
+    const member = m.data(), before = canon(member);
     const out = await fn(member, tx);
-    saveCreditMoves(tx, sid, member);
-    tx.set(mRef, member);
-    roster.put(tx, sid, r.data(), member);
+    saveMember(tx, sid, mRef, member, before);
+    roster.put(tx, sid, r.exists ? r.data() : null, member);
     missingRoster = !r.exists;
     return out;
   }).then(async (out) => { if (missingRoster) await roster.rebuild(sid); return out; });
 }
 
+/** 2.65.0: save a member inside a transaction when it changed since it was read (before: canon of it then), with its credit lines. */
+function saveMember(tx, sid, ref, member, before) {
+  const lines = saveCreditMoves(tx, sid, member); // credit lines are a change too (they also change member.creditLog)
+  if (lines || canon(member) !== before) tx.set(ref, member);
+}
+
 /**
  * Two members in one transaction (2.21.0: a baby moved from a grandparent's list to a parent's): fn changes both, and both are
- * saved with the roster together, or neither is.
+ * saved with the roster together, or neither is. 2.65.0: each only when it changed, as withMember.
  */
 export async function withTwoMembers(sid, bpA, bpB, fn) {
   let missingRoster = false;
@@ -109,13 +119,10 @@ export async function withTwoMembers(sid, bpA, bpB, fn) {
   return db().runTransaction(async (tx) => {
     const [a, b, r] = await Promise.all([tx.get(aRef), tx.get(bRef), tx.get(rRef)]);
     if (!a.exists || !b.exists) fail('Member not found.');
-    const ma = a.data(), mb = b.data();
+    const ma = a.data(), mb = b.data(), beforeA = canon(ma), beforeB = canon(mb);
     const out = await fn(ma, mb, tx);
-    saveCreditMoves(tx, sid, ma); saveCreditMoves(tx, sid, mb);
-    tx.set(aRef, ma); tx.set(bRef, mb);
-    // The roster gets both entries: the second put starts from the list with the first one already in it.
-    const list = ((r.data() && r.data().list) || []).filter((e) => e.bp !== ma.bp).concat([roster.entry(ma)]);
-    roster.put(tx, sid, { list }, mb);
+    saveMember(tx, sid, aRef, ma, beforeA); saveMember(tx, sid, bRef, mb, beforeB);
+    roster.put(tx, sid, r.exists ? r.data() : null, ma, mb); // both entries in one write
     missingRoster = !r.exists;
     return out;
   }).then(async (out) => { if (missingRoster) await roster.rebuild(sid); return out; });

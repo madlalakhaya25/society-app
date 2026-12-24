@@ -2,6 +2,42 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.65.0] - 2026-12-24
+
+**Saves no longer wait for each other, and the 15-minute hold check does far less work.** Nothing members or admins see changes:
+no rule, hold, amount or screen is different. The server just stops rewriting records that did not change.
+
+### Changed
+- **A save writes only what changed.** Every save of a member (a payment confirmed, a hold, a family change, even a check that
+  changed nothing) used to rewrite the member, the whole member list admins read (88 KB) and the society record. Two saves at the
+  same moment then waited for each other or had to try again ("The system is busy"). Now a member is written only when something on
+  it changed, the member list only when that member's line in it changed, and the society's totals only when the numbers change.
+  The member list and the totals stay exactly what rebuilding them from the members gives (tested after every kind of change).
+- **The hold check every 15 minutes** (it took 6.6 s on average, up to 15 s, and failed three times on 23 Dec):
+  - It reads the members, the payments waiting for a check, the contributions and the society once a run (it read them two or three
+    times, and once more for each member with money paid ahead).
+  - It opens a save only for a member it will change. Before, every member with money paid ahead and a contribution kept owing got a
+    save on every run, even when the money was too little to pay anything.
+  - It skips a run when nothing it reads has changed since the last one and nothing has fallen due: it then reads one small record
+    and a short summary from the database. It still runs in full at every pay-by time, at the end of extra time, when the next
+    contribution in line can open, whenever a record changes, and at least once an hour. Holds start and end at the same times as before.
+- On an invented society about today's size (400 members, 1,000 payments, 78 with money paid ahead, 34 kept owing), a run with nothing
+  due went from 217 reads (5.6 MB), 68 saves and 205 records written (5.3 MB) to 6 reads (143 KB), no save and one small note; a run
+  with nothing changed since is 1 read and the summary.
+
+### Technical
+- `adminauth.withMember`/`withTwoMembers` save the member only when `same.canon` differs from when it was read (or credit lines were
+  added); `roster.put(tx, sid, rosterData, ...members)` writes the roster only when an entry is new or different (also heals an
+  out-of-date entry) and `counts` (with `at`) only when they change. New `lib/same.js` (`canon`, `same`, `copy`).
+- `admincalls.applyCredit` tries `creditStep` on a copy first and opens a transaction only when it changes the member; takes the hold
+  check's `facts`. `callline.openNext(sid, now, facts)`.
+- `adminmembers`: `holdFacts`/`readPeople` read once, `holdWith` puts saved members back into the facts, `runHoldCheck`, `nextHoldTime`,
+  `holdStamp`, `holdSkip`, `HOLD_FULL_EVERY` (1 hour). `private/holdcheck` keeps `{ at, full, stamp, next }`.
+- Migration `20261224120000_doc_stamp.sql`: `doc_stamp(parents, paths)` returns `{ n, v, at }` (count, sum of versions, latest
+  `updated_at`), server key only; 8.5 ms on the live data. Without it (before the migration is applied) every run is in full.
+- Tests: `unit/hotrows`, `unit/holdskip` (a copy that may skip and one that always runs in full, every 15 minutes for 80 hours, stay
+  the same), `unit/holdcost` (`unit/countdb.mjs` counts reads and writes), `int/serverwrites`; `int/helpers.versionsOf`.
+
 ## [2.64.0] - 2026-12-24
 
 **Better error records and a fuller activity log, so problems are caught early.** For admins only; members see nothing new, and no rule changes.
@@ -20,6 +56,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **No personal details in error records:** names are taken out of the messages kept (only the app's own words stay), as are cellphone, ID and account numbers and emails. An admin is named by first name, no longer by email; a member by BP number, as before. A cellphone number typed into the BP box at sign-in is no longer kept.
 - **The problems list does not grow for ever:** each night refusals, slow calls and network trouble older than 30 days and faults older than 180 days are removed, and the nightly money check's line in the activity log says how many. The activity log itself is never trimmed (it cannot be changed or deleted).
 - The Insights page counts the page's own errors as errors (they were counted as refusals).
+
 ## [2.63.1] - 2026-12-24
 
 **To do keeps its reminders and warnings when the database is busy.** On 23 Dec the first To do screen sometimes left out Remind
