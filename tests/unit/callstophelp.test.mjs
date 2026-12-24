@@ -132,4 +132,10 @@ test('help written off after 90 days (the family was never paid) goes back too w
   B(1).done = { at: ago(0), kind: 'off', back: 6.67, off: 33.33 };
   for (let i = 0; i < 2; i++) await cs.runStop('demo', 'L-0001');
   assert.deepStrictEqual([[1, 2].map((n) => M(n).credit), B(1).done.kind, docs[`${S}/calls/L-0001`].stopped.gifts, await checks()], [[770, 770], 'back', 33.33, []]);
+  // The card's figures come from what each giver got back from the stop (not the R6.67 given back before it), also when the server
+  // stopped before saving them, and with two checks at once.
+  const st = () => docs[`${S}/calls/L-0001`].stopped, { givers: _g, gifts: _x, ...bare } = st();
+  docs[`${S}/calls/L-0001`].stopped = { ...bare, doneAt: null };
+  await Promise.all([cs.runStop('demo', 'L-0001'), cs.finishStops('demo')]);
+  assert.deepStrictEqual([st().givers, st().gifts, !!st().doneAt, [1, 2].map((n) => M(n).credit)], [2, 33.33, true, [770, 770]]);
 });

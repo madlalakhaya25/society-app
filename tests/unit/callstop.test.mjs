@@ -183,6 +183,29 @@ test('the server stops half way: run again it goes on, and nothing is given twic
   }
 });
 
+test('the card\'s figures come from what each member got back: also when the server stopped before saving them, and with two checks at once', async () => {
+  await everyone();
+  await stopIt();
+  const figures = () => [L().stopped.members, L().stopped.total, !!L().stopped.doneAt, L().stopped.stuck];
+  assert.deepStrictEqual(figures(), [7, 480.5, true, []]);
+  // The server stopped after everyone's money had moved, before the figures were saved: the next look found nobody left to do.
+  const bare = () => { const { members: _m, total: _t, givers: _g, gifts: _x, ...s } = L().stopped; L().stopped = { ...s, doneAt: null }; };
+  bare();
+  await cs.runStop(SID, 'L-0009');
+  assert.deepStrictEqual(figures(), [7, 480.5, true, []], 'never R0');
+  // Two checks at once, then again: never counted twice.
+  bare();
+  await Promise.all([cs.runStop(SID, 'L-0009'), cs.finishStops(SID), cs.runStop(SID, 'L-0009')]);
+  await cs.finishStops(SID);
+  assert.deepStrictEqual(figures(), [7, 480.5, true, []]);
+  // A figure an older run saved wrong is put right by the next look.
+  Object.assign(L().stopped, { members: 2, total: 150 });
+  await cs.finishStops(SID);
+  assert.deepStrictEqual(figures(), [7, 480.5, true, []]);
+  assert.deepStrictEqual(credit(), { 10: 75, 11: 75, 12: 30.5, 13: 75, 14: 160, 15: 75, 16: 75 }, 'the money itself never moved twice');
+  assert.deepStrictEqual(checks(), []);
+});
+
 test('the server stopped before the fix was marked done: Run again finishes it, says it was made, and moves nothing twice', async () => {
   await everyone();
   const q = await ask(), f = () => docs[`${S}/fixes/${q.no}`], real = env.db;
