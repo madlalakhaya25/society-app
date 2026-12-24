@@ -138,6 +138,7 @@ export function storageSummary(sid, payments, files, stats, waiting, now = Date.
     backup: backupAge(s.backupAt, now),
     archiveAt: ms(s.archiveAt) || 0,
     deletedAt: ms(s.deletedAt) || 0,
+    refused: s.refusedClient && ms(s.refusedAt) > (ms(s.backupAt) || 0) ? { client: String(s.refusedClient), at: ms(s.refusedAt) } : null,
     // The owner's script is older than the one that checks the Drive copy: nothing is deleted until the new one is pasted in.
     oldScript: !!ms(s.archiveAt) && !(Number(s.scriptV) >= SCRIPT_V),
   };
