@@ -73,8 +73,9 @@ export const TODO_ROWS = [
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
   // 2.34.0: "Check these" (Claude's warnings) is gone from To do; the warnings are on each member's page, read only.
   ['codes', 'Sign-in links to send', 'Members who asked for a new secret code', true],
-  // 2.26.0: members who still owe on day 3 or 4, before the hold on day 5 (the page writes each WhatsApp message).
-  ['remind', 'Remind today', 'Still to pay on day 3 or 4 of a contribution', true],
+  // 2.26.0: members who still owe on day 3 or 4, before the hold on day 5 (the page writes each WhatsApp message). The way back
+  // (24 Dec 2026): also the last day before a hold, and days 1 and 3 of a new hold.
+  ['remind', 'Remind today', 'Still to pay: before a hold, and days 1 and 3 of one', true],
   // 2.51.0: members on hold who chose I am staying, I need help or I want to leave, and those who have not chosen yet (pledge.js).
   ['holds', 'On hold: talk to them', 'Asked for help, asked to leave, a day passed, or no choice yet', true],
 ];

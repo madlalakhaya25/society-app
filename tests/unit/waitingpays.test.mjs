@@ -104,7 +104,7 @@ test('on hold: "back from" only when the waiting payments leave nothing late, fr
   const extra = pay('P-0003', 75, m, [L1, L2], [p1, p2], '2026-12-12 09:00');
   assert.deepStrictEqual(holdState(m, [p1], ms, now, late), { kind: 'unpaid' }, 'the second contribution is late too');
   assert.deepStrictEqual(holdState(m, [p2, p1], ms, now, late), { kind: 'sent', from: backFrom(ms(p2.receivedAt)) });
-  assert.deepStrictEqual(holdState(m, [extra, p2, p1], ms, now, late), { kind: 'sent', from: backFrom(ms(p2.receivedAt)) }, 'money ahead sent later changes nothing');
+  assert.deepStrictEqual(holdState(m, [extra, p2, p1], ms, now, late), { kind: 'sent', from: backFrom(ms(extra.receivedAt)) }, 'counted from the money ahead too: an admin may confirm it first, and then the server\'s hold ends at its arrival (wayback.test.mjs proves it in each order)');
   assert.deepStrictEqual(holdState(m, [{ ...p1, plan: { paid: [], took: { 'L-0001': 40 }, credit: 0 } }], ms, now), { kind: 'unpaid' }, 'part of it');
 });
 

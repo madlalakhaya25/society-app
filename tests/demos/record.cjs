@@ -345,7 +345,7 @@ const TWICE = {
     first: ['Your support is on hold because R75 is late. Pay all that is late and send your proof. Once checked, support is back the day after the 72 hours end: proof sent on Monday, back on Friday.', 'Is your support on hold because R75 is late? Pay all that is late and send your proof. Once checked, support is back the day after the 72 hours end: proof sent on Monday, back on Friday.'], run: async (d, first) => {
     await d.room(200); await d.say(first, 6400); await d.room(110); // room for the long first caption
     await d.see('#holdpick .pick'); await d.say('Under what you owe, choose one. Only our admins see your answer.', 2800);
-    await d.see('#holdpick .pk-tabs'); await d.say('I am staying: choose a day to pay what is late, at most 14 days away.', 3000);
+    await d.see('#holdpick .pk-tabs'); await d.tap('[data-pick="stay"]'); await d.say('I am staying: choose a day to pay what is late, at most 14 days away.', 3000); // the way back: each choice opens when tapped
     await d.point('#pk-date'); await d.pg.fill('#pk-date', inDays(5)); await d.wait(400); await d.tap('#pk-go'); await d.wait(300);
     await d.see('#holdpick .pick'); await d.say('Home shows your day. The hold stays until everything late is paid.', 3000);
     await d.say('If the day passes, there is no fine, and you are not removed for missing it. Please pay, or talk to us.', 4000);

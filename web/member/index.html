@@ -239,6 +239,7 @@
     <div id="pay-s1">
       <div class="paybig hide" id="pay-big"></div>
       <div id="pay-owed"></div>
+      <div id="pay-one" class="hide"></div>
       <p class="hint hide" id="pay-order"><b>Your payment pays these in the order listed, from the top.</b> The oldest comes first.</p>
       <label class="check hide" id="pay-potbox"><input type="checkbox" id="pay-pot"><span>Add R5 to the boost pot<br><small class="muted">Your choice. It helps when a family's support is less than R15,000. It is not paid back.</small></span></label>
       <label class="check hide" id="pay-boostbox"><input type="checkbox" id="pay-boost"><span><span id="pay-boostl"></span><br><small class="muted">Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.</small></span></label>
@@ -247,6 +248,7 @@
       <h2 class="step">Pay into this account</h2>
       <p class="hint">Open your bank app, then come back here.</p>
       <div class="bank" id="pay-bank" aria-label="Bank details"></div>
+      <p class="hint" id="pay-cash"></p>
       <p class="hint hide" id="pay-copy-help" role="status" aria-live="polite"></p>
       <p class="msg warn bankwarn"><b>Our bank account never changes.</b> Never pay into any other account, even if someone sends you new details.</p>
       <button class="btn" type="button" id="pay-next1">I have paid. Next</button>
@@ -491,7 +493,7 @@
   <h2 class="sech">Questions people ask</h2>
   <div class="faq">
       <details class="small"><summary>When does support start?</summary><p>30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.</p></details>
-      <details class="small"><summary>What if I miss a contribution?</summary><p>Your family's support is on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday. You get a reminder first.</p></details>
+      <details class="small"><summary>What if I miss a contribution?</summary><p>Your family's support is on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday. An admin may send you a reminder first, but please do not wait for it.</p></details>
       <details class="small"><summary>Can I pay ahead?</summary><p>Yes. Money paid ahead pays your next contributions by itself.</p></details>
       <details class="small"><summary>How much does the family receive?</summary><p>What the members contribute for that death, up to R15,000. After every death you are told how much was collected and how much the family received.</p></details>
       <details class="small"><summary>Who can be on my family list?</summary><p>Up to 14 people: your next of kin and close family, such as your spouse, children, parents, brothers and sisters. You enter your first list yourself, once. After that, an admin adds or changes people for you.</p></details>

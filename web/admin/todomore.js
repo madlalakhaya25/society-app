@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.26.0 (the owner's list of 19 Dec 2026): the four new To do lists and the member page's new parts. Full admins only.
-//   Remind today            members who still owe on day 3 or 4 of a contribution: each Remind opens WhatsApp with the message
+//   Remind today            members who still owe on day 3 or 4 of a contribution (the way back, 24 Dec 2026: also the last day before a
+//                           hold, and days 1 and 3 of a new hold; at most three for each contribution): each Remind opens WhatsApp with the message
 //                           (shell.js callRemindMsg) and ticks it (adminMarkReminded); "Remind all" goes through them one by one
 //   Extra days              extra days on one contribution (2.34.0: given at once by one full admin on the member's page; an ask
 //                           from before 2.34.0 any full admin gives or refuses, the one who asked included)
@@ -22,8 +23,10 @@ import { payerItemCard, tidyCard, remindLine, extraCard, flagLine, flagSaidRead 
 import { db, collection, query, where, getDocs } from './backend.js';
 
 const more = () => (S.extra && S.extra.more) || { remind: [], extra: [], payerLinks: [], payerTidy: {} };
-/** The member as callRemindMsg wants them: { n, bp, hold }. */
-const who = (r) => ({ n: r.n, bp: r.bp, hold: false });
+/** The member as callRemindMsg wants them: { n, bp, hold } (on hold: the message says when support is back). */
+const who = (r) => ({ n: r.n, bp: r.bp, hold: !!r.hold });
+/** "12 reminded, 7 paid" over the last 7 days (week.js remindScore), or '' before anyone was reminded. */
+export const scoreLine = (s) => (s && s.reminded ? `${s.reminded} reminded, ${s.paid} paid (last 7 days)` : '');
 const msgFor = (r) => callRemindMsg(r.call, who(r), r.owesCalls);
 /** Reload the extra lists and draw the list again. */
 async function again() { try { await loadExtras(true); } catch (e) { toast(e.message, 'err'); } if ($('todolist')) renderTodo(); }
@@ -32,9 +35,10 @@ async function again() { try { await loadExtras(true); } catch (e) { toast(e.mes
 export function moreHtml(tab) {
   const m = more();
   if (tab === 'remind') {
-    if (!m.remind.length) return empty('Nobody to remind today.');
+    const score = scoreLine(m.remindScore);
+    if (!m.remind.length) return (score ? `<p><b>${esc(score)}</b></p>` : '') + empty('Nobody to remind today.');
     const left = m.remind.filter((r) => !r.reminded);
-    return `<p class="muted">Members who still owe a contribution on day 3 or 4 after it opened. On day 5 their family's support goes on hold. Each Remind opens WhatsApp with the message written for you; the app cannot send WhatsApp on its own.</p>
+    return `${score ? `<p><b>${esc(score)}</b></p>` : ''}<p class="muted">Members who still owe a contribution: on day 3, on the last day before their family's support goes on hold, and on days 1 and 3 of a new hold (after that they are in On hold). At most three reminders for each contribution; a member drops off once they pay or a payment waits for a check. Each Remind opens WhatsApp with the message written for you; the app cannot send WhatsApp on its own.</p>
       ${left.length ? `<div class="row tools"><button class="btn" type="button" id="rt-all">Remind all ${left.length} on WhatsApp</button></div>` : ''}<div class="card">${m.remind.map((r) => remindLine(r, wa(r.c, msgFor(r)))).join('')}</div>`;
   }
   if (tab === 'extra') return (m.extra || []).length ? m.extra.map((a, i) => extraCard(a, i)).join('') : empty();

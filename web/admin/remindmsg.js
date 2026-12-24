@@ -56,3 +56,24 @@ export function shareLine(share) {
 export const shareCount = (share) => `Money-in bank lines saved so far: ${(share && share.now && share.now.lines) || 0} this month, ${(share && share.before && share.before.lines) || 0} last month. A statement adds them when it is saved.`;
 /** One member's counts: "3 of 4 payments without the BP number · the last one had it". */
 export const rowLine = (r) => `${r.without} of ${r.lines} payment${r.lines === 1 ? '' : 's'} without the BP number${r.lastHad ? ' · the last one had it' : ''}`;
+
+const holdDay = (d) => (d ? fmtDate(new Date(d + 'T12:00:00+02:00')) : '');
+/** 2.51.0, To do > On hold (holdtalk.js): the private WhatsApp message to a member on hold, written for the admin. */
+export function holdMsg(r) {
+  const hi = `Sawubona ${first(r.n)}, this is Busizwe Phuthuma. `;
+  if (r.kind === 'leave') return `${hi}We saw that you asked to leave. We would love you to stay. Can we talk? If money is tight, we can agree on a day that works for you. You can still change your mind in the app. Siyabonga.`;
+  if (r.kind === 'help') return `${hi}Thank you for telling us that you need help. This stays between you and the admins. You owe ${R(r.amount)} that is late. Which day would work for you? You can pay R75 at a time. Siyabonga.`;
+  if (r.kind === 'passed') return `${hi}You hoped to pay ${R(r.amount)} by ${holdDay(r.until)}. If you have paid, thank you: please send us the proof. If not, please pay, or tell us how we can help. Only the admins know. Siyabonga.`;
+  return answerMsg(r);
+}
+/**
+ * The way back (the owner, 24 Dec 2026): "Just answer with a number". Most members on hold never open the app, so the three choices
+ * come to them on WhatsApp; the admin saves the answer with the buttons on the card (1 a day, 2 needs help, 3 a note). The thank-you
+ * only for those who helped a family before; R75 at a time, and when support is back (society-facts: paid and checked, the day after
+ * the 72 hours end, counted from when the payment reaches us).
+ */
+function answerMsg(r) {
+  const n = Number(r.helped) || 0, thanks = n ? ` You helped ${n} ${n === 1 ? 'family' : 'families'}. Thank you.` : '';
+  const step = Number(r.levy) > 0 && Number(r.amount) > Number(r.levy) ? `You can pay ${R(r.levy)} at a time. ` : '';
+  return `Sawubona ${first(r.n)}, this is Busizwe Phuthuma.${thanks}\n\n${R(r.amount)} is still to pay, so your family's support is on hold. We would love you to stay. Just answer with a number:\n*1* I will pay. On which day? (in the next 14 days)\n*2* I need help\n*3* I want to leave (you must also ask in the app)\n\n${step}Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when your payment reaches us. Your payment reference: ${r.bp}. Only the admins know. Siyabonga.`;
+}

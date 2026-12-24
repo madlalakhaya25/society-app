@@ -74,9 +74,14 @@ export function payerCheckLine(pc) {
   return '';
 }
 
+/** Why this member is reminded today (week.js remindToday why): "day 3 of 5", "last day before the hold", "day 1 of the hold". */
+export function remindWhen(r) {
+  if (r.hold) return `day ${r.day} of the hold`;
+  return r.why === 'last' ? 'last day before the hold' : `day ${r.day} of 5`;
+}
 /** One row in To do > Remind today (the WhatsApp link is made by the page: it needs the message). */
 export function remindLine(r, href) {
-  return `<div class="urow"><span>${esc(r.bp)} · ${esc(r.n)} ${esc(r.s)}<br><span class="muted">${esc(r.callId)} · day ${r.day} of 5${r.owes.length > 1 ? ` · owes ${r.owes.length}` : ''}</span></span>${href ? `<a class="mini ${r.reminded ? 'done' : ''}" data-remind="${esc(r.callId)}|${esc(r.bp)}" target="_blank" rel="noopener" href="${esc(href)}">${r.reminded ? 'Reminded' : 'Remind'}</a>` : '<span class="muted">No cellphone</span>'}</div>`;
+  return `<div class="urow"><span>${esc(r.bp)} · ${esc(r.n)} ${esc(r.s)}<br><span class="muted">${esc(r.callId)} · ${esc(remindWhen(r))}${r.owes.length > 1 ? ` · owes ${r.owes.length}` : ''}</span></span>${href ? `<a class="mini ${r.reminded ? 'done' : ''}" data-remind="${esc(r.callId)}|${esc(r.bp)}" target="_blank" rel="noopener" href="${esc(href)}">${r.reminded ? 'Reminded' : 'Remind'}</a>` : '<span class="muted">No cellphone</span>'}</div>`;
 }
 /**
  * One ask in To do > Confirm with one tap > Extra days asked before this update (2.34.0: any full admin confirms it with one tap,

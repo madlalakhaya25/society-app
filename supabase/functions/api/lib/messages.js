@@ -60,6 +60,8 @@ export const adminMarkSent = onCall(async (req) => {
 /**
  * Tick a contribution reminder as sent (shown on the Contributions screen). reminded[bp] is the latest one { at, by }; 2.27.2: the
  * earlier ones for the same member are kept in before: [{ at, by }] (the last 12), so This week counts every reminder sent.
+ * 2.77.0 (the review of 24 Dec): a second tap on the same South African day only moves the time: it is not another reminder, so it
+ * does not count towards the three (week.js REMIND_MOST).
  */
 export const adminMarkReminded = onCall(async (req) => {
   const { sid, callId, bp } = req.data || {};
@@ -68,8 +70,9 @@ export const adminMarkReminded = onCall(async (req) => {
   await db().runTransaction(async (tx) => {
     const c = (await tx.get(ref)).data();
     if (!c) fail('Contribution not found.');
-    const B = codes.normBp(bp), was = (c.reminded || {})[B];
-    const before = was && was.at ? [...(Array.isArray(was.before) ? was.before : []), { at: was.at, by: was.by || '' }].slice(-12) : [];
+    const B = codes.normBp(bp), was = (c.reminded || {})[B], kept = was && Array.isArray(was.before) ? was.before : [];
+    const atMs = was && rules.toMs(was.at), sameDay = atMs > 0 && rules.saDay(atMs) === rules.saDay(Date.now());
+    const before = !atMs ? [] : sameDay ? kept : [...kept, { at: was.at, by: was.by || '' }].slice(-12);
     tx.update(ref, { reminded: { ...(c.reminded || {}), [B]: { at: new Date(), by: admin.name, ...(before.length ? { before } : {}) } } });
     log(sid, admin, 'Reminded a member', `${B} for ${ref.id}${before.length ? ` (reminder ${before.length + 1})` : ''}`, tx); // 2.64.0
   });

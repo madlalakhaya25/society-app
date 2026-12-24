@@ -138,11 +138,15 @@ function helpCounts(amount, help, owed) {
   return h > 0 && Number(amount || 0) - h >= due - 0.004 ? h : 0;
 }
 
-/** Quick amounts: what is owed (n = 0), then that plus 1 to 3 contributions ahead; with nothing owed, 1 to 6 ahead (as far as room allows). */
-function quickSteps({ owed = [], levy = 0, room = 0 }) {
+/**
+ * Quick amounts: what is owed (n = 0), then that plus 1 to 3 contributions ahead; with nothing owed, 1 to 6 ahead (as far as room allows).
+ * first (24 Dec 2026): more than one contribution is owed: what one costs, offered before everything. late: something is late, so
+ * nothing ahead is offered until it is paid.
+ */
+function quickSteps({ owed = [], levy = 0, room = 0, first = 0, late = false }) {
   const total = owed.reduce((t, o) => t + Number(o.amount || 0), 0), l = Number(levy || 0);
-  const out = total > 0 ? [{ n: 0, amount: total }] : [];
-  const most = l > 0 ? Math.min(total > 0 ? 3 : MAX_ADVANCE, Math.floor(Number(room || 0) / l)) : 0;
+  const out = total > 0 ? [...(first > 0 && first < total ? [{ n: 0, one: true, amount: first }] : []), { n: 0, amount: total }] : [];
+  const most = late ? 0 : l > 0 ? Math.min(total > 0 ? 3 : MAX_ADVANCE, Math.floor(Number(room || 0) / l)) : 0;
   for (let n = 1; n <= most; n++) out.push({ n, amount: total + n * l, owed: total > 0 });
   return out;
 }

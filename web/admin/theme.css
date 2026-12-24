@@ -23,6 +23,8 @@
   --note-bg:#FFF4E0;--note-ink:#7A4B00;
   /* the line around "You owe" and the payment reference (light gold; a muted blue in Night sky) */
   --owe-line:#EBB963;
+  /* the gold bead at the end of the way back (Home, on hold): the same in every look, with its own dark drawing */
+  --endbead:radial-gradient(circle at 34% 28%,#fff 0 6%,transparent 14%),radial-gradient(circle at 40% 35%,#F6D595,#EBB963 55%,#CC842C);--endbead-ink:#002F57;
   /* look-specific pieces */
   --accent:var(--gold);--tic-bg:var(--goldtint);--stat:var(--navy);
   /* filled things (buttons, the main tile, a chosen option): navy with white words; silver-blue with navy words in Night sky */
