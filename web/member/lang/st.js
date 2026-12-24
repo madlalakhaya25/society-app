@@ -45,7 +45,14 @@ export default {
   "Why:": "Hobaneng:",
   "to run the society: to know who is on each family list, collect contributions and the joining fee, and support families.": "ho tsamaisa mokhatlo: ho tseba hore na ke mang lethathamong la lelapa ka leng, ho bokella likabelo le tefo ea ho kena, le ho tšehetsa malapa.",
   "Who sees it:": "Ke mang ea ka e bonang:",
-  "only the society’s admins, who must keep it private. We do not sell it or share it outside the society, unless the law says we must.": "batsamaisi ba mokhatlo feela, ba tlamehang ho e boloka e le lekunutu. Ha re e rekise kapa re e arolelane le batho ba kantle ho mokhatlo, ntle le ha molao o re hloka.",
+  // 2.76.0: the new privacy lines. DRAFT for first-language review.
+  "only the society’s admins, who must keep it private. We do not sell it. We share it only with the services named here, or when the law says we must.": "batsamaisi ba mokhatlo feela, ba tlamehang ho e boloka e le lekunutu. Ha re e rekise. Re e arolelana feela le litšebeletso tse boletsoeng mona, kapa ha molao o re re tlameha.",
+  "Help with reading:": "Thuso ea ho bala:",
+  "Claude, a computer helper made by Anthropic in the United States, may read payment slips and death certificates to help our admins. It only makes suggestions. An admin always decides.": "Claude, mothusi oa komporo ea entsoeng ke Anthropic kwana United States, a ka bala li-slip tsa tefo le litifikeiti tsa lefu ho thusa batsamaisi ba rona. O fana ka litlhahiso feela. Motsamaisi ke eena ea etsang qeto kamehla.",
+  "Backup copies:": "Likopi tse bolokiloeng:",
+  "a copy of our records, and older payment slips, are kept in a private Google Drive, so that nothing gets lost.": "kopi ea lirekoto tsa rona, le li-slip tsa tefo tsa khale, li bolokoa ho Google Drive ea lekunutu, e le hore ho se lahlehe letho.",
+  "Death certificates:": "Litifikeiti tsa lefu:",
+  "deleted 6 months after the family is paid, or 6 months after a request is not accepted.": "li hlakoloa likhoeli tse 6 ka mor'a hore lelapa le pataloe, kapa likhoeli tse 6 ka mor'a hore kopo e se ke ea amoheloa.",
   "Where it is kept:": "E bolokiloe hokae:",
   "safely on secure servers run by Supabase in Ireland, in the European Union, where data protection laws are at least as strong as South Africa’s. The website itself is delivered by Google.": "ka polokeho literefong tse sireletsehileng tse tsamaisoang ke Supabase ka Ireland, ka har'a European Union, moo melao ea tšireletso ea lintlha e matla bonyane joaloka ea Afrika Boroa. Webosaete ka boeona e tlisoa ke Google.",
   "How the app is used:": "Hore app e sebelisoa joang:",
@@ -906,7 +913,7 @@ export default {
   "No, EFT": "Che, ke EFT",
   // 2.76.0: a wrongly approved request was stopped, and what the member paid is money paid ahead. DRAFT for first-language review.
   "Your money is safe": "Chelete ea hao e bolokehile",
-  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Kabelo {id} e emisitsoe. R{amount} eo u neng u e patalletse eona joale ke chelete e patetsoeng esale pele, 'me e tla patala kabelo ea hao e latelang ka boeona. Ha ho letho leo u lokelang ho le etsa.",
-  "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Re ntse re hlahloba kopo ena hape. Re kopa tšoarelo ka ho ema. Motsamaisi o tla u founela.",
-  "{id} was stopped: paid ahead again": "{id} e emisitsoe: ke chelete e patetsoeng esale pele hape",
+  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Kabelo {id} e emisitsoe. R{amount} eo u e patetseng kabelo eo joale ke chelete e patetsoeng esale pele, 'me e tla patala kabelo ea hao e latelang ka boeona. Ha ho letho leo u lokelang ho le etsa.",
+  "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Re ntse re hlahloba kopo ena hape. Re kopa tšoarelo ka ho u liehisa. Motsamaisi o tla u founela.",
+  "{id} was stopped: paid ahead again": "{id} e emisitsoe: chelete e boetse ke e patetsoeng esale pele",
 };

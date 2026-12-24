@@ -72,7 +72,7 @@ export const adminRefundPaid = onCall(async (req) => {
   return { ok: true };
 });
 
-/** Owners: how many months after the family was paid the death certificate is deleted (0 keeps it; 6 to 60). */
+/** Owners: how many months after the family was paid (or the request was not accepted) the death certificate is deleted (0 keeps it; 6 to 60). */
 export const adminSetCertMonths = onCall(async (req) => {
   const { sid, months } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
@@ -80,6 +80,6 @@ export const adminSetCertMonths = onCall(async (req) => {
   const m = Math.round(Number(months));
   if (!(m === 0 || (m >= 6 && m <= 60))) fail('Choose 0 (keep them) or 6 to 60 months.');
   await db().doc(`societies/${sid}`).update({ certMonths: m });
-  await log(sid, admin, 'Death certificates kept for', m ? `${m} months after the family is paid` : 'always (not deleted)');
+  await log(sid, admin, 'Death certificates kept for', m ? `${m} months after the family is paid or the request is not accepted` : 'always (not deleted)');
   return { ok: true, months: m };
 });

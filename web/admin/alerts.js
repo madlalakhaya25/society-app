@@ -92,7 +92,7 @@ export function onwardBox(a) {
 /** Death certificates deleted tonight (the owner's setting in Admins): a line under the To do rows, not a job. */
 export function certsNote(a) {
   const c = (a && a.certs) || {};
-  return c.months && c.due ? `<p class="muted">${c.due} death certificate${c.due === 1 ? '' : 's'} will be deleted tonight (${c.months} months after the family was paid).</p>` : '';
+  return c.months && c.due ? `<p class="muted">${c.due} death certificate${c.due === 1 ? '' : 's'} will be deleted tonight (${c.months} months after the family was paid or the request was not accepted).</p>` : '';
 }
 
 /* ---------- what admins do on those lists (the one click handler in app.js calls these) ---------- */

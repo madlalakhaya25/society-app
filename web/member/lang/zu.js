@@ -45,7 +45,14 @@ export default {
   "Why:": "Kungani:",
   "to run the society: to know who is on each family list, collect contributions and the joining fee, and support families.": "ukuphatha inhlangano: ukwazi ukuthi ubani ohlwini lomndeni ngamunye, ukuqoqa iminikelo nemali yokujoyina, nokusekela imindeni.",
   "Who sees it:": "Ubani ongakubona:",
-  "only the society’s admins, who must keep it private. We do not sell it or share it outside the society, unless the law says we must.": "abaphathi benhlangano kuphela, okufanele bayigcine iyimfihlo. Asiyithengisi, futhi asiyabelani ngayo nabantu ngaphandle kwenhlangano, ngaphandle uma umthetho usiyala.",
+  // 2.76.0: the new privacy lines. DRAFT for first-language review.
+  "only the society’s admins, who must keep it private. We do not sell it. We share it only with the services named here, or when the law says we must.": "abaphathi benhlangano kuphela, okufanele bayigcine iyimfihlo. Asiyithengisi. Sabelana ngayo kuphela nezinsizakalo ezishiwo lapha, noma uma umthetho uthi kufanele.",
+  "Help with reading:": "Usizo lokufunda:",
+  "Claude, a computer helper made by Anthropic in the United States, may read payment slips and death certificates to help our admins. It only makes suggestions. An admin always decides.": "I-Claude, umsizi wekhompyutha owenziwe yi-Anthropic e-United States, ingafunda amaslipi okukhokha nezitifiketi zokufa ukuze isize abaphathi bethu. Yenza iziphakamiso nje kuphela. Umphathi nguye onquma njalo.",
+  "Backup copies:": "Amakhophi agciniwe:",
+  "a copy of our records, and older payment slips, are kept in a private Google Drive, so that nothing gets lost.": "ikhophi yamarekhodi ethu, namaslipi okukhokha amadala, igcinwa ku-Google Drive eyimfihlo, ukuze kungalahleki lutho.",
+  "Death certificates:": "Izitifiketi zokufa:",
+  "deleted 6 months after the family is paid, or 6 months after a request is not accepted.": "ziyasuswa ezinyangeni eziyisi-6 ngemva kokuba umndeni ukhokhelwe, noma ezinyangeni eziyisi-6 ngemva kokuba isicelo singamukelwanga.",
   "Where it is kept:": "Igcinwa kuphi:",
   "safely on secure servers run by Supabase in Ireland, in the European Union, where data protection laws are at least as strong as South Africa’s. The website itself is delivered by Google.": "ngokuphepha kumaseva avikelekile aqhutshwa yi-Supabase e-Ireland, e-European Union, lapho imithetho yokuvikela imininingwane inamandla okungenani njengeyaseNingizimu Afrika. Iwebhusayithi uqobo ilethwa yi-Google.",
   "How the app is used:": "Indlela i-app esetshenziswa ngayo:",
@@ -906,7 +913,7 @@ export default {
   "No, EFT": "Cha, i-EFT",
   // 2.76.0: a wrongly approved request was stopped, and what the member paid is money paid ahead. DRAFT for first-language review.
   "Your money is safe": "Imali yakho iphephile",
-  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Umnikelo {id} umisiwe. U-R{amount} owawukhokhele wona manje useyimali ekhokhwe kusengaphambili, futhi uzokhokha umnikelo wakho olandelayo ngokwawo. Akudingeki wenze lutho.",
-  "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Siphinde sihlola lesi sicelo. Siyaxolisa ngokulinda. Umphathi uzokushayela.",
-  "{id} was stopped: paid ahead again": "{id} umisiwe: sekuyimali ekhokhwe kusengaphambili futhi",
+  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Umnikelo {id} umisiwe. I-R{amount} oyikhokhele wona manje useyimali ekhokhwe kusengaphambili, futhi uzokhokha umnikelo wakho olandelayo ngokwawo. Akudingeki wenze lutho.",
+  "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Sisihlola kabusha lesi sicelo. Siyaxolisa ngokukulindisa. Umphathi uzokushayela.",
+  "{id} was stopped: paid ahead again": "{id} umisiwe: sekuphinde kwaba yimali ekhokhwe kusengaphambili",
 };

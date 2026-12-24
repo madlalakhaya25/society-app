@@ -15,6 +15,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **The nightly money check** has one more check: nothing is left on a stopped contribution. A stop that cannot go on is also on the Problems page as a fault.
 - **The bank stays as it is.** A bank line stays tied to its payment, so Bank vs app says the same before and after a stop. A payment for a stopped contribution can still be tied, moved, undone or restored.
 
+### Changed
+- **Death certificates: 6 months** (the owner, 24 December 2026). The owner's setting (More > Admins > Death certificates) now also counts for a request that was not accepted, from the day it was not accepted; before, only from the day a family was paid, so those certificates stayed for good. A certificate of an open request is never deleted. Nothing is deleted until the owner sets it.
+- **Privacy notice:** says that Claude (made by Anthropic) may read payment slips and death certificates to help the admins and that an admin always decides; that backup copies and older slips are kept in a private Google Drive; and that death certificates are deleted after 6 months. Translations are drafts.
+
 ### Not possible
 - After any part was paid to the family, or while a payment to the family is filled in (cancel that one first), or when the next of kin took over because of this death (put that back first). It also stops, with the BP numbers, when what one member paid cannot be worked out for certain, so nothing is ever guessed. The same when a refund to a member who left is filled in and not paid yet.
 - Help to finish a second time for the same death: it stays once per death, also after a new approval.
