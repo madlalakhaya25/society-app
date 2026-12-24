@@ -82,6 +82,42 @@ test('money that cannot be worked out for certain stops everything, with whose i
   assert.deepStrictEqual(m, was, 'nothing changes on a member that cannot be worked out');
 });
 
+test('an older payment that finished another contribution after a part payment (partBefore not kept): worked out from the earlier payment, only when exact', () => {
+  const L3 = call(3, 10), all = [L1, L2, L3], amounts = { 'L-0001': 75, 'L-0002': 75, 'L-0003': 75 };
+  const old = (no, amount, day, paid, short, contrib = amount) => ({ no, bp: 'BP001', amount, items: paid.concat(Object.keys(short)), status: 'confirmed', receivedAt: d(day), decidedAt: d(day),
+    applied: { paid, credit: 0, roundup: 0, short, parts: { reg: 0, contrib, ahead: 0, extra: 0 } } });
+  // R40 of L-0002 first (R35 short), then R110: the rest of L-0002 and all of L-0003.
+  const first = old('P-0011', 40, 6, [], { 'L-0002': 35 }), rest = old('P-0012', 110, 11, ['L-0002', 'L-0003'], {});
+  const paid = () => member({ calls: { 'L-0002': 'paid', 'L-0003': 'paid' } }), plan = (c, pays, m = paid()) => { const x = stop.stopPlan(c, [m], pays, amounts); return x.unsure.length ? x.unsure[0].why : x.total; };
+  assert.deepStrictEqual([plan(L3, [first, rest]), plan(L2, [first, rest])], [75, 75]);
+  for (const c of [L3, L2]) {
+    const m = paid(), r = stop.stopMember(m, c, [first, rest], { calls: all, now: +d(12) }), after = save([first, rest], r);
+    assert.deepStrictEqual([r.amount, m.credit], [75, 75], c.id);
+    for (const p of after) assert.ok(Math.abs(partsSum(p) - p.amount) < 0.001, `${c.id}: ${p.no} still adds up`);
+    const again = stop.stopMember(m, c, after, { calls: all, now: +d(13) });
+    assert.deepStrictEqual([again.amount, again.changed, m.credit], [0, false, 75], `${c.id}: once only`);
+  }
+  // Undone afterwards: only what this payment itself put in is taken back, and the earlier part counts again.
+  const m = paid(), after = save([first, rest], stop.stopMember(m, L3, [first, rest], { calls: all, now: +d(12) }));
+  const u = rules.undoPlan(m, after[1], [L1, L2, { ...L3, open: false, stopped: { at: d(12) } }], 75, after);
+  assert.deepStrictEqual([u.error, u.credit, u.unpay, u.part], [undefined, 0, ['L-0002'], { 'L-0002': 40 }]);
+  // Two part payments before it: the latest one says how far it was. One that also part-paid another: its share there counts too.
+  const more = old('P-0013', 10, 7, [], { 'L-0002': 25 });
+  assert.strictEqual(plan(L3, [first, more, old('P-0012', 100, 11, ['L-0002', 'L-0003'], {})]), 75);
+  const half = member({ calls: { 'L-0002': 'paid' }, part: { 'L-0003': 20 } });
+  assert.strictEqual(plan(L3, [first, old('P-0012', 55, 11, ['L-0002'], { 'L-0003': 55 })], half), 20);
+  // Never guessed: it does not add up to the cent, the part was undone, came later, or has no date.
+  const no = /P-0012: R\d+ of it was for contributions, and that does not match/;
+  assert.match(plan(L3, [first, { ...rest, applied: { ...rest.applied, parts: { ...rest.applied.parts, contrib: 108 } } }]), no);
+  assert.match(plan(L3, [first, { ...rest, applied: { ...rest.applied, parts: { ...rest.applied.parts, contrib: 112 } } }]), no);
+  assert.match(plan(L3, [first, old('P-0012', 60, 11, ['L-0002'], { 'L-0003': 55 })], half), no);
+  assert.match(plan(L3, [{ ...first, status: 'undone' }, rest]), no);
+  assert.match(plan(L3, [{ ...first, decidedAt: d(12) }, rest]), no);
+  assert.match(plan(L3, [{ ...first, decidedAt: null }, rest]), no);
+  // Kept on the payment: what is kept counts, not a guess beside it.
+  assert.match(plan(L3, [first, { ...rest, applied: { ...rest.applied, partBefore: {} } }]), no);
+});
+
 test('R70 that counted as R75 before 2.30.0 comes back as R70', () => {
   const p = { ...pay('P-0001', 70, ['L-0001'], 1), applied: { paid: ['L-0001'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 70, ahead: 0, extra: 0 }, partBefore: {} } };
   const m = member({ calls: { 'L-0001': 'paid' } });
