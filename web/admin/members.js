@@ -12,7 +12,7 @@ import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { askCorrectForm, canPutBack } from './famchange.js';
-import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload } from './todoitems.js';
+import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload, proofFacts } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
 import { feeMsg } from './remindmsg.js';
@@ -488,7 +488,7 @@ export async function quickView() {
       saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
       done: (r, d) => {
         // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.
-        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: { amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref, accounts: f.accounts, edited: f.edited } }, (x) => { const m = [sameSlipMsg(r.payNo, x), ...((x && x.flags) || [])].filter(Boolean).join('; '); if (m) toast(m); });
+        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: proofFacts(f) }, (x) => { const m = [sameSlipMsg(r.payNo, x), ...((x && x.flags) || [])].filter(Boolean).join('; '); if (m) toast(m); });
         S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; S.slipRead = null; S.slipBp = null;
         toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView();
       } }, recDeps);

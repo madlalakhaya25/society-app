@@ -1,0 +1,266 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.70.0, cash deposit slips (the owner, 24 Dec 2026): Pay ticks no way of paying by itself, a photo of a paper slip sent as EFT is asked
+// about once, deposit slips are read for their time, place and depositor, and cash deposits find their bank lines on their own rules
+// (depositmatch.js): automatic only with the BP number or the slip's typed reference and nothing else fitting; a name or the order of
+// the slip times only "likely" (two admins); never a line that names another member. Every name, number and reference is invented.
+import test from 'node:test';
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { factsFrom, slipKind, depositWhere, depositorOf } from '../../web/admin/slipfacts.js';
+import { factsFrom as serverFacts } from '../../supabase/functions/api/lib/slipfacts.js';
+import { tieMatch, whoOf, payRow } from '../../supabase/functions/api/lib/tiematch.js';
+import { depositMatch, lineOrder, isDepositMethod, RULES, RULE_V, depositRow } from '../../supabase/functions/api/lib/depositmatch.js';
+import { cameraPhoto, depositAsk, PAY_HOWS } from '../../web/member/memberux.js';
+import { methodLabel, isDeposit, depositChip } from '../../web/admin/format.js';
+import { cleanSuggest } from '../../supabase/functions/api/lib/robotread.js';
+import { askKind } from '../../supabase/functions/api/lib/adminpay.js';
+
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
+
+/* ---------------- Pay: no way of paying is ticked; a paper slip sent as EFT is asked about ---------------- */
+
+test('Pay: nothing is ticked, the member chooses one of the three ways', () => {
+  const html = read('../../web/member/index.html');
+  const radios = [...html.matchAll(/<input type="radio" name="pay-how"[^>]*>/g)].map((m) => m[0]);
+  assert.deepStrictEqual(radios.map((r) => /value="([^"]+)"/.exec(r)[1]), PAY_HOWS);
+  assert.ok(radios.every((r) => !/checked/.test(r)), 'no radio is ticked in the page');
+  assert.match(html, /<span>Cash deposit at the bank or ATM<\/span>/);
+  const app = read('../../web/member/app.js');
+  assert.ok(!/r\.checked = r\.value === 'EFT'/.test(app), 'EFT is no longer ticked when Pay opens');
+  assert.match(app, /input\[name="pay-how"\]'\)\.forEach\(\(r\) => \{ r\.checked = false; \}\)/);
+  // Choosing is required (step 2 and Send), in the member's language.
+  assert.strictEqual((app.match(/t\('Please choose how you paid\.'\)/g) || []).length, 2);
+  // The server keeps the same three (and anything else as "Other").
+  assert.match(read('../../supabase/functions/api/lib/member.js'), /\['EFT', 'Cash deposit', 'Cash to an admin'\]\.includes\(d\.method\)/);
+});
+
+/** A JPEG start with an EXIF block whose first directory has these tags (little- or big-endian). */
+function jpeg(tags, le = true) {
+  const u16 = (v) => (le ? [v & 255, v >> 8] : [v >> 8, v & 255]), u32 = (v) => (le ? [v & 255, (v >> 8) & 255, (v >> 16) & 255, v >>> 24] : [v >>> 24, (v >> 16) & 255, (v >> 8) & 255, v & 255]);
+  const tiff = [...(le ? [0x49, 0x49] : [0x4d, 0x4d]), ...u16(42), ...u32(8), ...u16(tags.length), ...tags.flatMap((t) => [...u16(t), ...u16(2), ...u32(4), ...u32(0)]), ...u32(0)];
+  const body = [0x45, 0x78, 0x69, 0x66, 0, 0, ...tiff], len = body.length + 2;
+  return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, len >> 8, len & 255, ...body, 0xff, 0xda, 0, 2]);
+}
+
+test('a camera photo is told from a screenshot by the camera maker tag only', () => {
+  assert.strictEqual(cameraPhoto(jpeg([0x0110, 0x010f])), true); // Model, Make
+  assert.strictEqual(cameraPhoto(jpeg([0x010f], false)), true);
+  assert.strictEqual(cameraPhoto(jpeg([0x0131])), false); // only "Software": an app saved it
+  assert.strictEqual(cameraPhoto(new Uint8Array([0xff, 0xd8, 0xff, 0xda, 0, 2])), false); // no EXIF (WhatsApp takes it off)
+  assert.strictEqual(cameraPhoto(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])), false); // PNG: a screenshot
+  assert.strictEqual(cameraPhoto(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, 40])), false); // cut short: never an error
+});
+
+test('"Is this a cash deposit slip?" only for EFT with a photo of a paper slip, once', () => {
+  assert.strictEqual(depositAsk({ method: 'EFT', isPdf: false, via: 'cam' }), true);
+  assert.strictEqual(depositAsk({ method: 'EFT', isPdf: false, via: 'file', camera: true }), true);
+  assert.strictEqual(depositAsk({ method: 'EFT', isPdf: false, via: 'file', camera: false }), false, 'a screenshot');
+  assert.strictEqual(depositAsk({ method: 'EFT', isPdf: true, via: 'file', camera: false }), false, "the bank app's PDF");
+  assert.strictEqual(depositAsk({ method: 'EFT', isPdf: false, via: 'share', camera: true }), false, 'shared from the banking app');
+  assert.strictEqual(depositAsk({ method: 'Cash deposit', isPdf: false, via: 'cam' }), false);
+  assert.strictEqual(depositAsk({ method: 'Cash to an admin', isPdf: false, via: 'cam' }), false);
+  assert.strictEqual(depositAsk({ method: 'EFT', isPdf: false, via: 'cam', asked: true }), false);
+  const app = read('../../web/member/app.js');
+  for (const s of ['Is this a cash deposit slip?', 'You chose EFT / app, but this looks like a photo of a paper slip.', 'Yes, cash deposit', 'No, EFT']) assert.ok(app.includes(`t('${s}')`), s);
+  assert.match(app, /if \(await payKindAsked\(how\.value\)\) return;/);
+});
+
+/* ---------------- reading a deposit slip ---------------- */
+
+const ATM = 'CAPITEC BANK\nCASH DEPOSIT\nATM ID: S1234\nDate: 2026-12-03  Time: 2:32 PM\nAmount R75.00\nReference: BP0042\nDepositor: N Madeup\n';
+const BRANCH = 'Branch: Maponya Mall\nTeller 3\n03/12/2026 14h32\nDeposit R150.00\nDeposited by T Invented  Ref Invented Tee';
+const EFT = 'Payment notification\nBeneficiary: Society\nBranch code 470010\nAmount R75.00\n2026-12-03 09:12\nReference BP0042';
+
+test('a deposit slip: date, time (14:32 and 2:32 PM), amount, reference, depositor and where', () => {
+  const a = factsFrom(ATM);
+  assert.deepStrictEqual([a.kind, a.time, a.dates, a.amounts, a.ref, a.where, a.depositor], ['deposit', '14:32', ['2026-12-03'], [75], 'BP0042', 'ATM S1234', 'N Madeup']);
+  const b = factsFrom(BRANCH);
+  assert.deepStrictEqual([b.kind, b.time, b.dates, b.amounts, b.ref, b.where, b.depositor], ['deposit', '14:32', ['2026-12-03'], [150], 'Invented Tee', 'Branch Maponya Mall', 'T Invented']);
+  const e = factsFrom(EFT);
+  assert.deepStrictEqual([e.kind, e.time, e.where, e.depositor], ['', '09:12', undefined, undefined], 'an EFT proof: the branch code is not a branch');
+  assert.deepStrictEqual(serverFacts(ATM), a, 'the server reads the same');
+});
+
+test('times: 24-hour, AM/PM and "h", never an amount', () => {
+  const t = (s) => factsFrom(s).times;
+  assert.deepStrictEqual(t('at 14:32'), ['14:32']);
+  assert.deepStrictEqual(t('at 14:32:05'), ['14:32']);
+  assert.deepStrictEqual(t('at 2:32 PM'), ['14:32']);
+  assert.deepStrictEqual(t('at 2:32pm'), ['14:32']);
+  assert.deepStrictEqual(t('at 2.32 p.m.'), ['14:32']);
+  assert.deepStrictEqual(t('at 12:05 AM'), ['00:05']);
+  assert.deepStrictEqual(t('at 12:05 PM'), ['12:05']);
+  assert.deepStrictEqual(t('at 9:07 am'), ['09:07']);
+  assert.deepStrictEqual(t('at 14h32'), ['14:32']);
+  assert.deepStrictEqual(t('Amount R2.32 paid'), [], 'R2.32 is an amount');
+  assert.deepStrictEqual(t('15:30 PM'), [], 'not a time');
+});
+
+test('kind, where and depositor on their own', () => {
+  assert.strictEqual(slipKind('ATM CASH DEPOSIT'), 'deposit');
+  assert.strictEqual(slipKind('Deposit R75 at branch'), 'deposit');
+  assert.strictEqual(slipKind('Immediate payment R75 Branch code 470010'), '');
+  assert.strictEqual(slipKind('Deposit made, beneficiary Society'), '', 'an EFT proof that says "deposit"');
+  assert.strictEqual(depositWhere('ATM no. 51234 Date'), 'ATM 51234');
+  assert.strictEqual(depositWhere('Branch code 470010'), '');
+  assert.strictEqual(depositorOf("Depositor's name: Z Pretend\nAmount"), 'Z Pretend');
+});
+
+test('the server keeps only HH:MM, deposit or eft and a short place from Claude; asks about EFT once', () => {
+  assert.deepStrictEqual(cleanSuggest('payment', { amount: 75, time: '14:32', kind: 'deposit', where: 'ATM S-1234!' }).fields, { amount: 75, time: '14:32', kind: 'deposit', where: 'ATM S 1234' });
+  assert.throws(() => cleanSuggest('payment', { time: '2:32 PM' }), /HH:MM/);
+  assert.throws(() => cleanSuggest('payment', { kind: 'cash' }), /deposit/);
+  assert.strictEqual(askKind({ method: 'EFT' }, { kind: 'deposit' }), true);
+  assert.strictEqual(askKind({ method: 'EFT', methodChecked: { by: 'A' } }, { kind: 'deposit' }), false, 'answered already');
+  assert.strictEqual(askKind({ method: 'Cash deposit' }, { kind: 'deposit' }), false);
+  assert.strictEqual(askKind({ method: 'EFT' }, { kind: '' }), false);
+});
+
+test('labels: "Bank deposit" reads "Cash deposit (bank)" and counts as a cash deposit', () => {
+  assert.strictEqual(methodLabel('Bank deposit'), 'Cash deposit (bank)');
+  assert.strictEqual(methodLabel('Cash deposit'), 'Cash deposit');
+  assert.strictEqual(methodLabel('Cash to an admin'), 'Sent through an admin');
+  for (const m of ['Cash deposit', 'Bank deposit']) { assert.ok(isDeposit(m) && isDepositMethod(m), m); assert.match(depositChip(m), /Cash deposit/); }
+  for (const m of ['EFT', 'Cash to an admin', 'Seen on bank statement', '']) { assert.ok(!isDeposit(m) && !isDepositMethod(m), m); assert.strictEqual(depositChip(m), ''); }
+});
+
+/* ---------------- matching a cash deposit to its bank line ---------------- */
+
+let n = 0, bal = 100000;
+/** A money-in line with a running balance (in cents, as the statement adds up). */
+const L = (d, amount, desc) => { bal += Math.round(amount * 100); return { key: `L${String(++n).padStart(16, '0')}`, d, in: amount, out: 0, fee: 0, bal: bal / 100, desc }; };
+const OUT = (d, amount) => { bal -= Math.round(amount * 100); return { key: `L${String(++n).padStart(16, '0')}`, d, in: 0, out: amount, fee: 0, bal: bal / 100, desc: 'TRANSFER OUT' }; };
+const D = (no, bp, amount, paidOn, read = {}, method = 'Cash deposit') => payRow({ no, bp, amount, paidOn, method, status: 'confirmed', proofRead: { amounts: [amount], dates: [paidOn], ...read } });
+const people = [{ bp: 'BP-0042', n: 'Nomsa', s: 'Madeup' }, { bp: 'BP-0043', n: 'Thabo', s: 'Invented' }, { bp: 'BP-0044', n: 'Zola', s: 'Pretend' }];
+const match = (lines, pays, waiting = []) => tieMatch({ lines, pays, waiting, people, allLines: lines });
+
+test('automatic (cd-ref): the BP number in the line, exact amount, the slip day or one either side, and nothing else fits', () => {
+  const l = L('2026-12-04', 75, 'ATM CASH DEPOSIT BP0042'), p = D('P-0101', 'BP-0042', 75, '2026-12-03', { time: '14:32' });
+  const r = match([l], [p]);
+  assert.deepStrictEqual(r.certain.map((t) => [t.keys[0], t.payNos[0], t.rule, t.v, t.cash]), [[l.key, 'P-0101', RULES.ref, RULE_V, true]]);
+  assert.match(r.certain[0].why, /^Cash deposit: same amount, 1 day from the slip, the BP number in the reference, and nothing else fits$/);
+  assert.deepStrictEqual(r.certain[0].ev, { days: 1, amount: 'exact', bp: true, ref: false, name: false, slipDate: true });
+  // Evidence is numbers and yes/no only: never the line's words or a name.
+  assert.ok(!/MADEUP|ATM CASH|Nomsa/i.test(JSON.stringify(r.certain[0].ev)));
+  // Two days from the slip: not by these rules (the general rules may still show it as likely, never as a cash deposit tie).
+  const far = match([L('2026-12-06', 75, 'ATM CASH DEPOSIT BP0042')], [D('P-0102', 'BP-0042', 75, '2026-12-03')]);
+  assert.ok(![...far.certain, ...far.likely].some((t) => t.rule));
+  // R5 more (the bank's fee) is not this rule: exactly the slip's amount.
+  const fee = match([L('2026-12-03', 80, 'ATM CASH DEPOSIT BP0042')], [D('P-0103', 'BP-0042', 75, '2026-12-03')]);
+  assert.ok(![...fee.certain, ...fee.likely].some((t) => t.rule === RULES.ref));
+});
+
+test('automatic (cd-ref): every word of the reference typed on the slip, at least 2 real words', () => {
+  const l = L('2026-12-03', 150, 'CASH DEPOSIT INVENTED TEE'), p = D('P-0111', 'BP-0043', 150, '2026-12-03', { ref: 'Invented Tee' });
+  assert.deepStrictEqual(match([l], [p]).certain.map((t) => [t.payNos[0], t.rule, t.ev.ref]), [['P-0111', RULES.ref, true]]);
+  // One word is not enough.
+  const one = match([L('2026-12-03', 150, 'CASH DEPOSIT TEE')], [D('P-0112', 'BP-0043', 150, '2026-12-03', { ref: 'Tee' })]);
+  assert.ok(![...one.certain, ...one.likely].some((t) => t.rule));
+  // Words on the slips of two members (the society's name typed as the reference) never count.
+  const soc = [L('2026-12-03', 75, 'CASH DEPOSIT BUSI PHUTHA'), L('2026-12-03', 60, 'CASH DEPOSIT BUSI PHUTHA')];
+  const r = match(soc, [D('P-0113', 'BP-0042', 75, '2026-12-03', { ref: 'Busi Phutha' }), D('P-0114', 'BP-0044', 60, '2026-12-03', { ref: 'Busi Phutha' })]);
+  assert.ok(![...r.certain, ...r.likely].some((t) => t.rule === RULES.ref));
+});
+
+test('not automatic when another payment could be the line, or when two lines fit', () => {
+  const l = L('2026-12-03', 75, 'ATM CASH DEPOSIT BP0042');
+  // The same member also sent an EFT of R75 that day: a person decides.
+  const r = match([l], [D('P-0121', 'BP-0042', 75, '2026-12-03'), payRow({ no: 'P-0122', bp: 'BP-0042', amount: 75, paidOn: '2026-12-03', method: 'EFT' })]);
+  assert.ok(!r.certain.some((t) => t.rule));
+  // Or one waiting for a check.
+  const w = match([l], [D('P-0123', 'BP-0042', 75, '2026-12-03')], [payRow({ no: 'P-0124', bp: 'BP-0042', amount: 75, paidOn: '2026-12-03', method: 'EFT' })]);
+  assert.ok(!w.certain.some((t) => t.rule));
+  // Two lines with the BP number: not automatic.
+  const two = match([L('2026-12-03', 75, 'ATM CASH DEPOSIT BP0042'), L('2026-12-03', 75, 'CASH DEPOSIT BP0042')], [D('P-0125', 'BP-0042', 75, '2026-12-03')]);
+  assert.ok(!two.certain.some((t) => t.rule === RULES.ref));
+});
+
+test('likely (cd-name): the depositor or the member named in the line, nothing else fits, for two admins', () => {
+  const l = L('2026-12-03', 75, 'CASH DEPOSIT Z PRETEND KHUMALO'), p = D('P-0131', 'BP-0044', 75, '2026-12-03', { depositor: 'Pretend Khumalo' });
+  const r = match([l], [p]);
+  assert.strictEqual(r.certain.length, 0, 'a name is never automatic');
+  assert.deepStrictEqual(r.likely.map((t) => [t.payNos[0], t.rule, t.strong, t.ev.name]), [['P-0131', RULES.name, true, true]]);
+  // The member's own name (first name and surname) in the line.
+  const own = match([L('2026-12-03', 75, 'CASH DEPOSIT NOMSA MADEUP')], [D('P-0132', 'BP-0042', 75, '2026-12-03')]);
+  assert.deepStrictEqual(own.likely.map((t) => [t.payNos[0], t.rule]), [['P-0132', RULES.name]]);
+});
+
+test('never across members: a line naming someone else is never a cash deposit tie', () => {
+  // The line names BP-0043; the slip's words fit it, but the deposit is BP-0042's.
+  const l = L('2026-12-03', 75, 'ATM CASH DEPOSIT BP0043 INVENTED TEE');
+  const r = match([l], [D('P-0141', 'BP-0042', 75, '2026-12-03', { ref: 'Invented Tee' })]);
+  assert.ok(![...r.certain, ...r.likely].some((t) => t.rule), 'no cash deposit tie');
+  // Another member's name in the line.
+  const nm = match([L('2026-12-03', 75, 'CASH DEPOSIT THABO INVENTED')], [D('P-0142', 'BP-0042', 75, '2026-12-03', { depositor: 'Thabo Invented' })]);
+  assert.ok(![...nm.certain, ...nm.likely].some((t) => t.rule));
+});
+
+test('the day order: the running balance chains a day\'s lines; a clash gives no order', () => {
+  bal = 500000;
+  const a = L('2026-12-10', 75, 'CASH DEPOSIT'), o = OUT('2026-12-10', 40), b = L('2026-12-10', 75, 'ATM CASH DEPOSIT'), c = L('2026-12-11', 10, 'X');
+  const pos = lineOrder([b, c, o, a]);
+  assert.deepStrictEqual([pos.get(a.key), pos.get(o.key), pos.get(b.key), pos.get(c.key)], [0, 1, 2, 0]);
+  // A line missing in the middle: no order for that day.
+  assert.strictEqual(lineOrder([a, b]).has(a.key), false);
+});
+
+test('likely (cd-time): same amount on the same day, the earliest slip time with the earliest line; never one line by itself', () => {
+  bal = 700000;
+  const first = L('2026-12-12', 75, 'ATM CASH DEPOSIT'), mid = OUT('2026-12-12', 20), second = L('2026-12-12', 75, 'CASH DEPOSIT');
+  const all = [first, mid, second];
+  const pm = D('P-0151', 'BP-0043', 75, '2026-12-12', { time: '14:32' }), am = D('P-0152', 'BP-0044', 75, '2026-12-12', { time: '09:12' });
+  const r = tieMatch({ lines: [first, second], pays: [pm, am], people, allLines: all });
+  assert.strictEqual(r.certain.length, 0, 'a time is never automatic');
+  const ties = r.likely.filter((t) => t.rule === RULES.time).map((t) => [t.payNos[0], t.keys[0]]).sort();
+  assert.deepStrictEqual(ties, [['P-0151', second.key], ['P-0152', first.key]]);
+  assert.deepStrictEqual(r.likely.find((t) => t.payNos[0] === 'P-0152').ev, { days: 0, amount: 'exact', time: true, n: 2, place: 1, members: 2 });
+  // The times the other way round: the pairs turn round.
+  const r2 = tieMatch({ lines: [first, second], pays: [{ ...pm, slipTime: '08:00' }, am], people, allLines: all });
+  assert.deepStrictEqual(r2.likely.filter((t) => t.rule === RULES.time).map((t) => [t.payNos[0], t.keys[0]]).sort(), [['P-0151', first.key], ['P-0152', second.key]]);
+  // A slip with no time, or the same time twice: no order.
+  assert.ok(!tieMatch({ lines: [first, second], pays: [{ ...pm, slipTime: '' }, am], people, allLines: all }).likely.some((t) => t.rule === RULES.time));
+  assert.ok(!tieMatch({ lines: [first, second], pays: [{ ...pm, slipTime: '09:12' }, am], people, allLines: all }).likely.some((t) => t.rule === RULES.time));
+  // More lines than slips (or fewer): no order.
+  assert.ok(!tieMatch({ lines: [first, second], pays: [am], people, allLines: all }).likely.some((t) => t.rule === RULES.time));
+  // Without the line in the middle the order is not known: nothing.
+  assert.ok(!tieMatch({ lines: [first, second], pays: [pm, am], people, allLines: [first, second] }).likely.some((t) => t.rule === RULES.time));
+});
+
+test('cd-time never overrules a BP number, and stops when a line names someone outside the group', () => {
+  bal = 900000;
+  const first = L('2026-12-13', 75, 'ATM CASH DEPOSIT BP0043'), second = L('2026-12-13', 75, 'CASH DEPOSIT');
+  // The first line names BP-0043, but BP-0043's slip is the later one: the times disagree with the BP number, so no time pairs.
+  const r = tieMatch({ lines: [first, second], pays: [D('P-0161', 'BP-0043', 75, '2026-12-13', { time: '15:00' }), D('P-0162', 'BP-0044', 75, '2026-12-13', { time: '08:00' })], people, allLines: [first, second] });
+  assert.ok(!r.likely.some((t) => t.rule === RULES.time));
+  const third = L('2026-12-14', 75, 'CASH DEPOSIT BP0042'), fourth = L('2026-12-14', 75, 'CASH DEPOSIT');
+  const r2 = tieMatch({ lines: [third, fourth], pays: [D('P-0163', 'BP-0043', 75, '2026-12-14', { time: '08:00' }), D('P-0164', 'BP-0044', 75, '2026-12-14', { time: '09:00' })], people, allLines: [third, fourth] });
+  assert.ok(![...r2.certain, ...r2.likely].some((t) => t.rule === RULES.time), "a line names BP-0042, who is not in the group");
+  // One member's two deposits of one day, both lines with the BP number: the slip times pair them (likely, not automatic).
+  const a = L('2026-12-15', 75, 'CASH DEPOSIT BP0042'), b = L('2026-12-15', 75, 'ATM CASH DEPOSIT BP0042');
+  const r3 = tieMatch({ lines: [a, b], pays: [D('P-0165', 'BP-0042', 75, '2026-12-15', { time: '13:00' }), D('P-0166', 'BP-0042', 75, '2026-12-15', { time: '10:00' })], people, allLines: [a, b] });
+  assert.deepStrictEqual(r3.likely.filter((t) => t.rule === RULES.time).map((t) => [t.payNos[0], t.keys[0]]).sort(), [['P-0165', b.key], ['P-0166', a.key]]);
+  assert.ok(!r3.certain.some((t) => t.rule));
+});
+
+test('the legacy "Bank deposit" is matched as a cash deposit; EFT and cash to an admin are not', () => {
+  const l = L('2026-12-16', 75, 'CASH DEPOSIT BP0042');
+  const r = match([l], [D('P-0171', 'BP-0042', 75, '2026-12-16', {}, 'Bank deposit')]);
+  assert.deepStrictEqual(r.certain.map((t) => t.rule), [RULES.ref]);
+  const eft = match([L('2026-12-16', 75, 'PAYMENT BP0042')], [D('P-0172', 'BP-0042', 75, '2026-12-16', {}, 'EFT')]);
+  assert.ok(!eft.certain.some((t) => t.rule), 'an EFT keeps the general rules');
+  assert.strictEqual(eft.certain.length, 1);
+});
+
+test('payRow carries the slip time and depositor; Claude\'s time only when it is not unsure', () => {
+  assert.deepStrictEqual(depositRow({ proofRead: { times: ['09:00'], time: '14:32', depositor: 'N Madeup' } }), { slipTime: '14:32', slipName: 'N Madeup' });
+  assert.deepStrictEqual(depositRow({ robotRead: { time: '10:10', confidence: 'high' } }), { slipTime: '10:10', slipName: '' });
+  assert.deepStrictEqual(depositRow({ robotRead: { time: '10:10', confidence: 'low' } }), { slipTime: '', slipName: '' });
+  assert.strictEqual(payRow({ no: 'P-1', proofRead: { time: '11:11' } }).slipTime, '11:11');
+});
+
+test('depositMatch alone: a line is tied once, and its pays are left out of the rest', () => {
+  const l = L('2026-12-17', 75, 'CASH DEPOSIT BP0042');
+  const p = D('P-0181', 'BP-0042', 75, '2026-12-17');
+  const r = depositMatch({ lines: [l], pays: [p], who: new Map([[l.key, whoOf(l.desc, { people })]]) });
+  assert.deepStrictEqual([r.auto.length, [...r.used.keys], [...r.used.nos]], [1, [l.key], ['P-0181']]);
+});

@@ -75,7 +75,7 @@ export async function matchNow(sid, f) {
   const lines = f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key) && !l.park);
   const pays = f.payments.filter((p) => p.status === 'confirmed' && !f.lineNos.has(p.no)).map(payRow);
   const waiting = f.payments.filter((p) => p.status === 'to-check' && !f.lineNos.has(p.no)).map(payRow);
-  return tieMatch({ lines, pays, waiting, payers, people: ppl, memory });
+  return tieMatch({ lines, pays, waiting, payers, people: ppl, memory, allLines: f.lines }); // 2.70.0: allLines, the order of a day's lines
 }
 
 /**

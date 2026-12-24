@@ -894,4 +894,10 @@ export default {
   "No, it is a normal payment": "Hayi, yintlawulo eqhelekileyo",
   "Give R{amount} to both families": "Nikela nge-R{amount} kwiintsapho zombini",
   "Give R{amount} to all {n} families": "Nikela nge-R{amount} kwiintsapho zonke ezi-{n}",
+  // 2.70.0: cash deposit slips on Pay (drafts for a first-language reader)
+  "Cash deposit at the bank or ATM": "Idiphozithi yemali ebhankini okanye kwi-ATM",
+  "Is this a cash deposit slip?": "Ingaba esi sisilipi sediphozithi yemali?",
+  "You chose EFT / app, but this looks like a photo of a paper slip.": "Ukhethe i-EFT / app, kodwa oku kubonakala ngathi yifoto yesilipi sephepha.",
+  "Yes, cash deposit": "Ewe, idiphozithi yemali",
+  "No, EFT": "Hayi, yi-EFT",
 };

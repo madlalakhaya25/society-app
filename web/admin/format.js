@@ -14,7 +14,15 @@ export const wa = (cell, msg) => { const c = String(cell || '').replace(/\D/g, '
 // 2.20.2: names show with capitals per word (names.js nameCase), so "Phone THABO" reads "Phone Thabo". Display only.
 export const first = (n) => nameCase(n).split(' ')[0];
 /** How a payment method reads on screen. The stored word stays as it is: members tell us they sent the proof or the EFT through an admin, not cash. */
-export const methodLabel = (m) => (m === 'Cash to an admin' ? 'Sent through an admin' : m || '');
+/**
+ * How a payment was paid, in the admins' words. 2.70.0: "Bank deposit" (a payment recorded from the bank statement before cash deposit
+ * slips were asked about) reads "Cash deposit (bank)" and is treated as a cash deposit when its bank line is looked for.
+ */
+export const methodLabel = (m) => (m === 'Cash to an admin' ? 'Sent through an admin' : m === 'Bank deposit' ? 'Cash deposit (bank)' : m || '');
+/** 2.70.0: paid as cash at a bank branch or an ATM (the same as the server's depositmatch.isDepositMethod). */
+export const isDeposit = (m) => m === 'Cash deposit' || m === 'Bank deposit';
+/** A small "Cash deposit" label for a payment card or a bank line row, or ''. */
+export const depositChip = (m) => (isDeposit(m) ? '<span class="chip info cdchip">Cash deposit</span>' : '');
 /** Sentence case for a stored word such as "to-check" or "active": first letter capital, dashes as spaces. */
 export const sc = (s) => { const v = String(s ?? '').replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); };
 /**

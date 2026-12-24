@@ -3,7 +3,7 @@
 // doubles, reading proofs, and the small pieces they share: ask-to-confirm, person sheet, file links, lightbox.
 // Claude's suggestions (2.8.0): what Claude read from a proof or certificate, and its note on a pair of possible
 // doubles, shown on the cards as advice only (robotread.js). Boxes it can fill are filled only when empty.
-import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, sc, wa, nameCase, slipInDrive } from './format.js';
+import { esc, fmtDate, fmtWhen, R, itemText, first, methodLabel, isDeposit, depositChip, sc, wa, nameCase, slipInDrive } from './format.js';
 import { familyWaMsg, certNamesOf } from './familymsg.js';
 import { reportedByMe, statusList, ID_KINDS, idEnding } from './deathform.js';
 import { toDate } from './fmt.js';
@@ -245,9 +245,10 @@ export function payCard(x, i) {
   // screen tall), Claude's reading or the page's reading of the slip is under it, and Reject and Slide to confirm sit at the bottom
   // of the screen for one thumb (.pact). The actions and every two-admin step in Details are the same as before.
   return `<div class="card pay" data-i="${i}"><div class="pmain"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
-    <p class="muted pwho">${esc(x.bp)}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}<span id="pwh${i}">${histPointer(histCount(x), i)}</span></p>
+    <p class="muted pwho">${esc(x.bp)}${x.method && !isDeposit(x.method) ? ' · ' + esc(methodLabel(x.method)) : ''} ${depositChip(x.method)}<span id="pwh${i}">${histPointer(histCount(x), i)}</span></p>
     ${proof}
     <div id="pl${i}">${slipLineHtml(x)}</div>
+    <div id="pk${i}">${kindAskHtml(x, i)}</div>
     ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
     ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${x.seenOnStatement.robot ? '. Matched by Claude: open the proof and check it yourself before confirming.' : ''}</p>` : ''}
     ${checkingNow(x) ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
@@ -265,8 +266,43 @@ export function payCard(x, i) {
 }
 /** The one line about the slip on the payment card (2.32.0): what Claude read, or else what this page read from the slip. */
 function slipLineHtml(x) {
-  if (x.robotRead) return robotPayHtml(x);
-  return x.read && !x.read.error ? `<p class="muted robotread">${readLine(x)}</p>` : '';
+  if (x.robotRead) return robotPayHtml(x) + depositLineHtml(x, false); // Claude's line already has its time and place
+  return (x.read && !x.read.error ? `<p class="muted robotread">${readLine(x)}</p>` : '') + depositLineHtml(x);
+}
+/**
+ * 2.70.0: what a cash deposit slip says that helps find its bank line: the time (the order of the day's lines), the reference or the
+ * depositor's name, and where it was paid. One short line, from this page's read or Claude's. '' when it is not a deposit slip.
+ */
+export function depositLine(x, robot = true) {
+  const f = (x && (x.read && !x.read.error ? x.read : x.proofRead)) || {}, rr = (robot && x && x.robotRead) || {};
+  if (!isDeposit(x && x.method) && f.kind !== 'deposit' && rr.kind !== 'deposit') return '';
+  const time = f.time || (f.times || [])[0] || rr.time || '', ref = f.ref || rr.reference || '', who = f.depositor || rr.payer || '', where = f.where || rr.where || '';
+  const bits = [time ? `paid at ${time}` : '', where, ref ? `ref "${ref}"` : '', who && who !== ref ? `depositor "${who}"` : ''].filter(Boolean);
+  return bits.length ? `Deposit slip: ${bits.join(' · ')}` : '';
+}
+const depositLineHtml = (x, robot) => { const t = depositLine(x, robot); return t ? `<p class="muted robotread cdline">${esc(t)}</p>` : ''; };
+/**
+ * 2.70.0: the slip looks like a cash deposit slip (this page's read or Claude's) but the member chose EFT: "This looks like a cash
+ * deposit slip. Is it?" with two answers (adminSetPayMethod). Asked once; nothing changes until a full admin answers.
+ */
+export const kindAsk = (x) => !!(x && x.method === 'EFT' && !x.methodChecked && (((x.read && !x.read.error) || x.proofRead || {}).kind === 'deposit' || (x.robotRead || {}).kind === 'deposit'));
+function kindAskHtml(x, i) {
+  if (!full() || !kindAsk(x)) return '';
+  return `<div class="msg warn kindask" role="group" aria-label="Cash deposit or EFT"><p><b>This looks like a cash deposit slip. Is it?</b> The member chose EFT.</p>
+    <div class="mcact"><button class="mini" type="button" data-paykind="${i}" data-m="Cash deposit">Yes, cash deposit</button><button class="mini alt" type="button" data-paykind="${i}" data-m="EFT">No, EFT</button></div></div>`;
+}
+/** The answer to kindAskHtml: the payment's method is set (or kept) and the question goes. */
+export async function payKind(i, method, btn) {
+  const x = S.todo && S.todo.payments[i]; if (!x) return;
+  if (btn) btn.disabled = true;
+  try {
+    await run('adminSetPayMethod', { no: x.no, method }, 'Saving…');
+    x.method = method; x.methodChecked = { by: (S.me && S.me.name) || '', was: 'EFT' };
+    toast(method === 'EFT' ? `${x.no} stays EFT.` : `${x.no} is now a cash deposit.`);
+  } catch (e) { toast(e.message, 'err'); if (btn) btn.disabled = false; return; }
+  const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i);
+  const l = $('pl' + i); if (l) l.innerHTML = slipLineHtml(x);
+  const w = document.querySelector(`.card.pay[data-i="${i}"] .pwho`); if (w) w.innerHTML = `${esc(x.bp)}${!isDeposit(x.method) ? ' · ' + esc(methodLabel(x.method)) : ''} ${depositChip(x.method)}<span id="pwh${i}">${histPointer(histCount(x), i)}</span>`;
 }
 /**
  * What Claude read from the proof (robotRead): one short line, and in red where its amount or reference is not what was
@@ -514,9 +550,13 @@ function readoutHtml(x) {
   const f = x.read, c = compare({ refs: [], ...f }, x), cls = { ok: 'yes', differs: 'no', none: 'open' };
   const row = (k, v, label, found) => `<li class="ro-${v} ${cls[v]}">${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
   const day = slipDay;
+  // 2.70.0: a cash deposit slip often has no BP reference (the bank line may show a name, or nothing): not a warning for a deposit.
+  const dep = isDeposit(x.method) || f.kind === 'deposit';
+  const refRow = dep && c.ref === 'none' ? '<li class="info">Reference: none needed for a cash deposit</li>' : row('r', c.ref, 'Reference', (f.refs || []).join(', '));
+  const more = dep ? `${f.where ? `<li class="info">Paid at: ${esc(f.where)}</li>` : ''}${f.depositor ? `<li class="info">Depositor: ${esc(f.depositor)}</li>` : ''}` : '';
   // The full reading, in the card's Details (2.32.0: its one line is at the top of the card, slipLineHtml).
   const line = readLine(x);
-  return `<details class="fold ro-fold"><summary>${line}</summary><ul class="ro il">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${row('r', c.ref, 'Reference', (f.refs || []).join(', '))}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li class="info">Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li class="info">Reference typed by the payer: ${esc(f.ref)}</li>` : ''}</ul>
+  return `<details class="fold ro-fold"><summary>${line}</summary><ul class="ro il">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${refRow}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li class="info">Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li class="info">Reference typed by the payer: ${esc(f.ref)}</li>` : ''}${more}</ul>
     <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p></details>`;
 }
 export async function readProofFor(i, btn) {
@@ -526,7 +566,7 @@ export async function readProofFor(i, btn) {
     const r = await run('adminFileLink', { path: x.file }, false);
     x.read = await readProof(r.url, /\.pdf(\?|$)/i.test(x.file));
     // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
-    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: { amounts: x.read.amounts, dates: x.read.dates, times: x.read.times, ref: x.read.ref, accounts: x.read.accounts, edited: x.read.edited } }, (r) => {
+    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: proofFacts(x.read) }, (r) => {
       const m = [sameSlipMsg(x.no, r), ...((r && r.flags) || [])].filter(Boolean).join('; '); if (!m) return;
       x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m, 'err'); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
     });
@@ -534,7 +574,11 @@ export async function readProofFor(i, btn) {
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
   const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
   const ln = $('pl' + i); if (ln) ln.innerHTML = slipLineHtml(x); // 2.32.0: the one line at the top of the card
+  const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i); // 2.70.0: "This looks like a cash deposit slip. Is it?"
 }
+/** What is kept on the payment from a read (adminSaveProofFacts); 2.70.0: a cash deposit slip's kind, time, place and depositor. */
+export const proofFacts = (f) => ({ amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref, accounts: f.accounts, edited: f.edited,
+  ...(f.time ? { time: f.time } : {}), ...(f.kind === 'deposit' ? { kind: 'deposit', where: f.where || '', depositor: f.depositor || '' } : {}) });
 /** 2.39.0: an element of a payment card that is not inside a closed fold-out (To do > Payments to check on a phone). */
 const shownNow = (el) => !!el && !el.closest('details.payf:not([open])');
 /** Read the proofs on the payment cards by themselves, one at a time, while the cards are showing (no tap needed). */

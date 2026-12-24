@@ -85,6 +85,8 @@ async function upload(file) {
   if (r.warnings && r.warnings.length) $('bg-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}This statement does not carry on from the last one</h2>${r.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
 }
 
+/** 2.70.0: a cash deposit row or tie says so (depositmatch.js). */
+const CASH_CHIP = '<span class="chip info cdchip">Cash deposit</span>';
 function rowHtml(gid, x, i) {
   const who = [x.bp, ...(x.refs || [])].filter(Boolean).map(esc).join(' · ');
   const btns = [];
@@ -94,7 +96,7 @@ function rowHtml(gid, x, i) {
   btns.push(...rowFixButtons(gid, x, i, { super: superAdmin() }));
   if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="mini alt" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
   const note = rowNote(gid, x, { super: superAdmin() });
-  return `<div class="bgrow" data-bgrow="${gid}:${i}">${tickHtml(gid, x, i)}<p><b>${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b> · ${esc(day(x.d))}${who ? ` · ${who}` : ''}${x.desc ? `<br><span class="muted">${esc(x.desc)}</span>` : ''}<br><span class="muted">${esc(x.why)}</span>${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</p>${btns.length ? `<div class="mcact">${btns.join('')}</div>` : ''}</div>`;
+  return `<div class="bgrow" data-bgrow="${gid}:${i}">${tickHtml(gid, x, i)}<p><b>${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b> · ${esc(day(x.d))}${who ? ` · ${who}` : ''}${x.cash ? ` ${CASH_CHIP}` : ''}${x.desc ? `<br><span class="muted">${esc(x.desc)}</span>` : ''}<br><span class="muted">${esc(x.why)}</span>${note ? `<br><span class="muted">${esc(note)}</span>` : ''}</p>${btns.length ? `<div class="mcact">${btns.join('')}</div>` : ''}</div>`;
 }
 
 /**
@@ -125,7 +127,7 @@ function likelyHtml(r) {
   r.likely = ties;
   const why = (t) => [t.why ? esc(t.why) : '', t.claude ? `<b>Suggested by Claude:</b> ${esc(t.claude)}` : ''].filter(Boolean).join('<br>');
   return `<div class="bgties">${ties.slice(0, 100).map((t, i) => `<div class="bgtiebox"><label class="bgtie"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}>
-    <span><b>${t.payNos.map(esc).join(' + ')}</b>${t.bps && t.bps.length ? ` (${t.bps.map(esc).join(', ')})` : ''} ↔ ${t.keys.map(line).join('<br>')}<br><span class="muted">${why(t)}</span></span></label>
+    <span><b>${t.payNos.map(esc).join(' + ')}</b>${t.bps && t.bps.length ? ` (${t.bps.map(esc).join(', ')})` : ''}${t.cash ? ` ${CASH_CHIP}` : ''} ↔ ${t.keys.map(line).join('<br>')}<br><span class="muted">${why(t)}</span></span></label>
     ${t.mem ? `<button class="mini alt" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button>` : ''}</div>`).join('')}
     <button class="btn" type="button" id="bg-tieall">Tie the ticked ones</button>
     <p class="muted">A tie is a note that the bank line is this payment's money. No money moves. A different full admin approves them all in one tap, in To do, Needs your approval.</p></div>`;
@@ -162,7 +164,7 @@ function paint(r, id) {
       <p class="muted">Statement ${esc(span(g))}. Bank is its closing balance. App is the opening balance plus what the app recorded in these dates.</p>
       ${r.statements.length > 1 ? `<label for="bg-st">Statement</label><select id="bg-st">${r.statements.map((s) => `<option value="${esc(s.id)}"${s.id === g.id ? ' selected' : ''}>${esc(`${day(s.from)} to ${day(s.to)}`)}${s.lines ? '' : ' (lines not saved)'}</option>`).join('')}</select>` : ''}
       <label for="bg-f" class="btn alt" style="margin-top:8px">Upload a newer statement (PDF)</label><label for="bg-c" class="btn alt" style="margin-top:8px">Or its CSV file</label></div>
-    <details class="card fold"><summary><h2>How this works</h2></summary><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money. The app ties a line itself only when the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits. Put back takes a tie off; the app then leaves that line to you.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>
+    <details class="card fold"><summary><h2>How this works</h2></summary><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money. The app ties a line itself only when the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits. Put back takes a tie off; the app then leaves that line to you.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Cash deposits (marked "Cash deposit") are looked for on the slip's date, one day either side, at exactly the slip's amount. The app ties one itself only when the BP number or the reference typed on the slip is in the line and nothing else fits. The depositor's name, or the times on several slips of the same amount and day (the bank lists a day's lines in order), only suggest a tie: two admins decide.</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>
     ${fix.length ? `<h2 class="sec">To fix <small>${fix.length}</small></h2>${fix.map((x) => groupHtml(r, x)).join('')}` : `<p class="msg ok">Nothing to fix.</p>`}
     ${ok.length ? `<h2 class="sec">Explained <small>${ok.length}</small></h2>${ok.map((x) => groupHtml(r, x)).join('')}` : ''}
     ${superAdmin() ? keysHtml() : ''}`;

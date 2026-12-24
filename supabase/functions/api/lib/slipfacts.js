@@ -23,8 +23,14 @@ export function factsFrom(text) {
   for (const m of t.matchAll(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/g)) { const d = iso(+m[3], +m[2], +m[1]); if (d) dates.add(d); }
   for (const m of t.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(20\d{2})\b/g)) { const mo = MONTHS[m[2].slice(0, 4).toLowerCase()] || MONTHS[m[2].slice(0, 3).toLowerCase()]; const d = mo && iso(+m[3], mo, +m[1]); if (d) dates.add(d); }
   // Times ("09:12", "14:32:05"): the statement has no times, but the order of payments in a day helps tell two R75s apart.
+  // 2.70.0: "2:32 PM", "2.32pm" and "14h32" too (a cash deposit slip or an ATM receipt), always kept as 24-hour "14:32".
   const times = new Set();
-  for (const m of t.matchAll(/\b([01]?\d|2[0-3])[:h]([0-5]\d)(?::[0-5]\d)?\b/g)) times.add(`${pad(+m[1])}:${m[2]}`);
+  for (const m of t.matchAll(/\b([01]?\d|2[0-3])([:h.])([0-5]\d)(?::[0-5]\d)?(?!\d)(?:\s?([ap])\.?\s?m\b\.?)?/gi)) {
+    const h = +m[1], ap = (m[4] || '').toLowerCase();
+    if (m[2] === '.' && !ap) continue; // "2.32" alone is an amount, not a time
+    if (ap && (h < 1 || h > 12)) continue;
+    times.add(`${pad(ap ? (h % 12) + (ap === 'p' ? 12 : 0) : h)}:${m[3]}`);
+  }
   // The reference the payer typed is what the bank statement shows (for example "X Zikizela"), so it links the two.
   let ref = '';
   const rm = t.match(/(?:beneficiary|recipient|their|payment|statement)?\s*ref(?:erence)?(?:\s*\(?(?:on|for)?\s*(?:recipient|beneficiary)?\)?)?\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9 .\-]{1,28}?)\s*(?:\n|$|  |\s(?:amount|date|from|to)\b)/i);
@@ -36,7 +42,39 @@ export function factsFrom(text) {
     const d = m[1].replace(/\D/g, ''); if (d.length >= 4 && d.length <= 16 && !/^0[6-8]\d{8}$/.test(d)) accounts.add(d.slice(-4));
   }
   for (const m of t.matchAll(/(?:[*xX•]{3,}|\.{3})\s?(\d{4})\b/g)) accounts.add(m[1]);
-  return { amounts: [...amounts], refs: [...refs], dates: [...dates], times: [...times].slice(0, 5), ref, accounts: [...accounts].slice(0, 4) };
+  const kind = slipKind(t);
+  return { amounts: [...amounts], refs: [...refs], dates: [...dates], times: [...times].slice(0, 5), ref, accounts: [...accounts].slice(0, 4),
+    kind, time: [...times][0] || '', ...(kind === 'deposit' ? { where: depositWhere(t), depositor: depositorOf(t) } : {}) };
+}
+
+/*
+ * 2.70.0, cash deposit slips (the owner, 24 Dec 2026: "cash deposit slips do have the time and dates, and we can almost figure out
+ * from the statements"). A slip from a bank branch or an ATM says so in its words; an EFT proof from a banking app talks about a
+ * beneficiary or a transfer. "Branch code" is on EFT proofs too (the society's bank details), so it never counts.
+ */
+const DEPOSIT_STRONG = /\bcash\s*deposit|\bdeposit\s*slip|\bdepositor\b|\bdeposited\s+by\b|\bteller\b|\batm\b|\bnotes?\s+deposited\b|\bcash\s+accepted\b/i;
+const DEPOSIT_WEAK = /\bdeposit(?:ed)?\b|\bbranch\b|\bcash\b/i;
+const EFT_WORDS = /\bbeneficiary\b|\brecipient\b|\bpayshap\b|\bimmediate\s+payment\b|\beft\b|\btransfer(?:red)?\b|\bpayment\s+notification\b|\bpaid\s+to\b|\binstant\s+payment\b/i;
+/** 'deposit' when the words read are a cash deposit slip or an ATM deposit receipt, else ''. Only ever a question for a person. */
+export function slipKind(text) {
+  const t = String(text || '').replace(/\bbranch\s*(?:code|no\.?|number)\b/gi, ' ');
+  if (DEPOSIT_STRONG.test(t)) return 'deposit';
+  return DEPOSIT_WEAK.test(t) && !EFT_WORDS.test(t) ? 'deposit' : '';
+}
+/** Letters, digits and spaces only, at most n characters (what a slip says about a place or a payer; never other signs). */
+const plainWords = (s, n) => String(s || '').replace(/[^A-Za-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n).trim();
+/** Where a cash deposit was made: "ATM 51234" (the ATM's number) or "Branch Maponya Mall" (the branch's name), or ''. */
+export function depositWhere(text) {
+  const t = String(text || '');
+  const atm = t.match(/\batm\s*(?:id|no\.?|number|nr|#)?\s*[:#\-]?\s*([A-Z]{0,3}\d[A-Z0-9]{2,9})\b/i);
+  if (atm) return `ATM ${plainWords(atm[1], 12).toUpperCase()}`;
+  const br = t.match(/\bbranch(?!\s*(?:code|no\.?|number)\b)\s*(?:name)?\s*[:\-]?\s*([A-Za-z][A-Za-z ]{2,30}?)\s*(?:\n|$|\s{2,}|\s(?:date|time|amount|teller|ref|reference|depositor)\b)/i);
+  return br ? `Branch ${plainWords(br[1], 30)}` : '';
+}
+/** The depositor's name as the slip prints it ("Depositor: N Madeup"), or ''. The bank line often shows the same words. */
+export function depositorOf(text) {
+  const m = String(text || '').match(/\b(?:depositor(?:'s)?(?:\s*name)?|deposited\s+by|name\s+of\s+depositor)\s*[:\-]?\s*([A-Za-z][A-Za-z .\-]{1,28}?)\s*(?:\n|$|\s{2,}|\s(?:amount|date|ref|reference|time|cell|tel|branch|atm)\b)/i);
+  return m ? plainWords(m[1], 40) : '';
 }
 
 /** What matches the payment: each of amount, reference and date is 'ok', 'differs' (found, but not the same) or 'none' (not found). */

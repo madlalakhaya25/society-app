@@ -19,6 +19,7 @@
 // together with the payment's own reference in the line (the amount, the dates and uniqueness as always). A cellphone number is only
 // compared here: it is never put in a tie, a reason or a log.
 import { refBps, last4Of, lineFacts, matchPayers, payerText, samePerson, cleanName, memoryKey } from './payers.js';
+import { depositMatch, depositRow, lineOrder } from './depositmatch.js';
 
 const c = (v) => Math.round(Number(v || 0) * 100);
 const DAY = 864e5;
@@ -136,7 +137,7 @@ export function payRow(p) {
   return { no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), method: p.method || '', bankRef: p.bankRef || '', proofRef: pr.ref || '',
     slipRef: rr.reference || '', slipPayer: rr.payer || '',
     slipAmounts: [...(pr.amounts || []), ...(rr.amount != null ? [rr.amount] : [])].map(Number).filter((v) => v > 0),
-    slipDates: [...(pr.dates || []), ...(rr.date ? [rr.date] : [])].filter((d) => /^20\d\d-\d\d-\d\d$/.test(String(d))) };
+    slipDates: [...(pr.dates || []), ...(rr.date ? [rr.date] : [])].filter((d) => /^20\d\d-\d\d-\d\d$/.test(String(d))), ...depositRow(p) };
 }
 
 /**
@@ -150,9 +151,14 @@ export function payRow(p) {
  * { keys, payNos, bps, bank (cents), app (cents), days, why, strong, mem? ({ key, bp }: the payer memory record that made it, for Forget; never its words) }.
  * A line and a payment are in one tie at most.
  */
-export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], people = [], memory = new Map() } = {}) {
-  const ins = lines.filter((l) => l && l.key && c(l.in) > 0);
-  const who = new Map(ins.map((l) => [l.key, whoOf(l.desc, { payers, people, memory })]));
+export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], people = [], memory = new Map(), allLines = [] } = {}) {
+  const open = lines.filter((l) => l && l.key && c(l.in) > 0);
+  const who = new Map(open.map((l) => [l.key, whoOf(l.desc, { payers, people, memory })]));
+  // 2.70.0: cash deposits first, on their own rules (depositmatch.js; allLines: the statement's lines, for the order of a day's lines).
+  // What they pair is left out of the rest; their automatic ties join the certain ones, the rest the likely ones.
+  const dep = depositMatch({ lines: open, pays, waiting, who, order: lineOrder(allLines.length ? allLines : open) });
+  const ins = open.filter((l) => !dep.used.keys.has(l.key));
+  pays = pays.filter((p) => !dep.used.nos.has(p.no));
   const fits = (l, p) => {
     const wh = who.get(l.key);
     let [ev, w] = evidence(wh, l, p);
@@ -234,7 +240,7 @@ export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], peo
     ls.forEach((l) => lineUsed.add(l.key)); payUsed.add(p.no);
     likely.push(tie(ls, [p], `${ls.length} bank lines of ${p.bp} add up to ${p.no} exactly`, true, Math.max(...ls.map((l) => apart(l.d, p.paidOn)))));
   }
-  return { certain, likely, waiting: waits, who };
+  return { certain: [...dep.auto, ...certain], likely: [...dep.likely, ...likely], waiting: waits, who };
 }
 
 /** The first 2 to MAX_GROUP of these amounts (cents) that add up exactly to one of the targets, as their indexes; or null. Bounded. */

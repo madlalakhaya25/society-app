@@ -367,7 +367,7 @@ const TWICE = {
     await d.see('#pay-boostbox'); await d.say('Pay just the R20 in your bank app. Use your BP number as the reference.', 2600);
     await d.tap('#pay-next1');
     await d.see('#pay-amt'); await d.wait(1600); // the R20, and where it goes: seen, not read out
-    await d.tap('#pay-next2'); await d.see('#pay-s3'); await d.file('#pay-file', 'proof.png'); await d.tap('#b-pay');
+    await d.tap('#v-pay .choice:has(input[value="EFT"])'); await d.tap('#pay-next2'); await d.see('#pay-s3'); await d.file('#pay-file', 'proof.png'); await d.tap('#b-pay'); // 2.70.0: the member chooses how
     await d.say('Send the slip here in the app. A slip sent to an admin does not count as help.', 2600);
     await d.tap('#v-done [data-go="home"]');
     await boostConfirmed(d); await d.see('#homeboost');
@@ -882,7 +882,7 @@ MEMBER['m-pot'] = { title: 'The boost pot', member: 'BP-0104', start: 'home', do
     await d.tap('#owecard [data-go="pay"]'); await d.scroll('#pay-potbox'); await d.say('When you pay, you can add R5. It is your choice, and never ticked for you.', 3400);
     await d.tap('#pay-potbox'); await d.top(); await d.room(110, 300); await d.say('Tick it, and the total changes. Pay the total you see here.', 2800);
     await d.tap('#pay-next1'); await d.see('#pay-s2'); await d.say('What you owe is paid first. The R5 goes to the pot only when all of that is paid.', 3400);
-    await d.tap('#pay-next2'); await d.see('#pay-s3'); await d.file('#pay-file', 'proof.png'); await d.say('Send the proof of payment, as always. An admin checks it.', 2600);
+    await d.tap('#v-pay .choice:has(input[value="EFT"])'); await d.tap('#pay-next2'); await d.see('#pay-s3'); await d.file('#pay-file', 'proof.png'); await d.say('Send the proof of payment, as always. An admin checks it.', 2600);
     await d.tap('#b-pay'); await d.room(110); await d.top(); await d.say('The R5 is not paid back, and it does not change your own support.', 3200);
     await d.say('It helps a little. It is not a promise that a family gets R15,000.', 3000);
     await d.end('Thank you. Izandla Ziyagezana.');

@@ -20,6 +20,7 @@ import { tieMatch, payRow } from './tiematch.js';
 import { payoutsOf, payoutFor, otherFor, inLedger, refundsOf, bookedBy, othersAfterFixes, pinnedOther } from './moneyout.js';
 import { lineRest } from './bankexplain.js';
 import { isCash } from './banked.js';
+import { isDepositMethod } from './depositmatch.js';
 
 /** Within this many days, a paid date that differs from the bank date is only timing. */
 export const TIMING_DAYS = 3;
@@ -77,6 +78,9 @@ function sets() {
  * todo, count, amount, net, rows }], toFix (net of the groups with something to do), explained, done (groups with nothing left),
  * tied: { lines, amount }, sum (Σ net: always equal to apart), match (the tiematch answer for the untied lines) }. Amounts in cents.
  */
+/** A bank line of cash paid in at a branch or an ATM (as tiematch.js reads it). */
+const CASH_LINE = /\b(?:cash|atm)\b/i;
+
 export function bankGap({ statement, lines = [], entries = [], payments = [], requests = [], others = [], ties = [], deposits = [], depositKey = new Map(),
   outLines = [], members = [], payers = [], people = [], noAuto = new Set(), memory = new Map() } = {}) {
   const s = statement || {}, from = s.from, to = s.to, inP = (d) => !!d && d >= from && d <= to;
@@ -197,7 +201,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     }
   }
   const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no)).map(payRow);
-  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory });
+  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory, allLines: lines }); // 2.70.0: the day order
   const inTie = new Map();
   for (const t of match.certain) { const tier = t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }
   for (const t of match.likely) [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, 'likely'));
@@ -227,7 +231,9 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       amount: l ? cents(l.in) || -cents(l.out) || bank : app, refs: [...new Set(b.app.map((x) => x.e.ref).filter(Boolean))], ids: b.app.map((x) => x.id),
       bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', why,
       // 2.58.0, for the buttons in the groups: the bank's date (a paid date set to it), the payment undone, a fee line.
-      bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone } : {}), ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}) };
+      bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone } : {}), ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}),
+      // 2.70.0: a cash deposit (the payment says so, or the bank line is cash): the screen shows "Cash deposit" on the row.
+      ...((p && isDepositMethod(p.method)) || (l && cents(l.in) > 0 && CASH_LINE.test(String(l.desc || ''))) ? { cash: true } : {}) };
   };
   for (const b of bundles.values()) {
     const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0), net = bank - app;
@@ -257,7 +263,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       const w = waitOf.get(key);
       if (w) { add('waiting', b, net, { ...rowOf(b, w.why), refs: w.nos, bp: w.bp }); continue; }
       const { bp, why: known } = knownOf(main.line);
-      add(bp ? 'unrecorded' : 'unknown', b, net, { ...rowOf(b, bp ? known : 'No BP number, and the payer is not known'), bp });
+      add(bp ? 'unrecorded' : 'unknown', b, net, { ...rowOf(b, bp ? known : CASH_LINE.test(String(main.line.desc || '')) ? 'Cash deposit with no BP number: look for a cash deposit slip of this amount and day' : 'No BP number, and the payer is not known'), bp });
       continue;
     }
     // App only.
@@ -269,7 +275,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       if (tier && net < 0) { add(tier, b, net, rowOf(b, tieWhy(match, pay.e.ref))); continue; }
       if (net > 0) { add('timing', b, net, rowOf(b, 'Undone now; it was counted in an earlier statement')); continue; }
       const p = payOf.get(pay.e.ref);
-      add('notSeen', b, net, rowOf(b, p && isCash(p) ? 'Cash handed to an admin: its deposit is not tied' : 'No bank line found'));
+      add('notSeen', b, net, rowOf(b, p && isCash(p) ? 'Cash handed to an admin: its deposit is not tied' : p && isDepositMethod(p.method) ? 'Cash deposit slip: no bank line of this amount found near its date' : 'No bank line found'));
       continue;
     }
     if (net > 0) { add('outApp', b, net, rowOf(b, 'Money out in the ledger with no bank line')); continue; }

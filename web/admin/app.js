@@ -14,7 +14,7 @@ import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, page
 import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView } from './nightcheck.js';
-import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist } from './todoitems.js';
+import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind } from './todoitems.js';
 import { takeShared, quickView, findView, memberView } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { storageView } from './storage.js'; // 2.66.0: Storage and backups
@@ -267,6 +267,7 @@ document.addEventListener('click', (ev) => {
   if (d.histall != null) { t.disabled = true; t.textContent = 'Loading…'; return loadHist(Number(d.histall), { all: true }); }
   if (d.histload != null) return loadHist(Number(d.histload), { force: true });
   if (d.histgo != null) { const h = $('ph' + d.histgo); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+  if (d.paykind != null) return payKind(Number(d.paykind), d.m, t); // 2.70.0: cash deposit or EFT
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }

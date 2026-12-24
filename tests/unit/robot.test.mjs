@@ -83,7 +83,7 @@ const FORBIDDEN = [
   'adminUndoRobotCopies', 'adminRobotUndoDismiss',
   // 2.40.0: it may suggest bank line repairs, never check, ask, drop or approve them, and never open a file by itself
   'adminBankRepair', 'adminBankRepairDrop', 'adminFixDecide',
-  'adminDepositAdd', 'adminOtherAdd', 'adminSaveProofFacts', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
+  'adminDepositAdd', 'adminOtherAdd', 'adminSaveProofFacts', 'adminSetPayMethod', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
   // one admin, one decision (2.6.0): never takes, takes over or gives back a claim on a payment
   'adminChecking',
   // 2.26.0: it may read the payer register and suggest a link, never decide one, change the register or run the backfill; flags,
