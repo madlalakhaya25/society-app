@@ -53,7 +53,7 @@ async function readWaiting() {
 export function waitCard(w) {
   if (!w || !w.n) return '';
   const link = todoLink({ origin: location.origin, path: location.pathname, sid: S.sid, many: (S.societies || []).length > 1 });
-  return `<div class="card waitc"><p><b>${w.n} ${w.n === 1 ? 'payment' : 'payments'} (${esc(R(w.cents / 100))})</b> you recorded ${w.n === 1 ? 'waits' : 'wait'} for a different admin to check.</p>
+  return `<div class="card waitc"><p><b>${w.n} ${w.n === 1 ? 'payment' : 'payments'} (${esc(R(w.cents / 100))})</b> you recorded or changed ${w.n === 1 ? 'waits' : 'wait'} for a different admin to check.</p>
     <a class="btn wa" href="${esc(shareWa(waitText(w, link, (c) => R(c / 100))))}" target="_blank" rel="noopener">Ask an admin on WhatsApp</a></div>`;
 }
 /** Where a screen shows the card after this admin recorded payments on this visit (filled in again when the count is read). */

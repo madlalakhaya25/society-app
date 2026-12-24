@@ -12,7 +12,9 @@ import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, lis
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
 import { holdState } from './holdtext.js';
 import { wayBack, firstPay } from './wayback.js';
-import { dueFor, countdown, onTimeStreak, daysLeft } from './streak.js';
+import { dueFor, countdown, daysLeft } from './streak.js';
+import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour } from './beads.js';
+import { quietMarks, quietNow, quietState, quietSteps, quietCalled } from './quiet.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
 import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
@@ -325,6 +327,9 @@ function mePill(bp) {
 /** Home's title: "Sawubona, Nomsa" for a signed-in member (2.11.0: the greeting is the title), else "How can we help?". */
 function homeTitle() {
   const first = member.token && ME ? String(ME.name || '').trim().split(/\s+/)[0] : '';
+  if (quietHere()) { // 2.79.0: never the name of the main member who died
+    $('home-h').textContent = first && !ME.mainDeceasedAt ? t('We are sorry for your loss, {name}', { name: first }) : t('We are sorry for your loss.'); return;
+  }
   if (first && ME.mainDeceasedAt) { $('home-h').textContent = t('Sawubona'); return; } // never the name of the main member who died
   $('home-h').textContent = first ? t('Sawubona, {name}', { name: first }) : t('How can we help?');
 }
@@ -339,13 +344,15 @@ async function renderAcct() {
   // 2.35.0: the Pay tile is hidden only while the big card's own Pay button is on screen. Signed out, or when the card cannot be
   // drawn, the tile is shown, so Pay can always be reached from Home. While the card loads, the tile stays as it was (no flicker).
   const payTile = (on) => $('tile-pay').classList.toggle('hide', !on);
-  if (!signed) { payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); $('stopnote').classList.add('hide'); $('homeref').innerHTML = ''; nudge('tile-family', 0); return; }
+  if (!signed) { QUIET = null; document.body.classList.remove('quiet'); payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); $('stopnote').classList.add('hide'); $('homeref').innerHTML = ''; nudge('tile-family', 0); return; }
   // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
   if (!ACCT && box.classList.contains('hide')) { box.innerHTML = '<div class="acct-wait" aria-hidden="true"></div>'; box.classList.remove('hide'); } // 2.53.0: the card's place is kept, so the page does not jump
   const st = await meState();
   if (st === 'none' || (st === 'out' && !member.viewing)) return renderAcct();
   if (st !== 'ok') { payTile(true); if (st === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
   try { await loadAcct(); } catch (e) { payTile(true); if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
+  QUIET = await findQuiet(); // 2.79.0: before anything is drawn, so a grieving family never sees "All paid" first
+  document.body.classList.toggle('quiet', !!QUIET);
   homeTitle();
   mePill(ME.bp);
   HOME_DAY = today();
@@ -353,8 +360,9 @@ async function renderAcct() {
   HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
   // The main member died and nobody took over yet: the family is told who to speak to.
   const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
-  box.innerHTML = late + homeCard(s) + '<div id="homebud"></div><div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s); // 2.72.2: #homeref is under the tiles (index.html)
-  paintHomeHold();
+  if (QUIET) return paintQuiet(box, late, s, payTile);
+  box.innerHTML = late + homeCard(s) + '<div id="homebud"></div><div id="holdpick"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s); // 2.72.2: #homeref is under the tiles (index.html)
+  wireOwnBeads(box);
   paintRefTip();
   paintBoost();
   paintEarly();
@@ -463,12 +471,6 @@ function dueWords(due) {
   const n = daysLeft(d), date = whenDay(due);
   return n === 0 ? t('due today at {time}', { time: date.slice(-5) }) : n === 1 ? t('due {date} (1 day left)', { date }) : t('due {date} ({n} days left)', { date, n });
 }
-/** 2.26.0 (streak.js): "4 in a row paid on time." when everything is paid; '' when the last one was not on time. */
-function streakLine() {
-  const n = onTimeStreak(ME, ACCT.allCalls || [], ACCT.payments, msOf);
-  if (n >= 2) return t('{n} in a row paid on time. Thank you!', { n });
-  return n === 1 ? t('Your last contribution was paid on time. Thank you!') : '';
-}
 /**
  * "You owe R75" in the member's language, with the amount in its own span so it can be shown big on a line of its own (2.35.0,
  * layout A). The words around it are the translation of 'You owe R{amount}' (no new text to translate). 2.55.14: only "R75" is big
@@ -575,9 +577,119 @@ function homeCard(s) {
   // The whole family waits again after coming back (backAt on the people listed); before that release only the main member did.
   const allWait = mainWait && (ME.family || []).some((p) => p.backAt);
   const okTxt = allWait ? t('All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.', { date: shortDay(mainWait), days: WAIT_DAYS }) : mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
-  const streak = streakLine();
   // 2.35.0 (the calm status of layout B): "All paid." on its own line, then the rest, in big words.
-  return `<div class="okcard" id="okcard"><p class="big">${icon('check')}<span>${esc(okTxt).replace('. ', '.<br>')}</span></p>${streak ? `<p>${esc(streak)}</p>` : ''}${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
+  // 2.79.0: the bead mark, or (once they have helped a family) the tick and "Your own beads" under it: one bead detail on a screen.
+  const own = ownBeadsCard();
+  return `<div class="okcard" id="okcard"><p class="big">${own ? icon('check') : markSvg()}<span>${esc(okTxt).replace('. ', '.<br>')}</span></p>${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>${own}`;
+}
+/**
+ * 2.79.0, "Your own beads" (in place of "4 in a row paid on time"): one bead for each family this member helped (beads.js helpedCalls,
+ * the server's rule), shown to nobody else. Paid beads only: never a gap, a score or a comparison. Tap a bead for the name.
+ */
+function ownBeadsCard() {
+  const ids = helpedCalls(ME);
+  if (!ids.length) return '';
+  const rows = [];
+  for (let i = 0; i < ids.length; i += 6) rows.push(ids.slice(i, i + 6));
+  // A string that hangs in a gentle curve, six beads to a row; each bead sits on the curve.
+  const row = (list, at) => `<div class="obrow"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 8 Q50 36 100 8"/></svg>`
+    + list.map((id, i) => {
+      const x = (i + 0.5) / list.length, name = callWho(id);
+      const who = name ? t('For the late {name}', { name }) : id;
+      return `<button type="button" class="ob ob-${ownColour(at + i)}" style="--dy:${Math.round(56 * x * (1 - x))}px" data-who="${esc(who)}" aria-label="${esc(who)}"><i></i></button>`;
+    }).join('') + '</div>';
+  return `<div class="ownbeads" id="ownbeads"><h2>${esc(t('Your own beads'))}</h2><p class="muted">${esc(t('Only you see this.'))}</p>${rows.map((r, i) => row(r, i * 6)).join('')}
+    <p class="obsum">${esc(ids.length === 1 ? t('You helped 1 family. Siyabonga.') : t('You helped {n} families. Siyabonga.', { n: ids.length }))}</p><p class="hint" id="ob-who" aria-live="polite">${esc(t('Tap a bead to see the name.'))}</p></div>`;
+}
+function wireOwnBeads(box) {
+  const card = box.querySelector('#ownbeads'); if (!card) return;
+  card.onclick = (ev) => {
+    const b = ev.target.closest('.ob'); if (!b) return;
+    card.querySelectorAll('.ob').forEach((x) => x.classList.toggle('on', x === b));
+    card.querySelector('#ob-who').textContent = b.dataset.who;
+  };
+}
+/* ---------- the quiet Home (2.79.0, quiet.js) ---------- */
+let QUIET = null;
+const QUIET_NO = 'bp-quiet-no'; // what on the record was asked about and is not quiet, so Home does not wait for it again
+const quietHere = () => !!(QUIET && member.token && ME);
+/** Is this a family dealing with a death? Asked before Home is drawn, and only when the member's own record says it could be. */
+async function findQuiet() {
+  const marks = quietMarks(ME);
+  if (!marks || ME.status === 'waiting') return null;
+  const certain = quietNow(ME, null, Date.now(), msOf), key = `${ME.bp}:${marks}`;
+  let seen = ''; try { seen = localStorage.getItem(QUIET_NO) || ''; } catch { /* ignore */ }
+  if (!certain && seen === key) return null;
+  let list; try { list = await myRequests(); } catch { return certain; } // no signal: what the record makes certain, without steps
+  const q = quietNow(ME, list, Date.now(), msOf);
+  try { if (q) localStorage.removeItem(QUIET_NO); else localStorage.setItem(QUIET_NO, key); } catch { /* ignore */ }
+  return q;
+}
+/** A request's steps with their days, down the card. */
+function quietStepsHtml(r, state) {
+  const marks = quietSteps(state); if (!marks) return '';
+  const labels = [t('Received'), t('Checked'), t('Members paying'), t('Family receives')];
+  const days = [shortDay(r.received), shortDay(r.checked), state === 'paying' ? t('until {date}', { date: shortDay(r.due) }) : '', shortDay(r.paid)];
+  return `<ol class="qsteps">${marks.map((c, i) => `<li class="${c}"><i>${c === 'held' ? '!' : ''}</i><span>${esc(labels[i])}</span>${days[i] ? `<small>${esc(days[i])}</small>` : ''}</li>`).join('')}</ol>`;
+}
+/** One request on the quiet Home, in calm words for where it is (quiet.js quietState). The rules and the money words are as before. */
+function quietCard(r, ownPaid, many) {
+  const state = quietState(r, Date.now(), msOf), rest = ownPaid && quietCalled(state, r) ? t('You do not need to do anything.') : '';
+  const sent = t('An admin will phone you when the money is sent.');
+  const [head, ...body] = {
+    checking: () => [t('We are checking your request'), t('Our admins will check a few details and phone you. Please keep your request number.')],
+    'name-hold': () => [t('Names being checked'), t('We are checking the names on the death certificate. They must match your family list: the same surname and at least one first name.'), t('An admin will phone you soon. If a wrong or unclear file was sent, tell the admin and send the right certificate on WhatsApp.')],
+    waiting: () => [t('Your request is approved'), t('Members start paying about {date}. An admin will phone you when the money is sent.', { date: shortDay(r.opens) })],
+    paying: () => [t('Members are paying now'), sent, rest],
+    approved: () => [t('Your request is approved'), sent, rest],
+    part: () => [t('Part of the money has been sent')],
+    paid: () => [t('The family has been paid.'), r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: shortDay(r.paid) }) : ''],
+    again: () => ['', t('We are checking this request again. We are sorry for the wait. An admin will phone you.')],
+    held: () => ['', t('On hold. An admin will contact you.')],
+    rejected: () => ['', t('Not approved. An admin will contact you to explain.')],
+    'names-differ': () => ['', t('Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.', { no: r.no })],
+  }[state]();
+  const see = ['name-hold', 'names-differ'].includes(state) ? `<button class="btn btn2" type="button" data-go="report">${esc(t('See my request'))}</button>` : '';
+  return `<div class="qcard">${many ? `<p class="qwho">${esc(r.no)} · ${esc(t('for the late {name}', { name: nameCase(r.name) }))}</p>` : ''}
+    ${head ? `<h2>${esc(head)}</h2>` : ''}${body.filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}${sentHtml(r)}${quietStepsHtml(r, state)}
+    ${see}<a class="btn btn2 hide" data-qwa="${esc(r.no)}" id="qwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>${letterHtml(r, 'q')}</div>`;
+}
+/**
+ * The member's own side, said quietly: what is still to pay (the family pays its own R75 too), a payment being checked, a hold or
+ * a paused membership. Nothing is hidden that changes their support. Asks for other families (help to finish, paying ahead), the
+ * admins' notice and the BP number tip wait (renderAcct does not draw them).
+ */
+function quietOwn(s, list) {
+  const lines = [], states = list.map((r) => quietState(r, Date.now(), msOf));
+  if (list.length === 1) lines.push(t('Request {no}', { no: list[0].no }) + '.');
+  let pay = '';
+  if (s.total > 0) {
+    const first = s.owed[0], due = dueMsOf(first.due), amount = num(s.total);
+    lines.push(due > Date.now() ? t('Your own R{amount} is still to pay, by {date}.', { amount, date: shortDay(first.due) })
+      : [t('Your own R{amount} is still to pay.', { amount }), dueWords(first.due)].filter(Boolean).join(' '));
+    pay = `<button class="btn btn2" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount }))}</button>`;
+  } else if (s.payments.some((p) => p.status === 'to-check')) lines.push(t('We have your payment. An admin will check it.'));
+  else if (list.some((r, i) => quietCalled(states[i], r))) lines.push(t('Your own contribution is paid. Thank you.'));
+  const hold = holdLine(s.payments, true), paused = !s.paused ? '' : s.feeSent ? t('Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.')
+    : t('Your membership is paused until your joining fee is paid and checked.');
+  const bad = payStatLine(s.payments.filter((p) => ['rejected', 'undone'].includes(p.status)));
+  return `<div class="qown">${lines.length ? `<p>${esc(lines.join(' '))}</p>` : ''}${[paused, hold].filter(Boolean).map((x) => `<p class="st wait">${esc(x)}</p>`).join('')}${bad ? `<p class="st wait">${bad}</p>` : ''}${pay}</div>`;
+}
+function paintQuiet(box, late, s, payTile) {
+  const q = QUIET, many = q.list.length > 1;
+  // "For the late {name}" in small words, the name large under them (each person once).
+  const who = q.names.map((n) => `<p class="qfor">${esc(t('For the late {name}')).replace('{name}', `<b>${esc(nameCase(n))}</b>`)}</p>`).join('');
+  const own = quietOwn(s, q.list), ownPaid = !(s.total > 0) && !s.hold && !s.paused && !s.payments.some((p) => p.status === 'to-check');
+  box.innerHTML = `${late}<div class="qhero">${candleSvg()}${who}<p class="qlala">Lala ngoxolo</p></div>`
+    + q.list.map((r) => quietCard(r, ownPaid, many)).join('')
+    + (q.list.length ? '' : `<div class="qcard"><a class="btn btn2 hide" data-qwa="" id="qwa-" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a></div>`) + own;
+  for (const a of box.querySelectorAll('[data-qwa]')) {
+    waAdmin(a.id, a.dataset.qwa ? t('Sawubona, I am writing about my request {no}.', { no: a.dataset.qwa }) : `Sawubona, I need help with the member page. My BP number is ${ME.bp}.`);
+  }
+  $('homeref').innerHTML = '';
+  payTile(true);
+  nudge('tile-family', 0);
+  box.classList.remove('hide');
 }
 /**
  * This member's own requests as memberRequests sent them (only theirs, only safe fields), kept for 2 minutes so Home does not ask
@@ -589,20 +701,6 @@ async function myRequests(fresh) {
   const list = (await call('memberRequests', {})).requests || [];
   MYREQ = { at: Date.now(), bp: ME.bp, list };
   return list;
-}
-/**
- * Home (2.18.0): while one of the member's requests is on a name hold, one gold line under the money card, and "See my request"
- * (Report a death, where Your requests is at the top). Asked only when the member has reported a death (a request number on the
- * main member or someone on the list); no signal: nothing is shown.
- */
-async function paintHomeHold() {
-  if (!$('homehold') || !ME) return;
-  if (!ME.mainRequestNo && !(ME.family || []).some((p) => p.requestNo)) return;
-  let list = []; try { list = await myRequests(); } catch { return; }
-  const held = list.filter((r) => r.status === 'pending' && r.why === 'name-hold'), box = $('homehold');
-  if (!box || !held.length) return;
-  box.innerHTML = held.map((r) => `<div class="msg warn homehold"><span class="mh">${esc(t('Request {no}: names being checked', { no: r.no }))}</span>${esc(t('For the late {name}. An admin will phone you soon.', { name: mask(r.listName || r.person).replace(/\.$/, '') }))}</div>`).join('')
-    + `<button class="btn btn2 homehold-go" type="button" data-go="report">${esc(t('See my request'))}</button>`;
 }
 /* ---------- help to finish (2.55.0, the server's boost.js) ---------- */
 /**
@@ -797,6 +895,8 @@ async function paintOweBuddy(s) {
  * A death the family is dealing with, as the server's pledge.js mourning: someone on the list (or the main member) died in the last 30
  * days, or one of the member's requests is still open. Requests are asked for only when the member reported a death (as paintHomeHold).
  */
+/** A family dealing with a death gets no cheerful screen. No signal: what Home already knows. */
+const grieving = async () => !!QUIET || mourningNow().catch(() => false);
 async function mourningNow() {
   const died = [...(ME.family || []).map((f) => f && f.deceasedAt), ME.mainDeceasedAt, ...(ME.pastMain || []).map((x) => x && x.mainDeceasedAt)];
   if (died.some((at) => at && Date.now() - msOf(at) < 30 * 864e5)) return true;
@@ -1242,10 +1342,17 @@ async function joinFacts() {
   return JINFO;
 }
 async function paintFront() {
+  if (!$('front-band').firstChild) $('front-band').innerHTML = bandSvg(32); // 2.79.0: the bead band under the motto
   const j = await joinFacts(); if (!j.levy && !j.regFee) return;
   const R = (n) => rand(Math.round(Number(n))); // R15 000, as written in South Africa (fmt.js)
   const f = (n, label) => `<div class="fact"><b>${n}</b><span>${t(label)}</span></div>`;
   $('facts').innerHTML = (j.regFee ? f(R(j.regFee), 'once, to join') : '') + (j.levy ? f(R(j.levy), 'when a death is approved') : '') + (j.payout ? f(R(j.payout), 'up to, for the family') : '') + f(j.family || 14, 'people on your family list');
+}
+/** 2.79.0: the three joining steps with a bead mark each, filled once done, and what the next one asks. */
+async function joinBeads() {
+  for (const m of document.querySelectorAll('#jn-steps .bm')) m.innerHTML = markSvg(!!m.dataset.empty);
+  const j = await joinFacts();
+  $('jn-feeline').textContent = j.regFee ? t('R{n}, once. This is next.', { n: j.regFee }) : '';
 }
 async function paintJoin() {
   const j = await joinFacts();
@@ -1273,6 +1380,7 @@ $('b-join').onclick = async () => {
     const first = String(name).trim().split(/\s+/)[0];
     $('jn-hi').textContent = t('Welcome, {name}. Your BP number is {bp}.', { name: first, bp: r.bp });
     $('jn-code').textContent = r.code;
+    joinBeads();
     const digits = String(cell).replace(/\D/g, '').replace(/^27/, '0');
     const msg = `${SOC && SOC.name ? SOC.name + ': ' : ''}BP number ${r.bp}, secret code ${r.code}. Sign in at ${location.origin}${location.pathname}`;
     $('jn-wa').href = `https://wa.me/27${digits.slice(1)}?text=${encodeURIComponent(msg)}`;
@@ -1662,13 +1770,13 @@ $('b-pay').onclick = async () => {
       if (!e.network || !outboxSave(data, help.length ? helpGive() : 0)) throw e;
       clearPick('pay'); SHARED = null;
       return done(t('Saved on this phone'), t('Waiting for signal'), t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp: ME.bp }),
-        t('No signal right now. Your payment is saved on this phone and will be sent when you are back online.'));
+        t('No signal right now. Your payment is saved on this phone and will be sent when you are back online.'), await grieving() ? 'calm' : '');
     }
     clearPick('pay'); SHARED = null;
     // The families the server counted (r.helps, 2.62.0; r.boost: 0 when none counted, older servers).
     const helped = r.helps ? help.filter((a) => Number(r.helps[a.no]) > 0) : r.boost !== undefined && !(Number(r.boost) > 0) ? [] : help;
     done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(Array.isArray(r.items) ? r.items : items, helped), bp: ME.bp }),
-      t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'), true);
+      t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'), await grieving() ? 'calm' : 'joy');
   } catch (e) { fail('e-pay', e); }
 };
 
@@ -1882,29 +1990,36 @@ function sentHtml(r) {
     ${r.ended ? '' : `<p class="hint">${esc(t('Members are still contributing. An admin will phone you before the next payment.'))}</p>`}`;
 }
 /** The bank confirmation letter (2.20.0): optional; it can be added or replaced until the family is paid. */
-function letterHtml(r) {
+// at: '' on Report a death, 'q' on the quiet Home, so the two never share an id.
+function letterHtml(r, at = '') {
   const has = r.letter ? `<p class="hint">${esc(t('Bank confirmation letter added.'))}</p>` : '';
   if (!r.canLetter) return has;
-  return `${has}<button class="link" type="button" data-rqletter="${esc(r.no)}">${esc(r.letter ? t('Replace the bank letter') : t('Add a bank confirmation letter'))}</button>
-    <input id="rql-${esc(r.no)}" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true" data-rqfile="${esc(r.no)}">
-    <div class="msg err" id="e-rql-${esc(r.no)}" role="alert"></div>`;
+  const id = at + esc(r.no);
+  return `${has}<button class="link" type="button" data-rqletter="${id}">${esc(r.letter ? t('Replace the bank letter') : t('Add a bank confirmation letter'))}</button>
+    <input id="rql-${id}" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true" data-rqfile="${esc(r.no)}" data-rqat="${at}">
+    <div class="msg err" id="e-rql-${id}" role="alert"></div>`;
 }
-$('rep-mine').addEventListener('click', (ev) => {
-  const b = ev.target.closest('[data-rqletter]'); if (b) $('rql-' + b.dataset.rqletter).click();
-});
-$('rep-mine').addEventListener('change', async (ev) => {
-  const inp = ev.target.closest('[data-rqfile]'); if (!inp) return;
-  const no = inp.dataset.rqfile, f = inp.files && inp.files[0]; if (!f) return;
-  inp.value = '';
-  try {
-    const bad = pickTrouble('rql', f); if (bad) throw new Error(bad); // 2.55.14: before anything is sent
-    PICK.rql = f;
-    const file = await readFile('rql');
-    delete PICK.rql;
-    await run('memberBankLetter', { rid: rid(), no, file }, 'Sending the letter…');
-    MYREQ = null; await paintMyRequests();
-  } catch (e) { delete PICK.rql; const box = $('e-rql-' + no); if (box) fail('e-rql-' + no, e); }
-});
+/** "Add a bank confirmation letter" in this box, on Report a death and on the quiet Home. */
+function wireLetters(where, again) {
+  where.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-rqletter]'); if (b) $('rql-' + b.dataset.rqletter).click();
+  });
+  where.addEventListener('change', async (ev) => {
+    const inp = ev.target.closest('[data-rqfile]'); if (!inp) return;
+    const no = inp.dataset.rqfile, at = 'e-rql-' + inp.dataset.rqat + no, f = inp.files && inp.files[0]; if (!f) return;
+    inp.value = '';
+    try {
+      const bad = pickTrouble('rql', f); if (bad) throw new Error(bad); // 2.55.14: before anything is sent
+      PICK.rql = f;
+      const file = await readFile('rql');
+      delete PICK.rql;
+      await run('memberBankLetter', { rid: rid(), no, file }, 'Sending the letter…');
+      MYREQ = null; await again();
+    } catch (e) { delete PICK.rql; if ($(at)) fail(at, e); }
+  });
+}
+wireLetters($('rep-mine'), () => paintMyRequests());
+wireLetters($('acct'), () => renderAcct());
 /**
  * A request on a name hold (2.18.0, "Names being checked"): gold, not red (a grieving family should not feel accused, and the
  * robot may have misread). The four steps with Received done and Checked held (!), what the rule is in one sentence, both names
@@ -2003,8 +2118,8 @@ $('b-report').onclick = async () => {
     const bankLetter = PICK.bank ? await readFile('bank') : undefined; // optional: a missing letter never stops the request
     const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file, ...(bankLetter ? { bankLetter } : {}) }, 'Sending your request…');
     repForget(); // the next report starts empty
-    done(t('Request received'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: nameCase(w.dataset.name), bp: ME.bp }),
-      t('Our admins will check a few details and phone you. Please keep your request number.'));
+    done(t('We are sorry for your loss.'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: nameCase(w.dataset.name), bp: ME.bp }),
+      t('Our admins will check a few details and phone you. Please keep your request number.'), 'calm');
     ME = null; MYREQ = null; await loadMe();
   } catch (e) { fail('e-report', e); }
 };
@@ -2131,10 +2246,18 @@ $('b-me-id').onclick = async () => {
 };
 
 /* The "received" screen after a payment or a support request. */
-/** joy: a payment that reached us. A death report, or a payment only saved on this phone, gets the tick and nothing more (2.53.0). */
-function done(h, box, what, next, joy = false) {
+/**
+ * look: 'joy', a payment that reached us (the bead mark, 2.79.0); 'calm', after a death is reported and for a grieving family: no
+ * green tick and nothing cheerful, the candle (2.79.0); '' a payment only saved on this phone: the tick and nothing more (2.53.0).
+ */
+function done(h, box, what, next, look = '') {
+  const joy = look === 'joy', calm = look === 'calm';
   $('ok-h').textContent = h; $('ok-box').textContent = box; $('ok-what').textContent = what; $('ok-next').textContent = next;
-  const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('i').forEach((x) => x.remove());
+  $('ok-box').className = calm ? 'msg note' : 'msg ok';
+  const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('i, .beadsvg').forEach((x) => x.remove());
+  ic.classList.toggle('calm', calm); ic.classList.toggle('beaded', joy);
+  if (joy) ic.insertAdjacentHTML('beforeend', markSvg());
+  if (calm) ic.insertAdjacentHTML('beforeend', '<svg class="i beadsvg" aria-hidden="true"><use href="#i-candle"/></svg>');
   if (joy && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     for (let i = 0; i < 14; i++) { const c = document.createElement('i'), a = (i / 14) * 6.283, r = 70 + Math.random() * 40; c.style.cssText = `--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${(Math.random() * 0.2).toFixed(2)}s`; if (!(i % 3)) c.className = 'c2'; ic.appendChild(c); }
   }

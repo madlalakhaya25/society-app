@@ -583,8 +583,6 @@ export default {
   "What happens now?": "Kwenzeka ntoni ngoku?",
   "An admin will phone you soon. If a wrong or unclear file was sent, tell the admin and send the right certificate on WhatsApp.": "Umlawuli uza kukutsalela umnxeba kungekudala. Ukuba kuthunyelwe ifayile engeyiyo okanye engacacanga, xelela umlawuli uze uthumele isatifikethi esichanekileyo kwi-WhatsApp.",
   "Sawubona, the names on my request {no} are being checked. Please help me with it.": "Molo, amagama akwisicelo sam {no} ayajongwa. Nceda undincede ngako.",
-  "Request {no}: names being checked": "Isicelo {no}: amagama ayajongwa",
-  "For the late {name}. An admin will phone you soon.": "Ngenxa yokusweleka kuka-{name}. Umlawuli uza kukutsalela umnxeba kungekudala.",
   "See my request": "Bona isicelo sam",
   // 2.19.0: one person, one entry (the next of kin is supported too). DRAFT for first-language review.
   "{name} is already on your family list. Your next of kin is supported too, so there is no need to add them again.": "U-{name} sele ekuluhlu losapho lwakho. Isalamane sakho esikufutshane naso siyaxhaswa, ngoko akukho mfuneko yokumongeza kwakhona.",
@@ -627,10 +625,9 @@ export default {
   // 2.27.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
   "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.": "Inkxaso iqala emva kweentsuku ezingama-30 ujoyinile. Abantu obongeza kuluhlu losapho lwakho baxhaswa emva kweentsuku ezingama-30 bongeziwe.",
   "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Yonke into ihlawulwe. Uyaxhaswa ukusukela ngomhla we-{date}. Amalungu amatsha axhaswa emva kweentsuku {days} ejoyinile.",
-  // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
+  // 2.26.0: Home, the days left to pay (drafts: the translator checks them).
   // 2.27.2: the extra time ends at a time of day too ({when} is the date and the time, e.g. "Thu, 24 Dec, 15:00"); drafts.
   "You have until {when} for the late {name}.": "Unexesha kude kube ngomhla we-{when} ukuhlawulela ukusweleka kuka-{name}.",
-  "{n} in a row paid on time. Thank you!": "Uhlawule ngexesha amaxesha ali-{n} ngokulandelelana. Enkosi!",
   "Your last contribution was paid on time. Thank you!": "Igalelo lakho lokugqibela lihlawulwe ngexesha. Enkosi!",
   // 2.28.0: the rules box the owner checked on 19 December 2026 (holds, the 72-hour gap, the waiting period line by line), what
   // is new in it, and which of the rules and the privacy notice is still to accept. DRAFT for first-language review.
@@ -947,4 +944,27 @@ export default {
   "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.": "Igalelo {id} limisiwe. I-R{amount} oyihlawulele lona ngoku yimali ehlawulwe kwangaphambili. Ihlawula kuqala oko usakutyalayo, ize ibe ligalelo lakho elilandelayo. Akukho nto kufuneka uyenze.",
   "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Sisijonga kwakhona esi sicelo. Siyaxolisa ngokukulindisa. Umlawuli uza kukufowunela.",
   "{id} was stopped: paid ahead again": "{id} limisiwe: yimali ehlawulwe kwangaphambili kwakhona",
+  // 2.79.0: the quiet Home and the bead work. DRAFT for first-language review.
+  "Izandla Ziyagezana": "Izandla Ziyagezana",
+  "Hands wash each other": "Siyancedana.",
+  "Done": "Kwenziwe",
+  "After you join": "Emva kokuba ujoyine",
+  "We are sorry for your loss, {name}": "Siyavelana nawe ngokufelwa kwakho, {name}",
+  "Your own beads": "Iintsimbi zakho",
+  "Only you see this.": "Zibonwa nguwe kuphela.",
+  "You helped 1 family. Siyabonga.": "Uncede usapho olu-1. Enkosi.",
+  "You helped {n} families. Siyabonga.": "Uncede iintsapho ezingu-{n}. Enkosi.",
+  "Tap a bead to see the name.": "Cofa intsimbi ukuze ubone igama.",
+  "until {date}": "kude kube ngomhla we-{date}",
+  "You do not need to do anything.": "Akufuneki wenze nto.",
+  "We are checking your request": "Sisasijonga isicelo sakho",
+  "Your request is approved": "Isicelo sakho sivunyiwe",
+  "Members are paying now": "Amalungu ayahlawula ngoku",
+  "Part of the money has been sent": "Inxalenye yemali ithunyelwe",
+  "Your own R{amount} is still to pay, by {date}.": "Eyakho i-R{amount} isafuna ukuhlawulwa, ngomhla we-{date}.",
+  "Your own R{amount} is still to pay.": "Eyakho i-R{amount} isafuna ukuhlawulwa.",
+  "We have your payment. An admin will check it.": "Siyifumene intlawulo yakho. Umlawuli uza kuyijonga.",
+  "Your own contribution is paid. Thank you.": "Igalelo lakho lihlawulwe. Enkosi.",
+  "Sawubona, I am writing about my request {no}.": "Molo, ndibhala malunga nesicelo sam {no}.",
+  "R{n}, once. This is next.": "R{n}, kube kanye. Yiyo elandelayo.",
 };

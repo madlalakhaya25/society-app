@@ -59,6 +59,7 @@
   <div class="msg notice own hide" id="notice" role="note"></div>
   <div class="msg notice own hide" id="stopnote" role="note"></div>
   <div class="hide" id="front">
+    <div class="motto"><p class="motto1" lang="zu">Izandla Ziyagezana</p><p class="motto2">Hands wash each other</p><div id="front-band"></div></div>
     <div class="hero"><h2>We help each other bury our loved ones with dignity.</h2><p>A burial society of neighbours and friends. When a member's family loses someone, every member contributes.</p></div>
     <div class="facts" id="facts"></div>
     <div class="front2"><button class="btn" type="button" data-go="join">Join</button><button class="btn alt" type="button" data-go="mine" id="signbtn">Sign in</button></div>
@@ -67,7 +68,7 @@
   <div class="tiles">
     <button class="tile" type="button" data-go="pay" id="tile-pay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-pay"/></svg></span><span class="tx"><span class="ti"><span class="only-in">Pay</span><span class="only-out">Pay a contribution</span></span><span class="ts"><span class="only-in">What you owe, and what you paid</span><span class="only-out">Fees and contributions</span></span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="tile" type="button" data-go="family" id="tile-family"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-cover"/></svg></span><span class="tx"><span class="ti">My family</span><span class="ts">See and update your list</span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
-    <button class="tile" type="button" data-go="report" id="tile-report"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tx"><span class="ti">Report a death</span><span class="ts"><span class="only-in">Report one, or see how it is going</span><span class="only-out">With the death certificate</span></span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button class="tile" type="button" data-go="report" id="tile-report"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tx"><span class="ti"><span class="not-quiet">Report a death</span><span class="only-quiet">Report another death</span></span><span class="ts"><span class="only-in">Report one, or see how it is going</span><span class="only-out">With the death certificate</span></span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="tile only-in" type="button" data-go="help" id="tile-help"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-chat"/></svg></span><span class="tx"><span class="ti">Help</span><span class="ts">Videos, questions, WhatsApp an admin</span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
     <button class="tile only-in" type="button" data-go="me" id="tile-me"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-user"/></svg></span><span class="tx"><span class="ti">My details</span><span class="ts">Secret code, writing size, sign out</span></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
   </div>
@@ -455,7 +456,7 @@
 
 <!-- Done (payment or request received) -->
 <section class="card hide" id="v-done">
-  <div class="okicon" id="ok-icon" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
+  <div class="okicon" id="ok-icon" aria-hidden="true"><svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
   <h1 tabindex="-1" id="ok-h">Request received</h1>
   <div class="msg ok" id="ok-box"></div>
   <p style="margin-top:16px" id="ok-what"></p>
@@ -527,7 +528,11 @@
     <p class="msg note">Save your code now: it is shown only once. Keep it private. You sign in with your BP number, cellphone number and this code.</p>
     <a class="btn btn2" id="jn-wa" href="#" target="_blank" rel="noopener">Save it on my WhatsApp</a>
     <p class="hint" id="jn-next" style="margin-top:16px"></p>
-    <ol class="steps hide" id="jn-steps"><li class="done"><i></i>Joined</li><li class="now"><i></i>Pay the joining fee</li><li><i></i>Support starts after 30 days</li></ol>
+    <ol class="jsteps hide" id="jn-steps">
+      <li class="done"><span class="bm"></span><span class="tx"><b>Joined</b><small>Done</small></span></li>
+      <li class="now"><span class="bm" data-empty="1"></span><span class="tx"><b>Pay the joining fee</b><small id="jn-feeline"></small></span></li>
+      <li><span class="bm" data-empty="1"></span><span class="tx"><b>Support starts after 30 days</b><small>After you join</small></span></li>
+    </ol>
     <label class="check" style="margin-top:16px"><input type="checkbox" id="jn-keep"><span>This is my own phone<br><small class="muted">Stay signed in for 6 months</small></span></label>
     <div class="msg err" id="e-jn-in" role="alert"></div>
     <button class="btn" type="button" id="b-jn-in">Open my account</button>

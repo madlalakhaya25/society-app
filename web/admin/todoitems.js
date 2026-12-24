@@ -1347,7 +1347,9 @@ export async function openFile(path) {
     const r = await slips.link(path);
     if (r.drive) return driveNote(r.drive); // 2.66.0: the app's copy was deleted; the slip is in Google Drive
     if (/\.pdf(\?|$)/i.test(path)) { window.open(r.url, '_blank', 'noopener'); return; }
-    openLightbox(await slips.picture(path));
+    const src = await slips.picture(path);
+    if (!src) { window.open(r.url, '_blank', 'noopener'); return; } // dropped while it was downloading
+    openLightbox(src, path);
   } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
 }
 /** 2.66.0: a slip kept only in Google Drive: say so, with the link (a new tab opened after a wait is often blocked by the phone). */
@@ -1432,14 +1434,22 @@ export function askSure(title, ok) {
   });
 }
 /** The slip opens large on this page. Pinch to zoom on a phone, or tap the picture to zoom in and out. */
-function openLightbox(url) {
+let LB_PATH = ''; // the slip in the large view
+function openLightbox(url, path) {
+  if (LB_PATH === path) LB_PATH = '';
   closeLightbox();
+  LB_PATH = path;
   const d = document.createElement('div'); d.id = 'lb'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Proof of payment');
   d.innerHTML = `<div class="lbbar"><button type="button" class="btn" data-lbclose="1">Close</button><button type="button" class="btn alt" data-zoom="1">Zoom</button><a class="btn alt" href="${esc(url)}" target="_blank" rel="noopener">Open in new tab</a></div><div class="lbbox"><img alt="Proof of payment" src="${esc(url)}"></div>`;
-  d.querySelector('img').onerror = () => { closeLightbox(); window.open(url, '_blank', 'noopener'); };
+  d.querySelector('img').onerror = () => { LB_PATH = ''; closeLightbox(); window.open(url, '_blank', 'noopener'); }; // the address is still needed
   d.querySelector('img').onclick = zoomToggle;
   document.body.appendChild(d);
   d.querySelector('button').focus();
 }
 export function zoomToggle() { const i = document.querySelector('#lb img'); if (i) i.classList.toggle('big'); }
-export function closeLightbox() { const d = $('lb'); if (d) d.remove(); }
+export function closeLightbox() {
+  const d = $('lb'); if (d) d.remove();
+  // 2.79.0: a slip opened from a member page does not stay in memory (slipkeep.js shut).
+  const path = LB_PATH; LB_PATH = '';
+  slips.shut(path, ((S.todo || {}).payments || []).map((x) => x.file));
+}

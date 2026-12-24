@@ -128,12 +128,33 @@ test(`at most ${MOST} slips are kept in memory, the oldest dropped first`, async
   assert.deepStrictEqual(t.dropped, ['blob:https://files.example.test/societies/demo/payments/P-1000/slip.jpg?t=1', 'blob:https://files.example.test/societies/demo/payments/P-1001/slip.jpg?t=2']);
 });
 
+test('2.79.0: the large view closed: a slip not waiting for a check is forgotten; a waiting one is kept', async () => {
+  const { k, t } = keeper();
+  const a = await k.picture(A), b = await k.picture(B);
+  k.shut(B, [B, null]);
+  k.shut('', [B]);
+  assert.deepStrictEqual([t.dropped, k.size()], [[], 2], 'a waiting slip stays');
+  k.shut(A, [B]);
+  assert.deepStrictEqual([t.dropped, k.size()], [[a], 1], 'opened from a member page: freed');
+  assert.ok(b);
+  assert.match(src('todoitems.js'), /slips\.shut\(path, \(\(S\.todo \|\| \{\}\)\.payments \|\| \[\]\)\.map\(\(x\) => x\.file\)\)/, 'closing the large view asks');
+});
+
+test('2.79.0: a slip dropped while it was still downloading gets no address (nothing could free it)', async () => {
+  const { k, t } = keeper();
+  const p = k.picture(A);
+  k.keepOnly([]);
+  assert.strictEqual(await p, null);
+  assert.deepStrictEqual([t.made, k.size()], [0, 0]);
+});
+
 test('the page uses the keeper for every slip it shows or reads; the reading no longer downloads by itself', () => {
   const items = src('todoitems.js');
   assert.ok(!/run\('adminFileLink'/.test(items), 'no link asked outside the keeper');
   assert.match(items, /readProof\(await slips\.bytes\(x\.file\)/);
   assert.match(items, /await slips\.picture\(b\.dataset\.thumb\)/);
-  assert.match(items, /openLightbox\(await slips\.picture\(path\)\)/);
+  assert.match(items, /const src = await slips\.picture\(path\);/);
+  assert.match(items, /openLightbox\(src, path\);/);
   assert.ok(!/fetch\(/.test(src('proofread.js')), 'proofread.js reads the bytes it is given');
   assert.match(src('shell.js'), /slips\.keepOnly\(payments\.map\(\(x\) => x\.file\)\)/, 'dropped when the payment is no longer waiting');
 });

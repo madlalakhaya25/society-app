@@ -12,6 +12,7 @@ import { ring } from './todo.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
 import { icon } from './ui.js';
+import { beadCount, clothSvg } from './beads.js';
 import { stoppedCard } from './callstop.js';
 import { downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
 import { toPayCount, waitsInLine, LOG_KINDS, logMatches, bpOf } from './adminnav.js';
@@ -48,8 +49,15 @@ function heldLine(c) {
   if (h.released) return Number(h.released.amount) > 0 ? `<p class="muted">Includes ${R(h.released.amount)} held back at the end and released on ${fmtDate(h.released.at)}.</p>` : '';
   return `<p class="muted">${R(h.amount)} is held back for ${HOLD_DAYS} days after collection ended, in case a payment is undone. It is then released to the family (the request, under To do).</p>`;
 }
-/** One contribution: who owes it, who has contributed (paid themselves or from money paid ahead) and who still has to pay. */
-function callCard(c, x, owe, liableN) {
+/** 2.79.0: the bead cloth of an open contribution: one bead for each contribution collected, full at the limit (beads.js). */
+function clothBlock(c, collected) {
+  const limit = Number(S.soc.payout || 15000), b = beadCount(collected, limit, c.amount);
+  return `${clothSvg(b.total, b.filled)}<p class="cltot"><b>${R(collected)}</b> collected</p>
+      <p class="muted clnote">One bead is ${R(c.amount)}. Full at ${R(limit)}.${c.due ? `<br>Due ${esc(fmtWhen(c.due))}` : ''}</p>`;
+}
+/** One contribution: who owes it, who has contributed (paid themselves or from money paid ahead) and who still has to pay.
+ *  beads: the first open contribution is drawn with the bead cloth (one bead detail on a screen); any other open one keeps the bar. */
+function callCard(c, x, owe, liableN, beads) {
   if (c.stopped) return stoppedCard(c); // 2.76.0: stopped by two full admins: nobody owes it, no progress and no thank-you
   const paidSelf = x ? x.paidLiable : liableN - owe.length, fromAhead = x ? x.creditLiable : 0, still = owe.length;
   const done = paidSelf + fromAhead, total = x ? x.liable : liableN;
@@ -61,8 +69,9 @@ function callCard(c, x, owe, liableN) {
   const shareBtn = `<a class="btn wa" href="${esc(shareWa(groupMsg(c)))}" target="_blank" rel="noopener">Share with the members' group</a>`;
   const top = c.open
     ? `<div class="card curcall"><span class="cch">${esc(c.id)} · for the late ${esc(nameCase(c.person))}</span>
-      <span class="ccn"><b>${done} of ${total}</b> members have contributed · <b>${still}</b> still to pay</span><span class="bar"><i style="width:${pct}%"></i></span>
-      <p class="muted" style="margin:8px 0 0">${R(done * c.amount)} of ${R(total * c.amount)}${c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</p>
+      <span class="ccn"><b>${done} of ${total}</b> members have contributed · <b>${still}</b> still to pay</span>
+      ${beads ? clothBlock(c, done * c.amount) : `<span class="bar"><i style="width:${pct}%"></i></span>
+      <p class="muted clnote">${R(done * c.amount)} of ${R(total * c.amount)}${c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</p>`}
       ${noProof ? `<p class="msg warn">${c.paidVia ? `The family was paid through ${esc(c.paidVia.name)}: their proof is still missing.` : 'The family was paid: add the bank\'s proof.'}</p>` : ''}
       ${full() ? '<button class="btn" type="button" data-go="todo" data-tab="remind">Remind today ›</button>' : shareBtn}
       <details class="ccmore"><summary class="btn alt">More</summary>
@@ -162,8 +171,9 @@ export async function callsView() {
   const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
   const openOldest = calls.filter((x) => x.open).sort((a, b) => msOf(a.openedAt) - msOf(b.openedAt));
   S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls; S.callFig = { ...S.callFig, ...fig };
-  const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0);
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
+  const beaded = open.find((c) => !c.stopped);
+  const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0, c === beaded);
   view(`<section><h1>Money</h1>
     <div class="today fin"><button type="button" data-go="topay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tl">Families to pay<small>${toPay ? 'Approved support: fill in, approve, pay, add the proof' : 'No family is waiting to be paid'}</small></span>${toPay ? `<span class="badge">${toPay}</span>` : ''}</button></div>
     <h2 class="sec">Contributions open now</h2>

@@ -583,8 +583,6 @@ export default {
   "What happens now?": "Ho etsahala eng joale?",
   "An admin will phone you soon. If a wrong or unclear file was sent, tell the admin and send the right certificate on WhatsApp.": "Motsamaisi o tla u letsetsa haufinyane. Haeba ho rometsoe faele e fosahetseng kapa e sa hlakang, bolella motsamaisi 'me o romele setifikeiti se nepahetseng ka WhatsApp.",
   "Sawubona, the names on my request {no} are being checked. Please help me with it.": "Dumela, mabitso a kopo ea ka {no} a ntse a hlahlojoa. Ka kopo nthuse ka eona.",
-  "Request {no}: names being checked": "Kopo {no}: mabitso a ntse a hlahlojoa",
-  "For the late {name}. An admin will phone you soon.": "Ka lebaka la lefu la {name}. Motsamaisi o tla u letsetsa haufinyane.",
   "See my request": "Bona kopo ea ka",
   // 2.19.0: one person, one entry (the next of kin is supported too). DRAFT for first-language review.
   "{name} is already on your family list. Your next of kin is supported too, so there is no need to add them again.": "{name} o se a ntse a le lethathamong la lelapa la hao. Oa haufi le eena o a tšehetsoa, kahoo ha ho hlokahale ho mo kenya hape.",
@@ -627,10 +625,9 @@ export default {
   // 2.27.0: the 30-day waiting period (agreed on 30 November 2026) in the rules, the join page and Home. DRAFT for first-language review.
   "Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.": "Tšehetso e qala matsatsi a 30 ka mor'a hore u kene. Batho bao u ba kenyang lenaneng la lelapa la hao ba tšehetsoa matsatsi a 30 ka mor'a hore ba kengoe.",
   "All paid. You are supported from {date}. New members are supported {days} days after they join.": "Tsohle li patetsoe. O tšehetsoa ho tloha ka {date}. Litho tse ncha li tšehetsoa matsatsi a {days} ka mor'a hore li kene.",
-  // 2.26.0: Home, the days left to pay and paid on time in a row (drafts: the translator checks them).
+  // 2.26.0: Home, the days left to pay (drafts: the translator checks them).
   // 2.27.2: the extra time ends at a time of day too ({when} is the date and the time, e.g. "Thu, 24 Dec, 15:00"); drafts.
   "You have until {when} for the late {name}.": "O na le nako ho fihlela {when} bakeng sa lefu la {name}.",
-  "{n} in a row paid on time. Thank you!": "O patetse ka nako makhetlo a {n} ka tatellano. Re a leboha!",
   "Your last contribution was paid on time. Thank you!": "Kabelo ea hao ea ho qetela o patetsoe ka nako. Re a leboha!",
   // 2.28.0: the rules box the owner checked on 19 December 2026 (holds, the 72-hour gap, the waiting period line by line), what
   // is new in it, and which of the rules and the privacy notice is still to accept. DRAFT for first-language review.
@@ -947,4 +944,27 @@ export default {
   "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.": "Kabelo {id} e emisitsoe. R{amount} eo u e patetseng kabelo eo joale ke chelete e patetsoeng esale pele. E patala pele seo u ntseng u se kolota, ebe kabelo ea hao e latelang. Ha ho letho leo u lokelang ho le etsa.",
   "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Re ntse re hlahloba kopo ena hape. Re kopa tšoarelo ka ho u liehisa. Motsamaisi o tla u founela.",
   "{id} was stopped: paid ahead again": "{id} e emisitsoe: chelete e boetse ke e patetsoeng esale pele",
+  // 2.79.0: the quiet Home and the bead work. DRAFT for first-language review.
+  "Izandla Ziyagezana": "Izandla Ziyagezana",
+  "Hands wash each other": "Re a thusana.",
+  "Done": "E phethiloe",
+  "After you join": "Ka mor'a hore u kene",
+  "We are sorry for your loss, {name}": "Re u tšelisa ka tahlehelo ea hao, {name}",
+  "Your own beads": "Lifaha tsa hao",
+  "Only you see this.": "Ke uena feela ea li bonang.",
+  "You helped 1 family. Siyabonga.": "U thusitse lelapa le le 1. Re a leboha.",
+  "You helped {n} families. Siyabonga.": "U thusitse malapa a {n}. Re a leboha.",
+  "Tap a bead to see the name.": "Tobetsa sefaha ho bona lebitso.",
+  "until {date}": "ho fihlela ka {date}",
+  "You do not need to do anything.": "Ha o hloke ho etsa letho.",
+  "We are checking your request": "Re sa hlahloba kopo ea hao",
+  "Your request is approved": "Kopo ea hao e amohetsoe",
+  "Members are paying now": "Litho lia patala hona joale",
+  "Part of the money has been sent": "Karolo ea chelete e rometsoe",
+  "Your own R{amount} is still to pay, by {date}.": "R{amount} ea hao e ntse e lokela ho patoa, ka {date}.",
+  "Your own R{amount} is still to pay.": "R{amount} ea hao e ntse e lokela ho patoa.",
+  "We have your payment. An admin will check it.": "Re fumane tefo ea hao. Motsamaisi o tla e hlahloba.",
+  "Your own contribution is paid. Thank you.": "Kabelo ea hao e patetsoe. Re a leboha.",
+  "Sawubona, I am writing about my request {no}.": "Dumela, ke ngola mabapi le kopo ea ka {no}.",
+  "R{n}, once. This is next.": "R{n}, hang feela. Ke eona e latelang.",
 };

@@ -14,6 +14,7 @@ import { db, collection, query, where, orderBy, limit, getDocs } from './backend
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
+import { markSvg } from './beads.js';
 import { moreHtml, moreWire } from './todomore.js';
 import { holdsHtml, holdsWire } from './holdtalk.js';
 import { kinTodo } from './kin.js';
@@ -151,7 +152,7 @@ function paintRows() {
       ${pre ? `<p class="nxp">${pre}</p>` : r0.sub ? `<p class="muted nxs">${esc(r0.sub)}</p>` : ''}
       <button class="btn nxgo" type="button" data-go="todo" data-tab="${r0.key}">Start with the next one ›</button></div>`
     : S.restWait ? `<div class="card">${loading('Checking what else is waiting…')}</div>`
-    : `<div class="card alldone"><span class="adk">${icon('celebrate')}</span><div><b>All done for today</b><p class="muted" style="margin:4px 0 0">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div></div>`;
+    : `<div class="card alldone">${markSvg()}<b>All done for today</b><p class="muted">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div>`;
   const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines();
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
