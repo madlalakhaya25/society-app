@@ -2,6 +2,53 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.66.0] - 2026-12-24
+
+**Payment slips move to Google Drive after 4 months, so members can keep sending slips.** The app's free file storage is 1 GB.
+Slips take about 168 MB today and about 150 MB more each month, so it would be full around May 2027, and then members could not
+send a slip. The owner decided on 24 Dec 2026: the app deletes its own copy of a payment slip 4 months after the payment was
+settled, once the copy in the owner's Google Drive has been checked. Death certificates and other family documents are always kept.
+Members see no change.
+
+### Changed
+- **The app's copy of a payment slip is deleted 4 months (120 days) after the payment was confirmed or rejected**, only when all
+  of these are true:
+  - the owner's backup script copied it to Google Drive (it still does that 90 days after the payment was settled) and the copy
+    was the same size;
+  - on the night of the delete, the script opened the Drive copy and found it there, not in the bin, and the same size as the
+    app's file. The app refuses a delete without this check, so an older script can never cause one;
+  - it is the slip that came with the payment, as the member or an admin sent it: never a bank statement picture, a cash receipt,
+    a proof added or replaced later, an undo or pair proof, a death certificate, an ID copy, a bank letter or any other file;
+  - nothing is open on the payment: not undone, held or waiting for a check, no fix waiting for a second admin (an undo, a bank
+    line tie, a refund…), not in an open pair of possible doubles, on the "not seen in the bank" list, or with a refund of credit
+    waiting for the member, and Claude was not asked to read it. If in doubt, it is kept.
+  One owner is enough now (since 2.29.0 a second owner's script had to agree, so nothing was ever deleted). The log says
+  "Deleted slips kept in Google Drive" with how many and which payments.
+- **The payment keeps everything else**: its record, amount, who checked it and what was read from the slip. Admins see
+  **Slip in Google Drive** and **View (Google Drive)** instead of the picture: on the member's payments, on a pair of possible
+  doubles, and when an older link (a possible double, a payment's history) is opened. Only people the Drive folder is shared
+  with can open it. When Claude reads slips, a deleted one is skipped and marked as in Google Drive.
+
+### Added
+- **Storage and backups** (super admins, More > Society settings, at the top): storage used of the free 1 GB, the society's files,
+  slips waiting to be copied, copied to Google Drive, deleted from the app, to be deleted in the next 30 days and kept for good,
+  the last backup, the last slip copy and the last delete.
+- **The backup's health.** "Last backup: 5 days ago" in red there, and a red **Backup** row at the top of To do for super admins
+  when the last nightly backup is more than 2 days old. (The last backup the app knows of is 19 Dec 2026 at 00:14 UTC; the owner
+  will check the script in Google.)
+
+### For the owner: paste the new backup script (once)
+The app keeps working with the old script (backups and copies to Drive go on), but it deletes nothing until the new one is in.
+1. On a computer, open script.google.com and the project **Society app backup**.
+2. Open **Code.gs**, select everything in it and delete it.
+3. Paste the whole of `tools/backup/backup.gs` from this release (main branch), then tap **Save** (the disk icon).
+4. Choose **backupNow** at the top and tap **Run**. If Google asks for permission again, allow it.
+5. Tap **Executions** on the left: the run should say Completed, and the log "Saved busizwe-phuthuma-… records".
+6. Nothing else changes: the same nightly time, the same Google client. While you are there, look at the last runs: the app
+   has had no backup since 19 Dec. If a run failed, its error says why (Google also emails it to you).
+7. Check in the app: More > Society settings > Storage and backups shows today as the last backup.
+Do not delete or move the "Society app backups/Payment slips" folder in Drive: after 4 months it is the only copy of a slip.
+
 ## [2.63.1] - 2026-12-24
 
 **To do keeps its reminders and warnings when the database is busy.** On 23 Dec the first To do screen sometimes left out Remind

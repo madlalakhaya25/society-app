@@ -333,9 +333,12 @@ societies/{sid}/payments/{paymentNo}/{file}
 societies/{sid}/requests/{requestNo}/{file}
 ```
 Never public. Admins open files through a 10-minute signed link from the server (payment slips: full admins only). The owner's backup
-script copies slips older than 3 months to the owner's Google Drive (`payments.driveUrl`, `archived { at, from, by, pendingDelete }`).
-2.29.0: the app's copy is deleted only when a different owner's script agrees (`op: 'delete'`); the backup and archive accept only the
-Google client set in `BACKUP_CLIENT_IDS`. Death certificates are deleted on the POPIA retention schedule.
+script copies slips of payments settled 90 days ago to the owner's Google Drive (`payments.driveUrl`, `archived { at, from, by,
+driveId, size, driveSize }`). 2.66.0: the app's copy of a payment slip (only the slip sent with the payment) is deleted 120 days after
+the payment was settled, when the script has checked the Drive copy that night and nothing is open on the payment (`lib/slipstore.js`;
+then `file: ''`, `archived.deletedAt`, `deletedBy`, `checkedSize`); the backup and archive accept only the Google client set in
+`BACKUP_CLIENT_IDS`. Times in `stats/storage` (`backupAt`, `archiveAt`, `scriptV`, `deletedAt`, `oldScriptAt`). Death certificates
+are deleted only if an owner sets `certMonths` (not set: kept for good).
 
 ## Who may read what
 

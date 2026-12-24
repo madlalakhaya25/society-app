@@ -5,7 +5,7 @@
 // own Reject button, and while the other side is still waiting the confirmed side's Undo is plain, with a warning above it.
 // 2.58.0: when each payment has its own bank line (twoLines, from the server), they are two real payments: no Undo as a copy, the
 // reason in plain words instead, and "Both are real" is the main button. The server refuses that undo too (admindoubles.js).
-import { esc, fmtDate, fmtWhen, R, itemText, sc } from './format.js';
+import { esc, fmtDate, fmtWhen, R, itemText, sc, slipInDrive } from './format.js';
 import { VERDICT } from './robotread.js';
 
 /** What the admin is told on the list: reject the waiting one; undo a confirmed one only when both are confirmed. */
@@ -37,7 +37,7 @@ export function dblSide(p, i, side, other, two = '') {
   }
   return `<div class="dside"><p><b>${esc(p.no)}</b> <span class="chip ${p.status === 'confirmed' ? 'ok' : 'warn'}">${esc(sc(p.status))}</span></p>
     <p class="muted">${p.by === 'the member' ? 'From the member' : 'Recorded by ' + esc(p.by)}${when ? ' · ' + esc(when) : ''}<br>Paid ${esc(fmtDate(p.paidOn))} · ${esc((p.items || []).map(itemText).join(', '))}</p>
-    ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : '<p class="muted">No proof (from the bank statement)</p>'}
+    ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : slipInDrive(p) ? `<p class="muted">Slip in Google Drive</p><a class="btn alt" href="${esc(p.driveUrl)}" target="_blank" rel="noopener noreferrer">View (Google Drive)</a>` : '<p class="muted">No proof (from the bank statement)</p>'}
     ${act}</div>`;
 }
 

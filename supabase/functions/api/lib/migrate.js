@@ -4,6 +4,9 @@
 import * as codes from './codes.js';
 import * as roster from './roster.js';
 import { db, env } from './core.js';
+import * as ledger from './ledger.js';
+import { slipsToArchive, ARCHIVE_DAYS, slipKeepReason, deleteCheck, SCRIPT_V } from './slipstore.js';
+import { fileSizes, busyFor, removeSlipFile, noteStorage } from './adminstorage.js';
 
 const day = (s) => { const t = Date.parse(s); return isNaN(t) ? null : new Date(t); };
 const PAY_STATUS = { confirmed: 'confirmed', 'to check': 'to-check', rejected: 'rejected' };
@@ -225,44 +228,35 @@ export async function backupExport(authHeader, body) {
   if (wrongClient) return wrongClient;
   const docs = await db().rpc('doc_export', { sid });
   await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Nightly backup', details: `${docs.length} records` });
+  await noteStorage(sid, { backupAt: new Date() }); // 2.66.0: for the storage panel and To do (adminstorage.js backupHealth)
   return { status: 200, body: { sid, at: new Date().toISOString(), count: docs.length, docs } };
 }
 
 
 /**
  * Slip archive: payment slips of settled payments (confirmed or rejected more than ARCHIVE_DAYS ago) are copied from the app's
- * file storage to the owner's Google Drive, so the free storage never fills up. The owner's backup script asks for a
- * batch ("list": short-lived download links), saves each file in Drive, then reports the Drive file ids ("done"); the payment
- * keeps a link to the Drive copy. 2.29.0: the app's copy is deleted only when a second owner agrees ("delete", slipsToDelete).
- * Same Google check as the backup.
+ * file storage to the owner's Google Drive by the owner's backup script (tools/backup/backup.gs), signed with their Google identity
+ * (the same check as the backup). The script asks:
+ *   list        a batch to copy: short-lived download links, with each file's size (2.66.0)
+ *   done        the Drive file ids (and, 2.66.0, each Drive file's size): the payment keeps a link to the Drive copy (archived)
+ *   deleteList  (2.66.0) the slips whose app copy may be deleted now (slipstore.js: a payment slip, settled more than 4 months ago,
+ *               copied to Drive, nothing open on the payment), with the Drive id and the size the app holds
+ *   delete      (2.66.0) the script checked each Drive copy (there, not in the bin, the same size): the app's copy is deleted. Every
+ *               field of that check is required, so an older script (which sends none) never causes a delete.
+ * 2.29.0 waited for a second owner's script before deleting; the owner decided on 24 December 2026 that one owner is enough, with
+ * the Drive copy checked on the night of the delete. Death certificates and every other file are never deleted here.
  */
-export const ARCHIVE_DAYS = 90;
+export { ARCHIVE_DAYS, slipsToArchive } from './slipstore.js';
 const ARCHIVE_BATCH = 40;
-const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : v && v.$date ? Date.parse(v.$date) : Number(v) || 0);
-
-/** Which payments' slips may be archived now (pure, for tests). 2.29.0: not one already copied to Drive (archived). */
-export function slipsToArchive(payments, now = Date.now(), days = ARCHIVE_DAYS, limit = ARCHIVE_BATCH) {
-  const cutoff = now - days * 864e5;
-  return payments
-    .filter((p) => p && p.file && !p.archived && (p.status === 'confirmed' || p.status === 'rejected') && ms(p.decidedAt) && ms(p.decidedAt) < cutoff)
-    .sort((a, b) => ms(a.decidedAt) - ms(b.decidedAt))
-    .slice(0, limit);
-}
-
-/**
- * 2.29.0: the app's own copy of a slip is deleted only when a second owner agrees. "done" (the script of the owner who copied the
- * slips to Drive) keeps the Drive link on the payment (archived) and marks the app's copy to be deleted (archived.pendingDelete);
- * "delete" deletes the marked copies, but only when it comes from a different owner's script than the one that copied them. With
- * one owner nothing is deleted: the app keeps its copy, and the Drive copy is there too. Pure, for tests: which may be deleted now.
- */
-export function slipsToDelete(payments, email, limit = ARCHIVE_BATCH) {
-  const me = String(email || '').toLowerCase();
-  return payments.filter((p) => p && p.file && p.archived && p.archived.pendingDelete && String(p.archived.by || '').toLowerCase() !== me).slice(0, limit);
-}
 
 export async function archiveSlips(authHeader, body) {
   let who = null;
   try { who = await googleIdentity(String(authHeader || '').replace(/^Bearer\s+/i, '')); } catch { return { status: 401, body: { error: 'Not signed in with Google.' } }; }
+  return archiveFor(who, body);
+}
+
+/** The archive steps for a checked Google identity (who: { email, aud, azp }); split out so the tests can give one. */
+export async function archiveFor(who, body, now = Date.now()) {
   const email = who.email;
   const sid = String((body && body.sid) || '');
   if (!/^[a-z0-9-]{3,40}$/.test(sid)) return { status: 400, body: { error: 'Unknown society.' } };
@@ -271,42 +265,110 @@ export async function archiveSlips(authHeader, body) {
   const wrongClient = clientRefused(who, env.backupClientIds, 'backup');
   if (wrongClient) return wrongClient;
   const col = `societies/${sid}/payments`;
+  const v = Number(body.v) || 1; // the script's version: 2.66.0's script sends 2
+  await noteStorage(sid, { archiveAt: new Date(now), scriptV: v });
+  const allPays = () => ledger.allData(db().collection(col), 'no', 'payments');
   if (body.op === 'list') {
-    const all = (await db().collection(col).get()).docs.map((d) => d.data());
-    const pick = slipsToArchive(all);
+    const all = await allPays();
+    const pick = slipsToArchive(all, now);
+    const sizes = await fileSizes(sid, pick.map((p) => p.file));
     const items = [];
     for (const p of pick) {
-      try { items.push({ no: p.no, name: String(p.file).split('/').pop(), month: String(p.paidOn || '').slice(0, 7) || 'unknown', url: await env.files.signedUrl(p.file, 900) }); } catch { /* file already gone */ }
+      try { items.push({ no: p.no, name: String(p.file).split('/').pop(), month: String(p.paidOn || '').slice(0, 7) || 'unknown', size: sizes[p.file] || null, url: await env.files.signedUrl(p.file, 900) }); } catch { /* file already gone */ }
     }
-    return { status: 200, body: { items, waiting: slipsToArchive(all, Date.now(), ARCHIVE_DAYS, 1e6).length } };
+    return { status: 200, body: { items, waiting: slipsToArchive(all, now, ARCHIVE_DAYS, 1e6).length } };
   }
   if (body.op === 'done') {
     const done = Array.isArray(body.items) ? body.items.slice(0, ARCHIVE_BATCH) : [];
-    let n = 0;
+    let n = 0, wrong = 0;
     for (const it of done) {
-      const no = String((it && it.no) || ''), id = String((it && it.driveId) || '');
+      const no = String((it && it.no) || ''), id = String((it && it.driveId) || ''), size = Number(it && it.size);
       if (!/^P-\d{4,}$/.test(no) || !/^[A-Za-z0-9_-]{10,100}$/.test(id)) continue;
       const ref = db().doc(`${col}/${no}`);
       const p = (await ref.get()).data();
-      if (!p || !p.file || !slipsToArchive([p]).length) continue;
-      // The app's copy stays until a second owner agrees ("delete"); the payment links to the Drive copy from now on.
-      await ref.update({ driveUrl: `https://drive.google.com/file/d/${id}/view`, archived: { at: new Date(), from: p.file, by: email, pendingDelete: true } });
-      n++;
+      if (!p || !p.file || !slipsToArchive([p], now).length) continue;
+      const appSize = (await fileSizes(sid, [p.file]))[p.file] || 0;
+      // 2.66.0: a Drive copy of a different size is not a copy (the script tries again another night).
+      if (Number.isInteger(size) && size > 0 && appSize > 0 && size !== appSize) { wrong++; continue; }
+      const saved = await db().runTransaction(async (tx) => {
+        const d = (await tx.get(ref)).data();
+        if (!d || d.file !== p.file || !slipsToArchive([d], now).length) return false;
+        // The app's copy stays for now (slipstore.js DELETE_DAYS); the payment links to the Drive copy from now on.
+        tx.update(ref, { driveUrl: `https://drive.google.com/file/d/${id}/view`, archived: { at: new Date(now), from: p.file, by: email, driveId: id,
+          ...(appSize > 0 ? { size: appSize } : {}), ...(Number.isInteger(size) && size > 0 ? { driveSize: size } : {}) } });
+        return true;
+      });
+      if (saved) n++;
     }
-    if (n) await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Copied slips to Google Drive', details: `${n} slips; the app's copies are deleted only when a second owner agrees` });
-    return { status: 200, body: { archived: n } };
+    if (n || wrong) {
+      await db().collection(`societies/${sid}/log`).add({ at: new Date(now), admin: 'System', email, action: 'Copied slips to Google Drive',
+        details: `${n} slips${wrong ? `; ${wrong} not saved (the Drive copy was not the same size)` : ''}. The app's copy is deleted 4 months after the payment was settled, once the backup script has checked the Drive copy` });
+    }
+    return { status: 200, body: { archived: n, wrong } };
+  }
+  if (body.op === 'deleteList') {
+    const all = await allPays();
+    const cands = all.filter((p) => !slipKeepReason(sid, p, now)); // the payment's own facts first: usually none, and nothing more is read
+    const busy = await busyFor(sid, cands);
+    const free = cands.filter((p) => !busy.has(p.no)).slice(0, ARCHIVE_BATCH);
+    const sizes = await fileSizes(sid, free.map((p) => p.file));
+    const items = free.filter((p) => sizes[p.file] > 0 && (p.archived.size == null || Number(p.archived.size) === sizes[p.file]))
+      .map((p) => ({ no: p.no, driveId: p.archived.driveId, size: sizes[p.file] }));
+    return { status: 200, body: { items, kept: busy.size } };
   }
   if (body.op === 'delete') {
-    const all = (await db().collection(col).get()).docs.map((d) => d.data());
-    const pick = slipsToDelete(all, email);
-    let n = 0;
-    for (const p of pick) {
-      await env.files.remove(p.file);
-      await db().doc(`${col}/${p.no}`).update({ file: '', archived: { ...p.archived, pendingDelete: false, deletedAt: new Date(), deletedBy: email } });
-      n++;
+    // 2.66.0: only from a script that checked each Drive copy (v 2, items with checked, driveId and size). An older script asks
+    // "delete" with nothing: it is told why, and nothing is deleted.
+    if (v < SCRIPT_V || !Array.isArray(body.items)) {
+      await noteStorage(sid, { oldScriptAt: new Date(now) });
+      return { status: 200, body: { deleted: 0, refused: 'This backup script does not check the Google Drive copy, so no slip was deleted. Paste the new backup script (tools/backup/backup.gs) into the Apps Script project.' } };
     }
-    if (n) await db().collection(`societies/${sid}/log`).add({ at: new Date(), admin: 'System', email, action: 'Deleted slips kept in Google Drive', details: `${n} slips, agreed by a second owner` });
-    return { status: 200, body: { deleted: n, waiting: all.filter((p) => p && p.file && p.archived && p.archived.pendingDelete).length - n } };
+    const items = body.items.filter((it) => it && /^P-\d{4,6}$/.test(String(it.no || ''))).slice(0, ARCHIVE_BATCH);
+    const pays = (items.length ? await db().getAll(...items.map((it) => db().doc(`${col}/${it.no}`))) : []).map((d) => d.data()).filter(Boolean);
+    const byNo = Object.fromEntries(pays.map((p) => [p.no, p]));
+    const busy = await busyFor(sid, pays.filter((p) => !slipKeepReason(sid, p, now)));
+    const sizes = await fileSizes(sid, pays.map((p) => p.file).filter(Boolean));
+    const gone = [], kept = {};
+    const keep = (why) => { kept[why] = (kept[why] || 0) + 1; };
+    for (const it of items) {
+      const p = byNo[it.no];
+      const why = !p ? 'payment not found' : slipKeepReason(sid, p, now, busy.get(p.no)) || deleteCheck(p, it, sizes[p.file] || 0);
+      if (why) { keep(why); continue; }
+      const ref = db().doc(`${col}/${p.no}`);
+      // The record first (the payment keeps its Drive link), then the file: a file left behind is tried again (leftInStorage).
+      const ok = await db().runTransaction(async (tx) => {
+        const d = (await tx.get(ref)).data();
+        if (!d || d.file !== p.file || d.status !== p.status || slipKeepReason(sid, d, now)) return false;
+        tx.update(ref, { file: '', archived: { ...d.archived, deletedAt: new Date(now), deletedBy: email, checkedSize: Number(it.size) } });
+        return true;
+      });
+      if (!ok) { keep('changed while deleting'); continue; }
+      try { await removeSlipFile(sid, p.no, p.file); } catch (e) {
+        console.error('slip delete', p.no, e && e.message);
+        await ref.update({ archived: { ...p.archived, deletedAt: new Date(now), deletedBy: email, checkedSize: Number(it.size), leftInStorage: true } });
+      }
+      gone.push(p.no);
+    }
+    await retryLeft(sid, col);
+    const keptText = Object.entries(kept).map(([w, k]) => `${k} ${w}`).join(', ');
+    if (gone.length) {
+      await noteStorage(sid, { deletedAt: new Date(now) });
+      await db().collection(`societies/${sid}/log`).add({ at: new Date(now), admin: 'System', email, action: 'Deleted slips kept in Google Drive',
+        details: `${gone.length} slips (${gone.join(', ')}): settled more than 4 months ago; the backup script checked each Google Drive copy${keptText ? `. Kept: ${keptText}` : ''}`.slice(0, 480) });
+    }
+    return { status: 200, body: { deleted: gone.length, kept } };
   }
   return { status: 400, body: { error: 'Unknown step.' } };
+}
+
+/** Slips whose record says deleted but whose file could not be removed then (leftInStorage): try again, a few at a time. */
+async function retryLeft(sid, col) {
+  const left = (await db().collection(col).where('archived.leftInStorage', '==', true).limit(ARCHIVE_BATCH).get().catch(() => ({ docs: [] }))).docs.map((d) => d.data());
+  for (const p of left) {
+    try {
+      await removeSlipFile(sid, p.no, p.archived.from);
+      const { leftInStorage, ...rest } = p.archived;
+      await db().doc(`${col}/${p.no}`).update({ archived: rest });
+    } catch (e) { console.error('slip delete again', p.no, e && e.message); }
+  }
 }
