@@ -13,7 +13,8 @@ const bpOf = (s) => { const m = /\bBP[\s-]*0*(\d{1,6})\b/i.exec(String(s || ''))
 /** "Claude read: R150 · Thu, 3 Dec · ref BP123 (high)". */
 export function robotPayLine(rr) {
   if (!rr) return '';
-  const bits = [rr.amount != null ? rand(rr.amount) : 'no amount', shortDay(rr.date), rr.reference ? 'ref ' + rr.reference : '', rr.payer ? 'from ' + rr.payer : ''].filter(Boolean);
+  // 2.75.0: a cash deposit slip's time and place too ("Claude read: R75 · Thu, 3 Dec · 14:32 · ATM S1234 · cash deposit (high)").
+  const bits = [rr.amount != null ? rand(rr.amount) : 'no amount', shortDay(rr.date), rr.time || '', rr.where || '', rr.reference ? 'ref ' + rr.reference : '', rr.payer ? 'from ' + rr.payer : '', rr.kind === 'deposit' ? 'cash deposit' : ''].filter(Boolean);
   return `Claude read: ${bits.join(' · ')} (${rr.confidence || 'low'})`;
 }
 

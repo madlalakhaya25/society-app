@@ -15,7 +15,9 @@ export const VERDICTS = ['same-money', 'both-real', 'unsure'];
 /** The fields the robot may suggest, for each kind of record. Anything else it sends is left out (and named back to it). */
 // bankletter (2.20.0): a family's bank confirmation letter, read for the account holder, the bank and the last 4 digits of the
 // account only (never the whole account number).
-export const SUGGEST_FIELDS = { payment: ['amount', 'date', 'reference', 'payer'], request: ['idNumber', 'names', 'surname', 'certNo', 'dateOfDeath'], bankletter: ['holder', 'bank', 'last4'] };
+// 2.75.0: on a payment also the time on the slip (24-hour "14:32"), its kind ("deposit" for a cash deposit slip or an ATM receipt, "eft")
+// and where a cash deposit was made ("ATM 51234", "Branch Maponya Mall"): the time orders a day's bank lines (depositmatch.js).
+export const SUGGEST_FIELDS = { payment: ['amount', 'date', 'reference', 'payer', 'time', 'kind', 'where'], request: ['idNumber', 'names', 'surname', 'certNo', 'dateOfDeath'], bankletter: ['holder', 'bank', 'last4'] };
 export const NOTE_MAX = 400;
 export const NOTES_MAX = 300;
 
@@ -53,6 +55,15 @@ export function cleanSuggest(kind, fields) {
     }
     if (given('reference')) { const t = textField(f.reference, 60, 'The reference'); if (t) out.reference = t; }
     if (given('payer')) { const t = textField(f.payer, 60, 'The payer'); if (t) out.payer = t; }
+    if (given('time')) {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(f.time))) fail('The time must be HH:MM, 24-hour (2:32 PM is 14:32).');
+      out.time = String(f.time);
+    }
+    if (given('kind')) {
+      if (!['deposit', 'eft'].includes(f.kind)) fail('The kind must be "deposit" (a cash deposit slip or ATM receipt) or "eft".');
+      out.kind = f.kind;
+    }
+    if (given('where')) { const t = plain(f.where).replace(/[^A-Za-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); if (t.length > 40) fail('Where is longer than 40 characters.'); if (t) out.where = t; }
   } else if (kind === 'bankletter') {
     if (given('holder')) { const t = textField(f.holder, 80, 'The account holder'); if (t) out.holder = t; }
     if (given('bank')) { const t = textField(f.bank, 40, 'The bank'); if (t) out.bank = t; }

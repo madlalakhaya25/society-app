@@ -257,7 +257,7 @@
         <legend class="lbl">How did you pay?</legend>
         <div class="row col">
           <label class="choice"><input type="radio" name="pay-how" value="EFT"><span>EFT / app</span></label>
-          <label class="choice"><input type="radio" name="pay-how" value="Cash deposit"><span>Cash deposit</span></label>
+          <label class="choice"><input type="radio" name="pay-how" value="Cash deposit"><span>Cash deposit at the bank or ATM</span></label>
           <label class="choice"><input type="radio" name="pay-how" value="Cash to an admin"><span>Cash to an admin</span></label>
         </div>
       </fieldset>
@@ -279,6 +279,7 @@
         <div class="preview hide" id="pay-prev"><img alt="" class="hide"><div aria-live="polite"></div></div>
       </div>
       <div class="msg err" id="e-pay" role="alert"></div>
+      <div class="msg warn hide" id="pay-kindask" role="alert"></div>
       <button class="btn" type="button" id="b-pay">Send proof of payment</button>
     </div>
     </div>

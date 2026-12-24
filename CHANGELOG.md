@@ -2,6 +2,44 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.75.0] - 2026-12-24
+
+**Cash deposit slips: members say how they paid, and cash deposits find their bank lines.** The owner's idea of 24 Dec 2026: a
+cash deposit slip has a date, a time, and often a reference or a name that the bank line shows too. A tie is only a note that a bank
+line is a payment's money: it never confirms a payment and never moves money.
+
+### Added
+- **Members, Pay:** nothing is ticked any more under "How did you pay?". The member chooses **EFT / app**, **Cash deposit at the
+  bank or ATM** or **Cash to an admin** ("Please choose how you paid." until they do). If they chose EFT and took a photo of the
+  proof with the phone's camera, Send first asks **"Is this a cash deposit slip?"** with **Yes, cash deposit** and **No, EFT**.
+  The answer ticks that choice and sends the proof once. It is asked again if they change the choice, the file or go back a step.
+  Not asked for a PDF, a screenshot or a proof shared from the banking app. Members' phones do not read the slip (no extra data).
+  Translations are drafts.
+- **Reading a deposit slip** (admins' "Read the proof", and Claude's read): the time (14:32, 2:32 PM, 14h32), the ATM or branch,
+  the depositor's name and the reference typed on the slip. The payment card shows "Deposit slip: paid at 14:32 · ATM S1234 ·
+  ref "…" · depositor "…"". "Send Cash", "Cash Send", eWallet and "Cash sent" proofs are never taken for a deposit slip.
+- **Admins (full), To do:** when a payment sent as EFT has a slip that reads as a cash deposit slip, the card asks "This looks
+  like a cash deposit slip. Is it? The member chose EFT." **Yes, cash deposit** / **No, EFT** sets the payment's method (never by
+  Claude, never for the admin's own membership; the money does not change; logged as "Payment method set").
+- **Cash deposits tie to their bank lines** (Bank vs app, on save and at night), only for payments whose method is "Cash deposit":
+  - **By the app:** the bank line has exactly the slip's amount, is on the slip's day or one day either side, and shows the
+    member's BP number or every word of the reference typed on the slip. Only when nothing else could be that line or that payment.
+    Shown as "Cash deposit: BP number or the slip reference" in "N tied by the app", with Put back.
+  - **Likely, for two admins:** the depositor's or the member's name is in the line; or several cash deposits of the same amount
+    on the same day are paired by their slip times, in the order the bank lists that day's lines (from the running balance).
+  - Never a line that names another member. One rule decides each line: when the BP number rules (t0, t1) tie a line, the cash
+    deposit rules leave it alone. "Tie certain lines automatically" switched off: these wait for two admins like the rest.
+  - Each tie keeps its rule (`cd-ref`, `cd-name`, `cd-time`), the rules version (now 3) and its facts as numbers only.
+- **"Cash deposit" label** on payments to check and in Bank vs app, and the money check says "cash deposit, confirmed but not seen
+  in the bank (look on the slip's date for a cash line of this amount)".
+
+### Not changed
+- "Bank deposit" stays as it is. It is what the app saves for a payment recorded from a statement line, mostly EFTs with a BP
+  number, so it is never treated as a cash deposit. The BP reference reminder (2.70.0) works as before.
+- On live data (24 Dec, read only): 32 confirmed cash deposits, 8 with no bank line. Re-matched from scratch, 3 would be tied by
+  the app (all 3 as the admins tied them) and none as likely. None of the 8 untied would be tied: their slips have no reference
+  or name the line shows. New slips will be read for the time and place, so this grows.
+
 ## [2.74.0] - 2026-12-24
 
 **Ask a buddy before a hold.** The owner's decision of 24 Dec 2026: the "Ask someone you trust to help" link is no longer only for

@@ -59,7 +59,7 @@ test('Pay: step 2 checks what Send checks; Send still checks everything itself',
   // 2.55.14: a very large amount is asked about once in between (a question, never a stop: Next again goes on).
   assert.match(app, /\$\('pay-next2'\)\.onclick = \(\) => \{\s*const bad = payStep2Problem\(\);\s*if \(bad\) \{ fail\('e-pay2', new Error\(bad\)\); return; \}[^}]*askBig\([^\n]*return; \}\s*payBigAsk\(false\);\s*payGo\(3\);/);
   const send = app.slice(app.indexOf("$('b-pay').onclick"), app.indexOf('/* ---------- Payments waiting for signal'));
-  for (const s of ["throw new Error(t('Type the amount you paid.'))", "throw new Error('Please choose the date you paid.')", "throw new Error('Please choose how you paid.')", "await readFile('pay')"]) assert.ok(send.includes(s), s);
+  for (const s of ["throw new Error(t('Type the amount you paid.'))", "throw new Error('Please choose the date you paid.')", "throw new Error(t('Please choose how you paid.'))", "await readFile('pay')"]) assert.ok(send.includes(s), s);
   // The money rules are the same: nothing short counts as paid in full.
   assert.strictEqual(SHORT_OK, 0);
 });

@@ -38,6 +38,7 @@ const MUST_LOG = [
   'adminMarkSeen', 'adminSeenDecide', // 2.72.3: a person confirms or takes off Claude's "seen in the bank" mark
   'submitPayment', 'submitRequest', 'memberChangeCode', 'memberSaveFamily', 'acceptPopia', 'memberSetId', 'memberBankLetter', 'memberRequestAddPerson', // members themselves
   'adminMarkReminded', 'adminSaveProofFacts', // were not logged before 2.64.0
+  'adminSetPayMethod', // 2.75.0: EFT or a cash deposit
 ];
 
 test('every action of the api is sorted, and the lists name only actions that exist', () => {

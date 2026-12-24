@@ -114,3 +114,46 @@ export const repStepOf = (state) => (state && state.v === 'report' && [1, 2, 3].
  * "Thank you."; "Given back so far: R0" right after giving read like a mistake).
  */
 export const boostMineLine = ({ state, back }) => (state === 'off' || state === 'back' ? state : Number(back) > 0.004 ? 'some' : 'thanks');
+
+/*
+ * 2.75.0, cash deposit slips (the owner, 24 Dec 2026: "have an option like a cash deposit slip, EFT etc. when paying, so we know we're
+ * dealing with a cash deposit slip"). Pay no longer ticks EFT by itself: the member chooses. A member who chose EFT but adds a photo
+ * of a paper slip is asked once "Is this a cash deposit slip?". The slip's words are not read on the member's phone (the reader is
+ * about 9 MB: too much data); a photo taken with the phone's camera is what a paper slip looks like, and an EFT proof is a
+ * screenshot or the bank app's PDF. The admins' own read of the slip asks them the same question (web/admin/todoitems.js kindAsk).
+ */
+/** The ways to pay on Pay (the values the server keeps: member.js submitPayment). None is ticked until the member chooses. */
+export const PAY_HOWS = ['EFT', 'Cash deposit', 'Cash to an admin'];
+
+/**
+ * Was this JPEG taken by a phone's camera? true when its EXIF names the camera's maker (tag 0x010F, Make). Screenshots (PNG, or a JPEG
+ * with no camera tags) and pictures sent on through WhatsApp (their tags are taken off) are not. bytes: the start of the file.
+ */
+export function cameraPhoto(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  if (b[0] !== 0xff || b[1] !== 0xd8) return false;
+  let i = 2;
+  while (i + 4 < b.length && b[i] === 0xff) {
+    const marker = b[i + 1], len = (b[i + 2] << 8) | b[i + 3];
+    if (marker === 0xe1 && String.fromCharCode(b[i + 4], b[i + 5], b[i + 6], b[i + 7]) === 'Exif') return tiffHasMake(b, i + 10);
+    if (marker === 0xda) return false; // the picture itself starts: no more tags
+    i += 2 + len;
+  }
+  return false;
+}
+function tiffHasMake(b, t) {
+  if (t + 8 > b.length) return false;
+  const le = b[t] === 0x49, u16 = (o) => (le ? b[o] | (b[o + 1] << 8) : (b[o] << 8) | b[o + 1]);
+  const u32 = (o) => (le ? (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16)) + b[o + 3] * 2 ** 24 : b[o] * 2 ** 24 + ((b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]));
+  const ifd = t + u32(t + 4);
+  if (ifd + 2 > b.length) return false;
+  const n = u16(ifd);
+  for (let k = 0; k < n && ifd + 2 + k * 12 + 2 <= b.length; k++) if (u16(ifd + 2 + k * 12) === 0x010f) return true;
+  return false;
+}
+
+/**
+ * Ask "Is this a cash deposit slip?" before sending? Only when the member chose EFT, the proof is a photo (never a PDF) taken with the
+ * camera here or with the phone's camera (cameraPhoto), not shared from a banking app, and not asked already for this file.
+ */
+export const depositAsk = ({ method, isPdf, via, camera, asked }) => method === 'EFT' && !asked && !isPdf && via !== 'share' && (via === 'cam' || !!camera);
