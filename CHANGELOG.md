@@ -7,16 +7,17 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 **Quiet Home and the bead work** (the owner said yes on 24 December 2026). No rule, amount, hold or waiting period changes.
 
 ### Added
-- **A quiet Home for a family dealing with a death**: "We are sorry for your loss", a beadwork candle, "For the late …", "Lala ngoxolo", and each support request in calm words for where it is (being checked, names being checked, waiting its turn, members paying, part sent, paid, checked again, not approved) with its steps and days. No "All paid", no Help to finish, pay-ahead or BP number tips, and no notice from the admins there. The family's own contribution is still said, quietly, with a Pay button when it is owed; holds, a paused membership and a payment that was not accepted are still shown. It lasts while a request is open; after payment until 30 days after the death; after "not approved" until 30 days after the report.
-- **"Your own beads"**: one bead for each family the member helped, seen only by that member; tap a bead for the name. It takes the place of "… in a row paid on time". Never gaps or scores.
+- **A quiet Home for a family dealing with a death**: "We are sorry for your loss", a beadwork candle, "For the late …", "Lala ngoxolo", and each support request in calm words for where it is (being checked, names being checked, waiting its turn, members paying, part sent, paid, checked again, not approved) with its request number, steps and days. No "All paid", no Help to finish, pay-ahead or BP number tips, and no notice from the admins there. The family's own contribution is still said, quietly, with a Pay button when it is owed; holds, a paused membership and a payment that was not accepted are still shown. The hold line there does not say "the start page says when" (it is the start page). It lasts while a request is open; after payment until 30 days after the death; after "not approved" until 30 days after the report.
+- **"Your own beads"**: one bead for each family the member helped, seen only by that member; tap a bead for the name. It takes the place of "… in a row paid on time". Never gaps or scores, and never their own family's contribution.
 - **Bead work** (drawn in code, no image files): the motto and a bead band on both sign-in pages; a bead mark on "All paid" and "Payment sent"; the joining steps as beads that fill; a bead cloth on the open contribution under Money (one bead is one contribution, full at R15,000); a bead mark on "All done" when To do is empty.
 
 ### Changed
 - **"Names being checked"** is now part of the quiet Home (it was a gold line under the money card).
-- **The progress picture for WhatsApp is the bead cloth**: "Every R75 adds a bead", the amount collected, "Please pay by" with the day, and "Together we filled it" when it is full. No names or counts of who paid.
+- **The progress picture for WhatsApp is the bead cloth**: "Every R75 adds a bead", the amount collected, "Please pay by" with the day, and "Together we filled it" when it is full. It says to use your BP number, then to send your proof in the app (Pay) or to an admin, with the member page's address. No names or counts of who paid.
 - **Pictures write amounts as the app does** ("R8,550", no longer "R8 550").
+- On the quiet Home, a request on hold reads "We are checking this request. An admin will contact you."
 - **After a death is reported there is no green tick or confetti**, also for a grieving family's own payment: a candle and plain words.
-- Admin: a slip opened from a member's page is dropped from memory when the large view closes; the "wait for a different admin" card says "you recorded or changed".
+- Admin: a slip opened from a member's page is dropped from memory when the large view closes ("Open in new tab" uses the server's own link, so it still works after that); the "wait for a different admin" card says "you recorded or changed".
 - Translations of the new member text are drafts for a first-language reader.
 
 ## [2.78.0] - 2026-12-24

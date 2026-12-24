@@ -443,14 +443,16 @@ function aheadLine(s) {
  * support is back; or paid, and the 72-hour gap is not over yet. '' when there is nothing to say.
  * 2.33.0: the whole explanation once, on Home; Pay and My family say it in one short line (short).
  */
-function holdLine(payments, short) {
+function holdLine(payments, short, quiet) {
   // The way back (24 Dec 2026): the same day as Home's steps; no day while it is not certain (wayback.js), whatever has been sent.
   const h = ACCT ? homeWay(payments) : holdState(ME, payments, msOf, Date.now(), stillLate);
   if (!h) return '';
   if (h.kind === 'unclear' && h.checking && !h.total) return t('Your family’s support is on hold. We have your payment. Once an admin has checked it, we show the day support is back.');
   const date = h.from ? shortDay(h.from) : '', open = ['unpaid', 'pay', 'unclear'].includes(h.kind);
   if (short) {
-    if (open) return t('Your family’s support is on hold until everything late is paid and checked. The start page says when it is back.');
+    // 2.79.0: the quiet Home is the start page, so it never says to look there.
+    if (open) return quiet ? t('Your family’s support is on hold until everything late is paid and checked.')
+      : t('Your family’s support is on hold until everything late is paid and checked. The start page says when it is back.');
     // With what falls due before that day, as Home says it (the review of 24 Dec).
     const back = h.kind === 'sent' ? t('Your family’s support is on hold. Once your payment is checked, it is back from {date}.', { date }) : t('Your family’s support is back from {date}.', { date });
     return [back, soonLine(h)].filter(Boolean).join(' ');
@@ -587,7 +589,8 @@ function homeCard(s) {
  * the server's rule), shown to nobody else. Paid beads only: never a gap, a score or a comparison. Tap a bead for the name.
  */
 function ownBeadsCard() {
-  const ids = helpedCalls(ME);
+  // Their own family's contribution is not "a family you helped". If the closed ones could not be read, that is not known: no beads.
+  const ids = ACCT && ACCT.closedOk !== false ? helpedCalls(ME, ACCT.allCalls) : [];
   if (!ids.length) return '';
   const rows = [];
   for (let i = 0; i < ids.length; i += 6) rows.push(ids.slice(i, i + 6));
@@ -645,12 +648,14 @@ function quietCard(r, ownPaid, many) {
     part: () => [t('Part of the money has been sent')],
     paid: () => [t('The family has been paid.'), r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: shortDay(r.paid) }) : ''],
     again: () => ['', t('We are checking this request again. We are sorry for the wait. An admin will phone you.')],
-    held: () => ['', t('On hold. An admin will contact you.')],
+    held: () => ['', t('We are checking this request. An admin will contact you.')],
     rejected: () => ['', t('Not approved. An admin will contact you to explain.')],
     'names-differ': () => ['', t('Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.', { no: r.no })],
   }[state]();
   const see = ['name-hold', 'names-differ'].includes(state) ? `<button class="btn btn2" type="button" data-go="report">${esc(t('See my request'))}</button>` : '';
-  return `<div class="qcard">${many ? `<p class="qwho">${esc(r.no)} · ${esc(t('for the late {name}', { name: nameCase(r.name) }))}</p>` : ''}
+  // The request number at the top of its card, with the name when there is more than one (the "not accepted" words say it already).
+  const who = many ? `${r.no} · ${t('for the late {name}', { name: nameCase(r.name) })}` : state === 'names-differ' ? '' : t('Request {no}', { no: r.no });
+  return `<div class="qcard">${who ? `<p class="qwho">${esc(who)}</p>` : ''}
     ${head ? `<h2>${esc(head)}</h2>` : ''}${body.filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join('')}${sentHtml(r)}${quietStepsHtml(r, state)}
     ${see}<a class="btn btn2 hide" data-qwa="${esc(r.no)}" id="qwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>${letterHtml(r, 'q')}</div>`;
 }
@@ -661,7 +666,6 @@ function quietCard(r, ownPaid, many) {
  */
 function quietOwn(s, list) {
   const lines = [], states = list.map((r) => quietState(r, Date.now(), msOf));
-  if (list.length === 1) lines.push(t('Request {no}', { no: list[0].no }) + '.');
   let pay = '';
   if (s.total > 0) {
     const first = s.owed[0], due = dueMsOf(first.due), amount = num(s.total);
@@ -670,7 +674,7 @@ function quietOwn(s, list) {
     pay = `<button class="btn btn2" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount }))}</button>`;
   } else if (s.payments.some((p) => p.status === 'to-check')) lines.push(t('We have your payment. An admin will check it.'));
   else if (list.some((r, i) => quietCalled(states[i], r))) lines.push(t('Your own contribution is paid. Thank you.'));
-  const hold = holdLine(s.payments, true), paused = !s.paused ? '' : s.feeSent ? t('Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.')
+  const hold = holdLine(s.payments, true, true), paused = !s.paused ? '' : s.feeSent ? t('Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.')
     : t('Your membership is paused until your joining fee is paid and checked.');
   const bad = payStatLine(s.payments.filter((p) => ['rejected', 'undone'].includes(p.status)));
   return `<div class="qown">${lines.length ? `<p>${esc(lines.join(' '))}</p>` : ''}${[paused, hold].filter(Boolean).map((x) => `<p class="st wait">${esc(x)}</p>`).join('')}${bad ? `<p class="st wait">${bad}</p>` : ''}${pay}</div>`;

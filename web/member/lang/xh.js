@@ -967,4 +967,6 @@ export default {
   "Your own contribution is paid. Thank you.": "Igalelo lakho lihlawulwe. Enkosi.",
   "Sawubona, I am writing about my request {no}.": "Molo, ndibhala malunga nesicelo sam {no}.",
   "R{n}, once. This is next.": "R{n}, kube kanye. Yiyo elandelayo.",
+  "Your family’s support is on hold until everything late is paid and checked.": "Inkxaso yosapho lwakho imisiwe de kuhlawulwe yonke into eselibele kwaye ihlolwe.",
+  "We are checking this request. An admin will contact you.": "Siyasijonga esi sicelo. Umlawuli uza kuqhagamshelana nawe.",
 };

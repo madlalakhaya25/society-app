@@ -66,9 +66,15 @@ export function markSvg(empty = false) {
   return svg('mark', 50, 50, body);
 }
 
-/** The contributions this member helped with (paid, never one that was stopped): the server's rule (pledge.js helpedOf), oldest first. */
-export const helpedCalls = (m) => Object.keys((m && m.calls) || {}).filter((id) => m.calls[id] && !(m.callStops || []).some((x) => x && x.callId === id))
-  .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+/**
+ * The families this member helped, as contribution numbers, oldest first: paid, never one that was stopped (as pledge.js helpedOf), and
+ * never one for the member's own family (calls: the contributions as read; the server marks those `own`, reads.js).
+ */
+export function helpedCalls(m, calls) {
+  const own = new Set((calls || []).filter((c) => c && c.own).map((c) => c.id));
+  return Object.keys((m && m.calls) || {}).filter((id) => m.calls[id] && !own.has(id) && !(m.callStops || []).some((x) => x && x.callId === id))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}
 /** The colour of the member's n-th own bead (0 is the first). */
 export const ownColour = (i) => ['n', 'b', 'o', 'g'][i % 4];
 

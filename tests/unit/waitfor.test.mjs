@@ -154,7 +154,9 @@ test('the page uses the keeper for every slip it shows or reads; the reading no 
   assert.match(items, /readProof\(await slips\.bytes\(x\.file\)/);
   assert.match(items, /await slips\.picture\(b\.dataset\.thumb\)/);
   assert.match(items, /const src = await slips\.picture\(path\);/);
-  assert.match(items, /openLightbox\(src, path\);/);
+  assert.match(items, /openLightbox\(src, path, r\.url\);/);
+  // 2.79.0: "Open in new tab" is the server's link, never the copy that Close frees.
+  assert.match(items, /href="\$\{esc\(link\)\}" target="_blank" rel="noopener">Open in new tab/);
   assert.ok(!/fetch\(/.test(src('proofread.js')), 'proofread.js reads the bytes it is given');
   assert.match(src('shell.js'), /slips\.keepOnly\(payments\.map\(\(x\) => x\.file\)\)/, 'dropped when the payment is no longer waiting');
 });
