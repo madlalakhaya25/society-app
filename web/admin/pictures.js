@@ -5,7 +5,7 @@ import { db, doc, getDoc, collection, getDocs } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
 import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting, loaderPicker, setSocietyLoader, DEFAULT_LOADER } from './ui.js';
 import { esc, fmtWhen, R, nameCase } from './format.js';
-import { deathNotice, progressCard, boostProgressCard, boostShown, thanksCard, thanksAmount, sharePicture, familiesLine } from './cards.js';
+import { deathNotice, progressCard, boostProgressCard, boostShown, thanksCard, thanksAmount, sharePicture, familiesLine, familyPaidDay } from './cards.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { toast, view, back, backMore, backMoney, twoStep, run, collectedNow } from './shell.js';
 import { callsView, plural } from './calls.js';
@@ -97,7 +97,11 @@ export async function thanksView(id) {
   // 2.20.0: only once the family has received everything (the final part, or the one payment). Before, an empty amount showed the limit.
   if (!thanksReady(c)) { toast('The thank-you picture can be made once the family has received the money (after the final part).', 'err'); return callsView(); }
   const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
-  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, paidOn: c.paidAt, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
+  // 2.80.0: the request's parts give the day (familyPaidDay); without them a payment in parts is shown with no day.
+  let req = null;
+  try { req = (await getDoc(doc(db, sp() + '/requests/' + c.requestNo))).data() || null; } catch { /* no day then */ }
+  const paid = familyPaidDay(c, req);
+  const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, ...paid, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
   const box = pictureBox(() => `${id} thank you`, () => thanksCard(data()));
   view(`<section>${backMoney()}<h1>Thank-you picture</h1><p class="muted">To thank the members after a support payment. Share it once the family has received the money. Nothing here is saved.</p>
     <div class="card"><label for="th-p">Name of the person who passed away</label><input id="th-p" value="${esc(nameCase(c.person))}">

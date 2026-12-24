@@ -84,6 +84,7 @@ put(`${P}/errors/e1`, { kind: 'refused', fn: 'memberSignIn', message: 'We could 
 put(`${P}/errors/e2`, { kind: 'refused', fn: 'adminFamily', message: 'This family list is full (14 people).', at: D('2026-11-25T10:00Z'), who: 'admin' });
 const days = [...Array(7)].map((_, i) => ({ day: `2026-11-${19 + i}`, signIns: [0, 0, 4, 12, 34, 55, 10][i], members: [0, 0, 3, 8, 11, 23, 9][i], slips: [0, 0, 0, 1, 1, 1, 0][i], cash: [0, 2, 3, 4, 5, 5, 6][i] }));
 const actions = {
+  submitPayment: (d) => ({ payNo: 'P-0460', amount: d.amount, items: d.items, boost: 0, helps: {} }),
   joinInfo: { regFee: 65, levy: 75, payout: 15000, family: 14, open: true, max: 400, full: false },
   helpInfo: { helpCell: '0820000000' },
   // Report a death > Your requests (2.11.0): the signed-in member's own requests, only the safe fields (lib/rules.js memberRequestView).

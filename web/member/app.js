@@ -10,7 +10,7 @@ import { planFor, defaultItems, quickSteps, stillOwed, helpCounts } from './mone
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
-import { holdState, backAgain } from './holdtext.js';
+import { holdState, backAgain, paymentNews } from './holdtext.js';
 import { wayBack, firstPay } from './wayback.js';
 import { dueFor, countdown, daysLeft } from './streak.js';
 import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, beadIcon } from './beads.js';
@@ -598,7 +598,7 @@ function homeCard(s) {
   const okTxt = allWait ? t('All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.', { date: shortDay(mainWait), days: WAIT_DAYS }) : mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
   if (isFresh()) return welcomeCard(okTxt) + (payLine || ahead ? `<div class="st todo">${extra}</div>` : '');
   // 2.80.0: the first week after a hold is over (holdtext.js backAgain): the day support came back, with the bead calendar.
-  const back = !mainWait && !allWait && backAgain(ME, msOf);
+  const back = !mainWait && !allWait && !paymentNews(s.payments, msOf) && backAgain(ME, msOf);
   if (back) {
     return `<div class="okcard bhero backcard" id="okcard">${beadIcon('calendar', { big: true })}<p class="big">${esc(t('Your family is supported again.'))}</p>`
       + `<p>${esc(t('From {date}. Everything late is paid and checked. Siyabonga.', { date: shortDay(back) }))}</p>${payLine ? `<p>${payLine}</p>` : ''}${ahead ? `<p>${esc(ahead)}</p>` : ''}</div>`;
@@ -693,8 +693,9 @@ function quietOwn(s, list) {
   let pay = '';
   if (s.total > 0) {
     const first = s.owed[0], due = dueMsOf(first.due), amount = num(s.total);
-    lines.push(due > Date.now() ? t('Your own R{amount} is still to pay, by {date}.', { amount, date: shortDay(first.due) })
-      : [t('Your own R{amount} is still to pay.', { amount }), dueWords(first.due)].filter(Boolean).join(' '));
+    lines.push(!due ? t('Your own R{amount} is still to pay.', { amount })
+      : due > Date.now() ? t('Your own R{amount} is still to pay, by {date}.', { amount, date: shortDay(first.due) })
+        : t('Your own R{amount} is still to pay. It was due {date}.', { amount, date: shortDay(first.due) }));
     pay = `<button class="btn btn2" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount }))}</button>`;
   } else if (s.payments.some((p) => p.status === 'to-check')) lines.push(t('We have your payment. An admin will check it.'));
   else if (list.some((r, i) => quietCalled(states[i], r))) lines.push(t('Your own contribution is paid. Thank you.'));
@@ -1133,6 +1134,8 @@ async function waAdmin(id, text) {
 }
 function paintHelp() {
   paintHow();
+  // 2.80.0: the bead band only once it is known the family is not grieving (also a death an admin recorded, with no quiet Home).
+  const band = $('help-band'); band.classList.add('hide'); grieving().then((g) => band.classList.toggle('hide', g));
   const who = ME ? ` My BP number is ${ME.bp}.` : '';
   waAdmin('help-wa', `Sawubona, I need help with the member page.${who}`).then((ok) => $('help-nowa').classList.toggle('hide', ok));
 }
@@ -2290,7 +2293,7 @@ $('b-me-id').onclick = async () => {
 
 /* The "received" screen after a payment or a support request. */
 /**
- * look: 'joy', a payment that reached us and waits for a check (the bead hourglass, 2.80.0); 'calm', after a death is reported and
+ * look: 'joy', a payment that reached us and waits for a check (the bead hourglass, 2.80.0; no confetti, it is not confirmed yet); 'calm', after a death is reported and
  * for a grieving family: no green tick and nothing cheerful, the muted bead candle; '' a payment only saved on this phone: the tick
  * and nothing more (2.53.0).
  */
@@ -2298,12 +2301,9 @@ function done(h, box, what, next, look = '') {
   const joy = look === 'joy', calm = look === 'calm';
   $('ok-h').textContent = h; $('ok-box').textContent = box; $('ok-what').textContent = what; $('ok-next').textContent = next;
   $('ok-box').className = calm ? 'msg note' : 'msg ok';
-  const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('i, .beadsvg').forEach((x) => x.remove());
+  const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('.beadsvg').forEach((x) => x.remove());
   ic.classList.toggle('calm', calm); ic.classList.toggle('beaded', joy);
   if (joy || calm) ic.insertAdjacentHTML('beforeend', beadIcon(joy ? 'hourglass' : 'candle-muted', { big: true }));
-  if (joy && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    for (let i = 0; i < 14; i++) { const c = document.createElement('i'), a = (i / 14) * 6.283, r = 70 + Math.random() * 40; c.style.cssText = `--x:${Math.round(Math.cos(a) * r)}px;--y:${Math.round(Math.sin(a) * r)}px;--r:${Math.round(Math.random() * 360)}deg;animation-delay:${(Math.random() * 0.2).toFixed(2)}s`; if (!(i % 3)) c.className = 'c2'; ic.appendChild(c); }
-  }
   void ic.offsetWidth; ic.classList.add('go');
   if (joy) try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch { /* not supported */ }
   $('ok-wa').href = 'https://wa.me/?text=' + encodeURIComponent(`${SOCIETY_NAME || 'Busizwe Phuthuma'}: ${box}. ${what} ${t('Please keep this number.')}`);

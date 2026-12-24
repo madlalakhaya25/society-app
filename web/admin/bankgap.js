@@ -24,7 +24,7 @@ import { pdfRows, saveOutLines, withSecond, statementOf } from './moneycheck.js'
 import { parseStatement } from './reconcile.js';
 import { icon } from './ui.js';
 import { markSvg } from './beads.js';
-import { tickHtml, tickButton, rowFixButtons, rowNote, keysHtml, tickable, tickedPlan } from './bankfix.js';
+import { tickHtml, tickButton, rowFixButtons, rowNote, keysHtml, tickable, tickedPlan, zeroApartHtml } from './bankfix.js';
 import { tickBarHtml, tieLabel, wireTicks } from './ticks.js';
 import { wireFixes } from './bankacts.js';
 import { parseCsvStatement, isCsvFile } from './bankcsv.js';
@@ -173,8 +173,6 @@ function groupHtml(r, x) {
     ${x.id !== 'likely' && x.id !== 'certain' && x.rows.length > shown.length ? `<button class="btn alt" type="button" data-bgall="${x.id}">Show all ${x.rows.length + (x.more || 0)}</button>` : ''}</details>`;
 }
 
-/** Nothing apart: said in the middle of the card, with the bead diamond (2.80.0) only when nothing at all is left to fix. */
-const agreeHtml = (g, done) => `<div class="bgagree">${done ? markSvg() : ''}<h2>Bank and app agree</h2><p class="bgbig">R0.00 apart</p><p class="bgnums">Bank <b>${rc(g.bank)}</b> · App <b>${rc(g.app)}</b></p></div>`;
 function paint(r, id) {
   const g = r.gap, box = $('bg-out');
   if (!g) {
@@ -183,9 +181,9 @@ function paint(r, id) {
   }
   const head = g.head, pct = shareExplained(g);
   const fix = g.groups.filter((x) => x.fix), ok = g.groups.filter((x) => !x.fix);
-  box.innerHTML = `<div class="card bghead${head.ok ? ' ok' : ''}">
+  box.innerHTML = `<div class="card bghead${head.ok && (g.apart || !fix.length) ? ' ok' : ''}">
       ${g.apart ? `<p class="bgnums">Bank <b>${rc(g.bank)}</b> · App <b>${rc(g.app)}</b></p><p class="bgbig">${rc(g.apart)} ${head.ok ? 'apart, all explained' : 'to explain'}</p>`
-    : agreeHtml(g, !fix.length)}
+    : zeroApartHtml(g, fix.length, rc, fix.length ? '' : markSvg())}
       ${g.apart ? `<div class="bgbar" role="img" aria-label="${esc(head.left)}"><span style="width:${pct}%"></span></div><p class="muted">${esc(head.left)}</p>` : ''}
       ${byAppHtml(g)}
       <p class="muted">Statement ${esc(span(g))}.</p>

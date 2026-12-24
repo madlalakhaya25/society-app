@@ -19,6 +19,11 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **The after-death picture** for WhatsApp is now calm: the soft candle, "What we did together", "For the late …", the amount and the day it was given to the family. No heart and no cheer.
 - After sending a payment the picture is the hourglass; after reporting a death it is the soft bead candle, also on the quiet Home.
 - **The shield is gone** from the app.
+- No confetti after sending a payment: it is received, not yet confirmed.
+- "Supported again" waits while a payment is being checked, or was not accepted or undone in the last 7 days.
+- Admin, Bank vs app: nothing apart but groups still to fix reads "R0.00 apart, 2 to fix", not "agree".
+- The after-death picture says "last paid on" when the family was paid in parts.
+- On the quiet Home a late own contribution reads "Your own R75 is still to pay. It was due …".
 - Translations of the new member text are drafts for a first-language reader.
 
 ## [2.79.0] - 2026-12-24
