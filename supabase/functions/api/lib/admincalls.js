@@ -11,6 +11,7 @@ import { canon, copy } from './same.js';
 import { idAge, idBorn, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
 import * as waiting from './waiting.js';
 import { idKey, docKey } from './adminmembers.js';
+import { callsInTx } from './admindoubles.js';
 import { lineRef, readLine, runningUntil, writeCall, openNext, lineNow, leaveLine } from './callline.js';
 
 const SYSTEM = { name: 'System', email: '' };
@@ -312,7 +313,7 @@ export const adminUpdateRequest = onCall(async (req) => {
  * 2.55.6: a request that was approved and still waited in line had put the date of death on the person: it goes too.
  */
 export function freeRequestNo(m, r, no, mark = 'nameRejectedNo') {
-  const alive = r.approvedAt && r.dateOfDeath;
+  const alive = (r.approvedAt || (r.stops || []).length) && r.dateOfDeath; // stops: approved before, then stopped (2.76.0, callstop.js)
   if (r.personId === 'main') {
     if (m.mainRequestNo === no) { delete m.mainRequestNo; if (alive && m.mainDeceasedAt === r.dateOfDeath) delete m.mainDeceasedAt; }
     m[mark === 'rejectedNo' ? 'mainRejectedNo' : 'mainNameRejectedNo'] = no;
@@ -332,7 +333,7 @@ export function freeRequestNo(m, r, no, mark = 'nameRejectedNo') {
 function contributionStays(r, no, status) {
   if (!r.callId || status === 'paid' || !(r.status === 'approved' || status === 'rejected')) return; // paid: "Pay the family" (in the caller)
   fail(r.status === 'approved'
-    ? `${no} stays approved: members are paying its contribution ${r.callId}, so it cannot be set back or rejected. If something is wrong, do not pay the family yet and speak to the owner. After part 1 is paid, two full admins can use "Stop further payments".`
+    ? `${no} stays approved: members are paying its contribution ${r.callId}, so it cannot be set back or rejected. If something is wrong, do not pay the family: before the first payment, two full admins can stop it ("Approved by mistake?" on the request). After part 1 is paid, they can use "Stop further payments".`
     : `${no} cannot be rejected: members are paying its contribution ${r.callId}. Speak to the owner.`);
 }
 
@@ -606,7 +607,9 @@ export async function applyCredit(sid, callId, amount, society = {}, call = null
     const waiting = !m0.onHold ? [] : facts ? facts.waiting.filter((p) => p.bp === bp) : await waitingOf(sid, bp);
     let saved = null;
     const used = await withMember(sid, bp, async (m, tx) => {
-      const r = creditStep(m, { ...ctx, open, waiting });
+      // 2.76.0: read again here: a contribution stopped or closed at the same moment (callstop.js) is not paid any more, and holds nobody.
+      const now = await callsInTx(tx, sid, [{ id: callId, open: true }, ...open.filter((x) => x.id !== callId)]);
+      const r = creditStep(m, { ...ctx, shut: !now.some((x) => x.id === callId && x.open), open: open.length ? now.filter((x) => x.open) : [], waiting });
       if (r.again) log(sid, SYSTEM, 'Support on hold', r.again, tx);
       saved = m;
       return r.used;
@@ -623,15 +626,16 @@ const covers = (m, c) => !(m.calls || {})[c.id] && Number(m.credit || 0) >= rule
 /**
  * 2.65.0: what applyCredit does to one member (changes m): pays what was kept owing, then the contribution, from money paid ahead,
  * ends a hold once everything late is paid, and puts them on hold again for another late contribution (open, waiting).
+ * shut (2.76.0): the contribution was closed or stopped meanwhile, so it is not paid; what was kept owing still is.
  * Returns { used: something was paid, again: the log line when they stay on hold, or '', changed: m changed }.
  */
-function creditStep(m, { society, c, call, open = [], waiting = [] }) {
+function creditStep(m, { society, c, call, open = [], waiting = [], shut = false }) {
   const before = canon(m), wasHeld = !!m.onHold;
   const done = (used, again = '') => ({ used, again, changed: canon(m) !== before });
   if (m.status !== 'active') return done(false);
   if (rules.feeInUse(society) && !rules.regPaid(m)) return done(false); // does not owe contributions until registration is paid
   const kept = payKeptFromCredit(m, society, null); // the oldest first: what was kept owing
-  const now = covers(m, c) && rules.joinedInTime(m, call || {}) && rules.payFromCredit(m, c) > 0; // joined after it was due: does not owe it
+  const now = !shut && covers(m, c) && rules.joinedInTime(m, call || {}) && rules.payFromCredit(m, c) > 0; // joined after it was due: does not owe it
   if (kept.length || now) endIfPaid(m, null);
   const again = wasHeld && rules.holdAgain(m, open, { society, waiting }) ? rules.holdAgainText(m) : '';
   return done(kept.length > 0 || now, again);

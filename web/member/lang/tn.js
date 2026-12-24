@@ -904,4 +904,9 @@ export default {
   "You chose EFT / app, but this looks like a photo of a paper slip.": "O tlhophile EFT / app, mme se se lebega jaaka senepe sa slip sa pampiri.",
   "Yes, cash deposit": "Ee, depositi ya madi",
   "No, EFT": "Nnyaa, ke EFT",
+  // 2.76.0: a wrongly approved request was stopped, and what the member paid is money paid ahead. DRAFT for first-language review.
+  "Your money is safe": "Madi a gago a babalesegile",
+  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Kabelo {id} e emisitswe. R{amount} e o neng wa e duelela yona jaanong ke madi a a duetsweng pele, mme e tla duela kabelo ya gago e e latelang ka boyona. Ga go sepe se o tshwanetseng go se dira.",
+  "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Re tlhatlhoba kopo e gape. Re kopa maitshwarelo ka go leta. Motsamaisi o tla go leletsa.",
+  "{id} was stopped: paid ahead again": "{id} e emisitswe: ke madi a a duetsweng pele gape",
 };

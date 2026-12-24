@@ -23,6 +23,7 @@ export const WHAT_TO_DO = {
   statement: 'Open Money, Bank vs app: it shows what makes up the gap, group by group, with one button for each. If its lines are not saved, upload the statement there.',
   bank: 'Open Money, Bank vs app: these are in "In the app, not seen in the bank", or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": look for it on the bank statement and tap Yes, seen in the bank or Not seen at the top of this page.',
   twoOpen: 'Close the extra contribution, or ask a developer.',
+  stopped: 'The app tries again by itself. If it is still here tomorrow, open the members named, and ask a developer. Do not pay the family.',
   robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
   boost: 'Open the support request (Help to finish) and the member\'s credit history. Gifts and money given back are only made by the app: ask a developer, and do not change credit by hand for it.',
   early: 'Open the member: Kept for Help to finish and the credit history. Early help is only kept, used and given back by the app: ask a developer, and do not change credit by hand for it.',

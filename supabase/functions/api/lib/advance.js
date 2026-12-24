@@ -16,9 +16,10 @@ const isEarly = (reason) => /^(?:Kept for Help to finish|Early help (?:used|back
  * 2.41.0: a line that gives back credit that had been used for a contribution: "L-0002 owed again: it was paid from P-…, now undone"
  * (the app, after an undo) and an admin's "Correction: L-0001 put back to unpaid; it had been paid from credit …". Each reverses a
  * "Used for" line, so it is counted as one (the use is taken back), not as credit an admin added. Before, the pot's "Held now" came
- * out R75 too high for each such member (the owner saw "a difference of R600"). Returns the contribution, or ''.
+ * out R75 too high for each such member (the owner saw "a difference of R600"). 2.76.0: and "L-… was stopped: paid ahead again", the credit
+ * used for a contribution two full admins stopped (callstoprules.js). Returns the contribution, or ''.
  */
-export const USE_BACK = /^(?:Correction:\s*)?(L-\d+) (?:owed again\b|put back to unpaid\b.*\bpaid from credit\b)/i;
+export const USE_BACK = /^(?:Correction:\s*)?(L-\d+) (?:owed again\b|was stopped\b|put back to unpaid\b.*\bpaid from credit\b)/i;
 export const useBackOf = (reason) => { const m = USE_BACK.exec(String(reason || '')); return m ? m[1].toUpperCase() : ''; };
 
 /** 2.22.4: what a member had part-paid towards a contribution before credit paid the rest (rules.payFromCredit), or 0. */
@@ -37,7 +38,7 @@ export const saToday = (now = Date.now()) => new Date(now + 2 * 36e5).toISOStrin
  * Who owes a call: active members who have paid the registration fee (when the fee is in use), also those who joined after it opened, but not those who joined after it was due.
  */
 export function owesCall(member, call, society = {}) {
-  return member.status === 'active' && rules.joinedInTime(member, call) && (!rules.feeInUse(society) || rules.regPaid(member));
+  return member.status === 'active' && !call.stopped && rules.joinedInTime(member, call) && (!rules.feeInUse(society) || rules.regPaid(member));
 }
 export function advanceFigures({ members, calls, payments, levy, today, society = {} }) {
   levy = Number(levy || 0);
@@ -76,7 +77,7 @@ export function advanceFigures({ members, calls, payments, levy, today, society 
     const covered = p.paid + p.fromCredit;
     // Credit used: the amount for each member it paid, less any part payment made before credit paid the rest (2.22.4).
     const usedAmount = r2(p.fromCredit * Number(c.amount || 0) - (p.partFirst || 0));
-    return { id: c.id, amount: Number(c.amount || 0), open: !!c.open, person: c.person || '', openedOn: day(c.openedAt), paid: p.paid, fromCredit: p.fromCredit, usedAmount, covered,
+    return { id: c.id, amount: Number(c.amount || 0), open: !!c.open, ...(c.stopped ? { stopped: true } : {}), person: c.person || '', openedOn: day(c.openedAt), paid: p.paid, fromCredit: p.fromCredit, usedAmount, covered,
       liable, paidLiable, creditLiable, notYet: liable - paidLiable - creditLiable, others: covered - paidLiable - creditLiable };
   }).sort((a, b) => (a.id < b.id ? -1 : 1));
   const used = r2(callList.reduce((t, c) => t + c.usedAmount, 0));

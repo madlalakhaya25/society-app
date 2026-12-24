@@ -33,6 +33,7 @@ import { runCheckBtn } from './usedline.js';
 import { requestButtons, checkWords, tooManyAfter, TOO_MANY } from './adminux.js';
 import { kinAsk } from './kin.js';
 import { leftAsk } from './leftundo.js';
+import { stopAsk, stopBox, stopDone, stoppedNote } from './callstop.js';
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
@@ -681,7 +682,7 @@ export function fixCard(x, i) {
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Reject.</p>` : '';
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
   if (x.status === 'running') return stuckFixCard(x, i);
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
     ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
@@ -721,6 +722,7 @@ function sendFix(x, ok, note) {
  */
 export function fixDoneNote(r) {
   if (!r || typeof r !== 'object') return '';
+  if (r.callId && r.no && r.done != null && !Array.isArray(r.done)) return stopDone(r); // 2.76.0: a stopped contribution
   if (r.already) return 'It had already been made before it stopped. Nothing was made again.'; // 2.55.13 (fixes.js fixOnce)
   if (Array.isArray(r.booked) && r.total != null) { // 2.41.0: money out booked from the bank statement
     return `${r.booked.length} ${r.booked.length === 1 ? 'booking' : 'bookings'} in the ledger, ${R(r.total)} in all (${r.booked.map((b) => `${b.entry} ${R(b.amount)}`).join(', ') || 'none'}).`
@@ -881,12 +883,12 @@ export function reqCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(person)}${x.nameHold ? HOLD_PILL : ''}${x.holdClash ? CLASH_PILL : ''}</h2>
     ${st === 'approved' ? `<details class="fold"><summary>Request details</summary>${details}</details>` : details}
     <div class="fin">
-      ${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
+      ${stoppedNote(x)}${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
       ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold on the date of death, or the hold ended less than 72 hours before the death. Approved is refused. The app checks again when you save.</p>' : ''}
       ${st !== 'approved' && !x.nameHold && reportedByMe(x, S.me) ? '<p class="msg warn lock lockln">You reported this death, so a different full admin approves it.</p>' : ''}
-      ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family yet and speak to the owner.</p>` : ''}
+      ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family: use Approved by mistake? below.</p>` : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
         <ul class="checks bad il">${(x.firstApproval.warns || []).map((c) => `<li class="no">${esc(checkWords(c))}</li>`).join('')}</ul>
         <p class="muted">${x.firstApproval.email === S.me.email ? 'A different full admin must approve it too.' : 'Check every point in the red box yourself. Then tap Approve this request to open the contribution, or Something is wrong (dispute), or Reject.'} Certificate no. ${esc(x.firstApproval.certNo)}, ${esc(idEnding(x.firstApproval))}.</p></div>` : ''}
@@ -903,7 +905,7 @@ export function reqCard(x, i) {
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
         <p class="muted">Never approved: support on hold on the date of death, a hold that ended less than 72 hours before the death, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
       ${reqButtons(x, i)}
-      ${st === 'approved' ? (waitsInLine(x) ? lineBox(x) : payoutPanel(x, i)) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>` : ''}
+      ${st === 'approved' ? (waitsInLine(x) ? lineBox(x) : payoutPanel(x, i)) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>${stopBox(x, i)}` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn alt" type="button" data-req="${i}" data-no="${esc(x.no)}">Save note</button></div>`;

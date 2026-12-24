@@ -904,4 +904,9 @@ export default {
   "You chose EFT / app, but this looks like a photo of a paper slip.": "Ukhethe i-EFT / app, kodwa oku kubonakala ngathi yifoto yesilipi sephepha.",
   "Yes, cash deposit": "Ewe, idiphozithi yemali",
   "No, EFT": "Hayi, yi-EFT",
+  // 2.76.0: a wrongly approved request was stopped, and what the member paid is money paid ahead. DRAFT for first-language review.
+  "Your money is safe": "Imali yakho ikhuselekile",
+  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Igalelo {id} limisiwe. I-R{amount} oyihlawulele lona ngoku yimali ehlawulwe kwangaphambili, kwaye iza kuhlawula igalelo lakho elilandelayo ngokwayo. Akukho nto kufuneka uyenze.",
+  "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Siphinda sisihlola esi sicelo. Siyaxolisa ngokulinda. Umlawuli uza kukufowunela.",
+  "{id} was stopped: paid ahead again": "{id} limisiwe: iphinde yayimali ehlawulwe kwangaphambili",
 };

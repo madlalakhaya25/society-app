@@ -144,6 +144,7 @@ export function memberCreditLine(c) {
   const r = String((c && c.reason) || ''), id = (re) => (r.match(re) || [])[1] || '', pay = id(/(P-\d{4,6})/);
   const reason = /^Used for L-\d+$/.test(r) ? r
     : /^Undone: P-\d+/.test(r) ? `Undone: ${pay}`
+      : /^L-\d+ was stopped\b/.test(r) ? `Stopped: ${id(/^(L-\d+)/)}` // 2.76.0 (callstoprules.js)
       : /^L-\d+ owed again:/.test(r) ? `Owed again: ${id(/^(L-\d+)/)}`
         : /^Help to finish L-\d+/.test(r) ? `Help to finish: ${id(/(L-\d+)/)}`
           : /^Given back: help to finish L-\d+/.test(r) ? `Help to finish given back: ${id(/(L-\d+)/)}`
@@ -157,7 +158,8 @@ export function memberCreditLine(c) {
 }
 /** What a member reads of their own records. */
 function hideForMember(p, data) {
-  if (p[2] === 'calls') return Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
+  // stopped (2.76.0, callstop.js): only that it was stopped, never who or why.
+  if (p[2] === 'calls') return { ...Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]])), ...(data.stopped ? { stopped: true } : {}) };
   // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it. rulesSet
   // (2.27.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
   // 2.29.0: nor the admins' pending or recent changes, or who approves payouts (noEmails then takes out any email left).
@@ -190,6 +192,8 @@ function hideForMember(p, data) {
     if (Array.isArray(own.creditLog)) own.creditLog = own.creditLog.map(memberCreditLine);
     // 2.55.8: early help: only what is kept now and what went back lately, never who marked it or why (earlyrules.memberEarly).
     if (own.early) own.early = memberEarly(own.early);
+    // 2.76.0: a contribution that was stopped: what they had paid for it, told once (callstop.js). Nothing else.
+    if (Array.isArray(own.callStops)) own.callStops = own.callStops.map((x) => ({ callId: x && x.callId, amount: x && x.amount, at: (x && x.at) || null }));
     return { ...own, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(takenOff) } : {}) };
   }
   return data;

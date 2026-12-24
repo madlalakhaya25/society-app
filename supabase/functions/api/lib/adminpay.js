@@ -102,7 +102,9 @@ export const adminDecidePayment = onCall(async (req) => {
       const creditBefore = ledger.cents(member.credit), logBefore = (member.creditLog || []).slice(); // 2.55.13: for creditEnd below
       // Where the money goes: items paid in full (2.30.0: only when the money covers all of it), part payments kept towards an
       // item, extra as credit.
-      const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
+      // 2.76.0: a contribution that was stopped (callstop.js) is owed by nobody: what this payment was sent for it is money paid ahead.
+      const stopped = live.filter((c) => c.stopped && (p.items || []).includes(c.id)).map((c) => c.id);
+      const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {}), ...stopped];
       // 2.55.0: what the member chose to give for help to finish is planned apart (saveSlip); it becomes credit first, like money paid
       // ahead (so the ledger and every credit check see it), and the gift takes it below.
       let helpWant = Math.min(rules.helpTotal(p), Number(p.amount));
@@ -130,6 +132,8 @@ export const adminDecidePayment = onCall(async (req) => {
         }
       }
       const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant - earlyWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
+      // 2.76.0: to the cent, so no round-up is kept by the fund from it either.
+      if (stopped.length && a.roundup > 0) { a.credit = ledger.cents(a.credit + a.roundup); a.parts.ahead = ledger.cents(a.parts.ahead + a.roundup); a.roundup = 0; a.parts.extra = 0; }
       if (helpWant + earlyWant > 0) { a.credit = ledger.cents(a.credit + helpWant + earlyWant); a.parts.ahead = ledger.cents(a.parts.ahead + helpWant + earlyWant); }
       // 2.22.4: what earlier part payments had put towards the contributions this payment finishes, so an undo takes back only
       // this payment's own share and the earlier money still counts (rules.partBefore).
@@ -149,7 +153,7 @@ export const adminDecidePayment = onCall(async (req) => {
       if (Object.keys(a.part).length) member.part = a.part; else delete member.part;
       if (a.credit > 0) {
         const n = rules.advanceCount(p.items), levy = Number(society.levy || 0);
-        const reason = n && a.credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid ${rand(a.credit)} in advance (${n ? '' : 'more than due on '}${p.no})`;
+        const reason = stopped.length ? `Paid ${rand(a.credit)} in advance (${stopped.join(', ')} was stopped, ${p.no})` : n && a.credit === n * levy ? `Paid ${n} contribution${n > 1 ? 's' : ''} in advance (${p.no})` : `Paid ${rand(a.credit)} in advance (${n ? '' : 'more than due on '}${p.no})`;
         member.credit = Math.round((Number(member.credit || 0) + a.credit) * 100) / 100;
         rules.creditNote(member, { amount: a.credit, reason, ref: p.no, by: admin.name, at: new Date() }); // kept for good (2.30.0)
       }

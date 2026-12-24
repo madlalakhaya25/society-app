@@ -20,6 +20,7 @@
 //              2.56.0: with its lines saved, what makes up the gap in the groups of Bank vs app (bankgap.js), the screen's own function
 //   bank       a confirmed payment (not cash to an admin) paid 3 days ago or more, in a statement's dates, has a bank line (I6)
 //   twoOpen    one support request never has two contributions open
+//   stopped    2.76.0: a contribution two full admins stopped (callstop.js) has nothing left on any member or payment, and all of it went back
 //   robotLines bank lines Claude saved as dealt with without a payment (each has a reason from a fixed list; a person looks at them)
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -286,6 +287,25 @@ export const CHECKS = [
     },
   },
   {
+    // 2.76.0 (callstop.js): what members paid for a stopped contribution is money paid ahead, nobody owes it or is on hold for it, and
+    // the help members gave went back. Each credit line for a payment moved is looked for by "credit" above.
+    id: 'stopped', title: 'Nothing is left on a stopped contribution', needs: ['calls', 'members', 'payments', 'boosts'],
+    run: (d) => {
+      const out = [], on = { calls: 'still counted as paid', part: 'a part payment is still kept', partBeforeCredit: 'a part payment is still kept', arrears: 'still kept owing', extra: 'still has extra time' };
+      for (const { id, stopped: s } of d.calls.filter((c) => c && c.stopped)) {
+        if (!s.doneAt) out.push(`${id}: stopped, but not finished${(s.stuck || []).length ? ` for ${s.stuck.map((x) => x.bp).join(', ')}` : ''}`);
+        for (const m of d.members) {
+          for (const [k, why] of Object.entries(on)) if ((m[k] || {})[id] !== undefined) out.push(`${m.bp} ${id}: ${why}, but it was stopped`);
+          if ([m.onHold, ...(m.holds || [])].some((h) => h && !h.void && rules.holdIds(h).includes(id))) out.push(`${m.bp} ${id}: a hold for it still counts, but it was stopped`);
+        }
+        for (const p of d.payments) if (p && p.status === 'confirmed' && p.applied && (p.applied.paid || []).includes(id)) out.push(`${p.no}: still says it paid ${id}, but it was stopped`);
+        const b = (d.boosts || []).find((x) => x && x.callId === id);
+        if (b) for (const [bp, g] of Object.entries(b.gifts || {})) if (Math.abs(c2(g && g.amount) - c2((b.back || {})[bp])) > 0.009) out.push(`${bp} ${b.no}: ${R(c2(g && g.amount))} help to finish was given, ${R(c2((b.back || {})[bp]))} went back`);
+      }
+      return out;
+    },
+  },
+  {
     // 2.55.0, help to finish (boost.js): what members gave adds up on the family's side and in each member's credit history, and what
     // was given back is in the helpers' credit and never more than was given.
     id: 'boost', title: 'Help to finish adds up', needs: ['boosts', 'members', 'requests'],
@@ -300,13 +320,13 @@ export const CHECKS = [
         known.add(`${b.callId} (${b.no})`);
         if (Math.abs(given - c2(b.given)) > 0.009) out.push(`${b.no}: ${R(c2(b.given))} given, its gifts add up to ${R(given)}`);
         const r = r2.get(b.no);
-        if (r && Math.abs(c2((r.boost || {}).given) - c2(b.given)) > 0.009) out.push(`${b.no}: the request says ${R(c2((r.boost || {}).given))} given, help to finish says ${R(c2(b.given))}`);
+        if (r && !b.callStopped && Math.abs(c2((r.boost || {}).given) - c2(b.given)) > 0.009) out.push(`${b.no}: the request says ${R(c2((r.boost || {}).given))} given, help to finish says ${R(c2(b.given))}`);
         for (const [bp, g] of gifts) {
           const got = -sum(lines(m2.get(bp), giftRe));
           if (Math.abs(got - c2(g && g.amount)) > 0.009) out.push(`${bp} ${b.no}: gave ${R(c2(g && g.amount))}, the credit history shows ${R(got)}`);
         }
         for (const m of d.members) {
-          const back = sum(lines(m, backRe)), want = c2((b.back || {})[m.bp]);
+          const back = c2(sum(lines(m, backRe)) + sum(lines(m, `${backRe}, contribution stopped`))), want = c2((b.back || {})[m.bp]);
           if (Math.abs(back - want) > 0.009) out.push(`${m.bp} ${b.no}: ${R(want)} given back, the credit history shows ${R(back)}`);
           // 2.62.0: a gift taken back when its payment was undone has its line the other way: only what is left over counts.
           if (!(b.gifts || {})[m.bp] && Math.abs(sum(lines(m, giftRe))) > 0.009) out.push(`${m.bp} ${b.no}: a gift in the credit history that help to finish does not have`);
@@ -316,7 +336,7 @@ export const CHECKS = [
       }
       for (const m of d.members) {
         for (const e of m.creditLog || []) {
-          const x = /^(?:Given back: help|Help) to finish (L-\d+ \(C-\d+\))$/i.exec(String(e.reason || ''));
+          const x = /^(?:Given back: help|Help) to finish (L-\d+ \(C-\d+\))(?:, contribution stopped)?$/i.exec(String(e.reason || ''));
           if (x && !known.has(x[1])) out.push(`${m.bp}: a help to finish line for ${x[1]}, which has no help to finish`);
         }
       }

@@ -258,6 +258,8 @@ function boostBar(x, b, i) {
  */
 function boostHtml(x, i) {
   const all = S.boost || {}, b = (all.list || []).find((y) => y.no === x.no), can = (all.can || {})[x.no], ck = (S.boostCheck || {})[x.no];
+  // 2.76.0: it was for a contribution that was stopped (callstop.js), and this request was approved again: nothing of it is for the family.
+  if (b && b.callStopped) return `<div class="card infocard ppboost"><h3>Help to finish</h3><p class="muted">Members gave ${R(b.given)} for ${esc(b.callId)}, which was stopped. ${b.done ? 'All of it went back to them.' : `${R(b.back)} went back to them so far; the app goes on by itself.`} It is once per death, so it cannot start again for this family.</p></div>`;
   if (b) {
     const rows = kv([['Asked', `${askWords(b)} (${R(b.short)} was missing)`], ['Open', `${fmtDate(b.opensAt)} to ${fmtDate(b.closesAt)}`], ['Now', BOOST_STATE[b.state] || b.state],
       ['Given', `${R(b.given)} by ${b.givers} ${b.givers === 1 ? 'member' : 'members'}`], ['Still missing', R(b.room)],

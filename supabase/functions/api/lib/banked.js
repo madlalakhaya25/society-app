@@ -43,6 +43,12 @@ const paidBy = (p) => (p && p.applied && Array.isArray(p.applied.paid) ? p.appli
 export const HELP_LINE = /^Help to finish (L-\d+)\b/;
 export const BACK_LINE = /^Given back: help to finish (L-\d+)\b/;
 export const helpKey = (callId) => `help:${callId}`;
+/**
+ * 2.76.0: a contribution that was stopped (callstoprules.js) gives back what credit had paid for it ("L-0009 was stopped: paid ahead again")
+ * and every gift ("Given back: help to finish L-0009 (C-0005), contribution stopped"). The same money comes back, so it is as proven in the
+ * bank as when it was used: never proof by itself.
+ */
+const stopKey = (why) => (/^(L-\d+) was stopped\b/.exec(why) || [])[1] || (/^Given back:.*, contribution stopped$/.test(why) ? helpKey((BACK_LINE.exec(why) || [])[1]) : '');
 
 /**
  * Which confirmed payments have money seen in the bank. payments: every payment (any status); lineNos: payment numbers a bank line
@@ -69,33 +75,52 @@ export function creditUse(history, seen, hand = new Set()) {
   const pot = [], owed = [], out = {};
   const lines = [...(history || [])].sort((a, b) => (rules.whenMs(a && a.at) || 0) - (rules.whenMs(b && b.at) || 0));
   const add = (call, banked) => { if (call && banked) out[call].banked = c2(out[call].banked + banked); };
+  const spent = {}; // the money each use took, for a stop that gives it back
+  const took = (call, s, amount) => { if (call && amount > 0) (spent[call] = spent[call] || []).push({ left: amount, ref: s.ref, banked: s.banked }); };
+  const comeIn = (s) => {
+    for (const o of owed) {
+      if (s.left <= 0.004) break;
+      if (o.need <= 0.004) continue;
+      const t = Math.min(s.left, o.need);
+      s.left = c2(s.left - t); o.need = c2(o.need - t); took(o.call, s, t);
+      if (s.banked) add(o.call, t);
+    }
+    if (s.left > 0.004) pot.push(s);
+  };
   for (const e of lines) {
     const a = c2(e.amount);
     if (!a) continue;
     const ref = payOf(e);
     if (a > 0) {
-      const s = { left: a, ref, banked: ref ? seen(ref) : hand.has(e) || BACK_LINE.test(String(e.reason || '')) };
-      for (const o of owed) {
-        if (s.left <= 0.004) break;
-        if (o.need <= 0.004) continue;
-        const t = Math.min(s.left, o.need);
-        s.left = c2(s.left - t); o.need = c2(o.need - t);
-        if (s.banked) add(o.call, t);
+      const stopped = stopKey(String(e.reason || '')), u = out[stopped];
+      if (stopped && u) {
+        let back = a;
+        u.used = c2(u.used - a);
+        for (const o of owed) if (o.call === stopped && back > 0.004) { const t = Math.min(o.need, back); o.need = c2(o.need - t); back = c2(back - t); } // used before any money was there
+        for (const s of (spent[stopped] || []).reverse()) {
+          const t = Math.min(s.left, back);
+          if (!(t > 0.004)) continue;
+          s.left = c2(s.left - t); back = c2(back - t);
+          if (s.banked) u.banked = c2(u.banked - t);
+          comeIn({ left: t, ref: s.ref, banked: s.banked });
+        }
+        if (back > 0.004) comeIn({ left: back, ref: '', banked: false });
+        continue;
       }
-      if (s.left > 0.004) pot.push(s);
+      comeIn({ left: a, ref, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(String(e.reason || ''))) });
       continue;
     }
+    const help = HELP_LINE.exec(String(e.reason || ''));
+    const call = (/^Used for (L-\d+)$/.exec(String(e.reason || '')) || [])[1] || (help ? helpKey(help[1]) : null);
     let need = -a, banked = 0;
     // An undo (or a refund naming a payment) takes back that payment's own credit first; anything else, the oldest money first.
     const order = ref ? pot.filter((s) => s.ref === ref).concat(pot.filter((s) => s.ref !== ref)) : pot;
     for (const s of order) {
       if (need <= 0.004) break;
       const t = Math.min(s.left, need);
-      s.left = c2(s.left - t); need = c2(need - t);
+      s.left = c2(s.left - t); need = c2(need - t); took(call, s, t);
       if (s.banked) banked = c2(banked + t);
     }
-    const help = HELP_LINE.exec(String(e.reason || ''));
-    const call = (/^Used for (L-\d+)$/.exec(String(e.reason || '')) || [])[1] || (help ? helpKey(help[1]) : null);
     if (call) { const u = out[call] || (out[call] = { used: 0, banked: 0 }); u.used = c2(u.used - a); u.banked = c2(u.banked + banked); }
     if (need > 0.004) owed.push({ call, need });
   }

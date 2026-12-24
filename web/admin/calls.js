@@ -12,6 +12,7 @@ import { ring } from './todo.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
 import { icon } from './ui.js';
+import { stoppedCard } from './callstop.js';
 import { downloadCsv, ROSTER_HEAD, rosterRows } from './members.js';
 import { toPayCount, waitsInLine, LOG_KINDS, logMatches, bpOf } from './adminnav.js';
 
@@ -49,6 +50,7 @@ function heldLine(c) {
 }
 /** One contribution: who owes it, who has contributed (paid themselves or from money paid ahead) and who still has to pay. */
 function callCard(c, x, owe, liableN) {
+  if (c.stopped) return stoppedCard(c); // 2.76.0: stopped by two full admins: nobody owes it, no progress and no thank-you
   const paidSelf = x ? x.paidLiable : liableN - owe.length, fromAhead = x ? x.creditLiable : 0, still = owe.length;
   const done = paidSelf + fromAhead, total = x ? x.liable : liableN;
   const pct = total ? Math.round(100 * done / total) : 0;
