@@ -6,6 +6,7 @@ import { robotFor } from './robot.js';
 import { maskAccounts } from './checks.js';
 import { isPayReason } from './payreasons.js';
 import { memberEarly } from './earlyrules.js';
+import { setTotal, payRound } from './ledger.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const ROLES = ['full', 'limited'];
@@ -132,6 +133,8 @@ function memberPayment(data) {
   const out = Object.fromEntries(MEMBER_PAY_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
   if (data.held) out.held = true;
   if (data.recordedBy) out.recordedBy = true;
+  // 2.84.0: its amount was set to the real amount (adminproposals.js): only that, never by whom, Claude, or what it was.
+  if (Math.abs(setTotal(data, payRound(data))) >= 0.005) out.corrected = true;
   // The reason an admin chose from the list (payreasons.js), only while the payment is not accepted or undone.
   if (['rejected', 'undone'].includes(data.status) && isPayReason(data.memberWhy)) out.memberWhy = data.memberWhy;
   return out;
@@ -151,6 +154,7 @@ export function memberCreditLine(c) {
             : /^Kept for Help to finish \(P-\d+\)$/.test(r) ? `Kept for Help to finish: ${pay}` // 2.55.8 (earlyrules.js)
               : /^Early help used \(P-\d+\)$/.test(r) ? `Early help used: ${pay}`
                 : /^Early help (?:back to money paid ahead|mark removed) \(P-\d+\)$/.test(r) ? `Early help back: ${pay}`
+            : /^Corrected: P-\d+/.test(r) ? `Corrected: ${pay}` // 2.84.0 (adminproposals.js): set to its real amount, or put back
             : /^Given back after leaving/.test(r) ? 'Given back after leaving'
               : /^Paid /.test(r) && c.amount > 0 && pay ? `Paid ahead: ${pay}`
                 : c && c.amount < 0 ? 'Taken off by an admin' : 'Added by an admin';

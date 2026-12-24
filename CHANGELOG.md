@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.84.0] - 2026-12-24
+
+**Claude proposes, two admins approve** (the owner's decisions, 24 December 2026). Claude may now propose a few kinds of money fix; a full admin accepts it and a different full admin confirms it. Claude can never accept, confirm, turn down, put back or switch anything. No rule, amount, hold or waiting period changes.
+
+### Added
+- **Claude's proposals** (admin, Fix the money > Claude's proposals; full admins). Each card shows the payment, the member's BP number, the amount from and to, the bank line, what the slip was read as, and Claude's reason (numbers and plain words only, never a name). **Accept** (any full admin, the owner too); then a **different** full admin taps **Open the slip** and **Open the bank line** (the server keeps that they opened them) and **Confirm**, or ticks up to 10 and confirms them together. **Not right** turns it down with one tap (Wrong record, Already fixed, Not sure) and an optional note. A confirmed change can be **put back** within 30 days, by the same two steps.
+- **The first kind: set a confirmed payment to its real amount.** Only when the bank line, the slip read and the proposal all agree, the line is tied to that payment alone, and the payment was captured for MORE than the bank shows. The difference comes off the money paid ahead that payment added (what was more than due first); the first ledger entry is never changed: a correction entry (`pay-P-…-set1`) is added on the payment's own day, so Bank vs app and the ledger check add up. Captured for less is a top-up (2.83.0), never a proposal.
+- **This week**: Claude's proposals made, confirmed (with the rands), turned down, put back and expired (counts and rands only; also in the WhatsApp summary).
+- `node tools/money/robot.mjs propose fixes.json` and `proposals` for Claude (skill step 6i).
+
+### Rules
+- **Who**: Claude only proposes. A is any full admin, never Claude. B is never A, never the admin Claude works for (the owner, decision 1), never the admin who recorded the payment or added its proof, never anyone about their own membership. A limited admin, and a view as a member, can do none of it.
+- **Caps** (decision 2): at most R500 a proposal, R2,000 of changes confirmed a South African day, 30 waiting at once, 50 made a day. Over a cap, a plain refusal: an admin fixes it by hand.
+- **Notes-only kinds** (decision 3): a kind that changes only notes (no money, no member record) may need one full admin (still never Claude, logged, counted). A kind that changes money or member records always needs two; the server refuses to register it otherwise. The first kind needs two.
+- **No hold for days already past** (decision 4): a change that would make a member owe a contribution again is refused when that contribution is past its due time, when a hold that ended would start again, while the family has an open support request or in the 30 days after a death, in the first 7 days on hold, or when the family of that contribution was already paid. A put-back only adds money back.
+- **Never**: family payouts, death decisions, name holds, holds on/lift/extend, family list changes, marking left, refunds, next of kin, cellphones, codes, sign-in, pay or buddy links, roles, settings, switches, Help to finish and the pot, messages, and anything about the membership of the admin Claude works for. These kinds are refused by name.
+- **Checked again** at accept and at confirm; a proposal whose payment changed is marked "Out of date" and nothing changes. A proposal waits 7 days, then expires.
+- **Switch**: off until a super admin switches Claude's proposals on; switching off needs a reason and freezes the waiting ones. Each kind can be switched off on its own, and switches itself off when, in 30 days, 2 of its changes were put back or more than 20% of those decided were turned down as wrong.
+- **Members** never see Claude or a proposal: only the new amount, "The amount was corrected to match the bank." on the payment, and "Payment P-… was corrected" under money paid ahead (zu, xh, st, tn drafts, to be checked by the translator). Proposals and the switch are never readable from a browser.
+- Every step writes a line to the activity log; every Claude call is kept in robotCalls (numbers only).
+
 ## [2.82.0] - 2026-12-24
 
 **Withdraw my recording** (the owner, 24 December 2026). No rule, amount, hold or waiting period changes, and the two-admin rule is untouched: withdrawing confirms nothing.

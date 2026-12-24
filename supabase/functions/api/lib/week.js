@@ -7,6 +7,7 @@
 //   weekNumbers   "This week": the numbers for the owner (money in, open deaths, holds, payments waiting, flags, reminders) and each
 //                 admin's work over 7 and 30 days, and weekText, the same numbers as a WhatsApp message with no member names.
 import * as rules from './rules.js';
+import { rand } from './fmt.js'; // 2.84.0: amounts as on every page ("R1,500")
 
 const DAY = 864e5;
 const ms = (v) => rules.whenMs(v) || 0;
@@ -102,10 +103,11 @@ export function median(list) {
  *   'Took over a payment' (admin, at)   limit: what a family receives at most (R15,000)   now: ms
  * Returns { days: [{ day, n, amount }], moneyIn, moneyN, deaths: [{ id, collected, limit, short, daysLeft, paidBy }], onHold,
  *   newHolds, waiting: { n, oldestHours }, flags: { opened, closed }, reminders, admins: [{ name, d7, d30 }], withdrawn: [{ no, bp, amount,
- *   by, why, at }] (2.82.0) } where d7 and d30 are
+ *   by, why, at }] (2.82.0), proposals: { made, confirmed, amount, rejected, putBack, expired } (2.84.0: Claude's proposals, counts and
+ *   rands only) } where d7 and d30 are
  *   { decided, medianMinutes, takeovers, reminders }.
  */
-export function weekNumbers({ payments = [], members = [], calls = [], flags = [], log = [], limit = 15000, now = Date.now() } = {}) {
+export function weekNumbers({ payments = [], members = [], calls = [], flags = [], log = [], proposals = [], limit = 15000, now = Date.now() } = {}) {
   const today = saDay(now), first = saDay(now - 6 * DAY);
   const inWeek = (t) => t && saDay(t) >= first && saDay(t) <= today;
   const since = (days) => (t) => t && t > now - days * DAY && t <= now;
@@ -139,6 +141,15 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   const withdrawn = payments.filter((p) => p && p.status === 'withdrawn' && p.withdrawn && inWeek(ms(p.withdrawn.at)))
     .sort((a, b) => ms(b.withdrawn.at) - ms(a.withdrawn.at))
     .map((p) => ({ no: p.no, bp: p.bp || '', amount: Number(p.amount || 0), by: String(p.withdrawn.by || ''), why: String(p.withdrawn.why || ''), at: ms(p.withdrawn.at) }));
+  // 2.84.0: Claude's proposals this week (adminproposals.js): made, confirmed (and the rands they changed), turned down, put back and
+  // expired. Counts and rands only: never a member, a payment or an admin.
+  const claude = proposals.filter((p) => p && p.kind !== 'putBack');
+  const conf = claude.filter((p) => p.status === 'confirmed' && inWeek(ms((p.confirmed || {}).at)));
+  const lapsed = (p) => (p.status === 'expired' && inWeek(ms(p.expiredAt))) || (['proposed', 'accepted'].includes(p.status) && ms(p.expiresAt) && ms(p.expiresAt) <= now && inWeek(ms(p.expiresAt)));
+  const props = { made: claude.filter((p) => inWeek(ms(p.createdAt))).length, confirmed: conf.length,
+    amount: Math.round(conf.reduce((t, p) => t + Math.abs(Number((p.change || {}).diff || 0)), 0) * 100) / 100,
+    rejected: claude.filter((p) => p.status === 'rejected' && inWeek(ms((p.rejected || {}).at))).length,
+    putBack: proposals.filter((p) => p && p.kind === 'putBack' && p.status === 'confirmed' && inWeek(ms((p.confirmed || {}).at))).length, expired: claude.filter(lapsed).length };
   const oldest = waitingList.reduce((t, p) => (ms(p.receivedAt) && (!t || ms(p.receivedAt) < t) ? ms(p.receivedAt) : t), 0);
   const flagsOpened = flags.filter((f) => f && inWeek(ms(f.firstSeen))).length;
   const flagsClosed = flags.filter((f) => f && f.status === 'fine' && inWeek(ms(f.at))).length;
@@ -173,7 +184,7 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   return {
     from: first, to: today, days, moneyIn: Math.round(days.reduce((t, d) => t + d.amount, 0) * 100) / 100, moneyN: days.reduce((t, d) => t + d.n, 0),
     deaths, onHold, newHolds, waiting: { n: waitingList.length, oldestHours: oldest ? Math.floor((now - oldest) / 36e5) : null },
-    flags: { opened: flagsOpened, closed: flagsClosed }, reminders, admins, withdrawn,
+    flags: { opened: flagsOpened, closed: flagsClosed }, reminders, admins, withdrawn, proposals: props,
   };
 }
 
@@ -197,6 +208,8 @@ export function weekText(w, societyName = 'Busizwe Phuthuma') {
   lines.push(`Flags: ${w.flags.opened} new, ${w.flags.closed} looked at and fine.`);
   lines.push(`Reminders sent: ${w.reminders}.`);
   if ((w.withdrawn || []).length) lines.push(`Recordings withdrawn by the admin who made them: ${w.withdrawn.length}.`); // 2.82.0: a count only
+  const q = w.proposals; // 2.84.0: counts and rands only
+  if (q && (q.made || q.confirmed || q.rejected || q.putBack || q.expired)) lines.push(`Claude's proposals: ${q.made} made, ${q.confirmed} confirmed (${rand(q.amount)}), ${q.rejected} turned down, ${q.putBack} put back${q.expired ? `, ${q.expired} expired` : ''}.`);
   lines.push('', 'Izandla Ziyagezana.');
   return lines.join('\n');
 }

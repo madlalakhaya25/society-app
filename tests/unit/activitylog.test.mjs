@@ -22,11 +22,13 @@ const READS = [
   'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
   'adminSendList', 'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
   'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches', 'adminSeenPending',
+  'adminProposals', // 2.84.0: Claude's proposals, the list
 ];
 
 /** The money and member-changing actions the owner named (2.64.0): each must be an action, sorted as a change, and log. */
 const MUST_LOG = [
   'adminDecidePayment', 'adminUndoPayment', 'adminUndoClosedPayment', 'adminFixAmount', 'adminRecordCash', 'adminReopenPayment', 'adminRestorePayment', 'adminWithdrawPayment', // payments (2.82.0: withdraw my recording)
+  'adminProposalAdd', 'adminProposalOpen', 'adminProposalDecide', 'adminProposalPutBack', 'adminProposalSwitch', // 2.84.0: Claude proposes, two admins approve
   'adminEarly', 'adminBoost', 'adminPot', 'memberBoost', // early help, Help to finish, the pot
   'memberBuddy', 'buddyPay', // buddy
   'adminPayLink', 'payLinkPay', // 2.81.0: each member's own pay link

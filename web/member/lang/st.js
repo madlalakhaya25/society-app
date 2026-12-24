@@ -993,4 +993,7 @@ export default {
   "Please choose a day.": "Ka kopo kgetha letsatsi.",
   "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Kea leboha, {name}. Re fumane bopaki ba hao ({no}). Motsamaisi o tla bo hlahloba.",
   "This link does not work any more. Please ask an admin for a new one.": "Lehokela lena ha le sa sebetsa. Ka kopo kopa motsamaisi le lecha.",
+  // 2.84.0 (drafts, to be checked by the translator): a payment set to the amount the bank shows
+  "Payment {id} was corrected": "Tefo {id} e lokisitsoe",
+  "The amount was corrected to match the bank.": "Chelete e lokisitsoe hore e lumellane le banka.",
 };

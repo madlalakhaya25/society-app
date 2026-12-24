@@ -197,6 +197,16 @@ const actions = {
     done: [{ key: 'P-0420+P-0421', bp: 'BP-0106', member: 'Bongani Mthembu', pair: ['P-0420', 'P-0421'], decision: 'both-real', reason: 'two R75 on the statement', by: 'Owner', at: Date.parse('2026-11-28T10:00Z'), proof: '' }] },
   adminDoubleProof: { ok: true, proof: 'societies/x/payments/P-0420/P-0420 pair proof-1.png' },
   // 2.41.0, Fix the money (made up): money out not booked yet, a credit history to fix, a failed statement check and a fix waiting.
+  // 2.84.0: Claude's proposals (lib/adminproposals.js adminProposals), made up: one waiting for a first admin, one for a second.
+  adminProposals: { ok: true, on: true, super: true, sw: { on: true, by: 'Thandi', why: '', kinds: {} }, kinds: [{ kind: 'setAmount', label: 'Set a confirmed payment to its real amount', on: true }],
+    today: { day: '2026-11-25', made: 2, confirmed: 0 }, caps: { each: 500, day: 2000, waiting: 30, made: 50, confirmAtOnce: 10 },
+    list: [
+      { no: 'Q-0002', kind: 'setAmount', label: 'Set a confirmed payment to its real amount', statusNow: 'proposed', status: 'proposed', target: { payNo: 'P-0102', bp: 'BP-0104' }, change: { from: 150, to: 75, diff: -75 },
+        evidence: { lineKey: 'L1', line: { d: '2026-11-21', in: 75, bal: 1275 }, slipRead: 75 }, reason: 'bank line 21 Nov R75 and slip read R75 agree; P-0102 captured as R150', mayAccept: 'yes', mayConfirm: '', mine: { slip: false, line: false }, needSlip: true },
+      { no: 'Q-0001', kind: 'setAmount', label: 'Set a confirmed payment to its real amount', statusNow: 'accepted', status: 'accepted', target: { payNo: 'P-0101', bp: 'BP-0101' }, change: { from: 100, to: 75, diff: -25 },
+        evidence: { lineKey: 'L2', line: { d: '2026-11-20', in: 75, bal: 1200 } }, reason: 'bank line 20 Nov R75; P-0101 captured as R100', accepted: { by: 'Sipho', at: { $date: '2026-11-24T09:00:00Z' } },
+        mayAccept: '', mayConfirm: 'yes', mine: { slip: false, line: false }, needSlip: false },
+    ] },
   adminFixMoney: { ok: true, super: true,
     tools: [{ id: 'moneyOut', group: 'out', title: 'Money out not in the ledger', fn: 'adminBookOut', count: 4, ready: 3, line: '4 money-out bank lines are not in the ledger (R1,192.90): 3 ready to send, 1 waiting for a payout to be marked paid.' },
       { id: 'usedLine', group: 'credit', title: 'Credit used, but no "Used for" line', fn: 'adminUsedLineRepair', count: 1, ready: 1, bps: ['BP-0102'], line: '1 member\'s credit history is missing a "Used for" line (the credit stays the same).' }],

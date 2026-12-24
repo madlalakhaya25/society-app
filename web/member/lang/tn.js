@@ -993,4 +993,7 @@ export default {
   "Please choose a day.": "Tsweetswee tlhopha letlha.",
   "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Ke a leboga, {name}. Re amogetse bosupi jwa gago ({no}). Motsamaisi o tla bo tlhatlhoba.",
   "This link does not work any more. Please ask an admin for a new one.": "Kgolagano eno ga e sa dira. Tsweetswee kopa motsamaisi e ntšha.",
+  // 2.84.0 (drafts, to be checked by the translator): a payment set to the amount the bank shows
+  "Payment {id} was corrected": "Tuelo {id} e baakantswe",
+  "The amount was corrected to match the bank.": "Madi a baakantswe gore a dumalane le banka.",
 };

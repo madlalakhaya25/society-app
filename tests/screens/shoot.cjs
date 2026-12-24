@@ -142,7 +142,7 @@ function audit() {
   const ap = await a.evaluate(() => ({ approve: document.querySelectorAll('#todolist [data-fix][data-ok="1"]').length, mine: !!document.getElementById('part-mine') }));
   if (ap.approve !== 1 || !ap.mine) { payBad = true; console.log('NEEDS YOUR APPROVAL (2.47.0): expected one fix to approve and my own under Waiting for another admin; got ' + JSON.stringify(ap)); }
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'othertools', 'reconcile', 'bankgap', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap (Bank vs app); 2.64.0: problems (Errors and slow calls)
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'othertools', 'reconcile', 'bankgap', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap (Bank vs app); 2.64.0: problems (Errors and slow calls)
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.

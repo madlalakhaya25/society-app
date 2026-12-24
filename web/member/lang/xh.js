@@ -993,4 +993,7 @@ export default {
   "Please choose a day.": "Nceda ukhethe umhla.",
   "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Enkosi, {name}. Sifumene ubungqina bakho ({no}). Umlawuli uza kububhekisisa.",
   "This link does not work any more. Please ask an admin for a new one.": "Eli khonkco alisasebenzi. Nceda ucele umlawuli elitsha.",
+  // 2.84.0 (drafts, to be checked by the translator): a payment set to the amount the bank shows
+  "Payment {id} was corrected": "Intlawulo {id} ilungisiwe",
+  "The amount was corrected to match the bank.": "Imali ilungisiwe ukuze ifane nebhanki.",
 };

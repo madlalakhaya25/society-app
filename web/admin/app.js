@@ -37,6 +37,7 @@ const refTipView = later('./reftip.js', 'refTipView'); // 2.70.0, Reference remi
 const weekView = later('./week.js', 'weekView');
 const problemsView = later('./problems.js', 'problemsView'); // 2.64.0: Errors and slow calls (super admins and the owner)
 const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'), otherToolsView = later('./fixmoney.js', 'otherToolsView');
+const proposalsView = later('./proposals.js', 'proposalsView'); // 2.84.0: Claude's proposals (Fix the money)
 const [helpCellView, lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['helpCellView', 'lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
@@ -196,6 +197,7 @@ function navTo(name, tabIn) {
     if (v === 'admins') return adminsView();
     if (v === 'fixmoney') return fixMoneyView(); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this)
     if (v === 'othertools') return otherToolsView(); // 2.47.0
+    if (v === 'proposals') return proposalsView(); // 2.84.0: Claude proposes, two admins approve (full admins; adminnav.js moved)
     if (v === 'ledger') return ledgerView(undefined, to.mode);
     if (v === 'reconcile') return reconcileView(to.at);
     if (v === 'bankgap') return bankGapView(to.at); // 2.56.0

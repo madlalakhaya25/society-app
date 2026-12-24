@@ -46,6 +46,7 @@ export * from './adminfixmoney.js';
 export * from './adminclosedundo.js';
 export * from './adminhistory.js';
 export * from './withdraw.js'; // 2.82.0, an admin withdraws a payment they recorded
+export * from './adminproposals.js'; // 2.84.0, Claude proposes, two admins approve
 export { adminConfirmChange, adminStopChange } from './guard.js';
 export { adminPinLinkSet } from './adminpin.js';
 export { adminCellDecide } from './admincells.js';

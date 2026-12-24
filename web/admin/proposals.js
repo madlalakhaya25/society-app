@@ -1,0 +1,148 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.84.0, Claude's proposals (Fix the money > Claude's proposals; full admins). Claude proposes a fix it may (the first kind: a
+// confirmed payment set to the amount the bank and the slip show); a full admin accepts it (A); a different full admin opens the
+// slip and the bank line on the card and confirms it (B), at most 10 at once. Never the admin Claude works for as B, never the admin
+// who recorded what it corrects, never anyone about their own membership. "Not right" turns it down with a reason. A confirmed change
+// can be put back within 30 days, by the same two steps. The server checks everything again (lib/adminproposals.js); this page only
+// shows what each admin may do. Super admins switch it on or off here.
+import { esc, fmtWhen, R } from './format.js';
+import { S, $, superAdmin } from './state.js';
+import { view, back, loading, run, toast, twoStep } from './shell.js';
+
+const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
+const STATUS = { proposed: 'Waiting for a first admin', accepted: 'Waiting for a second admin', running: 'Being made', confirmed: 'Done', rejected: 'Turned down', expired: 'Expired', stale: 'Out of date' };
+const ticked = new Set();
+
+export function proposalsView() {
+  view(`<section>${back('fixmoney', 'Fix the money')}<h1>Claude's proposals</h1><div id="qp">${loading()}</div></section>`);
+  S.cur = 'proposals';
+  ticked.clear();
+  load();
+}
+
+async function load() {
+  const box = $('qp'); if (!box) return;
+  let o;
+  try { o = await run('adminProposals', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  if ($('qp')) paint(o || {});
+}
+
+/** What the card says the change is: the payment, the member's number, from and to. Never a name. */
+const what = (p) => {
+  const c = p.change || {}, t = p.target || {};
+  return `${esc(t.payNo || '')} · ${esc(t.bp || '')}: ${esc(R(c.from))} to ${esc(R(c.to))}`;
+};
+
+function paint(o) {
+  const list = o.list || [], waiting = list.filter((p) => ['proposed', 'accepted'].includes(p.statusNow)), done = list.filter((p) => !waiting.includes(p));
+  const caps = o.caps || {}, today = o.today || {};
+  const toConfirm = waiting.filter((p) => p.mayConfirm === 'yes');
+  $('qp').innerHTML = `${switchHtml(o)}
+    <p class="muted lead0">Claude only proposes. A full admin accepts, and a different full admin opens the slip and the bank line, then confirms. Members see only the new amount and "The amount was corrected to match the bank."</p>
+    <p class="muted">Today: ${Number(today.made || 0)} of ${Number(caps.made || 50)} made, ${esc(R(today.confirmed || 0))} of ${esc(R(caps.day || 2000))} confirmed. At most ${esc(R(caps.each || 500))} a proposal, ${Number(caps.waiting || 30)} waiting.</p>
+    ${waiting.length ? waiting.map(cardHtml).join('') : '<p class="msg ok">Nothing waiting.</p>'}
+    ${toConfirm.length > 1 ? `<button class="btn" type="button" id="qp-many">Confirm the ticked ones</button>` : ''}
+    ${done.length ? `<details class="acc grp"><summary><span>Decided (${done.length})</span></summary>${done.map(cardHtml).join('')}</details>` : ''}`;
+  wire(o);
+}
+
+/** The switch: super admins only (off needs a reason, and waiting ones are frozen). */
+function switchHtml(o) {
+  const sw = o.sw || {};
+  const state = o.on ? '<span class="chip ok">On</span>' : '<span class="chip warn">Off</span>';
+  const kinds = (o.kinds || []).map((k) => `<p>${esc(k.label)} ${k.on ? '<span class="chip ok">On</span>' : '<span class="chip warn">Off</span>'}${(sw.kinds || {})[k.kind] && sw.kinds[k.kind].auto ? ` <small class="muted">switched off by itself: ${esc(sw.kinds[k.kind].why || '')}</small>` : ''}${superAdmin() ? ` <button class="btn alt sm" type="button" data-qpkind="${esc(k.kind)}" data-on="${k.on ? '' : '1'}">${k.on ? 'Switch off' : 'Switch on'}</button>` : ''}</p>`).join('');
+  return `<details class="acc grp" id="qp-sw"><summary><span>Claude's proposals ${state}</span></summary>
+    ${sw.by ? `<p class="muted">${o.on ? 'Switched on' : 'Switched off'} by ${esc(sw.by)}${sw.at ? `, ${esc(fmtWhen(sw.at))}` : ''}${sw.why ? `. Why: ${esc(sw.why)}` : ''}</p>` : ''}
+    ${kinds}
+    ${superAdmin() ? `<label for="qp-why">Why (to switch off)</label><input id="qp-why" maxlength="160" autocomplete="off"><button class="btn alt" type="button" id="qp-onoff" data-on="${o.on ? '' : '1'}">${o.on ? "Switch Claude's proposals off" : "Switch Claude's proposals on"}</button>` : '<p class="muted">A super admin switches this on or off.</p>'}</details>`;
+}
+
+function cardHtml(p) {
+  const ev = p.evidence || {}, line = ev.line || {}, mine = p.mine || {};
+  const why = (x) => (x && x !== 'yes' ? `<p class="muted">${esc(x)}</p>` : '');
+  const status = `<span class="chip ${p.statusNow === 'confirmed' ? 'ok' : ['rejected', 'expired', 'stale'].includes(p.statusNow) ? 'warn' : 'info'}">${esc(STATUS[p.statusNow] || p.statusNow)}</span>`;
+  const facts = [
+    `<p><b>${esc(p.no)}</b> ${status}${p.kind === 'putBack' ? ` <small class="muted">puts back ${esc(p.of || '')}</small>` : ''}</p>`,
+    `<p>${what(p)}</p>`,
+    `<p class="muted">${esc(p.label || '')}. Bank line ${esc(line.d || '')} ${esc(R(line.in))}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
+    `<p class="muted">Why: ${esc(p.reason || '')}</p>`,
+    p.accepted ? `<p class="muted">Accepted by ${esc(p.accepted.by || '')}${p.accepted.at ? `, ${esc(fmtWhen(p.accepted.at))}` : ''}</p>` : '',
+    p.confirmed ? `<p class="muted">Confirmed by ${esc(p.confirmed.by || '')}${p.confirmed.at ? `, ${esc(fmtWhen(p.confirmed.at))}` : ''}</p>` : '',
+    p.rejected ? `<p class="muted">Turned down by ${esc(p.rejected.by || '')}: ${esc((CHIPS.find((c) => c[0] === p.rejected.chip) || [])[1] || '')}${p.rejected.note ? `. ${esc(p.rejected.note)}` : ''}</p>` : '',
+    p.staleWhy ? `<p class="muted">${esc(p.staleWhy)}</p>` : '',
+    p.putBack ? `<p class="muted">Put back (${esc(p.putBack)}).</p>` : '',
+  ].join('');
+  let acts = '';
+  if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">Accept</button>` : why(p.mayAccept);
+  if (p.statusNow === 'accepted') {
+    const opened = !!mine.line && (!p.needSlip || !!mine.slip);
+    acts = `${p.needSlip ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="slip">Open the slip${mine.slip ? ' ✓' : ''}</button>` : ''}
+      <button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line">Open the bank line${mine.line ? ' ✓' : ''}</button><div class="qpline" id="qpl-${esc(p.no)}"></div>
+      ${p.mayConfirm === 'yes' ? `<label class="tick"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}> Tick to confirm with others</label>
+        <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>` : why(p.mayConfirm)}`;
+  }
+  if (['proposed', 'accepted'].includes(p.statusNow)) {
+    acts += `<details class="acc"><summary><span>Not right</span></summary>${CHIPS.map(([k, label]) => `<button class="btn alt sm" type="button" data-qpreject="${esc(p.no)}" data-chip="${k}">${label}</button>`).join(' ')}
+      <label for="qpn-${esc(p.no)}">Note (optional)</label><input id="qpn-${esc(p.no)}" maxlength="160" autocomplete="off"></details>`;
+  }
+  if (p.statusNow === 'confirmed' && p.mayPutBack === 'yes') {
+    acts += `<details class="acc"><summary><span>Put back</span></summary><label for="qpb-${esc(p.no)}">Why it goes back</label><input id="qpb-${esc(p.no)}" maxlength="160" autocomplete="off">
+      <button class="btn alt" type="button" data-qpputback="${esc(p.no)}">Ask to put it back</button><p class="muted">A different full admin confirms it.</p></details>`;
+  }
+  return `<div class="card qpcard" data-qp="${esc(p.no)}">${facts}${acts}</div>`;
+}
+
+const again = () => load();
+const failed = (e) => toast(e.message, 'err');
+/** Each result on its own: one that could not be made says why; the others are made. */
+const said = (r, done) => {
+  const bad = ((r && r.results) || []).filter((x) => !x.ok);
+  if (bad.length) toast(bad.map((x) => `${x.no}: ${x.error}`).join(' · '), 'err'); else toast(done, 'ok');
+};
+
+function wire(o) {
+  const box = $('qp');
+  box.querySelectorAll('[data-qpaccept]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'accept', no: b.dataset.qpaccept }, 'Accepting…').then((r) => { said(r, 'Accepted. A different full admin confirms it.'); again(); }, failed)); });
+  box.querySelectorAll('[data-qpopen]').forEach((b) => {
+    b.onclick = () => run('adminProposalOpen', { no: b.dataset.qpopen, what: b.dataset.what }, 'Opening…').then((r) => {
+      if (r && r.url) window.open(r.url, '_blank', 'noopener');
+      if (r && r.line) { const el = $(`qpl-${b.dataset.qpopen}`); if (el) el.innerHTML = `<p class="muted">Bank line ${esc(r.line.d)}: ${esc(R(r.line.in))} in, balance ${esc(R(r.line.bal))}. ${esc(r.line.desc)}</p>`; }
+      const card = b.closest('.qpcard'); b.textContent = b.textContent.replace(/ ✓$/, '') + ' ✓'; b.dataset.done = '1';
+      const all = [...card.querySelectorAll('[data-qpopen]')].every((x) => x.dataset.done || / ✓$/.test(x.textContent));
+      if (all) card.querySelectorAll('[data-qpconfirm], [data-qptick]').forEach((x) => { x.disabled = false; });
+    }, failed);
+  });
+  box.querySelectorAll('[data-qptick]').forEach((c) => { c.onchange = () => { if (c.checked) ticked.add(c.dataset.qptick); else ticked.delete(c.dataset.qptick); }; });
+  box.querySelectorAll('[data-qpconfirm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'confirm', no: b.dataset.qpconfirm }, 'Confirming…').then((r) => { said(r, 'Confirmed. The change is made.'); again(); }, failed)); });
+  const many = $('qp-many');
+  if (many) many.onclick = () => {
+    const nos = [...ticked];
+    if (!nos.length) return toast('Tick the ones you opened and checked.');
+    if (nos.length > Number((o.caps || {}).confirmAtOnce || 10)) return toast(`Confirm at most ${Number((o.caps || {}).confirmAtOnce || 10)} at a time.`);
+    twoStep(many, () => run('adminProposalDecide', { step: 'confirm', nos }, 'Confirming…').then((r) => { said(r, `Confirmed ${r && r.done} of ${nos.length}.`); ticked.clear(); again(); }, failed));
+  };
+  box.querySelectorAll('[data-qpreject]').forEach((b) => {
+    b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'reject', no: b.dataset.qpreject, chip: b.dataset.chip, note: ($(`qpn-${b.dataset.qpreject}`) || {}).value || '' }, 'Saving…')
+      .then(() => { toast('Turned down. Nothing changed.', 'ok'); again(); }, failed));
+  });
+  box.querySelectorAll('[data-qpputback]').forEach((b) => {
+    b.onclick = () => {
+      const why = (($(`qpb-${b.dataset.qpputback}`) || {}).value || '').trim();
+      if (why.length < 3) return toast('Say why it goes back (it is kept in the log).');
+      twoStep(b, () => run('adminProposalPutBack', { no: b.dataset.qpputback, reason: why }, 'Sending…').then((r) => { toast(`Sent to a second admin (${r && r.no}). Nothing has changed yet.`, 'info'); again(); }, failed));
+    };
+  });
+  const onoff = $('qp-onoff');
+  if (onoff) onoff.onclick = () => {
+    const on = !!onoff.dataset.on, why = ($('qp-why').value || '').trim();
+    if (!on && why.length < 3) { $('qp-why').focus(); return toast('Say why (it is kept in the log).'); }
+    twoStep(onoff, () => run('adminProposalSwitch', { on, reason: why }, 'Saving…').then(() => { toast(on ? 'Switched on' : 'Switched off. Waiting ones are frozen.', 'ok'); again(); }, failed));
+  };
+  box.querySelectorAll('[data-qpkind]').forEach((b) => {
+    b.onclick = () => {
+      const on = !!b.dataset.on, why = (($('qp-why') || {}).value || '').trim();
+      if (!on && why.length < 3) { if ($('qp-why')) $('qp-why').focus(); return toast('Say why (it is kept in the log).'); }
+      twoStep(b, () => run('adminProposalSwitch', { on, kind: b.dataset.qpkind, reason: why }, 'Saving…').then(() => { toast(on ? 'Switched on' : 'Switched off', 'ok'); again(); }, failed));
+    };
+  });
+}
