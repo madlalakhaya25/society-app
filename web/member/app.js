@@ -2473,7 +2473,8 @@ try {
 /*
  * 2.81.0 (the owner, 24 Dec 2026): a member opens their own pay link (?pay=…), sent by an admin on WhatsApp (the server's paylink.js).
  * No sign-in and nothing to type but the proof: first name, what they owe, the bank details with their BP number as the reference.
- * The link leaves the address bar at once (and the page sends no referrer), so it is not kept in the history or passed on. Whoever
+ * The link leaves the address bar at once and the page sends no referrer, so it is not passed on; the browser may still keep the
+ * visit in its own history (and WhatsApp keeps the message), so it works 14 days and one proof only. Whoever
  * is signed in on this phone stays signed in: the page changes nothing else. "I will pay on" and "I need help" are WhatsApp messages
  * to the society's help number, which the member sends themselves; the page saves nothing for them.
  */

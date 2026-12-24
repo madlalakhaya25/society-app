@@ -39,7 +39,7 @@ export function moreHtml(tab) {
     if (!m.remind.length) return (score ? `<p><b>${esc(score)}</b></p>` : '') + empty('Nobody to remind today.');
     const left = m.remind.filter((r) => !r.reminded);
     return `${score ? `<p><b>${esc(score)}</b></p>` : ''}<p class="muted">Members who still owe a contribution: on day 3, on the last day before their family's support goes on hold, and on days 1 and 3 of a new hold (after that they are in On hold). At most three reminders for each contribution; a member drops off once they pay or a payment waits for a check. Each Remind opens WhatsApp with the message written for you; the app cannot send WhatsApp on its own.</p>
-      ${left.length ? `<div class="row tools"><button class="btn" type="button" id="rt-all">Remind all ${left.length} on WhatsApp</button></div>` : ''}<div class="card">${m.remind.map((r) => remindLine(r, wa(r.c, msgFor(r)), !!S.payLinks[r.bp])).join('')}</div>`;
+      ${left.length ? `<div class="row tools"><button class="btn" type="button" id="rt-all">Remind all ${left.length} on WhatsApp</button></div>` : ''}<div class="card">${m.remind.map((r) => remindLine(r, wa(r.c, msgFor(r)), !!S.payLinks[r.bp], full())).join('')}</div>`;
   }
   if (tab === 'extra') return (m.extra || []).length ? m.extra.map((a, i) => extraCard(a, i)).join('') : empty();
   if (tab === 'payerlinks') {

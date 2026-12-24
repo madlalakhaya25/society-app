@@ -25,7 +25,7 @@ const member = (n, extra = {}) => ({ bp: `BP-000${n}`, name: `Invented${n} Perso
 test.before(async () => {
   await seed({
     [S]: { name: 'Pay Link Test', regFee: 65, levy: 75, maxMembers: 10, popiaVersion: '2026-11', rulesVersion: '2026-11-01', memberUrl: 'https://members.example.com', owners: [E.s],
-      bank: { bank: 'Test Bank', accountNumber: '000' } },
+      bank: { bank: 'Test Bank', accountNumber: '000', note: 'made-up note for admins only' } }, // the page gets the bank details only
     [`${S}/admins/${E.a}`]: { email: E.a, name: 'Admin A', role: 'full' },
     [`${S}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
     [`${S}/admins/${E.l}`]: { email: E.l, name: 'Admin L', role: 'limited' },
@@ -63,6 +63,10 @@ test('one proof, as the member\'s own payment waiting for a check by a different
   assert.ok((await readDoc(`${S}/members/BP-0001`)).onHold, 'a proof never ends a hold before it is checked');
   assert.strictEqual(await errOf(look(token)), NO_LINK);
   assert.strictEqual(await errOf(nobody.call('payLinkPay', { sid: SID, token, amount: 75, paidOn: today, file: freshPdf() }, from())), NO_LINK);
+  // 2.81.0, the security review: the admin who made the link could have sent this proof, so they never confirm it; another admin does.
+  assert.deepStrictEqual(p.payLinkBy, { by: 'Admin A', byEmail: E.a });
+  assert.strictEqual(await errOf(A.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' })), "You made this member's pay link, so a different admin must confirm the payment sent with it.");
+  assert.strictEqual((await readDoc(`${S}/payments/${payNo}`)).status, 'to-check');
   await B.call('adminDecidePayment', { sid: SID, no: payNo, decision: 'confirmed' });
   assert.strictEqual((await readDoc(`${S}/payments/${payNo}`)).status, 'confirmed');
 });
@@ -73,6 +77,13 @@ test('only full admins: never a limited admin, a member or Claude', async () => 
   assert.match(await errOf(R.call('adminPayLink', { sid: SID, op: 'make', bp: 'BP-0002' })), /Claude \(the robot\) cannot do this/);
   assert.match(await errOf(nobody.call('adminPayLink', { sid: SID, op: 'make', bp: 'BP-0002' })), /sign in with your Google/);
   assert.match(await errOf(A.call('adminPayLink', { sid: SID, op: 'make', bp: 'BP-0003' })), /owes nothing right now/);
+});
+
+test('a file that is not what its type says is refused, and the link still works', async () => {
+  const { token } = await make('BP-0002');
+  assert.strictEqual(await errOf(nobody.call('payLinkPay', { sid: SID, token, amount: 75, paidOn: today, file: { type: 'application/pdf', data: Buffer.from('<html>made up</html>').toString('base64') } }, from())), 'Please use a photo or a PDF file.');
+  assert.strictEqual((await look(token)).bp, 'BP-0002');
+  await A.call('adminPayLink', { sid: SID, op: 'stop', bp: 'BP-0002' });
 });
 
 test('a new link stops the old one, Stop stops it at once, and every link that does not work reads the same', async () => {

@@ -15,8 +15,9 @@ import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { onCall, fail, db, env } from './core.js';
 import { newLinkToken } from './loginlink.js';
-import { dailyIpTry } from './throttle.js';
-import { load, who, saveSlip, once } from './member.js';
+import { dailyIpTry, societyKnown } from './throttle.js';
+import { claimId, claimLink, useLink, releaseLink, markUsed } from './linkclaim.js';
+import { load, who, saveSlip, checkSlip, once } from './member.js';
 import { lateItems, mourning, openCallsOf, requestsOf, sentOf } from './pledge.js';
 import { log, memberBy } from './adminauth.js';
 
@@ -45,7 +46,7 @@ export function askOf(society, member, openCalls, sent, now = Date.now()) {
   return { late: false, items: rules.owedItems(society, member, openCalls, sent || []).filter((o) => o.amount > 0) };
 }
 /** Did the member ask to leave during this hold (as pledge.js choiceOf: a choice counts only for the hold it was made in)? */
-const leaving = (member, p) => !!(p && p.choice === 'leave' && !p.doneAt && member.onHold && rules.toMs(p.at) >= rules.toMs(member.onHold.since));
+export const leaving = (member, p) => !!(p && p.choice === 'leave' && !p.doneAt && member.onHold && rules.toMs(p.at) >= rules.toMs(member.onHold.since));
 
 export const memberBuddy = onCall(async (req) => {
   const { sid, bp } = who(req);
@@ -72,6 +73,7 @@ export const memberBuddy = onCall(async (req) => {
 async function open(req) {
   const { sid, token } = req.data || {}, now = Date.now();
   if (!/^[a-z0-9-]{3,40}$/.test(String(sid || '')) || !/^[a-z0-9]{20}$/.test(String(token || ''))) fail(NO_LINK);
+  if (!(await societyKnown(sid, now))) fail(NO_LINK); // 2.81.0: a made-up society writes no limit record
   if (!(await dailyIpTry(sid, 'buddyip', req.ip, now, LOOKS_PER_IP))) fail('Too many tries today. Please try again tomorrow.');
   const hash = await hashOf(sid, token), l = (await linkRef(sid, hash).get()).data();
   if (!l || !(l.exp > now)) fail(NO_LINK);
@@ -98,13 +100,19 @@ export const buddyPay = onCall(async (req) => {
   const o = await open(req), bp = o.member.bp;
   const from = String(d.from || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (from.length < 2) fail('Please type your name.');
+  const slip = { amount: d.amount, paidOn: d.paidOn, method: 'EFT', file: d.file };
+  checkSlip(slip); // 2.81.0: a proof that cannot be saved never touches the link
   return once(o.sid, k && 'buddy' + k, async () => {
-    // One proof for each link: the link is taken first, so two copies sent at once are never two payments. If saving fails, it is put back.
-    const took = await db().runTransaction(async (tx) => { const l = (await tx.get(linkRef(o.sid, o.hash))).data(); if (l) tx.delete(linkRef(o.sid, o.hash)); return !!l; });
-    if (!took) fail(NO_LINK);
+    // One proof for each link (2.81.0, linkclaim.js): the link is claimed in a transaction, so two copies sent at once are never two
+    // payments, and deleted once the proof is saved. If saving fails, the claim is let go only if the link is still there (a new link
+    // made during the save is not undone), and the member's record forgets the link only while it is still this one. usedNo is always
+    // kept: the 6 months count from it.
+    const id = claimId(), ref = linkRef(o.sid, o.hash);
+    if (!(await claimLink(ref, id))) fail(NO_LINK);
     let r;
-    try { r = await saveSlip(o.sid, bp, { amount: d.amount, paidOn: d.paidOn, method: 'EFT', file: d.file }, o.society, o.member, from); } catch (e) { await linkRef(o.sid, o.hash).set(o.link); throw e; }
-    await mineRef(o.sid, bp).set({ hash: '', usedNo: r.payNo, usedAt: new Date() }, { merge: true });
+    try { r = await saveSlip(o.sid, bp, slip, o.society, o.member, from); } catch (e) { await releaseLink(ref, id); throw e; }
+    await useLink(ref, id);
+    await markUsed(mineRef(o.sid, bp), o.hash, { usedNo: r.payNo, usedAt: new Date() }, { hash: '' });
     return { payNo: r.payNo };
   });
 });

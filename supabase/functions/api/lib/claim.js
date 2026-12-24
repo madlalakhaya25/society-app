@@ -83,7 +83,8 @@ export function claimBlock(email, p, now = Date.now()) {
 }
 /**
  * Two-admin rule: why the admin with this email may not CONFIRM this payment, or '' (rejecting is not stopped by it). Not the admin
- * who recorded it (or for whom Claude recorded it), who had Claude add its proof, who re-opened it, or who changed its amount.
+ * who recorded it (or for whom Claude recorded it), who had Claude add its proof, who re-opened it, who changed its amount, or who made
+ * the pay link it was sent with (2.81.0).
  */
 export function confirmBlock(email, p) {
   if (!p) return '';
@@ -93,6 +94,8 @@ export function confirmBlock(email, p) {
   if (p.proofAddedVia && me(p.proofAddedByEmail)) return 'Claude added the proof of this payment for you. A different admin must confirm it.';
   if (p.reopened && me(p.reopened.byEmail)) return 'You re-opened this payment. A different admin must confirm it.';
   if (p.amountFixedBy && me(p.amountFixedBy.byEmail)) return 'You changed the amount, so a different admin must confirm this payment.';
+  // 2.81.0: whoever made a member's pay link could open it and send a proof themselves (paylink.js), so they never confirm it.
+  if (p.payLinkBy && me(p.payLinkBy.byEmail)) return 'You made this member\'s pay link, so a different admin must confirm the payment sent with it.';
   return '';
 }
 /**
@@ -106,7 +109,7 @@ export function confirmBlock(email, p) {
 export function stuckWith(email, p) {
   const low = (e) => String(e || '').toLowerCase(), me = low(email);
   if (!me || !p || !confirmBlock(email, p)) return '';
-  if (low(p.recordedBy) === me || (p.proofAddedVia && low(p.proofAddedByEmail) === me)) return '';
+  if (low(p.recordedBy) === me || (p.proofAddedVia && low(p.proofAddedByEmail) === me) || (p.payLinkBy && low(p.payLinkBy.byEmail) === me)) return ''; // 2.81.0: never the pay link's maker
   const re = p.reopened || {}, am = p.amountFixedBy || {}, reBy = low(re.byEmail), amBy = low(am.byEmail);
   if (!reBy || !amBy || reBy === amBy) return '';
   if (reBy === me) return msOf(am.at) && msOf(am.at) >= msOf(re.at) ? String(am.by || 'another admin') : '';

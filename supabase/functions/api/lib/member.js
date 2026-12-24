@@ -78,7 +78,34 @@ export function takeFile(file, maxBytes, tooBig) {
   try { buf = Uint8Array.from(atob(String(file.data)), (c) => c.charCodeAt(0)); } catch { fail('The file could not be read. Please try again.'); }
   if (!buf.length) fail('The file is empty. Please try again.');
   if (buf.length > maxBytes) fail(tooBig);
+  if (!looksLike(buf, file.type)) fail('Please use a photo or a PDF file.'); // 2.81.0: the file must really be what it says
   return { buf, ext, type: file.type };
+}
+
+/**
+ * 2.81.0 (the security review of 24 Dec 2026): the first bytes of a file match the type the page said, so a page cannot send any file
+ * under a picture's or a PDF's name. JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A; WebP RIFF....WEBP; HEIC/HEIF ....ftyp; PDF "%PDF"
+ * in the first 1024 bytes (the format allows a little before it).
+ */
+export function looksLike(buf, type) {
+  const at = (i, ...b) => b.every((x, j) => buf[i + j] === x), txt = (i, t) => at(i, ...[...t].map((c) => c.charCodeAt(0)));
+  if (type === 'image/jpeg') return at(0, 0xff, 0xd8, 0xff);
+  if (type === 'image/png') return at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+  if (type === 'image/webp') return txt(0, 'RIFF') && txt(8, 'WEBP');
+  if (type === 'image/heic' || type === 'image/heif') return txt(4, 'ftyp');
+  if (type === 'application/pdf') { for (let i = 0; i < Math.min(buf.length - 3, 1024); i++) if (txt(i, '%PDF')) return true; return false; }
+  return false;
+}
+
+/**
+ * 2.81.0: the checks of a proof that need nothing from the store (amount, date, the file), so a link is not claimed for a proof that
+ * cannot be saved (paylink.js, buddy.js). saveSlip checks them again.
+ */
+export function checkSlip(d) {
+  const amount = Math.round(Number(d.amount) * 100) / 100;
+  if (!(amount > 0 && amount < 100000)) fail('Please check the amount.');
+  if (!rules.validPastDate(String(d.paidOn || ''), 2020)) fail('Please check the date you paid.');
+  takeFile(d.file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please send a photo of the slip instead.');
 }
 
 /**
@@ -141,7 +168,11 @@ export const submitPayment = onCall(async (req) => {
 });
 
 /** Save a proof of payment for this member (submitPayment, and 2.52.0 buddyPay: buddy, the name of the person who paid for them). */
-export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLink = false } = {}) {
+/**
+ * payLink (2.81.0): { by, byEmail }, the admin who made the member's pay link the proof came with: kept on the payment (payLinkBy), so
+ * that admin never confirms it (claim.js confirmBlock).
+ */
+export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLink = null } = {}) {
   const [callsSnap, pendingSnap] = await Promise.all([
     db().collection(`societies/${sid}/calls`).where('open', '==', true).get(),
     db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
@@ -197,7 +228,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLin
   const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;
   const checks = [];
   if (buddy) checks.push(`Paid by a buddy, ${buddy}, with the member's own link`);
-  if (payLink) checks.push('Sent with the member\'s own pay link (no sign-in)'); // 2.81.0 (paylink.js)
+  if (payLink) checks.push(`Sent with the member's own pay link (no sign-in), made by ${payLink.by || 'an admin'}`); // 2.81.0 (paylink.js)
   const a = rules.planFor(rest, items, owed, society);
   // 2.54.0: R5 the member chose to add for the boost pot. It counts only when it is left over after everything the payment pays.
   const pot = d.pot === true && potOn(society) && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
@@ -240,7 +271,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLin
   await env.files.upload(path, f.buf, f.type);
   await db().doc(`societies/${sid}/payments/${no}`).set({
     no, bp, member: `${member.name} ${member.surname}`.trim(), items, amount, due, plan, paidOn, method,
-    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(pot ? { pot } : {}), ...(give ? { helps: Object.keys(helpMap) } : {}), ...(held ? { held } : {}), status: 'to-check',
+    from: codes.normCell(member.cell), file: path, fileHash, ...(phash ? { phash } : {}), checks: checks.join('; '), doubles, ...(buddy ? { buddy } : {}), ...(payLink ? { payLinkBy: { by: String(payLink.by || ''), byEmail: String(payLink.byEmail || '').toLowerCase() } } : {}), ...(pot ? { pot } : {}), ...(give ? { helps: Object.keys(helpMap) } : {}), ...(held ? { held } : {}), status: 'to-check',
     receivedAt: FieldValue.serverTimestamp(),
   });
   // 2.64.0: in the activity log too (amounts and numbers only; never the buddy's name, which stays on the payment for the admins).

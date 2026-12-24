@@ -14,10 +14,13 @@
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { onCall, fail, db, env } from './core.js';
-import { dailyIpTry } from './throttle.js';
-import { saveSlip, once } from './member.js';
-import { openCallsOf, sentOf } from './pledge.js';
-import { asAdmin, log } from './adminauth.js';
+import { dailyIpTry, societyKnown } from './throttle.js';
+import { saveSlip, checkSlip, once } from './member.js';
+import { openCallsOf, sentOf, mourning, requestsOf } from './pledge.js';
+import { leaving } from './buddy.js';
+import { asAdmin, log, withMember } from './adminauth.js';
+import { addReset } from './resets.js';
+import { claimId, claimLink, useLink, releaseLink, markUsed } from './linkclaim.js';
 
 export const LINK_DAYS = 14, LOOKS_PER_IP = 60, TOKEN_LEN = 32;
 const DAY = 864e5;
@@ -68,16 +71,26 @@ export const adminPayLink = onCall(async (req) => {
   if (op !== 'make') fail('Unknown action.');
   const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
   if (!m || m.status !== 'active') fail('A pay link is only for a member on the main list.');
+  // 2.81.0 (the security review of 24 Dec 2026): as the buddy link, never for a family in mourning or a member who asked to leave: an
+  // admin speaks to them instead of sending a payment page.
+  const [pl, requests] = await Promise.all([db().doc(`societies/${sid}/pledges/${B}`).get().then((d) => d.data()), requestsOf(sid, B)]);
+  if (mourning(m, requests, now)) fail(`${B}'s family is dealing with a death. Please phone them instead of sending a pay link.`);
+  if (leaving(m, pl)) fail(`${B} asked to leave. Please speak to them instead of sending a pay link.`);
   const site = String(society.memberUrl || '').trim().replace(/\/+$/, '');
   if (!site) fail('The member site address is not set up yet.');
   const owed = owedNow(society, m, await openCallsOf(sid), await sentOf(sid, B));
   if (!owed.length) fail(`${B} owes nothing right now (or a payment waits for a check), so there is no pay link to send.`);
   const token = newPayToken(), hash = await hashOf(sid, token), exp = now + LINK_DAYS * DAY;
-  await db().runTransaction(async (tx) => {
+  // 2.81.0 (the security review of 24 Dec 2026): the admin who makes the link could open it and send a proof with it themselves. So
+  // the link keeps who made it, the payment sent with it says so (payLinkBy), and that admin never confirms it (claim.js
+  // confirmBlock); for 30 days they do not confirm any payment sent from the member's account either (resets.js), as for a sign-in link.
+  const by = String(admin.name || ''), byEmail = String(admin.email || '').toLowerCase();
+  await withMember(sid, B, async (member, tx) => {
     const old = (await tx.get(mineRef(sid, B))).data();
-    if (old && old.hash) tx.delete(linkRef(sid, old.hash));
-    tx.set(linkRef(sid, hash), { bp: B, exp });
-    tx.set(mineRef(sid, B), { hash, exp, at: new Date(now), by: admin.name });
+    if (old && old.hash) tx.delete(linkRef(sid, old.hash)); // a link being used at this moment too: its proof still saves, once
+    tx.set(linkRef(sid, hash), { bp: B, exp, by, byEmail });
+    tx.set(mineRef(sid, B), { hash, exp, at: new Date(now), by });
+    addReset(member, 'paylink', admin, new Date(now));
     log(sid, admin, 'Made a pay link', `${B}: works ${LINK_DAYS} days, for one proof${old && old.hash ? ' (the earlier link stopped working)' : ''}`, tx); // 2.64.0
   });
   // The token is in the address only, never in a record: the BP number is not in the address either.
@@ -96,6 +109,8 @@ const NO_LINK = 'This link does not work any more. Please ask an admin for a new
 async function openLink(req) {
   const { sid, token } = req.data || {}, now = Date.now();
   if (!SID_RE.test(String(sid || '')) || !TOKEN_RE.test(String(token || ''))) fail(NO_LINK);
+  // 2.81.0: a made-up society writes no limit record (throttle.js societyKnown).
+  if (!(await societyKnown(sid, now))) fail(NO_LINK);
   if (!(await dailyIpTry(sid, 'paylinkip', req.ip, now, LOOKS_PER_IP))) fail('Too many tries today. Please try again tomorrow.');
   return { sid, now, hash: await hashOf(sid, token) };
 }
@@ -111,7 +126,9 @@ async function memberOf({ sid, now, hash }) {
 /** Only what the page needs: never the surname, cellphone, family, hold or anything about other members. amount 0: nothing to pay. */
 export const payLinkInfo = onCall(async (req) => {
   const { link, society, member, owed } = await memberOf(await openLink(req));
-  return { name: String(member.name || '').trim().split(/\s+/)[0], bp: member.bp, amount: total(owed), bank: society.bank || {}, until: link.exp };
+  // 2.81.0: only the four bank details the page shows, never anything else kept with them.
+  const b = society.bank || {}, bank = Object.fromEntries(['bank', 'accountName', 'accountNumber', 'branchCode'].filter((f) => b[f] != null).map((f) => [f, String(b[f])]));
+  return { name: String(member.name || '').trim().split(/\s+/)[0], bp: member.bp, amount: total(owed), bank, until: link.exp };
 });
 
 export const payLinkPay = onCall(async (req) => {
@@ -123,15 +140,20 @@ export const payLinkPay = onCall(async (req) => {
     const r = ((await db().doc(`societies/${o.sid}/private/requests/ids/${rid}`).get()).data() || {}).result;
     if (r && r.payNo) return { payNo: r.payNo };
   }
-  const { link, society, member, owed } = await memberOf(o), bp = member.bp;
+  const { society, member, owed } = await memberOf(o), bp = member.bp;
   if (!owed.length) fail('Nothing to pay right now. Thank you!');
+  const slip = { amount: d.amount, paidOn: d.paidOn, method: 'EFT', file: d.file };
+  checkSlip(slip); // a proof that cannot be saved never touches the link
   return once(o.sid, rid, async () => {
-    // One proof for each link: the link is taken first, so two copies sent at once are never two payments. If saving fails, it is put back.
-    const took = await db().runTransaction(async (tx) => { const l = (await tx.get(linkRef(o.sid, o.hash))).data(); if (l) tx.delete(linkRef(o.sid, o.hash)); return !!l; });
-    if (!took) fail(NO_LINK);
+    // One proof for each link (linkclaim.js): the link is claimed in a transaction, so two copies sent at once are never two payments;
+    // it is deleted once the proof is saved. If saving fails, the claim is let go only if the link is still there (Stop or a new link
+    // during the save keeps it stopped), and the member's record forgets the link only while it is still this one.
+    const id = claimId(), ref = linkRef(o.sid, o.hash), link = await claimLink(ref, id);
+    if (!link) fail(NO_LINK);
     let r;
-    try { r = await saveSlip(o.sid, bp, { amount: d.amount, paidOn: d.paidOn, method: 'EFT', file: d.file }, society, member, '', { payLink: true }); } catch (e) { await linkRef(o.sid, o.hash).set(link); throw e; }
-    await mineRef(o.sid, bp).set({ hash: '', exp: 0, usedNo: r.payNo, usedAt: new Date() }, { merge: true });
+    try { r = await saveSlip(o.sid, bp, slip, society, member, '', { payLink: { by: link.by, byEmail: link.byEmail } }); } catch (e) { await releaseLink(ref, id); throw e; }
+    await useLink(ref, id);
+    await markUsed(mineRef(o.sid, bp), o.hash, { usedNo: r.payNo, usedAt: new Date() }, { hash: '', exp: 0 });
     return { payNo: r.payNo };
   });
 });

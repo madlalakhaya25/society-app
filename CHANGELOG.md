@@ -13,7 +13,15 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ### Security
 - The link is 32 letters and digits (about 158 bits) from the system's secure random numbers; only a scrambled copy with the server's secret is kept. The 14 days are checked on the server. A made-up, old, replaced, stopped, used or expired link, or one for a member who left, all read "This link does not work any more. Please ask an admin for a new one." One internet address gets 60 looks a day. The page is told only the first name, BP number, amount, bank details and the end date.
-- The link leaves the address bar as soon as the page opens; the member site sends no referrer (`Referrer-Policy: no-referrer` and a meta tag), and a page opened with something in its address is not kept in the saved copy on the phone (both sites). The server's answers are never cached (`Cache-Control: no-store`).
+- The link leaves the address bar as soon as the page opens (the browser may still keep the visit in its own history, so the link works 14 days and for one proof only); the member site sends no referrer (`Referrer-Policy: no-referrer` and a meta tag), and a page opened with something in its address is not kept in the saved copy on the phone (both sites). The server's answers are never cached (`Cache-Control: no-store`).
+
+### Security review (24 December 2026), fixed before release
+- **The admin who makes a member's pay link never confirms a payment sent with it.** The link keeps who made it, the payment says so ("made by …" in its checks), and the two-admin rule stops that admin, also as a super admin with a reason ("You made this member's pay link, so a different admin must confirm the payment sent with it."). For 30 days they do not confirm any payment sent from that member's account either, as after sending a sign-in link.
+- **Stopping or replacing a link while its proof is being saved now holds.** The link is claimed while the proof is saved and deleted only once it is saved; a save that fails gives it back only if it was not stopped or replaced meanwhile, and a link made during a save is not forgotten (Stop and status still see it). The buddy link works the same way now. The amount, date and file are checked before the link is touched.
+- An uploaded photo or PDF must really be one: its first bytes must match its type (JPEG, PNG, WebP, HEIC, PDF), for every upload.
+- No pay link for a family dealing with a death or a member who asked to leave (as the buddy link); limited admins no longer see the pay-link buttons.
+- A look with no internet address shares one daily count instead of having none, and a link for a society that does not exist writes nothing.
+- The page is given only the four bank details (bank, account name, account number, branch code). Expired pay and buddy link records are deleted every night.
 ## [2.80.0] - 2026-12-24
 
 **Bead icons everywhere and seven more bead screens** (the owner's choice B and yes on 24 December 2026). No rule, amount, hold or waiting period changes.
