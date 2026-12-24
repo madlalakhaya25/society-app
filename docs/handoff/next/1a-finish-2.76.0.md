@@ -6,3 +6,5 @@ The money review (24 Dec 2026) found no money lost or doubled. Still to do, each
 
 The full unit run has not been repeated since these fixes. Then a short Opus review of the fixes, `npm test --prefix tests`, all checks green, mark ready, rebase merge, watch "Test and deploy", ping for 2.76.0.
 After it is live the owner sets More > Admins > Death certificates to 6 months: until then nothing is deleted, though the privacy notice says so.
+
+**Check first:** CI's integration job failed on `81cd859` (`tests/int/daily.test.mjs`: the night deleted no certificates). Likely cause, fixed in `files.js`: Storage answers 400, not 404, for a file that is already gone, and that stopped the job. Not proven until the integration job is green on the branch's head.
