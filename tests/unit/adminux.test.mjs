@@ -209,7 +209,7 @@ test('items 7, 16, 18 and the money check row: amounts with a comma, readable da
   assert.strictEqual(dueLine({}, now), '');
   const m = remindMsg({ name: 'Made Up Society' }, { id: 'L-0101', person: 'made up', amount: 75, due: '2026-12-21' }, { n: 'thandi', bp: 'BP-0101' }, null, now);
   assert.match(m, /is due\. Please pay by \w{3}, 21 Dec\.\n\nYour payment reference: BP-0101/);
-  assert.match(m, /Tip: you can pay ahead/, 'the tip stays (the owner)');
+  assert.match(m, /Tip: you can pay ahead/, 'the tip stays (the owner) for a member not on hold (2.78.0: dropped when on hold, holdwords.test.mjs)');
 });
 
 test('items 12, 13, 17, 20 and 21', () => {
