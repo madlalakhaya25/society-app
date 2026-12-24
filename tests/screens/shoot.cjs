@@ -30,9 +30,10 @@ const handle = require('./mock.cjs');
       { no: 'C-0006', callId: 'L-0007', person: 'Mavis Ndlovu', short: 2750, asked: 150, each: 20, opensAt: D('2026-11-30T10:00Z'), closesAt: D('2026-12-07T10:00Z'), state: 'open', given: 1240, givers: 62, back: 0, off: 0, done: '', by: 'Owner', at: D('2026-11-30T10:00Z'), stopped: null, room: 1510, backUntil: D('2027-02-28T10:00Z'), collected: 12250, limit: 15000 }] };
   // 2.73.0, cash deposit slips (made up): a cash deposit whose slip was read (time, place, depositor), and an EFT whose slip reads as a
   // cash deposit slip, so the payment card asks "This looks like a cash deposit slip. Is it?".
+  // Members whose Home the member checks look at (BP-0101, 0102, 0105, 0108, 0110) get no payment here.
   const dep = (no, bp, member, method, proofRead, at) => { fx.docs[`${fx.P}/payments/${no}`] = { no, bp, member, items: ['L-0007'], amount: 75, paidOn: at.slice(0, 10), method, from: member, recordedBy: '', file: 'slips/x.jpg', checks: '', status: 'to-check', receivedAt: { $date: at }, proofRead }; };
   dep('P-0457', 'BP-0107', 'Ayanda Ndlovu', 'Cash deposit', { amounts: [75], dates: ['2026-11-26'], times: ['14:32'], time: '14:32', ref: 'BP0107', kind: 'deposit', where: 'ATM S1234', depositor: 'A Ndlovu' }, '2026-11-26T15:00:00.000Z');
-  dep('P-0458', 'BP-0108', 'Lerato Mahlangu', 'EFT', { amounts: [75], dates: ['2026-11-26'], times: ['09:05'], time: '09:05', ref: '', kind: 'deposit', where: 'Branch Maponya Mall', depositor: 'L Mahlangu' }, '2026-11-26T16:00:00.000Z');
+  dep('P-0458', 'BP-0109', 'Zanele Cele', 'EFT', { amounts: [75], dates: ['2026-11-26'], times: ['09:05'], time: '09:05', ref: '', kind: 'deposit', where: 'Branch Maponya Mall', depositor: 'Z Cele' }, '2026-11-26T16:00:00.000Z');
   fx.actions.adminPot = { on: true, balance: 1130, into: 1500, gave: 130, gifts: 26, out: 500, lines: [{ id: 'L-0006', no: 'C-0005', in: 1500, out: 0 }, { id: 'L-0007', no: 'C-0006', in: 0, out: 500 }], can: {}, vote: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no', by: 'Owner', at: new Date('2026-11-20T09:00Z'), everOn: true };
 }
 
