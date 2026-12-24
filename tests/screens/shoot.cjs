@@ -513,6 +513,8 @@ function audit() {
   await hm.goto(`${BASE}/member/index.html`); await hm.waitForTimeout(1200); await shot(hm, 'm-home-hold');
   const holdLine = await hm.evaluate(() => (document.querySelector('#acct .st, #acct .owecard, #acct .okcard') || {}).textContent || '');
   if (!/on hold/i.test(holdLine) || /fully active/i.test(holdLine)) { famBad = true; console.log('ON HOLD: the status line should say support is on hold, got ' + JSON.stringify(holdLine)); }
+  // 2.74.0: on hold, the buddy link stays inside the three choices (I need help), not under the money card.
+  if (await hm.$('#homebud details')) { famBad = true; console.log('BUDDY ON HOLD (2.74.0): the fold under the money card is only for a member not on hold'); }
   // Member who owes the registration fee: the "Pay now" card must be visible without scrolling.
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
@@ -528,6 +530,10 @@ function audit() {
   await oc.goto(`${BASE}/member/index.html`); await oc.waitForTimeout(1200); await shot(oc, 'm-home-owes-call');
   const one = await oc.evaluate(() => ({ lines: document.querySelectorAll('#owecard .ln').length, one: (document.querySelector('#owecard .ln.one') || {}).textContent || '', vague: /Pay by the date/.test((document.getElementById('owecard') || {}).textContent || '') }));
   if (one.lines !== 1 || !/^For the late .+ · (was due|due) /.test(one.one) || /R\d/.test(one.one) || one.vague) { famBad = true; console.log('ONE THING OWED (2.33.0): expected one line "For the late … · due …" with no amount and no "Pay by the date", got ' + JSON.stringify(one)); }
+  // 2.74.0: owing but not on hold: "Ask someone you trust to help", folded right under the money card, with "what you owe" (never "late").
+  const ob = await oc.evaluate(() => { const d = document.querySelector('#homebud details'); if (d) d.open = true; return { sum: d ? d.querySelector('summary').textContent : '', text: d ? d.textContent : '', btn: !!document.getElementById('pk-budgo'), after: !!document.querySelector('#owecard + #homebud') }; });
+  if (ob.sum !== 'Ask someone you trust to help' || !/what you owe/.test(ob.text) || /late/.test(ob.text) || !ob.btn || !ob.after) { famBad = true; console.log('BUDDY BEFORE A HOLD (2.74.0): expected the fold under the money card with "what you owe" and Make my link, got ' + JSON.stringify(ob)); }
+  await oc.waitForTimeout(200); await shot(oc, 'm-home-owes-buddy');
   // Member who has not accepted the updated rules: the privacy and rules screen.
   const tok6 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0110', role: 'member' })).toString('base64url') + '.s';
   const ru = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok6);

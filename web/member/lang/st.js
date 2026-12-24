@@ -710,6 +710,10 @@ export default {
   "You settle it between yourselves. This can be done once in 6 months.": "Le lumellana ka bobeli ba lona ka sena. Sena se ka etsoa hang feela ka likhoeli tse 6.",
   "Make my link": "Etsa lehokela la ka",
   "Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}": "Dumela. Ke setse morao ka likabelo tsa ka tsa mokhatlo oa lepato (R{amount}). U ka nthusa? Lena ke lehokela la ka la lekunutu: {url}",
+  // 2.74.0: a buddy for a member who owes but is not on hold yet (drafts for first-language review)
+  "We make a private link for you. You choose who gets it. They see your first name, your BP number and what you owe, and pay for you.": "Re u etsetsa lehokela la lekunutu. U khetha ea tla le fumana. Ba bona lebitso la hao la pele, nomoro ea hao ea BP le seo u se kolotang, ebe ba u lefella.",
+  "Hi. I need help with my burial society contribution (R{amount}). Can you help me? This is my private link: {url}": "Dumela. Ke hloka thuso ka kabelo ya ka ya mokhatlo oa lepato (R{amount}). U ka nthusa? Lena ke lehokela la ka la lekunutu: {url}",
+  "{name} asked you to help with R{amount}.": "{name} o kopa hore u mo thuse ka R{amount}.",
   "Your link is ready. It works for 14 days, for one payment.": "Lehokela la hao le loketse. Le sebetsa matsatsi a 14, bakeng sa tefo e le 'ngoe.",
   "Send it on WhatsApp": "E romele ka WhatsApp",
   "{name} asked you to help. R{amount} is late.": "U kopuoa ho thusa {name}. R{amount} e diphetetse.",

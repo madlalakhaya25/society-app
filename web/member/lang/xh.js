@@ -710,6 +710,10 @@ export default {
   "You settle it between yourselves. This can be done once in 6 months.": "Nivumelana nodwa ngalo mba. Oku kunokwenziwa kube kanye kuphela kwiinyanga ezi-6.",
   "Make my link": "Yenza ikhonkco lam",
   "Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}": "Molo. Ndisemva ngamagalelo am entlangano yamangcwaba (R{amount}). Ungandinceda? Nali ikhonkco lam lasese: {url}",
+  // 2.74.0: a buddy for a member who owes but is not on hold yet (drafts for first-language review)
+  "We make a private link for you. You choose who gets it. They see your first name, your BP number and what you owe, and pay for you.": "Sikwenzela ikhonkco lasese. Wena ukhetha oza kulifumana. Bayayibona igama lakho lokuqala, inombolo yakho ye-BP nemali onetyala layo, kwaye bakuhlawulele.",
+  "Hi. I need help with my burial society contribution (R{amount}). Can you help me? This is my private link: {url}": "Molo. Ndifuna uncedo ngegalelo lam lentlangano yamangcwaba (R{amount}). Ungandinceda? Nali ikhonkco lam lasese: {url}",
+  "{name} asked you to help with R{amount}.": "{name} ucela ukuba umncede nge-R{amount}.",
   "Your link is ready. It works for 14 days, for one payment.": "Ikhonkco lakho sele lilungile. Lisebenza iintsuku ezi-14, kwintlawulo enye.",
   "Send it on WhatsApp": "Yithumele kwi-WhatsApp",
   "{name} asked you to help. R{amount} is late.": "Ucelwe ukuba uncede {name}. I-R{amount} ibeleyo.",

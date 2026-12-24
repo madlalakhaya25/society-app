@@ -338,12 +338,13 @@ async function renderAcct() {
   HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
   // The main member died and nobody took over yet: the family is told who to speak to.
   const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
-  box.innerHTML = late + homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div><div id="homeref"></div>' + checklist(s);
+  box.innerHTML = late + homeCard(s) + '<div id="homebud"></div><div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div><div id="homeref"></div>' + checklist(s);
   paintHomeHold();
   paintRefTip();
   paintBoost();
   paintEarly();
   if (s.hold) paintHoldPick();
+  else paintOweBuddy(s);
   // 2.35.0 (layout A): something owed: the big card says it and its button opens Pay, so the Pay tile is not shown again (only when
   // that button is there); the other tiles are small under it. Nothing owed: the Pay tile is back across the top (payments, paying ahead).
   payTile(!box.querySelector('#owecard [data-go="pay"]'));
@@ -691,17 +692,50 @@ function drawHoldPick(c, tab = '') {
 /** 2.52.0: "Ask a buddy": the member's own link for someone they choose (the server's buddy.js). Under I need help, and after a choice to stay. */
 function askBuddy(c) {
   const box = $('holdpick') && $('holdpick').querySelector('.pick'); if (!box || c.state === 'leave') return;
+  budLink(box, 'pk-err', true);
+}
+/**
+ * The folded "Ask someone you trust to help" with Make my link, at the end of box; err: the id of the error line it uses. late: on hold
+ * (the words say "what is late"); 2.74.0: false for a member who owes but is not on hold yet (paintOweBuddy). The WhatsApp message
+ * follows what the server says the buddy is asked for.
+ */
+function budLink(box, err, late) {
   box.insertAdjacentHTML('beforeend', `<details class="small" id="pk-bud"><summary>${esc(t('Ask someone you trust to help'))}</summary>
-    <p>${esc(t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what is late, and pay for you.'))}</p>
+    <p>${esc(late ? t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what is late, and pay for you.') : t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what you owe, and pay for you.'))}</p>
     <p>${esc(t('You settle it between yourselves. This can be done once in 6 months.'))}</p><button class="btn btn2" type="button" id="pk-budgo">${esc(t('Make my link'))}</button></details>`);
   $('pk-budgo').onclick = async () => {
-    $('pk-err').classList.add('hide');
+    $(err).classList.add('hide');
     try {
       const r = await run('memberBuddy', {}, 'Saving…'), url = `${location.origin}${location.pathname}?buddy=${r.token}`;
-      const msg = t('Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url });
+      const msg = r.late === false ? t('Hi. I need help with my burial society contribution (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url })
+        : t('Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url });
       $('pk-budgo').outerHTML = `<p class="msg ok">${esc(t('Your link is ready. It works for 14 days, for one payment.'))}</p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${esc(t('Send it on WhatsApp'))}</a>`;
-    } catch (x) { fail('pk-err', x); }
+    } catch (x) { fail(err, x); }
   };
+}
+/**
+ * 2.74.0 (the owner, 24 Dec 2026): a member who owes but is not on hold can ask a buddy too, so someone can help before a hold starts:
+ * one quiet fold under the money card. Only when the card says something is owed (a payment waiting for a check already counts, as on
+ * the card), never while viewing as a member, and not while the family is dealing with a death (mourningNow). The server checks it all again.
+ */
+async function paintOweBuddy(s) {
+  const box = $('homebud'); if (!box || !ME || member.viewing || !(s.total > 0)) return;
+  const bp = ME.bp;
+  try { if (await mourningNow()) return; } catch { return; } // no signal: nothing is shown
+  if (!$('homebud') || !ME || ME.bp !== bp) return;
+  box.innerHTML = '<div class="owebud"></div>';
+  budLink(box.firstChild, 'hb-err', false);
+  box.firstChild.insertAdjacentHTML('beforeend', '<p class="msg err hide" id="hb-err" role="alert"></p>');
+}
+/**
+ * A death the family is dealing with, as the server's pledge.js mourning: someone on the list (or the main member) died in the last 30
+ * days, or one of the member's requests is still open. Requests are asked for only when the member reported a death (as paintHomeHold).
+ */
+async function mourningNow() {
+  const died = [...(ME.family || []).map((f) => f && f.deceasedAt), ME.mainDeceasedAt, ...(ME.pastMain || []).map((x) => x && x.mainDeceasedAt)];
+  if (died.some((at) => at && Date.now() - msOf(at) < 30 * 864e5)) return true;
+  if (!ME.mainRequestNo && !(ME.family || []).some((p) => p.requestNo)) return false;
+  return (await myRequests()).some((r) => ['pending', 'disputed', 'approved'].includes(r.status));
 }
 async function choosePick(data) {
   const e = $('pk-err'); if (e) e.classList.add('hide');
@@ -2110,7 +2144,9 @@ try {
   await LANG_READY; // 2.55.14: the page's sentences are made in the language chosen on this phone
   show('buddy');
   let o; try { o = await run('buddyInfo', { sid: SID, token }); } catch (e) { bad(e); return; }
-    $('bud-who').textContent = o.amount > 0 ? t('{name} asked you to help. R{amount} is late.', { name: o.name, amount: num(o.amount) }) + (o.amount > o.levy ? ' ' + t('Support is back only when all of it is paid. A smaller amount also helps.') : '')
+    // 2.74.0: a member not on hold yet (late: false) is helped with what they owe; "late" and "support is back" are only for a hold.
+    $('bud-who').textContent = o.amount > 0 && o.late === false ? t('{name} asked you to help with R{amount}.', { name: o.name, amount: num(o.amount) })
+    : o.amount > 0 ? t('{name} asked you to help. R{amount} is late.', { name: o.name, amount: num(o.amount) }) + (o.amount > o.levy ? ' ' + t('Support is back only when all of it is paid. A smaller amount also helps.') : '')
     : t('Nothing is late for {name} any more. Thank you!', { name: o.name });
   $('bud-body').classList.remove('hide');
   if (!(o.amount > 0)) { [...$('bud-body').children].forEach((x) => { if (x.id !== 'bud-who') x.classList.add('hide'); }); return; }
