@@ -256,6 +256,8 @@ async function makeMove(sid, admin, r, { lines, deposits, pays, at, why }) {
   return db().runTransaction(async (tx) => {
     const [l, s, to, from] = await Promise.all([lineRef, ref, payRef(sid, r.toPayNo), payRef(sid, r.fromPayNo)].map((x) => tx.get(x)));
     if (!s.exists || s.data().status !== 'open') fail(`${r.id} is not open any more.`);
+    // 2.83.0, the re-review of #326: never a line held for a top-up waiting for a check.
+    if (l.exists && l.data().pendingTopUp) fail(`${r.id}: the bank line is held for top-up ${l.data().pendingTopUp}, waiting for a check. Decide it first.`);
     const now = new Map(pays);
     for (const [n, d] of [[r.toPayNo, to], [r.fromPayNo, from]]) { if (d.exists) now.set(n, d.data()); else now.delete(n); }
     const c = br.moveCheck(r, { lines: [...lines.filter((x) => x.key !== r.lineKey), ...(l.exists ? [l.data()] : [])], deposits, pays: now });

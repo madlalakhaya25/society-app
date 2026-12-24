@@ -66,7 +66,7 @@ async function people(sid) {
  * 2.68.0: the fields of a payment the ties use: tiematch.payRow (the matching), the status, buddy (the payer memory learns nothing from a
  * buddy's payment), and no and amount (linetotals.overLines, checkTies). The rest (the checks text, plan, history) was read and never used.
  */
-export const TIE_FIELDS = ['no', 'bp', 'amount', 'paidOn', 'method', 'bankRef', 'proofRead', 'robotRead', 'status', 'buddy'];
+export const TIE_FIELDS = ['no', 'bp', 'amount', 'paidOn', 'method', 'bankRef', 'proofRead', 'robotRead', 'status', 'buddy', 'topUpOf'];
 /** What the ties need: the lines, ties, deposits and payments (TIE_FIELDS only), and which lines and payments are free. */
 export async function tieFacts(sid) {
   const [lines, ties, deposits, payments, batches] = await Promise.all([all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'),
@@ -96,8 +96,9 @@ export async function matchNow(sid, f) {
   const codes = new Set((f.batches || []).filter((b) => b && b.status !== 'deleted').map((b) => b.no));
   const lines = freeLines(f).filter((l) => !codesIn(l.desc).some((k) => codes.has(k)));
   const inBatch = new Set((f.batches || []).filter((b) => b && b.status === 'open').flatMap((b) => b.payNos || []));
-  const pays = f.payments.filter((p) => p.status === 'confirmed' && !f.lineNos.has(p.no) && !inBatch.has(p.no)).map(payRow);
-  const waiting = f.payments.filter((p) => p.status === 'to-check' && !f.lineNos.has(p.no) && !inBatch.has(p.no)).map(payRow);
+  // 2.83.0: never a top-up (topup.js): its money is in its first payment's bank line.
+  const pays = f.payments.filter((p) => p.status === 'confirmed' && !f.lineNos.has(p.no) && !inBatch.has(p.no) && !p.topUpOf).map(payRow);
+  const waiting = f.payments.filter((p) => p.status === 'to-check' && !f.lineNos.has(p.no) && !inBatch.has(p.no) && !p.topUpOf).map(payRow);
   return tieMatch({ lines, pays, waiting, payers, people: ppl, memory, allLines: f.lines }); // 2.75.0: allLines, the order of a day's lines (depositmatch.js)
 }
 

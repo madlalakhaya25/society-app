@@ -24,7 +24,7 @@ import { isDepositMethod } from './depositmatch.js';
 
 /** Within this many days, a paid date that differs from the bank date is only timing. */
 export const TIMING_DAYS = 3;
-/** A deposit may hold this much more than its payments per line (the member added the bank's fee): kept by the fund. */
+/** A deposit may hold this much more than its payments per line: the cash deposit fee (R5) the member added, kept by the society (the owner, 24 Dec 2026). */
 export const SPARE_CENTS = 500;
 const DAY = 864e5;
 const apart = (a, b) => Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / DAY);
@@ -48,7 +48,7 @@ export const GROUPS = Object.freeze([
   ['notSaved', 'Bank lines not saved for this statement', true, 'Upload the statement again in Bank vs app, so every line is kept.'],
   ['app', 'Tied by the app', false, 'Same amount, BP number and dates, and nothing else fits. If one is wrong, tap Put back.'],
   ['timing', 'Bank date in another statement', false, 'Timing only: the paid date and the bank date are 3 days or less apart, in different statements.'],
-  ['spare', 'A few rand more on a deposit', false, 'Up to R5 more than the payment on a line (usually the cash deposit fee the member added). Kept by the fund.'],
+  ['spare', 'A few rand more on a deposit', false, 'Up to R5 more than the payment on a line: the cash deposit fee (R5, kept by the society). No top-up for it.'],
   ['fees', 'Bank charges on deposits', false, "The bank's fee on a cash deposit, taken from the money the member paid."],
   ['noted', 'Dealt with by an admin (note kept)', false, 'An admin saved a note on these lines.'],
   ['parked', 'Parked: payer not known yet', false, 'An admin parked these with a note: who it might be and who was asked. No member is chosen and no money moves. Unpark one when you know who paid.'],
@@ -202,10 +202,11 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (b.bank.length && !b.app.length && !b.f.note && !b.f.wait) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park) loneLines.push(m.line); }
     if (!b.bank.length && b.app.length && !b.f.note) {
       const nos = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))];
-      if (nos.length === 1 && b.app.reduce((t, x) => t + x.amt, 0) > 0) { const p = payOf.get(nos[0]); if (p && p.status === 'confirmed') lonePays.push(payRow(p)); }
+      if (nos.length === 1 && b.app.reduce((t, x) => t + x.amt, 0) > 0) { const p = payOf.get(nos[0]); if (p && p.status === 'confirmed' && !p.topUpOf) lonePays.push(payRow(p)); }
     }
   }
-  const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no)).map(payRow);
+  // 2.83.0: never a top-up (topup.js): its money is in its first payment's bank line, never a line of its own.
+  const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no) && !p.topUpOf).map(payRow);
   const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory, allLines: lines }); // 2.75.0: the day order
   const inTie = new Map();
   // 2.72.0: while automatic tying is switched off (autoOff), nothing is certain: two admins tie every line.

@@ -19,6 +19,7 @@ import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
+import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
 
 /* ---------------- payments ---------------- */
 
@@ -31,7 +32,7 @@ import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
  * although the slip or its bank line shows another one (rules.amountStop); kept in the activity log only.
  */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note, superWhy, amountWhy, memberWhy } = req.data || {};
+  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
   if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
@@ -57,6 +58,8 @@ export const adminDecidePayment = onCall(async (req) => {
   // 2.55.0: the help to finish this payment gives to (boost.js), read before the transaction (what that death collected). 2.62.0: one
   // for each family it helps.
   const helpCtx = decision === 'confirmed' ? await giftContexts(sid, society, p0.data()) : [];
+  // 2.83.0, the review of #326: a top-up's bank records, read before the save and again in it (topUpInTx).
+  const tuPre = await topUpPre(sid, p0.data());
   let thanks = null, decided = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -66,6 +69,11 @@ export const adminDecidePayment = onCall(async (req) => {
     const live = await callsInTx(tx, sid, allCalls);
     const openCalls = live.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
+    // 2.83.0: a top-up (topup.js): the payment it tops up and its bank line are read here, before anything is written.
+    const topUp = p.topUpOf ? await topUpInTx(tx, sid, p, decision, tuPre) : null;
+    // The review of #326: credit added by hand that day for the same difference was a warning to the admin who asked; the admin who
+    // confirms sees it too, and says it is not the same money.
+    if (decision === 'confirmed' && p.topUpOf && p.topUp && p.topUp.hand && handOk !== true) fail(`Possible double: ${p.topUp.hand} Confirm only if it is not the same money.`);
     // One admin, one decision: while another admin holds the payment (still checking it, claim.js), nobody else decides it.
     const claimed = rules.claimBlock(admin.email, p, Date.now());
     if (claimed) fail(claimed);
@@ -90,6 +98,9 @@ export const adminDecidePayment = onCall(async (req) => {
     if (copyOf) for (const d of lines) tx.update(db().doc(d.ref.path), { sameAs: copyOf.toUpperCase() });
     const upd = { status: decision, memberWhy: decision === 'rejected' ? memberWhy || '' : '', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
+      // 2.83.0: a top-up counts from when it is confirmed, never earlier (the owner: never back-dated for holds or paying on time). The
+      // time it reached the app becomes now, so every hold rule reads that; when it was asked for stays as askedAt.
+      if (p.topUpOf) { const now = new Date(); upd.askedAt = p.receivedAt || null; upd.receivedAt = now; p.receivedAt = now; }
       // 2.55.13 (the review of 23 December): a payment that reached the app after the member's own due time for a contribution they
       // owed: the member is put on hold from that due time first, as the hold check (every 15 minutes) would have done, so two members
       // who paid equally late have the same hold and the same 72 hours whether or not the check ran before an admin confirmed it.
@@ -202,7 +213,8 @@ export const adminDecidePayment = onCall(async (req) => {
     const held = rules.arrearsHold(member, Date.now(), { waiting: waits, openCalls, society }, `${p.no} ${decision === 'rejected' ? 'not accepted' : 'did not pay all of it'}`);
     if (held) log(sid, admin, 'Support on hold', held, tx);
     tx.update(pRef, upd);
-    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}`, tx);
+    if (topUp) topUp.write(tx, admin); // 2.83.0: the bank line tied to the top-up too; the first payment has no open top-up any more
+    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}${p.topUpOf ? ` · top-up of ${p.topUpOf}${decision === 'confirmed' ? ', counted from now' : ''}` : ''}`, tx);
     queueLearn(tx, sid, p.no, admin); // 2.78.0: a note only: what is learned from it, after the answer (afterpay.js)
     decided = p;
   });
@@ -220,7 +232,7 @@ export async function bytesHash(buf) { return Array.from(new Uint8Array(await cr
 const cleanRef = (s) => String(s || '').replace(/[^A-Za-z0-9 .\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
 /** Where an admin-recorded payment came from, as shown on the confirm card. */
-const SOURCES = ['cash', 'proof', 'statement', 'deposit'];
+const SOURCES = ['cash', 'proof', 'statement', 'deposit', 'topup']; // 2.83.0: topup, the difference of a confirmed payment (admintopup.js)
 
 /** A member's owed list, credit and limits for recording a payment (adminOwed and filePayment use the same reads). */
 async function owedNow(sid, society, bp, skipNo = '') {
@@ -267,6 +279,8 @@ export const adminFixAmount = onCall(async (req) => {
   if (!p0.exists) fail('Payment not found.');
   const p1 = p0.data();
   if (p1.status !== 'to-check') fail('The amount can only be changed while the payment is waiting for a check.');
+  // 2.83.0, the review of #326: a top-up's amount is the difference to its bank line or slip, worked out when it was asked for.
+  if (p1.topUpOf) fail(`The amount of a top-up is the difference to the bank line or slip of ${p1.topUpOf}. Reject it and ask for a new top-up instead.`);
   const claimed = rules.claimBlock(admin.email, p1, Date.now());
   if (claimed) fail(claimed);
   if (amt === Number(p1.amount)) fail(`The amount is already ${rand(amt)}.`);
@@ -331,7 +345,7 @@ export const adminFixAmount = onCall(async (req) => {
  * record are saved in one transaction that reads refs first; check fails when the line was already used. So the same line
  * recorded twice at once (two admins, or Claude and an admin, or a page sent twice) gives one payment, never two.
  */
-async function filePayment(sid, admin, society, args) {
+export async function filePayment(sid, admin, society, args) {
   const { member, amt, its, plan, held, anyway, warn, f, row } = await preparePayment(sid, admin, society, args);
   const { claim } = args;
   const payRef = (no) => db().doc(`societies/${sid}/payments/${no}`);
@@ -363,7 +377,7 @@ async function filePayment(sid, admin, society, args) {
  * anyway, f (the file, if any), row(no, path) (the payment as it is saved) }. Bank vs app's split (adminbankfix.js) prepares one
  * payment for each member this way and saves them all, with the bank line's tie, in one transaction.
  */
-export async function preparePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup, bankRef }) {
+export async function preparePayment(sid, admin, society, { bp, items, amount, paidOn, method, from, source, file, note, allowDup, bankRef, topUp }) {
   const { member, pend, owed } = await owedNow(sid, society, bp);
   const amt = Math.round(Number(amount) * 100) / 100; // 2.30.0: to the cent, as on the slip or the bank line
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
@@ -391,7 +405,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   // Possible doubles: the same member and amount within 2 days or paid on the same date (a member upload and an admin, or two
   // admins, entering the same money). Kept on the payment for the admin who confirms it; the admin recording it is asked first.
   const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const doubles = rules.possibleDoubles({ bp: member.bp, amount: amt, paidOn }, mine).map(rules.doubleOf);
+  const doubles = rules.possibleDoubles({ bp: member.bp, amount: amt, paidOn, ...(topUp ? { topUpOf: topUp.of } : {}) }, mine).map(rules.doubleOf); // 2.83.0: never its own first payment
   // The same proof sent twice, or a possible double: ask before saving it again. Saved anyway after the warning: noted on
   // the payment for the admin who confirms it, and in the admin log.
   let warn = '';
@@ -408,7 +422,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   // can confirm it until an admin decides on the Doubles page. Becoming paid ahead within 3 days of about the same amount needs
   // a reason and the bank line there (2.6.0).
   const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
-  const draft = { bp: member.bp, amount: amt, paidOn, items: its, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date() };
+  const draft = { bp: member.bp, amount: amt, paidOn, items: its, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date(), ...(topUp ? { topUpOf: topUp.of } : {}) };
   const stops = rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member });
   const second = stops.find((s) => s.line);
   if (!warn && second) {
@@ -423,7 +437,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   const row = (no, path) => ({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
     recordedBy: admin.email, recordedByName: admin.name, ...(admin.via ? { recordedVia: admin.via } : {}), source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,
-    ...(held ? { held } : {}), ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}),
+    ...(held ? { held } : {}), ...(cleanRef(bankRef) ? { bankRef: cleanRef(bankRef) } : {}), ...(topUp ? { topUpOf: topUp.of, topUp } : {}),
     status: 'to-check', receivedAt: FieldValue.serverTimestamp(),
   });
   return { member, amt, its, plan, held, warn, anyway, f, row };

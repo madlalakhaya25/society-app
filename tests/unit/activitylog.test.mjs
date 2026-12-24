@@ -22,6 +22,7 @@ const READS = [
   'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
   'adminSendList', 'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
   'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches', 'adminSeenPending',
+  'adminTopUps', // 2.83.0: payments smaller than their bank line
 ];
 
 /** The money and member-changing actions the owner named (2.64.0): each must be an action, sorted as a change, and log. */
@@ -41,6 +42,7 @@ const MUST_LOG = [
   'adminMarkReminded', 'adminSaveProofFacts', // were not logged before 2.64.0
   'adminSetPayMethod', // 2.75.0: EFT or a cash deposit
   'adminStopCall', // 2.76.0: stop a wrongly approved request
+  'adminTopUp', 'adminTopUpSuggest', 'adminTopUpDismiss', // 2.83.0: top up a payment (asked, Claude's suggestion, dismissed)
 ];
 
 test('every action of the api is sorted, and the lists name only actions that exist', () => {

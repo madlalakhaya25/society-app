@@ -22,6 +22,14 @@
 //   node tools/money/robot.mjs seen 2026-11-06 2026-12-07 P-0101 P-0102 ...   (or a file with one P-no per line instead of the list)
 //       the money check: marks these payments as seen on the statement of those dates (a note only). Payments already marked are
 //       left as they are. In To do, payments Claude marked are left out of "Confirm the N on the statement": a person opens each.
+//   node tools/money/robot.mjs topups
+//       2.83.0: the confirmed payments smaller than their bank line (numbers only: P-number, BP, amount, the line, the difference).
+//   node tools/money/robot.mjs topup-suggest topups.json
+//       [{ "no": "P-0101", "total": 90, "why": "Bank line R90, payment R75" }] ("why": numbers and plain words, never a name).
+//       Kept on the payment and shown in Fix the money > Payments smaller than their bank line, "Suggested by Claude". A full admin
+//       asks for the top-up and a DIFFERENT full admin confirms it; Claude never does either. The same rules as for an admin:
+//       R5 or less more on a cash or ATM deposit is the cash deposit fee (kept by the society, no top-up), never a line tied to
+//       another member, one open top-up per payment, at most R1,000 more. Only a payment with a bank line tied (or its slip read).
 //   node tools/money/robot.mjs settle lines.json
 //       saves statement lines as dealt with in the money check: [{ "key": "L<16 hex>", "d": "2026-12-01", "desc": "...",
 //       "amount": 75, "payNos": ["P-0101"], "bp": "BP-0042", "why": "same amount, date and reference on slip and line" }]
@@ -376,6 +384,22 @@ async function tieSuggest(file) {
   }
 }
 
+async function topups() {
+  const r = await call('adminTopUps', {});
+  console.log(JSON.stringify(r.rows, null, 2));
+  console.error(`${r.rows.length} payment(s) smaller than their bank line. R${r.fee} or less more on a cash deposit is the cash deposit fee and is not listed.`);
+}
+
+async function topUpSuggest(file) {
+  const items = list(file, 'topup-suggest').map((x) => ({ no: x.no, total: x.total, why: x.why || '' }));
+  for (let i = 0; i < items.length; i += 50) {
+    const r = await call('adminTopUpSuggest', { items: items.slice(i, i + 50) });
+    for (const x of r.saved || []) console.log(`${x.no}: R${x.diff} top-up suggested. A full admin asks for it in Fix the money and a different full admin confirms it.`);
+    for (const x of r.refused || []) console.log(`${x.no}: NOT suggested: ${x.why}`);
+    if ((r.refused || []).length) process.exitCode = 2;
+  }
+}
+
 async function settle(file) {
   if (!file) stop('usage: node tools/money/robot.mjs settle lines.json');
   const lines = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -404,6 +428,6 @@ if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
   queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1),
-  gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json');
+  gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json');
 run().catch((e) => stop(e.message));

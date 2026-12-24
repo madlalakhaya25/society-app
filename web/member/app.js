@@ -6,7 +6,7 @@ import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { applyLook, setSocietyLook, setSocietyLoader, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate } from './ui.js';
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
-import { planFor, defaultItems, quickSteps, stillOwed, helpCounts } from './money.js';
+import { planFor, defaultItems, quickSteps, stillOwed, helpCounts, topUpWords } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
@@ -262,7 +262,7 @@ async function loadAcct() {
   const gone = ((ACCT && ACCT.allCalls) || []).some((c) => c.open !== false && !open.some((o) => o.id === c.id) && !read.list.some((o) => o.id === c.id));
   const closed = gone ? await readClosed() : read;
   CLOSED = closed.failed ? null : closed;
-  ACCT = { calls: keptOwing().concat(open.filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), allCalls: open.concat(closed.list), closedOk: !closed.failed, payments: mine.docs.map((d) => d.data()).filter((x) => x.status !== 'withdrawn') }; // 2.82.0: the server leaves a withdrawn recording out too (reads.js)
+  ACCT = { calls: keptOwing().concat(open.filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), allCalls: open.concat(closed.list), closedOk: !closed.failed, payments: mine.docs.map((d) => d.data()).filter((x) => x.status !== 'withdrawn').filter((x) => !(x.topUp && x.status !== 'confirmed' && x.status !== 'undone')) }; // 2.82.0: the server leaves a withdrawn recording out too (reads.js); 2.83.0: a top-up only once confirmed
   return ACCT;
 }
 /** Contributions that were closed while this member still owed them, kept owing by the admins: shown and paid like open ones, first. */
@@ -946,14 +946,26 @@ function checklist(s) {
 }
 /** Why a payment was not accepted or was undone (2.55.6): the sentence for the reason an admin chose, never what an admin typed. */
 const whyTxt = (p) => t(payReasonText(p.memberWhy));
+/**
+ * 2.83.0, a top-up (money.js topUpWords): an admin found a confirmed payment of theirs was counted for less than the bank or the slip
+ * shows, and a second admin confirmed the difference. Where that money went, in one sentence; '' for any other payment. A top-up that was
+ * not accepted is never shown (loadAcct): it was the admins' own check, not the member's payment.
+ */
+function topUpTxt(p) {
+  const w = topUpWords(p); if (!w) return '';
+  const v = { amount: num(w.vars.amount), paid: num(w.vars.paid), date: shortDay(w.vars.date) };
+  if (/, and the rest/.test(w.key)) return t('R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).', v);
+  return /paid what you owed/.test(w.key) ? t('R{amount} paid what you owed (your R{paid} payment on {date}).', v) : t('R{amount} added to your money paid ahead (your R{paid} payment on {date}).', v);
+}
 /** The latest payment's state, so members can see it arrived (and do not send it again). Plain text with a class, inside the card. */
 function payStatLine(all) {
-  const wait = all.find((p) => p.status === 'to-check');
+  const wait = all.find((p) => p.status === 'to-check' && !p.topUp); // 2.83.0: a top-up waiting is the admins' check, not money the member sent
   // 2.55.6: also one that was not accepted, or undone, in the last 7 days, with why: the newest decision is said.
   const when = (p) => ms(p.status === 'undone' ? p.undoneAt : p.decidedAt);
   const done = all.filter((p) => ['confirmed', 'rejected', 'undone'].includes(p.status) && Date.now() - when(p) < 7 * 864e5).sort((a, b) => when(b) - when(a))[0];
   const p = wait || done;
   if (!p) return '';
+  if (!wait && p.topUp && p.status === 'confirmed') return esc(topUpTxt(p)); // 2.83.0
   if (!wait && p.status !== 'confirmed') return esc(`${p.status === 'rejected' ? t('Payment {no} (R{amount}) was not accepted.', { no: p.no, amount: num(p.amount) }) : t('Payment {no} (R{amount}) was undone. It no longer counts.', { no: p.no, amount: num(p.amount) })} ${whyTxt(p)}`);
   // Held (2.6.0): it may be the same money as another payment of theirs, so an admin checks both before confirming it.
   const text = wait && wait.held ? t('Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.', { no: p.no, amount: num(p.amount) })
@@ -2212,7 +2224,7 @@ const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejecte
 /** Where a payment is, in words. */
 const statusTxt = (p) => (p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)));
 /** One payment as a stacked row, not a table: a table squeezes the columns on a phone (and more so with large text). */
-const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
+const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${p.topUp ? (topUpTxt(p) ? `<br>${esc(topUpTxt(p))}` : '') : `${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}`}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
 /** A line under Paid ahead, in fixed words (the server sends no other, reads.js memberCreditLine). */
 function creditTxt(reason) {
   const [, kind, id] = String(reason || '').match(/^(.*?):? ((?:L|P)-\d+)$/) || [];

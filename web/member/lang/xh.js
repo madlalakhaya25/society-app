@@ -993,4 +993,8 @@ export default {
   "Please choose a day.": "Nceda ukhethe umhla.",
   "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Enkosi, {name}. Sifumene ubungqina bakho ({no}). Umlawuli uza kububhekisisa.",
   "This link does not work any more. Please ask an admin for a new one.": "Eli khonkco alisasebenzi. Nceda ucele umlawuli elitsha.",
+  // 2.83.0, a top-up of a confirmed payment (DRAFT: for a first-language reader)
+  "R{amount} added to your money paid ahead (your R{paid} payment on {date}).": "I-R{amount} yongezwe kwimali yakho ehlawulwe kwangaphambili (intlawulo yakho ye-R{paid} yomhla we-{date}).",
+  "R{amount} paid what you owed (your R{paid} payment on {date}).": "I-R{amount} ihlawule into obuyityala (intlawulo yakho ye-R{paid} yomhla we-{date}).",
+  "R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).": "I-R{amount} ihlawule into obuyityala, kwaye eseleyo yongezwe kwimali yakho ehlawulwe kwangaphambili (intlawulo yakho ye-R{paid} yomhla we-{date}).",
 };
