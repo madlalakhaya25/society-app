@@ -7,6 +7,7 @@ import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
 import { asAdmin, REQUEST_STATUSES, withMember, log, notOwnBp } from './adminauth.js';
+import { canon, copy } from './same.js';
 import { idAge, idBorn, ageNote, addedShortlyBefore, renamedShortlyBefore, listedElsewhere } from './checks.js';
 import * as waiting from './waiting.js';
 import { idKey, docKey } from './adminmembers.js';
@@ -582,31 +583,65 @@ export const adminReportDeath = onCall(async (req) => {
  * 2.55.1: credit pays what is owed oldest first: contributions kept owing from a closed contribution (payKeptFromCredit) before the
  * new one, and a hold ends once everything late is paid (endIfPaid), as when a payment is confirmed. 2.55.2: a member who owes another
  * open contribution that is late stays on hold, for that one (rules.holdAgain).
+ * 2.65.0: the same step is tried first on a copy of each member (creditStep), and a transaction is opened only for members it changes.
+ * Before, every member with money paid ahead and a contribution kept owing got a transaction on every hold check (4 times an hour,
+ * for each open contribution), even when their money paid ahead was too little to pay anything. The transaction still does the step
+ * again on the member as saved, so a change made in between is never lost.
+ * facts (the hold check, adminmembers.js holdFacts): what it has read already ({ members: the active members, open: the open
+ * contributions oldest first, waiting: payments waiting for a check }), so nothing is read again; the members changed here are put
+ * back into facts.members.
  */
-export async function applyCredit(sid, callId, amount, society = {}, call = null) {
+export async function applyCredit(sid, callId, amount, society = {}, call = null, facts = null) {
   if (!(amount > 0)) return 0;
   const c = { ...(call || {}), id: callId, amount };
-  const covers = (m) => !(m.calls || {})[callId] && Number(m.credit || 0) >= rules.creditNeed(m, c) - 0.005;
-  const snap = await db().collection(`societies/${sid}/members`).where('credit', '>', 0).limit(ledger.LEDGER_MAX).get();
+  const ctx = { society, c, call };
+  const withCredit = facts ? facts.members.filter((m) => Number(m.credit || 0) > 0)
+    : (await db().collection(`societies/${sid}/members`).where('credit', '>', 0).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  // Only those the step would change: on a copy, so the member read stays as it is. Credit too small to pay anything changes nothing.
+  const pays = withCredit.filter((m) => m.status === 'active' && (covers(m, c) || keptOwing(m).length) && creditStep(copy(m), ctx).changed);
   let n = 0;
-  const pays = snap.docs.filter((x) => x.data().status === 'active' && (covers(x.data()) || keptOwing(x.data()).length));
-  const open = pays.some((x) => x.data().onHold) ? await openCallsOldestFirst(sid) : [];
-  for (const d of pays) {
-    const bp = d.data().bp;
-    const waiting = d.data().onHold ? await waitingOf(sid, bp) : [];
+  const open = !pays.length ? [] : facts ? facts.open : pays.some((m) => m.onHold) ? await openCallsOldestFirst(sid) : [];
+  for (const m0 of pays) {
+    const bp = m0.bp;
+    const waiting = !m0.onHold ? [] : facts ? facts.waiting.filter((p) => p.bp === bp) : await waitingOf(sid, bp);
+    let saved = null;
     const used = await withMember(sid, bp, async (m, tx) => {
-      const wasHeld = !!m.onHold;
-      if (m.status !== 'active') return false;
-      if (rules.feeInUse(society) && !rules.regPaid(m)) return false; // does not owe contributions until registration is paid
-      const kept = payKeptFromCredit(m, society, null); // the oldest first: what was kept owing
-      const now = covers(m) && rules.joinedInTime(m, call || {}) && rules.payFromCredit(m, c) > 0; // joined after it was due: does not owe it
-      if (kept.length || now) endIfPaid(m, null);
-      if (wasHeld && rules.holdAgain(m, open, { society, waiting })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx);
-      return kept.length > 0 || now;
+      const r = creditStep(m, { ...ctx, open, waiting });
+      if (r.again) log(sid, SYSTEM, 'Support on hold', r.again, tx);
+      saved = m;
+      return r.used;
     });
+    if (facts && saved) putFact(facts, saved);
     if (used) n++;
   }
   return n;
+}
+
+/** Does the member's credit cover what is still to pay of contribution c, which they have not paid? */
+const covers = (m, c) => !(m.calls || {})[c.id] && Number(m.credit || 0) >= rules.creditNeed(m, c) - 0.005;
+
+/**
+ * 2.65.0: what applyCredit does to one member (changes m): pays what was kept owing, then the contribution, from money paid ahead,
+ * ends a hold once everything late is paid, and puts them on hold again for another late contribution (open, waiting).
+ * Returns { used: something was paid, again: the log line when they stay on hold, or '', changed: m changed }.
+ */
+function creditStep(m, { society, c, call, open = [], waiting = [] }) {
+  const before = canon(m), wasHeld = !!m.onHold;
+  const done = (used, again = '') => ({ used, again, changed: canon(m) !== before });
+  if (m.status !== 'active') return done(false);
+  if (rules.feeInUse(society) && !rules.regPaid(m)) return done(false); // does not owe contributions until registration is paid
+  const kept = payKeptFromCredit(m, society, null); // the oldest first: what was kept owing
+  const now = covers(m, c) && rules.joinedInTime(m, call || {}) && rules.payFromCredit(m, c) > 0; // joined after it was due: does not owe it
+  if (kept.length || now) endIfPaid(m, null);
+  const again = wasHeld && rules.holdAgain(m, open, { society, waiting }) ? rules.holdAgainText(m) : '';
+  return done(kept.length > 0 || now, again);
+}
+
+/** 2.65.0: put a member just saved back into the hold check's facts (adminmembers.js holdFacts), as the check would read it now. */
+export function putFact(facts, m) {
+  const had = facts.members.some((x) => x.bp === m.bp);
+  const list = facts.members.map((x) => (x.bp === m.bp ? m : x)).concat(had ? [] : [m]); // in its place, so the order stays the same
+  facts.members = list.filter((x) => x.status === 'active');
 }
 
 /**
