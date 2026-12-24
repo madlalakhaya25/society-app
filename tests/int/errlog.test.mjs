@@ -69,7 +69,7 @@ test('a fault, a refusal and a slow call are kept with level, version and reques
   await A.call('adminProblems', { sid: SID }, { 'x-test-slow-ms': '1' }, { s: 'problems', p: 'pageprob', v: VERSION });
   const rows = await listDocs(`societies/${SID}/errors`);
   const f = rows.find((r) => r.rid === fault.rid), r = rows.find((x) => x.rid === refusal.rid), slow = rows.find((x) => x.level === 'slow' && x.op === 'adminProblems');
-  assert.ok(f && r && slow, 'all three are kept');
+  assert.ok(f && r && slow, `all three are kept: fault ${!!f}, refusal ${!!r}, slow ${!!slow}; looked for ${fault.rid} and ${refusal.rid} in ${JSON.stringify(rows.map((x) => [x.fn, x.level || x.kind, x.rid || '', x.ms]))}`);
   assert.strictEqual(f.level, 'fault'); assert.strictEqual(f.cause, 'database'); assert.strictEqual(f.pg, 'P0001'); assert.strictEqual(f.screen, 'find'); assert.strictEqual(f.pid, 'pagefind');
   assert.strictEqual(f.caller, 'admin'); assert.strictEqual(f.who, 'admin Admin');
   assert.strictEqual(r.level, 'refusal'); assert.strictEqual(r.caller, 'none'); assert.strictEqual(r.what, 'BP-0001');
