@@ -12,6 +12,7 @@ import * as checks from '../../supabase/functions/api/lib/checks.js';
 import { nearSlips, NEAR_FIELDS } from '../../supabase/functions/api/lib/member.js';
 import { openDoubles, DOUBLE_FIELDS } from '../../supabase/functions/api/lib/admindoubles.js';
 import { copyRows } from '../../supabase/functions/api/lib/robotread.js';
+import { tieFacts, matchNow, checkTies, markSeen, TIE_FIELDS } from '../../supabase/functions/api/lib/adminbankgap.js';
 import { pgFake, withoutSelect } from './pgfake.mjs';
 
 const SID = 'paged';
@@ -37,6 +38,8 @@ function society(n) {
       ...(i % 8 === 1 ? { phash: hex(i) } : {}), ...(i % 23 === 0 ? { phash: null } : {}),
       ...(i % 5 === 0 ? { proofRead: { amounts: [75], dates: [d.toISOString().slice(0, 10)], times: ['10:00'], refs: [`ref ${i}`] } } : {}),
       ...(i % 11 === 0 ? { recordedBy: 'a@test.local', recordedByName: 'Admin A', source: 'admin' } : {}),
+      ...(i % 17 === 0 ? { robotRead: { amount: 75, date: d.toISOString().slice(0, 10), reference: `BP-${String(1 + ((i + 1) % 400)).padStart(4, '0')}`, payer: 'MADE UP', confidence: i % 34 ? 'high' : 'low' } } : {}),
+      ...(i % 29 === 0 ? { buddy: 'Made Up Buddy' } : {}), ...(i % 19 === 0 ? { bankRef: `BP${String(1 + (i % 400)).padStart(4, '0')} invented` } : {}),
       ...(i % 13 === 0 ? { doubles: [{ no: no(i - 1), amount: 75, by: 'the member', status: 'confirmed', at: null, file: '' }] } : {}),
     };
     docs[`${P}/${no(i)}`] = p;
@@ -48,6 +51,11 @@ function society(n) {
   docs[`${P}/${no(n - 9)}`] = { ...docs[`${P}/${no(n - 9)}`], status: 'confirmed', robotUndo: { copyOf: no(n - 10), reason: 'invented', by: 'Claude', at: new Date(), line: { date: '2026-12-01', amount: 75, bal: 100 } } };
   docs[`${P}/${no(n - 10)}`] = { ...docs[`${P}/${no(n - 10)}`], status: 'confirmed' };
   for (let m = 1; m <= 400; m += 1) docs[`societies/${SID}/members/BP-${String(m).padStart(4, '0')}`] = { bp: `BP-${String(m).padStart(4, '0')}`, status: 'active', calls: { 'L-0001': 'paid' }, credit: 0 };
+  // Money-in bank lines: some for a payment (its member's BP number, or only its amount and day), some for nobody.
+  for (let i = 1; i <= n; i += 7) {
+    const p = docs[`${P}/${no(i)}`], key = `L${hex(i + 100000)}`;
+    docs[`societies/${SID}/bankLines/${key}`] = { key, d: p.paidOn, desc: i % 3 ? `${p.bp} INVENTED PAYMENT` : 'CASH DEPOSIT', in: i % 5 ? p.amount : p.amount + 10, out: 0, fee: 0 };
+  }
   docs[`societies/${SID}/statementLines/k1`] = { key: 'k1', d: '2026-12-01', amount: 75, payNos: [no(n - 3)] };
   docs[`societies/${SID}/deposits/d1`] = { id: 'd1', status: 'assigned', payNo: no(n - 4), amount: 75, date: '2026-12-01', lineKey: 'k2' };
   docs[`societies/${SID}/doubleChecks/x`] = { key: `${no(5)}+${no(6)}`, decision: 'both-real', at: new Date('2026-12-01'), pair: [no(5), no(6)], bp: bp(5) };
@@ -163,6 +171,62 @@ for (const n of [3000, 10000]) {
     assert.ok(fake.bytes < beforeBytes * 0.8, "clearly less (the live payments: about 45% of the size, see the changelog)");
   });
 }
+
+for (const n of [3000, 10000]) {
+  test(`bank lines: the same certain and likely ties, waiting payments and tie checks as reading payments whole, at ${n} payments`, async () => {
+    const docs = society(n);
+    const { fake, store } = storeOn(docs);
+    env.db = withoutSelect(store);
+    const fb = await tieFacts(SID), mb = await matchNow(SID, fb);
+    const beforeBytes = fake.bytes;
+    fake.reset();
+    env.db = store;
+    const fa = await tieFacts(SID), ma = await matchNow(SID, fa);
+    const afterBytes = fake.bytes;
+    assert.ok(mb.certain.length > 0 && mb.likely.length + mb.waiting.length > 0, 'the invented lines match something');
+    assert.deepStrictEqual(ma, mb);
+    assert.ok(fa.payments.every((p) => Object.keys(p).every((k) => TIE_FIELDS.includes(k))));
+    const ties = [...mb.certain, ...mb.likely].slice(0, 30).map((t) => ({ keys: t.keys, payNos: t.payNos }));
+    ties.push({ keys: [ties[0].keys[0]], payNos: [no(n - 1)] }, { keys: ['Lffffffffffffffff'], payNos: [no(2)] });
+    env.db = withoutSelect(store);
+    const cb = await checkTies(SID, ties);
+    env.db = store;
+    const ca = await checkTies(SID, ties);
+    assert.deepStrictEqual([ca.ok, ca.refused], [cb.ok, cb.refused]);
+    assert.deepStrictEqual(ca.f.payments.filter((p) => p.buddy).map((p) => p.no), cb.f.payments.filter((p) => p.buddy).map((p) => p.no));
+    console.log(`${n} payments, tie facts: ${MB(beforeBytes)} MB before (lines, ties, deposits, payments, payers), ${MB(afterBytes)} MB now`);
+    assert.ok(afterBytes < beforeBytes);
+  });
+}
+
+test('saving a statement marks the same waiting payments as seen in the bank, with one read for many', async () => {
+  const docs = society(3000);
+  const st = { from: '2026-12-01', to: '2026-12-31' }, admin = { name: 'Admin A' };
+  const toCheck = Object.values(docs).filter((d) => d.no && d.status === 'to-check').map((d) => d.no);
+  // A payment twice, one already marked, one confirmed, one that does not exist: as the matching can give them.
+  docs[`${P}/${toCheck[1]}`].seenOnStatement = { from: '2026-11-01', to: '2026-11-30', by: 'Admin B' };
+  const waiting = [{ nos: toCheck.slice(0, 250) }, { nos: [toCheck[0], toCheck[3]] }, { nos: [no(1), 'P-99999'] }, { nos: toCheck.slice(250, 400) }];
+  const a = structuredClone(docs), b = structuredClone(docs);
+  // Before 2.68.0 (adminSaveBankLines): one read, and maybe one update, for each payment number in turn.
+  const A = storeOn(a), B = storeOn(b);
+  env.db = A.store;
+  let oldMarked = 0;
+  for (const w of waiting) {
+    for (const x of w.nos) {
+      const pref = env.db.doc(`${P}/${x}`), cur = (await pref.get()).data();
+      if (cur && cur.status === 'to-check' && !cur.seenOnStatement) { await pref.update({ seenOnStatement: { at: new Date(), from: st.from, to: st.to, by: admin.name } }); oldMarked += 1; }
+    }
+  }
+  env.db = B.store;
+  const marked = await markSeen(SID, waiting, st, admin);
+  assert.strictEqual(marked, oldMarked);
+  assert.ok(marked > 300);
+  const plain = (o) => JSON.stringify(Object.entries(o).map(([k, v]) => [k, v.seenOnStatement ? { ...v, seenOnStatement: { ...v.seenOnStatement, at: 0 } } : v]));
+  assert.strictEqual(plain(b), plain(a));
+  const reads = (s) => s.calls.filter((c) => c.fn === 'doc_get').length;
+  assert.strictEqual(reads(B.fake), 2, 'two reads of up to 300');
+  assert.ok(reads(A.fake) > 350, 'before: one read for each payment number');
+});
 
 test('no server read gives up at 5,000 rows by itself any more (store.js pages, or fails when it cannot)', () => {
   const dir = new URL('../../supabase/functions/api/lib/', import.meta.url);

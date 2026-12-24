@@ -14,6 +14,9 @@ from about August 2027 (about 500 payments a month) every slip would have failed
 - **Possible doubles** (To do and the Doubles page) still looks at every payment, but reads only the facts the pairs need:
   about 0.57 MB instead of 1.14 MB. The robot's queue reads the whole payment for the pairs it sends only.
 - **How the app is doing** and **Insights** read five facts of each payment instead of all of it.
+- **Saving a bank statement and tying bank lines** read only the facts of a payment the matching uses (0.26 MB instead of
+  1.05 MB each time; saving a statement reads them twice). The payments a statement shows arrived are read together (one read
+  for up to 300) instead of one by one before each is marked "in the bank". The same ties and marks as before.
 - **No read stops at 5,000 rows any more.** A read of a whole list goes on page by page, in the same order, each row once (up
   to 200,000 rows, then it fails loudly as before). Three checks that refused at 5,000 rows are gone.
 - The database read (`doc_query`, migration `20261224160000_doc_query_fields.sql`) can return only some fields and go on after a

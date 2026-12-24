@@ -51,9 +51,15 @@ async function people(sid) {
   return { payers: payers.filter((p) => p && !p.removed), people: roster.map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' })), memory };
 }
 
-/** What the ties need: the lines, ties, deposits and payments, and which lines and payments are free. */
-async function tieFacts(sid) {
-  const [lines, ties, deposits, payments] = await Promise.all([all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'), all(sid, 'payments', 'no', (q) => q.where('status', 'in', ['confirmed', 'to-check']))]);
+/**
+ * 2.68.0: the fields of a payment the ties use: tiematch.payRow (the matching), the status, buddy (the payer memory learns nothing from a
+ * buddy's payment), and no and amount (linetotals.overLines, checkTies). The rest (the checks text, plan, history) was read and never used.
+ */
+export const TIE_FIELDS = ['no', 'bp', 'amount', 'paidOn', 'method', 'bankRef', 'proofRead', 'robotRead', 'status', 'buddy'];
+/** What the ties need: the lines, ties, deposits and payments (TIE_FIELDS only), and which lines and payments are free. */
+export async function tieFacts(sid) {
+  const [lines, ties, deposits, payments] = await Promise.all([all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'),
+    all(sid, 'payments', 'no', (q) => ledger.only(q.where('status', 'in', ['confirmed', 'to-check']), TIE_FIELDS))]);
   const ids = await depositIds(lines);
   const depKey = depositKeys(deposits, lines, ids);
   const tied = new Set(ties.map((t) => t.key)), viaDeposit = new Map();
@@ -63,7 +69,7 @@ async function tieFacts(sid) {
 }
 
 /** The free money-in lines and confirmed payments, and tiematch's answer for them. */
-async function matchNow(sid, f) {
+export async function matchNow(sid, f) {
   const { payers, people: ppl, memory } = await people(sid);
   // 2.58.0: never a parked line (payer not known yet: an admin decides), nor a payment waiting for a check already tied to its line.
   const lines = f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key) && !l.park);
@@ -118,6 +124,24 @@ export async function autoTie(sid, by = THE_APP) {
 
 /* ---------------- save a statement ---------------- */
 
+/**
+ * The payments waiting for a check that the statement shows arrived get seenOnStatement (To do then says they are in the bank), once.
+ * 2.68.0: the payments are read together (one read for up to 300), not one by one: 946 lines took 3.9 s on 24 Dec. Returns how many.
+ */
+export async function markSeen(sid, waiting, st, admin) {
+  const nos = [...new Set(waiting.flatMap((w) => w.nos || []))];
+  let marked = 0;
+  for (let i = 0; i < nos.length; i += 300) {
+    const refs = nos.slice(i, i + 300).map((no) => db().doc(`${S(sid)}/payments/${no}`));
+    const snaps = await db().getAll(...refs);
+    for (const [j, s] of snaps.entries()) {
+      const cur = s.data();
+      if (cur && cur.status === 'to-check' && !cur.seenOnStatement) { await refs[j].update({ seenOnStatement: { at: new Date(), from: st.from, to: st.to, by: admin.name } }); marked += 1; }
+    }
+  }
+  return marked;
+}
+
 export const adminSaveBankLines = onCall(async (req) => {
   const { sid, statement } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
@@ -150,13 +174,7 @@ export const adminSaveBankLines = onCall(async (req) => {
   // The certain ties, and the payments waiting for a check that the statement shows arrived (To do then says they are in the bank).
   const auto = await autoTie(sid, admin).catch(() => ({ tied: 0, amount: 0 }));
   const f = await tieFacts(sid), m = await matchNow(sid, f);
-  let marked = 0;
-  for (const w of m.waiting.slice(0, 600)) {
-    for (const no of w.nos) {
-      const pref = db().doc(`${S(sid)}/payments/${no}`), cur = (await pref.get()).data();
-      if (cur && cur.status === 'to-check' && !cur.seenOnStatement) { await pref.update({ seenOnStatement: { at: new Date(), from: st.from, to: st.to, by: admin.name } }); marked += 1; }
-    }
-  }
+  const marked = await markSeen(sid, m.waiting.slice(0, 600), st, admin);
   return { ok: true, id: st.id, lines: lines.length, saved, warnings, tied: auto.tied, marked };
 });
 

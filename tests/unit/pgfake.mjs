@@ -45,7 +45,11 @@ export function pgFake(docs, { old = false } = {}) {
     st.calls.push({ fn, keys: Object.keys(b).sort(), body: b });
     let r;
     if (fn === 'doc_query') r = docQuery(b);
-    else if (fn === 'doc_get') r = { status: 200, body: b.paths.map((p) => ({ path: p, data: docs[p] ?? null, version: p in docs ? 1 : 0 })) };
+    else if (fn === 'doc_commit') { // updates only (the tests' writes): the fields replace those stored
+      const miss = b.writes.find((w) => w.op !== 'update' || !(w.path in docs));
+      if (miss) r = { status: 200, body: { ok: false, missing: miss.path } };
+      else { b.writes.forEach((w) => { docs[w.path] = { ...docs[w.path], ...w.data }; }); r = { status: 200, body: { ok: true } }; }
+    } else if (fn === 'doc_get') r = { status: 200, body: b.paths.map((p) => ({ path: p, data: docs[p] ?? null, version: p in docs ? 1 : 0 })) };
     else r = { status: 404, body: { code: 'PGRST202', message: `no ${fn} here` } };
     const t = JSON.stringify(r.body);
     if (r.status === 200) st.bytes += t.length;
