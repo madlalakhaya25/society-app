@@ -996,4 +996,8 @@ export default {
   // 2.84.0 (drafts, to be checked by the translator): a payment set to the amount the bank shows
   "Payment {id} was corrected": "Inkokhelo {id} ilungisiwe",
   "The amount was corrected to match the bank.": "Inani lilungisiwe ukuze lifane nebhange.",
+  // 2.83.0, a top-up of a confirmed payment (DRAFT: for a first-language reader)
+  "R{amount} added to your money paid ahead (your R{paid} payment on {date}).": "U-R{amount} wengezwe emalini yakho ekhokhwe kusengaphambili (inkokhelo yakho ka-R{paid} yango-{date}).",
+  "R{amount} paid what you owed (your R{paid} payment on {date}).": "U-R{amount} ukhokhe obekukweletayo (inkokhelo yakho ka-R{paid} yango-{date}).",
+  "R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).": "U-R{amount} ukhokhe obekukweletayo, kwathi okusele kwengezwa emalini yakho ekhokhwe kusengaphambili (inkokhelo yakho ka-R{paid} yango-{date}).",
 };

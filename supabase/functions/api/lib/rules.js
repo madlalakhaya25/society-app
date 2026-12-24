@@ -191,6 +191,11 @@ const DOUBLE_DAYS = 2;
  */
 const onlyHelp = (p) => helpTotal(p) > 0 && Math.abs(helpTotal(p) - Number(p.amount)) < CENT;
 const twoGifts = (a, b) => onlyHelp(a) && onlyHelp(b) && !helpsOf(a).some((x) => helpsOf(b).some((y) => y.no === x.no));
+/**
+ * 2.83.0: a payment and its top-up (topup.js: topUpOf, the difference its bank line or slip shows, asked for after it was confirmed) are
+ * one money, never "the same money" as each other: the top-up is often the same amount on the same paid date (R150 captured as R75).
+ */
+const topUpPair = (a, b) => !!a && !!b && ((!!a.topUpOf && (a.topUpOf === b.no || a.topUpOf === b.topUpOf)) || (!!b.topUpOf && b.topUpOf === a.no));
 
 /**
  * 2.62.0: the help to finish a payment carries (boost.js), as [{ no: C-…, amount: rands }]. Since 2.62.0 one payment can help several
@@ -222,7 +227,7 @@ const GONE = ['rejected', 'undone', 'withdrawn'];
 function possibleDoubles(p, others, days = DOUBLE_DAYS) {
   const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
   const gap = (x) => { const t = whenMs(x.receivedAt); return t ? Math.abs(t - at) : Infinity; }; // no time known: only the paid-on date counts
-  return (others || []).filter((x) => x && x.no !== p.no && !GONE.includes(x.status) && x.bp === p.bp && Number(x.amount) === amt && !twoGifts(x, p)
+  return (others || []).filter((x) => x && x.no !== p.no && !GONE.includes(x.status) && x.bp === p.bp && Number(x.amount) === amt && !twoGifts(x, p) && !topUpPair(x, p)
       && (gap(x) <= days * 864e5 || (p.paidOn && x.paidOn === p.paidOn)))
     .sort((a, b) => gap(a) - gap(b));
 }
@@ -290,7 +295,7 @@ function aheadNow(p, member = {}) {
  */
 function secondPayments(p, others, days = SECOND_DAYS) {
   const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
-  return (others || []).filter((x) => x && x.no !== p.no && LIVE.includes(x.status) && x.bp === p.bp && Math.abs(Number(x.amount) - amt) <= ROUND && before(x, p) && !twoGifts(x, p)
+  return (others || []).filter((x) => x && x.no !== p.no && LIVE.includes(x.status) && x.bp === p.bp && Math.abs(Number(x.amount) - amt) <= ROUND && before(x, p) && !twoGifts(x, p) && !topUpPair(x, p)
     && ((whenMs(x.receivedAt) && Math.abs(at - whenMs(x.receivedAt)) <= days * DAY) || dayGap(x.paidOn, p.paidOn) <= days));
 }
 /**
@@ -306,7 +311,7 @@ function secondPayments(p, others, days = SECOND_DAYS) {
 function doubleStops(p, { mine = [], sameFile = [], linked = [], member = {}, done = new Set() } = {}) {
   const out = new Map();
   const add = (x, kind) => {
-    if (!x || !x.no || x.no === p.no || !LIVE.includes(x.status) || done.has(pairKey(p.no || '', x.no))) return;
+    if (!x || !x.no || x.no === p.no || !LIVE.includes(x.status) || done.has(pairKey(p.no || '', x.no)) || topUpPair(p, x)) return;
     const o = out.get(x.no) || { no: x.no, bp: x.bp, amount: Number(x.amount), kinds: [] };
     if (!o.kinds.includes(kind)) o.kinds.push(kind);
     out.set(x.no, o);
@@ -1322,7 +1327,8 @@ function holdsDue(members, openCalls, now, society = {}, waiting = []) {
  */
 function paidInTime(member, call, waiting = [], openCalls = [], society = {}) {
   const due = memberDue(member, call);
-  const mine = due ? (waiting || []).filter((p) => p && p.bp === member.bp && p.status === 'to-check' && whenMs(p.receivedAt) && whenMs(p.receivedAt) < due) : [];
+  // 2.83.0: never a top-up (topup.js): it counts from when it is confirmed, so it never keeps a member off hold while it waits.
+  const mine = due ? (waiting || []).filter((p) => p && p.bp === member.bp && p.status === 'to-check' && !p.topUpOf && whenMs(p.receivedAt) && whenMs(p.receivedAt) < due) : [];
   if (!mine.length) return false;
   const calls = (openCalls || []).filter((c) => c.id !== call.id).concat([{ ...call, open: true }]);
   return !owedItems(society, member, calls, mine).some((o) => o.no === call.id);

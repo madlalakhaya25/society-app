@@ -37,6 +37,6 @@ lists likely ones: by a member's cellphone number in the reference, the amount a
 gap`, then send what your 100%-sure rules support with `node tools/money/robot.mjs tie-suggest ties.json` (skill step 6h): each
 shows as "Suggested by Claude" with your reason (numbers and plain words, never a name or a cellphone number); a person sends it
 and a different full admin approves. You never tie, ask, approve or put back. 2.84.0: a confirmed payment captured for more than
-the bank line and the slip show: propose the bank's amount with `node tools/money/robot.mjs propose fixes.json` (skill step 6i; only
+the bank line and the slip show: propose the bank's amount with `node tools/money/robot.mjs propose fixes.json` (skill step 6j; only
 when a super admin switched Claude's proposals on). A full admin accepts it and a different full admin confirms it (never the admin
 you work for); you never accept, confirm or put back. Finish with a few short lines for the owner: what was recorded, what to check, and how much it explains.

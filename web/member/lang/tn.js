@@ -996,4 +996,8 @@ export default {
   // 2.84.0 (drafts, to be checked by the translator): a payment set to the amount the bank shows
   "Payment {id} was corrected": "Tuelo {id} e baakantswe",
   "The amount was corrected to match the bank.": "Madi a baakantswe gore a dumalane le banka.",
+  // 2.83.0, a top-up of a confirmed payment (DRAFT: for a first-language reader)
+  "R{amount} added to your money paid ahead (your R{paid} payment on {date}).": "R{amount} e okeleditswe mo madi a gago a a duetsweng pele (tuelo ya gago ya R{paid} ya {date}).",
+  "R{amount} paid what you owed (your R{paid} payment on {date}).": "R{amount} e duetse se o neng o se kolota (tuelo ya gago ya R{paid} ya {date}).",
+  "R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).": "R{amount} e duetse se o neng o se kolota, mme e e setseng e okeleditswe mo madi a gago a a duetsweng pele (tuelo ya gago ya R{paid} ya {date}).",
 };

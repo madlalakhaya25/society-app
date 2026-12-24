@@ -18,7 +18,7 @@ import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, a
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { changeCard, alsoRows, sameNameRows, noWaitNow } from './famchange.js';
-import { planHtml, sourceText } from './record.js';
+import { planHtml, sourceText, topUpCardHtml } from './record.js';
 import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
@@ -263,7 +263,7 @@ export function payCard(x, i) {
     ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
     ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${robotSeenText(x)}</p>` : ''}
     ${checkingNow(x) ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
-    <div id="pw${i}">${payWarn(x)}</div>
+    <div id="pw${i}">${payWarn(x)}</div>${topUpCardHtml(x)}
     ${!x.plan && x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}
     ${payerWarn ? payerCheckLine(x.payerCheck) : ''}
     <div class="pact">${payActions(x, i)}</div></div>
@@ -480,6 +480,11 @@ export async function askAmount(x, said = '') {
 /** Confirm on the server; when it finds another amount this page did not know of (the bank line), ask why and send it once more. */
 export async function confirmNow(x, more = {}, busyText = false) {
   try { return await run('adminDecidePayment', { no: x.no, decision: 'confirmed', ...more }, busyText); } catch (e) {
+    // 2.83.0, the review of #326: a top-up with credit added by hand that day for the same difference: the admin says it is not the same money.
+    if (x.topUpOf && !more.handOk && /^Possible double:/.test(String(e.message))) {
+      if (!await askSure(`${e.message}`, 'It is not the same money: confirm')) throw e;
+      return confirmNow(x, { ...more, handOk: true }, busyText);
+    }
     const m = String(e.message).match(/^(.*) Correct the amount, or say why it is right/);
     if (!m || more.amountWhy) throw e;
     const amountWhy = await askAmount(x, m[1]); if (!amountWhy) throw e;

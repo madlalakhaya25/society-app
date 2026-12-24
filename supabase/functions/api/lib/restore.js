@@ -29,6 +29,8 @@ const words = (s) => String(s || 'not decided').replace(/-/g, ' ');
  */
 export function restoreBlock(b, a) {
   if (!b) return 'Payment not found.';
+  // 2.83.0, the re-review of #326: a top-up is never restored (ask for a new top-up of its payment instead).
+  if (b.topUpOf) return `${b.no} is a top-up of ${b.topUpOf}. Ask for a new top-up of ${b.topUpOf} instead.`;
   if (b.restored) return `${b.no} was already restored once${b.restored.by ? ` (by ${b.restored.by})` : ''}. A payment can be restored only once.`;
   if (b.status !== 'undone') return `Only an undone payment can be restored. ${b.no} is ${words(b.status)}.`;
   if (!b.undonePair) return `${b.no} was undone for another reason${b.undoneReason ? ` ("${b.undoneReason}")` : ''}, not as the same money as another payment. Only a payment undone as a copy can be restored. To check it again, use "Re-open: back to To do".`;

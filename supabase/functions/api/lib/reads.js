@@ -135,6 +135,8 @@ function memberPayment(data) {
   if (data.recordedBy) out.recordedBy = true;
   // 2.84.0: its amount was set to the real amount (adminproposals.js): only that, never by whom, Claude, or what it was.
   if (Math.abs(setTotal(data, payRound(data))) >= 0.005) out.corrected = true;
+  // 2.83.0: a top-up (topup.js): which payment it adds to, its real amount and day. Never who asked, why or the bank line.
+  if (data.topUpOf && data.topUp) out.topUp = { of: data.topUpOf, total: Number(data.topUp.total) || 0, day: String(data.topUp.day || '') };
   // The reason an admin chose from the list (payreasons.js), only while the payment is not accepted or undone.
   if (['rejected', 'undone'].includes(data.status) && isPayReason(data.memberWhy)) out.memberWhy = data.memberWhy;
   return out;
@@ -209,7 +211,9 @@ function hideForMember(p, data, token) {
  * 2.82.0: a payment the admin who recorded it withdrew (withdraw.js) is gone for the member: not on Home, Pay, a receipt or anywhere
  * else, as if it had never been recorded. It stays for full admins, with who withdrew it and why.
  */
-export const hiddenFromMember = (token, path, data) => !!token && token.role === 'member' && String(path).split('/')[2] === 'payments' && !!data && data.status === 'withdrawn';
+// 2.83.0: a top-up (topup.js) only once it is confirmed (or undone after): waiting or not accepted, it is the admins' own check.
+export const hiddenFromMember = (token, path, data) => !!token && token.role === 'member' && String(path).split('/')[2] === 'payments' && !!data
+  && (data.status === 'withdrawn' || (!!data.topUpOf && ['to-check', 'rejected'].includes(data.status)));
 
 /**
  * Read one document: { path } -> { exists, data }.

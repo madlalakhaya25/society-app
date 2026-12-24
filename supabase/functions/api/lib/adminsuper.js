@@ -18,6 +18,7 @@
 // still wait for a different full admin (To do > Needs your approval).
 import * as codes from './codes.js';
 import * as rules from './rules.js';
+import { topUpHold } from './topup.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError, env } from './core.js';
 import { asAdmin, log, withMember, notOwnBp } from './adminauth.js';
@@ -143,6 +144,9 @@ async function moveFacts(sid, a, b) {
   const deps = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', a).limit(ledger.LEDGER_MAX).get()).docs;
   const lines = (await ledger.readAll(db().collection(`societies/${sid}/statementLines`), 'key', 'statement lines')).filter((x) => (x.data().payNos || []).includes(a));
   if (!deps.length && !lines.length) fail(`No bank statement line is linked to ${a}.`);
+  // 2.83.0, the re-review of #326: a line held for a top-up waiting for a check is not moved until that top-up is decided.
+  const held = lines.find((x) => x.data().pendingTopUp);
+  if (held) fail(`That bank line is held for top-up ${held.data().pendingTopUp}, waiting for a check. Decide it first.`);
   return { target, deps, lines };
 }
 
@@ -204,16 +208,36 @@ export const adminReopenPayment = onCall(async (req) => {
   const ref = db().doc(`societies/${sid}/payments/${n}`);
   // Its bank line was used again for another payment after this one was rejected or undone (deposits.before): never two payments.
   const moved = (await ledger.allData(db().collection(`societies/${sid}/deposits`), 'id', 'bank deposits')).filter((d) => d.status === 'assigned' && (d.before || []).includes(n) && d.payNo !== n);
+  // 2.83.0, the review of #326: its top-ups (topUpOf), read before the save and again in it.
+  const tops = (await db().collection(`societies/${sid}/payments`).where('topUpOf', '==', n).limit(50).get()).docs.map((d) => d.ref);
   return db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data();
     if (!p) fail('Payment not found.');
     if (p.status === 'confirmed') fail(`${n} is confirmed. Use "Undo" to take it back.`);
+    const mine = [];
+    for (const r of tops) { const x = (await tx.get(r)).data(); if (x) mine.push(x); }
+    const held = topUpHold(n, mine, 're-open');
+    if (held) fail(held);
+    // A top-up re-opened: only while the payment it tops up is still confirmed with no other top-up waiting, and never one whose chosen
+    // bank line was given back when it was rejected (ask for a new one). The payment it tops up has it as its open top-up again.
+    let ofRef = null;
+    if (p.topUpOf) {
+      if (p.topUp && p.topUp.basis === 'chosen') fail(`${n} was a top-up from a bank line chosen for it. Ask for a new top-up of ${p.topUpOf} instead.`);
+      ofRef = db().doc(`societies/${sid}/payments/${p.topUpOf}`);
+      const o = (await tx.get(ofRef)).data();
+      if (!o || o.status !== 'confirmed') fail(`${p.topUpOf}, the payment ${n} tops up, is not confirmed. ${n} cannot be re-opened.`);
+      if (o.topUpOpen && o.topUpOpen !== n) {
+        const w = (await tx.get(db().doc(`societies/${sid}/payments/${o.topUpOpen}`))).data();
+        if (w && w.status === 'to-check') fail(`${o.topUpOpen}, a top-up of ${p.topUpOf}, is waiting for a check. Decide it first.`);
+      }
+    }
     for (const d of moved) {
       const o = (await tx.get(db().doc(`societies/${sid}/payments/${d.payNo}`))).data();
       if (o && !['rejected', 'undone', 'withdrawn'].includes(o.status)) fail(`The bank line of ${n} is on ${d.payNo} now (${o.bp}). One bank line is never two payments: reject or undo ${d.payNo} first.`);
     }
     // Free again: it goes back to this payment, so it is not on the list of money not linked to a member.
     for (const d of moved) tx.update(db().doc(`societies/${sid}/deposits/${d.id}`), { payNo: n, bp: p.bp, before: [...new Set(d.before.concat(d.payNo))].filter((x) => x !== n) });
+    if (ofRef && ['undone', 'rejected'].includes(p.status)) tx.update(ofRef, { topUpOpen: n });
     if (p.status === 'undone') {
       const r = rules.reopenUndone(p, admin, why, new Date());
       if (r.error) fail(r.error);

@@ -4,6 +4,7 @@ import { isPayReason } from './payreasons.js';
 import { takeFile, MAX_PAY_BYTES } from './member.js';
 import * as codes from './codes.js';
 import * as rules from './rules.js';
+import { topUpHold } from './topup.js';
 import { FieldValue } from './store.js';
 import { onCall, fail, db, env } from './core.js';
 import * as ledger from './ledger.js';
@@ -204,6 +205,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again, mem
   if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   if (again === true && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
+  if (again === true && p0 && p0.topUpOf) fail(`${no} is a top-up of ${p0.topUpOf}: it is not checked again. Ask for a new top-up of ${p0.topUpOf} instead.`);
   await notTwoLines(sid, no, other);
   const busy = await waitingFixFor(sid, no);
   if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Needs your approval, ${busy}).`);
@@ -227,6 +229,8 @@ async function undoFacts(sid, no, calls = null) {
   const all = calls || (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   // Her other payments: a payment confirmed before the app kept where its money went is worked out from them (rules.oldPlan).
   const others = (await db().collection(`societies/${sid}/payments`).where('bp', '==', p0.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
+  // 2.83.0, the review of #326: never a payment whose top-up counts or waits (the top-up would keep counting money it no longer has).
+  if (p0.status === 'confirmed') { const held = topUpHold(no, others, 'undo'); if (held) fail(held); }
   return { pRef, p0, calls: all, others };
 }
 
@@ -319,6 +323,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
   const other = /^P-\d{4,6}$/.test(String(pair || '')) && pair !== no ? pair : '';
   const recheck = again === true;
   if (recheck && other) fail(`This was undone as a double of ${other}; record a new payment instead.`);
+  if (recheck && p0.topUpOf) fail(`${no} is a top-up of ${p0.topUpOf}: it is not checked again. Ask for a new top-up of ${p0.topUpOf} instead.`);
   await notTwoLines(sid, no, other); // 2.58.0: checked again when it is made (an approval, or Claude's copies)
   // 2.31.0: the screenshot saved when the undo was asked (askUndo), or one sent now.
   let proof = typeof saved === 'string' && saved.startsWith(`societies/${sid}/payments/${no}/`) ? saved : '';

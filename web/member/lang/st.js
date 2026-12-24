@@ -996,4 +996,8 @@ export default {
   // 2.84.0 (drafts, to be checked by the translator): a payment set to the amount the bank shows
   "Payment {id} was corrected": "Tefo {id} e lokisitsoe",
   "The amount was corrected to match the bank.": "Chelete e lokisitsoe hore e lumellane le banka.",
+  // 2.83.0, a top-up of a confirmed payment (DRAFT: for a first-language reader)
+  "R{amount} added to your money paid ahead (your R{paid} payment on {date}).": "R{amount} e kentswe tjheleteng ya hao e lefilweng esale pele (tefo ya hao ya R{paid} ya {date}).",
+  "R{amount} paid what you owed (your R{paid} payment on {date}).": "R{amount} e lefile seo o neng o se kolota (tefo ya hao ya R{paid} ya {date}).",
+  "R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).": "R{amount} e lefile seo o neng o se kolota, mme e setseng e kentswe tjheleteng ya hao e lefilweng esale pele (tefo ya hao ya R{paid} ya {date}).",
 };

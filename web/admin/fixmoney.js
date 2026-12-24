@@ -19,13 +19,16 @@ import { askText } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
 import { casesHtml, affected, affectedHtml } from './casetext.js';
 import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount } from './fixtext.js';
+import { topUpSection } from './topup.js';
 
 const tool = (id) => TOOLS.find((t) => t[0] === id);
 
 export function fixMoneyView() {
-  view(`<section>${backMore()}<h1>Fix the money</h1><div id="fm">${loading()}</div></section>`);
+  // 2.83.0: Payments smaller than their bank line (topup.js), full admins only, under the list.
+  view(`<section>${backMore()}<h1>Fix the money</h1><div id="fm">${loading()}</div><div id="fm-tu"></div></section>`);
   S.cur = 'fixmoney';
   load();
+  if (S.me && S.me.role === 'full') topUpSection($('fm-tu'));
 }
 
 async function load(openKey = '') {

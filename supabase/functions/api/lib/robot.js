@@ -46,6 +46,9 @@ export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentP
   // 2.56.0, Bank vs app: read the gap (numbers and record numbers only, never a line's words) and suggest likely ties, kept on the line for
   // a person to tick (2.59.0: with Claude's reason, shown "Suggested by Claude"). Never tie, ask, approve or put back.
   'adminBankGap', 'adminTieAsk',
+  // 2.83.0 (the owner: "give Claude more permission but two admins approve"): read the payments smaller than their bank line (numbers only)
+  // and suggest top-ups, kept on the payment. A full admin asks for one and a different full admin confirms it; Claude never does either.
+  'adminTopUps', 'adminTopUpSuggest',
   // 2.84.0: propose a fix of a kind it may (adminproposals.js; the first: a confirmed payment set to its real amount) and read the list.
   // A full admin accepts it and a different full admin confirms it. Never accept, confirm, turn down, open, put back or switch.
   'adminProposalAdd', 'adminProposals']);

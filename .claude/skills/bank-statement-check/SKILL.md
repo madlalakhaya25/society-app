@@ -282,7 +282,19 @@ learned from ties admins approved (admins only; you never see it; an admin forge
    back. Tell the owner: "N tie suggestions are in Money > Bank vs app".
 Suggest only what your 100%-sure rules (step 4 and 6e) support; a guess goes on the "please check" list instead.
 
-## 6i. Claude's proposals: a confirmed payment set to its real amount (robot key only, 2.84.0)
+### 6i. Payments confirmed for less than their bank line (2.83.0, top-ups)
+Before 2.83.0 a payment was sometimes confirmed for less than the money in the bank (R90 in the bank, R75 confirmed) and the
+difference was never counted. `node tools/money/robot.mjs topups` lists the confirmed payments smaller than their tied bank line
+(numbers only). For each one you are sure of, write topups.json `[{ "no": "P-0101", "total": 90, "why": "Bank line R90, payment R75" }]`
+and run `node tools/money/robot.mjs topup-suggest topups.json`. It shows in Fix the money as "Suggested by Claude"; a full admin
+asks for the top-up and a **different** full admin confirms it. You never ask or confirm. The owner's rule (24 Dec 2026): **R5 or less
+more on a cash or ATM deposit is the cash deposit fee, kept by the society**: never suggest those (the server refuses them); when a
+cash line holds more, R5 still comes off once per cash line (the server works it out: give the line's amount as "total"). From a slip
+only when your read of it (high or medium) shows the amount; the admin Claude works for never confirms what you suggest. Never
+suggest when the line is tied to another member's payment too, or when credit was already added by hand that day for the same
+difference (say so on the "please check" list instead).
+
+## 6j. Claude's proposals: a confirmed payment set to its real amount (robot key only, 2.84.0)
 A **confirmed** payment captured for MORE than the bank shows (e.g. R150 captured, R75 on the bank line and on the slip): propose
 setting it to the bank's amount. Nothing changes until a full admin accepts it and a **different** full admin opens the slip and the
 bank line and confirms it (never the admin you work for, never the admin who recorded it). Only when a super admin switched
