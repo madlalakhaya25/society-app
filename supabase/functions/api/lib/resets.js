@@ -8,9 +8,18 @@ export const RESET_DAYS = 30;
 const DAY = 864e5;
 const ms = (v) => (v && typeof v.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : Date.parse(v) || Number(v) || 0);
 
-/** Keep a reset on the member (the latest 10): what ('link', 'cell' or, since 2.81.0, 'paylink'), by whom, when. */
+/**
+ * Keep a reset on the member: what ('link', 'cell' or, since 2.81.0, 'paylink'), by whom, when. 2.81.0 (the security re-review of
+ * 24 Dec 2026): before, only the latest 10 were kept, so many pay links by one admin could push out another admin's sign-in link that
+ * still blocks them. Now the same admin doing the same thing again replaces their earlier entry, and every entry of the last 30 days
+ * is kept (older ones go; at most 50, the newest).
+ */
+export const MAX_RESETS = 50;
 export function addReset(member, what, admin, at = new Date()) {
-  member.resets = (Array.isArray(member.resets) ? member.resets : []).concat([{ what, by: admin.name || '', byEmail: String(admin.email || '').toLowerCase(), at }]).slice(-10);
+  const byEmail = String(admin.email || '').toLowerCase(), now = ms(at);
+  const keep = (Array.isArray(member.resets) ? member.resets : [])
+    .filter((r) => r && !(r.what === what && String(r.byEmail || '').toLowerCase() === byEmail) && now - ms(r.at) < RESET_DAYS * DAY);
+  member.resets = keep.concat([{ what, by: admin.name || '', byEmail, at }]).slice(-MAX_RESETS);
   return member;
 }
 

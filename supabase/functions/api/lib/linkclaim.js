@@ -7,8 +7,12 @@
 // the link only when it is still the same link.
 import { db } from './core.js';
 
-/** A claim older than this belongs to an attempt that stopped half way: another attempt may take the link. */
-export const CLAIM_MS = 120e3;
+/**
+ * A claim older than this belongs to an attempt that stopped half way: another attempt may take the link. Longer than an edge
+ * function can ever run (the security re-review of 24 Dec 2026: 2 minutes was shorter, so a stalled save and a second attempt could
+ * both have saved a payment with one link).
+ */
+export const CLAIM_MS = 7 * 60e3;
 export const claimId = () => crypto.randomUUID();
 
 /** Claim the link for this attempt: its record, or null when it is gone, has expired or another attempt is saving with it. */
@@ -21,9 +25,12 @@ export function claimLink(ref, id, now = Date.now()) {
     return l;
   });
 }
-/** The proof is saved: the link is used up (only if it is still this attempt's; Stop or a new link may have taken it already). */
-export function useLink(ref, id) {
-  return db().runTransaction(async (tx) => { const l = (await tx.get(ref)).data(); if (l && l.claim === id) tx.delete(ref); });
+/**
+ * The proof is saved: the link is used up, whoever holds the claim now (a later attempt that took over an old claim must not keep a
+ * link whose proof is in). Stop or a new link may have deleted it already.
+ */
+export function useLink(ref) {
+  return db().runTransaction(async (tx) => { if ((await tx.get(ref)).exists) tx.delete(ref); });
 }
 /** Saving failed: the link works again, only if it is still there and still this attempt's. */
 export function releaseLink(ref, id) {

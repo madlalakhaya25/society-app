@@ -152,7 +152,7 @@ export const payLinkPay = onCall(async (req) => {
     if (!link) fail(NO_LINK);
     let r;
     try { r = await saveSlip(o.sid, bp, slip, society, member, '', { payLink: { by: link.by, byEmail: link.byEmail } }); } catch (e) { await releaseLink(ref, id); throw e; }
-    await useLink(ref, id);
+    await useLink(ref);
     await markUsed(mineRef(o.sid, bp), o.hash, { usedNo: r.payNo, usedAt: new Date() }, { hash: '', exp: 0 });
     return { payNo: r.payNo };
   });

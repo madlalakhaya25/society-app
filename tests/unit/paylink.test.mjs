@@ -12,9 +12,9 @@ import { adminPayLink, payLinkInfo, payLinkPay, newPayToken, TOKEN_LEN, LINK_DAY
 import { memberBuddy, buddyPay, buddyInfo } from '../../supabase/functions/api/lib/buddy.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
 import { confirmBlock, stuckWith } from '../../supabase/functions/api/lib/claim.js';
-import { looksLike, checkSlip } from '../../supabase/functions/api/lib/member.js';
+import { sniffType, takeFile, checkSlip } from '../../supabase/functions/api/lib/member.js';
 import { dailyIpTry } from '../../supabase/functions/api/lib/throttle.js';
-import { trimLinks, claimLink, CLAIM_MS } from '../../supabase/functions/api/lib/linkclaim.js';
+import { trimLinks, claimLink, useLink, CLAIM_MS } from '../../supabase/functions/api/lib/linkclaim.js';
 import { handle } from '../../supabase/functions/api/lib/app.js';
 import * as robot from '../../supabase/functions/api/lib/robot.js';
 import { remindMsg, holdMsg, payLinkMsg, ownLine } from '../../web/admin/remindmsg.js';
@@ -47,7 +47,7 @@ const admin = (data, email = FULL) => ({ auth: { token: { email, email_verified:
 // Each look comes from its own internet address unless a test says otherwise (the limit is tested on its own).
 const anyone = (data, ip = `10.0.0.${++ipN % 250}`) => ({ auth: null, data: { sid: 'demo', ...data }, ip });
 const make = async (bp = 'BP-0001') => { const r = await adminPayLink(admin({ op: 'make', bp })); return { ...r, token: r.url.split('?pay=')[1] }; };
-const slip = (n = 1) => ({ type: 'image/png', data: btoa('\x89PNG\r\n\x1a\nslip ' + n) }); // a PNG's first bytes (member.js looksLike)
+const slip = (n = 1) => ({ type: 'image/png', data: btoa('\x89PNG\r\n\x1a\nslip ' + n) }); // a PNG's first bytes (member.js sniffType)
 const pays = () => Object.keys(docs).filter((p) => p.startsWith(`${S}/payments/`)).map((p) => docs[p]);
 const logs = () => Object.keys(docs).filter((p) => p.startsWith(`${S}/log/`)).map((p) => docs[p]);
 const refusal = (p) => p.then(() => { throw new Error('expected a refusal'); }, (e) => `${e.code}|${e.message}`);
@@ -346,7 +346,7 @@ test('M1 race 2: a new link made while a proof is being saved stays known (statu
 test('M1: a proof that cannot be saved (amount, date, file) never touches the link; a failed save lets it go; a claim left half way ends', async () => {
   setup();
   const { token } = await make(), key = Object.keys(docs).find((k) => k.includes('/private/paylink/links/')), was = structuredClone(docs[key]);
-  const bad = [[{ amount: 0 }, /check the amount/], [{ paidOn: '2099-01-01' }, /check the date/], [{ file: { type: 'image/png', data: btoa('%PDF-1.4 not a picture') } }, /photo or a PDF/]];
+  const bad = [[{ amount: 0 }, /check the amount/], [{ paidOn: '2099-01-01' }, /check the date/], [{ file: { type: 'image/png', data: btoa('<html>not a picture</html>') } }, /photo or a PDF/]];
   // Checked before the link is claimed: even while another attempt holds it, the answer is about the proof.
   docs[key] = { ...was, claim: 'another', claimAt: Date.now() };
   for (const [x, re] of bad) assert.match(await refusal(payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip(), ...x }))), re);
@@ -395,12 +395,45 @@ test('L1, L2: no internet address shares one count (never no limit); a made-up s
   assert.strictEqual(Object.keys(docs).length, before, 'no limit record for a society that does not exist');
 });
 
-test('L4: a file must start the way its type says (JPEG, PNG, WebP, HEIC, PDF)', () => {
-  const b = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
-  assert.ok(looksLike(b('\xff\xd8\xff\xe0rest'), 'image/jpeg') && looksLike(b('\x89PNG\r\n\x1a\nrest'), 'image/png') && looksLike(b('RIFF\0\0\0\0WEBPVP8 '), 'image/webp'));
-  assert.ok(looksLike(b('\0\0\0\x18ftypheic'), 'image/heic') && looksLike(b('\0\0\0\x18ftypmif1'), 'image/heif') && looksLike(b('%PDF-1.7'), 'application/pdf') && looksLike(b('\r\n%PDF-1.4'), 'application/pdf'));
-  for (const [s, t] of [['%PDF-1.4', 'image/png'], ['\x89PNG\r\n\x1a\n', 'image/jpeg'], ['<html><script>', 'application/pdf'], ['RIFF\0\0\0\0AVI ', 'image/webp'], ['GIF89a', 'image/png'], ['', 'application/pdf']]) assert.strictEqual(looksLike(b(s), t), false, `${JSON.stringify(s)} as ${t}`);
+test('L4: what a file is comes from its first bytes: any photo or PDF is taken, kept as what it really is; anything else is refused', () => {
+  const b = (x) => Uint8Array.from(x, (c) => c.charCodeAt(0));
+  const kinds = [['\xff\xd8\xff\xe0rest', 'image/jpeg'], ['\x89PNG\r\n\x1a\nrest', 'image/png'], ['RIFF\0\0\0\0WEBPVP8 ', 'image/webp'], ['%PDF-1.7', 'application/pdf'], ['\r\n%PDF-1.4', 'application/pdf']];
+  for (const br of ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx']) kinds.push([`\0\0\0\x18ftyp${br}`, 'image/heic']);
+  for (const br of ['mif1', 'msf1']) kinds.push([`\0\0\0\x18ftyp${br}`, 'image/heif']);
+  for (const [x, t] of kinds) assert.strictEqual(sniffType(b(x)), t, JSON.stringify(x));
+  for (const x of ['<html><script>', 'RIFF\0\0\0\0AVI ', 'GIF89a', 'MZ\x90\0', '\0\0\0\x18ftypavif', '\0\0\0\x18ftypisom', '']) assert.strictEqual(sniffType(b(x)), '', JSON.stringify(x));
+  // A photo whose name or type does not match what it is (phones do this): taken, and kept with the extension and type it really has.
+  const f = (x, type) => takeFile({ type, data: btoa(x) }, 1e6, 'too big');
+  const keptAs = (r) => [r.type, r.ext];
+  assert.deepStrictEqual(keptAs(f('RIFF\0\0\0\0WEBPVP8 x', 'image/jpeg')), ['image/webp', '.webp'], 'a WebP named .jpg');
+  assert.deepStrictEqual(keptAs(f('\x89PNG\r\n\x1a\nx', 'image/jpeg')), ['image/png', '.png'], 'a PNG named .jpg');
+  assert.deepStrictEqual(keptAs(f('\xff\xd8\xff\xe0x', 'image/png')), ['image/jpeg', '.jpg'], 'a JPEG labelled PNG');
+  assert.deepStrictEqual(keptAs(f('\0\0\0\x18ftypheicx', '')), ['image/heic', '.heic'], 'a HEIC with no type');
+  assert.deepStrictEqual(keptAs(f('%PDF-1.4 x', 'application/octet-stream')), ['application/pdf', '.pdf']);
+  assert.throws(() => f('<html>x</html>', 'application/pdf'), /Please use a photo or a PDF file\./);
   assert.throws(() => checkSlip({ amount: 75, paidOn: today, file: { type: 'application/pdf', data: btoa('MZ not a pdf') } }), /Please use a photo or a PDF file\./);
+});
+
+test('L4: a member\'s proof that is a WebP named as a JPEG is saved as a WebP', async () => {
+  setup();
+  const { token } = await make(), up = [];
+  env.files.upload = async (p, buf, type) => { up.push([p, type]); };
+  const { payNo } = await payLinkPay(anyone({ token, amount: 75, paidOn: today, file: { type: 'image/jpeg', data: btoa('RIFF\0\0\0\0WEBPVP8 made up') } }));
+  assert.strictEqual(up.length, 1);
+  assert.match(up[0][0], new RegExp(`${payNo} BP-0001\\.webp$`));
+  assert.strictEqual(up[0][1], 'image/webp');
+  assert.match(docs[`${S}/payments/${payNo}`].file, /\.webp$/);
+});
+
+test('M1: a claim lasts longer than a save can run, and a saved proof uses the link up whoever holds the claim now', async () => {
+  assert.ok(CLAIM_MS >= 7 * 60e3, 'longer than an edge function can run');
+  setup();
+  const { token } = await make(), key = Object.keys(docs).find((k) => k.includes('/private/paylink/links/'));
+  docs[key] = { ...docs[key], claim: 'stalled', claimAt: Date.now() - 3 * 60e3 }; // a save that stalled 3 minutes ago
+  assert.strictEqual(await refusal(payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip() }))), `failed-precondition|${NO_LINK}`, 'still held');
+  docs[key].claim = 'later'; // a later attempt took it over
+  await useLink(env.db.doc(key));
+  assert.ok(!(key in docs), 'the first save, finishing, still uses the link up');
 });
 
 test('L5: no link for a family dealing with a death or a member who asked to leave; limited admins see no pay-link buttons', async () => {
