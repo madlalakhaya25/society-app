@@ -9,7 +9,7 @@
 // One full admin is enough (2.22.1, the owner's decision; 2.31.0 made it wait for a second full admin; 2.34.0, the owner's trim of
 // 19 Dec 2026, made it one full admin again): the admin Claude works for (the owner) may approve them too. Never a payment of the
 // admin's own membership, and Claude itself never can (the server refuses both).
-// 2.69.0 (the owner: "bulk select"): "Tick all / Untick all" above the list and the count on the button ("Undo 3 ticked"); the amount on
+// 2.71.0 (the owner: "bulk select"): "Tick all / Untick all" above the list and the count on the button ("Undo 3 ticked"); the amount on
 // the right of each card; the long explanation folded under "How this works". The same dry run, the same undo, one by one.
 import { esc, R, fmtDate, fmtWhen, itemText } from './format.js';
 import { S, $ } from './state.js';
@@ -53,7 +53,7 @@ export function copiesHtml(list) {
 /** The ticked payment numbers. */
 const ticked = () => [...document.querySelectorAll('input[data-cpytick]')].filter((i) => i.checked && !i.disabled).map((i) => i.dataset.cpytick);
 
-/** Keep the button's count in step with the ticks (2.69.0: and the Tick all bar). */
+/** Keep the button's count in step with the ticks (2.71.0: and the Tick all bar). */
 export function copiesWire(box) {
   wireTicks(box, 'cpy', 'input[data-cpytick]', (n) => { const b = $('cpy-go'); if (b) { b.textContent = undoLabel(n); b.disabled = !n; } });
 }

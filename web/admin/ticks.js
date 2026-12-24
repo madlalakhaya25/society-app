@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.69.0, the money fix screens (the owner: "bulk select available in money fixes?"): one "Tick all" bar above a ticked list, the
+// 2.71.0, the money fix screens (the owner: "bulk select available in money fixes?"): one "Tick all" bar above a ticked list, the
 // same on Bank vs app (likely ties, and the bank lines to record), the money check (Dealt with…) and Payments recorded twice. The
 // bar says how many are ticked, and the list's one button carries the count ("Tie 12 ticked"). Ticking only chooses: each ticked
 // item still goes through the same call and the same approvals as when it is done on its own. The words are pure, so the unit tests

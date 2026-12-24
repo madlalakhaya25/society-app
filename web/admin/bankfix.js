@@ -7,7 +7,7 @@
 //   Parked: Unpark. Undone, but its money is in the bank: Restore (a super admin; a different full admin approves).
 //   Money out in the app, not in the bank: Reject (recorded twice) or Correct to the bank line (a different full admin approves).
 //   Paid date far from the bank date: set it to the bank date (a super admin). And, for a super admin, the bank line keys once.
-// 2.69.0: a row's fixes are quiet links; the ticked lines' buttons carry the count and appear once a line is ticked, and "Record each
+// 2.71.0: a row's fixes are quiet links; the ticked lines' buttons carry the count and appear once a line is ticked, and "Record each
 // for its member" (each ticked line that shows a BP number, its own payment; wired in bankacts.js) sits beside them.
 import { esc, R } from './format.js';
 import { tickBarHtml } from './ticks.js';
@@ -25,10 +25,10 @@ export const MAX_SPLIT = 8;
 export const MAX_GROUP = 4;
 /** A row that is one money-in bank line, so it can be ticked. */
 export const tickable = (gid, x) => TICK_GROUPS.includes(gid) && !!x && x.keys.length === 1 && !!x.line && x.line.in > 0;
-/** The tick of a row (44 px to tap, the whole label; 2.69.0: the box alone, its words for screen readers). */
+/** The tick of a row (44 px to tap, the whole label; 2.71.0: the box alone, its words for screen readers). */
 export const tickHtml = (gid, x, i) => (tickable(gid, x) ? `<label class="bgtick"><input type="checkbox" data-bgtick="${gid}:${i}"><span class="sr-only">Tick this line</span></label>` : '');
 /**
- * The group's buttons for the ticked lines (2.69.0: under a "Tick all" bar, with the count; total: the group's lines that can be ticked).
+ * The group's buttons for the ticked lines (2.71.0: under a "Tick all" bar, with the count; total: the group's lines that can be ticked).
  * Shown once a line is ticked (the rows have their own links before that). The first records the ticked lines as today (one line: for one member or split; 2 to 4: one payment). The second, shown only when
  * each ticked line has a member, records each line for its own member, each a payment a different admin confirms (as "Record all" in
  * the money check). Both groups' buttons count the ticks in both groups.

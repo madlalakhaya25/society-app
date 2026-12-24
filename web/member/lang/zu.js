@@ -352,6 +352,9 @@ export default {
   "Stay signed in for 6 months": "Hlala ungenile izinyanga eziyi-6",
   "Your payment reference": "Ireferensi yakho yokukhokha",
   "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Bhala lokhu njengereferensi uma ukhokha, ukuze sikwazi ukuthola inkokhelo yakho esitatimendeni sasebhange.",
+  // 2.70.0: Home's card about the BP number as the bank reference (draft, for first-language review).
+  "Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.": "Sicela usebenzise u-{bp} njengereferensi uma ukhokha. Kusenza sithole inkokhelo yakho ebhange ngokushesha.",
+  "Got it": "Ngiyezwa",
   "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Inkokhelo {no} (R{amount}) ifikile futhi iyahlolwa. Akudingeki uyithumele futhi.",
   "Thank you! Payment {no} (R{amount}) is confirmed.": "Siyabonga! Inkokhelo {no} (R{amount}) iqinisekisiwe.",
   "Colours": "Imibala",

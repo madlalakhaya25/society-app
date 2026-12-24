@@ -6,7 +6,7 @@
 // and a different full admin approves, in To do > Needs your approval (not here any more, so there is one place to approve). Only a
 // super admin checks and sends (the server checks again, lib/adminfixmoney.js and each fix's own call). The one-off tools are a page
 // of their own, Other tools (otherToolsView, More > Super admin). The words are in fixtext.js (tested).
-// 2.69.0: the buttons of a money-out line sit side by side at their own width (were stretched), its note folded under "How this works".
+// 2.71.0: the buttons of a money-out line sit side by side at their own width (were stretched), its note folded under "How this works".
 import { esc, fmtWhen } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, backMore, loading, run, toast, twoStep, sentToSecond } from './shell.js';

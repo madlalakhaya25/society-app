@@ -16,12 +16,12 @@ const SIGN_IN = ['memberSignIn', 'memberLinkSignIn', 'requestNewCode', 'adminAct
 /** Read only: pages, lists and figures. Nothing is changed, so there is nothing to log. */
 const READS = [
   // members, and people who are not signed in
-  'memberHold', 'memberRequests', 'requestStatus', 'findMyNumber', 'buddyInfo', 'helpInfo', 'joinInfo',
+  'memberHold', 'memberRequests', 'requestStatus', 'findMyNumber', 'buddyInfo', 'helpInfo', 'joinInfo', 'memberRefTip',
   // admins
   'adminAlerts', 'adminOwed', 'adminDeposits', 'adminUsage', 'adminIdeas', 'adminDoubles', 'adminPayers', 'adminPayerMemory', 'adminFlags',
   'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
   'adminSendList', 'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
-  'adminEarlySuggest', 'adminProblems',
+  'adminEarlySuggest', 'adminProblems', 'adminRefTips',
 ];
 
 /** The money and member-changing actions the owner named (2.64.0): each must be an action, sorted as a change, and log. */

@@ -4,7 +4,7 @@
 // lines as one payment, park and unpark, restore (super admin), reject or correct money out, a paid date to the bank date (super
 // admin), and the bank line keys once (super admin). A different admin confirms every payment recorded here, and a different full
 // admin approves a restore, a tie to a confirmed payment and every change to money out. Full admins only (the page is theirs).
-// 2.69.0: "Record each for its member": ticked lines that each show a member, each recorded for that member with the same call as the
+// 2.71.0: "Record each for its member": ticked lines that each show a member, each recorded for that member with the same call as the
 // row's own Record (adminRecordFromStatement, no items: what they owe, oldest first, the rest paid ahead), one after the other. Each is
 // its own payment a different admin confirms, as the money check's "Record all"; a line the server stops (it looks like a payment
 // already in the app, or it is tied already) is skipped and named, to record by hand.
@@ -114,7 +114,7 @@ async function ticked(rowOf, again) {
   }
 }
 
-/** 2.69.0: each ticked line recorded for the member it shows (asked once; each a payment a different admin confirms). */
+/** 2.71.0: each ticked line recorded for the member it shows (asked once; each a payment a different admin confirms). */
 async function recordEach(rowOf, again) {
   const list = [...$('bg-out').querySelectorAll('[data-bgtick]')].filter((c) => c.checked).map((c) => rowOf(c.dataset.bgtick)).filter(Boolean);
   if (!eachHasMember(list)) return toast('Tick 2 or more lines that each show a BP number.', 'err');

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.69.0, bulk ticking on the money fix screens (the owner: "bulk select available in money fixes?"): Tick all / Untick all and the
+// 2.71.0, bulk ticking on the money fix screens (the owner: "bulk select available in money fixes?"): Tick all / Untick all and the
 // count on the button (web/admin/ticks.js), "Record each for its member" on Bank vs app (web/admin/bankfix.js, bankacts.js) and one
 // "Dealt with…" note on several money check lines (web/admin/moneycheck.js). No new server call: each ticked item is sent with the same
 // call as when it is done on its own, so it goes through the same approvals. Checked here with the server's own code and the small

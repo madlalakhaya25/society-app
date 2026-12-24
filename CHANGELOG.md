@@ -2,7 +2,7 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
-## [2.69.0] - 2026-12-24
+## [2.71.0] - 2026-12-24
 
 **Cleaner money screens, and ticking many at once.** The owner asked for "cleaner ui on the buttons and money fixes" and "bulk select
 available in money fixes?". Admins only. No rule changed: everything ticked goes through the same steps and the same approvals as
@@ -32,6 +32,24 @@ when it is done one by one (never fewer admins). How lines are matched is not ch
 - Payers: Forget and Take off are small buttons beside the member instead of full-width ones. Fix the money: the buttons of a money-out
   line keep their own width.
 
+## [2.70.0] - 2026-12-24
+
+**A kind reminder to use the BP number as the bank reference.** Only 60% of bank lines carry a BP number, and the share did not
+rise in 7 weeks. With the BP number, a payment is found in the bank straight away (right 99.1% of the time). Nothing about money
+or support changes.
+
+### Added
+- **Members, Home:** a member whose last payment reached the bank without their BP number in the reference sees "Please use
+  BP-0123 as the reference when you pay. It lets us find your payment in the bank straight away." with a big **Copy BP-0123**
+  button and **Got it** (hides it until a newer payment comes in without the BP number). Not shown for cash, a buddy's payment,
+  one bank line for several members, a payment whose bank line is not tied yet, or a payment older than 120 days. The server
+  decides from the member's own tied bank line and sends only yes or no: never the words of the bank line, a payer's name or an
+  account number. The phone asks only after a bank payment and keeps the answer for 12 hours. Translations are drafts.
+- **Admins (full), Money > Reference reminders:** "BP in reference: N% this month (was M% last month)", and the members whose bank
+  payments of the last 3 months came in without their BP number, with counts ("2 of 3 payments without the BP number"), a
+  WhatsApp button each and "Remind N members one after another" (members whose last payment already had it are left out of that).
+  The message is warm and short and names only the member's own BP number.
+- Pay is unchanged: it already shows the reference first in the bank details, large, with Copy.
 ## [2.68.0] - 2026-12-24
 
 **Sending a slip keeps working as the payments grow.** Each slip a member sent made the server read every payment waiting for a

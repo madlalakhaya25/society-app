@@ -10,7 +10,7 @@
 // 2.59.0 (R3): the statement can also be the CSV file from Capitec (bankcsv.js; checked the same way: every row read, and the balances
 // add up to the cent, or nothing is kept and the row is named). Claude's tie suggestions are in the likely list, marked "Suggested by
 // Claude" with its reason, for a person to tick and send. A likely tie the payer memory made has "Forget" (the app learned it wrongly).
-// 2.69.0 (the owner: "cleaner ui on the buttons and money fixes", "bulk select"): each row is its date and who on the left, the amount
+// 2.71.0 (the owner: "cleaner ui on the buttons and money fixes", "bulk select"): each row is its date and who on the left, the amount
 // on the right, and its actions as quiet links; each group has one filled button. The likely ties and the bank lines to record have a
 // "Tick all" bar, and the button carries the count ("Tie 12 ticked"). Ticked lines that each show a member can be recorded each for
 // its own member in one tap (each one a payment a different admin confirms, as the money check's "Record all"). No rule changed.
@@ -93,7 +93,7 @@ async function upload(file) {
 /** A number or code that must not break over two lines ("P-0503", "BP-0101"). */
 const nw = (t) => `<span class="nw">${esc(t)}</span>`;
 /**
- * One row of a group (2.69.0): its tick (lines that can be recorded), the date and who on the left, the amount on the right, the bank's
+ * One row of a group (2.71.0): its tick (lines that can be recorded), the date and who on the left, the amount on the right, the bank's
  * words and why, then its actions as quiet links. The group's one filled button is above the rows.
  */
 function rowHtml(gid, x, i) {
@@ -131,7 +131,7 @@ export function likelyTies(r) {
   return { ties, rows };
 }
 /**
- * The likely ties (2.69.0): a "Tick all" bar and the one button with the count first, then each tie: the payment and member with the bank
+ * The likely ties (2.71.0): a "Tick all" bar and the one button with the count first, then each tie: the payment and member with the bank
  * amount on the right, the bank line, why, and Forget when the payer memory made it. The whole tie is the tick's label (44 px or more).
  */
 function likelyHtml(r) {
@@ -154,7 +154,7 @@ function groupHtml(r, x) {
   const n = x.id === 'certain' ? r.gap.ties.filter((t) => t.tier === 'certain').length : 0;
   const [, go, tab] = main ? main[1].split(':') : [];
   const act = main && main[1].startsWith('go:') ? `data-go="${go}"${tab ? ` data-tab="${tab}"` : ''}` : main ? `data-bgmain="${main[1]}"` : '';
-  // 2.69.0: the group's one button is filled while the group is to fix, and quiet (outlined) once it is explained.
+  // 2.71.0: the group's one button is filled while the group is to fix, and quiet (outlined) once it is explained.
   const btn = main && (x.id !== 'certain' || n) ? `<button class="btn${x.fix ? '' : ' alt'}" type="button" ${act}>${esc(x.id === 'certain' ? `Tie ${n} now` : main[0])}</button>` : '';
   // A certain or likely tie is a bank line and a payment (two rows): counted, and for certain shown, by its bank line.
   const ties = x.id === 'certain' || x.id === 'likely' ? r.gap.ties.filter((t) => t.tier === x.id).length : 0;
@@ -211,7 +211,7 @@ function wire(r, id) {
     if (!(await askSure(`Forget that this payer pays for ${t.mem.bp}? The app learned it from ties you approved. It will not suggest it again from those bank lines. Ties already made stay, and no money moves.`, 'Forget it'))) return;
     run('adminPayerForget', { key: t.mem.key, bp: t.mem.bp }, 'Saving…').then(() => { toast('Forgotten.'); again(); }, (e) => toast(e.message, 'err'));
   }; });
-  const tb = box.querySelector('[data-bggrp="likely"] .bgties'); // 2.69.0: Tick all, and the count on the button
+  const tb = box.querySelector('[data-bggrp="likely"] .bgties'); // 2.71.0: Tick all, and the count on the button
   if (tb) wireTicks(tb, 'likely', '[data-bgtie]', (n) => { const b = $('bg-tieall'); if (b && !b.dataset.sent) { b.textContent = tieLabel(n); b.disabled = !n; } });
   if ($('bg-tieall')) $('bg-tieall').onclick = async () => {
     const ticked = [...box.querySelectorAll('[data-bgtie]')].filter((c) => c.checked).map((c) => r.likely[Number(c.dataset.bgtie)]).filter(Boolean);
@@ -248,7 +248,7 @@ function wireRows(r, again) {
     recordForm(f, { bp: x.bp || undefined, askBp: !x.bp, fixed: { amount: x.line.in, date: x.d }, saveLabel: 'Record it',
       save: (d) => save({ ...send, bp: d.bp || x.bp, items: d.items, allowDup: d.allowDup === true }), done: () => setTimeout(again, 1500) }, recDeps);
   }; });
-  // 2.69.0: Tick all in each "In the bank" group; both groups' buttons count the ticks in both (2 to 4 lines can be one payment).
+  // 2.71.0: Tick all in each "In the bank" group; both groups' buttons count the ticks in both (2 to 4 lines can be one payment).
   const paintTicks = () => {
     const list = [...box.querySelectorAll('[data-bgtick]')].filter((c) => c.checked).map((c) => rowOf(c.dataset.bgtick)).filter(Boolean), p = tickedPlan(list);
     box.querySelectorAll('[data-bgticked]').forEach((b) => { b.textContent = p.main.label; b.disabled = p.main.off; b.classList.toggle('hide', !!p.main.hide); });

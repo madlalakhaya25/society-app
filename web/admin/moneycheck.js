@@ -2,7 +2,7 @@
 // Check the bank statement (Money): one screen for the statement (2.10.0). The money check compares the statement with the
 // app and marks the waiting payments it finds "in the bank" (To do confirms those in one go; 2.9.0 took away the separate
 // "Match bank statement"), and under it sit the bank lines not linked to a member (was "Bank deposits" in More).
-// 2.69.0 (the owner: "cleaner ui on the buttons and money fixes", "bulk select"): each line shows the member and date on the left and
+// 2.71.0 (the owner: "cleaner ui on the buttons and money fixes", "bulk select"): each line shows the member and date on the left and
 // the amount on the right, with Record and Dealt with… as quiet links; "Record all" is the group's one filled button, at the top. Tick
 // several lines in a group (or Tick all) and save one "Dealt with…" note on each: each line is saved and logged on its own, exactly as
 // when it is done one by one.
@@ -75,7 +75,7 @@ function lineFor(x, parsed) {
 const nw = (t) => `<span class="nw">${esc(t)}</span>`;
 /** A row is done (saved, recorded, put back): its words take the whole row, with no tick. */
 const settle = (row, html) => { row.className = 'mcrow mrow nt'; row.innerHTML = html; };
-/** One line of a group (2.69.0): its tick (when the group has several to deal with), who and when, the amount on the right, the bank's
+/** One line of a group (2.71.0): its tick (when the group has several to deal with), who and when, the amount on the right, the bank's
  *  words, what the app has, what to do, "Could be" payments, and its actions as quiet links. */
 function mcRow(k, x, i, ticks) {
   const tick = ticks ? `<label class="bgtick"><input type="checkbox" data-mctick="${k}${i}"><span class="sr-only">Tick this line</span></label>` : '';
@@ -190,7 +190,7 @@ function renderMoney(res, parsed, fig) {
     if (!note) return;
     run('adminSettleLines', { lines: [dealtLine(x, note)] }, 'Saving…').then(() => { settle(b.closest('.mcrow'), `<p class="msg ok">Saved: ${esc(note)}</p>`); redraw(); }, (e) => toast(e.message, 'err'));
   }; });
-  // 2.69.0: Tick all in a group, and one "Dealt with…" note saved on each ticked line, one call per line (each saved and logged on its
+  // 2.71.0: Tick all in a group, and one "Dealt with…" note saved on each ticked line, one call per line (each saved and logged on its
   // own, as when it is done one by one; one that fails does not stop the others and keeps its tick).
   $('mc-out').querySelectorAll('[data-mcgrp]').forEach((grp) => {
     const k = grp.dataset.mcgrp, card = grp.closest('details'), btn = card.querySelector(`[data-mcdealt="${k}"]`);

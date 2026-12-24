@@ -265,6 +265,11 @@ const actions = {
     { key: 'pmfedcba9876543210', text: 'MADEUP T', forgot: 1, bps: [{ bp: 'BP-0104', n: 1, first: '2026-11-09', last: '2026-11-09' }, { bp: 'BP-0106', n: 2, first: '2026-10-09', last: '2026-12-09' }] }] },
   adminPayerForget: { ok: true, bp: 'BP-0111', was: 3 },
   adminAutoTie: { ok: true, tied: 1, amount: 7500 },
+  // 2.70.0: the BP number as the bank reference (made up): Home's card for BP-0101, and Money > Reference reminders.
+  memberRefTip: { show: true, bp: 'BP-0101', no: 'P-0410' },
+  adminRefTips: { from: '2026-09-23', share: { now: { month: '2026-12', lines: 504, bp: 312, pct: 62 }, before: { month: '2026-11', lines: 429, bp: 249, pct: 58 } },
+    rows: [{ bp: 'BP-0103', n: 'Lindiwe', s: 'Zulu', c: '0721234562', lines: 4, without: 4, lastHad: false }, { bp: 'BP-0107', n: 'Sipho', s: 'Dlamini', c: '0721234566', lines: 3, without: 2, lastHad: false },
+      { bp: 'BP-0102', n: 'Sipho', s: 'Ndlovu', c: '', lines: 2, without: 1, lastHad: false }, { bp: 'BP-0104', n: 'Jabu', s: 'Nkosi', c: '0721234563', lines: 5, without: 1, lastHad: true }] },
   adminPopiaStats: { version: '2026-11-20', rulesVersion: '2026-11-27', accepted: 214, rulesAccepted: 220, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563', privacy: true, rules: false }, { bp: 'BP-0105', name: 'Thandi Zulu', cell: '0721234564', privacy: false, rules: false }] },
 };
 module.exports = { docs, actions, SID, P };

@@ -7,7 +7,7 @@
 // is gone (it was run once, on 19 Dec 2026); its server action stays for one more release.
 // 2.59.0: "Learned from bank ties": the payer memory (what the app learned from ties two admins approved, used only to suggest likely
 // ties), with Forget for a member it learned wrongly. Full admins only, as this page.
-// 2.69.0: Forget and Take off are small red outlined buttons beside the member (were full-width), as on the money screens.
+// 2.71.0: Forget and Take off are small red outlined buttons beside the member (were full-width), as on the money screens.
 import { esc, R, fmtDate } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, backMore, loading, run, toast, twoStep, empty } from './shell.js';

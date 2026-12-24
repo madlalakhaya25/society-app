@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.55.2: the WhatsApp reminder to one member who owes (Money > Still to pay, and To do > Remind today), moved out of shell.js.
+// 2.70.0: also the reminder to type the BP number as the bank reference (refMsg) and the words of that page (Money > Reference reminders).
 // Nothing here reads the page or the server: the unit tests check it (tests/unit/remindmsg.test.mjs).
 import { R, first, nameCase, fmtDate } from './format.js';
 import { toDate } from './fmt.js';
@@ -36,3 +37,22 @@ export function feeMsg(soc, fee, e) {
   const some = e.left > 0 && e.left < Number(fee);
   return `Sawubona ${first(e.n)}. A reminder from ${soc.name || 'the society'}: ${some ? `${R(e.left)} of ` : ''}the once-off ${R(fee)} registration fee for ${e.bp} is ${some ? 'still to pay' : 'not paid yet'}. Please pay and send your proof of payment on the member page. Thank you!`;
 }
+/**
+ * 2.70.0: a kind reminder to type the BP number as the bank reference (Money > Reference reminders). e: { n, bp }. Never what the bank
+ * line said or who paid: only the member's own BP number and where Pay shows it with a Copy button.
+ */
+export function refMsg(soc, e) {
+  const site = (soc.memberUrl || '').replace(/\/$/, '');
+  return `Sawubona ${first(e.n)}. A small request from ${soc.name || 'the society'}: when you pay, please type *${e.bp}* as the reference. It lets us find your payment in the bank straight away.\n\n${site ? `Pay in the app shows your reference with a Copy button: ${site}/?go=pay` : 'Pay in the app shows your reference with a Copy button.'}\n\nThank you! Izandla Ziyagezana.`;
+}
+/** "BP in reference: 62% this month (was 58% last month)", or what is missing when no lines are saved for a month. */
+export function shareLine(share) {
+  const n = (share && share.now) || {}, b = (share && share.before) || {};
+  if (n.pct == null && b.pct == null) return 'BP in reference: no bank lines saved for this month or last month yet.';
+  if (n.pct == null) return `BP in reference: no bank lines saved for this month yet (was ${b.pct}% last month).`;
+  return `BP in reference: ${n.pct}% this month${b.pct == null ? '' : ` (was ${b.pct}% last month)`}.`;
+}
+/** The grey line under it: how many lines the share is out of. */
+export const shareCount = (share) => `Money-in bank lines saved so far: ${(share && share.now && share.now.lines) || 0} this month, ${(share && share.before && share.before.lines) || 0} last month. A statement adds them when it is saved.`;
+/** One member's counts: "3 of 4 payments without the BP number · the last one had it". */
+export const rowLine = (r) => `${r.without} of ${r.lines} payment${r.lines === 1 ? '' : 's'} without the BP number${r.lastHad ? ' · the last one had it' : ''}`;
