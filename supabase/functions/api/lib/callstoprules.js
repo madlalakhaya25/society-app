@@ -6,6 +6,7 @@
 //   a restore, the night checks and the bank repair read it as money paid ahead from then on. The ledger line stays as it was booked.
 // When a member's money cannot be worked out for certain, nothing is stopped (stopPlan says whose): never a guess with members' money.
 import * as rules from './rules.js';
+import * as chain from './holdchain.js';
 import { creditUsed } from './nightcheck.js';
 import { rand } from './fmt.js';
 
@@ -179,28 +180,68 @@ export function stopHolds(m, id, { calls = [], payments = [], history = [], touc
   }
 }
 
+/**
+ * The owner's "yes" of 24 December 2026: the hold counts as if it never happened. A member paid the stopped contribution, then was late
+ * for the next one and went on hold. Had there been no mistake, that money would have been money paid ahead and paid the next one; when
+ * it would have paid it on time, that hold is void. Worked out as a restore does (holdchain.js): all the member's money from the day it
+ * REACHED THE APP (whenever an admin confirmed it), against what they owed by each due time, once with this contribution and once without.
+ * A past hold (not void, not for this one) is made void (stopped: a restore never puts it back; freedBy: this one) only when:
+ *   - with this contribution the member was short when it began, so it is this contribution that made it;
+ *   - without it they were never short from then until the hold ended (enough for everything late, not only one of them);
+ *   - every time they were short before it, in the 72 hours before it began or since its own due time, is shown by another hold that
+ *     is kept, so the 72-hour gap after paying something else late is never lost (as holdchain.js).
+ * Anything else stays as it is: never a guess that ends a real hold. The current hold is never changed here (something is still owed now).
+ *   owedIt: { amount, due } of this contribution for the member, or null when they did not owe it   payments: the member's
+ *   history: the whole credit history   society: for the levy
+ * Returns [{ callId, since }] for each hold made void. Changes m.holds.
+ */
+export function freedHolds(m, id, owedIt, { calls = [], payments = [], history = m.creditLog || [], society = {} } = {}) {
+  if (!owedIt || !(owedIt.due > 0) || !Array.isArray(m.holds) || !m.holds.length) return [];
+  const who = { ...m, creditLog: history }, money = chain.moneyIn(who, payments, society, calls);
+  const owed = chain.owedCalls(who, calls.filter((c) => c.id !== id && !c.stopped), society), dueOf = new Map(owed.map((o) => [o.id, o.due]));
+  const without = chain.shortTimes(money, owed), withIt = chain.shortTimes(money, [...owed, { id, amount: r2(owedIt.amount), due: owedIt.due }].sort((a, b) => a.due - b.due));
+  const inside = (s, t) => s.from <= t && (!s.to || t < s.to), kept = (k) => !!k && !k.void;
+  const out = [];
+  m.holds = m.holds.map((h, i) => {
+    const s0 = ms(h && h.since), end = Math.max(ms(h && h.until) || 0, s0 + 1);
+    if (!kept(h) || !s0 || !ms(h.until) || rules.holdIds(h).includes(id) || !withIt.some((s) => inside(s, s0))) return h;
+    if (without.some((s) => s.from < end && (!s.to || s.to > s0))) return h; // late without it too while it lasted
+    const own = rules.holdIds(h).map((x) => dueOf.get(x)).filter(Boolean), start = Math.min(s0 - rules.HOLD_GAP_MS, ...own);
+    const shown = (s) => m.holds.some((k, j) => j !== i && kept(k) && ms(k.since) < s.to && ms(k.until) >= s.to - 1000);
+    if (without.some((s) => s.to && s.to > start && s.from < s0 && !shown(s))) return h;
+    out.push({ callId: String(h.callId || ''), since: h.since });
+    return { ...h, void: true, stopped: true, freedBy: id };
+  });
+  return out;
+}
+
 /* ---------- one member ---------- */
 
 /**
  * Take the contribution off one member and give what they paid for it back as money paid ahead. Changes m (credit lines through
  * rules.creditNote, so they are kept for good). payments: all of the member's, as they are now. calls: every contribution. A second run
  * finds nothing on the member and changes nothing, so nothing is ever given twice. Returns { amount, pays: [{ no, ...what to save on
- * the payment }], changed } or { error } (then m is as it was).
+ * the payment }], changed, freed (holds made void: freedHolds), owedIt (for freedHolds again once the money has paid what is owed) } or
+ * { error } (then m is as it was).
  */
-export function stopMember(m, call, payments, { calls = [], history = m.creditLog || [], now = Date.now() } = {}) {
+export function stopMember(m, call, payments, { calls = [], history = m.creditLog || [], now = Date.now(), society = {} } = {}) {
   const id = call.id, at = new Date(now), amounts = Object.fromEntries(calls.map((c) => [c.id, Number(c.amount || 0)]));
   const s = sharesOf(m, id, Number(call.amount || 0), payments, { amounts });
   if (s.error) return s;
   const mine = (payments || []).filter((p) => p && p.bp === m.bp);
+  // What they owed for it and when (with extra time), before it is taken off: freedHolds compares their money with and without it.
+  const owes = ['calls', 'arrears', 'part'].some((k) => (m[k] || {})[id] !== undefined) || rules.joinedInTime(m, call);
+  const owedIt = owes && chain.dueFor(m, call) ? { amount: Number(call.amount || 0), due: chain.dueFor(m, call) } : null;
   const had = ['calls', 'part', 'partBeforeCredit', 'arrears', 'extra'].filter((k) => (m[k] || {})[id] !== undefined);
   for (const k of had) { const { [id]: _gone, ...rest } = m[k]; if (k === 'calls' || Object.keys(rest).length) m[k] = rest; else delete m[k]; }
   const held = [m.onHold, ...(m.holds || [])].some((h) => h && !h.void && rules.holdIds(h).includes(id));
   if (had.length || held) stopHolds(m, id, { calls, payments: mine, history, touched: s.pays.map((x) => x.no), now });
+  const freed = had.length || held ? freedHolds(m, id, owedIt, { calls, payments: mine, history, society }) : [];
   const add = (amount, reason, ref) => { m.credit = r2(Number(m.credit || 0) + amount); rules.creditNote(m, { amount, reason, ...(ref ? { ref } : {}), by: 'The app', at }); };
   for (const x of s.pays) if (x.amount > 0) add(x.amount, paidWhy(id, x.no, x.amount), x.no);
   if (s.credit > 0) add(s.credit, usedWhy(id));
   // What the member is told, once (nothing when they had paid nothing); it also says a promise for this one was not broken (pledge.js).
   const told = (m.callStops || []).find((x) => x.callId === id);
   if (s.total > 0 || had.length || held) m.callStops = [...(m.callStops || []).filter((x) => x.callId !== id), { callId: id, amount: r2(s.total + Number((told || {}).amount || 0)), at }].slice(-3);
-  return { amount: s.total, pays: s.pays.map((x) => ({ no: x.no, ...movePay(mine.find((p) => p.no === x.no), id, x, at) })), changed: had.length > 0 || held };
+  return { amount: s.total, pays: s.pays.map((x) => ({ no: x.no, ...movePay(mine.find((p) => p.no === x.no), id, x, at) })), changed: had.length > 0 || held, freed, owedIt };
 }

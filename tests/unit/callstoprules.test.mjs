@@ -170,11 +170,60 @@ test('a hold for another contribution that lasted longer only because of it ends
   const past = member({ calls: { 'L-0001': 'paid', 'L-0002': 'paid' }, holds: [{ callId: 'L-0002', since: d(10), until: d(16), endedBy: 'payment', ref: 'P-0001' }] });
   stop.stopMember(past, L1, [p1, p2], { calls: [L1, L2], now: +d(17) });
   assert.deepStrictEqual(holdsOf(past), [['L-0002', '', 10, 12]]);
-  // A hold that has nothing to do with it stays exactly as it was.
+  // A hold that has nothing to do with it stays exactly as it was: that money reached the app after L-0002 was due, so it could not
+  // have paid it on time (paid on day 1 it would have: the next test).
   const other = { callId: 'L-0002', since: d(10), until: d(12), endedBy: 'payment', ref: 'P-0002' };
   const m = member({ calls: { 'L-0001': 'paid', 'L-0002': 'paid' }, holds: [other] });
-  stop.stopMember(m, L1, [pay('P-0001', 75, ['L-0001'], 1), p2], { calls: [L1, L2], now: +d(17) });
+  stop.stopMember(m, L1, [pay('P-0001', 75, ['L-0001'], 11), p2], { calls: [L1, L2], now: +d(17) });
   assert.deepStrictEqual(m.holds, [other]);
+});
+
+test('paid it on time, then late for the next one: that hold counts as if it never happened, confirmed in time or not', () => {
+  // L-0001 due day 5, paid on day 1; L-0002 due day 10, paid late on day 14. Without L-0001 the day-1 money would have paid L-0002 on time.
+  const p2 = pay('P-0002', 75, ['L-0002'], 14), late = { callId: 'L-0002', since: d(10), until: d(14), endedBy: 'payment', ref: 'P-0002' };
+  for (const [name, p1] of [['confirmed the same day', pay('P-0001', 75, ['L-0001'], 1)], ['confirmed after the hold began', { ...pay('P-0001', 75, ['L-0001'], 1), decidedAt: d(12) }],
+    ['paid late itself, but before the next one was due', pay('P-0001', 75, ['L-0001'], 9)]]) {
+    const own = rules.whenMs(p1.receivedAt) > +d(5) ? [{ callId: 'L-0001', since: d(5), until: p1.receivedAt, endedBy: 'payment', ref: 'P-0001' }] : [];
+    const m = member({ calls: { 'L-0001': 'paid', 'L-0002': 'paid' }, holds: [...own, late] });
+    assert.ok(rules.holdStops(m, dayOf(12)).length > 0, `${name}: before the stop a death on day 12 is stopped`);
+    stop.stopMember(m, L1, [p1, p2], { calls: [L1, L2], now: +d(15), society: SOC });
+    assert.deepStrictEqual(holdsOf(m).filter((h) => h[0] === 'L-0002'), [['L-0002', 'void', 10, 14]], name);
+    assert.deepStrictEqual([rules.holdStops(m, dayOf(12)), rules.holdStops(m, dayOf(16))], [[], []], name);
+    assert.deepStrictEqual([m.holds.find((h) => h.callId === 'L-0002').stopped, m.holds.find((h) => h.callId === 'L-0002').freedBy], [true, 'L-0001'], `${name}: a restore never puts it back`);
+  }
+});
+
+test('the hold stays when that money came after the next one was due, was not enough for everything late, or a late payment before it would be lost', () => {
+  const L3 = call(3, 5), all = [L1, L2, L3];
+  // Reached the app on day 11, after L-0002 was due on day 10: L-0002 was late anyway.
+  const after = member({ calls: { 'L-0001': 'paid', 'L-0002': 'paid' }, holds: [{ callId: 'L-0001', since: d(5), until: d(11), endedBy: 'payment', ref: 'P-0001' }, { callId: 'L-0002', since: d(10), until: d(14), endedBy: 'payment', ref: 'P-0002' }] });
+  stop.stopMember(after, L1, [pay('P-0001', 75, ['L-0001'], 11), pay('P-0002', 75, ['L-0002'], 14)], { calls: [L1, L2], now: +d(15), society: SOC });
+  assert.ok(after.holds.some((h) => h.callId === 'L-0002' && !h.void && (h.until - T0) / DAY === 14));
+  assert.ok(rules.holdStops(after, dayOf(12)).length > 0, 'a death on day 12 is still stopped');
+  // R75 that came back covers one of the two that were late together, not both.
+  const two = { ...pay('P-0002', 150, ['L-0002', 'L-0003'], 14), applied: { paid: ['L-0002', 'L-0003'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 150, ahead: 0, extra: 0 }, partBefore: {} } };
+  const both = member({ calls: { 'L-0001': 'paid', 'L-0002': 'paid', 'L-0003': 'paid' }, holds: [{ callId: 'L-0002', also: ['L-0003'], since: d(10), until: d(14), endedBy: 'payment', ref: 'P-0002' }] });
+  stop.stopMember(both, L1, [pay('P-0001', 75, ['L-0001'], 1), two], { calls: all, now: +d(15), society: SOC });
+  assert.deepStrictEqual(holdsOf(both), [['L-0002', 'L-0003', '', 10, 14]]);
+  // R150 due on day 8 for L-0000, paid on day 9 with no hold kept for it (old records): voiding the L-0002 hold would lose those 72 hours.
+  const L0 = { ...call(0, 3), amount: 150 }, p0 = { ...pay('P-0000', 150, ['L-0000'], 9), applied: { paid: ['L-0000'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 150, ahead: 0, extra: 0 }, partBefore: {} } };
+  const kept = () => member({ calls: { 'L-0000': 'paid', 'L-0001': 'paid', 'L-0002': 'paid' }, holds: [{ callId: 'L-0002', since: d(10), until: d(14), endedBy: 'payment', ref: 'P-0002' }] });
+  const gap = kept();
+  stop.stopMember(gap, L1, [p0, pay('P-0001', 75, ['L-0001'], 1), pay('P-0002', 75, ['L-0002'], 14)], { calls: [L0, L1, L2], now: +d(15), society: SOC });
+  assert.deepStrictEqual(holdsOf(gap), [['L-0002', '', 10, 14]]);
+  // With that late payment's own hold kept, it is shown there, and the L-0002 hold counts as if it never happened.
+  const shown = kept();
+  shown.holds.unshift({ callId: 'L-0000', since: d(8), until: d(9), endedBy: 'payment', ref: 'P-0000' });
+  stop.stopMember(shown, L1, [p0, pay('P-0001', 75, ['L-0001'], 1), pay('P-0002', 75, ['L-0002'], 14)], { calls: [L0, L1, L2], now: +d(15), society: SOC });
+  assert.deepStrictEqual(holdsOf(shown), [['L-0000', '', 8, 9], ['L-0002', 'void', 10, 14]]);
+  // A hold this contribution did not make (an old record: its money had reached the app before it began): left to the hold rules.
+  const L0b = call(0, 3), early = member({ calls: { 'L-0000': 'paid', 'L-0001': 'paid' }, holds: [{ callId: 'L-0000', since: d(8), until: d(9), endedBy: 'payment', ref: 'P-0000' }] });
+  stop.stopMember(early, L1, [{ ...pay('P-0000', 75, ['L-0000'], 7), applied: { paid: ['L-0000'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 }, partBefore: {} } }, pay('P-0001', 75, ['L-0001'], 1)], { calls: [L0b, L1], now: +d(15), society: SOC });
+  assert.deepStrictEqual(holdsOf(early), [['L-0000', '', 8, 9]]);
+  // A member who never owed the stopped one (joined after it was due): nothing to give back, nothing changes.
+  const joined = member({ joinedAt: d(7), calls: { 'L-0002': 'paid' }, holds: [{ callId: 'L-0002', since: d(10), until: d(14), endedBy: 'payment', ref: 'P-0002' }] }), was = structuredClone(joined);
+  stop.stopMember(joined, L1, [pay('P-0002', 75, ['L-0002'], 14)], { calls: [L1, L2], now: +d(15), society: SOC });
+  assert.deepStrictEqual(joined, was);
 });
 
 /* ---------- when it can be stopped, and who owes it after ---------- */
