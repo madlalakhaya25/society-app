@@ -33,6 +33,8 @@ const ROBOT_NO = 'Claude (the robot) cannot do this. A person must do it in the 
 /** A running confirm that has not finished after this long (the server stopped) may be confirmed again; making it twice is refused. */
 const RUNNING_MS = 2 * 60e3;
 const MADE = 'already made';
+/** A reason inside a sentence: without its own full stop (undoPlan's words end with one). */
+const bare = (x) => String(x || '').replace(/\.+$/, '');
 
 const switchOf = async (sid) => (await switchRef(sid).get()).data() || {};
 /** Today's counts (South African day): { day, made, confirmed (rands) }, reset each day. */
@@ -176,7 +178,7 @@ export const adminProposalAdd = onCall(async (req) => {
   const prop = { ...draft, target: { payNo: x.payNo, bp: facts.p.bp }, before: P.paySnapshot(facts.p), change: { from: c2(facts.p.amount), to: x.to, lineKey: x.lineKey } };
   if (facts.boss && String(facts.p.bp).toUpperCase() === String(facts.boss).toUpperCase()) fail(`${x.payNo} is the membership of the admin Claude works for. Claude never proposes anything about it.`);
   const plan = def.plan(prop, facts);
-  if (plan.state !== 'ok') fail(`Not proposed: ${plan.why}.`);
+  if (plan.state !== 'ok') fail(`Not proposed: ${bare(plan.why)}.`);
   const waiting = (await waitingList(sid)).filter((w) => !P.isExpired(w) && w.kind !== 'putBack');
   const same = waiting.find((w) => (w.target || {}).payNo === x.payNo);
   if (same) fail(`${x.payNo} already has a proposal waiting (${same.no}).`);
@@ -272,9 +274,9 @@ async function checkNow(sid, admin, society, prop, def) {
   if (plan.state === 'stale') {
     await propRef(sid, prop.no).update({ status: 'stale', staleWhy: plan.why, staleAt: new Date() });
     await log(sid, admin, "Claude's proposal out of date", `${prop.no} ${P.propWords(prop)}: ${plan.why}`);
-    fail(`Out of date: ${plan.why}. Nothing changed.`);
+    fail(`Out of date: ${bare(plan.why)}. Nothing changed.`);
   }
-  if (plan.state !== 'ok') fail(`${prop.no} cannot be made now: ${plan.why}. Fix it by hand, or turn it down.`);
+  if (plan.state !== 'ok') fail(`${prop.no} cannot be made now: ${bare(plan.why)}. Fix it by hand, or turn it down.`);
   return facts;
 }
 /** Marks an expired proposal and fails. */
@@ -366,8 +368,8 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
         if (cs.day === counted) tx.set(countRef(sid), { ...cs, confirmed: c2(Number(cs.confirmed || 0) - amount) });
         tx.update(propRef(sid, prop.no), e && e.plan === 'stale' ? { status: 'stale', staleWhy: msg.slice(0, 200), staleAt: new Date() } : { status: one ? 'proposed' : 'accepted', lastTry: { by: admin.name, at: new Date(), error: msg.slice(0, 200) } });
       }).catch(() => {});
-      if (e && e.plan === 'stale') { await log(sid, admin, "Claude's proposal out of date", `${prop.no} ${P.propWords(prop)}: ${msg}`); fail(`Out of date: ${msg}. Nothing changed.`); }
-      if (e && e.plan) fail(`${prop.no} cannot be made now: ${msg}. Fix it by hand, or turn it down.`);
+      if (e && e.plan === 'stale') { await log(sid, admin, "Claude's proposal out of date", `${prop.no} ${P.propWords(prop)}: ${msg}`); fail(`Out of date: ${bare(msg)}. Nothing changed.`); }
+      if (e && e.plan) fail(`${prop.no} cannot be made now: ${bare(msg)}. Fix it by hand, or turn it down.`);
       throw e;
     }
     result = { already: true };
@@ -450,7 +452,7 @@ export const adminProposalPutBack = onCall(async (req) => {
   if (waiting) fail(`Putting ${no} back is already waiting (${waiting.no}).`);
   const p = (await payRef(sid, orig.target.payNo).get()).data();
   const plan = P.putBackPlan(orig, { p });
-  if (plan.state !== 'ok') fail(`${no} cannot be put back in the app: ${plan.why}. Fix it by hand.`);
+  if (plan.state !== 'ok') fail(`${no} cannot be put back in the app: ${bare(plan.why)}. Fix it by hand.`);
   const q = await nextNo(sid, 'nextProposal', 'Q-');
   const at = new Date();
   const doc = { no: q, kind: 'putBack', label: P.kindOf('putBack').label, approvers: 2, of: no, target: orig.target, before: P.paySnapshot(p),
