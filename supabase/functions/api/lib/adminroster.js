@@ -107,7 +107,7 @@ export function calls(list, callDocs, society, { owing }) {
   return { calls: out };
 }
 
-/** 2.77.0: To do's lines ("R75 · L-0123 · 12 still owe"): the contributions open now, each with its amount, in one call. */
+/** 2.78.0: To do's lines ("R75 · L-0123 · 12 still owe"): the contributions open now, each with its amount, in one call. */
 async function openCalls(sid, list, society) {
   const docs = (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs.map((s) => s.data());
   const out = calls(list, docs, society, {});

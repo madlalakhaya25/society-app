@@ -1,4 +1,4 @@
-// 2.77.0: To do opens in two waves, and one opening never asks the same thing twice (web/admin/todowaves.js). Invented data only.
+// 2.78.0: To do opens in two waves, and one opening never asks the same thing twice (web/admin/todowaves.js). Invented data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';

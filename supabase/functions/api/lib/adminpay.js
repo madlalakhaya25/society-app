@@ -203,10 +203,10 @@ export const adminDecidePayment = onCall(async (req) => {
     if (held) log(sid, admin, 'Support on hold', held, tx);
     tx.update(pRef, upd);
     log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}`, tx);
-    queueLearn(tx, sid, p.no, admin); // 2.77.0: a note only: what is learned from it, after the answer (afterpay.js)
+    queueLearn(tx, sid, p.no, admin); // 2.78.0: a note only: what is learned from it, after the answer (afterpay.js)
     decided = p;
   });
-  // 2.77.0: what the app only learns from the decision (the payer register and the payer memory, 2.27.2 and 2.59.0) runs after the
+  // 2.78.0: what the app only learns from the decision (the payer register and the payer memory, 2.27.2 and 2.59.0) runs after the
   // answer, so the admin does not wait for it. Everything about the money was saved above. afterpay.js keeps a failure as a fault,
   // and the nightly run does what was missed (the note queued in the transaction above).
   if (decided) await afterAnswer(() => learnNow(sid, decided.no));

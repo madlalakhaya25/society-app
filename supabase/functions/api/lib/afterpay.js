@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.77.0: what the app only learns from a decided payment, done after the admin has the answer. Confirming used to wait for it: the
+// 2.78.0: what the app only learns from a decided payment, done after the admin has the answer. Confirming used to wait for it: the
 // payer register (2.27.2, "who pays for whom") and the payer memory (2.59.0) read and save up to a dozen things that change no money.
 //   learnQueue/{P-0001}   { no, key, by, byEmail, at }: written in the same transaction as the decision (adminDecidePayment) and
 //                         deleted once the learning is finished. One still there means it was missed.

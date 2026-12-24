@@ -86,7 +86,7 @@ test('money already paid at the bank: R9,300 collected, nothing paid, collection
 
 test('collection ends with R150 left: all of it is held; two admins finish the final part, and the thank-you unlocks', async () => {
   await seed({ [`societies/${SID}/calls/L-0001`]: { open: false, closedAt: ago(1) } }, true);
-  // 2.77.0: the 7 days for To do, counted from the members (no roster yet) and from the roster: the same answer.
+  // 2.78.0: the 7 days for To do, counted from the members (no roster yet) and from the roster: the same answer.
   const byMembers = await A.call('adminPayoutHeld', { sid: SID, nos: ['C-0001', 'C-0002'] });
   await A.call('adminRebuildRoster', { sid: SID });
   assert.deepStrictEqual(await A.call('adminPayoutHeld', { sid: SID, nos: ['C-0001', 'C-0002'] }), byMembers);

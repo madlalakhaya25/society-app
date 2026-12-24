@@ -63,7 +63,7 @@ async function nightlyExtras(sid, society, now) {
   try { await settleBoosts(sid, now); } catch (e) { await failed('helpToFinish', e); }
   // 2.55.8: early help that is due goes back to money paid ahead (early.js), after help to finish has used what it could.
   try { await earlyNightly(sid, now); } catch (e) { await failed('earlyHelp', e); }
-  // 2.77.0: what a confirmed or rejected payment still had to teach the payer register and memory (afterpay.js), before the bank line
+  // 2.78.0: what a confirmed or rejected payment still had to teach the payer register and memory (afterpay.js), before the bank line
   // ties, which use that memory.
   try { await nightLearn(sid, now); } catch (e) { await failed('learn', e); }
   // 2.56.0: the certain bank line ties first (Bank vs app), so the money check counts them.

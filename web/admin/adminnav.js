@@ -348,7 +348,7 @@ export function opLabel(op) {
   if (o === 'page') return 'The page itself';
   if (o === 'load') return 'Opening the app';
   const n = o.match(/^night:(\w+)$/); if (n) return `Nightly job: ${n[1]}`;
-  if (o === 'after:learn') return 'Learning who paid, after a payment was decided'; // 2.77.0 (afterpay.js)
+  if (o === 'after:learn') return 'Learning who paid, after a payment was decided'; // 2.78.0 (afterpay.js)
   const m = o.match(/^moneyCheck:(\w+)$/); if (m) return `Money check: reading ${m[1]}`;
   return o;
 }

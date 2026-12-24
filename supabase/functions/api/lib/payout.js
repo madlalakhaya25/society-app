@@ -67,7 +67,7 @@ export async function collectedFor(sid, callId, tx = null, everyone = false) {
   return { members: paid.length, collected: paid.length * Number(c.amount || 0), call: c, list: paid };
 }
 /**
- * 2.77.0: what several contributions brought in, only to show (adminPayoutHeld): { callId: { members, collected, call } }, the same
+ * 2.78.0: what several contributions brought in, only to show (adminPayoutHeld): { callId: { members, collected, call } }, the same
  * numbers as collectedFor. Counted from the roster, one document that lists what every member has paid (roster.js, saved with every
  * member), instead of reading every member once for each contribution. No roster yet: counted from the members, as before. Money is
  * never decided on this: filling in, approving and paying a payout still count the members themselves (collectedFor).
@@ -585,7 +585,7 @@ export const adminPayoutHeld = onCall(async (req) => {
   if (!list.length) return { held: out };
   const docs = (await db().getAll(...list.map((n) => db().doc(`societies/${sid}/requests/${n}`)))).map((d) => d.data()).filter((r) => r && r.status === 'approved' && r.callId);
   const ps = docs.length ? await ledger.allData(db().collection(`societies/${sid}/payments`).where('status', 'in', ['undone', 'rejected', 'to-check']), 'no', 'payments') : [];
-  const seen = await collectedSeen(sid, docs.filter((r) => !(r.heldBack && rules.toMs(r.heldBack.from))).map((r) => r.callId)); // 2.77.0
+  const seen = await collectedSeen(sid, docs.filter((r) => !(r.heldBack && rules.toMs(r.heldBack.from))).map((r) => r.callId)); // 2.78.0
   for (const r of docs) {
     let fromMs = r.heldBack ? rules.toMs(r.heldBack.from) : 0;
     if (!fromMs) {

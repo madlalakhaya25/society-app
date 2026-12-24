@@ -427,7 +427,7 @@ export async function learnPayer(sid, p) {
   for (const s of plan.suggestions) {
     const row = { ...s, status: 'suggested', by: PAYER_ROBOT.name, byEmail: '', ...BY_ROBOT, at: new Date() };
     const fresh = await saveSuggestion(sid, row);
-    // 2.77.0: saved by an earlier run that stopped halfway: only the own-name link below is still to do.
+    // 2.78.0: saved by an earlier run that stopped halfway: only the own-name link below is still to do.
     if (!fresh && !waiting.some((w) => w.key === s.key && (w.from || []).some((f) => f && f.pay === p.no))) continue;
     if (fresh) saved += 1;
     const q = payerReview({ suggestions: waiting.filter((w) => w.key !== s.key).concat([row]), payers, members }).quiet.find((x) => x.keys.includes(s.key));
@@ -540,7 +540,7 @@ export async function memoryUnlearnTie(sid, line, bps) {
 
 /**
  * A payment was just confirmed by a different admin (adminDecidePayment): the bank lines it was recorded from (one line recorded from
- * the statement, a split, or a group of lines: payment.lineKeys, 2.59.0) teach the memory its member. A failure is thrown (2.77.0:
+ * the statement, a split, or a group of lines: payment.lineKeys, 2.59.0) teach the memory its member. A failure is thrown (2.78.0:
  * afterpay.js runs it after the answer, keeps the failure and tries again). Safe to run again: each line counts once.
  */
 export async function learnMemory(sid, p) {
