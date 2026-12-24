@@ -3,7 +3,7 @@ Any model or profile can carry on from here. Read `../HANDOFF.md`, then `0-rules
 
 | Order | Release | Brief | Branch | Build with | Review with |
 |---|---|---|---|---|---|
-| 1 | 2.76.0 stop a wrongly approved request, certificates 6 months, privacy notice | CHANGELOG on the branch | `ccr-55b08aec-bvr0fh` | done | Opus · high (money review) |
+| 1 | 2.76.0 stop a wrongly approved request, certificates 6 months, privacy notice | `1a-finish-2.76.0.md` | `ccr-55b08aec-bvr0fh` | Opus · high (small fixes left) | Opus · high (money review) |
 | 2 | The way back, for families on hold | `1-the-way-back.md` | `ccr-55b08aec-bvr0fh-way-back` | Opus · high (it promises days) | Opus · high (days), Sonnet (words) |
 | 3 | The admins' day | `2-the-admins-day.md` | `ccr-55b08aec-bvr0fh-admins-day` | Opus · high (the confirm of money) | Opus · high |
 | 4 | Quiet Home and bead cloth | `3-quiet-home-and-bead-cloth.md` | not started, after 2 | Sonnet · medium | Opus · medium (right words in every state) |
