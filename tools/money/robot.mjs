@@ -24,7 +24,9 @@
 //       left as they are. In To do, payments Claude marked are left out of "Confirm the N on the statement": a person opens each.
 //   node tools/money/robot.mjs settle lines.json
 //       saves statement lines as dealt with in the money check: [{ "key": "L<16 hex>", "d": "2026-12-01", "desc": "...",
-//       "amount": 75, "payNos": ["P-0101"], "bp": "BP-0042", "note": "" }] (key as the money check makes it, or leave it out and
+//       "amount": 75, "payNos": ["P-0101"], "bp": "BP-0042", "why": "same amount, date and reference on slip and line" }]
+//       2.72.1: a line with payNos is never tied: it is kept as Claude's suggestion in Bank vs app (two admins approve it), and
+//       only for a line on a statement an admin saved there ("why": numbers and plain words, never a name). (key as the money check makes it, or leave it out and
 //       give "bal", the balance after the line, and "fee" if any: the key is made the same way). Lines already saved by anyone are skipped; Claude never takes a line back off the list.
 //       2.31.0: a line with no payNos needs "reason", one of: bank-charges, interest, payout, refund, other-money, reversal,
 //       own-transfer (the note may add more). Without one nothing is saved. Every such line shows in the nightly money check.
@@ -380,9 +382,22 @@ async function settle(file) {
   if (!Array.isArray(lines) || !lines.length) stop('lines.json must be a list of { key, d, desc, amount, payNos, bp, note, reason }.');
   // No key: make it the way the money check does, from the date, money in, fee and the balance after the line.
   for (const l of lines) if (!l.key && l.d && Number.isFinite(Number(l.bal))) l.key = lineKey({ d: l.d, in: l.amount, out: 0, fee: l.fee || 0, bal: l.bal });
-  let saved = 0, skipped = 0;
-  for (let i = 0; i < lines.length; i += 200) { const r = await call('adminSettleLines', { lines: lines.slice(i, i + 200) }); saved += r.saved; skipped += r.skipped || 0; }
+  let saved = 0, skipped = 0, suggested = 0, notSaved = 0, kept = 0, busy = 0;
+  const refused = [], over = [];
+  for (let i = 0; i < lines.length; i += 200) {
+    const r = await call('adminSettleLines', { lines: lines.slice(i, i + 200) });
+    saved += r.saved || 0; skipped += r.skipped || 0; suggested += r.suggested || 0; notSaved += r.notSaved || 0; kept += r.kept || 0; busy += (r.busy || 0) + (r.already || 0);
+    refused.push(...(r.refused || [])); over.push(...(r.over || []));
+  }
   console.log(`${saved} line(s) saved as dealt with` + (skipped ? `, ${skipped} already saved (left as they were).` : '.'));
+  // 2.72.1: lines with payments are never tied by Claude: they wait in Bank vs app for two admins.
+  if (suggested) console.log(`${suggested} tie(s) suggested: a person ticks them in Bank vs app ("Suggested by Claude") and a different full admin approves.`);
+  if (kept) console.log(`${kept} left as an admin sent them from the money check.`);
+  if (busy) console.log(`${busy} already tied (to these or other payments): nothing changed.`);
+  if (notSaved) console.log(`${notSaved} NOT suggested: the statement is not saved in Bank vs app yet. Ask an admin to save it, then run settle again.`);
+  for (const x of refused) console.log(`NOT suggested: ${x.why}`);
+  for (const x of over) console.log(`NOT suggested: ${x.why}`);
+  if (refused.length || over.length || notSaved) process.exitCode = 2;
 }
 
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');

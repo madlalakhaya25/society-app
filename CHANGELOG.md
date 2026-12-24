@@ -40,6 +40,22 @@ line is a payment's money: it never confirms a payment and never moves money.
   the app (all 3 as the admins tied them) and none as likely. None of the 8 untied would be tied: their slips have no reference
   or name the line shows. New slips will be read for the time and place, so this grows.
 
+## [2.72.1] - 2026-12-24
+
+**Claude only suggests bank line ties** (the owner: "make claude suggest only", 24 Dec 2026). No rule for members changes.
+
+### Changed
+- **Claude never ties a bank line to a payment.** When Claude runs the money check (`settle`), a line with a payment is now
+  kept as its suggestion in Bank vs app's likely list, marked "Suggested by Claude" with its reason. One admin ticks it and a
+  different full admin approves, as with every other likely tie. Before, Claude's line was tied straight away.
+- Claude's suggestion is only for a line on a statement an admin saved in Bank vs app, and it never replaces a match an admin
+  sent from the money check. Its reason may hold only numbers and plain words, never a name or a cellphone number.
+- Claude may not name a payment on an app payment's line (that would count the payment as seen in the bank).
+- Each time, the activity log says "Claude suggests bank line ties" with the counts.
+- Unchanged: the app still ties certain lines itself (the BP number or a linked payer, and the same member in date order);
+  Claude's notes on lines with no payment (bank charges and the like, from the fixed list) are saved as before and listed in
+  the nightly money check; and admins' own money check works as in 2.72.0.
+
 ## [2.72.0] - 2026-12-24
 
 **More bank lines tie themselves, only when the app is certain; and cash batches.** Options 1 and 4 of the auto-linking review.

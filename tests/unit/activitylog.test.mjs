@@ -34,7 +34,7 @@ const MUST_LOG = [
   'adminMember', 'adminAddMember', 'adminFamily', 'adminDecideApproval', 'adminLeftUndo', 'adminKin', // members and families
   'adminSetLook', 'adminSetLoader', 'adminSetWaitFrom', 'adminSetRulesVersion', 'adminSetNotice', 'adminSetHelpCell', 'adminSetAdmin', 'adminSetPayoutApprovers', // settings
   'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', // bank vs app
-  'adminRobotSuggest', 'adminRobotDoubleNote', 'adminRobotSuggestUndo', 'adminPayerSuggest', // Claude (the robot)
+  'adminRobotSuggest', 'adminRobotDoubleNote', 'adminRobotSuggestUndo', 'adminPayerSuggest', 'adminSettleLines', // Claude (the robot); 2.72.1: its ties are suggestions, logged
   'submitPayment', 'submitRequest', 'memberChangeCode', 'memberSaveFamily', 'acceptPopia', 'memberSetId', 'memberBankLetter', 'memberRequestAddPerson', // members themselves
   'adminMarkReminded', 'adminSaveProofFacts', // were not logged before 2.64.0
   'adminSetPayMethod', // 2.73.0: EFT or a cash deposit

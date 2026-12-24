@@ -259,6 +259,51 @@ test('"Save this check" goes through the tiers: certain ones are tied by the app
   assert.deepStrictEqual([off.tied, off.suggested], [0, 1]);
 });
 
+test('2.72.1, "make claude suggest only": Claude\'s settle never writes a tie, even a certain one; each is its suggestion for two admins', async () => {
+  // The statement saved with the app switched off, so every line is free; then on again (t0 for linked payers stays automatic).
+  await adminSetAutoTie(as(OWNER, { on: false, reason: 'Save the statement first' }));
+  await adminSaveBankLines(as(B, { statement: STATEMENT }));
+  await adminSetAutoTie(as(OWNER, { on: true }));
+  const why = 'Same amount and date, the reference 4471 on slip and line';
+  // L1 is certain (t0), L4 only likely; L2 already has a person's match from the money check; one line is not on a saved statement.
+  await adminSettleLines(as(B, { lines: [{ key: L2.key, payNos: ['P-0003'], bp: 'BP-0002' }] }));
+  const r = await asRobot('adminSettleLines', { lines: [{ key: L1.key, payNos: ['P-0001'], bp: 'BP-0001', why }, { key: L4.key, payNos: ['P-0004'], bp: 'BP-0004' },
+    { key: L2.key, payNos: ['P-0002'], bp: 'BP-0002', why }, { key: 'L00000000000000ee', payNos: ['P-0004'], why }] });
+  assert.strictEqual(r.status, 200, JSON.stringify(r.body));
+  const s = r.body.result || r.body;
+  assert.deepStrictEqual([s.tied, s.suggested, s.kept, s.notSaved, s.saved], [0, 2, 1, 1, 0]);
+  assert.strictEqual(pick('statementLines').length, 0, 'no tie written, not even the certain one');
+  const sg = docs[`${S}/bankLines/${L1.key}`].suggest;
+  assert.deepStrictEqual([sg.payNos, sg.by, sg.why, sg.from], [['P-0001'], 'Claude for Owner', why, undefined]);
+  assert.strictEqual(docs[`${S}/bankLines/${L4.key}`].suggest.why, 'Claude read the statement and the slips', 'no reason: a plain one');
+  assert.strictEqual(docs[`${S}/bankLines/${L2.key}`].suggest.from, 'check', "a person's match is left as it is");
+  // In the likely list, "Suggested by Claude" (no from), for one admin to tick and a different full admin to approve.
+  const g = await adminBankGap(as(B, {}));
+  assert.ok(g.suggest.some((x) => x.key === L1.key && !x.from && x.why === why));
+  const lg = pick('log').filter((x) => x.action === 'Claude suggests bank line ties');
+  assert.strictEqual(lg.length, 1);
+  assert.match(lg[0].details, /^2 ties from the money check, none tied, 1 left as a person sent them, 1 not on a saved statement\. A person ticks them in Bank vs app; a different full admin approves$/);
+  assert.ok(!pick('log').some((x) => /RECEIVED|INVENTED/.test(x.details)), 'no line words in the log');
+  // A reason with a name is refused for that line; a payment on an app payment's line is refused outright; nothing is written.
+  const bad = await asRobot('adminSettleLines', { lines: [{ key: L3.key, payNos: ['P-0002'], why: 'Paid by Thandi Inventedname' }] });
+  const b = bad.body.result || bad.body;
+  assert.deepStrictEqual([b.suggested, b.refused.length], [0, 1]);
+  assert.ok(!docs[`${S}/bankLines/${L3.key}`].suggest);
+  const pk = await asRobot('adminSettleLines', { lines: [{ key: 'pay-P-0004', payNos: ['P-0004'] }] });
+  assert.strictEqual(pk.status, 400);
+  assert.match(pk.body.error.message, /Claude cannot name a payment on an app payment's line/);
+  // Its notes (no payment, a reason from the list) are saved as before.
+  const L7 = 'L00000000000000a7';
+  const n = await asRobot('adminSettleLines', { lines: [{ key: L7, d: '2026-12-09', desc: 'MONTHLY FEE', amount: -7.5, reason: 'bank-charges' }] });
+  assert.strictEqual((n.body.result || n.body).saved, 1);
+  assert.deepStrictEqual([docs[`${S}/statementLines/${L7}`].robot, docs[`${S}/statementLines/${L7}`].reasonCode, docs[`${S}/statementLines/${L7}`].payNos], [true, 'bank-charges', []]);
+  // The app still ties the certain line by itself (t0), with Claude's suggestion on it; a person ties the rest with two admins.
+  assert.strictEqual((await adminAutoTie(as(B, {}))).tied, 3);
+  assert.deepStrictEqual([tieOf(L1).how, tieOf(L1).rule, tieOf(L1).by], ['app', 't0', 'The app']);
+  assert.ok(!tieOf(L4), 'the likely one waits for two admins');
+  moneyAsWas();
+});
+
 test('cash batches: make (CB-1001), the app ties its code and total; total only is two admins; change, delete, all logged; never Claude', async () => {
   // Two cash payments paid in as one deposit with the code; two more with no code.
   const a = await adminCashBatch(as(B, { op: 'make', payNos: ['P-0011', 'P-0012'], day: '2026-12-06' }));
