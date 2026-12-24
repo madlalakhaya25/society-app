@@ -85,8 +85,11 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
 - Members **voted yes on Mon 21 Dec 2026** by WhatsApp voice notes and messages. A super admin **switched it on in the
   app on 23 Dec 2026** (about 18:17 UTC). Only the owner/admins switch it on or off in the app; never from code or the database.
 - **Started 23 Dec (about 18:51 UTC):** `C-0005` for L-0004 (R20 each) and `C-0006` for L-0003 (R15 each), 162 members
-  asked each; early help already paid R100 and R90 of them. Open 7 days (to about 30 Dec) or until the family can
+  asked each; early help used R120 (C-0005) and R90 (C-0006). Open 7 days (to about 30 Dec) or until the family can
   receive R15,000. Members see it on Home only for a started family (switching on alone shows nothing).
+- **As of 24 Dec:** C-0005 R500 from 25 givers, C-0006 R330 from 22. A money check found every R15–R40 payment allocated
+  correctly. Open for admins: P-0976 (rejected, unreadable slip that carried R20 help), P-0972 (R20 went to paid ahead, maybe
+  meant as help), P-0965 and P-0973 (early help marked too late: R25 goes back as paid ahead after 30 Dec).
 - Rules (`supabase/functions/api/lib/boost.js`): shortfall ÷ active members not on hold, rounded up to R5, at most R30 a
   time and R50 asked in any 30 days; open 7 days; voluntary, never a hold; no minimum shortfall. Give with "Give R20"/"Add
   it to a payment" (the payment must cover everything owed plus the help: `helpCounts` in `rules.js`, mirrored in
