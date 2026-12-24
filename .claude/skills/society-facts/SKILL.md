@@ -37,7 +37,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   The member reads "R15 added to your money paid ahead (your R90 payment on 1 Dec 2026)." (or "paid what you owed").
 - **Claude's proposals** (2.84.0, admins only; not live until merged and switched on by a super admin): Claude only proposes; a full
   admin accepts and a **different** full admin confirms (never the admin Claude works for, never the recorder). Two kinds: set a payment
-  captured for MORE than its bank line to the bank's amount, and a top-up (accepting it asks the top-up, confirmed in To do as above).
+  captured for MORE than its bank line to the bank's amount, and a top-up (accepting it asks the top-up, confirmed in To do as above; there
+  B opens the bank line and the slip first, is never who recorded the first payment, and cannot confirm while proposals are off).
   At most R500 a proposal, R2,000 a day, 30 waiting, 50 made a day. A payment is set only when its one bank line, tied to it alone,
   shows exactly the new amount (never one of two lines); the slip read must agree, and a phone read too when there is one (Claude's
   own read is never the only check). A change can be put back within 30 days by two admins, also while Claude's proposals are switched

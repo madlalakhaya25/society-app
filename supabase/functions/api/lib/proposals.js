@@ -120,7 +120,9 @@ export function cleanReason(v) {
   const ok = (t) => /^R?\d[\d.,:-]*%?$/.test(t) || /^(BP|P|L|C|K|F|Q)-\d{3,6}$/i.test(t) || /^L[0-9a-f]{6,16}$/.test(t) || REASON_WORDS.has(t.toLowerCase());
   // The review of #327: 9 or more digits in a row look like a cellphone, ID or account number (a line key is fine).
   const longDigits = (t) => !/^L[0-9a-f]{16}$/.test(t) && /\d{9,}/.test(t.replace(/[.,]/g, ''));
-  if (tokens.some(longDigits)) return { error: 'The reason may not hold a cellphone, ID or account number (9 or more digits). Nothing was saved.' };
+  // The re-review: also when spaced out ("071 234 5678"): the spaces between digits are taken out first (line keys left aside).
+  const spaced = w.replace(/\bL[0-9a-f]{16}\b/g, ' ').replace(/(\d)[.,]+(?=\d)/g, '$1').replace(/(\d)\s+(?=\d)/g, '$1');
+  if (tokens.some(longDigits) || /\d{9,}/.test(spaced)) return { error: 'The reason may not hold a cellphone, ID or account number (9 or more digits). Nothing was saved.' };
   if (!tokens.every(ok)) return { error: 'The reason may hold only numbers, amounts, dates, record numbers, line keys and plain words such as "bank line", "slip read" (never a name). Nothing was saved.' };
   return { reason: w };
 }
@@ -215,7 +217,9 @@ export function autoOff(list, puts = [], now = Date.now()) {
   const recent = (t) => t && now - t <= AUTO_DAYS * DAY;
   const back = (puts || []).filter((p) => p && p.status === 'confirmed' && recent(rules.toMs((p.confirmed || {}).at))).length;
   if (back >= AUTO_PUT_BACKS) return `${back} of its changes were put back in ${AUTO_DAYS} days`;
-  const decided = (list || []).filter((p) => p && ((p.status === 'confirmed' && recent(rules.toMs((p.confirmed || {}).at))) || (p.status === 'rejected' && recent(rules.toMs((p.rejected || {}).at)))));
+  // The re-review of #327: a top-up asked (decided by the admin who accepted it) counts as decided; one rejected in To do reads rejected.
+  const decided = (list || []).filter((p) => p && ((p.status === 'confirmed' && recent(rules.toMs((p.confirmed || {}).at))) || (p.status === 'asked' && recent(rules.toMs((p.asked || {}).at)))
+    || (p.status === 'rejected' && recent(rules.toMs((p.rejected || {}).at)))));
   const wrong = decided.filter((p) => p.status === 'rejected' && (p.rejected || {}).chip === 'wrong').length;
   if (decided.length && wrong / decided.length > AUTO_WRONG) return `${wrong} of ${decided.length} decided in ${AUTO_DAYS} days were turned down as wrong`;
   return '';

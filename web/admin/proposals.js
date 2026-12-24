@@ -106,7 +106,7 @@ function wire(o) {
   box.querySelectorAll('[data-qpaccept]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'accept', no: b.dataset.qpaccept }, 'Accepting…').then((r) => { said(r, r && r.results && r.results[0] && r.results[0].topUpNo ? `Top-up ${r.results[0].topUpNo} asked. A different full admin confirms it in To do.` : 'Accepted. A different full admin confirms it.'); again(); }, failed)); });
   box.querySelectorAll('[data-qpopen]').forEach((b) => {
     b.onclick = () => run('adminProposalOpen', { no: b.dataset.qpopen, what: b.dataset.what }, 'Opening…').then((r) => {
-      if (r && r.url) window.open(r.url, '_blank', 'noopener');
+      if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener'); // a slip moved to Google Drive opens there
       if (r && r.line) { const el = $(`qpl-${b.dataset.qpopen}`); if (el) el.innerHTML = `<p class="muted">Bank line ${esc(r.line.d)}: ${esc(R(r.line.in))} in, balance ${esc(R(r.line.bal))}. ${esc(r.line.desc)}</p>`; }
       const card = b.closest('.qpcard'); b.textContent = b.textContent.replace(/ ✓$/, '') + ' ✓'; b.dataset.done = '1';
       const all = [...card.querySelectorAll('[data-qpopen]')].every((x) => x.dataset.done || / ✓$/.test(x.textContent));

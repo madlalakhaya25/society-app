@@ -87,7 +87,7 @@ export function claimBlock(email, p, now = Date.now()) {
  * the pay link it was sent with (2.81.0). A top-up (2.83.0): never the admin who asked for it, nor the admin Claude works for when Claude
  * suggested it.
  */
-export function confirmBlock(email, p) {
+export function confirmBlock(email, p, ctx = null) {
   if (!p) return '';
   // The same admin: the same email, whatever its capitals (it can only ever stop more, never less).
   const me = (e) => !!email && !!e && String(e).toLowerCase() === String(email).toLowerCase();
@@ -101,6 +101,25 @@ export function confirmBlock(email, p) {
   if (p.amountFixedBy && me(p.amountFixedBy.byEmail)) return 'You changed the amount, so a different admin must confirm this payment.';
   // 2.81.0: whoever made a member's pay link could open it and send a proof themselves (paylink.js), so they never confirm it.
   if (p.payLinkBy && me(p.payLinkBy.byEmail)) return 'You made this member\'s pay link, so a different admin must confirm the payment sent with it.';
+  // 2.84.0: a top-up Claude proposed and a full admin accepted (adminproposals.js), confirmed here in To do.
+  return proposalTopUpBlock(email, p, ctx);
+}
+/**
+ * 2.84.0, the re-review of #327: the owner's rules for B on a top-up Claude proposed (p.topUp.proposal), as for Claude's proposals.
+ * Never an admin who recorded the first payment, added its proof or made its pay link (p.topUp.origBy). With ctx (the server always
+ * gives it; the admin site cannot know): never while Claude's proposals, or top-up proposals, are switched off (ctx.on false), and only
+ * once this admin opened the bank line, and the slip when there is one (ctx.opened, kept on the proposal when it was opened). '' or why.
+ */
+export function proposalTopUpBlock(email, p, ctx = null) {
+  const t = (p && p.topUpOf && p.topUp) || {};
+  if (!t.proposal) return '';
+  const me = (e) => !!email && !!e && String(e).toLowerCase() === String(email).toLowerCase();
+  if ((t.origBy || []).some(me)) return 'You recorded or added what this top-up corrects. A different admin must confirm it.';
+  if (!ctx) return '';
+  if (ctx.on === false) return "Claude's proposals are switched off; decide this after they are back on, or reject it.";
+  const mine = (ctx.opened || []).find((o) => o && me(o.email)) || {};
+  if (!mine.line) return `Open the bank line on this top-up first (Claude proposed it, ${t.proposal}).`;
+  if (ctx.needSlip && !mine.slip) return `Open the slip on this top-up first (Claude proposed it, ${t.proposal}).`;
   return '';
 }
 /**

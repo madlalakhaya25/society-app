@@ -28,7 +28,10 @@ export function topUpCardHtml(x) {
   const how = t.basis === 'slip' ? 'its slip' : t.basis === 'chosen' ? 'the bank line chosen for it' : 'its bank line';
   const read = (t.slips || []).length ? ` Read on the slip of ${esc(x.topUpOf)}: ${t.slips.map((v) => esc(R(v))).join(' or ')}.` : '';
   return `<p class="msg info">Top-up of <b>${esc(x.topUpOf)}</b>: ${esc(how)} shows ${esc(R(t.total))}; ${esc(x.topUpOf)} counted ${esc(R(t.was))}${t.fee ? `, less the cash deposit fee (${esc(R(t.fee))}, kept by the society)` : ''}.${read}${t.ofFile ? ` <button class="lnk" type="button" data-file="${esc(t.ofFile)}">View the slip of ${esc(x.topUpOf)}</button>` : ''}${t.suggestedBy ? ` Suggested by ${esc(t.suggestedBy)}.` : ''}</p>`
-    + (t.hand ? `<p class="msg warn stop">Possible double: ${esc(t.hand)} Confirm only if it is not the same money.</p>` : '');
+    + (t.hand ? `<p class="msg warn stop">Possible double: ${esc(t.hand)} Confirm only if it is not the same money.</p>` : '')
+    // 2.84.0: Claude proposed it; the admin who confirms opens the bank line (and the slip) here first: the server keeps that they did.
+    + (t.proposal ? `<p class="msg info">Claude proposed this top-up (${esc(t.proposal)}). Before you confirm it, open the bank line${t.needSlip ? ' and the slip' : ''}.
+      <button class="btn alt" type="button" data-qtopen="${esc(t.proposal)}" data-what="line">Open the bank line</button>${t.needSlip ? ` <button class="btn alt" type="button" data-qtopen="${esc(t.proposal)}" data-what="slip">Open the slip</button>` : ''}</p>` : '');
 }
 
 /** Who recorded a payment and from what, for the confirm card. */

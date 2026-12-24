@@ -164,7 +164,7 @@ export async function askTopUp(sid, admin, society, { no, total, key, why, handO
     // For the admin who confirms it (the review of #326): the first payment's slip and what was read on it.
     ofFile: p.file || '', slips: slipAmounts(p),
     // The admin Claude works for may ask for it, never confirm it (rules.confirmBlock, the owner's decision on the review of #326).
-    ...(sug ? { suggestedBy: sug.by || 'Claude', suggestedByEmail: String(sug.byEmail || '').toLowerCase(), suggestedTotal: Number(sug.total) || 0, suggestedWhy: sug.why || '', ...(sug.proposal ? { proposal: sug.proposal } : {}) } : {}) };
+    ...(sug ? { suggestedBy: sug.by || 'Claude', suggestedByEmail: String(sug.byEmail || '').toLowerCase(), suggestedTotal: Number(sug.total) || 0, suggestedWhy: sug.why || '', ...(sug.proposal ? { proposal: sug.proposal, origBy: [p.recordedBy, p.proofAddedByEmail, p.payLinkBy && p.payLinkBy.byEmail].filter(Boolean).map((e) => String(e).toLowerCase()), needSlip: hasSlip(p) } : {}) } : {}) };
   const note = `Top-up of ${p.no}: ${basisWords(plan)}; ${p.no} counts ${rand(plan.now)}${plan.fee ? `, less the cash deposit fee (${rand(plan.fee)}, kept by the society)` : ''}, so ${rand(plan.diff)} more. Asked by ${admin.name}${sug ? ` (suggested by ${sug.by || 'Claude'})` : ''}${w ? `: ${w}` : ''}. It counts from when it is confirmed`
     + `${hand ? `. ${hand} ${admin.name} said it is not` : ''}`;
   const origRef = f.pRef;

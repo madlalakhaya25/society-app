@@ -68,7 +68,8 @@ test('topUp: Claude proposes, A accepts (the top-up is asked as A), B confirms i
   assert.match(await err(adminProposalDecide(as('two', { step: 'confirm', no: 'Q-0001' }))), /confirms that payment in To do/);
   // Neither A, nor the boss (Claude's suggestion), nor Claude confirms the top-up.
   assert.match(await err(adminDecidePayment(as('one', { no: tno, decision: 'confirmed' }))), /You asked for this top-up/);
-  assert.match(await err(adminDecidePayment(as('boss', { no: tno, decision: 'confirmed' }))), /suggested|Claude works for|different admin/i);
+  for (const who of ['boss', 'two']) for (const what of ['line', 'slip']) await adminProposalOpen(as(who, { no: 'Q-0001', what }));
+  assert.match(await err(adminDecidePayment(as('boss', { no: tno, decision: 'confirmed' }))), /Claude suggested this top-up for you/);
   assert.match(await err(adminDecidePayment(robot({ no: tno, decision: 'confirmed' }))), /Claude \(the robot\) cannot do this/);
   await adminDecidePayment(as('two', { no: tno, decision: 'confirmed' }));
   assert.strictEqual(pay(tno).status, 'confirmed');
@@ -174,4 +175,93 @@ test('kinds are frozen; a reason never holds 9 or more digits; a top-up and a se
   assert.ok(ledger.ledgerCheck(entries, pays, []).ok, JSON.stringify(ledger.ledgerCheck(entries, pays, [])));
   assert.strictEqual(ledger.ledgerTotals(entries).in, 165);
   assert.ok(!/-set/.test(ledger.payEntryId('P-0002', 0)), 'a top-up has its own pay entry');
+});
+
+/* ---------------- the re-review of #327 ---------------- */
+
+const days = () => docs[`${S}/private/proposalDays`];
+const logged = (action) => of('log').filter((l) => l.action === action);
+/** The state a claim leaves when the server stops right after it (before the top-up is asked, or before it is marked). */
+function stopAfterClaim(no, { runFrom = 'proposed', amount = 15 } = {}) {
+  Object.assign(docs[`${S}/proposals/${no}`], { status: 'running', runBy: 'Admin one', runByEmail: 'one@test.local', runAt: new Date(Date.now() - 3 * 60e3), runId: 'x1', runFrom, runDay: days().day, runAmount: amount });
+  delete docs[`${S}/proposals/${no}`].asked;
+}
+
+test('a stuck top-up proposal is put right: not asked yet -> it waits again with the count back; asked -> it reads asked', async () => {
+  world();
+  await proposeTopUp();
+  // The server stopped between the claim (R15 counted) and asking the top-up.
+  days().confirmed = 15;
+  stopAfterClaim('Q-0001');
+  assert.match(await err(adminProposalDecide(as('two', { step: 'confirm', no: 'Q-0001' }))), /must be accepted by a full admin first/, 'put right first, then refused plainly');
+  assert.strictEqual(prop('Q-0001').status, 'proposed');
+  assert.strictEqual(days().confirmed, 0, "today's count given back");
+  assert.strictEqual(logged("Claude's proposal put right after a stop").length, 1);
+  assert.strictEqual(of('payments').filter((p) => p.topUpOf).length, 0);
+  // Accepted again: asked as normal. Then the server stops after asking, before marking it: a read puts it right as asked.
+  const a = await adminProposalDecide(as('one', { step: 'accept', no: 'Q-0001' }));
+  const tno = a.results[0].topUpNo;
+  assert.strictEqual(days().confirmed, 15);
+  stopAfterClaim('Q-0001');
+  const row = (await adminProposals(as('two', {}))).list.find((x) => x.no === 'Q-0001');
+  assert.deepStrictEqual([row.status, prop('Q-0001').asked.topUpNo, days().confirmed], ['asked', tno, 15], 'asked, nothing given back, nothing asked twice');
+  // A running one that is not stuck yet is left alone.
+  stopAfterClaim('Q-0001'); docs[`${S}/proposals/Q-0001`].runAt = new Date();
+  assert.match(await err(adminProposalDecide(as('two', { step: 'confirm', no: 'Q-0001' }))), /being confirmed now/);
+  // The topUp kind is never "made" by a confirm.
+  await assert.rejects(P.kindOf('topUp').apply(), /never confirmed here/);
+  // Read errors leave it waiting (never out of date).
+  assert.strictEqual(P.kindOf('topUp').plan({ target: { payNo: 'P-0001' }, change: {} }, { p: null, readError: 'too many rows' }).state, 'wait');
+});
+
+test("B of a top-up Claude proposed, in To do: opened the line and the slip, never the first payment's recorder, never while switched off", async () => {
+  world();
+  pay('P-0001').recordedBy = 'sup@test.local';
+  await proposeTopUp();
+  const tno = (await adminProposalDecide(as('one', { step: 'accept', no: 'Q-0001' }))).results[0].topUpNo;
+  assert.deepStrictEqual([pay(tno).topUp.origBy, pay(tno).topUp.needSlip], [['sup@test.local'], true]);
+  assert.match(await err(adminDecidePayment(as('sup', { no: tno, decision: 'confirmed' }))), /You recorded or added what this top-up corrects/);
+  assert.match(await err(adminDecidePayment(as('two', { no: tno, decision: 'confirmed' }))), /Open the bank line on this top-up first/);
+  await adminProposalOpen(as('two', { no: 'Q-0001', what: 'line' }));
+  assert.match(await err(adminDecidePayment(as('two', { no: tno, decision: 'confirmed' }))), /Open the slip on this top-up first/);
+  await adminProposalOpen(as('two', { no: 'Q-0001', what: 'slip' }));
+  // Switched off: not confirmed (rejecting stays possible).
+  await adminProposalSwitch(as('boss', { on: false, kind: 'topUp', reason: 'checking' }));
+  assert.match(await err(adminDecidePayment(as('two', { no: tno, decision: 'confirmed' }))), /Claude's proposals are switched off; decide this after they are back on, or reject it/);
+  await adminProposalSwitch(as('boss', { on: true, kind: 'topUp' }));
+  await adminDecidePayment(as('two', { no: tno, decision: 'confirmed' }));
+  assert.strictEqual(pay(tno).status, 'confirmed');
+});
+
+test('a top-up Claude proposed, rejected in To do: the proposal reads turned down, the count comes back, the kind switches itself off', async () => {
+  world();
+  await proposeTopUp();
+  const tno = (await adminProposalDecide(as('one', { step: 'accept', no: 'Q-0001' }))).results[0].topUpNo;
+  assert.strictEqual(days().confirmed, 15);
+  await adminDecidePayment(as('two', { no: tno, decision: 'rejected', memberWhy: 'other' }));
+  assert.deepStrictEqual([prop('Q-0001').status, prop('Q-0001').rejected.chip, days().confirmed], ['rejected', 'wrong', 0]);
+  assert.deepStrictEqual([docs[`${S}/private/proposals`].kinds.topUp.on, docs[`${S}/private/proposals`].kinds.topUp.auto], [false, true], '1 of 1 decided was wrong');
+  // autoOff counts a top-up asked as decided.
+  const now = Date.now(), at = new Date(now);
+  const asked = (n) => Array.from({ length: n }, () => ({ status: 'asked', asked: { at } }));
+  assert.match(P.autoOff([...asked(1), { status: 'rejected', rejected: { chip: 'wrong', at } }], [], now), /1 of 2 decided/);
+  assert.strictEqual(P.autoOff([...asked(4), { status: 'rejected', rejected: { chip: 'wrong', at } }], [], now), '', '1 of 5 is 20%, not more');
+});
+
+test('a slip kept in Google Drive is opened there and counts; reasons refuse spaced-out numbers; the list is newest first by number', async () => {
+  world();
+  Object.assign(pay('P-0001'), { file: null, archived: { driveId: 'abcdefghijklmnop', deletedAt: ago(1), from: 'payments/P-0001/x.jpg' }, driveUrl: 'https://drive.google.com/file/d/abcdefghijklmnop/view' });
+  await proposeTopUp();
+  const tno = (await adminProposalDecide(as('one', { step: 'accept', no: 'Q-0001' }))).results[0].topUpNo;
+  assert.strictEqual(pay(tno).topUp.needSlip, true, 'a slip in Drive is a slip');
+  const o = await adminProposalOpen(as('two', { no: 'Q-0001', what: 'slip' }));
+  assert.strictEqual(o.drive, 'https://drive.google.com/file/d/abcdefghijklmnop/view');
+  assert.ok(prop('Q-0001').opened.find((x) => x.email === 'two@test.local').slip);
+  const clean = (reason) => P.cleanSetAmount({ payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason });
+  assert.match(clean('slip read 071 234 5678 bank line').error, /9 or more digits/);
+  assert.match(clean('slip read 0712 345 678 bank line').error, /9 or more digits/);
+  assert.ok(!clean(`bank line ${KEY} 3 Dec R75 and slip read R75 agree`).error);
+  for (const no of ['Q-9999', 'Q-10000']) docs[`${S}/proposals/${no}`] = { no, kind: 'topUp', status: 'rejected', payNo: 'P-0002', target: { payNo: 'P-0002', bp: 'BP-0001' }, change: {}, createdAt: new Date(), rejected: { chip: 'sure', at: new Date() } };
+  const order = (await adminProposals(as('two', {}))).list.map((x) => x.no);
+  assert.deepStrictEqual(order.slice(0, 3), ['Q-10000', 'Q-9999', 'Q-0001']);
 });

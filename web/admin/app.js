@@ -228,6 +228,15 @@ window.addEventListener('popstate', (e) => {
   Promise.resolve(r).catch(() => {}).finally(() => { POPPING = false; });
 });
 
+/* ---------- a top-up Claude proposed (2.84.0): open its bank line or slip on the To do card; the server keeps who opened them ---------- */
+function openForTopUp(t) {
+  return run('adminProposalOpen', { no: t.dataset.qtopen, what: t.dataset.what }, 'Opening…').then((r) => {
+    if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener');
+    if (r && r.line) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = `Bank line ${r.line.d}: ${R(r.line.in)} in, balance ${R(r.line.bal)}. ${r.line.desc}`; t.after(p); }
+    t.textContent = t.textContent.replace(/ ✓$/, '') + ' ✓';
+  }, (e) => toast(e.message, 'err'));
+}
+
 /* ---------- one click handler for the whole site ---------- */
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
@@ -241,6 +250,7 @@ document.addEventListener('click', (ev) => {
   if (d.mcnow) { S.mcRunNow = true; pushNav({ v: 'nightcheck' }); return navTo('nightcheck'); }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.innerHTML = `${icon('check')}Reminded`; t.classList.add('done'); }, () => {}); return; }
   if (d.bp) { endQueue(); S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
+  if (d.qtopen) return openForTopUp(t); // 2.84.0: a top-up Claude proposed, opened before it is confirmed
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
   if (d.cell != null) return decideCell(Number(d.cell), d.ok === '1');

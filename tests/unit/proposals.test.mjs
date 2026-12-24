@@ -411,3 +411,23 @@ test('the list: what each admin may do, the switch and the caps; the robot reads
   assert.match(forRobot.list[0].mayAccept, /Claude \(the robot\) cannot do this/);
   assert.ok(!/@test\.local|Admin /.test(JSON.stringify(forRobot)), 'Claude reads no admin email or name');
 });
+
+test('the re-review of #327: a stuck setAmount is put right (not made: it waits again, the count back; made: it reads confirmed)', async () => {
+  world();
+  await propose();
+  await adminProposalDecide(as('a', { step: 'accept', no: 'Q-0001' }));
+  await adminProposalOpen(as('b', { no: 'Q-0001', what: 'line' }));
+  const days = docs[`${S}/private/proposalDays`];
+  // The server stopped after the claim (R75 counted), before the change.
+  Object.assign(prop('Q-0001'), { status: 'running', runBy: 'Admin b', runByEmail: 'b@test.local', runAt: new Date(Date.now() - 3 * 60e3), runId: 'x', runFrom: 'accepted', runDay: days.day, runAmount: 75 });
+  days.confirmed = 75;
+  const r = await adminProposalDecide(as('b', { step: 'confirm', no: 'Q-0001' }));
+  assert.strictEqual(r.results[0].status, 'confirmed', 'put back to accepted (count given back), then confirmed once');
+  assert.deepStrictEqual([pay('P-0101').amount, pay('P-0101').amountSets.length, days.confirmed], [75, 1, 75]);
+  assert.strictEqual(logs("Claude's proposal put right after a stop").length, 1);
+  // Stopped after the change, before it was marked: a read marks it confirmed and makes nothing again.
+  Object.assign(prop('Q-0001'), { status: 'running', runAt: new Date(Date.now() - 3 * 60e3), runFrom: 'accepted', runDay: days.day, runAmount: 75 });
+  const row = (await adminProposals(as('a', {}))).list.find((x) => x.no === 'Q-0001');
+  assert.strictEqual(row.status, 'confirmed');
+  assert.deepStrictEqual([pay('P-0101').amountSets.length, days.confirmed], [1, 75]);
+});
