@@ -185,13 +185,12 @@ test('the To do pages ask for the lists first and the extras after, in one call,
   assert.ok(!/Promise\.all\(\[full\(\) \? run\('adminAlerts'/.test(shell), 'not the three calls at once');
 });
 
-test('the 60-second To do poll reuses the possible doubles for 5 minutes; opening To do or saving reads them again', () => {
+test('the 60-second To do poll reuses the possible doubles for 5 minutes; only the poll does (the rule itself: todowaves)', () => {
   const src = (f) => readFileSync(new URL(`../../web/admin/${f}`, import.meta.url), 'utf8');
   const shell = src('shell.js'), todo = src('todo.js');
-  assert.match(shell, /const DBL_POLL_MS = 5 \* 60e3;/);
-  assert.match(shell, /if \(poll && S\.dbl && Date\.now\(\) - S\.dbl\.at < DBL_POLL_MS\) return Promise\.resolve\(S\.dbl\.r\);/);
-  assert.match(shell, /const dblP = loadDoubles\(poll\);/);
-  assert.match(todo, /await loadTodo\(false, \{ poll: true \}\)/, 'only the poll passes poll');
+  assert.match(shell, /doublesFrom\(\{ poll, kept: S\.dbl, coming: S\.dblP, changes \}\)/);
+  assert.match(shell, /readLists\(\), loadDoubles\(poll\)/); assert.match(shell, /loadDoubles\(false\), loadRejected\(\)/);
+  assert.match(todo, /await loadTodo\(\{ poll: true \}\)/, 'only the poll passes poll');
   assert.strictEqual((todo.match(/poll: true/g) || []).length, 1);
 });
 

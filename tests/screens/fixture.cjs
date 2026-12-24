@@ -166,7 +166,7 @@ const actions = {
     if (d.op === 'brief') return R.brief(list, d);
     if (d.op === 'summary') return R.summary(list, soc);
     if (d.op === 'slip') return R.slip(list, soc, d);
-    if (d.op === 'calls') return R.calls(list, (d.ids || []).map((id) => docs[`${P}/calls/${id}`]).filter(Boolean).map((c) => ({ ...c, openedAt: toD(c.openedAt), due: toD(c.due) })), soc, d);
+    if (d.op === 'calls') return R.calls(list, (d.open ? Object.keys(docs).filter((k) => k.startsWith(`${P}/calls/`) && docs[k].open).map((k) => docs[k].id) : d.ids || []).map((id) => docs[`${P}/calls/${id}`]).filter(Boolean).map((c) => ({ ...c, openedAt: toD(c.openedAt), due: toD(c.due) })), soc, d);
     if (d.op === 'reconcile') {
       const { reconcile } = await import('../../supabase/functions/api/lib/reconcile.js');
       const figures = actions.adminMoneyFigures, parsed = R.statement(d.parsed);

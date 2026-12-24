@@ -13,6 +13,7 @@ import { remindMsg } from './remindmsg.js';
 import { tapAgain, formProblems } from './adminux.js';
 import { reasonEl } from './reasons.js';
 import { lostWords } from './deathform.js';
+import { onlyReads, doublesFrom, needsOf } from './todowaves.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -25,9 +26,11 @@ export function toast(m, kind) {
   t.className = 'msg ' + (kind || (DONE.test(String(m)) && !/^(nothing|could not|not )/i.test(String(m)) ? 'ok' : 'info')); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), Math.max(3500, String(m).length * 70)); }
 export async function run(name, data, text) {
   if (text !== false) busy(true, text);
+  const changed = () => { if (!onlyReads(name)) S.changes = (S.changes || 0) + 1; }; // 2.77.0: counted as it starts and as it ends (todowaves.js)
+  changed();
   try { return await call(name, { sid: S.sid, ...data }); }
   catch (e) { if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); } throw new Error(e.message || 'Could not reach the system.'); }
-  finally { if (text !== false) busy(false); }
+  finally { changed(); if (text !== false) busy(false); }
 }
 /**
  * 2.31.0: risky fixes are only asked here; a different full admin approves them in To do, Needs your approval. 2.34.0: only
@@ -111,39 +114,77 @@ export const loading = (t) => loadingState(esc(t || 'Loading…'));
 export const roster = (op, d = {}, text = false) => run('adminRoster', { op, ...d }, text);
 /**
  * 2.63.1: the possible doubles read every payment on the server (adminDoubles), the heaviest To do read. To do's 60-second poll
- * reuses the answer it got in the last 5 minutes; opening To do, a list or saving anything reads it again at once. Confirming is
- * never affected: the server checks the pairs again itself (adminDecidePayment).
+ * reuses the answer it got in the last 5 minutes; saving anything reads it again at once. 2.77.0: opening a list within a minute of
+ * To do uses the answer To do just got, or waits for the one on its way (todowaves.js doublesFrom). Confirming is never affected: the
+ * server checks the pairs again itself (adminDecidePayment).
  */
-const DBL_POLL_MS = 5 * 60e3;
 function loadDoubles(poll) {
   if (!full()) return Promise.resolve(null);
-  if (poll && S.dbl && Date.now() - S.dbl.at < DBL_POLL_MS) return Promise.resolve(S.dbl.r);
-  return run('adminDoubles', {}, false).then((r) => { S.dbl = { r, at: Date.now() }; return r; }, () => null);
+  const changes = S.changes || 0, from = doublesFrom({ poll, kept: S.dbl, coming: S.dblP, changes });
+  if (from === 'kept') return Promise.resolve(S.dbl.r);
+  if (from === 'wait') return S.dblP.p;
+  const p = run('adminDoubles', {}, false).then((r) => { S.dbl = { r, at: Date.now(), changes }; return r; }, () => null).finally(() => { if (S.dblP && S.dblP.p === p) S.dblP = null; });
+  S.dblP = { p, changes };
+  return p;
 }
-/** rows: only what the first screen counts; the payout figures are read when a list opens (2.53.0). poll: the 60-second poll (2.63.1). */
-export async function loadTodo(rows = false, { poll = false } = {}) {
-  if (S.inflight) await S.inflight.catch(() => {});
-  const qs = [
-    getDocs(query(collection(db, sp() + '/approvals'), where('status', '==', 'waiting'))),
-    getDocs(query(collection(db, sp() + '/requests'), where('status', 'in', ['pending', 'approved', 'disputed']))),
-  ];
-  // "Phone the family" (2.17.0): name holds and requests not accepted for the names, until an admin has phoned (phonedDone).
-  // 2.55.6: any request that was not approved too. Full admins only: a limited admin never gets the family's number.
-  const phone = !full() ? null : getDocs(query(collection(db, sp() + '/requests'), where('phoneOpen', '==', true))).catch(() => null);
-  if (full()) { qs.push(getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/codeRequests'), where('status', '==', 'waiting')))); qs.push(getDocs(query(collection(db, sp() + '/creditChanges'), where('status', '==', 'to-check')))); qs.push(getDocs(query(collection(db, sp() + '/cellChanges'), where('status', '==', 'to-check'))).catch(() => null)); qs.push(getDocs(query(collection(db, sp() + '/fixes'), where('status', 'in', ['to-check', 'running']))).catch(() => null)); }
-  const dblP = loadDoubles(poll); // possible doubles: worked out on the server
-  // 2.56.1 (item 9 of the admin review): family changes this admin keyed in that were rejected, with why (To do says each once).
-  const mineRej = getDocs(query(collection(db, sp() + '/approvals'), where('keyedByEmail', '==', String(S.me.email || '').toLowerCase()), where('status', '==', 'rejected'))).catch(() => null);
-  const [[a, r, p, c, k, n, f], dbl, ph, rj] = await Promise.all([Promise.all(qs), dblP, phone, mineRej]);
+const withDoubles = (dbl) => ({ doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] });
+/** What waits (the first wave, 2.77.0): every list of To do except the possible doubles, oldest first. */
+async function readLists() {
+  const list = (coll, ...w) => getDocs(query(collection(db, sp() + '/' + coll), ...w)), none = () => null;
+  const [a, r, ph, p, c, k, n, f] = await Promise.all([
+    list('approvals', where('status', '==', 'waiting')),
+    list('requests', where('status', 'in', ['pending', 'approved', 'disputed'])),
+    // "Phone the family" (2.17.0): name holds and requests not accepted for the names, until an admin has phoned (phonedDone).
+    // 2.55.6: any request that was not approved too. Full admins only: a limited admin never gets the family's number.
+    ...(!full() ? [] : [list('requests', where('phoneOpen', '==', true)).catch(none),
+      list('payments', where('status', '==', 'to-check')), list('codeRequests', where('status', '==', 'waiting')), list('creditChanges', where('status', '==', 'to-check')),
+      list('cellChanges', where('status', '==', 'to-check')).catch(none), list('fixes', where('status', 'in', ['to-check', 'running'])).catch(none)]),
+  ]);
+  const ms = (v) => (v && v.toMillis ? v.toMillis() : 0), rows = (x, by) => (x ? x.docs.map((d) => d.data()).sort((m, q) => ms(m[by]) - ms(q[by])) : []);
+  return { approvals: rows(a, 'submittedAt'), requests: rows(r, 'receivedAt'), phone: rows(ph, 'receivedAt'), payments: rows(p, 'receivedAt'), codes: rows(c, 'at'), credits: rows(k, 'at'), cells: rows(n, 'at'), fixes: rows(f, 'at') };
+}
+/** 2.56.1 (item 9 of the admin review): family changes this admin keyed in that were rejected, with why (To do says each once). */
+async function loadRejected() {
+  const rj = await getDocs(query(collection(db, sp() + '/approvals'), where('keyedByEmail', '==', String(S.me.email || '').toLowerCase()), where('status', '==', 'rejected'))).catch(() => null);
   S.myRejected = rj ? rj.docs.map((d) => d.data()) : [];
-  const sortT = (x, k) => x.sort((m, n) => ((m[k] && m[k].toMillis ? m[k].toMillis() : 0) - (n[k] && n[k].toMillis ? n[k].toMillis() : 0)));
-  S.todo = { approvals: sortT(a.docs.map((d) => d.data()), 'submittedAt'), requests: sortT(r.docs.map((d) => d.data()), 'receivedAt'), phone: ph ? sortT(ph.docs.map((d) => d.data()), 'receivedAt') : [], payments: p ? sortT(p.docs.map((d) => d.data()), 'receivedAt') : [], codes: c ? sortT(c.docs.map((d) => d.data()), 'at') : [], credits: k ? sortT(k.docs.map((d) => d.data()), 'at') : [], cells: n ? sortT(n.docs.map((d) => d.data()), 'at') : [], fixes: f ? sortT(f.docs.map((d) => d.data()), 'at') : [], doubles: dbl ? dbl.open : [], copies: (dbl && dbl.copies) || [] };
+}
+/** The first screen's first wave (2.77.0): what waits. The possible doubles stay as they were until loadRest brings them. */
+export async function loadFirst() {
+  if (S.inflight) await S.inflight.catch(() => {});
+  const was = S.todo || {}, lists = await readLists();
+  if (S.todo !== was) return; // a list was opened meanwhile: its answer is newer, and its cards go by place in the list
+  S.todo = { ...lists, doubles: was.doubles || [], copies: was.copies || [] };
+  updateTitle();
+}
+/** The first screen's second wave (2.77.0): the possible doubles, and this admin's rejected family changes. */
+export async function loadRest() {
+  const t = S.todo;
+  const [dbl] = await Promise.all([loadDoubles(false), loadRejected()]);
+  // A list opened (or something was saved) meanwhile and read To do again: its answer is newer, and its cards go by place in the list.
+  if (S.todo !== t) return;
+  Object.assign(S.todo, withDoubles(dbl)); S.dblDone = dbl ? dbl.done : [];
+  updateTitle();
+}
+/** All of To do, for a list or the 60-second poll (poll: 2.63.1). 2.77.0: only what the open list shows is read besides the lists. */
+export async function loadTodo({ poll = false } = {}) {
+  if (S.inflight) await S.inflight.catch(() => {});
+  const need = needsOf(S.tab);
+  const [lists, dbl] = await Promise.all([readLists(), loadDoubles(poll), S.tab ? null : loadRejected()]);
+  S.todo = { ...lists, ...withDoubles(dbl) };
   S.dblDone = dbl ? dbl.done : [];
-  if (rows) { updateTitle(); return S.todo; }
   // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
-  const bps = [...new Set(S.todo.approvals.map((x) => x.bp))], ids = [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))];
+  const bps = need.brief ? [...new Set(S.todo.approvals.map((x) => x.bp))] : [], ids = need.money ? [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))] : [];
   const [b, cf] = await Promise.all([bps.length ? roster('brief', { bps }).catch(() => null) : null, ids.length ? roster('calls', { ids }).catch(() => null) : null]);
-  S.brief = Object.fromEntries(((b && b.list) || []).map((e) => [e.bp, e])); S.callFig = (cf && cf.calls) || {};
+  if (need.brief) S.brief = Object.fromEntries(((b && b.list) || []).map((e) => [e.bp, e]));
+  if (need.money) { S.callFig = (cf && cf.calls) || {}; await loadPayoutFigures(); }
+  // 2.50.0: approved requests whose contribution waits its turn: when each is expected to open (rare, so asked for only then).
+  const line = S.todo.requests.some(waitsInLine) ? await run('adminLine', {}, false).catch(() => null) : null;
+  S.line = Object.fromEntries(((line && line.line) || []).map((x) => [x.no, x.opens]));
+  updateTitle();
+  return S.todo;
+}
+/** What the payout steps on a request card show besides what was collected (S.callFig). */
+async function loadPayoutFigures() {
   // The held amount's 7 days (2.20.1): asked for only when a request holds an amount back or its collection has ended (rare).
   const limit = Number((S.soc || {}).payout || 15000), nos = S.todo.requests.filter((x) => x.status === 'approved' && x.callId && (x.heldBack || (() => {
     const f = S.callFig[x.callId] || {};
@@ -155,16 +196,11 @@ export async function loadTodo(rows = false, { poll = false } = {}) {
   S.pot = nos.length && full() && ((S.soc || {}).pot || {}).on ? await run('adminPot', { op: 'see' }, false).catch(() => null) : null;
   // 2.55.0: help to finish (boost.js): which families can start it, and what each one has; asked while it is on, or a request has one.
   S.boost = full() && ((nos.length && ((S.soc || {}).boost || {}).on) || S.todo.requests.some((x) => x.boost)) ? await run('adminBoost', { op: 'see' }, false).catch(() => null) : null;
-  // 2.50.0: approved requests whose contribution waits its turn: when each is expected to open (rare, so asked for only then).
-  const line = S.todo.requests.some(waitsInLine) ? await run('adminLine', {}, false).catch(() => null) : null;
-  S.line = Object.fromEntries(((line && line.line) || []).map((x) => [x.no, x.opens]));
   // 2.31.0: the money seen in the bank, for a final part, a release or a payout in one go waiting to be paid (adminPayoutBanked,
   // full admins). Rare: only requests with such a payment filled in are asked about.
   const capNos = full() ? S.todo.requests.filter((x) => x.status === 'approved' && x.payout && (!x.payout.part || x.payout.final || x.payout.release)).map((x) => x.no) : [];
   const bk = await Promise.all(capNos.slice(0, 10).map((no) => run('adminPayoutBanked', { no }, false).then((b) => [no, b], () => null)));
   S.banked = Object.fromEntries(bk.filter(Boolean));
-  updateTitle();
-  return S.todo;
 }
 /**
  * What else To do shows (2.10.0, these were warnings and a list on Home and in More): possible same person, payouts with no

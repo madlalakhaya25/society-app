@@ -35,8 +35,10 @@ export function wireGuard(again) {
   if ($('gc-ok')) $('gc-ok').onclick = () => act('adminConfirmChange', 'Done: the change is made.');
 }
 /** Read the society again (a change may have been asked for or made on another phone). */
-export async function reloadSociety() {
-  try { S.soc = (await getDoc(doc(db, sp()))).data() || S.soc; } catch { /* keep what we have */ }
+/** ifOlder (2.77.0): only when it was read longer ago than this; signing in has just read it (S.socAt, app.js activate). */
+export async function reloadSociety(ifOlder = 0) {
+  if (ifOlder && S.socAt && Date.now() - S.socAt < ifOlder) return;
+  try { S.soc = (await getDoc(doc(db, sp()))).data() || S.soc; S.socAt = Date.now(); } catch { /* keep what we have */ }
 }
 
 /** Main members who may be the same person (same ID number, or the same names). One person should have one membership. */
