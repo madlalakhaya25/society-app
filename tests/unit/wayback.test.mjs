@@ -27,7 +27,7 @@ const mem = (more = {}) => ({ bp: 'BP-0901', name: 'Invented', surname: 'Person'
 let auto = 0;
 /** A payment as saveSlip saves it: planned from what is owed when it is sent. */
 function pay(m, calls, amount, when, waiting = []) {
-  const owed = rules.owedItems(SOC, m, calls, waiting), items = rules.defaultItems(owed, amount, SOC.levy), t = msOf(when);
+  const owed = rules.owedItems(SOC, m, calls, waiting), items = rules.defaultItems(owed, amount, SOC.levy), t = typeof when === 'string' ? at(when) : when; // a time with no zone is South African
   return { no: `P-${String(1000 + ++auto)}`, bp: m.bp, status: 'to-check', amount, items, plan: rules.planFor(amount, items, owed, SOC), paidOn: saDay(t), receivedAt: new Date(t) };
 }
 /** wayBack as app.js calls it, with the server's own rules for what is owed and what is late. */
@@ -109,6 +109,19 @@ test('a later payment confirmed first still moves the day (the page said a day t
   assert.deepStrictEqual([w.kind, w.from], ['sent', '2026-12-26']);
   await s.confirm(a.no, NOW);
   assert.strictEqual(backDay(s.me()), w.from);
+});
+
+test('money paid ahead sent after what was late: the server\'s day depends on which one an admin confirms first, so the page says the later day', async () => {
+  // waitingpays.test.mjs had "money ahead sent later changes nothing": true only when the admins confirm in the order it was sent.
+  const m = mem(), all = [L1, L2], a = pay(m, all, 100, '2026-12-19 10:00'), b = pay(m, all, 50, '2026-12-21 10:00', [a]), extra = pay(m, all, 80, '2026-12-23 09:00', [a, b]);
+  const said = way(m, all, [a, b, extra]), days = {};
+  assert.deepStrictEqual([extra.items, said.kind, said.from], [['ADV1'], 'sent', '2026-12-27']);
+  for (const [name, order] of Object.entries({ asSent: [a, b, extra], aheadFirst: [extra, a, b], aheadSecond: [a, extra, b] })) {
+    const s = server(m, all, [a, b, extra]);
+    for (const p of order) await s.confirm(p.no, NOW);
+    days[name] = backDay(s.me());
+  }
+  assert.deepStrictEqual(days, { asSent: '2026-12-25', aheadFirst: '2026-12-27', aheadSecond: '2026-12-27' }, 'the old rule said 25 December in every order: two days too early in two of them');
 });
 
 test('money paid ahead: a part of it lowers what is asked for; enough for a contribution, or a payment ahead sent, gives no wrong day', () => {

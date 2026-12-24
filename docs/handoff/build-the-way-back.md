@@ -19,6 +19,10 @@ The lead removes this file before release. Kept current with each commit. Not pu
   day after those 72 hours end: paid any time today means today + 4.
 - To pay: everything (oldest first) up to the last item that is late or falls due before that day; else a new hold would start.
 - Sent: counted from the latest waiting payment, as admins may confirm in any order; so the day may be late, never too early.
+- CI on 13c6008, waitingpays "on hold: back from": the old test's rule was wrong, not the new code. It said money paid ahead, sent
+  after what was late, changes nothing. The server agrees only if admins confirm in the order sent; if the ahead payment is
+  confirmed first (or in between), the hold ends at ITS arrival, up to days later. `wayback.test.mjs` proves all three orders with
+  the server's code; the test now expects the later day. No time of day or time zone matters (checked at 5 clock times and 4 zones).
 - No day at all when: joining fee owed, a payment held for a double check or with no plan, money paid ahead about to pay a
   contribution, on hold with nothing left to pay, or the member is not active.
 - Extra time: not late, shown as "due". Kept owing: shown like the others. A death before support is back is always mentioned.
