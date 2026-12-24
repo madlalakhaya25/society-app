@@ -25,7 +25,7 @@ async function closedUndoFacts(sid, no) {
   const member = (await db().doc(`${S(sid)}/members/${p.bp}`).get()).data();
   if (!member) fail('Member not found.');
   const paymentDocs = (await db().collection(`${S(sid)}/payments`).where('bp', '==', p.bp).limit(ledger.LEDGER_MAX).get()).docs;
-  if (paymentDocs.length >= ledger.LEDGER_MAX) fail(`Too many payments to check the earlier contribution amounts (${paymentDocs.length}). Nothing was changed. Ask a developer.`);
+  // 2.68.0: a read of LEDGER_MAX is every row (store.js reads on page by page, or fails itself when it cannot), so no count check here.
   const others = paymentDocs.map((d) => d.data());
   return { pRef, p, calls, member, others };
 }

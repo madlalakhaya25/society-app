@@ -61,11 +61,19 @@ export const adminDoubles = onCall(async (req) => {
 });
 
 /**
+ * 2.68.0: the fields of a payment the doubles list uses: the pair rules (rules.possibleDoubles, doubleStops with aheadNow and
+ * helpsOf), the rows the page shows (dblRow) and the robot's copies (robotread.copyRows). Every other field (the checks text, what
+ * was read on the slip, bank details, history) was read for every payment and never used: about 60% of the 1.1 MB.
+ */
+export const DOUBLE_FIELDS = ['no', 'bp', 'member', 'status', 'amount', 'receivedAt', 'paidOn', 'items', 'fileHash', 'doubles', 'plan', 'boost',
+  'helps', 'applied', 'recordedByName', 'file', 'archived', 'driveUrl', 'robotUndo', 'restored'];
+/**
  * The open pairs (with Claude's note, if any) and the last 60 decided ones, worked out from all payments. Also used by the
- * robot's queue (adminrobot.js). pays: every payment, for callers that need more facts about them; kept: the pairs decided "Both are real".
+ * robot's queue (adminrobot.js). pays: every payment, with the DOUBLE_FIELDS only (2.68.0); kept: the pairs decided "Both are real".
  */
 export async function openDoubles(sid) {
-  const pays = await ledger.allData(db().collection(`societies/${sid}/payments`), 'no', 'payments'); // all of them, page by page (2.30.0)
+  // All of them, page by page (2.30.0); since 2.68.0 only the fields used here and by copyRows (DOUBLE_FIELDS).
+  const pays = await ledger.allData(ledger.only(db().collection(`societies/${sid}/payments`), DOUBLE_FIELDS), 'no', 'payments');
   const all = (await db().collection(`societies/${sid}/doubleChecks`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   // Only a decision takes a pair off the list; a record with only Claude's note does not.
   const checks = all.filter((c) => c.decision);

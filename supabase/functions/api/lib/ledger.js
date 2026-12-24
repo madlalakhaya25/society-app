@@ -18,7 +18,7 @@
 import * as rules from './rules.js';
 import { db, fail } from './core.js';
 
-export const LEDGER_MAX = 5000; // the most rows one read returns (doc_query); a read that comes back this full fails (store.js)
+export const LEDGER_MAX = 5000; // a read with this limit means every row: since 2.68.0 it goes on page by page past 5,000 (store.js)
 /** 2.30.0: amounts are kept to the cent (R75.50 stays R75.50); only the pages round them for showing. */
 export const cents = (n) => Math.round(Number(n || 0) * 100) / 100;
 /** Rows per page for readAll, and the most a money read goes to before it stops and says so (never a part shown as the whole). */
@@ -57,6 +57,11 @@ export async function readAll(query, key, what = 'rows', { first = LEDGER_MAX } 
   if (counted != null && out.length < counted) fail(`Only ${out.length} of ${counted} ${what} could be read. Nothing was shown, so no total is wrong. Ask a developer.`);
   return out;
 }
+/**
+ * 2.68.0: only these fields of each document (store.js select), so a read of a big collection fetches what it uses and nothing
+ * more. A store that cannot (the small test stores) reads whole documents: the same answer for the fields asked for.
+ */
+export const only = (query, fields) => (typeof query.select === 'function' ? query.select(...fields) : query);
 /** readAll, the data only. */
 export const allData = async (query, key, what, o) => (await readAll(query, key, what, o)).map((d) => d.data());
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)

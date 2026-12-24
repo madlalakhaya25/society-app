@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.68.0] - 2026-12-24
+
+**Sending a slip keeps working as the payments grow.** Each slip a member sent made the server read every payment waiting for a
+check or confirmed, whole (917 payments, 1.05 MB on 24 Dec), only to compare the slip pictures. One read stops at 5,000 rows, so
+from about August 2027 (about 500 payments a month) every slip would have failed. Members and admins see no change.
+
+### Changed
+- **Sending a slip** reads only the payments that have a slip picture fingerprint, and only the six facts the check uses: 116 rows
+  and 30 KB instead of 917 rows and 1.05 MB (live data, 24 Dec). The same look-alike slips are flagged as before.
+- **Possible doubles** (To do and the Doubles page) still looks at every payment, but reads only the facts the pairs need:
+  about 0.57 MB instead of 1.14 MB. The robot's queue reads the whole payment for the pairs it sends only.
+- **How the app is doing** and **Insights** read five facts of each payment instead of all of it.
+- **No read stops at 5,000 rows any more.** A read of a whole list goes on page by page, in the same order, each row once (up
+  to 200,000 rows, then it fails loudly as before). Three checks that refused at 5,000 rows are gone.
+- The database read (`doc_query`, migration `20261224160000_doc_query_fields.sql`) can return only some fields and go on after a
+  given row. The old call still works the same, so the server and the database can be released in either order: a server newer
+  than the database reads the old way until the database catches up.
 ## [2.67.0] - 2026-12-24
 
 **The app uses less data and opens faster on slow phones.** Nothing members or admins do changes, and no rule changes.

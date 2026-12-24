@@ -23,6 +23,12 @@ async function rpc(fn, body) {
   return t ? JSON.parse(t) : null;
 }
 
+/** 2.68.0: one database call with the server key, as the api makes it: { status, text } (the paged reads test). */
+export async function rpcRaw(fn, body) {
+  const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: SERVICE, Authorization: `Bearer ${SERVICE}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return { status: r.status, text: await r.text() };
+}
+
 const enc = (v) => (v instanceof Date ? { $date: v.toISOString() } : Array.isArray(v) ? v.map(enc)
   : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) : v);
 

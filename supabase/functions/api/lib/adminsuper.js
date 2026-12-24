@@ -386,11 +386,9 @@ export async function fixAsked(sid, admin, society, { bp: B, personId, day, how,
 
 /* ---------------- 2.23.0: rebuild the past support holds from the activity log (one-off, re-runnable) ---------------- */
 
-/** Every row of one read, or a clear refusal when a read came back full (rows would be left out). */
-async function allRows(q, what) {
-  const docs = (await q.limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  if (docs.length >= ledger.LEDGER_MAX) fail(`Too many ${what} to rebuild the holds in one go (${docs.length}). Ask a developer.`);
-  return docs;
+/** Every row of one read. 2.68.0: store.js reads on page by page past 5,000 rows, or fails itself when it cannot (never a part). */
+async function allRows(q, what) { // what: the words for these rows, as the callers name them
+  return (await q.limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
 }
 
 /**
