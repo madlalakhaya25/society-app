@@ -17,7 +17,7 @@ export default {
   "Find my BP number": "Fumana inombolo yam ye-BP",
   "Add this app to your home screen": "Yongeza le app kwisikrini sakho sasekhaya",
   "How we use your information": "Indlela esisebenzisa ngayo ulwazi lwakho",
-  "We use your details only to manage your membership and support requests. Only the society’s admins can see them.": "Sisebenzisa iinkcukacha zakho kuphela ukulawula ubulungu bakho nezicelo zenkxaso. Abalawuli bombutho kuphela abanokuzibona.",
+  "We use your details only to manage your membership and support requests. Our admins see them, and a few services help us keep and read them.": "Sisebenzisa iinkcukacha zakho kuphela ukulawula ubulungu bakho nezicelo zenkxaso. Abalawuli bethu bayazibona, kwaye iinkonzo ezimbalwa ziyasinceda ukuzigcina nokuzifunda.",
   "Read the full privacy notice": "Funda isaziso esipheleleyo sobumfihlo",
   "Find your membership": "Fumana ubulungu bakho",
   "Use the main member’s cellphone number, or the next of kin’s if the main member has passed away.": "Sebenzisa inombolo yomnxeba welungu eliphambili, okanye yesalamane esikufutshane ukuba ilungu eliphambili liswelekile.",
@@ -48,9 +48,11 @@ export default {
   // 2.76.0: the new privacy lines. DRAFT for first-language review.
   "only the society’s admins, who must keep it private. We do not sell it. We share it only with the services named here, or when the law says we must.": "ngabalawuli bombutho kuphela, abamele bayigcine iyimfihlo. Asiyithengisi. Sabelana ngayo kuphela neenkonzo ezichazwe apha, okanye xa umthetho usithi kufuneka.",
   "Help with reading:": "Uncedo lokufunda:",
-  "Claude, a computer helper made by Anthropic in the United States, may read payment slips and death certificates to help our admins. It only makes suggestions. An admin always decides.": "UClaude, umncedisi wekhompyutha owenziwe yiAnthropic eUnited States, angazifunda iislip zentlawulo nezatifikethi zokufa ukuze ancede abalawuli bethu. Wenza iingcebiso kuphela. Ngumlawuli othatha isigqibo ngalo lonke ixesha.",
+  "Claude, a computer helper made by Anthropic in the United States, may read payment slips, certificates, bank papers and member records to help our admins. It can hold a request until an admin has checked it. Admins always decide about payments and support.": "UClaude, umncedisi wekhompyutha owenziwe yiAnthropic eUnited States, angazifunda iislip zentlawulo, izatifikethi, amaphepha ebhanki neerekhodi zamalungu ukuze ancede abalawuli bethu. Angasibamba isicelo de umlawuli asijonge. Ngabalawuli abathatha isigqibo ngalo lonke ixesha ngeentlawulo nenkxaso.",
+  "Messages:": "Imiyalezo:",
+  "our admins write to you on WhatsApp, which is run by Meta.": "abalawuli bethu bakubhalela kuWhatsApp, eqhutywa yiMeta.",
   "Backup copies:": "Iikopi ezigciniweyo:",
-  "a copy of our records, and older payment slips, are kept in a private Google Drive, so that nothing gets lost.": "ikopi yeerekhodi zethu, neeslip zentlawulo ezindala, zigcinwa kwiGoogle Drive yabucala, ukuze kungalahleki nto.",
+  "a copy of our records, and older payment slips, are kept in a private Google Drive, so that nothing gets lost. These copies, and what Claude reads, may be handled outside the European Union.": "ikopi yeerekhodi zethu, neeslip zentlawulo ezindala, zigcinwa kwiGoogle Drive yabucala, ukuze kungalahleki nto. Ezi kopi, noko uClaude akufundayo, kusenokuphathwa ngaphandle kwe-European Union.",
   "Death certificates:": "Izatifikethi zokufa:",
   "deleted 6 months after the family is paid, or 6 months after a request is not accepted.": "ziyacinywa emva kweenyanga ezi-6 usapho luhlawulwe, okanye emva kweenyanga ezi-6 isicelo singamkelwanga.",
   "Where it is kept:": "Igcinwa phi:",
@@ -913,7 +915,7 @@ export default {
   "No, EFT": "Hayi, yi-EFT",
   // 2.76.0: a wrongly approved request was stopped, and what the member paid is money paid ahead. DRAFT for first-language review.
   "Your money is safe": "Imali yakho ikhuselekile",
-  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.": "Igalelo {id} limisiwe. I-R{amount} oyihlawulele lona ngoku yimali ehlawulwe kwangaphambili, kwaye iza kuhlawula igalelo lakho elilandelayo ngokwayo. Akukho nto kufuneka uyenze.",
+  "Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.": "Igalelo {id} limisiwe. I-R{amount} oyihlawulele lona ngoku yimali ehlawulwe kwangaphambili. Ihlawula kuqala oko usakutyalayo, ize ibe ligalelo lakho elilandelayo. Akukho nto kufuneka uyenze.",
   "We are checking this request again. We are sorry for the wait. An admin will phone you.": "Sisijonga kwakhona esi sicelo. Siyaxolisa ngokukulindisa. Umlawuli uza kukufowunela.",
   "{id} was stopped: paid ahead again": "{id} limisiwe: yimali ehlawulwe kwangaphambili kwakhona",
 };

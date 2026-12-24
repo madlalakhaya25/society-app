@@ -21,7 +21,7 @@ export const stopDone = (r) => `${r.callId} is stopped. ${r.done ? `${members(r.
 /** The WhatsApp text for the members' group: never the family's name, never why. */
 export function stopText(id, soc = {}) {
   const site = String(soc.memberUrl || '').replace(/\/$/, '');
-  return `${soc.name || 'Busizwe Phuthuma'}: Contribution ${id} was stopped. Nobody owes it any more, and nobody's support is on hold for it.\n\nIf you paid for it, your money is safe. It is now your money paid ahead, and it pays your next contribution by itself. You do not need to do anything.\n\nIf you have not paid it yet, please do not send money for ${id}.${site ? `\n\nYou can see your money in the app: ${site}` : ''}\n\nThank you for your patience. Izandla Ziyagezana.`;
+  return `${soc.name || 'Busizwe Phuthuma'}: Contribution ${id} was stopped. Nobody owes it any more, and nobody's support is on hold for it.\n\nIf you paid for it, your money is safe. It becomes your money paid ahead, once an admin has checked your payment. It pays what you still owe first, then your next contribution. You do not need to do anything.\n\nIf you have not paid it yet, please do not send money for ${id}.${site ? `\n\nYou can see your money in the app: ${site}` : ''}\n\nThank you for your patience. Izandla Ziyagezana.`;
 }
 const textBtn = (id) => `<a class="btn wa" href="${esc(shareWa(stopText(id, S.soc || {})))}" target="_blank" rel="noopener">Tell the members' group</a>`;
 

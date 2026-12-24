@@ -799,7 +799,7 @@ function renderStopNote() {
   let seen = ''; try { seen = localStorage.getItem(key) || ''; } catch { /* ignore */ }
   const x = stopNews(ME, seen, msOf);
   if (!x) { box.classList.add('hide'); return; }
-  box.innerHTML = `${icon('coins')}<div><b class="mh">${esc(t('Your money is safe'))}</b><p>${esc(t('Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead, and it pays your next contribution by itself. You do not need to do anything.', { id: x.callId, amount: num(x.amount) }))}</p></div><button type="button" class="xbtn" aria-label="${esc(t('Close'))}">${icon('x')}</button>`;
+  box.innerHTML = `${icon('coins')}<div><b class="mh">${esc(t('Your money is safe'))}</b><p>${esc(t('Contribution {id} was stopped. The R{amount} you paid for it is now money paid ahead. It pays what you still owe first, then your next contribution. You do not need to do anything.', { id: x.callId, amount: num(x.amount) }))}</p></div><button type="button" class="xbtn" aria-label="${esc(t('Close'))}">${icon('x')}</button>`;
   box.querySelector('button').onclick = () => { try { localStorage.setItem(key, `${seen} ${x.callId}`.trim().slice(-200)); } catch { /* ignore */ } box.classList.add('hide'); };
   box.classList.remove('hide');
 }

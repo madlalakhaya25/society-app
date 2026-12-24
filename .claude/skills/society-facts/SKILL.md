@@ -94,6 +94,7 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - **A death request approved by mistake** (2.76.0, the owner, 23 Dec 2026): before any money is paid to the family, two full admins can
   stop its contribution. Nobody owes it any more, nobody is on hold for it, and what each member paid for it becomes their money paid
   ahead (their money is safe; they do nothing). The request is checked again: rejected, or approved again with a new contribution.
+  Not while a payment to the family is filled in, or after the next of kin took over because of this death.
   After the first payment to the family only "Stop further payments" is possible. To members: say only that the contribution was
   stopped, never why, who, or the family's name.
 - **Who approves a death** (2.57.0, the owner, 23 Dec 2026): never the admin who reported it, never for their own family. A certificate with
