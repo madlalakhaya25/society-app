@@ -33,7 +33,7 @@ export function storageHtml(s) {
 
 /** The page: the panel, loaded after the heading is drawn. A failed read says so. */
 export async function storageView() {
-  view(`<section>${backMore()}<h1>Storage and backups</h1><p class="muted">The app's file storage, payment slips kept in Google Drive, and the owner's nightly backup. Counts only.</p><div id="ss-store-box">${loading()}</div></section>`);
+  view(`<section>${backMore()}<h1>Storage and backups</h1><p class="muted">The app's file storage, payment slips kept in Google Drive, and the owner's nightly backup. Counts only.</p><div class="card" id="ss-store-box">${loading()}</div></section>`);
   S.cur = 'storage';
   const box = $('ss-store-box');
   let s = null;
