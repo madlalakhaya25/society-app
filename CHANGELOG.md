@@ -2,6 +2,10 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.81.1] - 2026-12-24
+### Changed
+- **The bead cloth on every open contribution** (admin, Money): when two or more contributions are open, each one now shows its own bead cloth with its collected total, not only the first (the others had the plain bar). A stopped contribution still shows no progress.
+
 ## [2.81.0] - 2026-12-24
 
 **Each member's own pay link** (the owner said yes on 24 December 2026). No rule, amount, hold or waiting period changes, and no change to who may confirm: a different admin still checks every payment.
