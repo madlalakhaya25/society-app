@@ -15,6 +15,7 @@ import { settleBoosts } from './boost.js';
 import { earlyNightly } from './early.js';
 import { recordFault, trimIssues } from './errlog.js';
 import { nightLearn } from './afterpay.js';
+import { trimLinks } from './linkclaim.js';
 
 const dayKey = (now) => new Date(now + 2 * 3600e3).toISOString().slice(0, 10); // South African date
 
@@ -77,6 +78,8 @@ async function nightlyExtras(sid, society, now) {
   try { await nightMoneyCheck(sid, now, { trimmed, tied }); } catch (e) { await failed('moneyCheck', e); }
   // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
   try { await syncFlags(sid, now); } catch (e) { await failed('flags', e); }
+  // 2.81.0: pay and buddy link records whose 14 days are over are deleted (linkclaim.js).
+  try { await trimLinks(sid, now); } catch (e) { await failed('links', e); }
   if (!(Number(society.certMonths) > 0)) return;
   try {
     const finished = (await env.db.collection(`societies/${sid}/requests`).where('status', 'in', ['paid', 'rejected']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());

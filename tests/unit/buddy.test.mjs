@@ -18,7 +18,7 @@ const setup = (extra = {}) => {
   env.db = memDb(docs); env.secret = async () => 'unit-test-pepper';
   env.files = { upload: async (p) => { if (failUpload) throw new Error('upload failed'); ups.push(p); } };
 };
-const slip = (n = 1) => ({ type: 'image/png', data: btoa('slip ' + n) });
+const slip = (n = 1) => ({ type: 'image/png', data: btoa('\x89PNG\r\n\x1a\nslip ' + n) }); // a PNG's first bytes (2.81.0)
 const pays = () => Object.keys(docs).filter((p) => p.startsWith(`${S}/payments/`)).map((p) => docs[p]);
 
 test('the link shows only what the buddy needs; only a hash of it is kept', async () => {

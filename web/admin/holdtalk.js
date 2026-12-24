@@ -6,7 +6,7 @@
 // 100 members, so in "No choice yet" each one is a short row that opens to the card, with a search box on top.
 import { esc, R, fmtDate, wa, nameCase } from './format.js';
 import { holdMsg } from './remindmsg.js'; // the WhatsApp words (pure, tested there)
-import { S, $ } from './state.js';
+import { S, $, full } from './state.js';
 import { run, toast, loadExtras, empty, twoStep } from './shell.js';
 import { renderTodo, isOpen, wireFolds } from './todo.js';
 
@@ -23,7 +23,8 @@ const PARTS = [
  * 2.81.0 (the owner, 24 Dec 2026): their own pay link in the WhatsApp message (paylink.js). Made only when tapped: a new link stops
  * the one before. Not for a member who asked to leave.
  */
-const linkBit = (r) => (r.kind === 'leave' ? '' : S.payLinks[r.bp]
+// 2.81.0: only full admins make pay links (paylink.js), so a limited admin never sees the button.
+const linkBit = (r) => (r.kind === 'leave' || !full() ? '' : S.payLinks[r.bp]
   ? `<p class="msg ok">Their own pay link is in the message. It works until ${esc(fmtDate(new Date(S.payLinks[r.bp].until)))}, for one proof.</p>`
   : `<button class="btn alt" type="button" data-hpl="${esc(r.bp)}">Add their own pay link</button>`);
 const card = (r) => `<div class="card">${r.kind === 'silent' ? '' /* its row says it */ : `<h3>${esc(r.n)} ${esc(r.s)}</h3><p class="muted">${esc(r.bp)} · owes ${R(r.amount)} that is late</p>`}

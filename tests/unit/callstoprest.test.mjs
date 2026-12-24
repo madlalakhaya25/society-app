@@ -76,7 +76,7 @@ test('a buddy: no link for a stopped contribution; a link made before asks nothi
   await stopIt();
   await assert.rejects(memberBuddy(me(13)), /Nothing to pay right now/);
   assert.strictEqual((await buddyInfo(anyone({ token: l.token }))).amount, 0);
-  const r = await buddyPay(anyone({ token: l.token, amount: 75, paidOn: today, from: 'Helper Invented', file: { type: 'image/png', data: btoa('slip') } }));
+  const r = await buddyPay(anyone({ token: l.token, amount: 75, paidOn: today, from: 'Helper Invented', file: { type: 'image/png', data: btoa('\x89PNG\r\n\x1a\nslip') } }));
   assert.deepStrictEqual(P(r.payNo).items, ['ADV1']);
   await adminDecidePayment(as(B, { no: r.payNo, decision: 'confirmed' }));
   assert.deepStrictEqual([M(12).credit, M(12).calls], [75, {}]);
@@ -84,7 +84,7 @@ test('a buddy: no link for a stopped contribution; a link made before asks nothi
 
 test('a buddy payment that waited for the stopped contribution counts towards the next one the member owes', async () => {
   const l = await memberBuddy(me(12));
-  const r = await buddyPay(anyone({ token: l.token, amount: 75, paidOn: today, from: 'Helper Invented', file: { type: 'image/png', data: btoa('slip') } }));
+  const r = await buddyPay(anyone({ token: l.token, amount: 75, paidOn: today, from: 'Helper Invented', file: { type: 'image/png', data: btoa('\x89PNG\r\n\x1a\nslip') } }));
   assert.deepStrictEqual(P(r.payNo).plan.paid, ['L-0009']);
   await stopIt();
   const next = { id: 'L-0010', amount: 75, open: true, person: 'Someone Invented', openedAt: new Date(NOW), due: ago(-5) };

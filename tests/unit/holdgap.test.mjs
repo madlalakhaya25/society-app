@@ -201,7 +201,7 @@ function memDb(docs) {
 
 const SID = 'demo', S = `societies/${SID}`;
 const OWNER = 'o@test.local', A = 'a@test.local', B = 'b@test.local';
-const FILE = { data: Buffer.from('made-up certificate picture').toString('base64'), type: 'image/jpeg' };
+const FILE = { data: Buffer.from('\xff\xd8\xffmade-up certificate picture', 'binary').toString('base64'), type: 'image/jpeg' }; // a JPEG's first bytes (2.81.0)
 /** BP-0901 was on hold for L-0003 from 12 Dec 20:21; P-0900 (R75 for L-0003) reached the app 16 Dec 09:08 and waits for a check. */
 function world() {
   return {

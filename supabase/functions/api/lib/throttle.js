@@ -53,10 +53,12 @@ export async function societyBusy(sid, now) {
   return d.hourKey === Math.floor(now / codes.HOUR) && Number(d.count || 0) >= codes.LIMITS.societyPerHour;
 }
 
-/** At most `max` times a day from one internet address (joining online). True when allowed (and counted), in a transaction. */
+/**
+ * At most `max` times a day from one internet address (joining online, the buddy and pay links). True when allowed (and counted), in a
+ * transaction. 2.81.0 (the security review of 24 Dec 2026): a call whose address is not known shares one count, instead of no limit.
+ */
 export async function dailyIpTry(sid, kind, ip, now, max) {
-  const ref = await ipRef(sid, ip);
-  if (!ref) return true;
+  const ref = await ipRef(sid, String(ip || '').trim() || 'no-address');
   const day = db().doc(ref.path.replace('/private/limits/ip/', `/private/limits/${kind}/`));
   return db().runTransaction(async (tx) => {
     const at = (((await tx.get(day)).data() || {}).at || []).filter((t) => now - t < 864e5);
@@ -64,4 +66,18 @@ export async function dailyIpTry(sid, kind, ip, now, max) {
     tx.set(day, { at: at.concat([now]) });
     return true;
   });
+}
+
+/**
+ * 2.81.0 (the security review of 24 Dec 2026): does this society exist? Asked before a limit record is written for a link opened by
+ * someone who is not signed in, so a made-up society name writes nothing. A yes is kept for 10 minutes; a no is never kept.
+ */
+const KNOWN = new Map();
+export async function societyKnown(sid, now = Date.now()) {
+  const hit = KNOWN.get(sid);
+  if (hit && hit > now) return true;
+  if (!(await db().doc(`societies/${sid}`).get()).exists) return false;
+  if (KNOWN.size > 50) KNOWN.clear();
+  KNOWN.set(sid, now + 10 * 60e3);
+  return true;
 }

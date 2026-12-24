@@ -217,7 +217,7 @@ test('the robot adds a proof through the api to a waiting or confirmed payment w
   env.db = db;
   env.files = { upload };
   const member = JSON.stringify(docs['societies/demo/members/BP-0001']);
-  const pic = (t) => ({ type: 'image/png', data: Buffer.from(`made-up statement picture ${t}`).toString('base64') });
+  const pic = (t) => ({ type: 'image/png', data: Buffer.from(`\x89PNG\r\n\x1a\nmade-up statement picture ${t}`, 'binary').toString('base64') }); // a PNG's first bytes (2.81.0)
 
   for (const [no, status, action] of [['P-0001', 'to-check', 'Added the proof of a payment'], ['P-0002', 'confirmed', 'Added the proof of a payment (confirmed)']]) {
     const before = { ...docs[`societies/demo/payments/${no}`] };

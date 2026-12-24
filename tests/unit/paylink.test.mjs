@@ -9,7 +9,12 @@ import { readFileSync } from 'node:fs';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { adminPayLink, payLinkInfo, payLinkPay, newPayToken, TOKEN_LEN, LINK_DAYS, LOOKS_PER_IP } from '../../supabase/functions/api/lib/paylink.js';
-import { memberBuddy } from '../../supabase/functions/api/lib/buddy.js';
+import { memberBuddy, buddyPay, buddyInfo } from '../../supabase/functions/api/lib/buddy.js';
+import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
+import { confirmBlock, stuckWith } from '../../supabase/functions/api/lib/claim.js';
+import { looksLike, checkSlip } from '../../supabase/functions/api/lib/member.js';
+import { dailyIpTry } from '../../supabase/functions/api/lib/throttle.js';
+import { trimLinks, claimLink, CLAIM_MS } from '../../supabase/functions/api/lib/linkclaim.js';
 import { handle } from '../../supabase/functions/api/lib/app.js';
 import * as robot from '../../supabase/functions/api/lib/robot.js';
 import { remindMsg, holdMsg, payLinkMsg, ownLine } from '../../web/admin/remindmsg.js';
@@ -17,7 +22,7 @@ import { remindLine } from '../../web/admin/flags.js';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), today = new Date(NOW + 2 * 36e5).toISOString().slice(0, 10);
 const NO_LINK = 'This link does not work any more. Please ask an admin for a new one.';
-const FULL = 'full@test.local', LIMITED = 'limited@test.local';
+const FULL = 'full@test.local', FULL2 = 'other@test.local', SUPER = 'super@test.local', LIMITED = 'limited@test.local';
 let docs, ups, failUpload = false, ipN = 0;
 const call = (n, d) => ({ id: `L-000${n}`, open: true, amount: 75, person: `Gogo Test${n}`, openedAt: ago(d), due: ago(d - 5) });
 const member = (bp, extra = {}) => ({ bp, name: 'Jabu Sipho', surname: 'Invented', cell: '0720000001', status: 'active', joinedAt: ago(200), regFee: { status: 'paid' },
@@ -31,16 +36,18 @@ const setup = (extra = {}) => {
     [`${S}/members/BP-0002`]: member('BP-0002', { name: 'Other Person', cell: '0720000002' }),
     [`${S}/admins/${FULL}`]: { email: FULL, name: 'Full Admin', role: 'full', popia: { version: '1' } },
     [`${S}/admins/${LIMITED}`]: { email: LIMITED, name: 'Limited Admin', role: 'limited', popia: { version: '1' } },
+    [`${S}/admins/${FULL2}`]: { email: FULL2, name: 'Other Admin', role: 'full', popia: { version: '1' } },
+    [`${S}/admins/${SUPER}`]: { email: SUPER, name: 'Super Admin', role: 'full', super: true, popia: { version: '1' } },
     ...extra,
   };
   env.db = memDb(docs); env.secret = async () => 'unit-test-pepper';
-  env.files = { upload: async (p) => { if (failUpload) throw new Error('upload failed'); ups.push(p); } };
+  env.files = { upload: async (p) => { if (failUpload) throw new Error('upload failed'); ups.push(p); }, remove: async () => {} };
 };
 const admin = (data, email = FULL) => ({ auth: { token: { email, email_verified: true } }, data: { sid: 'demo', ...data } });
 // Each look comes from its own internet address unless a test says otherwise (the limit is tested on its own).
 const anyone = (data, ip = `10.0.0.${++ipN % 250}`) => ({ auth: null, data: { sid: 'demo', ...data }, ip });
 const make = async (bp = 'BP-0001') => { const r = await adminPayLink(admin({ op: 'make', bp })); return { ...r, token: r.url.split('?pay=')[1] }; };
-const slip = (n = 1) => ({ type: 'image/png', data: btoa('slip ' + n) });
+const slip = (n = 1) => ({ type: 'image/png', data: btoa('\x89PNG\r\n\x1a\nslip ' + n) }); // a PNG's first bytes (member.js looksLike)
 const pays = () => Object.keys(docs).filter((p) => p.startsWith(`${S}/payments/`)).map((p) => docs[p]);
 const logs = () => Object.keys(docs).filter((p) => p.startsWith(`${S}/log/`)).map((p) => docs[p]);
 const refusal = (p) => p.then(() => { throw new Error('expected a refusal'); }, (e) => `${e.code}|${e.message}`);
@@ -61,7 +68,7 @@ test('only a peppered hash is kept: the token is in no record, and another peppe
   assert.ok(!JSON.stringify(docs).includes(token));
   const keys = Object.keys(docs).filter((k) => k.includes('/private/paylink/links/'));
   assert.strictEqual(keys.length, 1); assert.match(keys[0].split('/').pop(), /^[0-9a-f]{64}$/);
-  assert.deepStrictEqual(Object.keys(docs[keys[0]]).sort(), ['bp', 'exp']);
+  assert.deepStrictEqual(Object.keys(docs[keys[0]]).sort(), ['bp', 'by', 'byEmail', 'exp'], 'who made it (2.81.0: the two-admin rule), never the token');
   env.secret = async () => 'another-pepper';
   assert.strictEqual(await refusal(payLinkInfo(anyone({ token }))), `failed-precondition|${NO_LINK}`);
 });
@@ -274,4 +281,149 @@ test('Remind today: "+ Pay link" until one is made, then the row says the messag
   const done = remindLine(row, 'https://wa.me/27720000001?text=x', true);
   assert.ok(!/data-rpl/.test(done) && /Pay link in it/.test(done));
   assert.ok(!/data-rpl/.test(remindLine(row, '')), 'no cellphone: no link either');
+});
+
+/* ---------- 2.81.0, the security review of 24 Dec 2026 ---------- */
+
+test('H1: the admin who made the link never confirms a proof sent with it, nor (30 days) one sent from the member\'s account; another admin does', async () => {
+  setup();
+  const { token } = await make(); // by Full Admin
+  const link = docs[Object.keys(docs).find((k) => k.includes('/private/paylink/links/'))];
+  assert.deepStrictEqual([link.by, link.byEmail], ['Full Admin', FULL]);
+  assert.deepStrictEqual(docs[`${S}/members/BP-0001`].resets.map((r) => [r.what, r.byEmail]), [['paylink', FULL]]);
+  const { payNo } = await payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip() }));
+  const p = docs[`${S}/payments/${payNo}`];
+  assert.deepStrictEqual(p.payLinkBy, { by: 'Full Admin', byEmail: FULL });
+  assert.match(p.checks, /own pay link \(no sign-in\), made by Full Admin/);
+  const MSG = "You made this member's pay link, so a different admin must confirm the payment sent with it.";
+  assert.strictEqual(confirmBlock('FULL@test.local', p), MSG, 'whatever its capitals');
+  assert.strictEqual(stuckWith(FULL, { ...p, reopened: { byEmail: FULL2, by: 'Other Admin', at: ago(1) }, amountFixedBy: { byEmail: FULL, by: 'Full Admin', at: ago(0) } }), '', 'a super admin\'s way round never opens for the maker');
+  // Through the real call: refused for the maker, also as a super admin with a reason; nothing changes.
+  const decide = (email, extra = {}) => adminDecidePayment(admin({ no: payNo, decision: 'confirmed', ...extra }, email));
+  assert.strictEqual(await refusal(decide(FULL)), `failed-precondition|${MSG}`);
+  docs[`${S}/admins/${FULL}`].super = true;
+  assert.strictEqual(await refusal(decide(FULL, { superWhy: 'the other admin is away this week' })), `failed-precondition|${MSG}`);
+  assert.strictEqual(docs[`${S}/payments/${payNo}`].status, 'to-check');
+  // A payment sent from the member's own account (no link on it) in the 30 days: the maker is stopped by the reset too.
+  docs[`${S}/payments/P-0901`] = { ...structuredClone(p), no: 'P-0901', payLinkBy: undefined, checks: '' };
+  delete docs[`${S}/payments/P-0901`].payLinkBy;
+  assert.match(await refusal(adminDecidePayment(admin({ no: 'P-0901', decision: 'confirmed' }, FULL))), /You made their pay link in the last 30 days, so a different admin must confirm payments sent from BP-0001's account\./);
+  // A different admin confirms it.
+  assert.strictEqual((await decide(FULL2)).ok, true);
+  assert.strictEqual(docs[`${S}/payments/${payNo}`].status, 'confirmed');
+});
+
+test('M1 race 1: a link stopped (or replaced) while its proof is being saved stays stopped when the save fails', async () => {
+  for (const how of ['stop', 'make']) {
+    setup();
+    const { token } = await make();
+    let during;
+    env.files.upload = async () => { await during(); throw new Error('upload failed'); };
+    during = () => (how === 'stop' ? adminPayLink(admin({ op: 'stop', bp: 'BP-0001' })) : make());
+    await assert.rejects(payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip(), rid: 'race1aaa' + how })), /upload failed/);
+    env.files.upload = async (p) => { ups.push(p); };
+    assert.strictEqual(await refusal(payLinkInfo(anyone({ token }))), `failed-precondition|${NO_LINK}`, `${how}: the old link stays dead`);
+    assert.strictEqual(await refusal(payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip(2), rid: 'race1bbb' + how }))), `failed-precondition|${NO_LINK}`);
+    assert.strictEqual(pays().length, 0);
+  }
+});
+
+test('M1 race 2: a new link made while a proof is being saved stays known (status, Stop) and keeps working', async () => {
+  setup();
+  const { token } = await make();
+  let fresh;
+  const up = env.files.upload;
+  env.files.upload = async (p) => { fresh = await make(); env.files.upload = up; return up(p); };
+  const { payNo } = await payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip(), rid: 'race2aaaa' }));
+  const mine = docs[`${S}/private/paylink/members/BP-0001`];
+  assert.strictEqual(mine.usedNo, payNo, 'the proof is noted');
+  assert.deepStrictEqual(await adminPayLink(admin({ op: 'status', bp: 'BP-0001' })), { until: fresh.until, by: 'Full Admin' }, 'status still sees the new link');
+  assert.strictEqual((await payLinkInfo(anyone({ token: fresh.token }))).bp, 'BP-0001');
+  assert.deepStrictEqual(await adminPayLink(admin({ op: 'stop', bp: 'BP-0001' })), { stopped: true }, 'and Stop can stop it');
+  assert.strictEqual(await refusal(payLinkInfo(anyone({ token: fresh.token }))), `failed-precondition|${NO_LINK}`);
+});
+
+test('M1: a proof that cannot be saved (amount, date, file) never touches the link; a failed save lets it go; a claim left half way ends', async () => {
+  setup();
+  const { token } = await make(), key = Object.keys(docs).find((k) => k.includes('/private/paylink/links/')), was = structuredClone(docs[key]);
+  const bad = [[{ amount: 0 }, /check the amount/], [{ paidOn: '2099-01-01' }, /check the date/], [{ file: { type: 'image/png', data: btoa('%PDF-1.4 not a picture') } }, /photo or a PDF/]];
+  // Checked before the link is claimed: even while another attempt holds it, the answer is about the proof.
+  docs[key] = { ...was, claim: 'another', claimAt: Date.now() };
+  for (const [x, re] of bad) assert.match(await refusal(payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip(), ...x }))), re);
+  docs[key] = structuredClone(was);
+  for (const [x, re] of bad) assert.match(await refusal(payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip(), ...x }))), re);
+  assert.deepStrictEqual(docs[key], was, 'not claimed, not changed');
+  failUpload = true; await assert.rejects(payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip() })), /upload failed/); failUpload = false;
+  assert.deepStrictEqual(docs[key], was, 'the claim is let go: the link is as it was');
+  // A claim from an attempt that stopped half way (the function ended): the link waits, then works again after CLAIM_MS.
+  docs[key] = { ...was, claim: 'gone', claimAt: Date.now() };
+  assert.strictEqual(await refusal(payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip() }))), `failed-precondition|${NO_LINK}`);
+  docs[key].claimAt = Date.now() - CLAIM_MS - 1;
+  assert.ok((await payLinkPay(anyone({ token, amount: 75, paidOn: today, file: slip() }))).payNo);
+  assert.ok(!(key in docs), 'used up');
+  assert.strictEqual(await claimLink(env.db.doc(key), 'x'), null);
+});
+
+test('M1 for the buddy link too: stopped by a new link during a failed save, it stays stopped; the 6 months still count', async () => {
+  setup();
+  const me = { auth: { uid: 'm', token: { role: 'member', sid: 'demo', bp: 'BP-0001' } }, data: {} };
+  const a = (await memberBuddy(me)).token;
+  // A proof that cannot be saved is refused before the link is claimed (here another attempt holds it).
+  const key = Object.keys(docs).find((k) => k.includes('/private/buddy/links/')), was = structuredClone(docs[key]);
+  docs[key] = { ...was, claim: 'another', claimAt: Date.now() };
+  assert.match(await refusal(buddyPay(anyone({ token: a, amount: 0, paidOn: today, from: 'Helper Invented', file: slip() }))), /check the amount/);
+  docs[key] = was;
+  let b;
+  env.files.upload = async () => { b = (await memberBuddy(me)).token; throw new Error('upload failed'); };
+  await assert.rejects(buddyPay(anyone({ token: a, amount: 75, paidOn: today, from: 'Helper Invented', file: slip() })), /upload failed/);
+  env.files.upload = async (p) => { ups.push(p); };
+  await assert.rejects(buddyPay(anyone({ token: a, amount: 75, paidOn: today, from: 'Helper Invented', file: slip(2) })), /does not work/);
+  const { payNo } = await buddyPay(anyone({ token: b, amount: 75, paidOn: today, from: 'Helper Invented', file: slip(3) }));
+  assert.strictEqual(docs[`${S}/private/buddy/members/BP-0001`].usedNo, payNo);
+});
+
+test('L1, L2: no internet address shares one count (never no limit); a made-up society writes nothing', async () => {
+  setup();
+  let ok = 0;
+  for (let i = 0; i < LOOKS_PER_IP + 2; i++) if (await dailyIpTry('demo', 'paylinkip', '', NOW, LOOKS_PER_IP)) ok += 1;
+  assert.strictEqual(ok, LOOKS_PER_IP);
+  const { token } = await make();
+  assert.strictEqual(await refusal(payLinkInfo({ auth: null, data: { sid: 'demo', token }, ip: '' })), 'failed-precondition|Too many tries today. Please try again tomorrow.');
+  const before = Object.keys(docs).length;
+  assert.strictEqual(await refusal(payLinkInfo(anyone({ sid: 'no-such-society', token }))), `failed-precondition|${NO_LINK}`);
+  assert.match(await refusal(buddyInfo(anyone({ sid: 'no-such-society', token: 'a'.repeat(20) }))), /^failed-precondition\|This link does not work/);
+  assert.strictEqual(Object.keys(docs).length, before, 'no limit record for a society that does not exist');
+});
+
+test('L4: a file must start the way its type says (JPEG, PNG, WebP, HEIC, PDF)', () => {
+  const b = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  assert.ok(looksLike(b('\xff\xd8\xff\xe0rest'), 'image/jpeg') && looksLike(b('\x89PNG\r\n\x1a\nrest'), 'image/png') && looksLike(b('RIFF\0\0\0\0WEBPVP8 '), 'image/webp'));
+  assert.ok(looksLike(b('\0\0\0\x18ftypheic'), 'image/heic') && looksLike(b('\0\0\0\x18ftypmif1'), 'image/heif') && looksLike(b('%PDF-1.7'), 'application/pdf') && looksLike(b('\r\n%PDF-1.4'), 'application/pdf'));
+  for (const [s, t] of [['%PDF-1.4', 'image/png'], ['\x89PNG\r\n\x1a\n', 'image/jpeg'], ['<html><script>', 'application/pdf'], ['RIFF\0\0\0\0AVI ', 'image/webp'], ['GIF89a', 'image/png'], ['', 'application/pdf']]) assert.strictEqual(looksLike(b(s), t), false, `${JSON.stringify(s)} as ${t}`);
+  assert.throws(() => checkSlip({ amount: 75, paidOn: today, file: { type: 'application/pdf', data: btoa('MZ not a pdf') } }), /Please use a photo or a PDF file\./);
+});
+
+test('L5: no link for a family dealing with a death or a member who asked to leave; limited admins see no pay-link buttons', async () => {
+  setup({ [`${S}/requests/R-0001`]: { no: 'R-0001', bp: 'BP-0001', status: 'pending' } });
+  assert.match(await refusal(adminPayLink(admin({ op: 'make', bp: 'BP-0001' }))), /BP-0001's family is dealing with a death\. Please phone them instead of sending a pay link\./);
+  setup({ [`${S}/pledges/BP-0001`]: { bp: 'BP-0001', choice: 'leave', at: ago(1) } });
+  assert.match(await refusal(adminPayLink(admin({ op: 'make', bp: 'BP-0001' }))), /BP-0001 asked to leave\. Please speak to them instead of sending a pay link\./);
+  assert.strictEqual(Object.keys(docs).filter((k) => k.includes('/private/paylink/')).length, 0);
+  const r = { bp: 'BP-0001', n: 'Jabu', s: 'Invented', callId: 'L-0001', day: 2, owes: ['L-0001'] };
+  assert.ok(!/data-rpl/.test(remindLine(r, 'https://wa.me/27720000001', false, false)), 'limited: no "+ Pay link"');
+  assert.match(remindLine(r, 'https://wa.me/27720000001', false, true), /data-rpl/);
+  const ht = readFileSync(new URL('../../web/admin/holdtalk.js', import.meta.url), 'utf8');
+  assert.match(ht, /const linkBit = \(r\) => \(r\.kind === 'leave' \|\| !full\(\) \? ''/, 'On hold: "Add their own pay link" only for full admins');
+});
+
+test('the page gets only the four bank details; the nightly run deletes expired link records', async () => {
+  setup();
+  docs[S].bank = { bank: 'Test Bank', accountName: 'Demo Society', accountNumber: '000', branchCode: '470010', note: 'kept for admins only', signatories: ['Invented Person'] };
+  const { token } = await make();
+  assert.deepStrictEqual((await payLinkInfo(anyone({ token }))).bank, { bank: 'Test Bank', accountName: 'Demo Society', accountNumber: '000', branchCode: '470010' });
+  docs[`${S}/private/paylink/links/old`] = { bp: 'BP-0002', exp: NOW - 1 };
+  docs[`${S}/private/buddy/links/old`] = { bp: 'BP-0002', exp: NOW - DAY };
+  assert.strictEqual(await trimLinks('demo', NOW), 2);
+  assert.deepStrictEqual(Object.keys(docs).filter((k) => k.includes('/links/')).map((k) => k.split('/')[3]), ['paylink'], 'only the live link is left');
+  assert.match(readFileSync(new URL('../../supabase/functions/api/lib/daily.js', import.meta.url), 'utf8'), /await trimLinks\(sid, now\)/);
 });
