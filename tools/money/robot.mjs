@@ -43,7 +43,8 @@
 //       Kept on the payment or request for the admin who checks it. Nothing else on a payment changes; only the last 4 digits of an
 //       ID number are kept. Never confirms or approves.
 //       2.70.0, on a payment also: "time" (24-hour "14:32"; 2:32 PM is "14:32"), "kind" ("deposit" for a cash deposit slip or an ATM
-//       receipt, "eft" for a banking app's proof) and, for a deposit, "where" ("ATM 51234" or "Branch Maponya Mall"). The admin is
+//       receipt, "eft" for a banking app's proof; money sent to a cellphone, Send Cash, Cash Send or an eWallet, is "eft", never
+//       "deposit") and, for a deposit, "where" ("ATM 51234" or "Branch Maponya Mall"). The admin is
 //       asked whether a payment sent as EFT is really a cash deposit when you say "deposit".
 //       The name check (2.17.0): on a certificate, give "surname" and "names" (the first names) each exactly as printed in its
 //       own box on the certificate, spelling and all; never correct them to the family list. The server checks them against the

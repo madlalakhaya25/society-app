@@ -81,6 +81,8 @@ const ACTIONS = {
   // 2.56.0, Bank vs app: every statement line kept, the gap in groups, the app's certain ties, likely ties asked at once (a different full
   // admin approves: fix kind tieLines), Put back, and the one-time key on old deposits.
   adminSaveBankLines: admin.adminSaveBankLines, adminBankGap: admin.adminBankGap, adminAutoTie: admin.adminAutoTie, adminTieAsk: admin.adminTieAsk, adminTiePutBack: admin.adminTiePutBack, adminBankKeys: admin.adminBankKeys,
+  // 2.72.0 (auto-linking): the switch for automatic tying, the old one-tap ties to look at, and cash batches.
+  adminSetAutoTie: admin.adminSetAutoTie, adminTiesToLook: admin.adminTiesToLook, adminCashBatches: admin.adminCashBatches, adminCashBatch: admin.adminCashBatch,
   adminBankSplit: admin.adminBankSplit, adminBankGroup: admin.adminBankGroup, adminBankPark: admin.adminBankPark, adminBankUnpark: admin.adminBankUnpark, adminOtherCorrect: admin.adminOtherCorrect,
   // 2.41.0: money out from the bank statement booked in the ledger (the lines are saved, Claude or a super admin suggests, a super
   // admin checks and asks, a different full admin approves), and Fix the money (every repair's check on one page).

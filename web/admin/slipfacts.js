@@ -55,9 +55,15 @@ export function factsFrom(text) {
 const DEPOSIT_STRONG = /\bcash\s*deposit|\bdeposit\s*slip|\bdepositor\b|\bdeposited\s+by\b|\bteller\b|\batm\b|\bnotes?\s+deposited\b|\bcash\s+accepted\b/i;
 const DEPOSIT_WEAK = /\bdeposit(?:ed)?\b|\bbranch\b|\bcash\b/i;
 const EFT_WORDS = /\bbeneficiary\b|\brecipient\b|\bpayshap\b|\bimmediate\s+payment\b|\beft\b|\btransfer(?:red)?\b|\bpayment\s+notification\b|\bpaid\s+to\b|\binstant\s+payment\b/i;
+/**
+ * 2.73.0: money sent to a cellphone (Send Cash, Cash Send, an eWallet, "Cash sent R75"): it says "cash" but is never a deposit slip
+ * (the hands-on test of 24 Dec 2026). Such proof is never asked about.
+ */
+const CASH_SEND = /\be-?\s?wallet\b|\bsend\s*cash\b|\bcash\s*send\b|\bcash\s+sent\b|\bsent\s+cash\b|\binstant\s*money\b|\bcash\s*to\s*(?:a\s+)?(?:cell|phone|mobile)\b/i;
 /** 'deposit' when the words read are a cash deposit slip or an ATM deposit receipt, else ''. Only ever a question for a person. */
 export function slipKind(text) {
   const t = String(text || '').replace(/\bbranch\s*(?:code|no\.?|number)\b/gi, ' ');
+  if (CASH_SEND.test(t)) return '';
   if (DEPOSIT_STRONG.test(t)) return 'deposit';
   return DEPOSIT_WEAK.test(t) && !EFT_WORDS.test(t) ? 'deposit' : '';
 }

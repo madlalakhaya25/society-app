@@ -163,6 +163,56 @@ function audit() {
   if (fc.chips !== 2 || fc.cases !== 2 || !fc.facts) { payBad = true; console.log('FIX THE MONEY (2.49.0): expected 2 members affected and 2 lines that open to their facts; got ' + JSON.stringify(fc)); }
   await a.click('#fm [data-fmrow="t-moneyOut"] summary').catch(() => {}); await a.click('#fm [data-fmcheck="moneyOut"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-fixmoney-moneyout');
   if (!(await a.$('#fmr-moneyOut #fms-moneyOut'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): Check on Money out did not show the list and Send for approval'); }
+  // 2.71.0: bulk ticking on the money fix screens. Bank vs app: Tick all above the likely ties with the count on the button; the "In
+  // the bank" lines' button appears once a line is ticked, with the count. The money check: "Dealt with N ticked…" in a group. Payments
+  // recorded twice: Tick all and "Undo N ticked".
+  await go(a, 'bankgap'); await a.waitForTimeout(900);
+  await a.evaluate(() => ['likely', 'unknown'].forEach((g) => { const d = document.querySelector(`[data-bggrp="${g}"]`); if (d) d.open = true; }));
+  const tie = async () => a.evaluate(() => ({ bar: (document.querySelector('[data-tickbar="likely"] .tbn') || {}).textContent || '', btn: (document.getElementById('bg-tieall') || {}).textContent || '', off: !!(document.getElementById('bg-tieall') || {}).disabled, boxes: document.querySelectorAll('[data-bgtie]').length }));
+  const t0 = await tie();
+  await a.click('[data-tickall="likely"]').catch(() => {}); await a.waitForTimeout(100);
+  const t1 = await tie(); if (t1.btn === `Tie ${t1.boxes} ticked`) { await a.click('[data-tickall="likely"]').catch(() => {}); await a.waitForTimeout(100); }
+  const t2 = await tie();
+  if (!/^\d+ of \d+ ticked$/.test(t0.bar) || t0.btn !== `Tie ${t0.bar.split(' ')[0]} ticked` || t2.btn !== 'Tie the ticked ones' || !t2.off || t2.bar !== 'None ticked') { payBad = true; console.log('BANK VS APP (2.71.0): expected Tick all above the likely ties and the count on the button; got ' + JSON.stringify({ t0, t1, t2 })); }
+  else console.log('ok: Bank vs app: Tick all and "Tie N ticked" on the likely ties');
+  const rec0 = await a.evaluate(() => [...document.querySelectorAll('[data-bgticked]')].filter((b) => !b.classList.contains('hide')).length);
+  await a.click('[data-tickall="unknown"]').catch(() => {}); await a.waitForTimeout(100);
+  const rec1 = await a.evaluate(() => { const b = document.querySelector('[data-bggrp="unknown"] [data-bgticked]'); return b ? { text: b.textContent, hide: b.classList.contains('hide'), each: !document.querySelector('[data-bggrp="unknown"] [data-bgeach]').classList.contains('hide') } : null; });
+  await a.evaluate(() => document.querySelector('[data-bggrp="unknown"]').scrollIntoView()); await shot(a, 'a-bankgap-ticked');
+  if (rec0 || !rec1 || rec1.hide || rec1.text !== 'Record 2 ticked as one payment' || rec1.each) { payBad = true; console.log('BANK VS APP (2.71.0): expected the record button hidden until a line is ticked, then "Record 2 ticked as one payment" (no "each" without members); got ' + JSON.stringify({ rec0, rec1 })); }
+  // The money check, on a made-up statement read by a stand-in for the PDF reader (as tests/demos/record.cjs statementReader).
+  await go(a, 'reconcile'); await a.waitForTimeout(700);
+  await a.evaluate(() => {
+    const rows = ['Opening Balance:  R0.00', 'Closing Balance:  R530.00', '10/11/2026  Payment Received: Bp 0101  Payment Received  65.00  65.00',
+      '26/11/2026  Payment Received: Bp 0104  Payment Received  75.00  140.00', '27/11/2026  Payment Received: Bp 0105  Payment Received  150.00  290.00',
+      '27/11/2026  Payment Received: Bp 0107  Payment Received  75.00  365.00', '29/11/2026  Payment Received: Bp 0106  Payment Received  40.00  405.00',
+      '29/11/2026  Payment Received: Bp 0110  Payment Received  50.00  455.00', '30/11/2026  Payment Received: Bp 0109  Payment Received  75.00  530.00'];
+    const items = []; rows.forEach((r, i) => r.split('  ').forEach((t, j) => items.push({ str: t, transform: [1, 0, 0, 1, 20 + j * 120, 700 - i * 14] })));
+    window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items }) }) }) }) };
+  });
+  await a.setInputFiles('#mc-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 made up') }); await a.waitForSelector('#mc-out [data-mcgrp]', { timeout: 8000 }).catch(() => {});
+  const mc = await a.evaluate(() => {
+    const grp = document.querySelector('[data-mcgrp="A"]'); if (!grp) return null;
+    const card = grp.closest('details'); card.open = true;
+    const btn = card.querySelector('[data-mcdealt]'), before = btn.classList.contains('hide');
+    card.querySelector('[data-tickall]').click();
+    return { before, text: btn.textContent, hide: btn.classList.contains('hide'), n: card.querySelectorAll('[data-mctick]').length, all: !!document.getElementById('mc-recall') };
+  });
+  await a.evaluate(() => { const g = document.querySelector('[data-mcgrp="A"]'); if (g) g.closest('details').scrollIntoView(); }); await shot(a, 'a-reconcile-ticked');
+  if (!mc || !mc.before || mc.hide || mc.text !== `Dealt with ${mc.n} ticked…` || !mc.all) { payBad = true; console.log('MONEY CHECK (2.71.0): expected Record all, and "Dealt with N ticked…" once lines are ticked; got ' + JSON.stringify(mc)); }
+  else console.log('ok: money check: Tick all and "Dealt with ' + mc.n + ' ticked…"');
+  // Payments recorded twice (made up; only on this screen, so To do's other counts stay as they are).
+  const dbl = require('./fixture.cjs').actions.adminDoubles;
+  dbl.copies = [{ no: 'P-0461', bp: 'BP-0104', member: 'Jabu Nkosi', amount: 75, paidOn: '2026-11-27', items: ['L-0007'], copyOf: 'P-0459', copy: { no: 'P-0459', amount: 75, paidOn: '2026-11-27', status: 'confirmed' }, line: { date: '2026-11-27', amount: 75, bal: 3120 }, reason: 'Same bank line recorded twice', by: 'Claude for Owner', at: Date.parse('2026-11-28T02:00Z'), block: '' },
+    { no: 'P-0466', bp: 'BP-0105', member: 'Nandi Khumalo', amount: 150, paidOn: '2026-11-28', items: ['L-0007'], copyOf: 'P-0464', copy: { no: 'P-0464', amount: 150, paidOn: '2026-11-28', status: 'confirmed' }, line: { date: '2026-11-28', amount: 150, bal: 3270 }, reason: 'Same slip sent twice', by: 'Claude for Owner', at: Date.parse('2026-11-29T02:00Z'), block: '' }];
+  await go(a, 'todo', { tab: 'copies' }); await a.waitForSelector('#cpy-go', { timeout: 5000 }).catch(() => {});
+  const cp = async () => a.evaluate(() => ({ bar: (document.querySelector('[data-tickbar="cpy"] .tbn') || {}).textContent || '', btn: (document.getElementById('cpy-go') || {}).textContent || '', off: !!(document.getElementById('cpy-go') || {}).disabled }));
+  const c0 = await cp(); await a.click('[data-tickall="cpy"]').catch(() => {}); await a.waitForTimeout(100); const c1 = await cp();
+  await a.evaluate(() => { const b = document.getElementById('cpy-go'); if (b) b.scrollIntoView(); }); await shot(a, 'a-copies');
+  await a.click('[data-tickall="cpy"]').catch(() => {});
+  delete dbl.copies;
+  if (c0.bar !== '2 of 2 ticked' || c0.btn !== 'Undo 2 ticked' || c1.btn !== 'Undo the ticked ones' || !c1.off) { payBad = true; console.log('PAYMENTS RECORDED TWICE (2.71.0): expected Tick all and "Undo 2 ticked"; got ' + JSON.stringify({ c0, c1 })); }
+  else console.log('ok: Payments recorded twice: Tick all and "Undo 2 ticked"');
   // Record a payment: search, pick a member, the form appears.
   await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);
   await a.click('[data-qk]').catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-form');

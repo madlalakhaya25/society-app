@@ -150,14 +150,16 @@ document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { if
 for (const pre of ['pay', 'rep', 'bank', 'bud']) for (const id of [pre + '-cam', pre + '-file']) {
   $(id).onchange = () => {
     const f = $(id).files && $(id).files[0]; if (!f) return;
-    $(id).value = ''; if (pre === 'pay') SHARED = null; PICK_VIA[pre] = id.endsWith('-cam') ? 'cam' : 'file'; usePick(pre, f);
+    $(id).value = ''; if (pre === 'pay') { SHARED = null; kindReset(); } PICK_VIA[pre] = id.endsWith('-cam') ? 'cam' : 'file'; usePick(pre, f);
   };
 }
 /** 2.70.0: how each form's file came: 'cam' (Take a photo), 'file' (Choose from phone) or 'share' (shared from the banking app). */
 const PICK_VIA = {};
 /** 2.70.0: the Pay file "Is this a cash deposit slip?" was answered for (asked once per file). */
 let KIND_ASKED = null;
-function clearPick(pre) { delete PICK[pre]; delete PICK_VIA[pre]; $(pre + '-prev').classList.add('hide'); }
+/** 2.73.0: the question goes, and is asked afresh, whenever the way of paying, the file or the step changes (never a stale answer). */
+function kindReset() { KIND_ASKED = null; const b = $('pay-kindask'); if (b) { b.classList.add('hide'); b.innerHTML = ''; } }
+function clearPick(pre) { delete PICK[pre]; delete PICK_VIA[pre]; $(pre + '-prev').classList.add('hide'); if (pre === 'pay') kindReset(); }
 /** Where each form says what is wrong with its file. */
 const PICK_ERR = { pay: 'e-pay', rep: 'e-rep2', bank: 'e-report', bud: 'e-bud' };
 /**
@@ -1309,7 +1311,7 @@ async function renderPay() {
   $('e-pay').textContent = ''; clearPick('pay'); PAY_ONLY_HELP = () => false; payBigAsk(false);
   // 2.70.0 (the owner, 24 Dec 2026): nothing is ticked: the member chooses, so a cash deposit is not kept as EFT by mistake.
   document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = false; });
-  KIND_ASKED = null; $('pay-kindask').classList.add('hide');
+  kindReset();
   if (SHARED) { PICK_VIA.pay = 'share'; usePick('pay', SHARED); } // a proof shared from the banking app or WhatsApp
   busy(true);
   try {
@@ -1405,6 +1407,7 @@ function payGo(n, push = true) {
   $('pay-step').textContent = t('Step {n} of 3', { n });
   $('pay-mine').classList.toggle('hide', n !== 1); // Your payments: under step 1 only
   ['e-pay2', 'e-pay'].forEach((id) => { $(id).textContent = ''; });
+  if (n !== 3) kindReset(); // 2.73.0: Back to step 2 (the way of paying may change): the question is asked again on Send
   if (push && !POPPING) stepPush({ v: 'pay', ps: n });
   if ($('v-pay').classList.contains('hide')) return;
   const h = n === 1 ? $('v-pay').querySelector('h1') : $('pay-s' + n).querySelector('h2');
@@ -1420,7 +1423,8 @@ function payStep2Problem() {
 }
 /**
  * 2.70.0: the member chose EFT but the proof is a photo of a paper slip (memberux.js depositAsk): "Is this a cash deposit slip?" once
- * for this file. Yes ticks Cash deposit; either answer sends the proof at once. true: the question is shown (nothing sent yet).
+ * for this file. Yes ticks Cash deposit, No ticks EFT; either answer sends the proof at once, once (2.73.0: a second tap in the same
+ * instant does nothing). true: the question is shown (nothing sent yet).
  */
 async function payKindAsked(method) {
   const f = PICK.pay;
@@ -1432,9 +1436,12 @@ async function payKindAsked(method) {
   box.innerHTML = `<p><b>${esc(t('Is this a cash deposit slip?'))}</b></p><p>${esc(t('You chose EFT / app, but this looks like a photo of a paper slip.'))}</p>
     <div class="row col kindbtns"><button class="btn" type="button" id="pay-kindyes">${esc(t('Yes, cash deposit'))}</button><button class="btn btn2" type="button" id="pay-kindno">${esc(t('No, EFT'))}</button></div>`;
   box.classList.remove('hide');
+  let answered = false;
   const go = (cash) => {
+    if (answered || PICK.pay !== f) return;
+    answered = true; box.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = r.value === (cash ? 'Cash deposit' : 'EFT'); });
     KIND_ASKED = f; box.classList.add('hide');
-    if (cash) document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = r.value === 'Cash deposit'; });
     $('b-pay').click();
   };
   $('pay-kindyes').onclick = () => go(true);
@@ -1444,6 +1451,7 @@ async function payKindAsked(method) {
   return true;
 }
 $('pay-next1').onclick = () => payGo(2);
+document.querySelectorAll('input[name="pay-how"]').forEach((r) => r.addEventListener('change', kindReset)); // 2.73.0: a new choice, a new question
 /**
  * 2.55.14 (the owner, 23 Dec 2026: a question, never a block): an amount of more than 7 contributions, and more than everything
  * asked for, is asked about once ("You typed R5,000. Is that right?", memberux.js askBig). Next again goes on with it; changing the

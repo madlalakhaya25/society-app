@@ -672,7 +672,7 @@ const ADMIN = {
     await d.tap('#app [data-go="reconcile"]');
     await d.say('Choose the statement PDF from Capitec. It is read on this phone.', 3200);
     await d.tap('label[for="mc-f"]', { files: '#mc-f' });
-    await d.scroll('#mc-out >> text=/member known, not in the app/'); await d.say('The app compares it with what it has: money in the bank but not in the app, and the other way round.', 4600);
+    await d.scroll('#mc-out >> text=/member known, not recorded/'); await d.say('The app compares it with what it has: money in the bank but not in the app, and the other way round.', 4600);
     await d.scroll('#mc-seen'); await d.say('Payments it finds are marked "in the bank", so To do can confirm them in one go. Nothing changes until you save.', 5000);
     await d.scroll('[data-link]'); await d.say('Under it: money in the bank that is not linked to a member.', 3000);
     await d.tap('[data-link]'); await d.say('Tap Link to member, type the BP number, then Show.', 2800);

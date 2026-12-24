@@ -551,9 +551,10 @@ function readoutHtml(x) {
   const f = x.read, c = compare({ refs: [], ...f }, x), cls = { ok: 'yes', differs: 'no', none: 'open' };
   const row = (k, v, label, found) => `<li class="ro-${v} ${cls[v]}">${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
   const day = slipDay;
-  // 2.70.0: a cash deposit slip often has no BP reference (the bank line may show a name, or nothing): not a warning for a deposit.
+  // 2.73.0: a cash deposit slip often has no BP reference (the bank line may show a name, or nothing): not a warning for a payment
+  // whose method is "Cash deposit" (only that: never "Bank deposit", nor an EFT whose slip only looks like a deposit slip).
   const dep = isDeposit(x.method) || f.kind === 'deposit';
-  const refRow = dep && c.ref === 'none' ? '<li class="info">Reference: none needed for a cash deposit</li>' : row('r', c.ref, 'Reference', (f.refs || []).join(', '));
+  const refRow = isDeposit(x.method) && c.ref === 'none' ? '<li class="info">Reference: none needed for a cash deposit</li>' : row('r', c.ref, 'Reference', (f.refs || []).join(', '));
   const more = dep ? `${f.where ? `<li class="info">Paid at: ${esc(f.where)}</li>` : ''}${f.depositor ? `<li class="info">Depositor: ${esc(f.depositor)}</li>` : ''}` : '';
   // The full reading, in the card's Details (2.32.0: its one line is at the top of the card, slipLineHtml).
   const line = readLine(x);

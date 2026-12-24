@@ -158,7 +158,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   ok(await seen(mc, '#mc-out [data-go="bankgap"]'), 'money check: the statement is read and the comparison is shown');
   const txt = await mc.textContent('#mc-out').catch(() => '');
   ok(/Everything received/.test(txt) && /Balance when cover started/.test(txt), 'money check: shows what came in and the balance when cover started');
-  ok(/In the bank, member known, not in the app\s*1 /.test(txt), 'money check: a bank payment the app does not have is listed');
+  ok(/In the bank, member known, not recorded\s*1 /.test(txt), 'money check: a bank payment the app does not have is listed');
   ok(/In the app, not found in the bank\s*1 /.test(txt), 'money check: an app payment with no bank line is listed');
   ok(/Save this check \(3 matched lines\)/.test(await mc.textContent('#mc-seen').catch(() => '')), 'money check: three matched lines can be saved as dealt with');
   await mc.screenshot({ path: require('path').join(__dirname, 'out', 'nav-money-check.png'), fullPage: true });

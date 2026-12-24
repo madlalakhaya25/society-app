@@ -2,6 +2,70 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.72.0] - 2026-12-24
+
+**More bank lines tie themselves, only when the app is certain; and cash batches.** Options 1 and 4 of the auto-linking review.
+A tie is only a note that a bank line is a payment's money: it never confirms a payment and never moves money.
+
+### Added
+- **The app ties one more kind of certain line:** the same member paid the same amount more than once in a few days, and the
+  lines (each naming only that member's BP number) and the payments pair up in date order, each pair at most 3 days apart, with
+  nothing else that could fit (another member, a payment waiting for a check, a line further away). It never ties a line to
+  another member. On invented data shaped like the live statement this adds about 7 in 100 lines to the 35 the app already
+  tied, with no line tied to another member.
+- **Every tie the app makes keeps its rule** ("BP number, the only pair", "same member, same amount, in date order", or a cash
+  batch), the rules version and the numbers it used (days apart, the bank and app amounts, whether the BP number was in the
+  reference). Never a line's words.
+- **Bank vs app:** "N tied by the app (R…)" under the headline, with **See them**: each line, its rule, and **Put back**.
+- **Put back** now also tells the app never to tie that line to those payments again, and unlearns the payer it learned.
+- **More > Society settings > Tie certain lines automatically** (super admins; on). Switched off (with a reason, kept in the
+  log), the app ties nothing by itself and every tie goes to two admins.
+- **The nightly money check** says how many bank lines the app tied that night (or that tying is switched off).
+- **Ties to look at** (Bank vs app, super admins, read only): old one-tap ties from the money check where another line of the
+  paid date names the member's own BP number. Nothing is changed by the app. On the live data, 10 to look at (24 Dec).
+- **Cash batches** (Bank vs app, full admins). Steps for an admin who pays members' cash in at the bank:
+  1. Before you go to the bank, open Bank vs app, **Cash batches**, and tap **Make a cash batch**.
+  2. Tick the cash payments you are paying in (cash handed to an admin, confirmed or waiting for a check) and the day.
+  3. The app gives a code, like **CB-1001**, and the total. Pay in exactly that total and type **CB1001** as the reference.
+  4. When the statement is saved, the app ties the line with that code and total to all the batch's payments.
+  5. Forgot the code? A line of exactly the total within 3 days (and only one) shows in the card: tap **Ask to tie**, and a
+     different full admin approves. Wrong payments ticked? **Change** or **Delete** the batch, with a reason, until it is tied.
+  A batch code never starts with 0, so it is never read as a BP number. Claude cannot make, change or delete a batch.
+
+### Changed
+- **Money check, Save this check:** the matches it found are no longer tied with one tap. A certain one is tied by the app;
+  every other one waits in Bank vs app's likely list, marked "From the money check", for two admins (one asks, a different
+  full admin approves). "Yes, this is it" works the same way.
+## [2.71.0] - 2026-12-24
+
+**Cleaner money screens, and ticking many at once.** The owner asked for "cleaner ui on the buttons and money fixes" and "bulk select
+available in money fixes?". Admins only. No rule changed: everything ticked goes through the same steps and the same approvals as
+when it is done one by one (never fewer admins). How lines are matched is not changed.
+
+### Added
+- **Tick all / Untick all** above the likely ties (Bank vs app) and above Payments recorded twice (To do). A line says how many are
+  ticked, and the button says what one tap does: "Tie 12 ticked", "Undo 3 ticked".
+- **"Dealt with…" on several lines at once** in the bank statement check: tick lines in a group (or Tick all), tap "Dealt with 4
+  ticked…", write one note. The note is saved on each line and logged for each line, as when it is done one by one.
+- **"Record each for its member"** in Bank vs app, beside the button for the ticked lines, when every ticked line in the "In the bank"
+  groups shows a BP number: each line becomes its own payment for that member (what they owe first, oldest first, the rest paid
+  ahead), waiting for a different admin to confirm it, as "Record all" in the bank statement check. A line the app stops (it looks
+  like a payment already in the app, or it is tied already) is skipped and named, to record by hand.
+
+### Changed
+- **Bank vs app, the bank statement check and Payments recorded twice:** each line shows its date and member on the left and the
+  amount on the right; numbers such as P-0503 and BP-0101 no longer break over two lines. A line's own actions (Record, Add a note,
+  Park it, Put back, Reject, Correct, Dealt with…) are quiet links instead of a wall of buttons. Each group has one filled button;
+  the button for ticked lines appears once a line is ticked, with the count ("Record 2 ticked as one payment").
+- Long explanations are folded under "How this works" (ticking, Record all, saving the check, money-out lines, Payments recorded
+  twice). "Record all" is at the top of its group, and "Save this check" comes before "Download the work list".
+- The bank statement check: each group's count sits under its name (as on Bank vs app), and shorter names fit a small phone:
+  "In the bank, waiting for a check", "In the bank, member known, not recorded" (the same words as Bank vs app), "The claim and the advance".
+- To do: a slip's short line ("Slip: R75 · Wed, 25 Nov") wraps between its parts on a small phone, never inside one.
+- Bank vs app: "Or its CSV file" is a link under the upload button; what Bank and App mean moved into "How this works".
+- Payers: Forget and Take off are small buttons beside the member instead of full-width ones. Fix the money: the buttons of a money-out
+  line keep their own width.
+
 ## [2.70.0] - 2026-12-24
 
 **A kind reminder to use the BP number as the bank reference.** Only 60% of bank lines carry a BP number, and the share did not

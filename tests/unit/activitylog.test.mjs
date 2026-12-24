@@ -21,7 +21,7 @@ const READS = [
   'adminAlerts', 'adminOwed', 'adminDeposits', 'adminUsage', 'adminIdeas', 'adminDoubles', 'adminPayers', 'adminPayerMemory', 'adminFlags',
   'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
   'adminSendList', 'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
-  'adminEarlySuggest', 'adminProblems', 'adminRefTips',
+  'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches',
 ];
 
 /** The money and member-changing actions the owner named (2.64.0): each must be an action, sorted as a change, and log. */
@@ -33,7 +33,7 @@ const MUST_LOG = [
   'adminPledge', 'memberChoose', 'adminRunHoldCheck', 'adminRebuildHolds', 'adminSetExtraTime', // holds and pledges
   'adminMember', 'adminAddMember', 'adminFamily', 'adminDecideApproval', 'adminLeftUndo', 'adminKin', // members and families
   'adminSetLook', 'adminSetLoader', 'adminSetWaitFrom', 'adminSetRulesVersion', 'adminSetNotice', 'adminSetHelpCell', 'adminSetAdmin', 'adminSetPayoutApprovers', // settings
-  'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', // bank vs app
+  'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', // bank vs app
   'adminRobotSuggest', 'adminRobotDoubleNote', 'adminRobotSuggestUndo', 'adminPayerSuggest', // Claude (the robot)
   'submitPayment', 'submitRequest', 'memberChangeCode', 'memberSaveFamily', 'acceptPopia', 'memberSetId', 'memberBankLetter', 'memberRequestAddPerson', // members themselves
   'adminMarkReminded', 'adminSaveProofFacts', // were not logged before 2.64.0

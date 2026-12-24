@@ -18,6 +18,17 @@
 // amount, a date at most 3 days from the bank's, and nothing else that fits either side). The payer memory makes a tie certain only
 // together with the payment's own reference in the line (the amount, the dates and uniqueness as always). A cellphone number is only
 // compared here: it is never put in a tie, a reason or a log.
+// 2.72.0 (auto-linking, option 1; the owner said "build it" on 24 Dec 2026): a second certain rule, and every certain tie says which
+// rule made it (rule, RULE_VERSION) with its facts in numbers only (days, amounts, "BP in the reference"):
+//   t0  the rule above: one bank line and one payment, the only possible pair on both sides.
+//   t1  same member, same amount, in date order: lines that name one member's BP number (and no other) and that member's confirmed
+//       payments of exactly the same amount, at most 3 days apart, as many lines as payments. They are paired oldest with oldest. Never
+//       when any of those lines could be another member's payment (or a payment still waiting for a check), or any of those payments
+//       could be another line: then they stay likely, for two admins. A swap inside one member and one amount moves no money.
+// 2.73.0 (cash deposit slips, depositmatch.js): cd-ref, a cash deposit whose BP number or typed slip reference is in its one line (the
+//       exact amount, a day either side of the slip), accepted only when nothing else could be that line or that payment here either
+//       (the same test as t0). It is decided before t0 and t1. cd-name and cd-time are only likely; one of them is dropped when t0 or t1
+//       ties any of its lines or payments, so one rule decides each line. RULE_VERSION 3.
 import { refBps, last4Of, lineFacts, matchPayers, payerText, samePerson, cleanName, memoryKey } from './payers.js';
 import { depositMatch, depositRow, lineOrder } from './depositmatch.js';
 
@@ -33,6 +44,11 @@ export const NEAR_CENTS = 500;
 export const CASH_EXTRA = 500;
 /** The most lines grouped into one payment, and payments one line is split across. */
 export const MAX_GROUP = 4;
+/** 2.72.0: the version of the certain rules, kept on every tie the app makes (1: t0 alone, 2.56.0; 2: t0 and t1; 3: and cd-ref, 2.73.0). */
+export const RULE_VERSION = 3;
+/** The certain rules in plain words (for the log and the screen; never a name). */
+export const RULES = Object.freeze({ t0: 'BP number (or a linked payer), the only pair', t1: 'Same member, same amount, in date order',
+  'cd-ref': 'Cash deposit: BP number or the slip reference, the only pair', 'cd-name': 'Cash deposit: the name on the slip', 'cd-time': 'Cash deposit: slip times in the bank order' });
 const isCashLine = (desc) => /\b(?:cash|atm)\b/i.test(String(desc || ''));
 const words = (s) => String(s || '').toLowerCase().match(/[a-z]+/g) || [];
 const refWords = (s) => (String(s || '').toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => w.length > 1 || /[a-z]/.test(w));
@@ -154,11 +170,10 @@ export function payRow(p) {
 export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], people = [], memory = new Map(), allLines = [] } = {}) {
   const open = lines.filter((l) => l && l.key && c(l.in) > 0);
   const who = new Map(open.map((l) => [l.key, whoOf(l.desc, { payers, people, memory })]));
-  // 2.70.0: cash deposits first, on their own rules (depositmatch.js; allLines: the statement's lines, for the order of a day's lines).
-  // What they pair is left out of the rest; their automatic ties join the certain ones, the rest the likely ones.
+  // 2.73.0: cash deposits on their own rules (depositmatch.js; allLines: the statement's lines, for the order of a day's lines). Their
+  // pairs are checked against everything below before they count (see the certain stage).
   const dep = depositMatch({ lines: open, pays, waiting, who, order: lineOrder(allLines.length ? allLines : open) });
-  const ins = open.filter((l) => !dep.used.keys.has(l.key));
-  pays = pays.filter((p) => !dep.used.nos.has(p.no));
+  const ins = open;
   const fits = (l, p) => {
     const wh = who.get(l.key);
     let [ev, w] = evidence(wh, l, p);
@@ -182,16 +197,44 @@ export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], peo
   const memOf = (l, ev, ps) => (['memory', 'memref'].includes(ev) && who.get(l.key).text ? { mem: { key: memoryKey(who.get(l.key).text), bp: ps[0].bp } } : {});
   const tie = (ls, ps, why, strong, days, ev = '') => ({ keys: ls.map((l) => l.key), payNos: ps.map((p) => p.no), bps: [...new Set(ps.map((p) => p.bp))],
     bank: ls.reduce((t, l) => t + c(l.in), 0), app: ps.reduce((t, p) => t + c(p.amount), 0), days: Math.round(days), why, strong, ...(ls.length === 1 && ps.length === 1 ? memOf(ls[0], ev, ps) : {}) });
+  // 2.72.0: what the app keeps on a certain tie: the rule, its version and its facts (numbers only, never a line's words).
+  const certainTie = (l, p, f, rule, n = 1) => ({ ...tie([l], [p], `${rule === 't1' ? `Same member and amount, ${n} lines and ${n} payments paired in date order` : 'Same amount'}${f.a === 'cash' ? ' (and R5 for the cash deposit)' : ''}, ${Math.round(f.days)} ${Math.round(f.days) === 1 ? 'day' : 'days'} apart, ${WHY[f.ev]}`, true, f.days, f.ev),
+    rule, ruleV: RULE_VERSION, facts: { days: Math.round(f.days), bank: c(l.in), app: c(p.amount), bpInRef: f.ev === 'bp', ev: f.ev, cash: f.a === 'cash', ...(rule === 't1' ? { pairs: n } : {}) } });
   const certain = [], likely = [], waits = [], lineUsed = new Set(), payUsed = new Set();
+  // 2.73.0, cd-ref: a cash deposit tied by its BP number or slip reference, only when no other payment (waiting ones too) could be its
+  // line and no other line could be its payment (tiematch's own grid, the test t0 uses). Otherwise a person decides: it is shown likely.
+  const only = (t) => (grid.get(t.keys[0]) || []).every((x) => x.p.no === t.payNos[0]) && (forPay.get(t.payNos[0]) || []).every((l) => l.key === t.keys[0]);
+  const depLikely = [];
+  for (const t of dep.auto) {
+    if (!only(t)) { depLikely.push({ ...t, ruleV: RULE_VERSION, strong: false, why: t.why.replace(/, and nothing else fits$/, '; another payment or line could fit too') }); continue; }
+    certain.push({ ...t, ruleV: RULE_VERSION });
+    lineUsed.add(t.keys[0]); payUsed.add(t.payNos[0]);
+  }
   // Certain: the only possible pair on both sides.
   for (const l of ins) {
+    if (lineUsed.has(l.key)) continue;
     const g = grid.get(l.key);
     if (g.length !== 1 || g[0].p.wait || !g[0].f.certain) continue;
     const p = g[0].p;
     if ((forPay.get(p.no) || []).length !== 1) continue;
-    certain.push(tie([l], [p], `Same amount${g[0].f.a === 'cash' ? ' (and R5 for the cash deposit)' : ''}, ${Math.round(g[0].f.days)} ${Math.round(g[0].f.days) === 1 ? 'day' : 'days'} apart, ${WHY[g[0].f.ev]}`, true, g[0].f.days, g[0].f.ev));
+    certain.push(certainTie(l, p, g[0].f, 't0'));
     lineUsed.add(l.key); payUsed.add(p.no);
   }
+  // 2.72.0, t1: same member, same amount, in date order (sameMember below).
+  for (const set of sameMember({ ins, pays, who, grid, forPay, lineUsed, payUsed })) {
+    for (const [l, p] of set) {
+      certain.push(certainTie(l, p, { ev: 'bp', a: 'exact', days: apart(l.d, p.paidOn) }, 't1', set.length));
+      lineUsed.add(l.key); payUsed.add(p.no);
+    }
+  }
+  // 2.73.0: the likely cash deposit ties (cd-name, cd-time, and a cd-ref that was not the only pair). One is dropped (a cd-time set as a
+  // whole) when t0 or t1 tied any of its lines or payments: one rule decides each line. The rest keep their lines and payments from
+  // the likely pairs below.
+  const taken = (t) => t.keys.some((k) => lineUsed.has(k)) || t.payNos.some((n) => payUsed.has(n));
+  const depAll = [...depLikely, ...dep.likely.map((t) => ({ ...t, ruleV: RULE_VERSION }))];
+  const lost = new Set(depAll.filter(taken).map((t) => t.set || t.keys[0]));
+  const depKept = depAll.filter((t) => !lost.has(t.set || t.keys[0]));
+  for (const t of depKept) { t.keys.forEach((k) => lineUsed.add(k)); t.payNos.forEach((n) => payUsed.add(n)); }
   // Likely, one to one: best first (the strongest link, the exact amount, the closest date).
   const pairs = [];
   for (const l of ins) {
@@ -240,7 +283,44 @@ export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], peo
     ls.forEach((l) => lineUsed.add(l.key)); payUsed.add(p.no);
     likely.push(tie(ls, [p], `${ls.length} bank lines of ${p.bp} add up to ${p.no} exactly`, true, Math.max(...ls.map((l) => apart(l.d, p.paidOn)))));
   }
-  return { certain: [...dep.auto, ...certain], likely: [...dep.likely, ...likely], waiting: waits, who };
+  return { certain, likely: [...depKept, ...likely], waiting: waits, who };
+}
+
+/**
+ * 2.72.0, t1 (pure): the sets of [line, payment] pairs that are certain because they stay inside one member and one amount. For each
+ * member and exact amount, the free lines that name that member's BP number and no other, and the member's free confirmed payments of
+ * that amount, joined when at most CERTAIN_DAYS apart. A joined set is certain only when it has as many lines as payments (2 or more),
+ * no line of it could be any other payment (another member's, or one waiting for a check: tiematch's grid), no payment of it could be
+ * any other line, and pairing them oldest with oldest leaves every pair at most CERTAIN_DAYS apart. Anything else stays likely.
+ */
+export function sameMember({ ins, pays, who, grid, forPay, lineUsed = new Set(), payUsed = new Set() }) {
+  const groups = new Map(); // "BP-0042|7500" => { ls, ps }
+  const g = (k) => { if (!groups.has(k)) groups.set(k, { ls: [], ps: [] }); return groups.get(k); };
+  for (const l of ins) { const w = who.get(l.key); if (!lineUsed.has(l.key) && w && w.bps.length === 1) g(`${w.bps[0]}|${c(l.in)}`).ls.push(l); }
+  for (const p of pays) if (!payUsed.has(p.no) && p.bp && groups.has(`${p.bp}|${c(p.amount)}`)) g(`${p.bp}|${c(p.amount)}`).ps.push(p);
+  const out = [];
+  for (const { ls, ps } of groups.values()) {
+    if (ls.length < 2 || ps.length < 2) continue;
+    // The joined sets inside the group (a line and a payment at most CERTAIN_DAYS apart are joined).
+    const up = new Map(), find = (x) => { while (up.get(x) !== x) x = up.get(x); return x; };
+    for (const x of [...ls.map((l) => `l:${l.key}`), ...ps.map((p) => `p:${p.no}`)]) up.set(x, x);
+    for (const l of ls) for (const p of ps) if (apart(l.d, p.paidOn) <= CERTAIN_DAYS) up.set(find(`l:${l.key}`), find(`p:${p.no}`));
+    const sets = new Map();
+    for (const l of ls) { const r = find(`l:${l.key}`); if (!sets.has(r)) sets.set(r, { ls: [], ps: [] }); sets.get(r).ls.push(l); }
+    for (const p of ps) { const r = find(`p:${p.no}`); if (!sets.has(r)) sets.set(r, { ls: [], ps: [] }); sets.get(r).ps.push(p); }
+    for (const s of sets.values()) {
+      if (s.ls.length < 2 || s.ls.length !== s.ps.length) continue;
+      const nos = new Set(s.ps.map((p) => p.no)), keys = new Set(s.ls.map((l) => l.key));
+      // Nothing outside the set could be one of its lines or payments (another member, a waiting payment, a line further away).
+      if (!s.ls.every((l) => (grid.get(l.key) || []).every((x) => nos.has(x.p.no) && !x.p.wait))) continue;
+      if (!s.ps.every((p) => (forPay.get(p.no) || []).every((l) => keys.has(l.key)))) continue;
+      const L = s.ls.slice().sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.key < b.key ? -1 : 1));
+      const P = s.ps.slice().sort((a, b) => (a.paidOn < b.paidOn ? -1 : a.paidOn > b.paidOn ? 1 : a.no < b.no ? -1 : 1));
+      const pairs = L.map((l, i) => [l, P[i]]);
+      if (pairs.every(([l, p]) => apart(l.d, p.paidOn) <= CERTAIN_DAYS)) out.push(pairs);
+    }
+  }
+  return out;
 }
 
 /** The first 2 to MAX_GROUP of these amounts (cents) that add up exactly to one of the targets, as their indexes; or null. Bounded. */

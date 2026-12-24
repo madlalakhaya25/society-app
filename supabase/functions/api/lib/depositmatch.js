@@ -2,30 +2,39 @@
 // 2.70.0, cash deposit slips and their bank lines (the owner, 24 Dec 2026: "some [cash deposits] on the bank statements do have reference
 // number somewhere, or the name somewhere… the most important is the time, cash deposit slips do have the time and dates, and we can
 // almost figure out from the statements"). Pure functions, used by tiematch.js (the screen, the save and the night run find the same
-// pairs). A cash deposit (method "Cash deposit", or "Bank deposit" on older records) is looked for only on its own rules:
+// pairs). A cash deposit (method "Cash deposit" only) is looked for only on its own rules:
 //   candidates  money-in lines of exactly its amount, on the slip's date (or the paid date when the slip has none) or one day either side;
 //               never a line that names another member (their BP number, name or cellphone number and not this member's).
 //   automatic   (rule cd-ref) the member's BP number, or every word of the reference typed on the slip (at least 2 real words), is in the
 //               line, it is the only candidate with it, and no other payment (any method, confirmed or waiting) points at that line.
+//               tiematch.js then accepts it only when its own grid agrees nothing else could be that line or that payment (the t0 test),
+//               before t0 and t1; else it is shown likely, not ticked.
 //   likely      two admins, as every likely tie: (cd-name) the depositor's name or the payer's name read from the slip (at least 2 real
 //               words), or the member's own name, in one line and nothing else fits either side; (cd-time) several payments of the same
 //               amount on the same day, each with a slip time, and as many free lines of that amount that day: paired in order, the
 //               earliest slip time with the earliest line (the running balance gives the order of a day's lines; the statement has no
 //               times). The time only ever breaks a tie between lines of the same amount and day; it never ties one line by itself.
-// Words common to many lines or to the slips of several members (the society's name, "cash deposit") never count. A tie keeps its rule,
-// the rule's version and its evidence as numbers and yes/no only (never a name or a line's words); Put back (noAuto) and every other
-// tie rule work as for any tie. A tie is a note: it never moves money and never confirms a payment.
+// Words common to many lines or to the slips of several members (the society's name, "cash deposit") never count. A line "names
+// someone else" by a BP number, a name, a cellphone number, the payer register or the payer memory. A tie keeps its rule, the rules
+// version (tiematch.js RULE_VERSION, 3 from 2.73.0) and its facts as numbers and yes/no only (never a name or a line's words); Put
+// back (noAuto, never tied by the app again), the super admin's off switch and the night run work as for t0 and t1 (adminbankgap.js).
+// A tie is a note: it never moves money and never confirms a payment. Cash batches (CB-…, cash handed to an admin) are not deposits
+// and are never matched here.
 
 const c = (v) => Math.round(Number(v || 0) * 100);
 const DAY = 864e5;
 const apart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / DAY;
 
-/** The ways of paying that are cash paid in at a bank branch or an ATM. "Bank deposit": recorded from the statement before 2.70.0. */
-export const DEPOSIT_METHODS = ['Cash deposit', 'Bank deposit'];
+/**
+ * The ways of paying that are cash paid in at a bank branch or an ATM. Never "Bank deposit": the app saves every payment recorded from
+ * a bank statement line with that word (Record for BP, Record all, split, group), and most of those are EFTs with a BP number.
+ */
+export const DEPOSIT_METHODS = ['Cash deposit'];
 export const isDepositMethod = (m) => DEPOSIT_METHODS.includes(m);
-/** The rules and their version (kept on each tie, so a later change of rule can be told apart). */
-export const RULE_V = 1;
+/** The rules' names, kept on each tie (their version is tiematch.js RULE_VERSION, set there). */
 export const RULES = { ref: 'cd-ref', name: 'cd-name', time: 'cd-time' };
+/** Another payment within this much of a line's amount (tiematch NEAR_CENTS) can be that line: it stops a deposit tie. */
+const RIVAL_CENTS = 500;
 /** A deposit's bank line is on the slip's day or one day either side. */
 export const DEPOSIT_DAYS = 1;
 /** A word in this many free lines or more is common (a surname many members share, the society's name): it never counts alone. */
@@ -77,7 +86,8 @@ const baseDay = (p) => ((p.slipDates || [])[0] || p.paidOn || '');
  *   lines:   free money-in lines [{ key, d, desc, in, bal }]   pays: free confirmed payments (tiematch.payRow with depositRow)
  *   waiting: payments waiting for a check (they compete for a line; never tied here)   who: Map(line key => tiematch.whoOf)
  *   order:   lineOrder of the statement's lines (all of them, for the chain)
- * Returns { auto: [tie], likely: [tie], used: { keys: Set, nos: Set } }, each tie in tiematch's shape with rule, v, ev and cash: true.
+ * Returns { auto: [tie], likely: [tie], used: { keys: Set, nos: Set } }, each tie in tiematch's shape with rule, facts (numbers and
+ * yes/no only), cash: true, and for cd-time the set it belongs to (set: dropped together). tiematch adds ruleV.
  */
 export function depositMatch({ lines = [], pays = [], waiting = [], who = new Map(), order = new Map() } = {}) {
   const ins = lines.filter((l) => l && l.key && c(l.in) > 0);
@@ -98,7 +108,7 @@ export function depositMatch({ lines = [], pays = [], waiting = [], who = new Ma
   const ev = (l, p) => {
     const w = whoOf(l);
     if (w.bps.length) return w.bps.length === 1 && w.bps[0] === p.bp ? 'bp' : w.bps.includes(p.bp) ? '' : 'other';
-    const named = [...new Set([...(w.names || []), ...(w.cells || [])])];
+    const named = [...new Set([...(w.names || []), ...(w.cells || []), ...(w.pays || []), ...(w.mem || []).map((m) => m.bp)])];
     if (named.length && !named.includes(p.bp)) return 'other';
     if (allIn(p.proofRef, l) || allIn(p.slipRef, l)) return 'ref';
     if (allIn(p.slipName, l) || allIn(p.slipPayer, l) || allIn(p.bankRef, l) || (named.length === 1 && named[0] === p.bp)) return 'name';
@@ -106,9 +116,9 @@ export function depositMatch({ lines = [], pays = [], waiting = [], who = new Ma
   };
   const near = (l, p, days = DEPOSIT_DAYS) => c(l.in) === c(p.amount) && apart(l.d, baseDay(p)) <= days;
   const usedL = new Set(), usedP = new Set(), auto = [], likely = [];
-  const tie = (ls, ps, rule, why, evs, strong = true) => ({ keys: ls.map((l) => l.key), payNos: ps.map((p) => p.no), bps: [...new Set(ps.map((p) => p.bp))],
+  const tie = (ls, ps, rule, why, facts, extra = {}) => ({ keys: ls.map((l) => l.key), payNos: ps.map((p) => p.no), bps: [...new Set(ps.map((p) => p.bp))],
     bank: ls.reduce((t, l) => t + c(l.in), 0), app: ps.reduce((t, p) => t + c(p.amount), 0), days: Math.round(Math.max(...ls.map((l, i) => apart(l.d, ps[i] ? ps[i].paidOn : ps[0].paidOn)))),
-    why, strong, rule, v: RULE_V, ev: evs, cash: true });
+    why, strong: true, rule, facts: { bank: c(ls[0].in), app: c(ps[0].amount), deposit: true, ...facts }, cash: true, ...extra });
   const dayWord = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
 
   // One line for one deposit, by its BP number, its slip's reference or a name: the only one both ways.
@@ -118,7 +128,7 @@ export function depositMatch({ lines = [], pays = [], waiting = [], who = new Ma
     if (cand.length !== 1) continue;
     const { l, e } = cand[0];
     // Another payment (any method, confirmed or waiting) that this line could be: then a person decides.
-    const rivals = all.filter((q) => q.no !== p.no && c(q.amount) === c(l.in) && apart(l.d, isDepositMethod(q.method) ? baseDay(q) : q.paidOn) <= 3 && ['bp', 'ref', 'name'].includes(ev(l, q)));
+    const rivals = all.filter((q) => q.no !== p.no && Math.abs(c(q.amount) - c(l.in)) <= RIVAL_CENTS && apart(l.d, isDepositMethod(q.method) ? baseDay(q) : q.paidOn) <= 3 && ['bp', 'ref', 'name'].includes(ev(l, q)));
     if (rivals.length) continue;
     pairs.push({ l, p, e });
   }
@@ -128,7 +138,7 @@ export function depositMatch({ lines = [], pays = [], waiting = [], who = new Ma
   for (const { l, p, e } of pairs) {
     if (claims.get(l.key) !== 1) continue;
     const days = Math.round(apart(l.d, baseDay(p)));
-    const evs = { days, amount: 'exact', bp: e === 'bp', ref: e === 'ref', name: e === 'name', slipDate: !!(p.slipDates || []).length };
+    const evs = { days, ev: e, bpInRef: e === 'bp', ref: e === 'ref', name: e === 'name', slipDate: !!(p.slipDates || []).length };
     usedL.add(l.key); usedP.add(p.no);
     if (e === 'bp' || e === 'ref') auto.push(tie([l], [p], RULES.ref, `Cash deposit: same amount, ${dayWord(days)} from the slip, ${e === 'bp' ? 'the BP number in the reference' : 'the reference typed on the slip is in the line'}, and nothing else fits`, evs));
     else likely.push(tie([l], [p], RULES.name, `Cash deposit: same amount, ${dayWord(days)} from the slip, the name on the slip is in the line, and nothing else fits`, evs));
@@ -156,7 +166,7 @@ export function depositMatch({ lines = [], pays = [], waiting = [], who = new Ma
       const p = byTime[i];
       usedL.add(l.key); usedP.add(p.no);
       likely.push(tie([l], [p], RULES.time, `Cash deposit: same amount on the same day as ${ps.length - 1} more; the slip times are in the bank's order (${i + 1} of ${ps.length})`,
-        { days: 0, amount: 'exact', time: true, n: ps.length, place: i + 1, members: bps.size }));
+        { days: 0, ev: 'time', time: true, pairs: ps.length, place: i + 1, members: bps.size }, { set: `time:${byLine[0].key}` }));
     });
   }
   return { auto, likely, used: { keys: usedL, nos: usedP } };

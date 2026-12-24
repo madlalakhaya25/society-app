@@ -396,24 +396,26 @@ async function loadAll(sid) {
  * The log line: counts and check names only. 2.64.0: trimmed, what the night took off the problems list (errlog.js trimIssues), said
  * only when something went.
  */
-export function logLine(r, trimmed = null) {
+export function logLine(r, trimmed = null, tied = null) {
   const total = r.checks.length;
   const bad = r.checks.filter((c) => c.status === 'fail').map((c) => `${c.title} (${c.count})`);
   const un = r.checks.filter((c) => c.status === 'unchecked').map((c) => c.title);
   const t = trimmed && (trimmed.refusals || trimmed.faults) ? `. Problems list: ${trimmed.refusals} refusals and slow calls older than 30 days and ${trimmed.faults} faults older than 180 days removed` : '';
-  return `${r.passed} of ${total} checks passed${bad.length ? `. Failed: ${bad.join('; ')}` : ''}${un.length ? `. Could not check: ${un.join('; ')}` : ''}${t}`;
+  // 2.72.0: how many bank lines the app tied tonight (adminbankgap.js nightAutoTie), or that automatic tying is switched off.
+  const a = !tied ? '' : tied.off ? '. Tying certain bank lines automatically is switched off' : `. The app tied ${tied.tied} bank ${tied.tied === 1 ? 'line' : 'lines'} tonight (${rand((tied.amount || 0) / 100)})`;
+  return `${r.passed} of ${total} checks passed${bad.length ? `. Failed: ${bad.join('; ')}` : ''}${un.length ? `. Could not check: ${un.join('; ')}` : ''}${t}${a}`;
 }
 
 /**
  * Run the money check for one society, save it (stats/moneyCheck) and log it. by: who ran it ('System' at night). Returns the result.
  */
-export async function runMoneyCheck(sid, now = Date.now(), by = { name: 'System', email: '' }, { trimmed = null } = {}) {
+export async function runMoneyCheck(sid, now = Date.now(), by = { name: 'System', email: '' }, { trimmed = null, tied = null } = {}) {
   const { data, missing } = await loadAll(sid);
   const r = moneyChecks(data, { now, missing });
   const out = { day: saDay(now), at: new Date(now), by: by.name, ...r, counts: { payments: (data.payments || []).length, members: (data.members || []).length, entries: (data.ledger || []).length },
     ...(trimmed ? { trimmed } : {}) };
   await db().doc(`societies/${sid}/stats/moneyCheck`).set(out);
-  await log(sid, by, 'Money check', logLine(r, trimmed));
+  await log(sid, by, 'Money check', logLine(r, trimmed, tied));
   return out;
 }
 
