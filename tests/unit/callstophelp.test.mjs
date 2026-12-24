@@ -112,3 +112,24 @@ test('a payment whose help came back can be undone: what is with the other famil
   // While the stop still has to give it back, the undo is for a person, as before.
   assert.match(ungiveBlock({ b: { ...B(1), back: {} }, r: R(1), bp: bpOf(19), pay: no, amount: 20 }), /has ended/);
 });
+
+test('help written off after 90 days (the family was never paid) goes back too when it is stopped: what admins are told is what moves, once', async () => {
+  setup(); await startBoth();
+  for (const n of [1, 2]) await ok((await send(n, 20, { helps: ['C-0001'] })).payNo);
+  // Part of one gift had come back before, from a late member; the rest was written off.
+  B(1).back = { [bpOf(1)]: 6.67 }; M(1).credit = 6.67; M(1).creditLog.push({ amount: 6.67, reason: 'Given back: help to finish L-0001 (C-0001)', by: 'The app', at: ago(0) });
+  Object.assign(B(1), { at: ago(95), opensAt: ago(95), closesAt: ago(88), active: false, done: { at: ago(4), kind: 'off', back: 6.67, off: 33.33 } });
+  assert.deepStrictEqual(await checks(), [], 'the made-up records agree before');
+  const s = await cs.adminStopCall(as('two', { no: 'C-0001', op: 'see' })), before = [1, 2].map((n) => M(n).credit);
+  assert.deepStrictEqual([s.block, s.givers, s.gifts], ['', 2, 33.33]);
+  const { q, r } = await stop();
+  assert.match(docs[`${S}/fixes/${q.no}`].summary, /R33\.33 help to finish goes back to 2 members/);
+  assert.deepStrictEqual([r.done, r.givers, r.gifts], [true, 2, 33.33], 'what was told is what moved');
+  assert.deepStrictEqual([before, [1, 2].map((n) => M(n).credit)], [[6.67, 0], [770, 770]]);
+  assert.deepStrictEqual([B(1).back, B(1).done.kind, B(1).done.back, B(1).done.off], [{ [bpOf(1)]: 20, [bpOf(2)]: 20 }, 'back', 40, 0]);
+  assert.deepStrictEqual(await checks(), []);
+  // Never twice, also when the end after 90 days was saved a moment after the stop.
+  B(1).done = { at: ago(0), kind: 'off', back: 6.67, off: 33.33 };
+  for (let i = 0; i < 2; i++) await cs.runStop('demo', 'L-0001');
+  assert.deepStrictEqual([[1, 2].map((n) => M(n).credit), B(1).done.kind, docs[`${S}/calls/L-0001`].stopped.gifts, await checks()], [[770, 770], 'back', 33.33, []]);
+});
