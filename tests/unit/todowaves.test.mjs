@@ -26,7 +26,7 @@ test('possible doubles: the poll keeps 5 minutes, an opening 1 minute and only w
 test('only calls that read leave the kept answer alone; every other call counts as a change', () => {
   for (const n of ['adminDoubles', 'adminTodoExtras', 'adminRoster', 'adminPayHistory']) assert.ok(onlyReads(n), n);
   for (const n of ['adminDecidePayment', 'adminRecordPayment', 'adminUndoPayment', 'adminDoubleKeep', 'adminFixAmount', 'adminDecideFix', 'somethingNew']) assert.ok(!onlyReads(n), n);
-  assert.match(src('shell.js'), /changed\(\);\n {2}try \{ return await call\(name/, 'counted before it is sent');
+  assert.match(src('shell.js'), /changed\(\);\n {2}try \{ const r = await call\(name/, 'counted before it is sent');
   assert.match(src('shell.js'), /finally \{ changed\(\);/, 'and again when it is answered');
 });
 

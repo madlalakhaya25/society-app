@@ -2,6 +2,20 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.78.0] - 2026-12-24
+
+**The admins' day** (the owner said yes on 24 December 2026). No rule, amount, hold or waiting period changes, and no change to who may confirm: a different admin still confirms every payment an admin recorded.
+
+### Added
+- **"Ask an admin on WhatsApp"**: after an admin records payments (Record a payment, the member page, Check the bank statement, Bank vs app), and on To do > Payments to check, a card says "6 payments (R450) you recorded wait for a different admin to check." Its one button opens WhatsApp with "6 payments (R450) wait for a different admin to check. Please open To do:" and the link, for the admin to send by hand. Counts and the total only: never a name, a BP number or a payment number. It counts the payments this admin may not confirm themselves, with the same two-admin rule the server uses.
+
+### Changed
+- **Confirming a payment answers at once.** Everything about the money (the payment, what the member owes, holds, money paid ahead, the ledger, help to finish, the activity log) is saved before the answer, as before. Only learning who paid for whom (the payer register and the payer memory) runs after it. If that fails, it is kept on the Problems page and the nightly run does it ("Payer learning caught up"); no money changes then.
+- **To do opens in two waves**: what waits shows first, then the possible doubles and the rest; one opening never asks the same thing twice. Measured with invented data: the first card after about 0.3 s instead of 5.6 s on a slow connection, and fewer server and database calls (sign-in and To do 17 to 15 calls, 60 to 56 reads; Payments to check 17 to 12 calls, 52 to 34 reads).
+- **The held amount's dates** on a family's payment are worked out from the member summary, not by reading every member. The money paid out still uses the full count.
+- **The WhatsApp reminder to a member on hold** no longer ends with "Tip: you can pay ahead for up to 6 contributions…" (the owner, 24 December 2026): what is late comes first. Members not on hold still get the tip.
+- **One slip, one download**: a payment's slip is asked for once and downloaded once; the picture, the large view and the reading all use the same copy. It is kept in the page's memory only (never saved on the phone), at most 30 slips, and dropped when the payment is decided or the page closes. A link is never used after it ends (10 minutes); a new one is asked then. "Opened document" is still logged for each link.
+
 ## [2.77.0] - 2026-12-24
 
 **The way back, for families on hold** (the owner said yes on 24 December 2026). No rule, amount, hold or waiting period changes.
