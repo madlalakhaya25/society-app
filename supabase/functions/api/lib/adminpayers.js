@@ -412,29 +412,31 @@ export async function payerNote(sid, admin, { kind, text, read, bp }) {
  * suggestions waiting and the register), the link is confirmed at once by the rule (OWN_NAME), logged, with no question for the
  * admins. Anything else stays a suggestion.
  */
-export async function payerLearn(sid, p) {
-  try {
-    if (!p || !bpOk(p.bp) || !/^P-\d{4,6}$/.test(String(p.no || ''))) return 0;
-    const [deposits, payers, waiting, mem] = await Promise.all([
-      SID_COL(sid, 'deposits').where('payNo', '==', p.no).limit(5).get().then((s) => s.docs.map((d) => d.data())), loadPayers(sid),
-      SID_COL(sid, 'payerLinks').where('status', '==', 'suggested').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
-      db().doc(`societies/${sid}/members/${p.bp}`).get().then((d) => d.data()),
-    ]);
-    const plan = backfillPlan({ payments: [{ ...p, status: 'confirmed' }], deposits, payers, links: [] });
-    const members = mem ? { [p.bp]: { name: mem.name || '', surname: mem.surname || '' } } : {};
-    let saved = 0;
-    for (const s of plan.suggestions) {
-      const row = { ...s, status: 'suggested', by: PAYER_ROBOT.name, byEmail: '', ...BY_ROBOT, at: new Date() };
-      if (!(await saveSuggestion(sid, row))) continue;
-      saved += 1;
-      const q = payerReview({ suggestions: waiting.filter((w) => w.key !== s.key).concat([row]), payers, members }).quiet.find((x) => x.keys.includes(s.key));
-      if (q) {
-        try { await decideOne(sid, OWN_NAME, s.key, 'confirm', `Own name: ${p.no} was confirmed for ${p.bp}, and this payer pays for no other member`, { into: q.payerId }); continue; } catch { /* it stays a suggestion */ }
-      }
-      await log(sid, PAYER_ROBOT, 'Payer link suggested', `${payerLabel(s.payer)} pays for ${s.bp} (from ${p.no}, confirmed)${s.refSays.length ? `; reference says ${s.refSays.join(', ')}` : ''}. Advice only: an admin confirms`);
+export async function payerLearn(sid, p) { try { return await learnPayer(sid, p); } catch { return 0; } }
+/** payerLearn, but a failure is thrown, so afterpay.js can keep it as a fault and try again. Safe to run again for the same payment. */
+export async function learnPayer(sid, p) {
+  if (!p || !bpOk(p.bp) || !/^P-\d{4,6}$/.test(String(p.no || ''))) return 0;
+  const [deposits, payers, waiting, mem] = await Promise.all([
+    SID_COL(sid, 'deposits').where('payNo', '==', p.no).limit(5).get().then((s) => s.docs.map((d) => d.data())), loadPayers(sid),
+    SID_COL(sid, 'payerLinks').where('status', '==', 'suggested').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
+    db().doc(`societies/${sid}/members/${p.bp}`).get().then((d) => d.data()),
+  ]);
+  const plan = backfillPlan({ payments: [{ ...p, status: 'confirmed' }], deposits, payers, links: [] });
+  const members = mem ? { [p.bp]: { name: mem.name || '', surname: mem.surname || '' } } : {};
+  let saved = 0;
+  for (const s of plan.suggestions) {
+    const row = { ...s, status: 'suggested', by: PAYER_ROBOT.name, byEmail: '', ...BY_ROBOT, at: new Date() };
+    const fresh = await saveSuggestion(sid, row);
+    // 2.77.0: saved by an earlier run that stopped halfway: only the own-name link below is still to do.
+    if (!fresh && !waiting.some((w) => w.key === s.key && (w.from || []).some((f) => f && f.pay === p.no))) continue;
+    if (fresh) saved += 1;
+    const q = payerReview({ suggestions: waiting.filter((w) => w.key !== s.key).concat([row]), payers, members }).quiet.find((x) => x.keys.includes(s.key));
+    if (q) {
+      try { await decideOne(sid, OWN_NAME, s.key, 'confirm', `Own name: ${p.no} was confirmed for ${p.bp}, and this payer pays for no other member`, { into: q.payerId }); continue; } catch (e) { if (!(e instanceof HttpsError)) throw e; /* a refusal: it stays a suggestion */ }
     }
-    return saved;
-  } catch { return 0; }
+    if (fresh) await log(sid, PAYER_ROBOT, 'Payer link suggested', `${payerLabel(s.payer)} pays for ${s.bp} (from ${p.no}, confirmed)${s.refSays.length ? `; reference says ${s.refSays.join(', ')}` : ''}. Advice only: an admin confirms`);
+  }
+  return saved;
 }
 
 /**
@@ -442,49 +444,49 @@ export async function payerLearn(sid, p) {
  * logged); one that also came from other payments keeps those and loses this one. Confirmed links in the register stay: taking a
  * member off a payer is an admin's choice (adminPayerSave unlink). Never fails the caller; returns how many were withdrawn.
  */
-export async function payerUnlearn(sid, by, no, why = '') {
-  try {
-    const waiting = (await SID_COL(sid, 'payerLinks').where('status', '==', 'suggested').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
-      .filter((s) => (s.from || []).some((f) => f && f.pay === no));
-    let n = 0;
-    for (const s0 of waiting) {
-      const ref = db().doc(`societies/${sid}/payerLinks/${s0.key}`);
-      const gone = await db().runTransaction(async (tx) => {
-        const s = (await tx.get(ref)).data();
-        if (!s || s.status !== 'suggested') return false;
-        const left = (s.from || []).filter((f) => !(f && f.pay === no));
-        if (left.length) { tx.update(ref, { from: left }); return false; }
-        tx.update(ref, { status: 'withdrawn', withdrawnAt: new Date(), withdrawnBy: by.name || '', withdrawnWhy: `${no} ${why || 'was undone'}`.slice(0, 160) });
-        return true;
-      });
-      if (!gone) continue;
-      n += 1;
-      await log(sid, by, 'Payer link withdrawn', `${payerLabel(s0.payer)} for ${s0.bp}: it came only from ${no}, which ${why || 'was undone'}`);
-    }
-    // 2.36.0: a link the rule made from this payment (OWN_NAME, payerLearn) is taken off too, kept in removedLinks with the reason:
-    // the register learns only from money that stays confirmed. Links an admin confirmed stay (taking them off is an admin's choice).
-    for (const p0 of await loadPayers(sid)) {
-      if (!(p0.links || []).some((l) => l.confirmedBy === OWN_NAME.name && l.from && l.from.pay === no)) continue;
-      const ref = db().doc(`societies/${sid}/payers/${p0.id}`);
-      const gone = await db().runTransaction(async (tx) => {
-        const p = (await tx.get(ref)).data();
-        if (!p || p.removed) return [];
-        const out = (p.links || []).filter((l) => l.confirmedBy === OWN_NAME.name && l.from && l.from.pay === no);
-        if (!out.length) return [];
-        const bps = out.map((l) => l.bp);
-        p.links = (p.links || []).filter((l) => !out.includes(l));
-        p.pays = (p.pays || []).filter((b) => !bps.includes(b) || p.links.some((l) => l.bp === b));
-        p.removedLinks = (p.removedLinks || []).concat(out.map((l) => ({ ...l, removedBy: by.name || '', removedByEmail: by.email || '', removedAt: new Date(), why: `${no} ${why || 'was undone'}`.slice(0, 160) }))).slice(-20);
-        p.updatedAt = new Date();
-        tx.set(ref, p);
-        return bps;
-      });
-      if (!gone.length) continue;
-      n += gone.length;
-      await log(sid, by, 'Payer link removed', `${p0.id} ${payerLabel(p0)} no longer pays for ${gone.join(', ')}: it was linked by its own name from ${no}, which ${why || 'was undone'}`);
-    }
-    return n;
-  } catch { return 0; }
+export async function payerUnlearn(sid, by, no, why = '') { try { return await unlearnPayer(sid, by, no, why); } catch { return 0; } }
+/** payerUnlearn, but a failure is thrown (afterpay.js). Safe to run again. */
+export async function unlearnPayer(sid, by, no, why = '') {
+  const waiting = (await SID_COL(sid, 'payerLinks').where('status', '==', 'suggested').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
+    .filter((s) => (s.from || []).some((f) => f && f.pay === no));
+  let n = 0;
+  for (const s0 of waiting) {
+    const ref = db().doc(`societies/${sid}/payerLinks/${s0.key}`);
+    const gone = await db().runTransaction(async (tx) => {
+      const s = (await tx.get(ref)).data();
+      if (!s || s.status !== 'suggested') return false;
+      const left = (s.from || []).filter((f) => !(f && f.pay === no));
+      if (left.length) { tx.update(ref, { from: left }); return false; }
+      tx.update(ref, { status: 'withdrawn', withdrawnAt: new Date(), withdrawnBy: by.name || '', withdrawnWhy: `${no} ${why || 'was undone'}`.slice(0, 160) });
+      return true;
+    });
+    if (!gone) continue;
+    n += 1;
+    await log(sid, by, 'Payer link withdrawn', `${payerLabel(s0.payer)} for ${s0.bp}: it came only from ${no}, which ${why || 'was undone'}`);
+  }
+  // 2.36.0: a link the rule made from this payment (OWN_NAME, payerLearn) is taken off too, kept in removedLinks with the reason:
+  // the register learns only from money that stays confirmed. Links an admin confirmed stay (taking them off is an admin's choice).
+  for (const p0 of await loadPayers(sid)) {
+    if (!(p0.links || []).some((l) => l.confirmedBy === OWN_NAME.name && l.from && l.from.pay === no)) continue;
+    const ref = db().doc(`societies/${sid}/payers/${p0.id}`);
+    const gone = await db().runTransaction(async (tx) => {
+      const p = (await tx.get(ref)).data();
+      if (!p || p.removed) return [];
+      const out = (p.links || []).filter((l) => l.confirmedBy === OWN_NAME.name && l.from && l.from.pay === no);
+      if (!out.length) return [];
+      const bps = out.map((l) => l.bp);
+      p.links = (p.links || []).filter((l) => !out.includes(l));
+      p.pays = (p.pays || []).filter((b) => !bps.includes(b) || p.links.some((l) => l.bp === b));
+      p.removedLinks = (p.removedLinks || []).concat(out.map((l) => ({ ...l, removedBy: by.name || '', removedByEmail: by.email || '', removedAt: new Date(), why: `${no} ${why || 'was undone'}`.slice(0, 160) }))).slice(-20);
+      p.updatedAt = new Date();
+      tx.set(ref, p);
+      return bps;
+    });
+    if (!gone.length) continue;
+    n += gone.length;
+    await log(sid, by, 'Payer link removed', `${p0.id} ${payerLabel(p0)} no longer pays for ${gone.join(', ')}: it was linked by its own name from ${no}, which ${why || 'was undone'}`);
+  }
+  return n;
 }
 
 /* ---------------- 2.59.0 (Bank vs app R3): the payer memory ---------------- */
@@ -504,21 +506,21 @@ export async function loadMemory(sid) {
  */
 export async function memoryLearnTies(sid, ties) {
   let n = 0;
-  for (const t of ties || []) {
-    try {
-      const text = payerText(t && t.line && t.line.desc);
-      const bps = [...new Set(((t && t.bps) || []).filter((b) => bpOk(b)))];
-      if (!text || !bps.length || !t.line.key) continue;
-      const ref = memRef(sid, memoryKey(text));
-      n += await db().runTransaction(async (tx) => {
-        let e = (await tx.get(ref)).data() || null, got = 0;
-        for (const bp of bps) { const x = memoryLearn(e, { text, bp, line: t.line.key, day: String(t.line.d || '') }); if (x) { e = x; got += 1; } }
-        if (got) tx.set(ref, { ...e, updatedAt: new Date() });
-        return got;
-      });
-    } catch { /* learning never gets in the way */ }
-  }
+  for (const t of ties || []) { try { n += await learnTie(sid, t); } catch { /* learning never gets in the way */ } }
   return n;
+}
+/** One tie of memoryLearnTies; a failure is thrown. */
+async function learnTie(sid, t) {
+  const text = payerText(t && t.line && t.line.desc);
+  const bps = [...new Set(((t && t.bps) || []).filter((b) => bpOk(b)))];
+  if (!text || !bps.length || !t.line.key) return 0;
+  const ref = memRef(sid, memoryKey(text));
+  return db().runTransaction(async (tx) => {
+    let e = (await tx.get(ref)).data() || null, got = 0;
+    for (const bp of bps) { const x = memoryLearn(e, { text, bp, line: t.line.key, day: String(t.line.d || '') }); if (x) { e = x; got += 1; } }
+    if (got) tx.set(ref, { ...e, updatedAt: new Date() });
+    return got;
+  });
 }
 
 /** A tie put back: that line no longer teaches these BP numbers. Never fails the caller. */
@@ -538,20 +540,21 @@ export async function memoryUnlearnTie(sid, line, bps) {
 
 /**
  * A payment was just confirmed by a different admin (adminDecidePayment): the bank lines it was recorded from (one line recorded from
- * the statement, a split, or a group of lines: payment.lineKeys, 2.59.0) teach the memory its member. Never fails the confirmation.
+ * the statement, a split, or a group of lines: payment.lineKeys, 2.59.0) teach the memory its member. A failure is thrown (2.77.0:
+ * afterpay.js runs it after the answer, keeps the failure and tries again). Safe to run again: each line counts once.
  */
-export async function memoryLearnPayment(sid, p) {
-  try {
-    // A buddy's payment teaches nothing: someone who helped once is not the member's payer (as backfillPlan, 2.58.1).
-    if (!p || p.buddy || !bpOk(p.bp) || !/^P-\d{4,6}$/.test(String(p.no || ''))) return 0;
-    const ties = [];
-    const keys = [...new Set((p.lineKeys || []).filter((k) => /^L[0-9a-f]{16}$/.test(String(k))))].slice(0, 8);
-    for (const k of keys) { const l = (await db().doc(`societies/${sid}/bankLines/${k}`).get()).data(); if (l && l.desc) ties.push({ line: { key: k, desc: l.desc, d: l.d }, bps: [p.bp] }); }
-    for (const d of (await SID_COL(sid, 'deposits').where('payNo', '==', p.no).limit(5).get()).docs.map((x) => ({ id: x.id, ...x.data() }))) {
-      if (d.status === 'assigned' && d.desc) ties.push({ line: { key: d.lineKey || d.id, desc: d.desc, d: d.date || '' }, bps: [p.bp] });
-    }
-    return await memoryLearnTies(sid, ties);
-  } catch { return 0; }
+export async function learnMemory(sid, p) {
+  // A buddy's payment teaches nothing: someone who helped once is not the member's payer (as backfillPlan, 2.58.1).
+  if (!p || p.buddy || !bpOk(p.bp) || !/^P-\d{4,6}$/.test(String(p.no || ''))) return 0;
+  const ties = [];
+  const keys = [...new Set((p.lineKeys || []).filter((k) => /^L[0-9a-f]{16}$/.test(String(k))))].slice(0, 8);
+  for (const k of keys) { const l = (await db().doc(`societies/${sid}/bankLines/${k}`).get()).data(); if (l && l.desc) ties.push({ line: { key: k, desc: l.desc, d: l.d }, bps: [p.bp] }); }
+  for (const d of (await SID_COL(sid, 'deposits').where('payNo', '==', p.no).limit(5).get()).docs.map((x) => ({ id: x.id, ...x.data() }))) {
+    if (d.status === 'assigned' && d.desc) ties.push({ line: { key: d.lineKey || d.id, desc: d.desc, d: d.date || '' }, bps: [p.bp] });
+  }
+  let n = 0;
+  for (const t of ties) n += await learnTie(sid, t);
+  return n;
 }
 
 /** Full admins: what the memory learned, newest first: [{ key, text, bps: [{ bp, n, first, last }], forgot: n }]. Never for Claude. */

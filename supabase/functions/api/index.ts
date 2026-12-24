@@ -37,6 +37,10 @@ env.backupClientIds = ids(Deno.env.get('BACKUP_CLIENT_IDS'));
 // Not set: robot access is off. The local test stack only, with no hash set, accepts the public test key (never the live server).
 env.robotKeyHash = (Deno.env.get('ROBOT_KEY_SHA256') || '').trim().toLowerCase() || (local ? await keyHash(LOCAL_TEST_KEY) : '');
 
+// 2.77.0: work done after the answer (core.js afterAnswer): the platform keeps the function running until it is finished.
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+if (typeof EdgeRuntime !== 'undefined') env.waitUntil = (p: Promise<unknown>) => EdgeRuntime.waitUntil(p);
+
 const secrets = new Map<string, string>();
 env.secret = async (name: string) => {
   if (!secrets.has(name)) secrets.set(name, await env.db.rpc('server_secret', { secret_name: name }));
