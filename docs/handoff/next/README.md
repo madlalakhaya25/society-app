@@ -4,8 +4,8 @@ Any model or profile can carry on from here. Read `../HANDOFF.md`, then `0-rules
 | Order | Release | Brief | Branch | Build with | Review with |
 |---|---|---|---|---|---|
 | 1 | 2.76.0 stop a wrongly approved request, certificates 6 months, privacy notice | done, PR #316 merged and live | `ccr-55b08aec-bvr0fh` | done | done |
-| 2 | The way back, for families on hold (2.77.0) | `1-the-way-back.md`: built, PR #318 (draft) waits for the review | `ccr-55b08aec-bvr0fh-way-back` | done | Opus · high (days), Sonnet (words) |
-| 3 | The admins' day | `2-the-admins-day.md` | `ccr-55b08aec-bvr0fh-admins-day` | Opus · high (the confirm of money) | Opus · high |
+| 2 | The way back, for families on hold (2.77.0) | done, PR #318 merged and live | `ccr-55b08aec-bvr0fh-way-back` | done | done |
+| 3 | The admins' day (2.78.0) | `2-the-admins-day.md`: built, PR #317 (draft) waits for the review | `ccr-55b08aec-bvr0fh-admins-day` | done | Opus · high (the confirm of money) |
 | 4 | Quiet Home and bead cloth | `3-quiet-home-and-bead-cloth.md` | not started, after 2 | Sonnet · medium | Opus · medium (right words in every state) |
 | 5 | Each member's own pay link | `4-own-pay-link.md` | not started, after 2 | Opus · high (security) | Opus · high, a separate security review |
 
