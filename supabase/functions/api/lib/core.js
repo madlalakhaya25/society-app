@@ -19,8 +19,9 @@ export const STATUS = {
  *   files   { upload(path, bytes, type), signedUrl(path, seconds) }
  *   secret  async (name) => server secret kept in the database vault
  *   migrateOn, migrateClientIds, backupClientIds (2.29.0)  who may use /migrate, /backup and /archive (migrate.js)
+ *   local (2.64.0)  true only on the local test stack (index.ts)
  */
-export const env = { db: null, files: null, secret: null, firstMigrators: [], migrateOn: false, migrateClientIds: [], backupClientIds: [] };
+export const env = { db: null, files: null, secret: null, firstMigrators: [], migrateOn: false, migrateClientIds: [], backupClientIds: [], local: false };
 export const db = () => env.db;
 
 /** Define a callable action. The handler receives { auth: { token }, data }. */

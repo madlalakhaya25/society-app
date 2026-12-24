@@ -5,6 +5,7 @@
 // limit, getDocs), but every read goes through the server, which applies the society's privacy
 // rules. Nothing in the browser can reach the database directly.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { newPid, phoneKind, isChunkError, limiter, netKind } from './issues.js';
 
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 // Local testing uses the local Supabase stack.
@@ -15,7 +16,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api${LOCAL ? '' : '?forceFunctionRegion=eu-west-1'}`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.63.1';
+export const VERSION = '2.64.0';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -161,23 +162,42 @@ export function friendly(code, message, status) {
   return m || SORRY;
 }
 
-/** Tell the server this page just showed the "Something went wrong" message, so the admins' Problems page can show it.
- *  Sends only the action name, the reply status, the screen, the version and, for the page's own errors, the error's type, short
- *  message and where in the code it happened: nothing the person typed. At most 5 per page load. */
-let reported = 0;
-function reportIssue(fn, data, status, code, detail) {
-  if (fn === 'clientIssue' || reported >= 5) return;
-  reported++;
-  (async () => {
-    try {
-      const what = fn === 'read' ? String((data && (data.path || data.parent)) || '').replace(/^societies\/[^/]+\//, '') : '';
-      const screen = (globalThis.__screen && globalThis.__screen()) || '';
-      const sid = (data && data.sid) || (globalThis.__sid && globalThis.__sid()) || '';
-      await fetch(API, { method: 'POST', headers: await callHeaders(), keepalive: true,
-        body: JSON.stringify({ fn: 'clientIssue', data: { sid, action: fn, status, code: code || '', what, screen, detail: detail || '', version: VERSION } }) });
-    } catch { /* never get in the way of the real message */ }
-  })();
+/**
+ * Tell the server something went wrong on this page, for the admins' Errors and slow calls page (2.64.0; before, Problems). Sent:
+ * what kind of problem (type: server, script, chunk, promise, offline, timeout, network), the action name, the reply status and
+ * code, the request id of the server's reply (rid), for a read the record asked for, the screen, this page load's id, the version,
+ * the kind of phone in a few words and whether it was online. For the page's own errors: the error's type, a short message and where
+ * in our code it happened. Never anything the person typed. The same problem at most once a minute; a few a minute at most
+ * (issues.js limiter). When the phone is offline the report waits on the phone until it is back online.
+ */
+const PID = newPid();
+let lastScreen = '';
+const screenNow = () => (globalThis.__screen && globalThis.__screen()) || lastScreen || '';
+let lastSid = '';
+const sidNow = (data) => (data && data.sid) || (globalThis.__sid && globalThis.__sid()) || lastSid || '';
+const LIMIT = limiter();
+const WAITING = [];
+function reportIssue(r) {
+  if (r.action === 'clientIssue') return;
+  const screen = screenNow();
+  if (!LIMIT.ok(`${r.type}|${r.action}|${r.code || ''}|${String(r.detail || '').slice(0, 60)}|${screen}`)) return;
+  const online = typeof navigator === 'undefined' ? null : navigator.onLine !== false;
+  const body = { action: r.action, type: r.type, status: r.status || 0, code: r.code || '', what: r.what || '', detail: r.detail || '', rid: r.rid || '', ms: r.ms || 0,
+    screen, pid: PID, version: VERSION, phone: typeof navigator === 'undefined' ? '' : phoneKind(navigator.userAgent), online,
+    ...(['offline', 'timeout', 'network'].includes(r.type) ? { level: 'network' } : {}) };
+  WAITING.push({ sid: sidNow(r.data), ...body });
+  if (online) sendWaiting(); else if (WAITING.length > 5) WAITING.shift(); // offline: the last 5 wait for the phone to be online
 }
+function sendWaiting() {
+  for (const data of WAITING.splice(0, 5)) {
+    if (!data.sid) continue;
+    (async () => {
+      try { await fetch(API, { method: 'POST', headers: await callHeaders(), keepalive: true, body: JSON.stringify({ fn: 'clientIssue', data }) }); }
+      catch { /* never get in the way of the real message */ }
+    })();
+  }
+}
+const whatOf = (fn, data) => (fn === 'read' ? String((data && (data.path || data.parent)) || '').replace(/^societies\/[^/]+\//, '') : '');
 /** What an error looked like, without anything personal: its type, a short message and the first place in our code it came from. */
 export function describe(r) {
   const msg = String((r && r.message) || r || '').slice(0, 100);
@@ -196,18 +216,26 @@ async function callHeaders() {
 /** Run a server action. Throws an Error with a message meant for the person using the page. */
 export async function call(fn, data = {}) {
   if (member.viewing && !VIEW_CALLS.includes(fn)) { const e = new Error(VIEW_ONLY); e.code = 'permission-denied'; throw e; }
+  if (data && data.sid) lastSid = data.sid;
   const headers = await callHeaders();
   let r;
-  try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) }); }
-  catch { const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.network = true; throw e; }
+  const t0 = Date.now();
+  // ctx (2.64.0): the screen, this page load's id and the version, so a server error says where it came from (body, not headers:
+  // an older server ignores it).
+  try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data, ctx: { s: screenNow(), p: PID, v: VERSION } }) }); }
+  catch {
+    const ms = Date.now() - t0, type = netKind(typeof navigator === 'undefined' ? null : navigator.onLine, ms);
+    reportIssue({ action: fn, data, type, ms, what: whatOf(fn, data) }); // 2.64.0: offline at send, a timeout or a dropped connection
+    const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.network = true; throw e;
+  }
   const b = await r.json().catch(() => ({}));
-  if (!b.error && r.status >= 500) { reportIssue(fn, data, r.status, ''); const e = new Error(SORRY); e.network = true; throw e; }
+  if (!b.error && r.status >= 500) { reportIssue({ action: fn, data, type: 'server', status: r.status, what: whatOf(fn, data), ms: Date.now() - t0 }); const e = new Error(SORRY); e.network = true; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token && !member.viewing) member.signOut();
     if (b.error.code === 'unauthenticated' && admin.pinToken) clearPin();
     const msg = friendly(b.error.code, b.error.message, r.status);
-    if (msg === SORRY) reportIssue(fn, data, r.status, b.error.code);
-    const e = new Error(msg); e.code = b.error.code; throw e;
+    if (msg === SORRY) reportIssue({ action: fn, data, type: 'server', status: r.status, code: b.error.code, rid: b.error.rid, what: whatOf(fn, data), ms: Date.now() - t0 });
+    const e = new Error(msg); e.code = b.error.code; if (b.error.rid) e.rid = b.error.rid; throw e;
   }
   return revive(b.result);
 }
@@ -226,6 +254,8 @@ function flushViews() {
   }
 }
 export function trackView(sid, side, screen) {
+  if (screen) lastScreen = String(screen); // 2.64.0: the screen a problem report names, on the member site too
+  if (sid) lastSid = sid;
   if (!sid || !screen || !VIEWS[side] || member.viewing) return; // an admin viewing as a member is not a member visit
   viewSid = sid; if (VIEWS[side].length < 200) VIEWS[side].push(String(screen));
   if (!viewTimer) viewTimer = setTimeout(flushViews, 30000);
@@ -270,13 +300,31 @@ export async function getDocs(q) {
   const sync = () => { bar.style.display = navigator.onLine ? 'none' : 'block'; };
   const mount = () => { document.body.append(bar, note); sync(); };
   document.body ? mount() : document.addEventListener('DOMContentLoaded', mount);
-  window.addEventListener('online', sync); window.addEventListener('offline', sync);
+  window.addEventListener('online', () => { sync(); sendWaiting(); }); window.addEventListener('offline', sync); // 2.64.0: reports kept offline go now
   let t;
   window.addEventListener('unhandledrejection', (ev) => {
     ev.preventDefault();
     const r = ev.reason;
-    if (!(r && (r.code || r.network))) reportIssue('page', null, 0, '', describe(r)); // our own messages were already reported where they happened
+    // our own messages were already reported where they happened; 2.64.0: a page file that did not load is a "chunk" problem
+    if (!(r && (r.code || r.network))) reportIssue({ action: 'page', type: isChunkError(r) ? 'chunk' : 'promise', detail: describe(r) });
     note.textContent = r && (r.code || r.network) ? r.message : SORRY; // our own messages are already plain; anything else gets the general one
     note.style.display = 'block'; clearTimeout(t); t = setTimeout(() => { note.style.display = 'none'; }, 6000);
   });
+  // 2.64.0: script errors (window.onerror) and page files that did not load (a script, style or picture of ours: the capture phase
+  // sees those). Only reported: the page goes on as before.
+  window.addEventListener('error', (ev) => {
+    const el = ev.target;
+    if (el && el !== window && el.tagName) {
+      const src = String(el.src || el.href || '').split('?')[0];
+      if (src && src.startsWith(location.origin)) reportIssue({ action: 'page', type: 'chunk', detail: `${el.tagName.toLowerCase()} ${src.split('/').pop()} did not load` });
+      return;
+    }
+    const where = ev.filename ? ` [${String(ev.filename).split('/').pop().split('?')[0]}:${ev.lineno}:${ev.colno}]` : '';
+    reportIssue({ action: 'page', type: isChunkError(ev.error || ev.message) ? 'chunk' : 'script', detail: ev.error ? describe(ev.error) : `${String(ev.message || 'Script error').slice(0, 100)}${where}` });
+  }, true);
+  // 2.64.0: the page's files did not load last time (index.html notes it on the phone, because then this file never ran): tell us now.
+  try {
+    const f = JSON.parse(localStorage.getItem('loadFail') || 'null');
+    if (f) { localStorage.removeItem('loadFail'); setTimeout(() => reportIssue({ action: 'load', type: 'chunk', detail: `The page did not load at ${new Date(f.at).toISOString().slice(0, 16)}${f.on === false ? ', phone offline' : ''}` }), 4000); }
+  } catch { /* private window */ }
 })();

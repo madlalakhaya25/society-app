@@ -64,15 +64,16 @@ export const cronKey = () => rpc('server_secret', { secret_name: 'cron_key' });
 /** Call the api as nobody, a member (token), an admin (person from adminUser) or Claude (the robot, with a key). */
 export function client() {
   const who = { member: null, admin: null, adminPin: null, robot: null };
-  const call = async (fn, data = {}) => {
-    const headers = { 'Content-Type': 'application/json', apikey: ANON };
+  // extra (2.64.0): more headers for one call (the slow-call test's x-test-slow-ms); ctx: what a page sends about itself.
+  const call = async (fn, data = {}, extra = {}, ctx = null) => {
+    const headers = { 'Content-Type': 'application/json', apikey: ANON, ...extra };
     if (who.member) headers['x-member-token'] = who.member;
     if (who.adminPin) headers['x-admin-token'] = who.adminPin;
     if (who.admin) headers.Authorization = `Bearer ${who.admin}`;
     if (who.robot !== null) headers['x-robot-key'] = who.robot;
-    const r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data }) });
+    const r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data, ...(ctx ? { ctx } : {}) }) });
     const b = await r.json();
-    if (b.error) { const e = new Error(b.error.message); e.code = b.error.code; throw e; }
+    if (b.error) { const e = new Error(b.error.message); e.code = b.error.code; e.rid = b.error.rid; throw e; }
     return b.result;
   };
   return {
