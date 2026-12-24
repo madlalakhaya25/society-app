@@ -252,7 +252,7 @@ const actions = {
       entries: ps.filter((p) => p.status !== 'to-check').map(ent).concat([{ id: 'pay-P-0509-undo', dir: 'in', kind: 'payment', amount: -65, day: '2026-12-14', ref: 'P-0509' },
         { id: 'oth-M-0009', dir: 'out', kind: 'other', amount: 200, day: '2026-12-12', ref: 'M-0009' }]),
       others: [{ no: 'M-0009', dir: 'out', amount: 200, day: '2026-12-12', status: 'confirmed' }],
-      payments: ps, ties: [{ key: lines[0].key, payNos: ['P-0501'], how: 'app' }, { key: lines[1].key, payNos: ['P-0502'], how: 'admin' }, { key: lines[10].key, payNos: ['P-0509'], how: 'admin' }],
+      payments: ps, ties: [{ key: lines[0].key, payNos: ['P-0501'], how: 'app', rule: 't0' }, { key: lines[1].key, payNos: ['P-0502'], how: 'admin' }, { key: lines[10].key, payNos: ['P-0509'], how: 'admin' }],
       people: [{ bp: 'BP-0102', n: 'Sipho', s: 'Madeupname' }, { bp: 'BP-0110', n: 'Lindiwe', s: 'Madeup', c: '0725550188' }],
       memory: new Map([['INVENTEDMOM N', [{ bp: 'BP-0111', n: 3, last: '2026-11-15' }]]]) });
     return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: lines.length }, { id: '2026-11-01_2026-11-30', from: '2026-11-01', to: '2026-11-30', lines: 0 }],
@@ -265,6 +265,18 @@ const actions = {
     { key: 'pmfedcba9876543210', text: 'MADEUP T', forgot: 1, bps: [{ bp: 'BP-0104', n: 1, first: '2026-11-09', last: '2026-11-09' }, { bp: 'BP-0106', n: 2, first: '2026-10-09', last: '2026-12-09' }] }] },
   adminPayerForget: { ok: true, bp: 'BP-0111', was: 3 },
   adminAutoTie: { ok: true, tied: 1, amount: 7500 },
+  // 2.72.0: cash batches (made up): one open waiting for the statement, one with a line of its total and no code, one tied.
+  adminCashBatches: {
+    batches: [{ no: 'CB-1003', payNos: ['P-0521', 'P-0522', 'P-0523'], total: 21500, day: '2026-12-16', status: 'open', by: 'Admin Two', likely: [], waiting: [], issues: [] },
+      { no: 'CB-1002', payNos: ['P-0518', 'P-0519', 'P-0520'], total: 22500, day: '2026-12-15', status: 'open', by: 'Owner', likely: [{ key: 'L00000000000000c2', d: '2026-12-16', bank: 22500, why: 'Exactly the batch total, 1 day after the day it was paid in, and no code on the line' }], waiting: [], issues: [] },
+      { no: 'CB-1001', payNos: ['P-0515', 'P-0516'], total: 15000, day: '2026-12-09', status: 'tied', by: 'Owner', tie: { key: 'L00000000000000c1', how: 'app' }, likely: [], waiting: [], issues: [] }],
+    cash: [{ no: 'P-0524', bp: 'BP-0104', amount: 7500, paidOn: '2026-12-18', status: 'confirmed', batch: '' }, { no: 'P-0525', bp: 'BP-0106', amount: 6500, paidOn: '2026-12-18', status: 'to-check', batch: '' },
+      { no: 'P-0526', bp: 'BP-0108', amount: 7500, paidOn: '2026-12-19', status: 'confirmed', batch: '' }, { no: 'P-0521', bp: 'BP-0101', amount: 7500, paidOn: '2026-12-15', status: 'confirmed', batch: 'CB-1003' }] },
+  adminCashBatch: (d) => ({ ok: true, batch: { no: 'CB-1004', payNos: d.payNos || [], total: 14000, day: d.day || '2026-12-19', status: 'open' } }),
+  // 2.72.0: Ties to look at (super admins): an old one-tap tie where a line of the paid date names the member (made up).
+  adminTiesToLook: { rows: [{ no: 'P-0498', bp: 'BP-0105', amount: 7500, paidOn: '2026-11-20', tied: { key: 'L00000000000000a1', d: '2026-11-14', days: -6, names: false }, better: { key: 'L00000000000000a2', d: '2026-11-20', amount: 7500, tiedTo: '' } },
+    { no: 'P-0466', bp: 'BP-0102', amount: 7500, paidOn: '2026-11-09', tied: { key: 'L00000000000000a3', d: '2026-11-11', days: 2, names: false }, better: { key: 'L00000000000000a4', d: '2026-11-09', amount: 7500, tiedTo: 'P-0471' } }] },
+  adminSetAutoTie: { ok: true, on: true },
   // 2.70.0: the BP number as the bank reference (made up): Home's card for BP-0101, and Money > Reference reminders.
   memberRefTip: { show: true, bp: 'BP-0101', no: 'P-0410' },
   adminRefTips: { from: '2026-09-23', share: { now: { month: '2026-12', lines: 504, bp: 312, pct: 62 }, before: { month: '2026-11', lines: 429, bp: 249, pct: 58 } },

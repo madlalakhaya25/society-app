@@ -654,3 +654,11 @@ details.prob .urow{overflow-wrap:anywhere}
 .logf .logrow{display:flex;gap:8px;flex-wrap:wrap}.logf .logrow>div{flex:1 1 140px;min-width:0}
 /* 2.66.0: Storage and backups (storage.js): one number per line, the number on the right */
 .strows .urow b{text-align:right;white-space:nowrap}.strows .urow b.stbad{color:var(--bad-ink)}
+/* 2.72.0, auto-linking: "N tied by the app" under the Bank vs app headline, and the cash batches card (a code to type at the bank). */
+.bgapp{margin:8px 0;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
+.cbcode{font-variant-numeric:tabular-nums;letter-spacing:.04em;white-space:nowrap}
+.cbmade{text-align:center}.cbmade .bgbig{font-size:32px;color:var(--navy)}
+.cbpick .bgtie span{overflow-wrap:anywhere}
+.cbrow .mcact{gap:0 16px}
+ol.steps{margin:8px 0 0;padding-left:20px}ol.steps li{margin:4px 0}
+.bgapplist{border-top:1px solid var(--line);margin-top:8px}

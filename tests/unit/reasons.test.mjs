@@ -85,7 +85,8 @@ test('every list is used, and every place asked for has a list', () => {
 test('typing only where the typed words are the check', () => {
   const items = read('todoitems.js'), bank = read('moneycheck.js'), sup = read('super.js');
   const asks = [items, bank, read('fixmoney.js')].flatMap((s) => s.split('\n').filter((l) => /askText\(/.test(l)));
-  for (const words of ['as super admin?', 'Check the amount of', 'What is this line?', 'The payment is more than the bank line', 'Is this a second bank line?', 'What was this cost?']) {
+  // 2.72.0: "The payment is more than the bank line" went with the money check's one-tap tie (the tiers send it to Bank vs app now).
+  for (const words of ['as super admin?', 'Check the amount of', 'What is this line?', 'Is this a second bank line?', 'What was this cost?']) {
     const line = asks.find((l) => l.includes(words));
     assert.ok(line && !/reasons:/.test(line), words);
   }
