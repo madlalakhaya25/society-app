@@ -41,7 +41,7 @@ export function hamming(a, b) {
 /** Other payments whose slip picture looks the same (cropped, resized or screenshotted again), not the same file. */
 export function nearCopies(no, phash, fileHash, others, most = 6) {
   if (!/^[0-9a-f]{16}$/.test(phash || '') || /^0+$|^f+$/.test(phash)) return [];
-  return (others || []).filter((x) => x.no !== no && x.phash && x.fileHash !== fileHash && !['rejected', 'undone'].includes(x.status) && hamming(phash, x.phash) <= most);
+  return (others || []).filter((x) => x.no !== no && x.phash && x.fileHash !== fileHash && !['rejected', 'undone', 'withdrawn'].includes(x.status) && hamming(phash, x.phash) <= most);
 }
 
 /* ---------------- payouts ---------------- */

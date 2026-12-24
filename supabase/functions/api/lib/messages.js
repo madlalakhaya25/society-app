@@ -105,7 +105,7 @@ export const adminWeekly = onCall(async (req) => {
   lines.push('', `Members who signed in this week: ${new Set(usage.flatMap((u) => u.bps || [])).size}`,
     `Sign-in success this week: ${okIn + badIn ? Math.round((100 * okIn) / (okIn + badIn)) + '%' : 'no sign-ins yet'}`);
   if (full) {
-    const recent = (await ledger.allData(db().collection(`societies/${sid}/payments`), 'no', 'payments')).filter((p) => rules.toMs(p.receivedAt) >= since);
+    const recent = (await ledger.allData(db().collection(`societies/${sid}/payments`), 'no', 'payments')).filter((p) => p.status !== 'withdrawn' && rules.toMs(p.receivedAt) >= since); // 2.82.0: a withdrawn recording is gone
     lines.push(`Payments sent by members themselves: ${recent.length ? Math.round((100 * recent.filter((p) => !p.recordedBy).length) / recent.length) + '%' : 'no payments yet'}`);
   }
   lines.push(`Items still waiting: ${waiting}`);

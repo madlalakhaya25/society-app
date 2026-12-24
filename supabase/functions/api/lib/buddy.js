@@ -33,7 +33,7 @@ const round = (n) => Math.round(n * 100) / 100;
 async function helpedLately(sid, mine, now) {
   if (!mine || !mine.usedNo || now - rules.toMs(mine.usedAt) >= BUDDY_DAYS * DAY) return false;
   const p = (await db().doc(`societies/${sid}/payments/${mine.usedNo}`).get()).data();
-  return !!p && !['rejected', 'undone'].includes(p.status);
+  return !!p && !['rejected', 'undone', 'withdrawn'].includes(p.status);
 }
 
 /**

@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.82.0] - 2026-12-24
+
+**Withdraw my recording** (the owner, 24 December 2026). No rule, amount, hold or waiting period changes, and the two-admin rule is untouched: withdrawing confirms nothing.
+
+### Added
+- **"Withdraw my recording"** (admin, on the payment in To do > Payments and on the member's page). The admin who recorded a payment from the bank (a statement line, Record all, lines recorded as one payment, or a deposit on the bank list; a payment Claude recorded for an admin counts as that admin's) can withdraw it while it still waits for its first check. They say why (at least 10 letters) and confirm. It is for a recording made by mistake: before, the only way was a reject by another admin, and the member then saw "Payment P-… was not accepted. This money was already counted in another payment." on Home for 7 days, for a mistake that was ours.
+- **A withdrawn payment is gone for the member**: not on Home, Pay, the payments list or a receipt, and it is never counted: not in the money figures, the money check, Bank vs app, possible doubles, the same slip, This week or the reminders. Its bank line is free again: the record made from the statement line is taken away (one added by hand goes back to "not linked to a member"), the tie of lines recorded as one payment goes, and a suggestion naming it is dropped. A copy of each is kept on the payment.
+- **The other admins see it**: on the member's page ("Withdrawn by …, date: why. The member does not see it.", grey), on This week ("Recordings withdrawn", with who and why; the WhatsApp summary has the count only), and in the activity log ("Payment withdrawn": the payment, BP number, amount, who recorded it and why).
+
+### Rules
+- Only the admin who recorded it, and only a full admin. Never another admin, a limited or view-only admin, Claude, or a super admin viewing as a member.
+- Only while it waits for its first check: never once confirmed, rejected, undone, re-opened or restored, nor when money from it was counted or early help is marked on it, nor while another admin has it open to decide.
+- **Only a recording from the bank** (the review of #324): never cash given to an admin or a slip sent to an admin, nor a payment a different admin added a proof to. Those read "Cash and slips must be rejected by a different admin.": the member's proof or cash must never vanish quietly, and cash has no bank line to show up again.
+- A deposit added by hand goes back on the list as it was before it was linked (who linked it and when are cleared; the copy on the payment keeps them). The bank records are read again in the save itself, so a line tied meanwhile stops it.
+- Not when its bank line is split with other members' payments, tied by the app or by two admins, in a cash batch, or named by a fix waiting for a second admin: then a different admin rejects it, as before.
+
 ## [2.81.2] - 2026-12-24
 ### Fixed
 - **One thank-you per family after giving help** (member Home): "Use R… of my money paid ahead" showed "Thank you. R… went to help the family." on top of that family's own "You gave R… to help finish for the late …. Thank you.", so each family had two. Now the family's own line is the only one (read out to screen readers once).

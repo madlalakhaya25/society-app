@@ -90,7 +90,7 @@ export const adminUsage = onCall(async (req) => {
   const sum = (from, f) => usage.filter((u) => u.id >= dayKey(from)).reduce((n, u) => n + (u[f] || 0), 0);
   const days = [...Array(7)].map((_, i) => { const k = dayKey(now - (6 - i) * DAY), u = day(k); return { day: k, signIns: u.signIn || 0, members: (u.bps || []).length, slips: u.slip || 0, cash: u.cash || 0 }; });
 
-  const recent = payments.filter((p) => rules.toMs(p.receivedAt) >= d7);
+  const recent = payments.filter((p) => p.status !== 'withdrawn' && rules.toMs(p.receivedAt) >= d7); // 2.82.0: a withdrawn recording is gone
   const slips = recent.filter((p) => p.recordedBy == null || p.recordedBy === '').length;
   const byAdmin = recent.length - slips;
   const hours = recent.filter((p) => p.status === 'confirmed' && p.decidedAt && p.receivedAt)
@@ -157,7 +157,7 @@ export const adminInsights = onCall(async (req) => {
     reasons: { noMember: sum(inDays(d7, (u) => u.failNoMember || 0)), cell: sum(inDays(d7, (u) => u.failCell || 0)), code: sum(inDays(d7, (u) => u.failCode || 0)), blocked: sum(inDays(d7, (u) => u.failBlocked || 0)) } };
 
   // 3. Self-service, per week
-  const bySender = weeks.map((w) => { const inW = payments.filter((p) => mondayKey(dayKey(rules.toMs(p.receivedAt) || 0)) === w); const m = inW.filter((p) => !p.recordedBy).length; return { week: w, members: m, admins: inW.length - m }; });
+  const bySender = weeks.map((w) => { const inW = payments.filter((p) => p.status !== 'withdrawn' && mondayKey(dayKey(rules.toMs(p.receivedAt) || 0)) === w); const m = inW.filter((p) => !p.recordedBy).length; return { week: w, members: m, admins: inW.length - m }; });
   const claims = weeks.map((w) => sum(usage.filter((u) => weekOf(u) === w).map((u) => u.claim || 0)));
   const selfService = { weeks: bySender, deathReports: weeks.map((w, i) => ({ week: w, n: claims[i] })) };
 

@@ -14,7 +14,7 @@ import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, 
 import { holdsList, CLASH_TOP } from './holds.js';
 import { PAY_REASONS, payReasonText } from './payreasons.js';
 import { reasonHtml, reasonPicked, reasonEl } from './reasons.js';
-import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, amountStop } from './claim.js';
+import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, amountStop, withdrawBlock, WITHDRAW_MIN } from './claim.js';
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { changeCard, alsoRows, sameNameRows, noWaitNow } from './famchange.js';
@@ -415,11 +415,37 @@ export async function robotAsk(i, btn) {
 function payActions(x, i) {
   if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (super admin)</button>` : '';
   const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
-  if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
+  if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>' + withdrawBtn(x);
   const blocked = confirmBlocked(x);
   if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`
-    + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '');
+    + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '') + withdrawBtn(x);
   return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
+}
+/**
+ * 2.82.0: "Withdraw my recording" on a payment this admin recorded (or Claude recorded for them) that still waits for its first check
+ * (claim.js withdrawBlock, the server's own rule). It is never on anyone else's payment.
+ */
+export const canWithdraw = (x) => full() && !!(S.me && S.me.email) && !withdrawBlock(S.me.email, x);
+export const withdrawBtn = (x) => (canWithdraw(x) ? `<button class="btn alt" type="button" data-withdraw="${esc(x.no)}">Withdraw my recording</button>` : '');
+/**
+ * Ask before withdrawing (2.82.0): what it does, and why (at least WITHDRAW_MIN letters, kept in the log). Resolves to the reason, or
+ * null when the admin cancelled or wrote too little.
+ */
+export async function askWithdraw(x) {
+  const why = await askText(`Withdraw ${x.no} (${R(x.amount)})? It was recorded by mistake, so it goes: the member does not see it, nothing is counted, and its bank line is free again. The other admins see who withdrew it and why.`,
+    { label: `Why? At least ${WITHDRAW_MIN} letters (kept in the log)`, ok: 'Withdraw it', danger: true });
+  if (why == null) return null;
+  if (why.trim().length < WITHDRAW_MIN) { toast(`Say why, in at least ${WITHDRAW_MIN} letters.`, 'err'); return null; }
+  return why.trim();
+}
+/** Withdraw payment no (2.82.0). Resolves true when it was withdrawn. */
+export async function withdrawNow(x) {
+  const why = await askWithdraw(x); if (!why) return false;
+  try {
+    const r = await run('adminWithdrawPayment', { no: x.no, why }, 'Withdrawing…');
+    toast(`${x.no} is withdrawn.${r.freed ? ` Its bank ${r.freed === 1 ? 'line is' : 'lines are'} free again.` : ''}`);
+    return true;
+  } catch (e) { toast(e.message, 'err'); return false; }
 }
 /** The payments a pair on the Doubles page holds back from Confirm (adminDoubles stops), for this payment; null when none. */
 export function heldNow(x) {

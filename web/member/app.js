@@ -262,7 +262,7 @@ async function loadAcct() {
   const gone = ((ACCT && ACCT.allCalls) || []).some((c) => c.open !== false && !open.some((o) => o.id === c.id) && !read.list.some((o) => o.id === c.id));
   const closed = gone ? await readClosed() : read;
   CLOSED = closed.failed ? null : closed;
-  ACCT = { calls: keptOwing().concat(open.filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), allCalls: open.concat(closed.list), closedOk: !closed.failed, payments: mine.docs.map((d) => d.data()) };
+  ACCT = { calls: keptOwing().concat(open.filter((c) => !(ME.arrears || {})[c.id] && joinedInTime(c))), allCalls: open.concat(closed.list), closedOk: !closed.failed, payments: mine.docs.map((d) => d.data()).filter((x) => x.status !== 'withdrawn') }; // 2.82.0: the server leaves a withdrawn recording out too (reads.js)
   return ACCT;
 }
 /** Contributions that were closed while this member still owed them, kept owing by the admins: shown and paid like open ones, first. */

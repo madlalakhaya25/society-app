@@ -202,6 +202,12 @@ function hideForMember(p, data, token) {
 }
 
 /**
+ * 2.82.0: a payment the admin who recorded it withdrew (withdraw.js) is gone for the member: not on Home, Pay, a receipt or anywhere
+ * else, as if it had never been recorded. It stays for full admins, with who withdrew it and why.
+ */
+export const hiddenFromMember = (token, path, data) => !!token && token.role === 'member' && String(path).split('/')[2] === 'payments' && !!data && data.status === 'withdrawn';
+
+/**
  * Read one document: { path } -> { exists, data }.
  * Read a collection: { parent, where: [[field, op, value]], orderBy: [field, dir], limit } -> { docs: [{ id, data }] }.
  * Every returned document passes canRead; a query that would return documents the caller may not
@@ -213,6 +219,7 @@ export async function read(token, q) {
     const s = await db().doc(String(q.path)).get().catch(() => null);
     if (!s) throw new ApiError('invalid-argument', 'Bad path.');
     if (!(await canRead(token, s.ref.path, s.exists ? s.data() : null, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
+    if (s.exists && hiddenFromMember(token, s.ref.path, s.data())) return { exists: false, data: null };
     return { exists: s.exists, data: s.exists ? hide(s.ref.path, s.data(), token, await adminRole(token, s.ref.path.split('/')[1], cache)) : null };
   }
   const parent = String((q && q.parent) || '');
@@ -236,6 +243,7 @@ export async function read(token, q) {
   for (const d of snap.docs) {
     const data = d.data();
     if (!(await canRead(token, d.ref.path, data, cache))) throw new ApiError('permission-denied', 'Missing or insufficient permissions.');
+    if (hiddenFromMember(token, d.ref.path, data)) continue;
     docs.push({ id: d.id, data: hide(d.ref.path, data, token, await adminRole(token, d.ref.path.split('/')[1], cache)) });
   }
   return { docs };
