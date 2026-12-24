@@ -22,6 +22,18 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **Files that never change are kept on the phone longer:** the proof-reading libraries for a year (their folders now carry their
   version), the how-to videos and the icons for a week. The pages, the code and the version are still checked every time.
 - **App icons are about 70% smaller** (the same pictures and sizes).
+
+## [2.66.1] - 2026-12-24
+
+**Why the nightly backup stopped, shown in the app.** Since 2.29.0 (19 Dec) the app accepts a backup only from the owner's own
+backup script, named by its Google client id in the Supabase secret `BACKUP_CLIENT_IDS`. That secret was never set, so every
+night since 20 Dec the script ran and the app refused it ("403"); the last backup is 19 Dec.
+
+### Added
+- When the owner's script is refused only because the app does not know its Google client yet, the app keeps that client id (it
+  is not secret) and **Storage and backups** (More > Super admin) says so in red with the id to put in `BACKUP_CLIENT_IDS`. It
+  disappears once a backup works. Calls from anyone who is not an owner keep nothing.
+
 ## [2.66.0] - 2026-12-24
 
 **Payment slips move to Google Drive after 4 months, so members can keep sending slips.** The app's free file storage is 1 GB.

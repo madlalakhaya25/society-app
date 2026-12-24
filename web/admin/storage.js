@@ -18,6 +18,7 @@ export function storageHtml(s) {
   const b = s.backup || {};
   const used = s.usedMb == null ? 'Could not be read' : `${s.usedMb} MB of ${Math.round(s.freeMb / 1024)} GB (${s.pct}%)`;
   return `${b.late ? `<p class="msg err" role="alert"><b>${esc(backupWords(b))}.</b> The owner's nightly backup should run every night. Open the backup script in Google Apps Script and look at its last runs.</p>` : ''}
+    ${s.refused ? `<p class="msg err" role="alert"><b>The app refused the backup script</b> (${esc(fmtWhen(new Date(s.refused.at)))}): it does not know this script's Google client yet. The developer sets the Supabase secret <b>BACKUP_CLIENT_IDS</b> to <b>${esc(s.refused.client)}</b> (not secret), then backups work again.</p>` : ''}
     ${s.oldScript ? '<p class="msg warn">The backup script is older than 2.66.0: it still backs up and copies slips, but no slip is deleted from the app until the new script is pasted in (see the steps in the CHANGELOG, 2.66.0).</p>' : ''}
     ${s.pct == null ? '' : `<span class="bar" role="img" aria-label="${esc(used)}"><i style="width:${Math.max(1, s.pct)}%${s.pct >= 80 ? ';background:var(--bad)' : ''}"></i></span>`}
     ${rows([['Storage used', used], ['Files of this society', s.files == null ? '' : `${s.files} · ${s.mb} MB`],
