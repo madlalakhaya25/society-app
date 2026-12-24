@@ -417,9 +417,9 @@ function audit() {
   for (const v of ['pay', 'family', 'report', 'history', 'me', 'help']) { await go(s, v); await s.waitForTimeout(700); await shot(s, 'm-' + v + '-in'); await go(s, 'home'); }
   // 2.49.0: My details is short rows: every row open.
   await go(s, 'me'); await s.waitForTimeout(300); await s.evaluate(() => document.querySelectorAll('#v-me details.merow').forEach((d) => { d.open = true; })); await shot(s, 'm-me-open'); await go(s, 'home');
-  // 2.33.0: Help starts with WhatsApp an admin and each question is a fold (one open here); Pay folds the date ("Paid today. Change").
+  // 2.33.0: Help starts with WhatsApp an admin (under the 2.80.0 bead band) and each question is a fold (one open here); Pay folds the date ("Paid today. Change").
   await go(s, 'help'); await s.waitForTimeout(500);
-  const hp = await s.evaluate(() => ({ first: (document.querySelector('#v-help > :not(.backtop):not(h1)') || {}).id || '', folds: document.querySelectorAll('#v-help .faq details').length, r15: /up to R15,000/.test(document.getElementById('v-help').textContent) }));
+  const hp = await s.evaluate(() => ({ first: (document.querySelector('#v-help > :not(.backtop):not(h1):not(#help-band)') || {}).id || '', folds: document.querySelectorAll('#v-help .faq details').length, r15: /up to R15,000/.test(document.getElementById('v-help').textContent) }));
   if (hp.first !== 'help-wa' || hp.folds !== 7 || !hp.r15) { famBad = true; console.log('HELP (2.33.0): expected WhatsApp an admin first, 7 folded questions and "up to R15,000", got ' + JSON.stringify(hp)); }
   await s.evaluate(() => { const d = document.querySelector('#v-help .faq details'); if (d) d.open = true; }); await shot(s, 'm-help-question'); await go(s, 'home');
   // 2.35.0: Pay is one step per screen: 1 the amount and our bank details, 2 how much, how and when, 3 the proof and Send.
