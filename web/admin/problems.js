@@ -19,7 +19,7 @@ function faultHtml(g) {
     <br><span class="muted">${esc([callerText(q.caller), q.from.join(' and '), secs(q.ms), q.version ? `version ${q.version}` : '', q.n > 1 ? `${q.n} records` : ''].filter(Boolean).join(' · '))}</span>
     ${q.messages.map((m) => `<br><span class="muted">${esc(m)}</span>`).join('')}</span></div>`;
   return `<details class="card fold prob"><summary><span class="psum"><b class="ph">${esc(opLabel(g.op))}</b> ${chip(`${g.n1} today · ${g.n7} in 7 days`, g.n1 ? 'bad' : 'info')}
-    <span class="psub">${esc(why)} · last ${esc(fmtWhen(g.last))}${g.screens.length ? ` · screens ${esc(g.screens.join(', '))}` : ''}${g.loads > 1 ? ` · ${g.loads} page loads` : ''}</span></span></summary>
+    <span class="psub muted">${esc(why)} · last ${esc(fmtWhen(g.last))}${g.screens.length ? ` · screens ${esc(g.screens.join(', '))}` : ''}${g.loads > 1 ? ` · ${g.loads} page loads` : ''}</span></span></summary>
     ${g.requests.map(req).join('')}${g.n7 > g.requests.length ? `<p class="muted">And ${g.n7 - g.requests.length} more.</p>` : ''}</details>`;
 }
 
