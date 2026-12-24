@@ -17,7 +17,7 @@ import { adminPinLinkSet, adminPinSignIn } from '../../supabase/functions/api/li
 import { addReset, resetBlock, RESET_DAYS } from '../../supabase/functions/api/lib/resets.js';
 import { notOwnBp } from '../../supabase/functions/api/lib/adminauth.js';
 import { noEmails, noAccounts } from '../../supabase/functions/api/lib/reads.js';
-import { audienceOk, slipsToDelete, migrateImport } from '../../supabase/functions/api/lib/migrate.js';
+import { audienceOk, migrateImport } from '../../supabase/functions/api/lib/migrate.js';
 import { handle, memberStillValid } from '../../supabase/functions/api/lib/app.js';
 import { memDb } from './memdb.mjs';
 
@@ -218,7 +218,8 @@ test('members never get an admin\'s email; limited admins never get a family\'s 
 
 /* ---------- 5. the backup script's Google client; the old import is off ---------- */
 
-test('backups and the slip archive accept only the configured Google client; the old import is switched off; slips are deleted only by a second owner', async () => {
+// 2.66.0: the second-owner rule for deleting slips was replaced by the owner's decision of 24 Dec 2026 (slipstore.test.mjs).
+test('backups and the slip archive accept only the configured Google client; the old import is switched off', async () => {
   const ids = ['111-made-up.apps.googleusercontent.com'];
   assert.strictEqual(audienceOk({ aud: ids[0] }, ids), true);
   assert.strictEqual(audienceOk({ aud: ids[0], azp: ids[0] }, ids), true);
@@ -228,14 +229,6 @@ test('backups and the slip archive accept only the configured Google client; the
   env.migrateOn = false;
   const r = await migrateImport('Bearer x.y.z', { sid: SID, mode: 'check' });
   assert.deepStrictEqual([r.status, r.body.error], [403, 'The import from the old app is switched off.']);
-  const pays = [
-    { no: 'P-1', file: 'a.jpg', archived: { by: OWNER, pendingDelete: true } },
-    { no: 'P-2', file: 'b.jpg', archived: { by: A, pendingDelete: true } },
-    { no: 'P-3', file: '', archived: { by: A, pendingDelete: false } },
-    { no: 'P-4', file: 'd.jpg' },
-  ];
-  assert.deepStrictEqual(slipsToDelete(pays, OWNER).map((p) => p.no), ['P-2'], 'never the copies this owner\'s own script made');
-  assert.deepStrictEqual(slipsToDelete(pays, A).map((p) => p.no), ['P-1']);
 });
 
 /* ---------- 9. the midnight check needs its key ---------- */

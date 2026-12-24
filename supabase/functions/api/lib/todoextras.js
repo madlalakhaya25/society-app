@@ -24,7 +24,7 @@ export const adminTodoExtras = onCall(async (req) => {
   const part = (name, f) => f().catch((e) => { failed.push(name); errors.push(e); console.error(`adminTodoExtras ${name}: ${e && e.message}`); return null; });
   const [dups, alerts, more] = await Promise.all([
     part('dups', () => duplicatesOf(sid, reads)),
-    full ? part('alerts', () => alertsOf(sid, society, reads)) : null,
+    full ? part('alerts', () => alertsOf(sid, society, reads, admin)) : null,
     full ? part('more', () => todoMoreOf(sid, society, reads)) : null,
   ]);
   // Nothing came back at all: fail as one call, so the error is kept with the others (the Problems page).

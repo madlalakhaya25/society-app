@@ -629,3 +629,5 @@ details.prob>summary .ph{font-size:var(--fs-big);margin-right:4px}
 details.prob>summary .psub{display:block;margin-top:4px;font-weight:400;font-size:var(--fs-small);color:var(--muted)}
 details.prob .urow{overflow-wrap:anywhere}
 .logf .logrow{display:flex;gap:8px;flex-wrap:wrap}.logf .logrow>div{flex:1 1 140px;min-width:0}
+/* 2.66.0: Storage and backups (storage.js): one number per line, the number on the right */
+.strows .urow b{text-align:right;white-space:nowrap}.strows .urow b.stbad{color:var(--bad-ink)}

@@ -33,6 +33,7 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'waiting' || v === 'society') return { v: who.super ? 'society' : 'more' };
   if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
   if (v === 'problems' && !who.super && !who.owner) return { v: 'more' }; // 2.64.0: Errors and slow calls, super admins and the owner
+  if (v === 'storage' && !who.super) return { v: 'more' }; // 2.66.0: Storage and backups, super admins
   // 2.47.0: Other tasks is only Confirm with one tap now (Needs your approval is on To do), so the old page opens that list.
   if (v === 'othertasks') return full ? { v: 'todo', tab: 'confirm' } : { v: 'more' };
   if (v === 'othertools') return { v: who.super ? 'othertools' : 'more' }; // 2.47.0: was at the end of Fix the money
@@ -49,7 +50,7 @@ export function moved(v, who = {}, tab = '') {
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', bankgap: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', othertasks: 'more', how: 'more', log: 'more', problems: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more',
+  more: 'more', othertasks: 'more', how: 'more', log: 'more', problems: 'more', storage: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more',
 };
 
 /**

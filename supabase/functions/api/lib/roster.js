@@ -4,6 +4,7 @@
 import * as rules from './rules.js';
 import { db } from './core.js';
 import * as ledger from './ledger.js';
+import { same } from './same.js';
 
 /** Messaging group: set by the old app (A to D), otherwise worked out from the BP number as the old app did. */
 const groupOf = (m) => (m.invite && m.invite.group) || (Number(String(m.bp).slice(3)) <= 92 ? 'A' : Number(String(m.bp).slice(3)) <= 184 ? 'B' : 'C');
@@ -22,19 +23,30 @@ function entry(m) {
   };
 }
 
-/** Put one member's entry into the roster inside a transaction (call after writing the member). */
-function put(tx, sid, rosterData, member) {
-  const ref = db().doc(`societies/${sid}/stats/roster`);
-  const list = ((rosterData && rosterData.list) || []).filter((e) => e.bp !== member.bp);
-  list.push(entry(member));
+/**
+ * Put members' entries into the roster inside a transaction (call after writing the members). 2.65.0: only what changed is written.
+ * Every member save used to rewrite the whole roster (88 KB) and the society document, even when nothing on them changed, so saves
+ * at the same moment waited for each other. Now the roster is written only when a member's entry is new or different, and the
+ * society's counts only when the numbers change. A missing roster (rosterData empty) is always written.
+ * Returns whether the roster was written.
+ */
+function put(tx, sid, rosterData, ...members) {
+  const old = (rosterData && rosterData.list) || [];
+  const fresh = [...new Map(members.map((m) => [m.bp, entry(m)])).values()]; // one entry each, the last one given
+  const kept = (e) => old.filter((x) => x.bp === e.bp);
+  if (rosterData && fresh.every((e) => kept(e).length === 1 && same(kept(e)[0], e))) return false;
+  const bps = new Set(fresh.map((e) => e.bp));
+  const list = old.filter((e) => !bps.has(e.bp)).concat(fresh);
   list.sort((a, b) => (a.bp < b.bp ? -1 : 1));
-  tx.set(ref, { list, updatedAt: new Date() });
-  tx.set(db().doc(`societies/${sid}`), { counts: counts(list) }, { merge: true });
+  tx.set(db().doc(`societies/${sid}/stats/roster`), { list, updatedAt: new Date() });
+  const now = counts(list);
+  if (!rosterData || !same(now, counts(old))) tx.set(db().doc(`societies/${sid}`), { counts: { ...now, at: new Date() } }, { merge: true });
+  return true;
 }
-/** Totals members may see on their home page (no names, no money). */
+/** Totals members may see on their home page (no names, no money). Saved with at: when they last changed. */
 function counts(list) {
   const act = list.filter((e) => e.st === 'active');
-  return { active: act.length, fullyActive: act.filter((e) => e.fa).length, waiting: list.filter((e) => e.st === 'waiting').length, at: new Date() };
+  return { active: act.length, fullyActive: act.filter((e) => e.fa).length, waiting: list.filter((e) => e.st === 'waiting').length };
 }
 
 /** Rebuild the whole roster from member documents (repair tool; about one read per member). */
@@ -42,7 +54,7 @@ async function rebuild(sid) {
   const snap = await db().collection(`societies/${sid}/members`).limit(ledger.LEDGER_MAX).get();
   const list = snap.docs.map((d) => entry(d.data())).sort((a, b) => (a.bp < b.bp ? -1 : 1));
   await db().doc(`societies/${sid}/stats/roster`).set({ list, updatedAt: new Date() });
-  await db().doc(`societies/${sid}`).set({ counts: counts(list) }, { merge: true });
+  await db().doc(`societies/${sid}`).set({ counts: { ...counts(list), at: new Date() } }, { merge: true });
   return list.length;
 }
 
@@ -62,4 +74,4 @@ function summary(list, society) {
   };
 }
 
-export { entry, put, rebuild, summary, groupOf };
+export { entry, put, counts, rebuild, summary, groupOf };

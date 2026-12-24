@@ -12,6 +12,7 @@ import { todoReads } from './todoreads.js';
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { samePeople, onwardLate, continuity, certsDue } from './checks.js';
+import { backupHealth } from './adminstorage.js';
 
 const STATEMENTS = 60;
 const day = (s) => (/^20\d\d-\d\d-\d\d$/.test(String(s || '')) ? String(s) : '');
@@ -19,16 +20,18 @@ const money = (v) => (v == null || v === '' || !isFinite(Number(v)) ? null : Mat
 
 export const adminAlerts = onCall(async (req) => {
   const { sid } = req.data || {};
-  const { society } = await asAdmin(req, sid, { full: true });
-  return alertsOf(sid, society, todoReads(sid));
+  const { society, admin } = await asAdmin(req, sid, { full: true });
+  return alertsOf(sid, society, todoReads(sid), admin);
 });
 
 /**
  * What adminAlerts answers, from the request's shared reads (todoreads.js; 2.63.1, so To do's one call adminTodoExtras reads the
  * members and requests once for every list): main members who are active or waiting, and paid or approved requests (2.20.0:
- * parts paid while members are still contributing).
+ * parts paid while members are still contributing). 2.66.0: for a super admin also backup, when the owner's last nightly backup
+ * was (adminstorage.js backupHealth: To do shows a row when it is more than 2 days old; a failed read leaves it out).
  */
-export async function alertsOf(sid, society, reads) {
+export async function alertsOf(sid, society, reads, admin = null) {
+  const backupP = admin && admin.super ? backupHealth(sid).catch(() => null) : null;
   const [members, requests, notSame] = await Promise.all([
     reads.membersIn('active', 'waiting'),
     reads.requestsIn('paid', 'approved'),
@@ -39,6 +42,7 @@ export async function alertsOf(sid, society, reads) {
     same: samePeople(members, notSame).map((x) => ({ ...x, an: names[x.a] || '', bn: names[x.b] || '' })),
     onward: onwardLate(requests),
     certs: { months: Number(society.certMonths || 0), due: certsDue(requests.filter((r) => r.status === 'paid'), society.certMonths).length },
+    ...(backupP ? { backup: await backupP } : {}),
   };
 }
 

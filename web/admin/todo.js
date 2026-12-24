@@ -2,7 +2,7 @@
 // To do, the first screen (2.10.0): the rows of work with their counts, each list with a button to the next one, payments on a
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
-import { S, full, $, sp } from './state.js';
+import { S, full, $, sp, superAdmin } from './state.js';
 import { view, back, busy, loadTodo, loadExtras, toast, empty, run, paintNavBadge, loading, roster, kv } from './shell.js';
 import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
@@ -19,6 +19,7 @@ import { holdsHtml, holdsWire } from './holdtalk.js';
 import { kinTodo } from './kin.js';
 import { payerWaiting } from './flags.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
+import { backupLineHtml } from './storage.js'; // 2.66.0: the owner's nightly backup is late (super admins)
 import { goneWords } from './sheet.js';
 import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, payoutsForMe } from './adminux.js';
 import { approvers, moneyNow } from './payouts.js';
@@ -147,6 +148,7 @@ function paintRows() {
   const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines();
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
+    ${superAdmin() && backupLineHtml(a) ? `<div class="today tdtop">${backupLineHtml(a)}</div>` : ''}
     ${appr && appr.n && appr !== r0 ? `<div class="today tdtop">${rowHtml(appr)}</div>` : ''}
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}

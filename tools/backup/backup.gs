@@ -17,9 +17,14 @@
  *
  * Payment slips: after each backup, slips of payments settled more than 90 days ago are copied from the app into
  * "Society app backups/Payment slips/<year-month>" in this Drive (up to 200 a night). Admins then see a "View (Google Drive)"
- * link on the payment; only people this folder is shared with can open it. 2.29.0: the app deletes its own copy only when a
- * second owner agrees: this script also asks the app to delete the copies that ANOTHER owner's script saved to their Drive.
- * With one owner, the app keeps its copies (and the Drive copy is there too).
+ * link on the payment; only people this folder is shared with can open it.
+ * 2.66.0 (the owner's decision of 24 Dec 2026): 4 months after a payment was settled, the app deletes its own copy of the slip, so
+ * the app's free storage does not fill up. Before each delete this script opens the Drive copy and checks that it is still there,
+ * not in the bin, and the same size as the app's file; the app deletes only the slips this check passed. Never a death
+ * certificate or any other file: only payment slips. Do not delete or move the "Payment slips" folder: it is the only copy then.
+ * Updating from an older copy of this script: paste this whole file over Code.gs and save. Nothing else changes (the same
+ * Google client, the same nightly trigger). An older script still backs up and copies slips, but the app never deletes a slip
+ * for it.
  */
 var BACKUP_URL = 'https://aobqjeejzbsyxapeykwn.supabase.co/functions/v1/api/backup';
 var BACKUP_SID = 'busizwe-phuthuma';
@@ -27,6 +32,7 @@ var BACKUP_FOLDER = 'Society app backups';
 var BACKUP_KEEP = 30;
 var ARCHIVE_URL = BACKUP_URL.replace(/\/backup$/, '/archive');
 var ARCHIVE_ROUNDS = 5;
+var ARCHIVE_V = 2; // 2.66.0: this script checks the Drive copy before the app deletes its own (the app needs 2 for a delete)
 
 function backupNow() {
   var res = UrlFetchApp.fetch(BACKUP_URL, {
@@ -52,7 +58,7 @@ function backupNow() {
   return out.count;
 }
 
-/** Copy old payment slips from the app into Drive (see the note at the top). Safe to run at any time. */
+/** Copy old payment slips from the app into Drive, then let the app delete its copies of old ones (see the note at the top). Safe to run at any time. */
 function archiveSlips() {
   var total = 0;
   for (var round = 0; round < ARCHIVE_ROUNDS; round++) {
@@ -63,22 +69,43 @@ function archiveSlips() {
       var r = UrlFetchApp.fetch(it.url, { muteHttpExceptions: true });
       if (r.getResponseCode() !== 200) return;
       var f = slipFolder_(it.month).createFile(r.getBlob().setName(it.name));
-      if (f && f.getId()) done.push({ no: it.no, driveId: f.getId() });
+      // 2.66.0: the Drive copy's size goes back too; the app keeps it only when it is the same as its own file.
+      if (f && f.getId()) done.push({ no: it.no, driveId: f.getId(), size: f.getSize() });
     });
     if (!done.length) break;
     total += archiveCall_({ sid: BACKUP_SID, op: 'done', items: done }).archived || 0;
     if (list.items.length < 40) break;
   }
   Logger.log('Copied ' + total + ' slips to Drive.');
-  // 2.29.0: the second owner's agreement: delete the app's copies of slips another owner's script already saved to Drive.
-  var deleted = 0;
-  for (var d = 0; d < ARCHIVE_ROUNDS; d++) {
-    var n = archiveCall_({ sid: BACKUP_SID, op: 'delete' }).deleted || 0;
-    deleted += n;
-    if (n < 40) break;
-  }
-  if (deleted) Logger.log('Deleted ' + deleted + ' slips from the app (saved to Drive by another owner).');
+  var deleted = deleteOldSlips_();
+  if (deleted) Logger.log('The app deleted its copy of ' + deleted + ' old slips (they are in Drive).');
   return total;
+}
+
+/**
+ * 2.66.0: the app lists the slips whose own copy may go (payment slips, settled more than 4 months ago, copied here). For each
+ * one this script checks the Drive copy: still there, not in the bin, the same size as the app's file. Only those are sent back
+ * to be deleted. A slip whose Drive copy is missing or different stays in the app (and is listed again tomorrow).
+ */
+function deleteOldSlips_() {
+  var deleted = 0;
+  for (var round = 0; round < ARCHIVE_ROUNDS; round++) {
+    var list = archiveCall_({ sid: BACKUP_SID, op: 'deleteList' });
+    if (!list.items || !list.items.length) break;
+    var checked = [];
+    list.items.forEach(function (it) {
+      try {
+        var f = DriveApp.getFileById(it.driveId);
+        if (!f.isTrashed() && f.getSize() === it.size) checked.push({ no: it.no, driveId: it.driveId, size: f.getSize(), checked: true });
+        else Logger.log(it.no + ': the Drive copy is in the bin or not the same size; the app keeps its copy.');
+      } catch (e) { Logger.log(it.no + ': the Drive copy was not found; the app keeps its copy.'); }
+    });
+    if (!checked.length) break;
+    var n = archiveCall_({ sid: BACKUP_SID, op: 'delete', items: checked }).deleted || 0;
+    deleted += n;
+    if (!n || list.items.length < 40) break;
+  }
+  return deleted;
 }
 
 /** 2.29.0: the Google client id of this script, for the Supabase secret BACKUP_CLIENT_IDS (see the set-up steps at the top). */
@@ -90,6 +117,7 @@ function showClientId() {
 }
 
 function archiveCall_(payload) {
+  payload.v = ARCHIVE_V;
   var res = UrlFetchApp.fetch(ARCHIVE_URL, {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getIdentityToken() }, payload: JSON.stringify(payload)
