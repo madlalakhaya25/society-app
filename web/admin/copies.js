@@ -9,12 +9,15 @@
 // One full admin is enough (2.22.1, the owner's decision; 2.31.0 made it wait for a second full admin; 2.34.0, the owner's trim of
 // 19 Dec 2026, made it one full admin again): the admin Claude works for (the owner) may approve them too. Never a payment of the
 // admin's own membership, and Claude itself never can (the server refuses both).
+// 2.69.0 (the owner: "bulk select"): "Tick all / Untick all" above the list and the count on the button ("Undo 3 ticked"); the amount on
+// the right of each card; the long explanation folded under "How this works". The same dry run, the same undo, one by one.
 import { esc, R, fmtDate, fmtWhen, itemText } from './format.js';
 import { S, $ } from './state.js';
 import { run, toast, loadTodo, empty } from './shell.js';
 import { askText } from './todoitems.js';
 import { renderTodo } from './todo.js';
 import { copyLineText, copyDryText, copyResults } from './robotread.js';
+import { tickBarHtml, undoLabel, wireTicks } from './ticks.js';
 
 /** One suggestion: ticked unless the server already says it cannot be undone (then why, in yellow). */
 function copyCard(x) {
@@ -23,7 +26,7 @@ function copyCard(x) {
   const rows = [['Copy of', copied], ['Bank line', copyLineText(x.line)], ['Why', x.reason], ['For', (x.items || []).map(itemText).join(', ')],
     ['Suggested by', `${x.by || 'Claude'}${x.at ? ', ' + fmtWhen(new Date(x.at)) : ''}`]].filter((r) => r[1]);
   return `<div class="card cpy">
-    <label class="check"><input type="checkbox" data-cpytick="${esc(x.no)}"${x.block ? ' disabled' : ' checked'}><span><b>${esc(x.no)}</b> · ${esc(x.bp)} · ${R(x.amount)}${x.paidOn ? `<small>Paid ${esc(fmtDate(x.paidOn))}, confirmed</small>` : ''}</span></label>
+    <label class="check"><input type="checkbox" data-cpytick="${esc(x.no)}"${x.block ? ' disabled' : ' checked'}><span><span class="mhead"><span><b class="nw">${esc(x.no)}</b> · <span class="nw">${esc(x.bp)}</span></span><b class="amt">${R(x.amount)}</b></span>${x.paidOn ? `<small>Paid ${esc(fmtDate(x.paidOn))}, confirmed</small>` : ''}</span></label>
     <div class="kv">${rows.map((r) => `<b>${esc(r[0])}</b><span>${esc(r[1])}</span>`).join('')}</div>
     ${x.block ? `<p class="msg warn">${esc(x.block)}</p>` : ''}
     <button class="link inl" type="button" data-cpyno="${esc(x.no)}">Not a copy: dismiss</button></div>`;
@@ -41,20 +44,18 @@ export function copiesHtml(list) {
   const top = resultsHtml();
   if (!list.length) return top + empty('Claude has not suggested undoing any payment.');
   const can = list.filter((x) => !x.block).length;
-  return `${top}<div class="card"><p>Claude found confirmed payments that look like copies of another confirmed payment of the same member: the same bank line recorded twice. Look at each one. Untick any that is not a copy.</p>
-    <p class="muted">Undoing works the same as Undo on one payment: the money comes out of the money record, the credit goes down, and anything it paid is owed again. You are the one who undoes them; it goes in the log with Claude's reason. Before anything is saved you see what each member will owe again.</p>
-    ${can ? `<button class="btn bad" type="button" data-cpygo="1" id="cpy-go">Undo the ${can} ticked</button>` : ''}</div>
+  return `${top}<div class="card"><p>Claude found confirmed payments that look like copies of another of the same member's payments: the same bank line recorded twice. Look at each one. Untick any that is not a copy.</p>
+    <details class="mhow"><summary>How this works</summary><p>Undoing works the same as Undo on one payment: the money comes out of the money record, the credit goes down, and anything it paid is owed again. You are the one who undoes them; it goes in the log with Claude's reason. Before anything is saved you see what each member will owe again.</p></details>
+    ${tickBarHtml('cpy', can, can)}${can ? `<button class="btn bad" type="button" data-cpygo="1" id="cpy-go">${undoLabel(can)}</button>` : ''}</div>
     ${list.map(copyCard).join('')}`;
 }
 
 /** The ticked payment numbers. */
 const ticked = () => [...document.querySelectorAll('input[data-cpytick]')].filter((i) => i.checked && !i.disabled).map((i) => i.dataset.cpytick);
 
-/** Keep the button's count in step with the ticks. */
+/** Keep the button's count in step with the ticks (2.69.0: and the Tick all bar). */
 export function copiesWire(box) {
-  const paint = () => { const b = $('cpy-go'), n = ticked().length; if (b) { b.textContent = `Undo the ${n} ticked`; b.disabled = !n; } };
-  box.querySelectorAll('input[data-cpytick]').forEach((i) => i.addEventListener('change', paint));
-  paint();
+  wireTicks(box, 'cpy', 'input[data-cpytick]', (n) => { const b = $('cpy-go'); if (b) { b.textContent = undoLabel(n); b.disabled = !n; } });
 }
 
 /** Ask before undoing: each payment with what it changes (the dry run). Resolves to the numbers to undo, or null. */

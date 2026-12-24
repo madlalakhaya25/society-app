@@ -4,12 +4,16 @@
 // lines as one payment, park and unpark, restore (super admin), reject or correct money out, a paid date to the bank date (super
 // admin), and the bank line keys once (super admin). A different admin confirms every payment recorded here, and a different full
 // admin approves a restore, a tie to a confirmed payment and every change to money out. Full admins only (the page is theirs).
+// 2.69.0: "Record each for its member": ticked lines that each show a member, each recorded for that member with the same call as the
+// row's own Record (adminRecordFromStatement, no items: what they owe, oldest first, the rest paid ahead), one after the other. Each is
+// its own payment a different admin confirms, as the money check's "Record all"; a line the server stops (it looks like a payment
+// already in the app, or it is tied already) is skipped and named, to record by hand.
 import { esc, R } from './format.js';
 import { $, superAdmin } from './state.js';
-import { run, toast, sentToSecond } from './shell.js';
+import { run, toast, sentToSecond, busy } from './shell.js';
 import { askSure, askText } from './todoitems.js';
 import { askRestore } from './super.js';
-import { rr, day, splitSum, splitRowHtml, outLines, otherNo, keysWords, MAX_SPLIT, MAX_GROUP } from './bankfix.js';
+import { rr, day, splitSum, splitRowHtml, outLines, otherNo, keysWords, eachHasMember, eachSend, eachWords, MAX_SPLIT, MAX_GROUP } from './bankfix.js';
 
 /** A bottom sheet with a form (as askText): resolves to what read() gives on OK (a falsy value keeps it open), or null. */
 function sheet(title, body, { ok = 'Save', danger = false, read, wire } = {}) {
@@ -110,6 +114,23 @@ async function ticked(rowOf, again) {
   }
 }
 
+/** 2.69.0: each ticked line recorded for the member it shows (asked once; each a payment a different admin confirms). */
+async function recordEach(rowOf, again) {
+  const list = [...$('bg-out').querySelectorAll('[data-bgtick]')].filter((c) => c.checked).map((c) => rowOf(c.dataset.bgtick)).filter(Boolean);
+  if (!eachHasMember(list)) return toast('Tick 2 or more lines that each show a BP number.', 'err');
+  const total = list.reduce((t, x) => t + Math.round(x.line.in * 100), 0);
+  if (!(await askSure(`Record ${list.length} bank lines (${rr(total)}), each for the member it shows? Each one pays what that member owes (oldest first) and the rest is paid ahead. A different admin confirms each one in To do.`, `Record ${list.length}`))) return;
+  const done = [], skipped = [];
+  busy(true, 'Recording…');
+  try {
+    for (const x of list) {
+      try { const r = await run('adminRecordFromStatement', eachSend(x), false); done.push(r.payNo); } catch (e) { skipped.push({ bp: x.bp, why: e.message }); }
+    }
+  } finally { busy(false); }
+  toast(eachWords(done, skipped), skipped.length ? 'err' : undefined);
+  again();
+}
+
 /** Park an unknown payer with a note (admins only), or unpark. */
 async function park(x, again) {
   const got = await sheet(`Park ${rr(Math.abs(x.amount))} · ${day(x.d)}`, `<p class="muted">${esc(x.desc || '')}</p>
@@ -168,6 +189,7 @@ export function wireFixes(r, rowOf, again) {
   const box = $('bg-out'), g = r.gap;
   const on = (sel, fn) => box.querySelectorAll(`[${sel}]`).forEach((b) => { if (b.dataset.bgwired) return; b.dataset.bgwired = '1'; b.onclick = () => fn(b); });
   on('data-bgticked', () => ticked(rowOf, again));
+  on('data-bgeach', () => recordEach(rowOf, again));
   on('data-bgpark', (b) => { const x = rowOf(b.dataset.bgpark); if (x) park(x, again); });
   on('data-bgunpark', async (b) => { if (!(await askSure('Unpark this bank line? It goes back to "payer not known". The note is kept.', 'Unpark'))) return; run('adminBankUnpark', { key: b.dataset.bgunpark }, 'Saving…').then(() => { toast('Unparked.'); again(); }, (e) => toast(e.message, 'err')); });
   on('data-bgreject', (b) => { const x = rowOf(b.dataset.bgreject); if (x) reject(x, g, again); });

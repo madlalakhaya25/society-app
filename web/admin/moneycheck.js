@@ -2,15 +2,20 @@
 // Check the bank statement (Money): one screen for the statement (2.10.0). The money check compares the statement with the
 // app and marks the waiting payments it finds "in the bank" (To do confirms those in one go; 2.9.0 took away the separate
 // "Match bank statement"), and under it sit the bank lines not linked to a member (was "Bank deposits" in More).
+// 2.69.0 (the owner: "cleaner ui on the buttons and money fixes", "bulk select"): each line shows the member and date on the left and
+// the amount on the right, with Record and Dealt with… as quiet links; "Record all" is the group's one filled button, at the top. Tick
+// several lines in a group (or Tick all) and save one "Dealt with…" note on each: each line is saved and logged on its own, exactly as
+// when it is done one by one.
 import { esc, fmtDate, R, methodLabel } from './format.js';
 import { parseStatement, lineKey } from './reconcile.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
 import { full, $ } from './state.js';
-import { busy, toast, view, backMoney, roster, run, kv, empty, loading } from './shell.js';
+import { busy, toast, view, backMoney, roster, run, empty, loading } from './shell.js';
 import { askSure, askText, recDeps } from './todoitems.js';
 import { downloadCsv } from './members.js';
 import { icon } from './ui.js';
+import { tickBarHtml, dealtLabel, wireTicks, dealtLine, dealtWords, mcTickable } from './ticks.js';
 
 /** Every row of text in a statement PDF (read on this phone with pdf.js; nothing is uploaded). */
 export async function pdfRows(file) {
@@ -66,6 +71,30 @@ function lineFor(x, parsed) {
   const l = parsed.lines.find((y) => lineKey(y) === x.key);
   return { bp: x.bp, amount: x.amount, date: x.date, line: x.line, amounts: l ? [l.in, l.bal] : [x.amount] };
 }
+/** A number or date that must not break over two lines. */
+const nw = (t) => `<span class="nw">${esc(t)}</span>`;
+/** A row is done (saved, recorded, put back): its words take the whole row, with no tick. */
+const settle = (row, html) => { row.className = 'mcrow mrow nt'; row.innerHTML = html; };
+/** One line of a group (2.69.0): its tick (when the group has several to deal with), who and when, the amount on the right, the bank's
+ *  words, what the app has, what to do, "Could be" payments, and its actions as quiet links. */
+function mcRow(k, x, i, ticks) {
+  const tick = ticks ? `<label class="bgtick"><input type="checkbox" data-mctick="${k}${i}"><span class="sr-only">Tick this line</span></label>` : '';
+  const could = (x.could || []).length ? `<div class="could"><p class="muted">Could be (no bank line yet, similar amount, same or next day):</p>${x.could.map((c, j) => `<div class="urow"><span><b>${nw(c.no)}</b> · ${esc(c.bp)} ${esc(c.member)} · ${R(c.amount)} · ${esc(fmtDate(c.date))} · ${esc(methodLabel(c.method))}${c.time ? ` · proof ${esc(c.time)}` : ''}${c.ref ? ` · "${esc(c.ref)}"` : ''}</span><button class="mini alt" type="button" data-mcpair="${k}${i}:${j}">Yes, this is it</button></div>`).join('')}</div>` : '';
+  const acts = k === 'S' ? (x.saved ? `<div class="mlinks"><button class="link inl" type="button" data-mcundo="${k}${i}">Put back on the list</button></div>` : '') : k === 'W' ? ''
+    : `<div class="mcact mlinks">${RECORDABLE.includes(k) && x.bp ? `<button class="link inl" type="button" data-mcrec="${k}${i}" aria-label="Record for ${esc(x.bp)}">Record</button>` : ''}<button class="link inl" type="button" data-mcdone="${k}${i}">Dealt with…</button></div>`;
+  return `<div class="mcrow mrow${tick ? '' : ' nt'}" data-mc="${k}${i}">${tick}<div class="mbody"><p class="mhead"><span>${x.bp ? `<b>${nw(x.bp)} ${esc(x.member)}</b> · ` : ''}${nw(fmtDate(x.date))}</span><b class="amt">${R(x.amount)}</b></p>
+    <p class="muted mdesc">${esc(x.line)}</p>${x.have ? `<p class="muted mdesc">App: ${esc(x.have)}</p>` : ''}<p class="mwhy">${esc(x.todo)}</p>${could}${acts}</div></div>`;
+}
+/** One group of the money check: the count and amount, "Record all" (member known), the Tick all bar with "Dealt with N ticked…" (shown
+ *  once a line is ticked), the lines. */
+function mcGroup(k, name, list) {
+  const rows = list.slice(0, 150), ticks = mcTickable(k, rows.length), withBp = k === 'A' ? list.filter((x) => x.bp) : [];
+  const all = withBp.length > 1 ? `<div class="mcbulk"><button class="btn" type="button" id="mc-recall">Record all ${withBp.length} (${R(withBp.reduce((t, x) => t + x.amount, 0))})</button>
+    <details class="mhow"><summary>How Record all works</summary><p>Each line is recorded for its member, for what they owe (oldest first) and the rest paid ahead. A different admin confirms each one in To do. A line that looks like a payment already in the app is skipped, to record by hand.</p></details></div>` : '';
+  const bulk = ticks ? `${tickBarHtml(`mc${k}`, rows.length)}<button class="btn alt hide" type="button" disabled data-mcdealt="${k}">${dealtLabel(0)}</button>` : '';
+  return `<details class="card fold"${k === 'W' && list.length ? ' open' : ''}><summary><h2>${esc(name)} <span class="chip ${!list.length || k === 'S' ? 'ok' : 'warn'}">${list.length} · ${R(list.reduce((a, x) => a + x.amount, 0))}</span></h2></summary>
+    ${list.length ? `${all}${bulk}<div data-mcgrp="${k}">${rows.map((x, i) => mcRow(k, x, i, ticks)).join('')}</div>` : '<p class="muted">Nothing here.</p>'}</details>`;
+}
 const MC_GROUPS = [
   ['W', 'In the bank, waiting for a check (can be confirmed)'],
   ['A', 'In the bank, member known, not in the app'], ['B', 'Paid twice (an extra joining fee)'], ['C', 'In the bank, payer not identified'],
@@ -94,9 +123,9 @@ function renderMoney(res, parsed, fig) {
   const calls = (fig.calls || []).slice(-3);
   const worklist = [].concat(...MC_GROUPS.map(([k, name]) => g[k].map((x) => [name, x.date, x.line, x.amount, x.bp, x.member, x.have, x.todo])));
   $('mc-out').innerHTML = `
-    <h2 class="sec">The statement</h2><div class="card">${kv([['Period', `${fmtDate(res.from)} to ${fmtDate(res.to)}`], ['Balance when cover started', `${R(c.balanceAtCover)} (${fmtDate(c.coverFrom)})`], ['Balance now', R(c.closing)], ['Lines read', res.counts.lines]])}
+    <h2 class="sec">The statement</h2><div class="card">${row('Period', `${nw(fmtDate(res.from))} to ${nw(fmtDate(res.to))}`)}${row(`Balance when cover started (${esc(fmtDate(c.coverFrom))})`, R(c.balanceAtCover))}${row('Balance now', R(c.closing))}${row('Lines read', res.counts.lines)}
       ${res.counts.unread ? `<p class="msg err">${res.counts.unread} line(s) could not be read exactly. Check the totals against the statement.</p>` : ''}</div>
-    <div class="card"><button class="btn" type="button" data-go="bankgap">See Bank vs app</button><p class="muted">One number for the bank and one for the app, and what makes up the difference, group by group, each with one button. Save this check first, so every line of this statement is kept.</p></div>
+    <div class="card"><button class="btn alt" type="button" data-go="bankgap">See Bank vs app</button><p class="muted">The difference group by group, each with one button. Save this check first (at the end), so every line of this statement is kept.</p></div>
     <details class="card fold"><summary><h2>Money in: bank against the app</h2></summary>
       ${row('Joining fees', `Bank ${R(t.bankFees)} · App ${R(t.appFees)}`, diff(t.bankFees, t.appFees))}
       ${row('Contributions (with paid ahead)', `Bank ${R(t.bankContrib)} · App ${R(t.appContrib)}`, diff(t.bankContrib, t.appContrib))}
@@ -107,17 +136,17 @@ function renderMoney(res, parsed, fig) {
       ${row('Joining fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
       ${row('Money out', R(c.outAfter))}${row('Bank charges', R(c.feesAfter))}${row('Balance now', R(c.closing))}
       ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:8px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</details>
-      ${outLinesOf(parsed).length ? `<div class="card"><button class="btn alt" type="button" id="mc-outsave">Save the money-out lines (${outLinesOf(parsed).length})</button><p class="muted">For Fix the money, Money out: a note of what left the bank (costs, bank charges, payments to families), so the costs and charges can be booked in the ledger there. The statement must be saved (Save this check). A line already saved is left as it is; nothing about the money changes.</p></div>` : ''}
+      ${outLinesOf(parsed).length ? `<div class="card"><button class="btn alt" type="button" id="mc-outsave">Save the money-out lines (${outLinesOf(parsed).length})</button><details class="mhow"><summary>How this works</summary><p>For Fix the money, Money out: a note of what left the bank (costs, bank charges, payments to families), so the costs and charges can be booked in the ledger there. The statement must be saved (Save this check). A line already saved is left as it is; nothing about the money changes.</p></details></div>` : ''}
     <details class="card fold"><summary><h2>The claim and the advance, from the app</h2></summary>
       ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from advance</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
       ${row('Contribution money in the bank', R(t.bankContrib))}
       ${row('= Paid directly for calls', R(t.appCalls))}${row('+ Advance received (paid ahead, and added by admins)', R(t.appAdvance + t.adminCredit))}
       ${row('+ Not in the app', R(Math.round((t.bankContrib - t.appCalls - t.appAdvance - t.adminCredit) * 100) / 100))}
       ${fig.advance ? `${row('Advance received, all time', R(fig.advance.receivedMember + fig.advance.receivedAdmin + (fig.advance.helpBack || 0) - fig.advance.removed - (fig.advance.helped || 0)))}${fig.advance.early ? row('− Kept for Help to finish (early help)', R(fig.advance.early)) : ''}${row('− Used on calls', R(fig.advance.used))}${row('= Still held for members', R(fig.advance.left + fig.advance.leftReturn), fig.advance.balanced ? '' : ' <span class="chip bad">Credit records differ</span>')}` : ''}</details>
-    <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => `<details class="card fold"${k === 'W' && g.W.length ? ' open' : ''}><summary><h2>${esc(name)} <span class="chip ${!g[k].length || k === 'S' ? 'ok' : 'warn'}">${g[k].length} · ${R(g[k].reduce((a, x) => a + x.amount, 0))}</span></h2></summary>${g[k].length ? g[k].slice(0, 150).map((x, i) => `<div class="mcrow" data-mc="${k}${i}"><p><b>${esc(x.bp)} ${esc(x.member)}</b> · ${R(x.amount)} · ${esc(fmtDate(x.date))}<br><span class="muted">${esc(x.line)}</span>${x.have ? `<br><span class="muted">App: ${esc(x.have)}</span>` : ''}<br>${esc(x.todo)}</p>${(x.could || []).length ? `<div class="could"><p class="muted">Could be (no bank line yet, similar amount, same or next day):</p>${x.could.map((c, j) => `<div class="urow"><span><b>${esc(c.no)}</b> · ${esc(c.bp)} ${esc(c.member)} · ${R(c.amount)} · ${esc(fmtDate(c.date))} · ${esc(methodLabel(c.method))}${c.time ? ` · proof ${esc(c.time)}` : ''}${c.ref ? ` · "${esc(c.ref)}"` : ''}</span><button class="mini" type="button" data-mcpair="${k}${i}:${j}">Yes, this is it</button></div>`).join('')}</div>` : ''}${k === 'S' ? (x.saved ? `<button class="link inl" type="button" data-mcundo="${k}${i}">Put back on the list</button>` : '') : k === 'W' ? '' : `<div class="mcact">${RECORDABLE.includes(k) && x.bp ? `<button class="mini" type="button" data-mcrec="${k}${i}" aria-label="Record for ${esc(x.bp)}">Record</button>` : ''}<button class="mini alt" type="button" data-mcdone="${k}${i}">Dealt with…</button></div>`}</div>`).join('') : '<p class="muted">Nothing here.</p>'}${k === 'A' && g.A.filter((x) => x.bp).length > 1 ? `<div class="mcbulk"><button class="btn" type="button" id="mc-recall">Record all ${g.A.filter((x) => x.bp).length} (${R(g.A.filter((x) => x.bp).reduce((t, x) => t + x.amount, 0))})</button><p class="muted">Each line is recorded for its member, for what they owe (oldest first) and the rest paid ahead. A different admin confirms each one in To do. A line that looks like a payment already in the app is skipped, to record by hand.</p></div>` : ''}</details>`).join('')}
-    <div class="row tools"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
-    ${res.matched.length || (res.waitSeen || []).length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length + g.W.length} matched lines)</button>` : ''}</div>
-    <p class="muted">"Save this check" keeps every line of the statement (for admins only), remembers the matched lines and marks their payments as seen, so the next check only shows what is new. "Dealt with…" saves your note on one line. Nothing about the money changes.</p>`;
+    <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => mcGroup(k, name, g[k])).join('')}
+    <div class="card">${res.matched.length || (res.waitSeen || []).length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length + g.W.length} matched lines)</button>` : ''}
+    <button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>
+    <details class="mhow"><summary>How this works</summary><p>"Save this check" keeps every line of the statement (for admins only), remembers the matched lines and marks their payments as seen, so the next check only shows what is new. "Dealt with…" saves your note on a line (tick several to save the same note on each). Nothing about the money changes.</p></details></div>`;
   $('mc-csv').onclick = () => downloadCsv('Bank statement check', ['Group', 'Date', 'Bank line or app record', 'Amount (R)', 'BP number', 'Member', 'What the app has', 'What to do'], worklist);
   if ($('mc-seen')) $('mc-seen').onclick = async () => {
     const wait = res.waitSeen || [], nos = [...res.seen, ...wait];
@@ -154,12 +183,37 @@ function renderMoney(res, parsed, fig) {
     } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
   };
   const item = (code) => g[code[0]][Number(code.slice(1))];
+  const draws = [], redraw = () => draws.forEach((d) => d()); // the Tick all bars, counted again after a line is done
   $('mc-out').querySelectorAll('[data-mcdone]').forEach((b) => { b.onclick = async () => {
     const x = item(b.dataset.mcdone); if (!x) return;
     const note = await askText('What is this line?', { label: `${R(x.amount)} · ${x.line}. Your note is kept, and the line is not shown again.`, ok: 'Save note', value: x.bp ? x.bp + ': ' : '' });
     if (!note) return;
-    run('adminSettleLines', { lines: [{ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note }] }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = `<p class="msg ok">Saved: ${esc(note)}</p>`; }, (e) => toast(e.message, 'err'));
+    run('adminSettleLines', { lines: [dealtLine(x, note)] }, 'Saving…').then(() => { settle(b.closest('.mcrow'), `<p class="msg ok">Saved: ${esc(note)}</p>`); redraw(); }, (e) => toast(e.message, 'err'));
   }; });
+  // 2.69.0: Tick all in a group, and one "Dealt with…" note saved on each ticked line, one call per line (each saved and logged on its
+  // own, as when it is done one by one; one that fails does not stop the others and keeps its tick).
+  $('mc-out').querySelectorAll('[data-mcgrp]').forEach((grp) => {
+    const k = grp.dataset.mcgrp, card = grp.closest('details'), btn = card.querySelector(`[data-mcdealt="${k}"]`);
+    if (!btn) return;
+    draws.push(wireTicks(card, `mc${k}`, '[data-mctick]', (n) => { btn.textContent = dealtLabel(n); btn.disabled = !n; btn.classList.toggle('hide', !n); }));
+    btn.onclick = async () => {
+      const boxes = [...card.querySelectorAll('[data-mctick]')].filter((c) => c.checked), list = boxes.map((c) => item(c.dataset.mctick)).filter(Boolean);
+      if (!list.length) return toast('Tick the lines first.', 'err');
+      const total = list.reduce((t, x) => t + x.amount, 0);
+      const note = await askText(`What are these ${list.length} lines?`, { label: `${list.length} lines, ${R(total)}. The same note is kept on each line, and they are not shown again.`, ok: `Save the note on ${list.length}` });
+      if (!note) return;
+      let ok = 0; const failed = [];
+      busy(true, 'Saving…');
+      try {
+        for (const [j, x] of list.entries()) {
+          try { await run('adminSettleLines', { lines: [dealtLine(x, note)] }, false); ok++; settle(boxes[j].closest('.mcrow'), `<p class="msg ok">Saved: ${esc(note)}</p>`); }
+          catch (e) { failed.push(e.message); }
+        }
+      } finally { busy(false); }
+      toast(dealtWords(ok, failed), failed.length ? 'err' : undefined);
+      redraw();
+    };
+  });
   $('mc-out').querySelectorAll('[data-mcpair]').forEach((b) => { b.onclick = () => {
     const [code, j] = b.dataset.mcpair.split(':'), x = item(code), c = x && (x.could || [])[Number(j)]; if (!c) return;
     const note = `Paired by hand with ${c.no} (${c.bp}): the bank reference is not the member's name`;
@@ -170,11 +224,11 @@ function renderMoney(res, parsed, fig) {
         if (why.trim().length < 10) return toast('Say which other line, in at least 10 letters. Nothing was saved.', 'err');
         return send(why.trim());
       }
-      b.closest('.mcrow').innerHTML = `<p class="msg ok">${esc(R(x.amount))} ${esc(x.line)} is ${esc(c.no)} for ${esc(c.bp)} ${esc(c.member)}.</p>`;
+      settle(b.closest('.mcrow'), `<p class="msg ok">${esc(R(x.amount))} ${esc(x.line)} is ${esc(c.no)} for ${esc(c.bp)} ${esc(c.member)}.</p>`); redraw();
     }, (e) => toast(e.message, 'err'));
     send();
   }; });
-  const recorded = (row, r) => { row.innerHTML = `<p class="msg ok">Recorded as ${esc(r.payNo)}. A different admin confirms it in To do.</p>`; };
+  const recorded = (row, r) => { settle(row, `<p class="msg ok">Recorded as ${esc(r.payNo)}. A different admin confirms it in To do.</p>`); redraw(); };
   $('mc-out').querySelectorAll('[data-mcrec]').forEach((b) => { b.onclick = () => {
     const x = item(b.dataset.mcrec); if (!x) return;
     const box = document.createElement('div'), send = lineFor(x, parsed), save = withSecond('adminRecordFromStatement');
@@ -194,7 +248,7 @@ function renderMoney(res, parsed, fig) {
       for (const x of todo) {
         const row = $('mc-out').querySelector(`[data-mc="A${g.A.indexOf(x)}"]`);
         try { const r = await run('adminRecordFromStatement', lineFor(x, parsed), false); x.done = r.payNo; ok++; if (row) recorded(row, r); }
-        catch (e) { skipped.push(x.bp); if (row) row.insertAdjacentHTML('beforeend', `<p class="msg err">Not recorded: ${esc(e.message)}</p>`); }
+        catch (e) { skipped.push(x.bp); if (row) (row.querySelector('.mbody') || row).insertAdjacentHTML('beforeend', `<p class="msg err">Not recorded: ${esc(e.message)}</p>`); }
       }
     } finally { busy(false); }
     toast(`${ok} recorded for a different admin to confirm.${skipped.length ? ` ${skipped.length} skipped (${skipped.join(', ')}): see the note on each.` : ''}`);
@@ -202,7 +256,7 @@ function renderMoney(res, parsed, fig) {
   };
   $('mc-out').querySelectorAll('[data-mcundo]').forEach((b) => { b.onclick = () => {
     const x = item(b.dataset.mcundo); if (!x) return;
-    run('adminSettleLines', { undo: x.key }, 'Saving…').then(() => { b.closest('.mcrow').innerHTML = '<p class="muted">Back on the list from the next check.</p>'; }, (e) => toast(e.message, 'err'));
+    run('adminSettleLines', { undo: x.key }, 'Saving…').then(() => { settle(b.closest('.mcrow'), '<p class="muted">Back on the list from the next check.</p>'); }, (e) => toast(e.message, 'err'));
   }; });
 }
 

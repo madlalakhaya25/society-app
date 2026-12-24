@@ -446,7 +446,7 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 @media (max-width:359px){.hsearch button{padding:0 12px}.grid .tile .badge{right:auto;left:30px}}
 .card.warnbox{border-left:5px solid var(--bad)}
 
-.mcbulk{margin-top:12px}.mcact{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.mcact .mini{flex:1 1 140px}
+.mcbulk{margin-top:12px}.mcact{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.mcact .mini{flex:0 1 auto}
 
 /* "Slip shows a different amount?" on a payment card (2.13.0): a small navy-outline button with the pen, under what the payment
    covers and above Reject. The card must stay under 700px tall (screens check), so the gaps in it are a little tighter. */
@@ -612,16 +612,38 @@ details.case[open] .chead{-webkit-line-clamp:unset}
 .bgbig{font-size:24px;font-weight:800;color:var(--warn);margin:8px 0;line-height:1.2}.bghead.ok .bgbig{color:var(--ok)}
 .bgbar{height:12px;border-radius:6px;background:var(--soft);overflow:hidden;margin:8px 0 4px}.bgbar span{display:block;height:100%;background:var(--ok-fill)}
 .bgrow{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.bgrow p{margin:4px 0;word-break:break-word}
-.bgties{margin:8px 0}.bgtie{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-weight:400;word-break:break-word;min-height:44px}
-.bgtie input{width:28px;height:28px;min-height:0;flex:none;margin:2px 0 0}
-.bgtiebox .mini{margin:0 0 8px 40px} /* 2.59.0: Forget a payer the app learned wrongly */
+.bgties{margin:8px 0}.bgtie{display:flex;gap:8px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-weight:400;word-break:break-word;min-height:44px}
+.bgtie input{width:28px;height:28px;min-height:0;flex:none;margin:8px 8px 0}
 .bggrp>.btn{margin:8px 0}
 /* The group's count and amount on its own line under the title, so a long title stays two lines on a 320px phone. */
 details.bggrp>summary h2 small.chip{display:flex;width:max-content;margin:4px 0 0}
 /* 2.58.0, Bank vs app R2 (bankfix.js): a tick per bank line (the whole label is 44px to tap), the split form's rows, careful buttons. */
-.bgtick{display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:44px;font-weight:700;margin:0}.bgtick input{width:28px;height:28px;min-height:0;flex:none;margin:0}
+.bgtick{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:44px;font-weight:700;margin:0}.bgtick input{width:28px;height:28px;min-height:0;flex:none;margin:0}
 .bgsplit{border-top:1px solid var(--line);padding-top:8px;margin-top:8px}.bglines p{margin:4px 0;word-break:break-word}
 .mini.alt.bad{color:var(--bad);border-color:var(--bad)}
+/* 2.69.0, the money fix screens (Bank vs app, the money check, Payments recorded twice, Payers): a row is its tick (if any), what it is on
+   the left and the amount on the right, the bank's words, why, and its actions as quiet links (44 px to tap); one filled button per
+   group, under a "Tick all" bar with the count (ticks.js). Nothing wider than a 320px phone. */
+.mrow{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 8px;align-items:start}.mrow.nt{grid-template-columns:minmax(0,1fr)}
+.mrow>.bgtick,.mrow>label.check{align-self:start;margin:0}
+.mbody{display:block;min-width:0}
+.mhead{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;margin:4px 0;font-weight:600}
+.mhead>span{min-width:0;overflow-wrap:anywhere}
+.mhead .amt{flex:none;margin-left:auto;font-weight:800;color:var(--navy);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.mbody .mdesc,.mbody .mwhy{display:block;margin:2px 0;font-size:var(--fs-small);overflow-wrap:anywhere}
+.mbody .mwhy{color:var(--text)}
+.mlinks{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin-top:0}.mlinks .link.inl{padding:0;display:inline-flex;align-items:center}
+.card .link.inl.bad,.fold .link.inl.bad{color:var(--bad)}
+.mlinks.mind{margin-left:52px}
+.card label.link.inl{display:inline-flex;align-items:center;justify-content:center;width:100%;margin-top:4px}
+.tickbar{display:flex;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap;margin-top:8px;padding-top:4px;border-top:1px solid var(--line)}
+.tickbar .tbn{color:var(--muted);font-size:var(--fs-small);font-weight:700}
+.tickbar .link.inl{padding:0 0 0 8px}
+.tickbar+.btn{margin-top:4px}
+details.mhow{margin:4px 0 8px}details.mhow>summary{min-height:44px;display:flex;align-items:center;padding:0;font-size:var(--fs-small)}
+details.mhow p{font-size:var(--fs-small);color:var(--muted);margin:4px 0 8px}
+.bgtie .mbody{flex:1}
+.bgtiebox{border-top:1px solid var(--line)}.bgtiebox .bgtie{border-top:0}
 
 /* 2.64.0: Errors and slow calls (problems.js): each fault group folds; its call, a count, and one muted line of why and where. */
 details.prob>summary .psum{flex:1;min-width:0;overflow-wrap:anywhere}

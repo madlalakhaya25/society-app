@@ -2,6 +2,33 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.69.0] - 2026-12-24
+
+**Cleaner money screens, and ticking many at once.** The owner asked for "cleaner ui on the buttons and money fixes" and "bulk select
+available in money fixes?". Admins only. No rule changed: everything ticked goes through the same steps and the same approvals as
+when it is done one by one (never fewer admins). How lines are matched is not changed.
+
+### Added
+- **Tick all / Untick all** above the likely ties (Bank vs app) and above Payments recorded twice (To do). A line says how many are
+  ticked, and the button says what one tap does: "Tie 12 ticked", "Undo 3 ticked".
+- **"Dealt with…" on several lines at once** in the bank statement check: tick lines in a group (or Tick all), tap "Dealt with 4
+  ticked…", write one note. The note is saved on each line and logged for each line, as when it is done one by one.
+- **"Record each for its member"** in Bank vs app, beside the button for the ticked lines, when every ticked line in the "In the bank"
+  groups shows a BP number: each line becomes its own payment for that member (what they owe first, oldest first, the rest paid
+  ahead), waiting for a different admin to confirm it, as "Record all" in the bank statement check. A line the app stops (it looks
+  like a payment already in the app, or it is tied already) is skipped and named, to record by hand.
+
+### Changed
+- **Bank vs app, the bank statement check and Payments recorded twice:** each line shows its date and member on the left and the
+  amount on the right; numbers such as P-0503 and BP-0101 no longer break over two lines. A line's own actions (Record, Add a note,
+  Park it, Put back, Reject, Correct, Dealt with…) are quiet links instead of a wall of buttons. Each group has one filled button;
+  the button for ticked lines appears once a line is ticked, with the count ("Record 2 ticked as one payment").
+- Long explanations are folded under "How this works" (ticking, Record all, saving the check, money-out lines, Payments recorded
+  twice). "Record all" is at the top of its group, and "Save this check" comes before "Download the work list".
+- Bank vs app: "Or its CSV file" is a link under the upload button; what Bank and App mean moved into "How this works".
+- Payers: Forget and Take off are small buttons beside the member instead of full-width ones. Fix the money: the buttons of a money-out
+  line keep their own width.
+
 ## [2.68.0] - 2026-12-24
 
 **Sending a slip keeps working as the payments grow.** Each slip a member sent made the server read every payment waiting for a
