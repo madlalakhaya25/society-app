@@ -69,13 +69,16 @@ export async function recordViews({ sid, side, screens }, ip) {
 const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
+/** 2.68.0: the fields of a payment the two usage pages count with (when it came, who sent it, its status and when it was decided). */
+const USAGE_FIELDS = ['no', 'receivedAt', 'recordedBy', 'status', 'decidedAt'];
+
 /** Numbers for the admins' "How the app is doing" page. No money amounts and no names. */
 export const adminUsage = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid);
   const now = Date.now(), d24 = now - DAY, d7 = now - 7 * DAY;
   const col = async (c) => (await db().collection(`societies/${sid}/${c}`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-  const pays = async () => (await ledger.readAll(db().collection(`societies/${sid}/payments`), 'no', 'payments')).map((d) => ({ id: d.id, ...d.data() })); // 2.30.0: page by page
+  const pays = async () => (await ledger.readAll(ledger.only(db().collection(`societies/${sid}/payments`), USAGE_FIELDS), 'no', 'payments')).map((d) => ({ id: d.id, ...d.data() })); // 2.30.0: page by page; 2.68.0: these fields only
   const [members, seen, usage, payments, errors] = await Promise.all([col('members'), col('seen'), col('usage'), pays(), col('errors')]);
 
   const active = members.filter((m) => m.status === 'active');
@@ -126,7 +129,7 @@ export const adminInsights = onCall(async (req) => {
   if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can see this.');
   const now = Date.now(), d7 = now - 7 * DAY, today = dayKey(now);
   const col = async (c) => (await db().collection(`societies/${sid}/${c}`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-  const pays = async () => (await ledger.readAll(db().collection(`societies/${sid}/payments`), 'no', 'payments')).map((d) => ({ id: d.id, ...d.data() })); // 2.30.0: page by page
+  const pays = async () => (await ledger.readAll(ledger.only(db().collection(`societies/${sid}/payments`), USAGE_FIELDS), 'no', 'payments')).map((d) => ({ id: d.id, ...d.data() })); // 2.30.0: page by page; 2.68.0: these fields only
   const [members, seen, usage, payments, errors, approvals, requests, logAll] = await Promise.all([
     col('members'), col('seen'), col('usage'), pays(), col('errors'), col('approvals'), col('requests'),
     db().collection(`societies/${sid}/log`).orderBy('at', 'desc').limit(3000).get().then((r) => r.docs.map((d) => d.data())),

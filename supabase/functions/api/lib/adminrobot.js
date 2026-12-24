@@ -89,7 +89,7 @@ export const adminRobotQueue = onCall(async (req) => {
   const letterTodo = live.filter((r) => r.bankLetter && r.bankLetter.file && !r.bankLetter.robotRead && !r.bankLetter.facts).sort(byAge);
   const letters = await Promise.all(letterTodo.slice(0, QUEUE_MAX).map(async (r) => ({ no: r.no, letter: { url: await link(r.bankLetter.file), ext: ext(r.bankLetter.file) } })));
 
-  const { open, pays } = await openDoubles(sid);
+  const { open } = await openDoubles(sid);
   const pairTodo = open.filter((x) => !x.robotNote);
   const lines = {};
   if (pairTodo.length) {
@@ -98,7 +98,10 @@ export const adminRobotQueue = onCall(async (req) => {
       for (const n of l.payNos || []) (lines[n] = lines[n] || []).push({ key: d.id, date: l.d || '', amount: Number(l.amount || 0), bps: refFacts(l.desc).bps, robot: !!l.robot });
     }
   }
-  const byNo = Object.fromEntries(pays.map((p) => [p.no, p]));
+  // 2.68.0: the whole payment, for the pairs sent only (openDoubles reads a few fields of every payment).
+  const sideNos = [...new Set(pairTodo.slice(0, QUEUE_MAX).flatMap((x) => [x.a.no, x.b.no]))];
+  const byNo = Object.fromEntries((sideNos.length ? await db().getAll(...sideNos.map((n) => col('payments').doc(n))) : [])
+    .filter((s) => s.exists).map((s) => [s.data().no, s.data()]));
   const side = async (no) => {
     const p = byNo[no] || {};
     const rr = p.robotRead;

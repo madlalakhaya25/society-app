@@ -14,6 +14,17 @@ import { onCall, HttpsError, fail, db, env } from './core.js';
 import { log, memberBy } from './adminauth.js';
 import { lineNow } from './callline.js';
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
+/** 2.68.0: what the "slip picture looks like" check reads of other payments (checks.nearCopies and the admin's note). */
+export const NEAR_FIELDS = ['no', 'bp', 'amount', 'phash', 'fileHash', 'status'];
+/**
+ * Waiting and confirmed payments whose slip picture looks like this one (checks.nearCopies), for a slip being sent.
+ * 2.68.0: reads only payments that have a fingerprint (phash > '': nearCopies needs one) and only NEAR_FIELDS, page by page. Before,
+ * every waiting and confirmed payment was read whole (1.05 MB on 24 Dec 2026), and from 5,000 of them every slip would have failed.
+ */
+export async function nearSlips(sid, phash, fileHash) {
+  const q = db().collection(`societies/${sid}/payments`).where('status', 'in', ['to-check', 'confirmed']).where('phash', '>', '');
+  return checks_.nearCopies('', phash, fileHash, (await ledger.only(q, NEAR_FIELDS).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data()));
+}
 /** What a super admin viewing as a member is told when something would change. */
 export const VIEW_ONLY = 'Viewing as a member is read only. Nothing can be changed.';
 export const MAX_CERT_BYTES = 8 * 1024 * 1024;
@@ -211,7 +222,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '') {
   // dated before the contribution it pays was opened: flagged for the admin, never refused (checks.js).
   const phash = /^[0-9a-f]{16}$/.test(String((d.file || {}).phash || '')) ? d.file.phash : '';
   if (phash) {
-    const near = checks_.nearCopies('', phash, fileHash, (await db().collection(`societies/${sid}/payments`).where('status', 'in', ['to-check', 'confirmed']).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data()));
+    const near = await nearSlips(sid, phash, fileHash);
     for (const x of near.slice(0, 3)) checks.push(`Slip picture looks like ${x.no} (${x.bp}, ${rand(x.amount)})`);
   }
   const early = checks_.slipBeforeCall([paidOn], items, callsSnap.docs.map((x) => ({ id: x.id, ...x.data() })));

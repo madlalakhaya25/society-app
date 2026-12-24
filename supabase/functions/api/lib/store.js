@@ -55,6 +55,25 @@ export const pgCodeOf = (text) => (String(text || '').match(/"code"\s*:\s*"([0-9
 
 /** The most rows the database returns for one read (doc_query caps max_rows at 5000). */
 export const READ_CAP = 5000;
+/**
+ * 2.68.0: a read of "every row" (a limit of READ_CAP or more, in path order) goes on page by page past READ_CAP, up to this many rows.
+ * Past it, it fails loudly as before.
+ */
+export const ALL_MAX = 200000;
+/**
+ * 2.68.0: the database's "function not found" (PostgREST PGRST202). doc_query's new arguments (fields, after_path, migration
+ * 20261224160000) are refused like this while the database is older than this server: the server then reads the old way.
+ */
+export const isOldDb = (e) => !!e && e.status === 404 && e.pgrst === 'PGRST202';
+/** How long a server that met an older database reads the old way before trying the new arguments again. */
+const OLD_DB_RETRY_MS = 60000;
+/** The fields asked for that a document has, with their values as stored: what doc_query's fields gives (2.68.0). */
+export const pickFields = (data, fields) => {
+  if (!data || typeof data !== 'object') return data;
+  const o = {};
+  for (const k of fields) if (Object.prototype.hasOwnProperty.call(data, k)) o[k] = data[k];
+  return o;
+};
 
 /** Create a store bound to one project. url: project URL; key: service key (server only). */
 export function createStore({ url, key, fetchImpl = fetch }) {
@@ -69,6 +88,7 @@ export function createStore({ url, key, fetchImpl = fetch }) {
       // 2.64.0: keep the database's own error code (57014 is a statement timeout), for the problems list (errlog.js).
       const e = new StoreError(`Database error (${res.status}): ${text.slice(0, 300)}`);
       e.status = res.status; e.pg = pgCodeOf(text);
+      e.pgrst = (String(text).match(/"code"\s*:\s*"(PGRST\d+)"/) || [])[1] || ''; // 2.68.0: PostgREST's own code (isOldDb)
       throw e;
     }
     return text ? JSON.parse(text) : null;
@@ -118,6 +138,28 @@ export function createStore({ url, key, fetchImpl = fetch }) {
     const e = new StoreError('Conflict'); e.conflict = true; throw e;
   };
 
+  const snapshot = (rows) => new QuerySnapshot((rows || []).map((x) => new DocSnapshot(new DocRef(x.path), x.data, x.version)));
+  /**
+   * 2.68.0: one doc_query read. fields and after (a path) use the new arguments, sent only when needed, so an ordinary read is the
+   * same call as before. While the database is older than this server (released first: "function not found"), fields are picked here
+   * from whole documents (the same answer), and a page after the first cannot be read: null, and the caller fails as before.
+   */
+  let oldDbUntil = 0;
+  const page = async (args, fields, after) => {
+    if ((fields || after != null) && Date.now() >= oldDbUntil) {
+      try {
+        return (await rpc('doc_query', { ...args, ...(fields ? { fields } : {}), ...(after != null ? { after_path: after } : {}) })) || [];
+      } catch (e) {
+        if (!isOldDb(e)) throw e;
+        oldDbUntil = Date.now() + OLD_DB_RETRY_MS;
+        console.error('store: the database does not know doc_query fields/after_path yet; reading the old way');
+      }
+    }
+    if (after != null) return null;
+    const rows = (await rpc('doc_query', args)) || [];
+    return fields ? rows.map((x) => ({ ...x, data: pickFields(x.data, fields) })) : rows;
+  };
+
   class Query {
     constructor(path, opts = {}) { this.path = path; this.o = { filters: [], order: null, desc: false, limit: 1000, group: false, ...opts }; }
     where(f, op, v) { return new Query(this.path, { ...this.o, filters: this.o.filters.concat([{ f, op, v: encode(v) }]) }); }
@@ -125,17 +167,41 @@ export function createStore({ url, key, fetchImpl = fetch }) {
     limit(n) { return new Query(this.path, { ...this.o, limit: n, paged: false }); }
     /** 2.30.0: one page of a read that goes on to the next page itself (ledger.readAll): a full page is expected, not a warning. */
     page(n) { return new Query(this.path, { ...this.o, limit: n, paged: true }); }
+    /**
+     * 2.68.0: only these top-level fields of each document (Firestore's select). A document without a field comes back without it,
+     * as before; nothing else changes (the same rows, in the same order). Keeps the reads small: a slip sent read 1.05 MB of payments
+     * to compare 16-letter picture fingerprints.
+     */
+    select(...fields) {
+      const list = [...new Set(fields.flat().map(String))];
+      if (!list.length || list.some((f) => !f || f.includes('.'))) throw new StoreError('select() takes top-level field names');
+      return new Query(this.path, { ...this.o, fields: list });
+    }
     async get() {
-      const rows = await rpc('doc_query', { parent_path: this.path, filters: this.o.filters, order_field: this.o.order,
-        order_desc: this.o.desc, max_rows: this.o.limit, grp: this.o.group, count_only: false });
-      const n = (rows || []).length;
+      const args = (max) => ({ parent_path: this.path, filters: this.o.filters, order_field: this.o.order,
+        order_desc: this.o.desc, max_rows: max, grp: this.o.group, count_only: false });
+      // 2.68.0: "every row" (a limit of READ_CAP or more, in path order): page after page, each starting after the last path read.
+      // A row is never read twice (paths are unique and only go up), and a row that matches all along is never missed.
+      const every = !this.o.paged && this.o.limit >= READ_CAP && !this.o.order;
+      let rows = await page(args(this.o.limit), this.o.fields, null);
+      if (every && rows.length >= READ_CAP) {
+        rows = rows.slice();
+        for (;;) {
+          if (rows.length >= ALL_MAX) throw new StoreError(`Too many rows in ${this.path.split('/').pop()} to read (${rows.length}): nothing was shown, so no total is wrong. Ask a developer.`);
+          const more = await page(args(READ_CAP), this.o.fields, rows[rows.length - 1].path);
+          if (more == null) break; // the database is older than this server: it cannot go on, so the read fails below, as before
+          rows.push(...more);
+          if (more.length < READ_CAP) return snapshot(rows);
+        }
+      }
+      const n = rows.length;
       // 2.30.0: the database never returns more than READ_CAP rows. A read that asked for that many and came back full has left
-      // rows out, so it fails loudly instead of giving a part as if it were all (money totals above all). Reads of collections
-      // that grow past it go page by page (ledger.readAll).
+      // rows out, so it fails loudly instead of giving a part as if it were all (money totals above all). Since 2.68.0 only a read
+      // in another order, or one while the database is older than the server, can still end here.
       if (!this.o.paged && this.o.limit >= READ_CAP && n >= READ_CAP) throw new StoreError(`Too many rows in ${this.path.split('/').pop()} to read in one go (${n}): nothing was shown, so no total is wrong. Ask a developer.`);
       // A read that comes back full may have left rows out: say so loudly (the function logs), never quietly.
       if (!this.o.paged && n >= this.o.limit && this.o.limit >= 1000) console.error(`store: ${this.path} read stopped at ${this.o.limit} rows; later rows were left out`);
-      return new QuerySnapshot((rows || []).map((x) => new DocSnapshot(new DocRef(x.path), x.data, x.version)));
+      return snapshot(rows);
     }
     count() {
       return { get: async () => {

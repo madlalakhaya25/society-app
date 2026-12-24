@@ -180,8 +180,7 @@ export const adminPayerBackfill = onCall(async (req) => {
   if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can do this.');
   const rows = async (c, q = (x) => x) => {
     const docs = (await q(SID_COL(sid, c)).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-    if (docs.length >= ledger.LEDGER_MAX) fail(`Too many ${c} to read in one go (${docs.length}). Ask a developer.`);
-    return docs;
+    return docs; // 2.68.0: every row (store.js reads on page by page past 5,000, or fails itself when it cannot)
   };
   const [payments, deposits, statementLines, payers, links] = await Promise.all([
     rows('payments', (q) => q.where('status', '==', 'confirmed')), rows('deposits'), rows('statementLines'), loadPayers(sid), rows('payerLinks'),
