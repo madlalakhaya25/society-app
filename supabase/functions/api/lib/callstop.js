@@ -62,7 +62,7 @@ async function stopTx(sid, admin, { no, callId, why }, now) {
     fixOnce(tx, sid, admin);
     tx.update(at(sid, `calls/${callId}`), { open: false, closedAt: call.open === false ? call.closedAt || now : now, ...(call.open === false ? {} : { closedBy: admin.name }), stopped: { at: now, by: admin.name, no, doneAt: null } });
     tx.delete(at(sid, `private/calls/requests/${no}`)); // so a new approval opens a new contribution (approveOnce)
-    if (boost) tx.update(at(sid, `boosts/${no}`), { active: false, callStopped: true, stopped: boost.stopped || { at: now, by: admin.name } });
+    if (boost) tx.update(at(sid, `boosts/${no}`), { active: false, callStopped: true, ...((boost.done || {}).kind === 'off' ? { done: null } : {}), stopped: boost.stopped || { at: now, by: admin.name } });
     tx.update(at(sid, `requests/${no}`), {
       status: 'disputed', callId: null, inLine: null, updatedAt: now, phoned: false,
       approvedAt: null, approvedBy: null, approvedByEmail: null, secondApprovalBy: null, firstApproval: null, potTop: null, boost: null, payAccountKey: null, payoutBack: null,
@@ -136,8 +136,10 @@ export async function runStop(sid, callId, now = Date.now()) {
     } catch (e) { await failed(sid, `${callId} ${m0.bp}`, e, errors); stuck.push({ bp: m0.bp, why: 'it could not be saved: it is tried again' }); }
   }
   const b = (await at(sid, `boosts/${s.no}`).get()).data();
-  if (b && b.callStopped && b.callId === callId && !b.done) {
-    for (const bp of Object.keys(b.gifts || {})) {
+  // Also what was written off after 90 days (boost.js): the family gets nothing, so it goes back. boosts.back says what each still has to get.
+  const out = (x) => Object.keys(x.gifts || {}).filter((bp) => c2(c2((x.gifts[bp] || {}).amount) - c2((x.back || {})[bp])) > 0);
+  if (b && b.callStopped && b.callId === callId && (!b.done || b.done.kind === 'off' || out(b).length)) {
+    for (const bp of out(b)) {
       try { const got = await giftBack(sid, s.no, bp, { society, now }); if (got > 0) { givers += 1; gifts = c2(gifts + got); } } catch (e) { await failed(sid, `${callId} gift ${bp}`, e, errors); stuck.push({ bp, why: 'their help could not be given back: it is tried again' }); }
     }
     const f = (await at(sid, `boosts/${s.no}`).get()).data(), back = c2(Object.values(f.back || {}).reduce((t, a) => t + c2(a), 0)), given = c2(Object.values(f.gifts || {}).reduce((t, g) => t + c2(g && g.amount), 0));
