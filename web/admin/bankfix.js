@@ -116,3 +116,14 @@ export const keysHtml = () => `<details class="card fold" id="bg-keys"><summary>
   <button class="btn hide" type="button" id="bg-krun">Add the keys</button></details>`;
 /** What the dry run found, in words. */
 export const keysWords = (r) => `${r.add} ${r.add === 1 ? 'deposit gets its key' : 'deposits get their key'}. ${r.have} already ${r.have === 1 ? 'has it' : 'have it'}. ${r.left} ${r.left === 1 ? 'is' : 'are'} not on a saved statement yet.`;
+
+/**
+ * Bank vs app with nothing apart (2.80.0): "Bank and app agree" with the bead diamond (mark) only when nothing is left to fix. Groups
+ * that cancel each other out are still to fix, so then it is said plainly. money: the screen's own way of writing amounts.
+ */
+export function zeroApartHtml(g, toFix, money, mark) {
+  const nums = `<p class="bgnums">Bank <b>${money(g.bank)}</b> · App <b>${money(g.app)}</b></p>`;
+  return toFix ? `${nums}<p class="bgbig">R0.00 apart, ${toFix} to fix</p>`
+    : `<div class="bgagree">${mark}<h2>Bank and app agree</h2><p class="bgbig">R0.00 apart</p>${nums}</div>`;
+}
+

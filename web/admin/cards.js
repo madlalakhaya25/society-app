@@ -4,6 +4,7 @@
 import { nameCase } from './names.js';
 import { rand, fmtDay as appDay } from './fmt.js'; // 2.79.0: amounts as in the app ("R8,550"), on every picture
 import { beadCount, clothBeads, clothCols, iconBeads, HEX } from './beads.js';
+import { partsOf } from './parts.js';
 
 const W = 1080, H = 1350;
 const NAVY = '#0B1F45', NAVY2 = '#1B3F7A', GOLD = '#EBB963', GOLD2 = '#EBB963', CREAM = '#F6F0E6', INK = '#1B2B40', MUTED = '#4A5468', WHITE = '#FFFFFF';
@@ -297,13 +298,23 @@ export function thanksAmount(paid, limit) {
   return p > 0 ? (l > 0 ? Math.min(p, l) : p) : l;
 }
 
+/**
+ * The day for the after-death picture, from the contribution (c) and its request (r, or null when it could not be read). c.paidAt
+ * moves with every later part, the R500 release and "finish", so the day is the last part's own. Paid in parts and no request: no day.
+ */
+export function familyPaidDay(c, r) {
+  const list = partsOf(r);
+  if (list.length) return { paidOn: list[list.length - 1].paidAt, paidLast: list.length > 1 };
+  return { paidOn: c.partsPaid || c.heldBack ? '' : c.paidAt, paidLast: false };
+}
+
 /** The words on the after-death picture (pure, so a test can read them). d: as thanksCard. Gentle words: nothing cheerful. */
 export function thanksText(d) {
   const day = appDay(d.paidOn), on = day ? ` on ${day}` : '';
   return { title: 'What we did together',
     sub: d.person ? `For the late ${d.person}` : '',
     big: rand(d.amount),
-    after: `given to the family${on}`,
+    after: d.paidLast && day ? `given to the family, last paid on ${day}` : `given to the family${on}`,
     note: `Thank you to everyone who contributed. When one of us loses someone, none of us stands alone.${d.first ? ' This was our first official support payment.' : ''}`,
     from: `From ${d.from || `the ${d.society} admins`}` };
 }
@@ -337,7 +348,7 @@ export async function thanksCard(d0) {
   if (t.sub) y = flow(g, [[t.sub, false]], 90, y, W - 180, 42, 52, MUTED, SANS, 'center');
   g.textAlign = 'center';
   g.font = `800 ${fit(g, t.big, 800, SANS, 136, W - 180)}px ${SANS}`; g.fillStyle = HEX.n; g.fillText(t.big, W / 2, y + 126);
-  g.font = `400 38px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.after, W / 2, y + 204);
+  g.font = `400 38px ${SANS}`; g.fillStyle = MUTED; g.font = `400 ${fit(g, t.after, 400, SANS, 38, W - 140)}px ${SANS}`; g.fillText(t.after, W / 2, y + 204);
   g.textAlign = 'left';
   y = flow(g, [[t.note, false]], 90, y + 288, W - 180, 38, 52, '#33405A', SANS, 'center');
   g.textAlign = 'center'; g.font = `italic 400 30px ${SANS}`; g.fillStyle = MUTED; g.fillText(t.from, W / 2, Math.min(y + 18, H - 146));

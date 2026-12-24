@@ -5,8 +5,9 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { ICONS, HEX, beadIcon, iconBeads, candleSvg } from '../../web/member/beads.js';
-import { backAgain, holdState, BACK_SHOW_DAYS } from '../../web/member/holdtext.js';
-import { thanksText } from '../../web/admin/cards.js';
+import { backAgain, holdState, paymentNews, BACK_SHOW_DAYS } from '../../web/member/holdtext.js';
+import { thanksText, familyPaidDay } from '../../web/admin/cards.js';
+import { zeroApartHtml } from '../../web/admin/bankfix.js';
 
 const read = (p) => readFileSync(new URL(`../../web/${p}`, import.meta.url), 'utf8');
 
@@ -34,6 +35,7 @@ test('no shield, and the candle for grief is the muted one', () => {
   assert.deepStrictEqual([...html.matchAll(/class="tic" aria-hidden="true" data-bead="([\w-]+)"><svg class="i only-quiet">/g)].map((m) => m[1]), ['coin', 'family', 'candle-muted', 'chat', 'person']);
   assert.match(read('member/app.js'), /beadIcon\(e\.dataset\.bead, \{ cls: 'not-quiet' \}\)/);
   assert.match(read('member/style.css'), /body\.quiet #help-band[,{]/, 'no bead band on Help for a grieving family');
+  assert.match(read('member/app.js'), /grieving\(\)\.then\(\(g\) => band\.classList\.toggle\('hide', g\)\)/);
 });
 
 test('support is "back" for a week after a paid hold’s 72 hours, never while on hold or for a hold the app took back', () => {
@@ -73,4 +75,33 @@ test('the payment screens say "send it again", never "pay again": a part payment
   assert.doesNotMatch(card, /pay again/);
   assert.match(card, /appliedTxt\(p\)/, 'what is still to pay is kept on a confirmed payment');
   assert.match(app, /newest && freshNews\(newest\) && !\(await grieving\(\)\)/, 'no tick for a grieving family');
+});
+
+test('"supported again" gives way to a payment being checked or held, or one not accepted or undone this week', () => {
+  const msOf = (v) => (v ? Date.parse(v) || 0 : 0), now = Date.parse('2026-12-28T12:00:00Z'), at = '2026-12-26T08:00:00Z', old = '2026-12-10T08:00:00Z';
+  assert.strictEqual(paymentNews([], msOf, now), false);
+  assert.strictEqual(paymentNews([{ status: 'confirmed', decidedAt: at }, { status: 'rejected', decidedAt: old }, { status: 'undone', undoneAt: old, decidedAt: at }], msOf, now), false);
+  for (const p of [{ status: 'to-check' }, { status: 'to-check', held: true }, { status: 'rejected', decidedAt: at }, { status: 'undone', undoneAt: at, decidedAt: old }]) assert.strictEqual(paymentNews([p], msOf, now), true, JSON.stringify(p));
+  assert.match(read('member/app.js'), /!paymentNews\(s\.payments, msOf\) && backAgain\(ME, msOf\)/);
+});
+
+test('Bank vs app says "agree" only when nothing apart and nothing to fix', () => {
+  const g = { bank: 100, app: 100 }, money = (c) => `R${c}`;
+  const ok = zeroApartHtml(g, 0, money, '<svg/>'), fix = zeroApartHtml(g, 2, money, '');
+  assert.match(ok, /<svg\/><h2>Bank and app agree<\/h2>/);
+  assert.match(fix, /R0\.00 apart, 2 to fix/);
+  assert.match(fix, /Bank <b>R100<\/b> · App <b>R100<\/b>/);
+  assert.doesNotMatch(fix, /agree|bgagree|<svg/);
+});
+
+test('the picture dates the money by the last part, not by a later change to the contribution', () => {
+  const part = (amount, paidAt) => ({ amount, paidAt });
+  const c = { paidAt: '2027-02-20T10:00:00Z', partsPaid: 2 };
+  assert.deepStrictEqual(familyPaidDay(c, { parts: [part(3000, '2027-01-04T10:00:00Z'), part(11000, '2027-01-11T10:00:00Z')] }), { paidOn: '2027-01-11T10:00:00Z', paidLast: true });
+  assert.deepStrictEqual(familyPaidDay(c, { parts: [part(3000, '2027-01-04T10:00:00Z')] }), { paidOn: '2027-01-04T10:00:00Z', paidLast: false });
+  assert.deepStrictEqual(familyPaidDay({ paidAt: 'x' }, { paidAt: 'x' }), { paidOn: 'x', paidLast: false });
+  assert.strictEqual(familyPaidDay(c, null).paidOn, '', 'paid in parts and the request not read: no day');
+  const d = { society: 'Sample Society', amount: 14000, paidOn: '2027-01-11T10:00:00Z', paidLast: true };
+  assert.match(thanksText(d).after, /^given to the family, last paid on Mon, 11 Jan( 2027)?$/);
+  assert.strictEqual(thanksText({ ...d, paidOn: '' }).after, 'given to the family');
 });

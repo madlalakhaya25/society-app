@@ -979,4 +979,5 @@ export default {
   "You do not need to send it again.": "Akufuneki uyithumele kwakhona.",
   "Payment confirmed": "Intlawulo iqinisekisiwe",
   "Payment sent": "Intlawulo ithunyelwe",
+  "Your own R{amount} is still to pay. It was due {date}.": "Eyakho i-R{amount} isafuna ukuhlawulwa. Ibifanele ihlawulwe ngomhla we-{date}.",
 };

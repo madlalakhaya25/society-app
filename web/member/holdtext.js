@@ -72,3 +72,11 @@ export function backAgain(me, msOf, now = Date.now()) {
   const from = backFrom(Math.max(msOf(last.until), msOf(last.since) || 0));
   return from <= saDay(now) && from > saDay(now - BACK_SHOW_DAYS * 864e5) ? from : '';
 }
+
+/**
+ * A payment still being checked (held ones too), or one not accepted or undone in the last 7 days: Home then keeps its usual card,
+ * so that news is never shown inside the "Siyabonga, supported again" one.
+ */
+export const paymentNews = (payments, msOf, now = Date.now()) => (payments || []).some((p) => p.status === 'to-check'
+  || (['rejected', 'undone'].includes(p.status) && now - msOf(p.status === 'undone' ? p.undoneAt : p.decidedAt) < BACK_SHOW_DAYS * 864e5));
+

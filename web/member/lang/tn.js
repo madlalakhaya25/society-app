@@ -979,4 +979,5 @@ export default {
   "You do not need to send it again.": "Ga o tlhoke go e romela gape.",
   "Payment confirmed": "Tuelo e tlhomamisitswe",
   "Payment sent": "Tuelo e rometswe",
+  "Your own R{amount} is still to pay. It was due {date}.": "R{amount} ya gago e sa ntse e tshwanetse go duelwa. E ne e tshwanetse go duelwa ka {date}.",
 };
