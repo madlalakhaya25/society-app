@@ -54,7 +54,7 @@ const usedRef = (sid, kind, key) => db().doc(`societies/${sid}/private/partrefs/
  * What a contribution brought in so far: members who have paid it, times the amount; with the contribution itself. everyone (2.55.2,
  * with tx): every member is read again in the transaction, not only those who had paid, so one who pays meanwhile is counted too.
  */
-async function collectedFor(sid, callId, tx = null, everyone = false) {
+export async function collectedFor(sid, callId, tx = null, everyone = false) {
   if (!callId) return { members: 0, collected: 0, call: null };
   const cRef = db().doc(`societies/${sid}/calls/${callId}`);
   const c = (tx ? await tx.get(cRef) : await cRef.get()).data() || {};
@@ -65,6 +65,23 @@ async function collectedFor(sid, callId, tx = null, everyone = false) {
   if (tx && paid.length) paid = (await tx.getAll(...paid.map((m) => db().doc(`societies/${sid}/members/${m.bp}`)))).map((d) => d.data()).filter((m) => m && (m.calls || {})[callId]);
   // 2.31.0: list, the members counted, for the money seen in the bank (banked.js).
   return { members: paid.length, collected: paid.length * Number(c.amount || 0), call: c, list: paid };
+}
+/**
+ * 2.77.0: what several contributions brought in, only to show (adminPayoutHeld): { callId: { members, collected, call } }, the same
+ * numbers as collectedFor. Counted from the roster, one document that lists what every member has paid (roster.js, saved with every
+ * member), instead of reading every member once for each contribution. No roster yet: counted from the members, as before. Money is
+ * never decided on this: filling in, approving and paying a payout still count the members themselves (collectedFor).
+ */
+export async function collectedSeen(sid, callIds) {
+  const ids = [...new Set((callIds || []).filter(Boolean))], out = {};
+  if (!ids.length) return out;
+  const [ro, ...cs] = (await db().getAll(db().doc(`societies/${sid}/stats/roster`), ...ids.map((id) => db().doc(`societies/${sid}/calls/${id}`)))).map((d) => d.data());
+  for (const [i, id] of ids.entries()) {
+    if (!ro) { out[id] = await collectedFor(sid, id); continue; }
+    const c = cs[i] || {}, n = (ro.list || []).filter((e) => (e.pc || []).includes(id)).length;
+    out[id] = { members: n, collected: n * Number(c.amount || 0), call: c };
+  }
+  return out;
 }
 /** 2.31.0: the payment that is capped at money seen in the bank: the final part, the release of the held amount, or a payout in one go. */
 const capped = (p) => !!p && (!p.part || !!p.final || !!p.release);
@@ -568,10 +585,11 @@ export const adminPayoutHeld = onCall(async (req) => {
   if (!list.length) return { held: out };
   const docs = (await db().getAll(...list.map((n) => db().doc(`societies/${sid}/requests/${n}`)))).map((d) => d.data()).filter((r) => r && r.status === 'approved' && r.callId);
   const ps = docs.length ? await ledger.allData(db().collection(`societies/${sid}/payments`).where('status', 'in', ['undone', 'rejected', 'to-check']), 'no', 'payments') : [];
+  const seen = await collectedSeen(sid, docs.filter((r) => !(r.heldBack && rules.toMs(r.heldBack.from))).map((r) => r.callId)); // 2.77.0
   for (const r of docs) {
     let fromMs = r.heldBack ? rules.toMs(r.heldBack.from) : 0;
     if (!fromMs) {
-      const t = await collectedFor(sid, r.callId), x = roomFor(r, t, society);
+      const t = seen[r.callId], x = roomFor(r, t, society);
       if (!x.end.ended) continue;
       fromMs = parts.endedAt({ end: x.end, closedAt: t.call && t.call.closedAt });
     }
