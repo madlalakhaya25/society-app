@@ -18,9 +18,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ### Security review (24 December 2026), fixed before release
 - **The admin who makes a member's pay link never confirms a payment sent with it.** The link keeps who made it, the payment says so ("made by …" in its checks), and the two-admin rule stops that admin, also as a super admin with a reason ("You made this member's pay link, so a different admin must confirm the payment sent with it."). For 30 days they do not confirm any payment sent from that member's account either, as after sending a sign-in link.
 - **Stopping or replacing a link while its proof is being saved now holds.** The link is claimed while the proof is saved and deleted only once it is saved; a save that fails gives it back only if it was not stopped or replaced meanwhile, and a link made during a save is not forgotten (Stop and status still see it). The buddy link works the same way now. The amount, date and file are checked before the link is touched.
-- An uploaded photo or PDF must really be one: its first bytes must match its type (JPEG, PNG, WebP, HEIC, PDF), for every upload.
+- An uploaded file must really be a photo or a PDF (JPEG, PNG, WebP, HEIC/HEIF, PDF), judged by its first bytes, for every upload. A photo whose name does not match what it is (a WebP or PNG named .jpg) is still taken, and kept as what it really is.
 - No pay link for a family dealing with a death or a member who asked to leave (as the buddy link); limited admins no longer see the pay-link buttons.
 - A look with no internet address shares one daily count instead of having none, and a link for a society that does not exist writes nothing.
+- After the re-review: a link stays claimed for 7 minutes (longer than a save can ever run), and a saved proof always uses its link up, so one link never gives two payments. Many pay links from one admin no longer push out another admin's sign-in or cellphone block: the same admin doing the same thing again replaces their earlier entry, and every entry of the last 30 days is kept.
 - The page is given only the four bank details (bank, account name, account number, branch code). Expired pay and buddy link records are deleted every night.
 ## [2.80.0] - 2026-12-24
 

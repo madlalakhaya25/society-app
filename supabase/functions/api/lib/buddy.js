@@ -111,7 +111,7 @@ export const buddyPay = onCall(async (req) => {
     if (!(await claimLink(ref, id))) fail(NO_LINK);
     let r;
     try { r = await saveSlip(o.sid, bp, slip, o.society, o.member, from); } catch (e) { await releaseLink(ref, id); throw e; }
-    await useLink(ref, id);
+    await useLink(ref);
     await markUsed(mineRef(o.sid, bp), o.hash, { usedNo: r.payNo, usedAt: new Date() }, { hash: '' });
     return { payNo: r.payNo };
   });

@@ -69,32 +69,37 @@ async function nextNo(sid, key, prefix, col = '') {
   });
 }
 
-/** Check and decode an uploaded file (base64 from the page). */
+/**
+ * Check and decode an uploaded file (base64 from the page). 2.81.0 (the security review of 24 Dec 2026): what the file really is comes
+ * from its first bytes (sniffType), not from the name or type the phone gave it: a WebP or PNG saved as ".jpg" is still accepted, and
+ * kept with the extension and type it really has. Only a file that is none of the allowed kinds is refused.
+ */
 export function takeFile(file, maxBytes, tooBig) {
   if (!file || !file.data) fail('Please add a photo or PDF.');
-  const ext = FILE_TYPES[String(file.type || '')];
-  if (!ext) fail('Please use a photo or a PDF file.');
   let buf;
   try { buf = Uint8Array.from(atob(String(file.data)), (c) => c.charCodeAt(0)); } catch { fail('The file could not be read. Please try again.'); }
   if (!buf.length) fail('The file is empty. Please try again.');
   if (buf.length > maxBytes) fail(tooBig);
-  if (!looksLike(buf, file.type)) fail('Please use a photo or a PDF file.'); // 2.81.0: the file must really be what it says
-  return { buf, ext, type: file.type };
+  const type = sniffType(buf);
+  if (!type) fail('Please use a photo or a PDF file.');
+  return { buf, ext: FILE_TYPES[type], type };
 }
 
+// HEIF brands (ISO/IEC 23008-12) at bytes 8 to 11, after "ftyp": still pictures and sequences from phones.
+const HEIC_BRANDS = ['heic', 'heix', 'heim', 'heis', 'hevc', 'hevx'], HEIF_BRANDS = ['mif1', 'msf1'];
 /**
- * 2.81.0 (the security review of 24 Dec 2026): the first bytes of a file match the type the page said, so a page cannot send any file
- * under a picture's or a PDF's name. JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A; WebP RIFF....WEBP; HEIC/HEIF ....ftyp; PDF "%PDF"
- * in the first 1024 bytes (the format allows a little before it).
+ * What a file really is from its first bytes, one of FILE_TYPES, or '' when it is none of them. JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A
+ * 1A 0A; WebP RIFF....WEBP; HEIC/HEIF ....ftyp + a HEIF brand; PDF "%PDF" in the first 1024 bytes (the format allows a little before it).
  */
-export function looksLike(buf, type) {
+export function sniffType(buf) {
   const at = (i, ...b) => b.every((x, j) => buf[i + j] === x), txt = (i, t) => at(i, ...[...t].map((c) => c.charCodeAt(0)));
-  if (type === 'image/jpeg') return at(0, 0xff, 0xd8, 0xff);
-  if (type === 'image/png') return at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
-  if (type === 'image/webp') return txt(0, 'RIFF') && txt(8, 'WEBP');
-  if (type === 'image/heic' || type === 'image/heif') return txt(4, 'ftyp');
-  if (type === 'application/pdf') { for (let i = 0; i < Math.min(buf.length - 3, 1024); i++) if (txt(i, '%PDF')) return true; return false; }
-  return false;
+  const brand = () => String.fromCharCode(...buf.slice(8, 12));
+  if (at(0, 0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png';
+  if (txt(0, 'RIFF') && txt(8, 'WEBP')) return 'image/webp';
+  if (txt(4, 'ftyp')) return HEIC_BRANDS.includes(brand()) ? 'image/heic' : HEIF_BRANDS.includes(brand()) ? 'image/heif' : '';
+  for (let i = 0; i < Math.min(buf.length - 3, 1024); i++) if (txt(i, '%PDF')) return 'application/pdf';
+  return '';
 }
 
 /**

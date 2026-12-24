@@ -79,7 +79,7 @@ test('only full admins: never a limited admin, a member or Claude', async () => 
   assert.match(await errOf(A.call('adminPayLink', { sid: SID, op: 'make', bp: 'BP-0003' })), /owes nothing right now/);
 });
 
-test('a file that is not what its type says is refused, and the link still works', async () => {
+test('a file that is not a photo or a PDF is refused, and the link still works', async () => {
   const { token } = await make('BP-0002');
   assert.strictEqual(await errOf(nobody.call('payLinkPay', { sid: SID, token, amount: 75, paidOn: today, file: { type: 'application/pdf', data: Buffer.from('<html>made up</html>').toString('base64') } }, from())), 'Please use a photo or a PDF file.');
   assert.strictEqual((await look(token)).bp, 'BP-0002');

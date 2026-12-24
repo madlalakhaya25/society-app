@@ -153,7 +153,24 @@ test('an admin who sent a link or asked for a new cellphone number does not conf
   addReset(m, 'cell', { name: 'Admin B', email: B }, new Date(now));
   assert.match(resetBlock(B, m, sent, now), /asked to change their cellphone number/);
   for (let i = 0; i < 12; i++) addReset(m, 'link', { name: 'X', email: 'x@test.local' });
-  assert.strictEqual(m.resets.length, 10, 'the latest 10 are kept');
+  assert.deepStrictEqual(m.resets.map((r) => `${r.what} ${r.byEmail}`), ['link a@test.local', 'cell ' + B.toLowerCase(), 'link x@test.local'], '2.81.0: the same admin doing the same thing again replaces their entry');
+});
+
+test('2.81.0: B\'s sign-in block survives 10 pay links from A; entries older than 30 days go; at most 50 are kept', () => {
+  const now = Date.now(), m = { bp: 'BP-0902' }, sent = { no: 'P-0902', bp: 'BP-0902' };
+  addReset(m, 'link', { name: 'Admin B', email: B }, new Date(now - 2 * DAY));
+  for (let i = 0; i < 10; i++) addReset(m, 'paylink', { name: 'Admin A', email: A }, new Date(now - DAY + i * 1000));
+  assert.match(resetBlock(B, m, sent, now), /sent them a sign-in link in the last 30 days/, 'B is still stopped');
+  assert.match(resetBlock(A, m, sent, now), /made their pay link in the last 30 days/);
+  assert.strictEqual(m.resets.length, 2, 'one entry each');
+  // An entry older than 30 days goes when the next one is added; one inside the 30 days stays, however many others come.
+  const old = { bp: 'BP-0903', resets: [{ what: 'link', byEmail: 'old@test.local', at: new Date(now - (RESET_DAYS + 1) * DAY) }] };
+  addReset(old, 'cell', { name: 'Admin B', email: B }, new Date(now));
+  assert.deepStrictEqual(old.resets.map((r) => r.what), ['cell']);
+  const many = { bp: 'BP-0904' };
+  for (let i = 0; i < 60; i++) addReset(many, 'paylink', { name: `Admin ${i}`, email: `a${i}@test.local` }, new Date(now - 60e3 + i));
+  assert.strictEqual(many.resets.length, 50);
+  assert.strictEqual(many.resets[49].byEmail, 'a59@test.local', 'the newest are kept');
 });
 
 test('an admin linked to their own BP number never confirms or approves for it', () => {
