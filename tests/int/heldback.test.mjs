@@ -86,6 +86,12 @@ test('money already paid at the bank: R9,300 collected, nothing paid, collection
 
 test('collection ends with R150 left: all of it is held; two admins finish the final part, and the thank-you unlocks', async () => {
   await seed({ [`societies/${SID}/calls/L-0001`]: { open: false, closedAt: ago(1) } }, true);
+  // 2.77.0: the 7 days for To do, counted from the members (no roster yet) and from the roster: the same answer.
+  const byMembers = await A.call('adminPayoutHeld', { sid: SID, nos: ['C-0001', 'C-0002'] });
+  await A.call('adminRebuildRoster', { sid: SID });
+  assert.deepStrictEqual(await A.call('adminPayoutHeld', { sid: SID, nos: ['C-0001', 'C-0002'] }), byMembers);
+  assert.deepStrictEqual(Object.keys(byMembers.held), ['C-0001'], 'C-0002 is still collecting');
+  assert.ok(Math.abs(byMembers.held['C-0001'].fromMs - ago(1).getTime()) < 60e3);
   assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0001', 150))), /R150 is left: all of it is held back/);
   assert.strictEqual((await A.call('adminPayoutFinish', { sid: SID, no: 'C-0001' })).asked, true);
   assert.match(await errOf(A.call('adminPayoutFinish', { sid: SID, no: 'C-0001' })), /different full admin/);

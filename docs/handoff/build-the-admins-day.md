@@ -8,14 +8,15 @@ lead adds them. Code comments say 2.77.0 (a guess: 2.76.0 is another branch). Co
   `core.js afterAnswer`, `index.ts` (EdgeRuntime.waitUntil), `afterpay.js`. A note in `learnQueue/{P-…}` is saved with the decision and
   deleted when learned. A failure is a fault `after:learn`; `nightLearn` (daily.js) catches up. Tests: `unit/afterpay`, `int/afterpay`
   (the int test has not been run: no local Supabase here, CI runs it).
+- **`adminPayoutHeld`** counts from the roster (`payout.js collectedSeen`), not from every member. `unit/payoutheld` proves the numbers
+  are those of `collectedFor`; a check was added to `int/heldback` (CI).
 
 ## Not done
-1. `adminPayoutHeld`: count what was collected from the roster (`pc`), not from every member. Prove the same numbers as `collectedFor`.
-2. To do in two waves: what the admin sees first, then the rest; no read made twice in one opening. Report the server and database
+1. To do in two waves: what the admin sees first, then the rest; no read made twice in one opening. Report the server and database
    calls of one opening before and after, measured with `tests/unit/countdb.mjs`.
-3. "Waiting for a different person": a WhatsApp button after recording payments, and on To do. Counts and total only.
-4. One slip, one download: one link and one download per opened payment, in memory only.
-5. Full unit run, a look at the pages at 360 px, the final report.
+2. "Waiting for a different person": a WhatsApp button after recording payments, and on To do. Counts and total only.
+3. One slip, one download: one link and one download per opened payment, in memory only.
+4. Full unit run, a look at the pages at 360 px, the final report.
 
 ## Must never move after the answer of a confirm
 The payment's status and `applied`, the member (calls, credit, part, holds), the ledger entry, early help, Help to finish, their
