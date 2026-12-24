@@ -73,7 +73,7 @@ export function fixOnce(tx, sid, admin) {
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 

@@ -10,6 +10,7 @@ import { advanceFigures, boostPlan, saToday } from './advance.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { earlyLeft } from './earlyrules.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
+import { routeChecked } from './adminbankgap.js';
 
 // 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
@@ -103,6 +104,9 @@ export const adminMarkSeen = onCall(async (req) => {
  * reasonCode with its words as the note; the nightly money check lists every such line until a person saves it themselves.
  * 2.48.0: a line tied to payments worth more than the bank shows is not saved and comes back in over (linetotals.js). A person can
  * send rest, saying where the rest came in; Claude cannot (it sends every line of the payment together).
+ * 2.72.0 (auto-linking): a person's bank line with payments (the money check's "Save this check" and "Yes, this is it") is no longer
+ * tied with one tap. It goes through the same tiers as Bank vs app (adminbankgap.js routeChecked): a certain tie is made by the app,
+ * anything else waits in the likely list for two admins. Notes (no payment) and app payments ("pay-P-…") are saved as before.
  */
 export const adminSettleLines = onCall(async (req) => {
   const { sid, lines, undo } = req.data || {};
@@ -132,7 +136,15 @@ export const adminSettleLines = onCall(async (req) => {
     clean.forEach((l) => { if (l.reasonCode) l.note = `${ROBOT_LINE_REASONS[l.reasonCode]}${l.note ? ` · ${l.note}` : ''}`.slice(0, 160); });
   }
   if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-0157 extra R125, kept by the fund".');
-  let saved = 0, skipped = 0, over = [];
+  let saved = 0, skipped = 0, over = [], routed = null;
+  if (!admin.robot && clean.some((l) => l.payNos.length && l.key.startsWith('L'))) {
+    const go = clean.filter((l) => l.payNos.length && l.key.startsWith('L'));
+    routed = await routeChecked(sid, admin, go.map((l) => ({ key: l.key, payNos: l.payNos })));
+    over = routed.over;
+    for (let i = clean.length - 1; i >= 0; i -= 1) if (go.includes(clean[i])) clean.splice(i, 1);
+  }
+  const tiers = routed ? { tied: routed.tied, suggested: routed.suggested, already: routed.already, busy: routed.busy, notSaved: routed.notSaved.length } : {};
+  if (!clean.length) return { ok: true, saved: 0, ...tiers, ...(over.length ? { over } : {}) };
   if (clean.some((l) => l.payNos.length && l.key.startsWith('L'))) {
     const [pays, had] = await Promise.all([all(sid, 'payments', 'no', (q) => q.where('status', 'in', ['confirmed', 'to-check'])), all(sid, 'statementLines', 'key')]);
     // Claude never changes a line already saved, so those count as they are and are skipped below.
@@ -140,7 +152,7 @@ export const adminSettleLines = onCall(async (req) => {
     over = overLines(next, had, pays);
     const bad = new Set(over.map((o) => o.key));
     for (let i = clean.length - 1; i >= 0; i -= 1) if (bad.has(clean[i].key)) clean.splice(i, 1);
-    if (!clean.length) return { ok: true, saved: 0, over };
+    if (!clean.length) return { ok: true, saved: 0, ...tiers, over };
   }
   for (let i = 0; i < clean.length; i += 20) {
     const done = await Promise.all(clean.slice(i, i + 20).map(async (l) => {
@@ -154,7 +166,7 @@ export const adminSettleLines = onCall(async (req) => {
   skipped = clean.length - saved;
   const notes = clean.filter((l) => l.note);
   await log(sid, admin, 'Money check: lines dealt with', `${saved} line(s)${skipped ? `, ${skipped} already saved` : ''}${notes.length === 1 ? `: ${rand(notes[0].amount)} ${notes[0].desc}: ${notes[0].note}` : ''}`);
-  return { ok: true, saved, ...(skipped ? { skipped } : {}), ...(over.length ? { over } : {}) };
+  return { ok: true, saved, ...tiers, ...(skipped ? { skipped } : {}), ...(over.length ? { over } : {}) };
 });
 
 /* ---------------- the money ledger ---------------- */

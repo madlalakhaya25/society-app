@@ -78,7 +78,7 @@ function sets() {
  * tied: { lines, amount }, sum (Σ net: always equal to apart), match (the tiematch answer for the untied lines) }. Amounts in cents.
  */
 export function bankGap({ statement, lines = [], entries = [], payments = [], requests = [], others = [], ties = [], deposits = [], depositKey = new Map(),
-  outLines = [], members = [], payers = [], people = [], noAuto = new Set(), memory = new Map() } = {}) {
+  outLines = [], members = [], payers = [], people = [], noAuto = new Set(), memory = new Map(), autoOff = false } = {}) {
   const s = statement || {}, from = s.from, to = s.to, inP = (d) => !!d && d >= from && d <= to;
   const U = sets(), items = new Map();
   const put = (id, it) => { items.set(id, it); U.add(id); };
@@ -139,8 +139,11 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (!t || !t.key) continue;
     const nos = (t.payNos || []).filter((n) => payStatus.has(n));
     if (/^L/.test(t.key)) {
-      if (nos.length) tieTo(t.key, nos, t.how === 'app' ? 'app' : t.robot ? 'robot' : 'admin', t.d || '');
-      else if (lineBy.has(t.key)) flag(t.key, { note: true });
+      if (nos.length) {
+        tieTo(t.key, nos, t.how === 'app' ? 'app' : t.robot ? 'robot' : 'admin', t.d || '');
+        // 2.72.0: which rule the app used (t0, t1, or a cash batch), shown on its row.
+        if (t.how === 'app' && (t.rule || t.batch) && lineBy.has(t.key)) flag(t.key, { rule: t.batch ? `cash batch ${t.batch}` : t.rule });
+      } else if (lineBy.has(t.key)) flag(t.key, { note: true });
     } else if (/^pay-P-/.test(t.key)) {
       for (const e of byRef.get(t.key.slice(4)) || []) if (items.has(e.id)) flag(e.id, { note: true });
     }
@@ -199,7 +202,8 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no)).map(payRow);
   const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory });
   const inTie = new Map();
-  for (const t of match.certain) { const tier = t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }
+  // 2.72.0: while automatic tying is switched off (autoOff), nothing is certain: two admins tie every line.
+  for (const t of match.certain) { const tier = autoOff || t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }
   for (const t of match.likely) [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, 'likely'));
   const waitOf = new Map(match.waiting.map((w) => [w.key, w]));
   // The one member a line names, and how (2.59.0: also the member's cellphone number, or the payer memory with one member).
@@ -217,6 +221,8 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
 
   const out = new Map(GROUPS.map(([id, title, fix, todo]) => [id, { id, title, fix, todo, count: 0, amount: 0, net: 0, rows: [] }]));
   let tiedLines = 0, tiedAmount = 0;
+  // 2.72.0: the lines of this statement the app tied (any group), for "N tied by the app" next to the headline.
+  const byApp = { lines: 0, amount: 0, rows: [] };
   const add = (gid, b, net, row) => { const g = out.get(gid); g.count += 1; g.net += net; g.amount += Math.abs(row.amount); g.rows.push(row); };
   const rowOf = (b, why) => {
     const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0);
@@ -225,7 +231,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     const p = nos.length ? payOf.get(nos[0]) : null;
     return { keys: [...new Set(b.bank.map((x) => x.line.key))], d: l ? l.d : (b.app[0] || {}).e?.day || '', desc: l ? l.desc : '', bank, app,
       amount: l ? cents(l.in) || -cents(l.out) || bank : app, refs: [...new Set(b.app.map((x) => x.e.ref).filter(Boolean))], ids: b.app.map((x) => x.id),
-      bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', why,
+      bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', ...(b.f.rule ? { rule: b.f.rule } : {}), why,
       // 2.58.0, for the buttons in the groups: the bank's date (a paid date set to it), the payment undone, a fee line.
       bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone } : {}), ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}) };
   };
@@ -235,6 +241,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     const feeAll = b.bank.filter((x) => x.fee).reduce((t, x) => t - x.amt, 0);
     if (b.bank.length && b.app.length) {
       tiedLines += lineCount; tiedAmount += Math.abs(bank);
+      if (b.f.how === 'app') { byApp.lines += lineCount; byApp.amount += Math.abs(bank); byApp.rows.push(rowOf(b, 'Tied by the app')); }
       if (net === 0) { if (b.f.how === 'app') add('app', b, 0, rowOf(b, 'Tied by the app')); continue; }
       if (b.f.wait && net > 0) { add('waiting', b, net, { ...rowOf(b, 'Recorded from this bank line; the rest waits for a different admin to confirm it'), refs: b.f.wait }); continue; }
       if (b.f.undone && net > 0) { add('undone', b, net, rowOf(b, `${b.f.undone} was undone, but this bank line is its money`)); continue; }
@@ -289,6 +296,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     groups: shown, toFix: shown.filter((g) => g.fix).reduce((t, g) => t + g.net, 0), explained: shown.filter((g) => !g.fix).reduce((t, g) => t + g.net, 0),
     fixGroups: shown.filter((g) => g.fix).length, okGroups: shown.filter((g) => !g.fix).length,
     tied: { lines: tiedLines, amount: tiedAmount }, match,
+    byApp: { lines: byApp.lines, amount: byApp.amount, rows: byApp.rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)) },
   };
 }
 function tieWhy(match, x) {

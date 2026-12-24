@@ -27,6 +27,8 @@ import { tickHtml, tickButton, rowFixButtons, rowNote, keysHtml, tickable, ticke
 import { tickBarHtml, tieLabel, wireTicks } from './ticks.js';
 import { wireFixes } from './bankacts.js';
 import { parseCsvStatement, isCsvFile } from './bankcsv.js';
+import { byAppHtml, wireByApp, lookHtml, wireLook } from './autoties.js'; // 2.72.0: "N tied by the app", Ties to look at
+import { paintCash } from './cashbatch.js'; // 2.72.0: cash batches, in their own card
 
 /** Cents as "R1,344.30", always with the cents (the server sends cents, so nothing is rounded twice; as lib/banklines.js rands). */
 export const rc = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
@@ -122,11 +124,13 @@ export function likelyTies(r) {
     const keys = s.keys || [s.key];
     if (!keys.every((k) => rows.has(k))) continue;
     const same = have.get(keys[0]);
-    if (same && same.keys.join('+') === keys.slice().sort().join('+') && same.payNos.join('+') === s.payNos.slice().sort().join('+')) { same.claude = s.why || 'Claude read the statement'; same.strong = true; continue; }
+    // 2.72.0: a match the money check sent ("From the money check") is shown the same way, but ticked only when the app found it too.
+    const check = s.from === 'check';
+    if (same && same.keys.join('+') === keys.slice().sort().join('+') && same.payNos.join('+') === s.payNos.slice().sort().join('+')) { if (check) same.check = true; else { same.claude = s.why || 'Claude read the statement'; same.strong = true; } continue; }
     // The app found another payment for this line: both are shown, Claude's unticked, so an admin chooses one.
     const other = keys.some((k) => have.has(k));
     ties.push({ keys, payNos: s.payNos, bank: keys.reduce((t, k) => t + Math.abs(rows.get(k).amount), 0), app: 0, why: other ? 'The app found another payment for this line: tick only one' : '',
-      claude: s.why || 'Claude read the statement', strong: !other, by: '' });
+      ...(check ? { check: true } : { claude: s.why || 'Claude read the statement' }), strong: !other && !check, by: '' });
   }
   return { ties, rows };
 }
@@ -139,7 +143,7 @@ function likelyHtml(r) {
   if (!ties.length) return '';
   const line = (k, many) => { const x = rows.get(k); return x ? `${esc(day(x.d))}${many ? ` · ${rc(x.amount)}` : ''}${x.desc ? ` · ${esc(x.desc)}` : ''}` : esc(k); };
   r.likely = ties;
-  const why = (t) => [t.why ? esc(t.why) : '', t.claude ? `<b>Suggested by Claude:</b> ${esc(t.claude)}` : ''].filter(Boolean).join('<br>');
+  const why = (t) => [t.why ? esc(t.why) : '', t.claude ? `<b>Suggested by Claude:</b> ${esc(t.claude)}` : '', t.check ? '<b>From the money check:</b> a BP number or a name, within R5 and 10 days. Check it before you tick it.' : ''].filter(Boolean).join('<br>');
   const shown = ties.slice(0, 100), n = shown.filter((t) => t.strong).length;
   return `<div class="bgties">${tickBarHtml('likely', shown.length, n)}<button class="btn" type="button" id="bg-tieall"${n ? '' : ' disabled'}>${tieLabel(n)}</button>
     ${shown.map((t, i) => `<div class="bgtiebox"><label class="bgtie"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}>
@@ -178,12 +182,14 @@ function paint(r, id) {
       ${g.apart ? `<p class="bgnums">Bank <b>${rc(g.bank)}</b> · App <b>${rc(g.app)}</b></p><p class="bgbig">${rc(g.apart)} ${head.ok ? 'apart, all explained' : 'to explain'}</p>`
     : `<p class="bgbig">Bank and app agree (R0.00 apart)</p><p class="bgnums">Bank <b>${rc(g.bank)}</b> · App <b>${rc(g.app)}</b></p>`}
       ${g.apart ? `<div class="bgbar" role="img" aria-label="${esc(head.left)}"><span style="width:${pct}%"></span></div><p class="muted">${esc(head.left)}</p>` : ''}
+      ${byAppHtml(g)}
       <p class="muted">Statement ${esc(span(g))}.</p>
       ${r.statements.length > 1 ? `<label for="bg-st">Statement</label><select id="bg-st">${r.statements.map((s) => `<option value="${esc(s.id)}"${s.id === g.id ? ' selected' : ''}>${esc(`${day(s.from)} to ${day(s.to)}`)}${s.lines ? '' : ' (lines not saved)'}</option>`).join('')}</select>` : ''}
       <label for="bg-f" class="btn alt">Upload a newer statement (PDF)</label><label for="bg-c" class="link inl">Or its CSV file</label></div>
-    <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money. The app ties a line itself only when the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits. Put back takes a tie off; the app then leaves that line to you.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>
+    <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. Each group says what it is and has one button to fix it.</p><p>"To fix" groups need an admin. "Explained" groups are fine as they are (a date in another statement, a bank fee, a note an admin saved).</p><p>A tie says which payment a bank line is. It never moves money and never confirms a payment. The app ties a line itself only when it is certain: the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits; or the same member paid the same amount more than once and the lines and payments pair up in date order; or a cash batch's code and exact total are on the line. Put back takes a tie off; the app then leaves that line to you. A super admin can switch this off.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>
     ${fix.length ? `<h2 class="sec">To fix <small>${fix.length}</small></h2>${fix.map((x) => groupHtml(r, x)).join('')}` : `<p class="msg ok">Nothing to fix.</p>`}
     ${ok.length ? `<h2 class="sec">Explained <small>${ok.length}</small></h2>${ok.map((x) => groupHtml(r, x)).join('')}` : ''}
+    <div id="bg-cash"></div>${lookHtml()}
     ${superAdmin() ? keysHtml() : ''}`;
   wire(r, id);
 }
@@ -225,6 +231,7 @@ function wire(r, id) {
     } catch (e) { toast(e.message, 'err'); }
   };
   wireRows(r, again);
+  wireByApp(again, r.gap); wireLook(again); paintCash(again); // 2.72.0
 }
 
 function wireRows(r, again) {

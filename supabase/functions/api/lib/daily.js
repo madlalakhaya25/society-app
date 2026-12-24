@@ -63,12 +63,14 @@ async function nightlyExtras(sid, society, now) {
   // 2.55.8: early help that is due goes back to money paid ahead (early.js), after help to finish has used what it could.
   try { await earlyNightly(sid, now); } catch (e) { await failed('earlyHelp', e); }
   // 2.56.0: the certain bank line ties first (Bank vs app), so the money check counts them.
-  try { await nightAutoTie(sid); } catch (e) { await failed('bankTies', e); }
+  // 2.72.0: what it tied is said in the money check's log line ("The app tied N bank lines tonight").
+  let tied = null;
+  try { tied = await nightAutoTie(sid); } catch (e) { await failed('bankTies', e); }
   // 2.64.0: the problems list is trimmed first (refusals, slow and network calls after 30 days, faults after 180), and the money
   // check's log line says how many went.
   let trimmed = null;
   try { trimmed = await trimIssues(sid, now); } catch (e) { await failed('trimProblems', e); }
-  try { await nightMoneyCheck(sid, now, { trimmed }); } catch (e) { await failed('moneyCheck', e); }
+  try { await nightMoneyCheck(sid, now, { trimmed, tied }); } catch (e) { await failed('moneyCheck', e); }
   // 2.26.0: the robot works out the fraud flags every night too, so a new one is counted on the day it appears ("This week").
   try { await syncFlags(sid, now); } catch (e) { await failed('flags', e); }
   if (!(Number(society.certMonths) > 0)) return;

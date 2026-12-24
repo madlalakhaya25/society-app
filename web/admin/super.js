@@ -12,6 +12,7 @@ import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } f
 import { fileForUpload, askSure, askUndo, askText, undoneWhere } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
+import { autoTieHtml, autoTieWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically
 
 /** The "Super admin" fold on the member page. */
 export function superHtml(m, pays) {
@@ -344,8 +345,8 @@ export function societyView() {
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
-    ${extraTimeHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
-  extraTimeWire(); potSetWire(); boostSetWire(); paintEarlySet();
+    ${extraTimeHtml()}${autoTieHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
+  extraTimeWire(); autoTieWire(); potSetWire(); boostSetWire(); paintEarlySet();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };
