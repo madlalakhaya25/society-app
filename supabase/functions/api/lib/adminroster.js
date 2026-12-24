@@ -107,6 +107,14 @@ export function calls(list, callDocs, society, { owing }) {
   return { calls: out };
 }
 
+/** 2.77.0: To do's lines ("R75 · L-0123 · 12 still owe"): the contributions open now, each with its amount, in one call. */
+async function openCalls(sid, list, society) {
+  const docs = (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs.map((s) => s.data());
+  const out = calls(list, docs, society, {});
+  for (const c of docs) out.calls[c.id].amount = c.amount;
+  return out;
+}
+
 /** The records of these members and their payments waiting for a check: Map bp -> { m, waiting } (money is not in the roster). */
 async function withPayments(sid, rows) {
   const bps = [...new Set(rows.map((e) => e.bp))];
@@ -173,6 +181,7 @@ export const adminRoster = onCall(async (req) => {
     case 'brief': return brief(list, d);
     case 'summary': return summary(list, society);
     case 'calls': {
+      if (d.open === true) return openCalls(sid, list, society);
       const ids = [...new Set((Array.isArray(d.ids) ? d.ids : []).map((x) => text(x, 20)))].slice(0, CALLS);
       const snaps = ids.length ? await db().getAll(...ids.map((id) => db().doc(`societies/${sid}/calls/${id}`))) : [];
       const docs = snaps.filter((s) => s.exists).map((s) => s.data()), out = calls(list, docs, society, d);

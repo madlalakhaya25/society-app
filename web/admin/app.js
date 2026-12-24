@@ -90,6 +90,7 @@ async function activate() {
     S.sid = mine.sid; S.societies = r.societies;
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk, super: mine.super === true };
     S.soc = ((mine.sid === sid0 && soc0) || await getDoc(doc(db, sp()))).data() || {};
+    S.socAt = Date.now(); // To do does not read it again at once (alerts.js reloadSociety)
     setName(S.soc.name || SOCIETY_NAME || 'Society admin');
     setSocietyLook(S.soc.look); setSocietyLoader(S.soc.loader);
     $('who').textContent = S.me.name;
