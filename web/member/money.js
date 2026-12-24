@@ -151,4 +151,21 @@ function quickSteps({ owed = [], levy = 0, room = 0, first = 0, late = false }) 
   return out;
 }
 
-export { allocate, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, helpCounts, quickSteps, stillOwed };
+/**
+ * 2.83.0, a top-up (the server's topup.js): the difference of a confirmed payment smaller than its bank line or slip, confirmed by a
+ * second admin. What the member reads under it: which sentence (the key, English; the page translates it) and its values. paid: some of it
+ * paid what they owed (the joining fee, a contribution, or money paid ahead that paid a contribution at once); ahead: the rest stays money
+ * paid ahead. Returns { key, vars: { amount, paid (the real amount), date (the first payment's day) } }, or null when it is not a
+ * confirmed top-up.
+ */
+function topUpWords(p) {
+  if (!p || p.status !== 'confirmed' || !p.topUp) return null;
+  const a = p.applied || {}, parts = a.parts || {}, byCredit = (p.paidByCredit || []).length > 0;
+  const paid = Number(parts.reg || 0) + Number(parts.contrib || 0) > CENT || byCredit;
+  const ahead = Number(a.credit || 0) > CENT && !byCredit;
+  const key = paid && ahead ? 'R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).'
+    : paid ? 'R{amount} paid what you owed (your R{paid} payment on {date}).' : 'R{amount} added to your money paid ahead (your R{paid} payment on {date}).';
+  return { key, vars: { amount: Number(p.amount), paid: Number(p.topUp.total), date: p.topUp.day || p.paidOn || '' } };
+}
+
+export { allocate, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, helpCounts, quickSteps, stillOwed, topUpWords };

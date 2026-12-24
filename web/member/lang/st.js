@@ -993,4 +993,8 @@ export default {
   "Please choose a day.": "Ka kopo kgetha letsatsi.",
   "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Kea leboha, {name}. Re fumane bopaki ba hao ({no}). Motsamaisi o tla bo hlahloba.",
   "This link does not work any more. Please ask an admin for a new one.": "Lehokela lena ha le sa sebetsa. Ka kopo kopa motsamaisi le lecha.",
+  // 2.83.0, a top-up of a confirmed payment (DRAFT: for a first-language reader)
+  "R{amount} added to your money paid ahead (your R{paid} payment on {date}).": "R{amount} e kentswe tjheleteng ya hao e lefilweng esale pele (tefo ya hao ya R{paid} ya {date}).",
+  "R{amount} paid what you owed (your R{paid} payment on {date}).": "R{amount} e lefile seo o neng o se kolota (tefo ya hao ya R{paid} ya {date}).",
+  "R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).": "R{amount} e lefile seo o neng o se kolota, mme e setseng e kentswe tjheleteng ya hao e lefilweng esale pele (tefo ya hao ya R{paid} ya {date}).",
 };

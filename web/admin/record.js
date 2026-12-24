@@ -22,7 +22,8 @@ export function sourceText(x) {
   if (!x.recordedBy) return 'Sent by the member';
   const who = x.recordedByName || 'an admin';
   return ({ statement: `Recorded by ${who} from the bank statement`, deposit: `Recorded by ${who} from an unlinked bank deposit`,
-    proof: `Recorded by ${who} from the member's proof. Check the bank.`, cash: `Recorded by ${who}: cash given to them` })[x.source] || `Recorded by ${who}`;
+    proof: `Recorded by ${who} from the member's proof. Check the bank.`, cash: `Recorded by ${who}: cash given to them`,
+    topup: `Top-up of ${x.topUpOf || 'a confirmed payment'}, asked by ${who}: the difference to the bank line or slip. Check it against ${x.topUpOf || 'that payment'}'s bank line.` })[x.source] || `Recorded by ${who}`;
 }
 
 /**

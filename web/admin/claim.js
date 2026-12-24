@@ -84,12 +84,14 @@ export function claimBlock(email, p, now = Date.now()) {
 /**
  * Two-admin rule: why the admin with this email may not CONFIRM this payment, or '' (rejecting is not stopped by it). Not the admin
  * who recorded it (or for whom Claude recorded it), who had Claude add its proof, who re-opened it, who changed its amount, or who made
- * the pay link it was sent with (2.81.0).
+ * the pay link it was sent with (2.81.0). A top-up (2.83.0): never the admin who asked for it.
  */
 export function confirmBlock(email, p) {
   if (!p) return '';
   // The same admin: the same email, whatever its capitals (it can only ever stop more, never less).
   const me = (e) => !!email && !!e && String(e).toLowerCase() === String(email).toLowerCase();
+  // 2.83.0: a top-up of a confirmed payment (topup.js) is recorded by the admin who asked for it.
+  if (me(p.recordedBy) && p.topUpOf) return 'You asked for this top-up. A different admin must confirm it.';
   if (me(p.recordedBy)) return p.recordedVia ? 'Claude recorded this payment for you. A different admin must confirm it.' : 'You recorded this cash yourself. A different admin must confirm it.';
   if (p.proofAddedVia && me(p.proofAddedByEmail)) return 'Claude added the proof of this payment for you. A different admin must confirm it.';
   if (p.reopened && me(p.reopened.byEmail)) return 'You re-opened this payment. A different admin must confirm it.';

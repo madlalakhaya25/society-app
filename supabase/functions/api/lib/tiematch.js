@@ -3,7 +3,7 @@
 // more tying lines one by one). Used by the screen, the night run and Claude, so all three find the same pairs. Pure functions only:
 // a tie is a note that a bank line holds a payment's money; it never moves money (as adminSettleLines). Two tiers:
 //   certain  the app ties it by itself (when a statement is saved and every night), logged "by the app", and "Put back" undoes it:
-//            the same amount (or exactly R5 more on a cash deposit, the bank's fee), dates at most 3 days apart, the payment's BP
+//            the same amount (or exactly R5 more on a cash deposit, the cash deposit fee kept by the society), dates at most 3 days apart, the payment's BP
 //            number is the only one in the reference (or no BP number, and the payer register says this payer pays for that member),
 //            and it is the only possible pair on both sides: no other line could be this payment, and no other payment (confirmed or
 //            waiting for a check) could be this line.
@@ -40,7 +40,7 @@ export const CERTAIN_DAYS = 3;
 /** Likely: at most this many days, and this many rand either way. */
 export const LIKELY_DAYS = 7;
 export const NEAR_CENTS = 500;
-/** A cash deposit may be exactly this much more than the payment (the bank's fee the member added). */
+/** A cash deposit may be exactly this much more than the payment: the cash deposit fee (R5) the member added, kept by the society (the owner, 24 Dec 2026). */
 export const CASH_EXTRA = 500;
 /** The most lines grouped into one payment, and payments one line is split across. */
 export const MAX_GROUP = 4;
@@ -254,7 +254,7 @@ export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], peo
     else {
       const memN = x.f.ev === 'memory' || x.f.ev === 'memref' ? ((who.get(x.l.key).mem.find((m) => m.bp === x.p.bp) || {}).n || 0) : 0;
       const why = x.f.ev === 'slip' && !slipOnly(x.l, x.p) ? 'the amount and date read from the slip (another slip or line fits too)' : `${WHY[x.f.ev]}${memN ? ` (${memN} ${memN === 1 ? 'tie' : 'ties'})` : ''}`;
-      likely.push(tie([x.l], [x.p], `${x.f.a === 'exact' ? 'Same amount' : x.f.a === 'cash' ? 'R5 more (cash deposit)' : 'Within R5'}, ${Math.round(x.f.days)} ${Math.round(x.f.days) === 1 ? 'day' : 'days'} apart, ${why}`,
+      likely.push(tie([x.l], [x.p], `${x.f.a === 'exact' ? 'Same amount' : x.f.a === 'cash' ? 'R5 more (the cash deposit fee, kept by the society)' : 'Within R5'}, ${Math.round(x.f.days)} ${Math.round(x.f.days) === 1 ? 'day' : 'days'} apart, ${why}`,
         x.f.ev !== 'amount' && (x.f.ev !== 'slip' || slipOnly(x.l, x.p)), x.f.days, x.f.ev));
     }
   }

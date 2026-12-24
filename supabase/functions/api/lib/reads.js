@@ -132,6 +132,8 @@ function memberPayment(data) {
   const out = Object.fromEntries(MEMBER_PAY_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
   if (data.held) out.held = true;
   if (data.recordedBy) out.recordedBy = true;
+  // 2.83.0: a top-up (topup.js): which payment it adds to, its real amount and day. Never who asked, why or the bank line.
+  if (data.topUpOf && data.topUp) out.topUp = { of: data.topUpOf, total: Number(data.topUp.total) || 0, day: String(data.topUp.day || '') };
   // The reason an admin chose from the list (payreasons.js), only while the payment is not accepted or undone.
   if (['rejected', 'undone'].includes(data.status) && isPayReason(data.memberWhy)) out.memberWhy = data.memberWhy;
   return out;

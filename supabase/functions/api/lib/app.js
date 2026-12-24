@@ -91,6 +91,8 @@ const ACTIONS = {
   // admin checks and asks, a different full admin approves), and Fix the money (every repair's check on one page).
   adminSaveOutLines: admin.adminSaveOutLines, adminBookOutSuggest: admin.adminBookOutSuggest, adminBookOutDrop: admin.adminBookOutDrop, adminBookOut: admin.adminBookOut,
   adminFixMoney: admin.adminFixMoney,
+  // 2.83.0: top up a confirmed payment smaller than its bank line or slip (a full admin asks, a different full admin confirms; Claude only suggests).
+  adminTopUps: admin.adminTopUps, adminTopUp: admin.adminTopUp, adminTopUpSuggest: admin.adminTopUpSuggest, adminTopUpDismiss: admin.adminTopUpDismiss,
   // 2.39.0: a payment's fold-out in Payments to check (the member's history and warnings) and "Robot, read this".
   adminPayHistory: admin.adminPayHistory, adminRobotAsk: admin.adminRobotAsk,
   // 2.31.0: a second full admin approves risky fixes (fixes.js); the nightly money check; the payout capped at money seen in the bank.

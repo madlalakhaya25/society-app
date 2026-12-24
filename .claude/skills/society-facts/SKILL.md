@@ -22,6 +22,14 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - **Extra time on one contribution** (2.26.0, **the owner's decision of 19 Dec 2026**): a full admin can give a member extra days to pay one open contribution: **at most 3 extra days, once per contribution per member, asked before the due time, with a reason** (since 2.34.0, the owner's trim of 19 Dec 2026, one full admin gives it; before that a different full admin had to confirm it). During the extra days that member is not put on hold for that contribution; after the new time the normal hold (and the 72-hour gap) applies. The member's Home says "You have until {date} for the late {name}." It is not a right: the admins decide each case. Never promise extra time to a member in a post. A super admin can switch it off or change the most days (1 to 7) in More > Society settings; 3 is the owner's decision.
 - **A payment not accepted or undone** (2.55.6): the member reads one short reason from a fixed list (slip not readable, money not in the
   bank yet, wrong amount, counted twice, belongs to someone else, an admin will contact you). What an admin types is never shown to members.
+- **The cash deposit fee** (the owner's decision of 24 Dec 2026): a member who pays by cash deposit or at an ATM adds R5 for the
+  bank's charge (R80 for R75, R70 for R65). Those R5 are the cash deposit fee, kept by the society: never money paid ahead, never
+  given back, no top-up. Say "the cash deposit fee (R5, kept by the society)", not "the bank's fee".
+- **A top-up** (2.83.0): when a payment was confirmed for less than the money in the bank (R90 in the bank, R75 confirmed), a full admin
+  asks for a top-up of the difference and a **different** full admin confirms it (Claude may only suggest one). It pays what the member
+  owes now (joining fee, then contributions oldest first), the rest becomes money paid ahead. It counts from when it is confirmed, never
+  earlier: it never ends a hold or makes a payment "on time" back in time. At most R1,000 more; never for R5 or less on a cash deposit.
+  The member reads "R15 added to your money paid ahead (your R90 payment on 1 Dec 2026)." (or "paid what you owed").
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.
 - **An approved death request with a contribution stays approved** (2.55.6). A request that is not approved can be reported again.

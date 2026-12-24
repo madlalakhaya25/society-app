@@ -993,4 +993,8 @@ export default {
   "Please choose a day.": "Sicela ukhethe usuku.",
   "Thank you, {name}. We have your proof ({no}). An admin will check it.": "Siyabonga, {name}. Sithole ubufakazi bakho ({no}). Umphathi uzobuhlola.",
   "This link does not work any more. Please ask an admin for a new one.": "Lesi sixhumanisi asisasebenzi. Sicela ucele umphathi esisha.",
+  // 2.83.0, a top-up of a confirmed payment (DRAFT: for a first-language reader)
+  "R{amount} added to your money paid ahead (your R{paid} payment on {date}).": "U-R{amount} wengezwe emalini yakho ekhokhwe kusengaphambili (inkokhelo yakho ka-R{paid} yango-{date}).",
+  "R{amount} paid what you owed (your R{paid} payment on {date}).": "U-R{amount} ukhokhe obekukweletayo (inkokhelo yakho ka-R{paid} yango-{date}).",
+  "R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).": "U-R{amount} ukhokhe obekukweletayo, kwathi okusele kwengezwa emalini yakho ekhokhwe kusengaphambili (inkokhelo yakho ka-R{paid} yango-{date}).",
 };

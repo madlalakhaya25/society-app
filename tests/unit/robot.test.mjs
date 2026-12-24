@@ -74,6 +74,7 @@ test('a wrong or missing key is refused by the api', async () => {
 
 const FORBIDDEN = [
   'adminKin', // who signs in after the main member died
+  'adminTopUp', 'adminTopUpDismiss', // 2.83.0: Claude only suggests a top-up; a person asks for it and a different person confirms it
   // money decisions: never confirm or reject anything, never payouts
   'adminDecidePayment', 'adminCreditDecide', 'adminOtherDecide', 'adminPayoutPrepare', 'adminPayoutWithdraw', 'adminPayoutApprove', 'adminPayoutPaid', 'adminPayoutProof',
   // paying a family in parts (2.20.0): never records a phone call, finishes, stops payments or types a bank letter's details
@@ -118,7 +119,7 @@ test('the robot is refused every action it may never do, before the action runs'
 
 test('the robot may read, record from the statement, add a proof, look up what is owed, run the money check and leave suggestions; nothing else', () => {
   assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankGap', 'adminBankRepairSuggest', 'adminBookOutSuggest', 'adminDeposits', 'adminEarlySuggest', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminRecordFromStatement',
-    'adminRobotBankQueue', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSaveOutLines', 'adminSettleLines', 'adminTieAsk']);
+    'adminRobotBankQueue', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSaveOutLines', 'adminSettleLines', 'adminTieAsk', 'adminTopUpSuggest', 'adminTopUps']);
   assert.ok(robot.robotMay('read'));
 });
 

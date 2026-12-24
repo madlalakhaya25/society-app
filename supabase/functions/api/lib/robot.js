@@ -44,7 +44,10 @@ export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentP
   'adminEarlySuggest',
   // 2.56.0, Bank vs app: read the gap (numbers and record numbers only, never a line's words) and suggest likely ties, kept on the line for
   // a person to tick (2.59.0: with Claude's reason, shown "Suggested by Claude"). Never tie, ask, approve or put back.
-  'adminBankGap', 'adminTieAsk']);
+  'adminBankGap', 'adminTieAsk',
+  // 2.83.0 (the owner: "give Claude more permission but two admins approve"): read the payments smaller than their bank line (numbers only)
+  // and suggest top-ups, kept on the payment. A full admin asks for one and a different full admin confirms it; Claude never does either.
+  'adminTopUps', 'adminTopUpSuggest']);
 export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
 /** At most this many robot calls an hour for one society, so a runaway script stops. */
 export const ROBOT_PER_HOUR = 300;

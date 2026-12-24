@@ -2,6 +2,24 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.83.0] - 2026-12-24
+
+**Top up a payment** (the owner, 24 December 2026: payments confirmed for less than the money in the bank, R90 in the bank and R75 in the app, left the difference "never accounted for"; and "give Claude more permission but two admins approve"). No amount, hold rule or waiting period changes, and no change to who may confirm.
+
+### Added
+- **"Top up this payment"** (admin, a member's payments, and Money > Fix the money > "Payments smaller than their bank line"): a full admin gives the real amount of a confirmed payment: the bank line tied to it, a free bank line of the same member (or a payer known as theirs) within 7 days, or the slip's amount with a reason (at least 10 letters, with the amount). It makes a **top-up payment for the difference** (its own P-number, "Top-up of P-…", the same method, waiting for a check), and a **different full admin confirms it** as any payment in To do; the admin who asked cannot ("You asked for this top-up. A different admin must confirm it."), and Claude never can. At most R1,000 more; one open top-up per payment.
+- **Where the difference goes**: once confirmed it pays what the member owes now in the usual order (joining fee, then contributions oldest first) and the rest becomes money paid ahead. It counts **from when it is confirmed**, never earlier: it never ends a hold, or makes a contribution "on time", back in time, and a top-up waiting for a check never keeps a member off hold. The first payment is never rewritten.
+- **One bank line for both**: on confirm the top-up is tied to its first payment's bank line (their total is never more than the line). Bank vs app, the nightly check and the money check treat the two as one line: no "not seen in the bank" or "waiting payment" for the top-up, and a payment and its top-up are never "possible doubles".
+- **Claude may suggest top-ups** (robot `adminTopUpSuggest`, `tools/money/robot.mjs topups` and `topup-suggest`; it reads numbers only): a suggestion shows "Suggested by Claude" in Fix the money; a full admin asks for it (the top-up then says "suggested by Claude") or dismisses it with why, and a different full admin confirms it. Claude can never ask for, dismiss or confirm a top-up.
+- **What the member reads** under the top-up, once confirmed: "R15 added to your money paid ahead (your R90 payment on 1 Dec 2026).", or "R15 paid what you owed (…)", or both ("…paid what you owed, and the rest was added to your money paid ahead (…)"). Translations in isiZulu, isiXhosa, Sesotho and Setswana are drafts for a first-language reader. A top-up waiting or not accepted is the admins' own check and is not shown to the member.
+- Activity log: "Top-up asked", "Top-up suggested by Claude", "Top-up suggestion dismissed", and "Payment confirmed … · top-up of P-…, counted from now".
+
+### Guards
+- **The cash deposit fee** (the owner's decision of 24 Dec 2026): R5 or less more on a cash or ATM deposit (R80 for R75, R70 for R65) is the cash deposit fee, kept by the society: no top-up ("R5 more on a cash deposit is the cash deposit fee (R5, kept by the society). There is no top-up for R5 or less on a cash or ATM deposit."), and such payments are not listed. Bank vs app and the tie suggestions now say "the cash deposit fee (R5, kept by the society)", not "the bank's fee".
+- Refused: a bank line tied to another member's payment too (named), a line with a note only, a waiting copy of the same bank line (the admin who recorded it withdraws it, or it is rejected, first; the P-number is named), the admin's own membership, and a payment that is not confirmed or is itself a top-up.
+- A warning before asking when money paid ahead was added by hand the day the payment was confirmed for the same difference ("If that was this money, do not top up"); the admin must say it is not the same money, and the top-up keeps the warning.
+- The confirm is checked again in the same save: the first payment still confirmed, no other member's payment on the line, and the total not more than the line.
+
 ## [2.81.2] - 2026-12-24
 ### Fixed
 - **One thank-you per family after giving help** (member Home): "Use R… of my money paid ahead" showed "Thank you. R… went to help the family." on top of that family's own "You gave R… to help finish for the late …. Thank you.", so each family had two. Now the family's own line is the only one (read out to screen readers once).
