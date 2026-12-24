@@ -98,7 +98,7 @@ export async function matchNow(sid, f) {
   const inBatch = new Set((f.batches || []).filter((b) => b && b.status === 'open').flatMap((b) => b.payNos || []));
   const pays = f.payments.filter((p) => p.status === 'confirmed' && !f.lineNos.has(p.no) && !inBatch.has(p.no)).map(payRow);
   const waiting = f.payments.filter((p) => p.status === 'to-check' && !f.lineNos.has(p.no) && !inBatch.has(p.no)).map(payRow);
-  return tieMatch({ lines, pays, waiting, payers, people: ppl, memory, allLines: f.lines }); // 2.73.0: allLines, the order of a day's lines (depositmatch.js)
+  return tieMatch({ lines, pays, waiting, payers, people: ppl, memory, allLines: f.lines }); // 2.75.0: allLines, the order of a day's lines (depositmatch.js)
 }
 
 /**

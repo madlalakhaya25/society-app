@@ -280,7 +280,7 @@ function slipLineHtml(x) {
   return (x.read && !x.read.error ? `<p class="muted robotread">${readLine(x)}</p>` : '') + depositLineHtml(x);
 }
 /**
- * 2.73.0: what a cash deposit slip says that helps find its bank line: the time (the order of the day's lines), the reference or the
+ * 2.75.0: what a cash deposit slip says that helps find its bank line: the time (the order of the day's lines), the reference or the
  * depositor's name, and where it was paid. One short line, from this page's read or Claude's. '' when it is not a deposit slip.
  */
 export function depositLine(x, robot = true) {
@@ -292,7 +292,7 @@ export function depositLine(x, robot = true) {
 }
 const depositLineHtml = (x, robot) => { const t = depositLine(x, robot); return t ? `<p class="muted robotread cdline">${esc(t)}</p>` : ''; };
 /**
- * 2.73.0: the slip looks like a cash deposit slip (this page's read or Claude's) but the member chose EFT: "This looks like a cash
+ * 2.75.0: the slip looks like a cash deposit slip (this page's read or Claude's) but the member chose EFT: "This looks like a cash
  * deposit slip. Is it?" with two answers (adminSetPayMethod). Asked once; nothing changes until a full admin answers.
  */
 /** Asked while the member chose EFT and any reading of the slip (this browser's, the saved one or Claude's) says cash deposit: the admin decides. */
@@ -561,7 +561,7 @@ function readoutHtml(x) {
   const f = x.read, c = compare({ refs: [], ...f }, x), cls = { ok: 'yes', differs: 'no', none: 'open' };
   const row = (k, v, label, found) => `<li class="ro-${v} ${cls[v]}">${label}: ${v === 'none' ? 'not found on the proof' : esc(found)}${v === 'ok' ? ' (same)' : v === 'differs' ? ' (different)' : ''}</li>`;
   const day = slipDay;
-  // 2.73.0: a cash deposit slip often has no BP reference (the bank line may show a name, or nothing): not a warning for a payment
+  // 2.75.0: a cash deposit slip often has no BP reference (the bank line may show a name, or nothing): not a warning for a payment
   // whose method is "Cash deposit" (only that: never "Bank deposit", nor an EFT whose slip only looks like a deposit slip).
   const dep = isDeposit(x.method) || f.kind === 'deposit';
   const refRow = isDeposit(x.method) && c.ref === 'none' ? '<li class="info">Reference: none needed for a cash deposit</li>' : row('r', c.ref, 'Reference', (f.refs || []).join(', '));
@@ -586,9 +586,9 @@ export async function readProofFor(i, btn) {
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
   const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
   const ln = $('pl' + i); if (ln) ln.innerHTML = slipLineHtml(x); // 2.32.0: the one line at the top of the card
-  const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i); // 2.73.0: "This looks like a cash deposit slip. Is it?"
+  const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i); // 2.75.0: "This looks like a cash deposit slip. Is it?"
 }
-/** What is kept on the payment from a read (adminSaveProofFacts); 2.73.0: a cash deposit slip's kind, time, place and depositor. */
+/** What is kept on the payment from a read (adminSaveProofFacts); 2.75.0: a cash deposit slip's kind, time, place and depositor. */
 export const proofFacts = (f) => ({ amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref, accounts: f.accounts, edited: f.edited,
   ...(f.time ? { time: f.time } : {}), ...(f.kind === 'deposit' ? { kind: 'deposit', where: f.where || '', depositor: f.depositor || '' } : {}) });
 /** 2.39.0: an element of a payment card that is not inside a closed fold-out (To do > Payments to check on a phone). */

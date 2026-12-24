@@ -92,7 +92,7 @@ async function upload(file) {
   if (r.warnings && r.warnings.length) $('bg-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}This statement does not carry on from the last one</h2>${r.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
 }
 
-/** 2.73.0: a cash deposit row or tie says so (depositmatch.js). */
+/** 2.75.0: a cash deposit row or tie says so (depositmatch.js). */
 const CASH_CHIP = '<span class="chip info cdchip">Cash deposit</span>';
 /** A number or code that must not break over two lines ("P-0503", "BP-0101"). */
 const nw = (t) => `<span class="nw">${esc(t)}</span>`;

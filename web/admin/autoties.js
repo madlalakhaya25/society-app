@@ -19,7 +19,7 @@ const day = (d) => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(d || '')); 
 /** A number or code that must not break over two lines (as bankgap.js nw). */
 const nw = (t) => `<span class="nw">${esc(t)}</span>`;
 
-/** The rule of a tie the app made, in plain words (2.73.0: cd-ref, a cash deposit by its BP number or the reference typed on its slip). */
+/** The rule of a tie the app made, in plain words (2.75.0: cd-ref, a cash deposit by its BP number or the reference typed on its slip). */
 export const ruleWords = (r) => (r === 't1' ? 'same member, same amount, in date order' : r === 't0' ? 'BP number, the only pair' : r === 'cd-ref' ? 'cash deposit: BP number or the slip reference, the only pair'
   : /^cash batch /.test(String(r || '')) ? String(r) : 'the app\'s certain rule');
 

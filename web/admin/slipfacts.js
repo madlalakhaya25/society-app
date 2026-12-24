@@ -23,7 +23,7 @@ export function factsFrom(text) {
   for (const m of t.matchAll(/\b(\d{1,2})[-/.](\d{1,2})[-/.](20\d{2})\b/g)) { const d = iso(+m[3], +m[2], +m[1]); if (d) dates.add(d); }
   for (const m of t.matchAll(/\b(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(20\d{2})\b/g)) { const mo = MONTHS[m[2].slice(0, 4).toLowerCase()] || MONTHS[m[2].slice(0, 3).toLowerCase()]; const d = mo && iso(+m[3], mo, +m[1]); if (d) dates.add(d); }
   // Times ("09:12", "14:32:05"): the statement has no times, but the order of payments in a day helps tell two R75s apart.
-  // 2.73.0: "2:32 PM", "2.32pm" and "14h32" too (a cash deposit slip or an ATM receipt), always kept as 24-hour "14:32".
+  // 2.75.0: "2:32 PM", "2.32pm" and "14h32" too (a cash deposit slip or an ATM receipt), always kept as 24-hour "14:32".
   const times = new Set();
   for (const m of t.matchAll(/\b([01]?\d|2[0-3])([:h.])([0-5]\d)(?::[0-5]\d)?(?!\d)(?:\s?([ap])\.?\s?m\b\.?)?/gi)) {
     const h = +m[1], ap = (m[4] || '').toLowerCase();
@@ -48,7 +48,7 @@ export function factsFrom(text) {
 }
 
 /*
- * 2.73.0, cash deposit slips (the owner, 24 Dec 2026: "cash deposit slips do have the time and dates, and we can almost figure out
+ * 2.75.0, cash deposit slips (the owner, 24 Dec 2026: "cash deposit slips do have the time and dates, and we can almost figure out
  * from the statements"). A slip from a bank branch or an ATM says so in its words; an EFT proof from a banking app talks about a
  * beneficiary or a transfer. "Branch code" is on EFT proofs too (the society's bank details), so it never counts.
  */
@@ -56,7 +56,7 @@ const DEPOSIT_STRONG = /\bcash\s*deposit|\bdeposit\s*slip|\bdepositor\b|\bdeposi
 const DEPOSIT_WEAK = /\bdeposit(?:ed)?\b|\bbranch\b|\bcash\b/i;
 const EFT_WORDS = /\bbeneficiary\b|\brecipient\b|\bpayshap\b|\bimmediate\s+payment\b|\beft\b|\btransfer(?:red)?\b|\bpayment\s+notification\b|\bpaid\s+to\b|\binstant\s+payment\b/i;
 /**
- * 2.73.0: money sent to a cellphone (Send Cash, Cash Send, an eWallet, "Cash sent R75"): it says "cash" but is never a deposit slip
+ * 2.75.0: money sent to a cellphone (Send Cash, Cash Send, an eWallet, "Cash sent R75"): it says "cash" but is never a deposit slip
  * (the hands-on test of 24 Dec 2026). Such proof is never asked about.
  */
 const CASH_SEND = /\be-?\s?wallet\b|\bsend\s*cash\b|\bcash\s*send\b|\bcash\s+sent\b|\bsent\s+cash\b|\binstant\s*money\b|\bcash\s*to\s*(?:a\s+)?(?:cell|phone|mobile)\b/i;

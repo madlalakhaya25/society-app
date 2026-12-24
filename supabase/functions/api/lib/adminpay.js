@@ -454,7 +454,7 @@ export const adminSaveProofFacts = onCall(async (req) => {
   const proofRead = { amounts: (Array.isArray(f.amounts) ? f.amounts : []).map(Number).filter((v) => v > 0 && v < 100000).slice(0, 5),
     dates: list(f.dates, /^20\d\d-\d\d-\d\d$/), times: list(f.times, /^\d\d:\d\d$/), ref: cleanRef(f.ref), accounts: list(f.accounts, /^\d{4}$/),
     edited: String(f.edited || '').replace(/[^\w .,:…'’()\-]/g, ' ').slice(0, 120), at: new Date() };
-  // 2.73.0, a cash deposit slip: its time (the order of the day's bank lines), where it was paid and the depositor's name as printed
+  // 2.75.0, a cash deposit slip: its time (the order of the day's bank lines), where it was paid and the depositor's name as printed
   // (the bank line often shows the same words). Letters, digits and spaces only, as the reference.
   const time = /^\d\d:\d\d$/.test(String(f.time || '')) ? String(f.time) : proofRead.times[0] || '';
   if (time) proofRead.time = time;
@@ -484,13 +484,13 @@ export const adminSaveProofFacts = onCall(async (req) => {
 });
 
 /**
- * 2.73.0: the slip looks like a cash deposit slip but the payment says EFT (the member's choice), and nobody has answered yet: the admin
+ * 2.75.0: the slip looks like a cash deposit slip but the payment says EFT (the member's choice), and nobody has answered yet: the admin
  * is asked "This looks like a cash deposit slip. Is it?" (adminSetPayMethod). Only a question: nothing changes until a person answers.
  */
 export const askKind = (p, read) => !!(p && p.method === 'EFT' && !p.methodChecked && read && read.kind === 'deposit');
 
 /**
- * 2.73.0: a full admin says how a payment was really paid: EFT or a cash deposit (the slip shows it), for a payment waiting for a check
+ * 2.75.0: a full admin says how a payment was really paid: EFT or a cash deposit (the slip shows it), for a payment waiting for a check
  * or confirmed. Only between these two: never cash to an admin, never a payment recorded from the bank statement. The money, what it
  * pays and its checks do not change; the method decides how the app looks for its bank line (depositmatch.js). Kept on the payment
  * (methodChecked: who, when, what it was) and logged; never the admin's own membership.

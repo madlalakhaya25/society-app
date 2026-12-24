@@ -153,11 +153,11 @@ for (const pre of ['pay', 'rep', 'bank', 'bud']) for (const id of [pre + '-cam',
     $(id).value = ''; if (pre === 'pay') { SHARED = null; kindReset(); } PICK_VIA[pre] = id.endsWith('-cam') ? 'cam' : 'file'; usePick(pre, f);
   };
 }
-/** 2.73.0: how each form's file came: 'cam' (Take a photo), 'file' (Choose from phone) or 'share' (shared from the banking app). */
+/** 2.75.0: how each form's file came: 'cam' (Take a photo), 'file' (Choose from phone) or 'share' (shared from the banking app). */
 const PICK_VIA = {};
-/** 2.73.0: the Pay file "Is this a cash deposit slip?" was answered for (asked once per file). */
+/** 2.75.0: the Pay file "Is this a cash deposit slip?" was answered for (asked once per file). */
 let KIND_ASKED = null;
-/** 2.73.0: the question goes, and is asked afresh, whenever the way of paying, the file or the step changes (never a stale answer). */
+/** 2.75.0: the question goes, and is asked afresh, whenever the way of paying, the file or the step changes (never a stale answer). */
 function kindReset() { KIND_ASKED = null; const b = $('pay-kindask'); if (b) { b.classList.add('hide'); b.innerHTML = ''; } }
 function clearPick(pre) { delete PICK[pre]; delete PICK_VIA[pre]; $(pre + '-prev').classList.add('hide'); if (pre === 'pay') kindReset(); }
 /** Where each form says what is wrong with its file. */
@@ -344,12 +344,13 @@ async function renderAcct() {
   HOME_OWES = s.owed.length > 0; // Help to finish's button says "Give R20" only when nothing is owed (paintBoost)
   // The main member died and nobody took over yet: the family is told who to speak to.
   const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
-  box.innerHTML = late + homeCard(s) + '<div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s); // 2.72.2: #homeref is under the tiles (index.html)
+  box.innerHTML = late + homeCard(s) + '<div id="homebud"></div><div id="holdpick"></div><div id="homehold"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s); // 2.72.2: #homeref is under the tiles (index.html)
   paintHomeHold();
   paintRefTip();
   paintBoost();
   paintEarly();
   if (s.hold) paintHoldPick();
+  else paintOweBuddy(s);
   // 2.35.0 (layout A): something owed: the big card says it and its button opens Pay, so the Pay tile is not shown again (only when
   // that button is there); the other tiles are small under it. Nothing owed: the Pay tile is back across the top (payments, paying ahead).
   payTile(!box.querySelector('#owecard [data-go="pay"]'));
@@ -698,17 +699,50 @@ function drawHoldPick(c, tab = '') {
 /** 2.52.0: "Ask a buddy": the member's own link for someone they choose (the server's buddy.js). Under I need help, and after a choice to stay. */
 function askBuddy(c) {
   const box = $('holdpick') && $('holdpick').querySelector('.pick'); if (!box || c.state === 'leave') return;
+  budLink(box, 'pk-err', true);
+}
+/**
+ * The folded "Ask someone you trust to help" with Make my link, at the end of box; err: the id of the error line it uses. late: on hold
+ * (the words say "what is late"); 2.74.0: false for a member who owes but is not on hold yet (paintOweBuddy). The WhatsApp message
+ * follows what the server says the buddy is asked for.
+ */
+function budLink(box, err, late) {
   box.insertAdjacentHTML('beforeend', `<details class="small" id="pk-bud"><summary>${esc(t('Ask someone you trust to help'))}</summary>
-    <p>${esc(t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what is late, and pay for you.'))}</p>
+    <p>${esc(late ? t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what is late, and pay for you.') : t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what you owe, and pay for you.'))}</p>
     <p>${esc(t('You settle it between yourselves. This can be done once in 6 months.'))}</p><button class="btn btn2" type="button" id="pk-budgo">${esc(t('Make my link'))}</button></details>`);
   $('pk-budgo').onclick = async () => {
-    $('pk-err').classList.add('hide');
+    $(err).classList.add('hide');
     try {
       const r = await run('memberBuddy', {}, 'Saving…'), url = `${location.origin}${location.pathname}?buddy=${r.token}`;
-      const msg = t('Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url });
+      const msg = r.late === false ? t('Hi. I need help with my burial society contribution (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url })
+        : t('Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url });
       $('pk-budgo').outerHTML = `<p class="msg ok">${esc(t('Your link is ready. It works for 14 days, for one payment.'))}</p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${esc(t('Send it on WhatsApp'))}</a>`;
-    } catch (x) { fail('pk-err', x); }
+    } catch (x) { fail(err, x); }
   };
+}
+/**
+ * 2.74.0 (the owner, 24 Dec 2026): a member who owes but is not on hold can ask a buddy too, so someone can help before a hold starts:
+ * one quiet fold under the money card. Only when the card says something is owed (a payment waiting for a check already counts, as on
+ * the card), never while viewing as a member, and not while the family is dealing with a death (mourningNow). The server checks it all again.
+ */
+async function paintOweBuddy(s) {
+  const box = $('homebud'); if (!box || !ME || member.viewing || !(s.total > 0)) return;
+  const bp = ME.bp;
+  try { if (await mourningNow()) return; } catch { return; } // no signal: nothing is shown
+  if (!$('homebud') || !ME || ME.bp !== bp) return;
+  box.innerHTML = '<div class="owebud"></div>';
+  budLink(box.firstChild, 'hb-err', false);
+  box.firstChild.insertAdjacentHTML('beforeend', '<p class="msg err hide" id="hb-err" role="alert"></p>');
+}
+/**
+ * A death the family is dealing with, as the server's pledge.js mourning: someone on the list (or the main member) died in the last 30
+ * days, or one of the member's requests is still open. Requests are asked for only when the member reported a death (as paintHomeHold).
+ */
+async function mourningNow() {
+  const died = [...(ME.family || []).map((f) => f && f.deceasedAt), ME.mainDeceasedAt, ...(ME.pastMain || []).map((x) => x && x.mainDeceasedAt)];
+  if (died.some((at) => at && Date.now() - msOf(at) < 30 * 864e5)) return true;
+  if (!ME.mainRequestNo && !(ME.family || []).some((p) => p.requestNo)) return false;
+  return (await myRequests()).some((r) => ['pending', 'disputed', 'approved'].includes(r.status));
 }
 async function choosePick(data) {
   const e = $('pk-err'); if (e) e.classList.add('hide');
@@ -1310,7 +1344,7 @@ function payTop() {
 }
 async function renderPay() {
   $('e-pay').textContent = ''; clearPick('pay'); PAY_ONLY_HELP = () => false; payBigAsk(false);
-  // 2.73.0 (the owner, 24 Dec 2026): nothing is ticked: the member chooses, so a cash deposit is not kept as EFT by mistake.
+  // 2.75.0 (the owner, 24 Dec 2026): nothing is ticked: the member chooses, so a cash deposit is not kept as EFT by mistake.
   document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = false; });
   kindReset();
   if (SHARED) { PICK_VIA.pay = 'share'; usePick('pay', SHARED); } // a proof shared from the banking app or WhatsApp
@@ -1408,7 +1442,7 @@ function payGo(n, push = true) {
   $('pay-step').textContent = t('Step {n} of 3', { n });
   $('pay-mine').classList.toggle('hide', n !== 1); // Your payments: under step 1 only
   ['e-pay2', 'e-pay'].forEach((id) => { $(id).textContent = ''; });
-  if (n !== 3) kindReset(); // 2.73.0: Back to step 2 (the way of paying may change): the question is asked again on Send
+  if (n !== 3) kindReset(); // 2.75.0: Back to step 2 (the way of paying may change): the question is asked again on Send
   if (push && !POPPING) stepPush({ v: 'pay', ps: n });
   if ($('v-pay').classList.contains('hide')) return;
   const h = n === 1 ? $('v-pay').querySelector('h1') : $('pay-s' + n).querySelector('h2');
@@ -1423,8 +1457,8 @@ function payStep2Problem() {
   return '';
 }
 /**
- * 2.73.0: the member chose EFT but the proof is a photo of a paper slip (memberux.js depositAsk): "Is this a cash deposit slip?" once
- * for this file. Yes ticks Cash deposit, No ticks EFT; either answer sends the proof at once, once (2.73.0: a second tap in the same
+ * 2.75.0: the member chose EFT but the proof is a photo of a paper slip (memberux.js depositAsk): "Is this a cash deposit slip?" once
+ * for this file. Yes ticks Cash deposit, No ticks EFT; either answer sends the proof at once, once (2.75.0: a second tap in the same
  * instant does nothing). true: the question is shown (nothing sent yet).
  */
 async function payKindAsked(method) {
@@ -1452,7 +1486,7 @@ async function payKindAsked(method) {
   return true;
 }
 $('pay-next1').onclick = () => payGo(2);
-document.querySelectorAll('input[name="pay-how"]').forEach((r) => r.addEventListener('change', kindReset)); // 2.73.0: a new choice, a new question
+document.querySelectorAll('input[name="pay-how"]').forEach((r) => r.addEventListener('change', kindReset)); // 2.75.0: a new choice, a new question
 /**
  * 2.55.14 (the owner, 23 Dec 2026: a question, never a block): an amount of more than 7 contributions, and more than everything
  * asked for, is asked about once ("You typed R5,000. Is that right?", memberux.js askBig). Next again goes on with it; changing the
@@ -1513,7 +1547,7 @@ $('b-pay').onclick = async () => {
     if (!$('pay-date').value) { $('pay-datebox').open = true; throw new Error('Please choose the date you paid.'); }
     const how = document.querySelector('input[name="pay-how"]:checked');
     if (!how) throw new Error(t('Please choose how you paid.'));
-    if (await payKindAsked(how.value)) return; // 2.73.0: "Is this a cash deposit slip?"
+    if (await payKindAsked(how.value)) return; // 2.75.0: "Is this a cash deposit slip?"
     const file = await readFile('pay');
     // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead. 2.55.10: the help goes with it
     // only when it counts (helpGive), so money never goes to help after Pay said "nothing goes to help this time".
@@ -2151,7 +2185,9 @@ try {
   await LANG_READY; // 2.55.14: the page's sentences are made in the language chosen on this phone
   show('buddy');
   let o; try { o = await run('buddyInfo', { sid: SID, token }); } catch (e) { bad(e); return; }
-    $('bud-who').textContent = o.amount > 0 ? t('{name} asked you to help. R{amount} is late.', { name: o.name, amount: num(o.amount) }) + (o.amount > o.levy ? ' ' + t('Support is back only when all of it is paid. A smaller amount also helps.') : '')
+    // 2.74.0: a member not on hold yet (late: false) is helped with what they owe; "late" and "support is back" are only for a hold.
+    $('bud-who').textContent = o.amount > 0 && o.late === false ? t('{name} asked you to help with R{amount}.', { name: o.name, amount: num(o.amount) })
+    : o.amount > 0 ? t('{name} asked you to help. R{amount} is late.', { name: o.name, amount: num(o.amount) }) + (o.amount > o.levy ? ' ' + t('Support is back only when all of it is paid. A smaller amount also helps.') : '')
     : t('Nothing is late for {name} any more. Thank you!', { name: o.name });
   $('bud-body').classList.remove('hide');
   if (!(o.amount > 0)) { [...$('bud-body').children].forEach((x) => { if (x.id !== 'bud-who') x.classList.add('hide'); }); return; }

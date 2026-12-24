@@ -710,6 +710,10 @@ export default {
   "You settle it between yourselves. This can be done once in 6 months.": "Lo dumalana ka bobedi jwa lona ka seo. Seno se ka dirwa gangwe fela mo dikgweding di le 6.",
   "Make my link": "Dira kgolagano ya me",
   "Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}": "Dumela. Ke setse morago ka dikabelo tsa me tsa mokgatlho wa phitlho (R{amount}). A o ka nthusa? Seno ke kgolagano ya me ya sephiri: {url}",
+  // 2.74.0: a buddy for a member who owes but is not on hold yet (drafts for first-language review)
+  "We make a private link for you. You choose who gets it. They see your first name, your BP number and what you owe, and pay for you.": "Re go direla kgolagano ya sephiri. O tlhopha yo o tla e bonang. Ba bona leina la gago la ntlha, nomore ya gago ya BP le se o se kolotang, mme ba go duelela.",
+  "Hi. I need help with my burial society contribution (R{amount}). Can you help me? This is my private link: {url}": "Dumela. Ke tlhoka thuso ka kabelo ya me ya mokgatlho wa phitlho (R{amount}). A o ka nthusa? Seno ke kgolagano ya me ya sephiri: {url}",
+  "{name} asked you to help with R{amount}.": "{name} o kopa gore o mo thuse ka R{amount}.",
   "Your link is ready. It works for 14 days, for one payment.": "Kgolagano ya gago e siame. E dira malatsi a le 14, mo tuelong e le nngwe.",
   "Send it on WhatsApp": "E romele mo WhatsApp",
   "{name} asked you to help. R{amount} is late.": "O kopiwa go thusa {name}. R{amount} e tshotse morago.",
@@ -894,7 +898,7 @@ export default {
   "No, it is a normal payment": "Nnyaa, ke tuelo e e tlwaelegileng",
   "Give R{amount} to both families": "Ntsha R{amount} go malapa a mabedi",
   "Give R{amount} to all {n} families": "Ntsha R{amount} go malapa otlhe a le {n}",
-  // 2.73.0: cash deposit slips on Pay (drafts for a first-language reader)
+  // 2.75.0: cash deposit slips on Pay (drafts for a first-language reader)
   "Cash deposit at the bank or ATM": "Depositi ya madi kwa bankeng kgotsa kwa ATM",
   "Is this a cash deposit slip?": "A e ke slip ya depositi ya madi?",
   "You chose EFT / app, but this looks like a photo of a paper slip.": "O tlhophile EFT / app, mme se se lebega jaaka senepe sa slip sa pampiri.",

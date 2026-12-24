@@ -25,7 +25,7 @@
 //       payments of exactly the same amount, at most 3 days apart, as many lines as payments. They are paired oldest with oldest. Never
 //       when any of those lines could be another member's payment (or a payment still waiting for a check), or any of those payments
 //       could be another line: then they stay likely, for two admins. A swap inside one member and one amount moves no money.
-// 2.73.0 (cash deposit slips, depositmatch.js): cd-ref, a cash deposit whose BP number or typed slip reference is in its one line (the
+// 2.75.0 (cash deposit slips, depositmatch.js): cd-ref, a cash deposit whose BP number or typed slip reference is in its one line (the
 //       exact amount, a day either side of the slip), accepted only when nothing else could be that line or that payment here either
 //       (the same test as t0). It is decided before t0 and t1. cd-name and cd-time are only likely; one of them is dropped when t0 or t1
 //       ties any of its lines or payments, so one rule decides each line. RULE_VERSION 3.
@@ -44,7 +44,7 @@ export const NEAR_CENTS = 500;
 export const CASH_EXTRA = 500;
 /** The most lines grouped into one payment, and payments one line is split across. */
 export const MAX_GROUP = 4;
-/** 2.72.0: the version of the certain rules, kept on every tie the app makes (1: t0 alone, 2.56.0; 2: t0 and t1; 3: and cd-ref, 2.73.0). */
+/** 2.72.0: the version of the certain rules, kept on every tie the app makes (1: t0 alone, 2.56.0; 2: t0 and t1; 3: and cd-ref, 2.75.0). */
 export const RULE_VERSION = 3;
 /** The certain rules in plain words (for the log and the screen; never a name). */
 export const RULES = Object.freeze({ t0: 'BP number (or a linked payer), the only pair', t1: 'Same member, same amount, in date order',
@@ -170,7 +170,7 @@ export function payRow(p) {
 export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], people = [], memory = new Map(), allLines = [] } = {}) {
   const open = lines.filter((l) => l && l.key && c(l.in) > 0);
   const who = new Map(open.map((l) => [l.key, whoOf(l.desc, { payers, people, memory })]));
-  // 2.73.0: cash deposits on their own rules (depositmatch.js; allLines: the statement's lines, for the order of a day's lines). Their
+  // 2.75.0: cash deposits on their own rules (depositmatch.js; allLines: the statement's lines, for the order of a day's lines). Their
   // pairs are checked against everything below before they count (see the certain stage).
   const dep = depositMatch({ lines: open, pays, waiting, who, order: lineOrder(allLines.length ? allLines : open) });
   const ins = open;
@@ -201,7 +201,7 @@ export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], peo
   const certainTie = (l, p, f, rule, n = 1) => ({ ...tie([l], [p], `${rule === 't1' ? `Same member and amount, ${n} lines and ${n} payments paired in date order` : 'Same amount'}${f.a === 'cash' ? ' (and R5 for the cash deposit)' : ''}, ${Math.round(f.days)} ${Math.round(f.days) === 1 ? 'day' : 'days'} apart, ${WHY[f.ev]}`, true, f.days, f.ev),
     rule, ruleV: RULE_VERSION, facts: { days: Math.round(f.days), bank: c(l.in), app: c(p.amount), bpInRef: f.ev === 'bp', ev: f.ev, cash: f.a === 'cash', ...(rule === 't1' ? { pairs: n } : {}) } });
   const certain = [], likely = [], waits = [], lineUsed = new Set(), payUsed = new Set();
-  // 2.73.0, cd-ref: a cash deposit tied by its BP number or slip reference, only when no other payment (waiting ones too) could be its
+  // 2.75.0, cd-ref: a cash deposit tied by its BP number or slip reference, only when no other payment (waiting ones too) could be its
   // line and no other line could be its payment (tiematch's own grid, the test t0 uses). Otherwise a person decides: it is shown likely.
   const only = (t) => (grid.get(t.keys[0]) || []).every((x) => x.p.no === t.payNos[0]) && (forPay.get(t.payNos[0]) || []).every((l) => l.key === t.keys[0]);
   const depLikely = [];
@@ -227,7 +227,7 @@ export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], peo
       lineUsed.add(l.key); payUsed.add(p.no);
     }
   }
-  // 2.73.0: the likely cash deposit ties (cd-name, cd-time, and a cd-ref that was not the only pair). One is dropped (a cd-time set as a
+  // 2.75.0: the likely cash deposit ties (cd-name, cd-time, and a cd-ref that was not the only pair). One is dropped (a cd-time set as a
   // whole) when t0 or t1 tied any of its lines or payments: one rule decides each line. The rest keep their lines and payments from
   // the likely pairs below.
   const taken = (t) => t.keys.some((k) => lineUsed.has(k)) || t.payNos.some((n) => payUsed.has(n));

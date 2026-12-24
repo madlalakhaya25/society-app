@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.73.0, cash deposit slips and their bank lines (the owner, 24 Dec 2026: "some [cash deposits] on the bank statements do have reference
+// 2.75.0, cash deposit slips and their bank lines (the owner, 24 Dec 2026: "some [cash deposits] on the bank statements do have reference
 // number somewhere, or the name somewhere… the most important is the time, cash deposit slips do have the time and dates, and we can
 // almost figure out from the statements"). Pure functions, used by tiematch.js (the screen, the save and the night run find the same
 // pairs). A cash deposit (method "Cash deposit" only) is looked for only on its own rules:
@@ -16,7 +16,7 @@
 //               times). The time only ever breaks a tie between lines of the same amount and day; it never ties one line by itself.
 // Words common to many lines or to the slips of several members (the society's name, "cash deposit") never count. A line "names
 // someone else" by a BP number, a name, a cellphone number, the payer register or the payer memory. A tie keeps its rule, the rules
-// version (tiematch.js RULE_VERSION, 3 from 2.73.0) and its facts as numbers and yes/no only (never a name or a line's words); Put
+// version (tiematch.js RULE_VERSION, 3 from 2.75.0) and its facts as numbers and yes/no only (never a name or a line's words); Put
 // back (noAuto, never tied by the app again), the super admin's off switch and the night run work as for t0 and t1 (adminbankgap.js).
 // A tie is a note: it never moves money and never confirms a payment. Cash batches (CB-…, cash handed to an admin) are not deposits
 // and are never matched here.

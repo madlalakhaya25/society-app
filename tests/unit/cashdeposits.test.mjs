@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.73.0, cash deposit slips (the owner, 24 Dec 2026): Pay ticks no way of paying by itself, a photo of a paper slip sent as EFT is asked
+// 2.75.0, cash deposit slips (the owner, 24 Dec 2026): Pay ticks no way of paying by itself, a photo of a paper slip sent as EFT is asked
 // about once, deposit slips are read for their time, place and depositor, and cash deposits find their bank lines on their own rules
 // (depositmatch.js, wired into tiematch's rules beside t0 and t1): automatic only with the BP number or the slip's typed reference and
 // nothing else fitting; a name or the order of the slip times only "likely" (two admins); never a line that names another member; one

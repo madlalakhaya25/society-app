@@ -710,6 +710,10 @@ export default {
   "You settle it between yourselves. This can be done once in 6 months.": "Nina nivumelana nodwa ngalokhu. Lokhu kungenziwa kanye kuphela ezinyangeni ezi-6.",
   "Make my link": "Yenza isixhumanisi sami",
   "Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}": "Sawubona. Ngiphuzile ngeminikelo yenhlangano yamathuna (R{amount}). Ungangisiza? Nansi isixhumanisi sami esiyimfihlo: {url}",
+  // 2.74.0: a buddy for a member who owes but is not on hold yet (drafts for first-language review)
+  "We make a private link for you. You choose who gets it. They see your first name, your BP number and what you owe, and pay for you.": "Sikwenzela isixhumanisi esiyimfihlo. Wena ukhetha ozosithola. Bayabona igama lakho lokuqala, inombolo yakho ye-BP nalokho okweletayo, bese bekukhokhela.",
+  "Hi. I need help with my burial society contribution (R{amount}). Can you help me? This is my private link: {url}": "Sawubona. Ngidinga usizo ngomnikelo wami wenhlangano yamathuna (R{amount}). Ungangisiza? Nansi isixhumanisi sami esiyimfihlo: {url}",
+  "{name} asked you to help with R{amount}.": "{name} ucela ukuthi umsize ngo-R{amount}.",
   "Your link is ready. It works for 14 days, for one payment.": "Isixhumanisi sakho sesilungile. Siyasebenza izinsuku eziyi-14, ukukhokha kanye.",
   "Send it on WhatsApp": "Yithumele ku-WhatsApp",
   "{name} asked you to help. R{amount} is late.": "Ucelwe ukuthi usize {name}. U-R{amount} uphuzile.",
@@ -894,7 +898,7 @@ export default {
   "No, it is a normal payment": "Cha, yinkokhelo evamile",
   "Give R{amount} to both families": "Nikela ngo-R{amount} emindenini yomibili",
   "Give R{amount} to all {n} families": "Nikela ngo-R{amount} emindenini yonke engu-{n}",
-  // 2.73.0: cash deposit slips on Pay (drafts for a first-language reader)
+  // 2.75.0: cash deposit slips on Pay (drafts for a first-language reader)
   "Cash deposit at the bank or ATM": "Idiphozithi yemali ebhange noma e-ATM",
   "Is this a cash deposit slip?": "Ingabe lena yislip sediphozithi yemali?",
   "You chose EFT / app, but this looks like a photo of a paper slip.": "Ukhethe i-EFT / app, kodwa lokhu kubukeka njengesithombe seslip sephepha.",

@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.73.0, cash deposit slips, end to end through the real server: a statement with cash deposit lines and the app's cash deposit
+// 2.75.0, cash deposit slips, end to end through the real server: a statement with cash deposit lines and the app's cash deposit
 // payments gives the right ties (automatic with the BP number, rule cd-ref with the rules version and numbers-only facts, and only while
 // "Tie certain lines automatically" is on; likely, for two admins, with the depositor's name or the slip times in the bank's order), a
 // "Bank deposit" (recorded from a statement line) is never a cash deposit, Put back stops the app tying the line again, a deposit

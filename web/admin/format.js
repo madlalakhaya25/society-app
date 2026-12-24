@@ -16,7 +16,7 @@ export const first = (n) => nameCase(n).split(' ')[0];
 /** How a payment method reads on screen. The stored word stays as it is: members tell us they sent the proof or the EFT through an admin, not cash. */
 export const methodLabel = (m) => (m === 'Cash to an admin' ? 'Sent through an admin' : m || '');
 /**
- * 2.73.0: paid as cash at a bank branch or an ATM (the same as the server's depositmatch.isDepositMethod). Only "Cash deposit": "Bank
+ * 2.75.0: paid as cash at a bank branch or an ATM (the same as the server's depositmatch.isDepositMethod). Only "Cash deposit": "Bank
  * deposit" is what the app saves for a payment recorded from a bank statement line (mostly EFTs with a BP number), not a cash deposit.
  */
 export const isDeposit = (m) => m === 'Cash deposit';

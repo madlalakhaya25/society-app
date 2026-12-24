@@ -51,7 +51,7 @@ async function link(path) {
  */
 const inDrive = (p) => !p.file && !!(p.archived && p.archived.deletedAt);
 /** What the phone's "Read the proof" found, without the payer's words (only the BP numbers in the reference). */
-// 2.73.0: also whether the phone read a cash deposit slip, and its time (never the depositor's name).
+// 2.75.0: also whether the phone read a cash deposit slip, and its time (never the depositor's name).
 const phoneRead = (r) => (r ? { amounts: r.amounts || [], dates: r.dates || [], times: r.times || [], ref: refFacts(r.ref), ...(r.kind ? { kind: r.kind } : {}), ...(r.time ? { time: r.time } : {}) } : null);
 
 /**

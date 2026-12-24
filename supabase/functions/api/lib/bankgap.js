@@ -204,7 +204,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     }
   }
   const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no)).map(payRow);
-  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory, allLines: lines }); // 2.73.0: the day order
+  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory, allLines: lines }); // 2.75.0: the day order
   const inTie = new Map();
   // 2.72.0: while automatic tying is switched off (autoOff), nothing is certain: two admins tie every line.
   for (const t of match.certain) { const tier = autoOff || t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }
@@ -238,7 +238,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', ...(b.f.rule ? { rule: b.f.rule } : {}), why,
       // 2.58.0, for the buttons in the groups: the bank's date (a paid date set to it), the payment undone, a fee line.
       bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone } : {}), ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}),
-      // 2.73.0: a cash deposit: the screen shows "Cash deposit" on the row. With a payment, only its method decides ("Cash deposit";
+      // 2.75.0: a cash deposit: the screen shows "Cash deposit" on the row. With a payment, only its method decides ("Cash deposit";
       // never "Bank deposit", what a payment recorded from a statement line is saved as); a line with no payment, by its words.
       ...((p ? isDepositMethod(p.method) : l && cents(l.in) > 0 && CASH_LINE.test(String(l.desc || ''))) ? { cash: true } : {}) };
   };

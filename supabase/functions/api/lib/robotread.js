@@ -15,7 +15,7 @@ export const VERDICTS = ['same-money', 'both-real', 'unsure'];
 /** The fields the robot may suggest, for each kind of record. Anything else it sends is left out (and named back to it). */
 // bankletter (2.20.0): a family's bank confirmation letter, read for the account holder, the bank and the last 4 digits of the
 // account only (never the whole account number).
-// 2.73.0: on a payment also the time on the slip (24-hour "14:32"), its kind ("deposit" for a cash deposit slip or an ATM receipt, "eft")
+// 2.75.0: on a payment also the time on the slip (24-hour "14:32"), its kind ("deposit" for a cash deposit slip or an ATM receipt, "eft")
 // and where a cash deposit was made ("ATM 51234", "Branch Maponya Mall"): the time orders a day's bank lines (depositmatch.js).
 export const SUGGEST_FIELDS = { payment: ['amount', 'date', 'reference', 'payer', 'time', 'kind', 'where'], request: ['idNumber', 'names', 'surname', 'certNo', 'dateOfDeath'], bankletter: ['holder', 'bank', 'last4'] };
 export const NOTE_MAX = 400;

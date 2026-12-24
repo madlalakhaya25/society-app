@@ -268,7 +268,7 @@ document.addEventListener('click', (ev) => {
   if (d.histall != null) { t.disabled = true; t.textContent = 'Loading…'; return loadHist(Number(d.histall), { all: true }); }
   if (d.histload != null) return loadHist(Number(d.histload), { force: true });
   if (d.histgo != null) { const h = $('ph' + d.histgo); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
-  if (d.paykind != null) return payKind(Number(d.paykind), d.m, t); // 2.73.0: cash deposit or EFT
+  if (d.paykind != null) return payKind(Number(d.paykind), d.m, t); // 2.75.0: cash deposit or EFT
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
