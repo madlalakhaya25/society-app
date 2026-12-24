@@ -298,11 +298,13 @@ export function slipShows(p, amount) {
 
 /**
  * Is this bank line the payment's only bank record, tied to it alone, for exactly this amount? ties: every record naming the payment
- * (topup.js tiesOf: statement lines and deposits, a deposit from a line counted once). The review of #327: a payment split over two lines
- * (R100 and R50) must never be "set" to one of them. Returns '' or why not.
+ * (topup.js tiesOf: statement lines and deposits, each saved bank line once, 2.84.1); loose: its records that are no saved bank line.
+ * The review of #327: a payment split over two lines (R100 and R50) must never be "set" to one of them. Returns '' or why not.
  */
-export function oneLine(no, key, to, ties = []) {
+export function oneLine(no, key, to, ties = [], loose = []) {
   const list = ties || [];
+  // 2.84.1: a record that is no saved bank line may be this money or another: fixed by hand.
+  if ((loose || []).length) return `${no} has a bank record that is not a line of a saved bank statement`;
   if (list.length !== 1) return list.length ? `${no} has ${list.length} bank records, not one` : `${no} has no bank line tied to it`;
   const t = list[0];
   if (t.key !== key) return `${no} is tied to a different bank line`;
@@ -319,7 +321,7 @@ export function oneLine(no, key, to, ties = []) {
  * stale: the payment is not what it was when Claude proposed it; hand: it cannot be done this way (an admin fixes it by hand).
  */
 export function setAmountPlan(prop, facts = {}) {
-  const { p, member, line, ties = [], payEntry = null, calls = [], requests = [], callRequests = [], levy = 0, now = Date.now(), boss = '' } = facts;
+  const { p, member, line, ties = [], loose = [], payEntry = null, calls = [], requests = [], callRequests = [], levy = 0, now = Date.now(), boss = '' } = facts;
   const t = (prop && prop.target) || {}, ch = (prop && prop.change) || {};
   const hand = (why) => ({ state: 'hand', why }), stale = (why) => ({ state: 'stale', why });
   if (!p) return stale(`${t.payNo} was not found`);
@@ -337,7 +339,7 @@ export function setAmountPlan(prop, facts = {}) {
   if (diff > c2(ap.credit) + 0.004) return hand(`only ${rand(c2(ap.credit))} of ${p.no} became money paid ahead; taking off ${rand(diff)} would change what it paid`);
   if (!line) return hand(`bank line ${String(ch.lineKey || '').slice(0, 7)} is not saved`);
   if (c2(line.in) !== to || c2(line.out) > 0) return hand(`bank line ${String(line.key || '').slice(0, 7)} is ${rand(c2(line.in))}, not ${rand(to)}`);
-  const alone = oneLine(p.no, ch.lineKey, to, ties);
+  const alone = oneLine(p.no, ch.lineKey, to, ties, loose);
   if (alone) return hand(alone);
   // 2.83.0 (the review of #327): a payment with a top-up, or a top-up, is fixed by hand; and one put back before is never set again.
   if (p.topUpOf) return hand(`${p.no} is a top-up of ${p.topUpOf}`);

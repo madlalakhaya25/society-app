@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.84.1] - 2026-12-24
+
+**Top-ups count each bank line once** (a money fix; found by the money check of 24 December 2026). No amount, hold rule or waiting
+period changes, and nothing changes for members.
+
+### Fixed
+- **"Payments smaller than their bank line" listed payments that were not smaller** (about 65 of 106 rows). A deposit recorded from a
+  statement before 2.56.0 has no bank line key. When the same line was tied again as a statement line, the two records were counted as
+  two monies, so a R75 line looked like R150 and an admin could have asked for a top-up of money already counted. Now each record is
+  matched to its saved bank line the same way Bank vs app does it, and each line counts once, at what the bank shows.
+- **No top-up without a real bank line**: a payment with a bank record that is not a line of a saved bank statement (a leftover record
+  under an old key, or a deposit whose line cannot be found) is not listed, and a top-up of it is refused, from its line, a line chosen
+  for it or its slip: "P-… has a bank record that is not a line of a saved bank statement … A top-up needs a real bank line: save that
+  statement in Bank vs app, or put the record right, first."
+- **The same count everywhere a top-up adds up a line**: asking (an admin, or Claude accepting a proposal), Claude's suggestions, the
+  free lines offered on the Top up form, and the confirm in To do, which reads the bank line again in its save. On confirm the top-up is
+  tied to one record per bank line (the statement line when there is one).
+- **A top-up waiting for a check that was worked out from a line counted twice cannot be confirmed**: "This top-up was worked out from
+  R150, but the bank line of P-… holds R75: the same bank money was counted twice (an old deposit record and its statement line are one
+  bank line). Reject this top-up." It is rejected as usual.
+- Claude's "set to its real amount" proposals count bank lines the same way, and are fixed by hand when a record is not a saved line.
+
 ## [2.84.0] - 2026-12-24
 
 **Claude proposes, two admins approve** (the owner's decisions, 24 December 2026). Claude may now propose a few kinds of money fix; a full admin accepts it and a different full admin confirms it. Claude can never accept, confirm, turn down, put back or switch anything. No rule, amount, hold or waiting period changes.

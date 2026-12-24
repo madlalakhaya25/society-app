@@ -29,7 +29,7 @@ const own = (...ps) => Object.fromEntries(ps.map((p) => [p.no, { bp: p.bp, statu
 test('the real amount must be the bank line, larger, at most R1,000 more; one open top-up per payment', () => {
   const p = conf('P-0001', 75);
   const base = { p, payments: [p], ties: [line(90, ['P-0001'])], owners: own(p) };
-  assert.deepStrictEqual(tu.topUpPlan({ ...base, total: 90 }), { diff: 15, now: 75, total: 90, basis: 'line', line: 90, ties: [{ kind: 'line', id: KEY }], key: KEY, cash: false, fee: 0, day: day(10) });
+  assert.deepStrictEqual(tu.topUpPlan({ ...base, total: 90 }), { diff: 15, now: 75, total: 90, basis: 'line', line: 90, ties: [{ kind: 'line', id: KEY, key: KEY }], key: KEY, cash: false, fee: 0, day: day(10) });
   assert.match(tu.topUpPlan({ ...base, total: 100 }).stop, /shows R90\. The real amount must be exactly that/);
   assert.match(tu.topUpPlan({ ...base, total: 75 }).stop, /must be more than R75/);
   const big = { ...base, ties: [line(1200, ['P-0001'])] };
@@ -142,7 +142,9 @@ test('Payments smaller than their bank line: the list leaves out the cash deposi
     { no: 'P-0006', bp: 'BP-0001', amount: 10, status: 'to-check', topUpOf: 'P-0005' }];
   const lines = [{ id: 'L1', payNos: ['P-0001'], amount: 90, d: day(10), desc: 'BP0001' }, { id: 'L2', payNos: ['P-0002'], amount: 80, d: day(9), desc: 'CASH' },
     { id: 'L3', payNos: ['P-0003', 'P-0004'], amount: 200, d: day(8) }, { id: 'L4', payNos: ['P-0005'], amount: 80, d: day(7), desc: 'BP0001' }];
-  const rows = tu.smallerThanLine(pays, [], lines);
+  // The saved bank lines (2.84.1: the money is what the bank shows, each line once).
+  const bank = { lines: lines.map((l) => ({ key: l.id, d: l.d, desc: l.desc || '', in: l.amount })), depKey: new Map() };
+  const rows = tu.smallerThanLine(pays, [], lines, bank);
   assert.deepStrictEqual(rows.map((r) => [r.no, r.line, r.diff, r.open]), [['P-0001', 90, 15, ''], ['P-0005', 80, 15, 'P-0006']]);
 });
 
@@ -279,7 +281,7 @@ test('Claude suggests, a full admin asks for it, a different full admin confirms
 test('a suggestion can be dismissed with why; the guards are the same for Claude', async () => {
   world();
   docs[`${S}/payments/P-0001`].method = 'Cash deposit';
-  docs[`${S}/statementLines/${KEY}`].amount = 80;
+  docs[`${S}/statementLines/${KEY}`].amount = 80; docs[`${S}/bankLines/${KEY}`].in = 80;
   const s = await adminTopUpSuggest(asRobot({ items: [{ no: 'P-0001', total: 80 }] }));
   assert.match(s.refused[0].why, /cash deposit fee \(R5, kept by the society\)/);
   world();
@@ -480,4 +482,111 @@ test('a top-up on a chosen line is never re-opened, and a top-up is never restor
   assert.match(await err(adminReopenPayment(as({ no: r.payNo, reason: 'rejected by mistake' }, 'boss'))), /a bank line chosen for it\. Ask for a new top-up of P-0001 instead/);
   const t = { no: 'P-0002', bp: 'BP-0001', amount: 15, status: 'undone', undonePair: 'P-0001', topUpOf: 'P-0001', receivedAt: ago(1) };
   assert.match(restoreBlock(t, { no: 'P-0001', bp: 'BP-0001', status: 'confirmed' }), /P-0002 is a top-up of P-0001/);
+});
+
+/* ---------------- 2.84.1: each bank money counted once ---------------- */
+
+import { depositId, depositIds, depositKeys } from '../../supabase/functions/api/lib/banklines.js';
+import { oneLine } from '../../supabase/functions/api/lib/proposals.js';
+
+/** A saved bank line and the id a deposit recorded from it had before 2.56.0 (no lineKey). */
+async function oldLine(amount, d = day(10), bal = 1000 + amount) {
+  const l = { key: lineKey({ d, in: amount, out: 0, fee: 0, bal }), d, desc: 'BP0001 INVENTED', in: amount, out: 0, fee: 0, bal };
+  return { l, old: await depositId(l) };
+}
+
+test('an old deposit (no lineKey) and its statement line are one money; a record that is no saved line is never counted', async () => {
+  const a = await oldLine(75), b = await oldLine(90, day(9)), c = await oldLine(75, day(8)), e = await oldLine(90, day(7));
+  const pays = [conf('P-0001', 75), conf('P-0002', 75), conf('P-0003', 75), conf('P-0004', 75)];
+  const deposits = [
+    { id: a.old, status: 'assigned', payNo: 'P-0001', date: a.l.d, amount: 75 }, // the same R75 as statement line a
+    { id: b.old, status: 'assigned', payNo: 'P-0002', date: b.l.d, amount: 90 }, // the same R90 as statement line b
+    { id: `line${'d'.repeat(24)}`, status: 'assigned', payNo: 'P-0004', date: e.l.d, amount: 90, lineKey: 'L00000000000000ff' }, // its line is not saved
+  ];
+  const lines = [{ id: a.l.key, payNos: ['P-0001'], amount: 75, d: a.l.d }, { id: b.l.key, payNos: ['P-0002'], amount: 90, d: b.l.d },
+    { id: c.l.key, payNos: ['P-0003'], amount: 75, d: c.l.d }, { id: 'L00000000000000ee', payNos: ['P-0003'], amount: 75, d: c.l.d }]; // a leftover under an old key
+  const saved = [a.l, b.l, c.l, e.l];
+  const bank = { lines: saved, depKey: depositKeys(deposits, saved, await depositIds(saved)) };
+  // Before 2.84.1 P-0001 read as R150 on a R75 line (R75 "more"), P-0003 as R150, P-0004 as R90.
+  assert.deepStrictEqual(tu.smallerThanLine(pays, deposits, lines, bank).map((r) => [r.no, r.line, r.diff]), [['P-0002', 90, 15]], 'only the real R15, counted once');
+  const t1 = tu.bankTies('P-0001', deposits, lines, bank);
+  assert.deepStrictEqual([t1.ties.length, t1.ties[0].amount, t1.ties[0].kind, t1.ties[0].recs.length, t1.loose], [1, 75, 'line', 2, []]);
+  const p1 = pays[0];
+  assert.match(tu.topUpPlan({ p: p1, payments: [p1], owners: own(p1), ties: t1.ties, loose: t1.loose, total: 150 }).stop, /shows R75\. The real amount must be exactly that/);
+  // A leftover record under an old key, or a deposit whose line cannot be found: no top-up at all (not from a line, a chosen line or a slip).
+  for (const no of ['P-0003', 'P-0004']) {
+    const t = tu.bankTies(no, deposits, lines, bank), p = pays.find((x) => x.no === no);
+    assert.strictEqual(t.loose.length, 1);
+    assert.match(tu.topUpPlan({ p, payments: [p], owners: own(p), ...t, total: 90, why: 'The slip shows R90' }).stop, new RegExp(`${no} has a bank record that is not a line of a saved bank statement .*A top-up needs a real bank line`));
+  }
+  // Claude's set-to-its-amount (2.84.0) uses the same count: one line, and never with a loose record.
+  assert.strictEqual(oneLine('P-0001', a.l.key, 75, t1.ties, t1.loose), '');
+  assert.match(oneLine('P-0003', c.l.key, 75, ...Object.values(tu.bankTies('P-0003', deposits, lines, bank))), /not a line of a saved bank statement/);
+});
+
+/** BP-0001's P-0001 (R75), its bank line of R75, tied twice: an old deposit (no lineKey) and the statement line record. */
+async function twiceWorld(amount = 75) {
+  world({ owes: false });
+  delete docs[`${S}/statementLines/${KEY}`]; delete docs[`${S}/bankLines/${KEY}`];
+  const { l, old } = await oldLine(amount);
+  docs[`${S}/bankLines/${l.key}`] = l;
+  docs[`${S}/statementLines/${l.key}`] = { key: l.key, d: l.d, desc: l.desc, amount, payNos: ['P-0001'], bp: 'BP-0001', how: 'admin' };
+  docs[`${S}/deposits/${old}`] = { id: old, date: l.d, amount, status: 'assigned', payNo: 'P-0001', bp: 'BP-0001', desc: l.desc };
+  return { l, old };
+}
+
+test('an old deposit and its statement line for the same R75: not listed, the ask is refused, and a top-up asked before 2.84.1 cannot be confirmed', async () => {
+  const { l, old } = await twiceWorld();
+  assert.deepStrictEqual((await adminTopUps(as({}))).rows, [], 'not "smaller than its bank line"');
+  const one = await adminTopUps(as({ no: 'P-0001' }));
+  assert.deepStrictEqual(one.line, { total: 75, d: l.d }, 'the line counted once');
+  assert.match(await err(adminTopUp(as({ no: 'P-0001', total: 150 }))), /shows R75\. The real amount must be exactly that/);
+  assert.match(await err(adminTopUp(as({ no: 'P-0001', total: 75 }))), /must be more than R75/);
+  const s = await adminTopUpSuggest(asRobot({ items: [{ no: 'P-0001', total: 150 }] }));
+  assert.deepStrictEqual([s.saved, /shows R75/.test(s.refused[0].why)], [[], true], 'Claude cannot suggest it either');
+  // A top-up asked while the line was counted twice (as 2.84.0 did: R150 from the two records, R75 more), waiting for a check.
+  const dep = docs[`${S}/deposits/${old}`];
+  delete docs[`${S}/deposits/${old}`]; docs[`${S}/bankLines/${l.key}`].in = 150; docs[`${S}/statementLines/${l.key}`].amount = 150;
+  const r = await adminTopUp(as({ no: 'P-0001', total: 150 }));
+  docs[`${S}/deposits/${old}`] = dep; docs[`${S}/bankLines/${l.key}`].in = 75; docs[`${S}/statementLines/${l.key}`].amount = 75;
+  Object.assign(docs[`${S}/payments/${r.payNo}`].topUp, { line: 150, ties: [{ kind: 'deposit', id: old }, { kind: 'line', id: l.key }] });
+  assert.strictEqual(docs[`${S}/payments/${r.payNo}`].amount, 75);
+  assert.match(await err(adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'))),
+    /This top-up was worked out from R150, but the bank line of P-0001 holds R75: the same bank money was counted twice .*Reject this top-up/);
+  assert.strictEqual(docs[`${S}/payments/${r.payNo}`].status, 'to-check');
+  assert.strictEqual(docs[`${S}/members/BP-0001`].credit, 0, 'no money counted twice');
+  // It can be rejected as usual.
+  await adminDecidePayment(as({ no: r.payNo, decision: 'rejected', memberWhy: 'other' }, 'two'));
+  assert.deepStrictEqual([docs[`${S}/payments/P-0001`].topUpOpen, docs[`${S}/statementLines/${l.key}`].payNos, docs[`${S}/deposits/${old}`].alsoPays], [null, ['P-0001'], undefined]);
+});
+
+test('an old deposit and its statement line for a real R90: R15 is topped up once, tied to the statement line only', async () => {
+  const { l, old } = await twiceWorld(90);
+  assert.deepStrictEqual((await adminTopUps(as({}))).rows.map((x) => [x.no, x.line, x.diff]), [['P-0001', 90, 15]]);
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90 }));
+  assert.strictEqual(r.diff, 15);
+  await adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'));
+  assert.deepStrictEqual([docs[`${S}/payments/${r.payNo}`].status, docs[`${S}/members/BP-0001`].credit], ['confirmed', 15]);
+  assert.deepStrictEqual([docs[`${S}/statementLines/${l.key}`].payNos, docs[`${S}/deposits/${old}`].alsoPays], [['P-0001', r.payNo], undefined], 'one record per bank line');
+  assert.match(await err(adminTopUp(as({ no: 'P-0001', total: 90 }))), /must be more than R90/);
+});
+
+test('a leftover statement line record under an old key, or a deposit with no saved line: not listed, no ask, no confirm', async () => {
+  world({ owes: false });
+  docs[`${S}/statementLines/L00000000000000ee`] = { key: 'L00000000000000ee', d: day(10), amount: 90, payNos: ['P-0001'] };
+  assert.deepStrictEqual((await adminTopUps(as({}))).rows, []);
+  const one = await adminTopUps(as({ no: 'P-0001' }));
+  assert.match(one.preview.stop, /not a line of a saved bank statement/);
+  assert.match(await err(adminTopUp(as({ no: 'P-0001', total: 90 }))), /P-0001 has a bank record that is not a line of a saved bank statement \(statement line L000000\)/);
+  // The same leftover added after a top-up was asked: the confirm stops too.
+  world({ owes: false });
+  const r = await adminTopUp(as({ no: 'P-0001', total: 90 }));
+  docs[`${S}/deposits/manual1`] = { id: 'manual1', date: day(40), amount: 90, status: 'assigned', payNo: 'P-0001' };
+  assert.match(await err(adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'))), /P-0001 has a bank record that is not a line of a saved bank statement \(manual1\).*a top-up needs a real bank line/);
+  // A slip with no line at all, and a deposit with no saved line: no slip top-up either.
+  world({ owes: false });
+  delete docs[`${S}/statementLines/${KEY}`];
+  docs[`${S}/payments/P-0001`].proofRead = { amounts: [90] };
+  docs[`${S}/deposits/manual2`] = { id: 'manual2', date: day(40), amount: 90, status: 'assigned', payNo: 'P-0001' };
+  assert.match(await err(adminTopUp(as({ no: 'P-0001', total: 90, why: 'The slip shows R90' }))), /deposit manual2/);
 });
