@@ -10,6 +10,7 @@ import { readCredits, withFullCredit } from './credits.js';
 import { earlyLeft } from './earlyrules.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 import { routeChecked } from './adminbankgap.js';
+import { seenCounts, seenPending } from './banked.js';
 
 // 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
@@ -17,7 +18,7 @@ import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50"
 const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`societies/${sid}/${c}`)), key, c);
 
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
-const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), decidedOn: day(p.decidedAt), method: p.method || '', k: kindOf(p.items), seen: !!p.seenOnStatement,
+const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), decidedOn: day(p.decidedAt), method: p.method || '', k: kindOf(p.items), seen: seenCounts(p.seenOnStatement), // 2.72.3: Claude's mark only once a person confirmed it
   bankRef: p.bankRef || '', proofRef: (p.proofRead || {}).ref || '', proofTimes: (p.proofRead || {}).times || [], proofDates: (p.proofRead || {}).dates || [] });
 const kindOf = (items) => ((items || []).includes('REG') ? 'R' : (items || []).some((i) => /^ADV[1-6]$/.test(i)) ? 'A' : 'L');
 
@@ -72,6 +73,9 @@ export const adminAdvanceFigures = onCall(async (req) => {
  * waiting for a check (To do then shows that the money is in the bank, and offers to confirm them).
  * Claude (the robot) may do it too: its marks say robot, never replace a mark already there, and are left out of To do's
  * "Confirm the N on the statement", so a person opens each payment it matched.
+ * 2.72.3 (the owner: Claude's "seen in the bank" marks must not count until a person confirms them): Claude's mark is a suggestion
+ * (banked.js seenCounts) until a full admin taps "Yes, seen in the bank" (adminSeenDecide). Claude never marks again a payment a
+ * person said was not seen (seenNot). A person's mark replaces Claude's and counts at once, as before.
  */
 export const adminMarkSeen = onCall(async (req) => {
   const { sid, nos, from, to } = req.data || {};
@@ -85,7 +89,7 @@ export const adminMarkSeen = onCall(async (req) => {
       const ref = db().doc(`societies/${sid}/payments/${no}`);
       const cur = await ref.get();
       if (!cur.exists || !['confirmed', 'to-check'].includes(cur.data().status)) return 0;
-      if (admin.robot && cur.data().seenOnStatement) return 0;
+      if (admin.robot && (cur.data().seenOnStatement || cur.data().seenNot)) return 0;
       await ref.update({ seenOnStatement: { at: new Date(), from, to, by: admin.name, ...(admin.robot ? { robot: true } : {}) } });
       return 1;
     }));
@@ -93,6 +97,50 @@ export const adminMarkSeen = onCall(async (req) => {
   }
   await log(sid, admin, 'Marked payments as seen on the bank statement', `${n} payments, statement ${from} to ${to}`);
   return { ok: true, marked: n };
+});
+
+/** The fields the list of Claude's marks needs (2.68.0 field-only reads). */
+const SEEN_FIELDS = ['no', 'bp', 'amount', 'paidOn', 'method', 'source', 'status', 'seenOnStatement'];
+/**
+ * 2.72.3: Claude's "seen in the bank" marks that no person has confirmed yet (full admins; read only). Each: { no, bp, amount,
+ * paidOn, method, status, from, to } (the statement's dates Claude gave), oldest payment first. Numbers only, never a name.
+ */
+export const adminSeenPending = onCall(async (req) => {
+  const { sid } = req.data || {};
+  await asAdmin(req, sid, { full: true });
+  const pays = await ledger.allData(ledger.only(db().collection(`societies/${sid}/payments`), SEEN_FIELDS), 'no', 'payments');
+  const list = pays.filter((p) => p && ['confirmed', 'to-check'].includes(p.status) && seenPending(p.seenOnStatement))
+    .map((p) => ({ no: p.no, bp: p.bp || '', amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), method: p.method || '', status: p.status,
+      from: String(p.seenOnStatement.from || ''), to: String(p.seenOnStatement.to || '') }))
+    .sort((a, b) => (a.no < b.no ? -1 : 1));
+  return { list };
+});
+
+/**
+ * 2.72.3: a full admin decides one of Claude's "seen in the bank" marks, after looking at the bank statement. seen: true = "Yes,
+ * seen in the bank" (the mark keeps Claude's dates and gets ok: { by, email, at }; from then on it counts, for the payout cap too);
+ * false = "Not seen" (the mark is taken off and seenNot kept, so Claude does not mark it again; a person still can). Any full admin
+ * (Claude is not an admin); Claude itself is refused (asAdmin without robot). Logged either way. Nothing about the money changes.
+ */
+export const adminSeenDecide = onCall(async (req) => {
+  const { sid, no, seen } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Unknown payment.');
+  if (typeof seen !== 'boolean') fail('Say whether it is in the bank.');
+  const ref = db().doc(`societies/${sid}/payments/${no}`);
+  const mark = await db().runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    const p = cur.exists ? cur.data() : null;
+    if (!p || !['confirmed', 'to-check'].includes(p.status)) fail(`${no} is not waiting or confirmed now.`);
+    if (!seenPending(p.seenOnStatement)) fail(`${no} has no mark from Claude waiting for a person. Someone may have decided it already: open the list again.`);
+    const m = p.seenOnStatement, at = new Date();
+    if (seen) tx.update(ref, { seenOnStatement: { ...m, ok: { by: admin.name, email: admin.email, at } } });
+    else tx.update(ref, { seenOnStatement: null, seenNot: { by: admin.name, email: admin.email, at, from: m.from || '', to: m.to || '' } });
+    await log(sid, admin, seen ? "Confirmed Claude's mark: seen in the bank" : "Claude's mark taken off: not seen in the bank",
+      `${no}, statement ${m.from || '?'} to ${m.to || '?'}`, tx);
+    return m;
+  });
+  return { ok: true, no, seen, from: mark.from || '', to: mark.to || '' };
 });
 
 /**
