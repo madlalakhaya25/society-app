@@ -68,23 +68,59 @@ export function amountNow(p, payments) {
 export const sameFamily = (a, b) => !!a && !!b && ((a.topUpOf && (a.topUpOf === b.no || a.topUpOf === b.topUpOf)) || (b.topUpOf && b.topUpOf === a.no));
 
 /**
- * The bank lines tied to payment no: deposit records (payNo, alsoPays) and statement lines (payNos), as restore.js pairLines.
- * deposits and lines: { ...data, id }. Returns [{ kind: 'deposit' | 'line', id, amount, nos, day, desc }].
+ * 2.84.1 (the money check of 24 Dec 2026): which saved bank line each bank record is, so each bank money is counted once (pure). A
+ * deposit recorded before 2.56.0 has no lineKey; when the same line was tied again as a statement line record, the two are one money,
+ * and counting both made the line look twice the payment (about 65 of 106 rows in "Payments smaller than their bank line" were that, and
+ * a top-up could be asked and confirmed for money already counted). Now, as Bank vs app reads them (bankgap.js, adminbankgap.js): a
+ * statement line record is its own key, a deposit is the line banklines.depositKeys gives it (its lineKey, its old id, or the one line
+ * of its date and amount), and the money is what the saved bank line shows. A record that is no saved line (a statement line record
+ * under an old key, a deposit whose line cannot be found) is loose: it is never counted, and a payment with one is not topped up
+ * (a top-up needs a real line).
+ *   deposits and lines: { ...data, id }   bank: { lines: the saved bankLines [{ key, d, desc, in }], depKey: banklines.depositKeys }
+ * Returns { byKey: Map(key => { key, amount, day, desc, nos, recs: [{ kind, id }] }), loose: [{ kind, id, nos }] }; only records naming a
+ * payment (a statement line record with payNos, a deposit assigned to one).
  */
-export function tiesOf(no, deposits = [], lines = []) {
-  const out = [];
-  for (const d of deposits || []) {
-    if (!d || d.status !== 'assigned') continue;
-    const nos = [d.payNo, ...(Array.isArray(d.alsoPays) ? d.alsoPays : [])].filter(Boolean).map(String);
-    if (nos.includes(no)) out.push({ kind: 'deposit', id: String(d.id), amount: r2(Math.abs(Number(d.amount) || 0)), nos, day: String(d.date || ''), desc: String(d.desc || ''), ...(d.lineKey ? { key: d.lineKey } : {}) });
-  }
+export function bankRecords(deposits = [], lines = [], bank = {}) {
+  const saved = new Map(((bank && bank.lines) || []).filter((l) => l && l.key).map((l) => [String(l.key), l]));
+  const depKey = (bank && bank.depKey) || new Map();
+  const byKey = new Map(), loose = [];
+  const put = (kind, id, key, nos) => {
+    const l = key ? saved.get(key) : null;
+    if (!l) { loose.push({ kind, id, nos }); return; }
+    const o = byKey.get(key) || { key, amount: r2(Math.abs(Number(l.in) || 0)), day: String(l.d || ''), desc: String(l.desc || ''), nos: [], recs: [] };
+    o.nos = [...new Set([...o.nos, ...nos])];
+    // The statement line record first: a top-up is tied to it when confirmed (topUpInTx).
+    if (kind === 'line') o.recs.unshift({ kind, id }); else o.recs.push({ kind, id });
+    byKey.set(key, o);
+  };
   for (const l of lines || []) {
-    const nos = (l && Array.isArray(l.payNos) ? l.payNos : []).map(String);
-    if (/^L/.test(String(l.id || l.key)) && nos.includes(no)) out.push({ kind: 'line', id: String(l.id || l.key), amount: r2(Math.abs(Number(l.amount) || 0)), nos, day: String(l.d || ''), desc: String(l.desc || ''), key: String(l.id || l.key) });
+    const id = String((l && (l.id || l.key)) || ''), nos = (l && Array.isArray(l.payNos) ? l.payNos : []).filter(Boolean).map(String);
+    if (/^L/.test(id) && nos.length) put('line', id, id, nos);
   }
-  // A deposit recorded from a statement line keeps the line's key: the same line saved twice is one line.
-  const keys = new Set(out.filter((t) => t.kind === 'line').map((t) => t.key));
-  return out.filter((t) => t.kind === 'line' || !t.key || !keys.has(t.key));
+  for (const d of deposits || []) {
+    if (!d || d.status !== 'assigned' || !d.payNo) continue;
+    put('deposit', String(d.id), depKey.get(d.id) || '', [d.payNo, ...(Array.isArray(d.alsoPays) ? d.alsoPays : [])].filter(Boolean).map(String));
+  }
+  return { byKey, loose };
+}
+
+/**
+ * The bank lines tied to payment no, each saved bank line once (bankRecords), and its loose records. Returns { ties: [{ kind, id, key,
+ * amount (the saved line's money in), nos (every payment any of its records names), day, desc, recs }], loose: [{ kind, id, nos }] }.
+ * kind and id are the record a top-up is tied to (the statement line record when there is one).
+ */
+export function bankTies(no, deposits = [], lines = [], bank = {}) {
+  const { byKey, loose } = bankRecords(deposits, lines, bank);
+  const ties = [...byKey.values()].filter((t) => t.nos.includes(no)).map((t) => ({ kind: t.recs[0].kind, id: t.recs[0].id, key: t.key, amount: t.amount, nos: t.nos, day: t.day, desc: t.desc, recs: t.recs }));
+  return { ties, loose: loose.filter((x) => x.nos.includes(no)) };
+}
+/** The bank lines tied to payment no, each saved line once (bankTies(...).ties). */
+export const tiesOf = (no, deposits = [], lines = [], bank = {}) => bankTies(no, deposits, lines, bank).ties;
+/** Why a payment with loose bank records is not topped up (bankRecords), or ''. */
+export function looseWhy(no, loose = []) {
+  const n = (loose || []).length;
+  if (!n) return '';
+  return `${no} has ${n === 1 ? 'a bank record' : `${n} bank records`} that ${n === 1 ? 'is' : 'are'} not a line of a saved bank statement (${loose.map((x) => (x.kind === 'line' ? `statement line ${String(x.id).slice(0, 7)}` : `deposit ${String(x.id).slice(0, 10)}`)).join(', ')}), so the money cannot be counted once. A top-up needs a real bank line: save that statement in Bank vs app, or put the record right, first.`;
 }
 
 /** Is this a cash or ATM deposit (the payment's method, or the bank line's words)? */
@@ -134,15 +170,19 @@ export function handCredit(p, diff, lines = [], reasonOf = () => '') {
  *           or null, chosenDeps: deposit records made from it   payers: the payer register (for a chosen line with no BP number)
  *   why: the admin's (or Claude's) words   copies: to-check payments recorded from the same bank line (not p's top-ups)
  *   parked: keys of the bank lines involved that are parked in Bank vs app (bankLines park)
+ *   loose: p's bank records that are no saved bank line (bankTies, 2.84.1): then no top-up at all, from a line, a chosen line or a slip
  * Returns { stop } or { diff, now, total, basis: 'line' | 'chosen' | 'slip', line: rand or null, ties: [{ kind, id }], key, cash, fee, day }.
  * diff is what the top-up gives: the real amount less what p counts now, less the cash deposit fee (R5 once per cash line).
  */
-export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, chosen = null, chosenTie = null, chosenDeps = [], payers = [], why = '', copies = [], parked = [] } = {}) {
+export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, chosen = null, chosenTie = null, chosenDeps = [], payers = [], why = '', copies = [], parked = [], loose = [] } = {}) {
   if (!p) return { stop: 'Payment not found.' };
   if (p.topUpOf) return { stop: `${p.no} is a top-up of ${p.topUpOf}. Top up ${p.topUpOf} instead.` };
   if (p.status !== 'confirmed') return { stop: `Only a confirmed payment can be topped up. ${p.no} is ${String(p.status || 'not decided').replace(/-/g, ' ')}.` };
   const open = openTopUp(p.no, payments);
   if (open) return { stop: `${open.no}, a top-up of ${p.no}, is waiting for a check. A different admin confirms or rejects it first.` };
+  // 2.84.1: a bank record that is no saved line may be the same money as the line counted here, or as a line chosen for it.
+  const lw = looseWhy(p.no, loose);
+  if (lw) return { stop: lw };
   const amt = r2(total), now = amountNow(p, payments), more = r2(amt - now);
   if (!(amt > 0) || !Number.isFinite(amt)) return { stop: 'Type the real amount: what the bank line or the slip shows.' };
   if (!(more > CENT)) return { stop: `The real amount must be more than ${rand(now)}, what ${p.no} counts now.` };
@@ -201,37 +241,43 @@ export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, cho
   if (before + diff > TOPUP_MAX + CENT) return { stop: `That is ${rand(diff)} more${before ? `, after ${rand(before)} in top-ups already` : ''}. Top-ups of one payment give at most ${rand(TOPUP_MAX)} in all: ask a super admin to look at ${p.no}.` };
   const waiting = (copies || []).filter((x) => x && x.status === 'to-check' && x.no !== p.no && !isTopUpOf(x, p.no));
   if (waiting.length) return { stop: `${waiting.map((x) => x.no).join(' and ')} ${waiting.length === 1 ? 'was' : 'were'} recorded from this bank line and ${waiting.length === 1 ? 'waits' : 'wait'} for a check. It is the same money: withdraw it (the admin who recorded it) or reject it first, then top up.` };
-  return { diff, now, total: amt, basis, line, ties: basis === 'line' ? ties.map((t) => ({ kind: t.kind, id: t.id })) : [], key, cash, fee, day };
+  return { diff, now, total: amt, basis, line, ties: basis === 'line' ? ties.map((t) => ({ kind: t.kind, id: t.id, ...(t.key ? { key: t.key } : {}) })) : [], key, cash, fee, day };
 }
 
-/** Waiting payments recorded from the same bank line (pure): deposit records with its key, or made from it (same day and amount). */
-export function copiesOf({ key = '', day = '', amount = 0 } = {}, deposits = [], owners = {}) {
-  const hit = (d) => d && d.status === 'assigned' && d.payNo && ((key && d.lineKey === key) || (fromStatement(d.id) && d.date === day && Math.abs(Number(d.amount) - amount) < CENT));
+/**
+ * Waiting payments recorded from the same bank line (pure): deposit records with its key (their lineKey, or the line depositKeys gives
+ * them, 2.84.1), or made from it (same day and amount).
+ */
+export function copiesOf({ key = '', day = '', amount = 0 } = {}, deposits = [], owners = {}, depKey = new Map()) {
+  const hit = (d) => d && d.status === 'assigned' && d.payNo && ((key && (d.lineKey === key || depKey.get(d.id) === key)) || (fromStatement(d.id) && d.date === day && Math.abs(Number(d.amount) - amount) < CENT));
   return [...new Set((deposits || []).filter(hit).map((d) => d.payNo))].map((no) => ({ no, ...(owners[no] || {}) })).filter((x) => x.status === 'to-check');
 }
 
 /**
  * Confirmed payments whose bank line holds more than they count (pure), for Money > Fix the money, "Payments smaller than their bank
- * line". payments: every to-check and confirmed payment; deposits and lines: { ...data, id }. Only lines whose payments are one member's
- * one payment and its top-ups. Left out: R5 or less on a cash deposit (the cash deposit fee), and a payment that is itself a top-up.
+ * line". payments: every to-check and confirmed payment; deposits and lines: { ...data, id }; bank: the saved bank lines and depositKeys
+ * (bankRecords, 2.84.1: each saved line counted once, at what the bank shows). Only lines whose payments are one member's one payment and
+ * its top-ups. Left out: R5 or less on a cash deposit (the cash deposit fee), a payment that is itself a top-up, and a payment with a bank
+ * record that is no saved line (a top-up needs a real line; topUpPlan refuses it too).
  * Returns [{ no, bp, amount (what it counts now), line, diff, d, cash, open (a waiting top-up), suggest (Claude's) }], oldest first.
  */
-export function smallerThanLine(payments = [], deposits = [], lines = []) {
+export function smallerThanLine(payments = [], deposits = [], lines = [], bank = {}) {
   const by = new Map(payments.filter((p) => p && LIVE.includes(p.status)).map((p) => [p.no, p]));
-  const out = new Map();
+  const { byKey, loose } = bankRecords(deposits, lines, bank);
+  // A payment (or its top-up) named by a loose record is never listed.
+  const firstOf = (n) => { const x = by.get(n); return x && x.topUpOf ? x.topUpOf : n; };
+  const out = new Map(), skip = new Set(loose.flatMap((x) => x.nos).map(firstOf));
   const add = (nos, amount, day, desc) => {
     const ps = [...new Set(nos)].map((n) => by.get(n)).filter(Boolean);
     const firsts = ps.filter((x) => !x.topUpOf);
     if (firsts.length !== 1) return;
     const p = firsts[0];
-    if (p.status !== 'confirmed' || ps.some((x) => x !== p && !isTopUpOf(x, p.no))) return;
+    if (skip.has(p.no) || p.status !== 'confirmed' || ps.some((x) => x !== p && !isTopUpOf(x, p.no))) return;
     const o = out.get(p.no) || { p, line: 0, day, desc: '', fee: 0 };
     o.line = r2(o.line + amount); o.desc += ` ${desc}`; if (isCashDeposit(p, desc)) o.fee = r2(o.fee + CASH_FEE);
     out.set(p.no, o);
   };
-  const keys = new Set();
-  for (const l of lines || []) if (l && /^L/.test(String(l.id || l.key)) && (l.payNos || []).length) { keys.add(String(l.id || l.key)); add(l.payNos, r2(l.amount), l.d || '', l.desc || ''); }
-  for (const d of deposits || []) if (d && d.status === 'assigned' && d.payNo && !(d.lineKey && keys.has(d.lineKey))) add([d.payNo, ...(d.alsoPays || [])], r2(d.amount), d.date || '', d.desc || '');
+  for (const t of byKey.values()) add(t.nos, t.amount, t.day, t.desc);
   const all = [...by.values()];
   const rows = [];
   for (const { p, line, day, fee } of out.values()) {
@@ -241,7 +287,7 @@ export function smallerThanLine(payments = [], deposits = [], lines = []) {
     rows.push({ no: p.no, bp: p.bp, amount: now, line, diff, d: day || p.paidOn || '', cash, open: open ? open.no : '', ...(p.topUpSuggest ? { suggest: p.topUpSuggest } : {}) });
   }
   // Claude's suggestions on a slip (no bank line) are listed too.
-  for (const p of all) if (p.topUpSuggest && p.status === 'confirmed' && !out.has(p.no)) {
+  for (const p of all) if (p.topUpSuggest && p.status === 'confirmed' && !out.has(p.no) && !skip.has(p.no)) {
     const now = amountNow(p, all), open = openTopUp(p.no, all);
     rows.push({ no: p.no, bp: p.bp, amount: now, line: null, diff: r2(Number(p.topUpSuggest.total) - now), d: p.paidOn || '', cash: isCashDeposit(p), open: open ? open.no : '', suggest: p.topUpSuggest });
   }

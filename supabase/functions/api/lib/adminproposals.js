@@ -29,8 +29,8 @@ import * as P from './proposals.js';
 import { robotFor } from './robot.js';
 import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
 import { callsInTx } from './admindoubles.js';
-import { tiesOf, topUpPlan, hasSlip } from './topup.js';
-import { topUpFacts, handWarn, askTopUp } from './admintopup.js';
+import { bankTies, topUpPlan, hasSlip } from './topup.js';
+import { topUpFacts, handWarn, askTopUp, bankOf } from './admintopup.js';
 import { rand } from './fmt.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -151,11 +151,13 @@ async function setAmountFacts(sid, society, prop, p0 = null) {
     robotFor(sid),
     p ? ledger.ledgerRef(sid, ledger.payEntryId(p.no, ledger.payRound(p))).get().then((d) => d.data() || null) : null,
   ]);
-  const ties = p ? tiesOf(p.no, depositsAll, linesAll) : [];
+  // 2.84.1: each saved bank line once (an old deposit and its statement line are one money); a record that is no saved line is loose.
+  const bank = await bankOf(sid, depositsAll);
+  const { ties, loose } = p ? bankTies(p.no, depositsAll, linesAll, bank) : { ties: [], loose: [] };
   // The requests of the open contributions it could make owed again: was a family already paid from them?
   const open = calls.filter((c) => c.open).map((c) => c.id);
   const callRequests = open.length ? (await Promise.all(open.map((id) => db().collection(`${S(sid)}/requests`).where('callId', '==', id).limit(5).get()))).flatMap((x) => x.docs.map((d) => d.data())) : [];
-  return { p, member, line, ties, payEntry, calls, requests, callRequests, levy: Number(society.levy || 0), boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
+  return { p, member, line, ties, loose, bank, payEntry, calls, requests, callRequests, levy: Number(society.levy || 0), boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
 }
 
 /** setAmount, made (a different full admin confirmed it): one save with the member, the payment and the ledger. */
@@ -172,11 +174,13 @@ async function applySetAmount(sid, actor, society, prop) {
     const r = ledger.payRound(p);
     const payEntry = (await tx.get(ledger.ledgerRef(sid, ledger.payEntryId(no, r)))).data() || null;
     // The bank records found before the save, read again in it: a tie changed meanwhile is caught (a new record is caught by the read just before).
-    const tieRefs = facts.ties.map((x) => db().doc(`${S(sid)}/${x.kind === 'line' ? 'statementLines' : 'deposits'}/${x.id}`));
+    // 2.84.1: every record of each line (an old deposit and its statement line), and the loose ones, read again.
+    const recs = [...facts.ties.flatMap((t) => t.recs || [{ kind: t.kind, id: t.id }]), ...(facts.loose || [])];
+    const tieRefs = recs.map((x) => db().doc(`${S(sid)}/${x.kind === 'line' ? 'statementLines' : 'deposits'}/${x.id}`));
     const tieSnaps = tieRefs.length ? await tx.getAll(...tieRefs) : [];
-    const again = tiesOf(no, tieSnaps.filter((x) => x.exists && facts.ties.some((t) => t.kind !== 'line' && t.id === x.id)).map((x) => ({ ...x.data(), id: x.id })),
-      tieSnaps.filter((x) => x.exists && facts.ties.some((t) => t.kind === 'line' && t.id === x.id)).map((x) => ({ ...x.data(), id: x.id })));
-    const plan = P.setAmountPlan(prop, { ...facts, p, member: m, calls: live, ties: again, payEntry, line: lineSnap.exists ? { ...lineSnap.data(), key: prop.change.lineKey } : null, now: Date.now() });
+    const read = (kind) => tieSnaps.filter((x, i) => x.exists && (recs[i].kind === 'line') === (kind === 'line')).map((x) => ({ ...x.data(), id: x.id }));
+    const again = bankTies(no, read('deposit'), read('line'), facts.bank);
+    const plan = P.setAmountPlan(prop, { ...facts, p, member: m, calls: live, ties: again.ties, loose: again.loose, payEntry, line: lineSnap.exists ? { ...lineSnap.data(), key: prop.change.lineKey } : null, now: Date.now() });
     if (plan.state !== 'ok') { const e = new Error(plan.why); e.plan = plan.state; throw e; }
     const at = new Date();
     // The member: what the difference takes off (money paid ahead first; a contribution credit paid is owed again, as an undo does it).

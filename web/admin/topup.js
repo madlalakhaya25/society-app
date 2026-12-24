@@ -42,6 +42,8 @@ export async function topUpAsk(no, after = () => {}) {
   if (p.status !== 'confirmed' || p.topUpOf) { toast(p.topUpOf ? `${no} is a top-up. Top up ${p.topUpOf} instead.` : 'Only a confirmed payment can be topped up.', 'err'); return; }
   if (f.open) { toast(`${f.open}, a top-up of ${no}, is waiting for a check. Confirm or reject it first.`, 'err'); return; }
   let total = 0, key = '', why = '';
+  // 2.84.1: a bank record that is no saved bank line (an old key, a deposit with no line): no top-up from a line, a chosen line or a slip.
+  if (!f.line && f.preview && f.preview.stop) { toast(f.preview.stop, 'err'); return; }
   if (f.line) {
     total = f.line.total;
     const pv = f.preview || {};
