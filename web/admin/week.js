@@ -5,9 +5,10 @@
 // 2.32.0: one page with Insights. The summary and its Share and Copy buttons come first; then money in and the
 // admins' work (2.47.0: open contributions and boost planning are only on Money); then, for the owner, one "More numbers" fold (more.js), read only when it is opened (the server gives those
 // numbers to the owner only). The old names week, errors, usage and thisweek all open this page (adminnav.js moved()).
-// 2.84.2: "Claude this month": flags raised and dismissed, suggestions sent and taken up, proposals (claudeflags.js monthHtml).
+// 2.84.2: "Claude this month" (full admins only; the server serves it to them alone): flags raised and dismissed, suggestions sent and
+// taken up, proposals (claudeflags.js monthHtml).
 import { esc, R } from './format.js';
-import { S, $ } from './state.js';
+import { S, $, full } from './state.js';
 import { view, backMore, loading, run, toast, shareWa } from './shell.js';
 import { moreNumbersHtml } from './more.js';
 import { monthHtml, monthChoices } from './claudeflags.js';
@@ -38,8 +39,8 @@ export async function weekView() {
       ${w.days.map((d) => `<div class="urow"><span>${esc(dayName(d.day))}<br><span class="muted">${d.n} ${d.n === 1 ? 'payment' : 'payments'}</span></span><span><span class="bar" style="display:inline-block;height:10px;width:${Math.round((d.amount / top) * 90)}px;background:currentColor;opacity:.35;border-radius:4px;margin-right:6px"></span>${R(d.amount)}</span></div>`).join('')}</details>
     <details class="card fold"><summary><h2>Holds and warnings</h2></summary>${[['On hold now', String(w.onHold)], ['New holds this week', String(w.newHolds)], ['Payments waiting', `${w.waiting.n}${w.waiting.n && w.waiting.oldestHours != null ? ` (oldest ${hrs(w.waiting.oldestHours)})` : ''}`], ["Claude's warnings", `${w.flags.opened} new, ${w.flags.closed} looked at`], ['Reminders sent', String(w.reminders)], ...(w.proposals ? [["Claude's proposals", `${w.proposals.made} made, ${w.proposals.confirmed} confirmed (${R(w.proposals.amount)}), ${w.proposals.rejected} turned down, ${w.proposals.putBack} put back`]] : [])].map(([k, v]) => `<div class="urow"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</details>
     ${withdrawnHtml(w.withdrawn)}
-    <details class="card fold" id="wk-cm"><summary><h2>Claude this month</h2></summary><p class="muted">Flags Claude left and admins dismissed, suggestions sent and taken up, and proposals. Counts and rands only.</p>
-      <label for="wk-cmm">Month</label><select id="wk-cmm">${monthChoices().map((m) => `<option value="${m}">${m}</option>`).join('')}</select><div id="wk-cmn"></div></details>
+    ${full() ? `<details class="card fold" id="wk-cm"><summary><h2>Claude this month</h2></summary><p class="muted">Flags Claude left and admins dismissed, suggestions sent and taken up, and proposals. Counts and rands only.</p>
+      <label for="wk-cmm">Month</label><select id="wk-cmm">${monthChoices().map((m) => `<option value="${m}">${m}</option>`).join('')}</select><div id="wk-cmn"></div></details>` : ''}
     <details class="card fold"><summary><h2>Admins' work</h2></summary><p class="muted">Payments decided, the middle time from sent to decided, take-overs and reminders sent. Last 7 days, and in brackets the last 30.</p>
     ${w.admins.length ? w.admins.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b><br><span class="muted">${a.d7.decided} decided (${a.d30.decided}) · ${mins(a.d7.medianMinutes)} (${mins(a.d30.medianMinutes)}) · ${a.d7.takeovers} take-overs (${a.d30.takeovers}) · ${a.d7.reminders} reminders (${a.d30.reminders})</span></span></div>`).join('') : '<p class="muted">Nothing decided yet.</p>'}</details>
     ${S.me && S.me.owner ? '<details class="acc grp" id="wk-more"><summary><span>More numbers</span></summary><div id="wk-mn"></div></details>' : ''}`;

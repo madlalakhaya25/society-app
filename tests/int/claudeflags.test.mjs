@@ -56,8 +56,12 @@ test('Claude adds a flag; it is shown on the request; Claude cannot dismiss; mem
   const f = await readDoc(`${S}/claudeFlags/F-0001`);
   assert.deepStrictEqual([f.status, f.dismissed.by], ['dismissed', 'Admin A']);
   assert.deepStrictEqual((await A.call('adminClaudeFlags', { sid: SID, no: 'C-0001' })).flags, []);
-  const log = (await listDocs(`${S}/log`)).map((d) => d.action);
+  const logs = await listDocs(`${S}/log`), log = logs.map((d) => d.action);
   for (const a of ['Flagged by Claude', "Claude's flag dismissed"]) assert.ok(log.includes(a), a);
+  // The log has the flag's numbers only: never the reason or the admin's words (limited admins and Claude read it).
+  for (const d of logs.filter((x) => /Claude's flag|Flagged by Claude/.test(x.action))) assert.ok(!/2026-12-01|Phoned/.test(d.details), d.details);
+  // Not flagged again for 30 days after a dismissal.
+  assert.match((await R.call('adminFlagAdd', { sid: SID, kind: 'cert', why: 'date', no: 'C-0001' })).refused[0].why, /not flagged again for 30 days/);
   // The flag decided nothing: the request is as it was.
   assert.strictEqual((await readDoc(`${S}/requests/C-0001`)).status, 'pending');
   // The month in numbers (counts only), for Claude and the admins.

@@ -125,7 +125,8 @@ export function certRule(t, { r, person = null, same = [] } = {}) {
     const differs = rr.idOnMember === 'different' || (onList && person.idHash !== rr.idPep);
     if (!rr.idLast4) return { stop: `Claude read no ID number on ${no}'s certificate.` };
     if (!differs) return { stop: rr.idOnMember === 'same' || onList ? `The ID number on ${no}'s certificate is the one on file.` : `There is no ID number on ${r.bp}'s ${main ? 'member record' : 'family list'} to compare with.` };
-    return { bp: r.bp, no, reason: `The ID number read on the certificate (ending ${rr.idLast4}) is not the one on ${r.bp}'s ${main ? 'member record' : 'family list'}.` };
+    // 2.84.2 review: no digits of the ID number in the reason (it is kept, and shown, away from the certificate).
+    return { bp: r.bp, no, reason: `The ID number read on the certificate does not match the one on file (${r.bp}'s ${main ? 'member record' : 'family list'}).` };
   }
   // unreadable
   const missing = CERT_READ.filter(([k]) => !rr[k]).map(([, w]) => w);
@@ -156,7 +157,15 @@ export function paidRule(t, { m = null, owing = [], line = null, tie = '', waiti
   return { bp, reason: `Bank line ${line.d} ${rand(Number(line.in))} has ${by === 'bp' ? 'their BP number in the reference' : 'a name that fits only this member'}, but nothing is recorded from it. ${bp} ${state}.` };
 }
 
-const ageOn = (born, now) => {
+/** A real day as YYYY-MM-DD (not 2020-02-30, not a time, not in the future), or ''. */
+export const bornDay = (v, now = Date.now()) => {
+  const s = String(v == null ? '' : v).trim();
+  if (!/^(19|20)\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s)) return '';
+  const b = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(b.getTime()) && b.toISOString().slice(0, 10) === s && b.getTime() <= now + DAY ? s : '';
+};
+/** Whole years old on now (South African day). born: a day bornDay accepted. */
+export const ageOn = (born, now) => {
   const b = new Date(`${born}T00:00:00Z`), n = new Date(now + 2 * 36e5);
   let y = n.getUTCFullYear() - b.getUTCFullYear();
   if (n.getUTCMonth() < b.getUTCMonth() || (n.getUTCMonth() === b.getUTCMonth() && n.getUTCDate() < b.getUTCDate())) y -= 1;
@@ -185,14 +194,18 @@ export function familyRule(t, { m = null, r = null, sameId = [], now = Date.now(
     if (!p.idHash) return { stop: `There is no ID number for that person on ${bp}'s list.` };
     const others = [...new Set(sameId.filter((b) => b && b !== bp))].sort();
     if (!others.length) return { stop: 'No other member has the same ID number.' };
-    return { bp, reason: `The same ID number is on ${others.join(', ')} too (a person on ${bp}'s family list).` };
+    // bps: every membership involved, so no admin on any of them can dismiss it (adminFlagDismiss).
+    return { bp, bps: [bp, ...others], reason: `The same ID number is on ${others.join(', ')} too (a person on ${bp}'s family list).` };
   }
   // age
   if (!ELDER.test(String(p.relationship || ''))) return { stop: 'That person is not listed as a parent or an older relative.' };
   if (!p.born) return { stop: `There is no date of birth for that person on ${bp}'s list: the app cannot check the age.` };
-  const age = ageOn(p.born, now);
+  const born = bornDay(p.born, now);
+  if (!born) return { stop: `The date of birth for that person on ${bp}'s list is not a day the app can read (YYYY-MM-DD): no age flag.` };
+  const age = ageOn(born, now);
   if (age >= YOUNG_YEARS) return { stop: `${age} years old fits the relationship.` };
-  return { bp, reason: `Listed as a parent or an older relative on ${bp}'s family list, but born ${p.born} (${Math.max(0, age)} years old).` };
+  // 2.84.2 review: no date of birth in the reason.
+  return { bp, reason: `Listed as a parent or an older relative on ${bp}'s family list, but under ${YOUNG_YEARS} (age from the family list).` };
 }
 
 /** payout: r the request; now: ms. part 0 is a family payment made in one go (before 2.20.0, or all at once). */
@@ -208,24 +221,38 @@ export function payoutRule(t, { r = null, now = Date.now() } = {}) {
   return { bp: r.bp, no, reason: `${what}: ${rand(Number(one.amount || 0))} paid to the family on ${day(one.paidAt)}, with no proof from the bank after ${days} days.` };
 }
 
-/** doubles: check the doubleChecks record of the pair; lines: the bank lines tied to either payment ([{ key, d, amount }], one per line). */
-export function doublesRule(t, { check = null, lines = [] } = {}) {
+/**
+ * doubles: check the doubleChecks record of the pair; lines: the bank lines tied to either payment ([{ key, d, amount }], one per line);
+ * pays: the two payments ({ no, bp }), so the flag knows every membership involved.
+ */
+export function doublesRule(t, { check = null, lines = [], pays = [] } = {}) {
   const [a, b] = t.target.pair.split('+');
   if (!check || check.decision !== 'both-real') return { stop: `${a} and ${b} were not kept as both real on Possible doubles.` };
+  const bps = [...new Set([check.bp, ...pays.map((p) => p && p.bp)].filter(Boolean))].sort();
+  if (!bps.length) return { stop: `There is no BP number on ${a} or ${b}: an admin could not tell whose it is.` };
   const keys = [...new Map(lines.filter((l) => l && l.key).map((l) => [l.key, l])).values()];
   if (!keys.length) return { stop: `No bank line is tied to ${a} or ${b} yet: nothing to compare.` };
   if (keys.length > 1) return { stop: `The bank shows ${keys.length} lines for ${a} and ${b}.` };
   const l = keys[0];
-  return { bp: check.bp || '', reason: `${a} and ${b} were kept as two real payments, but the bank shows one line for them (${l.d || 'no date'} ${rand(Number(l.amount || 0))}). A second look, please.` };
+  return { bp: check.bp || bps[0], bps, reason: `${a} and ${b} were kept as two real payments, but the bank shows one line for them (${l.d || 'no date'} ${rand(Number(l.amount || 0))}). A second look, please.` };
 }
 
 export const RULES = { cert: certRule, paid: paidRule, family: familyRule, payout: payoutRule, doubles: doublesRule };
 
 /* ---------------- caps, duplicates and dismissing ---------------- */
 
-/** Before a flag is kept: no open flag for the same thing, and at most CAP_DAY made today. open: { key: F-… }; made: today's count. */
-export function addBlock(key, { open = {}, made = 0 } = {}) {
+/** A dismissed flag's thing is not flagged again for this many days (2.84.2 review: no nagging an admin who already looked). */
+export const DISMISSED_QUIET_DAYS = 30;
+/** At most this many refused items a South African day: each refusal can read records, so refusals cannot drive endless scans. */
+export const REFUSED_DAY = 200;
+/**
+ * Before a flag is kept: no open flag for the same thing, none dismissed in the last 30 days, and at most CAP_DAY made today.
+ * open: { key: F-… }; dismissed: { key: ms }; made: today's count.
+ */
+export function addBlock(key, { open = {}, dismissed = {}, made = 0, now = Date.now() } = {}) {
   if (open[key]) return `${open[key]} is already open for the same thing.`;
+  const was = Number(dismissed[key] || 0);
+  if (was && now - was < DISMISSED_QUIET_DAYS * DAY) return `An admin dismissed a flag for the same thing on ${rules.saDay(was)}: not flagged again for ${DISMISSED_QUIET_DAYS} days.`;
   if (made >= CAP_DAY) return `Claude already made ${CAP_DAY} flags today, the most in one day. Try again tomorrow.`;
   return '';
 }
@@ -243,11 +270,15 @@ export function dismissBlock(f) {
   return '';
 }
 
-/** How a flag reads in the activity log and on its card: "F-0003 Death certificate C-0004: …". Numbers only. */
+/**
+ * How a flag reads in the activity log: "F-0003 Death certificate C-0004 BP-0001". The flag number, its kind and the numbers it is
+ * about only: never the reason or an admin's words for dismissing (limited admins and Claude read the log; 2.84.2 review). Those stay
+ * on the flag, which only full admins and Claude read.
+ */
 export function flagWords(f) {
   const t = f.target || {};
-  const on = t.no || t.pair || t.bp || '';
-  return `${f.id} ${kindLabel(f.kind)}${on ? ` ${on}` : ''}: ${f.reason}`;
+  const on = [...new Set([t.no, t.pair, t.part ? `part ${t.part}` : '', t.bp, ...(f.bps || []), f.bp].filter(Boolean).map(String))];
+  return `${f.id} ${kindLabel(f.kind)}${on.length ? ` ${on.join(' ')}` : ''}`;
 }
 
 /* ---------------- the month in numbers (This week, and Claude's own read) ---------------- */

@@ -328,21 +328,24 @@ nothing. You send no words: the server checks each flag against the records and 
 and C numbers, dates, rands). A flag the records do not show is refused, with why.
 1. Look for these while you read slips, certificates and the statement:
    - **cert**: an open death report whose certificate you read: `"why": "date"` (the date of death you read is not the report's),
-     `"id"` (the ID number is not the one on the member or the family list), `"unreadable"` (send your read with confidence "low"
+     `"id"` (the ID number does not match the one on file; for a person on a family list this cannot fire yet: family entries keep
+     no ID hash until a death or an ID typed in), `"unreadable"` (send your read with confidence "low"
      first), `"sameFile"` (the same file is on another case). Names that do not match are already a name hold: never flag them.
    - **paid** ("may have paid"): a member on hold or owing, a line of a saved statement with their BP number alone (or a name that fits
      only them: the owner's rule), and nothing recorded from it (no tie, no deposit, no payment waiting or near it). Give `bp` and
      `lineKey`. When you are 100% sure, record it as in step 4 instead (only when the owner asked); a flag is for the rest.
    - **family**: `"why": "soon"` (added 60 days or less before the death report about that person: give `personId` and `no`),
-     `"sameId"` (the same ID number on another member, from the stored hashes) or `"age"` (listed as a parent or older relative, but
-     under 12 by the date of birth on the list).
+     `"sameId"` (the same ID number on another member, from the stored hashes; cannot fire yet for most people, as family entries keep
+     no ID hash) or `"age"` (listed as a parent or older relative, but under 12 by the date of birth on the list, a real YYYY-MM-DD).
+   - **doubles** needs a BP number on the pair or its payments.
    - **payout**: a family payment (or part `"part": n`) recorded as paid with no proof from the bank after 2 days.
    - **doubles**: a pair kept as "both real" on Possible doubles while the bank shows one line for the two (`"pair": "P-0101+P-0102"`).
 2. Write flags.json in the scratchpad (`[{ "kind": "cert", "why": "date", "no": "C-0003" }, { "kind": "paid", "bp": "BP-0042",
    "lineKey": "L…" }]`), then `node tools/money/robot.mjs flag flags.json`. `node tools/money/robot.mjs flags` lists the open ones and
    today's count; `flags 2026-12` gives the month in numbers (also on This week, "Claude this month").
-3. At most 50 flags a day and never a second open flag for the same thing. A full admin dismisses a flag with why; you never can, and
-   you never read their reason. A payout proof's amount, date or account holder cannot be flagged yet (you cannot open payout proofs).
+3. At most 50 flags a day, never a second open flag for the same thing, and not again for 30 days after an admin dismissed one for it.
+   At most 200 refused a day: send only what you checked. A full admin dismisses a flag with why; you never can, and you never read
+   their reason (the activity log has only the flag's numbers). A payout proof's amount, date or account holder cannot be flagged yet (you cannot open payout proofs).
 4. Tell the owner: "N flags are on the cards (Flagged by Claude)". Never tell a member about a flag, and never name anyone in one.
 
 ## 7. Telling the owner and the admins
