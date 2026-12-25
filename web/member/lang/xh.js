@@ -789,8 +789,8 @@ export default {
   "The amount is not the same as the money we received. Please check it and send it again.": "Isixa asifani nemali esiyifumeneyo. Nceda usijonge uze uthumele kwakhona.",
   "This money was already counted in another payment.": "Le mali sele ibaliwe kwenye intlawulo.",
   "This money belongs to someone else.": "Le mali yeyomnye umntu.",
-  // 2.88.0: a bank test (draft: first-language review wanted)
-  "This small amount was a bank test, so it does not count as a payment.": "Le mali incinci ibikukuvavanywa kwebhanki, ngoko ayibalwa njengentlawulo.",
+  // 2.88.0: a bank test
+  "This small amount was a bank test, so it does not count as a payment.": "Le mali incinci ibithunyelwe ukuvavanya i-akhawunti yebhanki kuphela, ngoko ayibalwa njengentlawulo.",
   "An admin will contact you.": "Umlawuli uza kuqhagamshelana nawe.",
   "This payment was not accepted.": "Le ntlawulo ayamkelwanga.",
   "This payment was undone. It no longer counts.": "Le ntlawulo irhoxisiwe. Ayisabalwa.",

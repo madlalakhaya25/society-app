@@ -13,24 +13,41 @@ be put back within 30 days. No rule is weaker.
 ### Added
 - **Turn down a payment waiting for its check** (`declinePending`; asked for as "rejectWaiting", but "reject" and "waiting" are words
   Claude may never use in a kind's name, and that list stays closed). Claude sends one fixed code: `test` (a bank test under R5),
-  `copy` (the same bank line or slip as a confirmed payment of the same member), `bank` (no money in the bank: saved statements include
+  `copy` (the same bank line or slip as a confirmed payment of the same member), `bank` (no money in the bank: statements saved with their lines hold
   3 days before to 7 days after it, and no money-in line of its amount or naming the member) or `someone` (its bank line names one
   other member alone). Confirming rejects it as Payments does; the member reads the fixed reason from the list, translated. Refused for
   a top-up, a payment that gives help to a family, one decided before, a slip less than 3 days old (unless `copy` or `test`), and
   whenever it could put the member on hold or make a mourning family owe more. B opens the bank line, the slip, and for `bank` the
   bank statement of those days (new "Open the bank statement" button). Counts as records: no rand limit. Put back: it waits for a check
   again, unless its bank line is another payment's now.
-- **Book a bank line that is no member's money** (`bookBankLine`): bank interest (money in, the line must say interest) or bank charges
-  (money out with its fee, the line must say fee or charge), booked as other money for exactly the line's amount, confirmed, with its
+- **Book a bank line that is no member's money** (`bookBankLine`): bank interest (money in, in the bank's own wording, at most R100) or
+  bank charges (money out with its fee, in the bank's own fee or charge wording), booked as other money for exactly the line's amount, confirmed, with its
   ledger entry, and the line tied to it in the same save (Bank vs app shows them together). Refused when the line names a member, is
   tied, recorded, suggested, parked, booked with book-out, may be money sent to a family, or other money or a payment with no bank line of
   the same amount is 3 days or less away. Counts in the R500 and the R2,000 a day. Put back: the same money the other way (its own
   record and entry), and Claude's note on the line as it was.
-- A new reason the member can read: "This small amount was a bank test, so it does not count as a payment." (zu, xh, st, tn drafts:
-  first-language review wanted). Admins can choose it when they reject a payment too.
+- A new reason the member can read: "This small amount was a bank test, so it does not count as a payment." (zu, xh, st, tn). Admins can choose it when they reject a payment too.
 - `tools/money/robot.mjs candidates declines|bookings` (numbers only) and `propose` with `code` and `reasonCode`. This week counts
   waiting payments turned down and bank lines booked. Approvals groups them as "turn down a waiting payment" and "book a bank line".
 - Skill bank-statement-check step 6o.
+
+### Security review (of #340, before merging)
+- **"No money in the bank" needs saved lines**: only a statement whose lines were saved in Bank vs app counts (its record with the number
+  of lines and their keys); dates saved without lines prove nothing. Every day from 3 days before to 7 days after must be on such a
+  statement, or it is refused. B sees which saved statements hold those days and how many lines each has, on the card and in To do; a
+  statement whose lines are gone by the time B opens it is not opened, and B cannot confirm.
+- **A copy is the same amount**: the payment it copies must be the same amount, not part of a bigger one.
+- **"Someone" checks the payer**: the line is read with the payer register and the payer memory; refused when they link the payer to this
+  member too, or when the member the line names has no payment of that amount. The proposal names both members, so neither can confirm it.
+- **Its days are its evidence**: "no money in the bank" is out of date when the paid date or the arrival changed after Claude proposed it;
+  every proposal's snapshot now holds both (older snapshots do not compare them).
+- **Turned down and put back is decided before**: Claude never proposes it again, and the hints skip it.
+- **The bank's own wording only**: interest only when the whole description is the bank's interest line ("Interest", "Interest Received",
+  "Credit Interest", "Interest Earned"), and at most R100 a line; charges only on a fee or charge description of letters and spaces (no
+  reference or number). Money given back to members who left, near the line and of its amount, stops a booking as other money does.
+- **Other money is read again in the save**: every other money record up to the counter, so one recorded while B confirms is seen.
+- **A put-back is dated the day it is made**, not the booked day (the ledger never goes back in time).
+- Translations of the bank test reason (zu, xh, st, tn) replaced with the reviewed ones.
 
 ### Not in this release (2.88.1)
 - The money check's other by-hand fixes: undoing a payment whose money is inside a bigger payment on the same line or slip

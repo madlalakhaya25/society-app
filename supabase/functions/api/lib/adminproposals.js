@@ -43,7 +43,8 @@ import { topUpFacts, handWarn, askTopUp, bankOf } from './admintopup.js';
 import { rand } from './fmt.js';
 import { proposalCandidates } from './adminbanktools.js'; // registers removeCopy, tieHandMoney and setMethod
 import { moveCandidates } from './adminlinemove.js'; // 2.86.0: registers moveToLine
-import { handCandidates } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine
+import { handCandidates, statementsOf } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine
+import { covered, statementsFor } from './handkinds.js';
 
 const S = (sid) => `societies/${sid}`;
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -523,10 +524,13 @@ export const adminProposalOpen = onCall(async (req) => {
     // 2.88.0 (declinePending, "no money in the bank"): the saved statements and every money-in line of those days, so B sees no line fits.
     const w = (prop.change || {}).window;
     if (!prop.needStatement || !w) fail('This proposal has no bank statement to open. Open the bank line or the slip.');
-    const [st, snap] = await Promise.all([db().doc(`${S(sid)}/stats/statements`).get(), db().collection(`${S(sid)}/bankLines`).where('d', '>=', w.from).limit(2000).get()]);
+    // The security review of #340: the statements whose lines were saved (bankStatements), each with its number of lines, so B sees
+    // what holds those days; a window they do not hold is refused (the save checks it again).
+    const [recs, snap] = await Promise.all([statementsOf(sid), db().collection(`${S(sid)}/bankLines`).where('d', '>=', w.from).limit(2000).get()]);
+    if (!covered(recs, w)) fail(`The saved bank statements with their lines do not hold every day from ${w.from} to ${w.to}. Turn this down as not sure.`);
     const lines = snap.docs.map((d) => ({ ...d.data(), key: d.id })).filter((l) => l.d <= w.to && Number(l.in) > 0).sort((a, b) => String(a.d).localeCompare(String(b.d)))
       .map((l) => ({ key: l.key, d: l.d || '', in: c2(l.in), bal: c2(l.bal), desc: String(l.desc || '') }));
-    out = { statement: { from: w.from, to: w.to, saved: ((st.data() || {}).list || []).map((x) => ({ from: x.from, to: x.to })), lines } };
+    out = { statement: { from: w.from, to: w.to, saved: statementsFor(recs, w), lines } };
   } else {
     const key = what === 'from' ? (prop.change || {}).fromKey : (prop.change || {}).lineKey;
     if (!key) fail(what === 'from' ? 'This proposal has one bank line. Open the bank line.' : 'This proposal has no bank line. Open the slip or the bank statement.');

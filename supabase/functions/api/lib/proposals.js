@@ -391,7 +391,9 @@ export function cleanSetAmount(x) {
  * of #327): a top-up asked or confirmed after Claude proposed makes it out of date.
  */
 export const paySnapshot = (p) => ({ amount: c2(p && p.amount), status: String((p && p.status) || ''), round: round(p), credit: c2(((p && p.applied) || {}).credit), sets: ((p && p.amountSets) || []).length, file: String((p && p.fileHash) || (p && p.file) || ''),
-  topUpOf: String((p && p.topUpOf) || ''), topUps: ((p && p.topUps) || []).length, topUpOpen: String((p && p.topUpOpen) || '') });
+  topUpOf: String((p && p.topUpOf) || ''), topUps: ((p && p.topUps) || []).length, topUpOpen: String((p && p.topUpOpen) || ''),
+  // 2.88.0, the security review of #340: the paid date and when it reached the app (a turned-down payment's days are its evidence).
+  paidOn: String((p && p.paidOn) || ''), receivedAt: rules.toMs(p && p.receivedAt) || 0 });
 /** What changed in the payment since the snapshot, in a few words, or ''. */
 export function snapshotDiff(before, p) {
   const now = paySnapshot(p), b = before || {};
@@ -402,6 +404,8 @@ export function snapshotDiff(before, p) {
   if (c2(b.credit) !== now.credit) what.push('what it paid changed');
   if (Number(b.sets || 0) !== now.sets) what.push('its amount was changed meanwhile');
   if (String(b.file || '') !== now.file) what.push('its proof changed');
+  // Snapshots made before 2.88.0 have no paidOn or receivedAt: those are not compared.
+  if ('paidOn' in b && (String(b.paidOn || '') !== now.paidOn || Number(b.receivedAt || 0) !== now.receivedAt)) what.push('its paid date or arrival changed');
   if (String(b.topUpOf || '') !== now.topUpOf || Number(b.topUps || 0) !== now.topUps || String(b.topUpOpen || '') !== now.topUpOpen) what.push('a top-up was asked or made meanwhile');
   return what.join(', ');
 }

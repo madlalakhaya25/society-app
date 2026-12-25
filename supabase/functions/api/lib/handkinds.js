@@ -67,11 +67,20 @@ export function bankWindow(p) {
   const days = [isDay(p && p.paidOn), got ? rules.saDay(got) : ''].filter(Boolean).sort();
   return days.length ? { from: addDays(days[0], -BANK_BEFORE), to: addDays(days[days.length - 1], BANK_AFTER) } : null;
 }
-/** Is every day of the window on a saved statement (stats/statements list: [{ from, to }], joined where they meet)? */
+/**
+ * The security review of #340: a statement counts only when its lines were saved (bankStatements/{from_to} with count and keys, from
+ * Bank vs app's Save the lines). stats/statements also lists statements whose dates were saved without any lines (adminSaveStatement):
+ * those prove nothing about which money came in, so they never count.
+ */
+export const withLines = (recs) => (recs || []).filter((x) => x && isDay(x.from) && isDay(x.to) && Number(x.count) > 0 && Array.isArray(x.keys) && x.keys.length === Number(x.count));
+/** The saved statements (with lines) that hold any day of the window: [{ from, to, count }] (what B is shown). */
+export const statementsFor = (recs, w) => (w ? withLines(recs).filter((x) => x.from <= w.to && x.to >= w.from).sort((a, b) => a.from.localeCompare(b.from))
+  .map((x) => ({ from: x.from, to: x.to, count: Number(x.count) })) : []);
+/** Is every day of the window on a saved statement whose lines were saved (bankStatements records, joined where they meet)? */
 export function covered(list, w) {
   if (!w) return false;
   let upTo = '';
-  for (const s of [...(list || [])].filter((x) => x && isDay(x.from) && isDay(x.to)).sort((a, b) => a.from.localeCompare(b.from))) {
+  for (const s of withLines(list).sort((a, b) => a.from.localeCompare(b.from))) {
     if (!upTo) { if (s.from > w.from) return false; upTo = s.to; continue; }
     if (s.from > addDays(upTo, 1)) break;
     if (s.to > upTo) upTo = s.to;
@@ -84,8 +93,8 @@ export const fitsIn = (p, w, lines = [], people = []) => (w ? (lines || []).filt
 
 /**
  * declinePending, checked (pure). facts: { p, member, ties, loose (its bank records, topup.bankTies), line (the bank line sent, saved),
- * lineTie (its statementLines record), copy (the payment it copies), copyTies (that payment's bank records), statements (stats/statements
- * list), lines (every saved bank line, for "no money"), waiting (the member's payments waiting), openCalls, society, requests, people (the
+ * lineTie (its statementLines record), copy (the payment it copies), copyTies (that payment's bank records), statements (the
+ * bankStatements records: only those with saved lines count), lines (every saved bank line, for "no money"), waiting (the member's payments waiting), openCalls, society, requests, people (the
  * roster), boss, now }.
  * Returns { state: 'ok', diff: 0, amount, memberWhy, what } or { state: 'stale' | 'hand', why }.
  */
@@ -97,7 +106,9 @@ export function declinePlan(prop, f = {}) {
   if (p.status !== 'to-check') return stale(`${p.no} is ${String(p.status || 'not waiting').replace(/-/g, ' ')} now`);
   if (boss && String(p.bp).toUpperCase() === String(boss).toUpperCase()) return hand(`${p.no} is the membership of the admin Claude works for`);
   if (p.topUpOf) return hand(`${p.no} is a top-up of ${p.topUpOf}: it is decided in To do`);
-  if (everDecided(p)) return hand(`${p.no} was decided before and sent back to check`);
+  if (everDecided(p) || p.declined) return hand(`${p.no} was decided before and sent back to check`);
+  // The security review of #340: its days are what "no money in the bank" was checked for; a new paid date or arrival is a new check.
+  if (ch.code === 'bank' && ch.window && JSON.stringify(bankWindow(p)) !== JSON.stringify(ch.window)) return stale(`${p.no}'s dates changed since Claude proposed this`);
   if (p.applied) return hand(`money from ${p.no} was already counted`);
   // A payment that gives help to a family (help to finish, early help): a person decides it, always.
   if (rules.helpsOf(p).length || p.early || p.earlyDone) return hand(`${p.no} gives help to a family: a person decides it`);
@@ -121,6 +132,8 @@ export function declinePlan(prop, f = {}) {
     if (!copy) return hand(`${ch.copyOf} was not found`);
     if (copy.status !== 'confirmed') return hand(`${copy.no} is not confirmed`);
     if (copy.bp !== p.bp) return hand(`${copy.no} is another member's payment`);
+    // The security review of #340: a copy is the same money: the same amount, never a part of a bigger payment (that is not this kind).
+    if (c2(copy.amount) !== c2(p.amount)) return hand(`${copy.no} is ${rand(copy.amount)}, not ${rand(p.amount)}: not the same money`);
     const sameLine = !!ch.lineKey && (copyTies.ties || []).some((x) => x.key === ch.lineKey);
     const sameSlip = !!(p.fileHash && copy.fileHash && p.fileHash === copy.fileHash);
     if (ch.lineKey ? !sameLine : !sameSlip) return hand(ch.lineKey ? `bank line ${short(ch.lineKey)} does not back ${copy.no}` : `${p.no} and ${copy.no} do not have the same slip`);
@@ -129,21 +142,32 @@ export function declinePlan(prop, f = {}) {
     if ((ties || []).length || (loose || []).length) return hand(`${p.no} has a bank record: it is not "no money in the bank"`);
     const w = bankWindow(p);
     if (!w) return hand(`${p.no} has no paid date`);
-    if (!covered(statements, w)) return hand(`no saved bank statement covers ${w.from} to ${w.to}`);
+    if (!covered(statements, w)) return hand(`the saved bank statements with their lines do not hold every day from ${w.from} to ${w.to}`);
     const fit = fitsIn(p, w, lines, people)[0];
     if (fit) return hand(`bank line ${short(fit.key)} (${fit.d}, ${rand(fit.in)}) may be this money`);
     what = `no money in the bank from ${w.from} to ${w.to}`;
   } else if (code === 'someone') {
-    const w = whoOf(String(line.desc || ''), { people });
-    const other = w.bps.length === 1 ? w.bps[0] : !w.bps.length && w.names.length === 1 ? w.names[0] : '';
-    if (!other || w.bps.length > 1) return hand(`bank line ${short(ch.lineKey)} does not name one member alone`);
+    const w = whoOf(String(line.desc || ''), { people, payers: f.payers || [], memory: f.memory || new Map() });
+    const other = namedOther(w);
+    if (!other) return hand(`bank line ${short(ch.lineKey)} does not name one member alone`);
     if (other === p.bp) return hand(`bank line ${short(ch.lineKey)} names ${p.bp} itself`);
+    // The security review of #340: the payer register or the payer memory may say this payer pays for both members (a family): then the
+    // line naming the other member proves nothing.
+    if (w.pays.includes(p.bp) || w.mem.some((m) => m.bp === p.bp) || w.cells.includes(p.bp)) return hand(`the payer of bank line ${short(ch.lineKey)} is linked to ${p.bp} too`);
+    // And the other member must have a payment of this money: otherwise it may be this member's after all.
+    if (!(f.otherPays || []).some((x) => x && x.bp === other && !GONE.includes(x.status) && c2(x.amount) === c2(p.amount))) return hand(`${other} has no payment of ${rand(p.amount)}`);
     what = `bank line ${short(ch.lineKey)} names ${other}`;
   }
   // Never when turning it down could put the member on hold for days already past, or make a mourning family owe more.
   const gone = goneBlock(member, p, { waiting: f.waiting || [], openCalls: f.openCalls || [], society: f.society || {}, requests: f.requests || [], now });
   if (gone) return hand(gone);
   return { state: 'ok', diff: 0, amount: c2(p.amount), memberWhy: DECLINE_CODES[code], what };
+}
+
+/** The one other member a line names (BP number alone, or one name with no BP number), or ''. who: tiematch.whoOf. */
+export function namedOther(who) {
+  if (!who || who.bps.length > 1) return '';
+  return who.bps.length === 1 ? who.bps[0] : who.names.length === 1 ? who.names[0] : '';
 }
 
 /** Putting a turned-down payment back: it waits for a check again, when no other payment took its bank line since (others: on its lines now). */
@@ -158,9 +182,13 @@ export function declineBackPlan(orig, { p, others = [] } = {}) {
 /* ---------------- bookBankLine ---------------- */
 
 /** What Claude may book from a line: { dir, words (kept on the record, as robotlines.js ROBOT_LINE_REASONS), says (the line must say it) }. */
+// The security review of #340: the bank's own wording only. Interest: the whole description is the bank's interest line ("Interest",
+// "Interest Received", "Credit Interest", "Interest Earned"), nothing else on it, so a member's transfer with "interest" in its
+// reference never matches. Charges: the fee or charge words the app already reads as a charge (adminmoneyout looksLikeCharge), on a
+// description of letters and spaces only (a bank fee line has no reference or account number). At most R100 of interest a line.
 export const BOOK_REASONS = Object.freeze({
-  interest: Object.freeze({ dir: 'in', words: 'Interest paid by the bank', says: /\binterest\b/i }),
-  'bank-charges': Object.freeze({ dir: 'out', words: 'Bank charges or fees', says: /\b(?:fees?|charges?)\b/i }),
+  interest: Object.freeze({ dir: 'in', words: 'Interest paid by the bank', says: /^\s*(?:credit\s+)?interest(?:\s+(?:received|earned|paid|capitali[sz]ed))?\s*$/i, most: 100 }),
+  'bank-charges': Object.freeze({ dir: 'out', words: 'Bank charges or fees', says: /^(?=[a-z ]+$)(?=.*\b(?:fee|fees|charge|charges)\b)/i }),
 });
 /** The money a line holds, for its direction: money in, or money out with its fee. */
 export const lineMoney = (line, dir) => c2(dir === 'in' ? Number((line || {}).in || 0) : Number((line || {}).out || 0) + Number((line || {}).fee || 0));
@@ -177,7 +205,8 @@ export function cleanBook(x) {
 
 /**
  * bookBankLine, checked (pure). facts: { line (saved), lineTie (its statementLines record), deps (deposits recorded from it), outLine (its
- * bankOut record, booked by book-out), payout (a payment to a family that fits it, moneyout.payoutFor), people, others (other money records),
+ * bankOut record, booked by book-out), payout (a payment to a family that fits it, moneyout.payoutFor), people, others (other money records,
+ * and money given back to members who left, moneyout.refundsOf),
  * payments (payments not gone with no bank line, for money in) }.
  * Returns { state: 'ok', diff, amount, dir, day, words } or { state: 'stale' | 'hand', why }.
  */
@@ -192,7 +221,8 @@ export function bookPlan(prop, f = {}) {
   if (r.dir === 'in' ? (Number(line.out) > 0 || Number(line.fee) > 0) : Number(line.in) > 0) return hand(`bank line ${k} is not money ${r.dir} alone`);
   if (!(amount > 0)) return hand(`bank line ${k} has no money ${r.dir}`);
   if (ch.amount != null && c2(ch.amount) !== amount) return stale(`bank line ${k} is ${rand(amount)} now, not ${rand(ch.amount)}`);
-  if (!r.says.test(String(line.desc || ''))) return hand(`bank line ${k} does not say ${ch.reasonCode === 'interest' ? 'interest' : 'fee or charge'}`);
+  if (!r.says.test(String(line.desc || '').trim())) return hand(`bank line ${k} is not the bank's own ${ch.reasonCode === 'interest' ? 'interest' : 'fee or charge'} wording`);
+  if (r.most && amount > r.most) return hand(`bank line ${k} is ${rand(amount)}: interest over ${rand(r.most)} is checked by a person`);
   const w = whoOf(String(line.desc || ''), { people });
   if (w.bps.length || w.names.length) return hand(`bank line ${k} names a member`);
   if (lineTie && ((lineTie.payNos || []).length || lineTie.bp)) return hand(`bank line ${k} is tied to a payment`);
@@ -231,7 +261,7 @@ export function bookBackPlan(orig, { other = null, lineTie = null } = {}) {
 export function declineHints({ waiting = [], tiesOf = () => ({ ties: [], loose: [] }), statements = [], lines = [], people = [], now = Date.now() } = {}) {
   const out = [];
   for (const p of waiting || []) {
-    if (!p || p.status !== 'to-check' || p.topUpOf || p.applied || everDecided(p) || rules.helpsOf(p).length || p.early) continue;
+    if (!p || p.status !== 'to-check' || p.topUpOf || p.applied || everDecided(p) || p.declined || rules.helpsOf(p).length || p.early) continue;
     const { ties, loose } = tiesOf(p.no);
     if (c2(p.amount) > 0 && c2(p.amount) < TEST_UNDER) { out.push({ kind: 'declinePending', payNo: p.no, bp: p.bp, amount: c2(p.amount), code: 'test', ...(ties.length === 1 ? { lineKey: ties[0].key } : {}) }); continue; }
     if (ties.length || loose.length || (hasSlip(p) && now - (rules.toMs(p.receivedAt) || 0) < SLIP_DAYS * DAY)) continue;
@@ -247,7 +277,7 @@ export function bookHints({ lines = [], busy = new Set(), people = [] } = {}) {
     if (!l || busy.has(l.key) || l.park || handTied(l)) continue;
     const w = whoOf(String(l.desc || ''), { people });
     if (w.bps.length || w.names.length) continue;
-    const code = Object.keys(BOOK_REASONS).find((c) => { const r = BOOK_REASONS[c]; return r.says.test(String(l.desc || '')) && lineMoney(l, r.dir) > 0 && (r.dir === 'in' ? !(Number(l.out) > 0) && !(Number(l.fee) > 0) : !(Number(l.in) > 0)); });
+    const code = Object.keys(BOOK_REASONS).find((c) => { const r = BOOK_REASONS[c], m = lineMoney(l, r.dir); return r.says.test(String(l.desc || '').trim()) && m > 0 && !(r.most && m > r.most) && (r.dir === 'in' ? !(Number(l.out) > 0) && !(Number(l.fee) > 0) : !(Number(l.in) > 0)); });
     if (code) out.push({ kind: 'bookBankLine', lineKey: l.key, d: l.d, amount: lineMoney(l, BOOK_REASONS[code].dir), reasonCode: code });
   }
   return out;
