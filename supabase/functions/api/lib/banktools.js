@@ -20,7 +20,7 @@ import { byHand } from './payhistory.js';
 import { useBackOf } from './advance.js';
 import { whoOf } from './tiematch.js';
 import { amountNow, isCashDeposit, CASH_FEE } from './topup.js';
-import { cleanReason, paySnapshot, snapshotDiff, oweMoreBlock } from './proposals.js';
+import { cleanReason, paySnapshot, snapshotDiff, oweMoreBlock, PUT_BACK_DAYS } from './proposals.js';
 import { rand } from './fmt.js';
 import { handTied, HAND_TIED } from './banklines.js';
 
@@ -284,6 +284,23 @@ export function handBackPlan(orig, { line } = {}) {
   if (!line) return stale('the bank line is not saved any more');
   if (!handTied(line) || line.handTie.prop !== orig.no) return stale(`bank line ${short(line.key)} is not tied by ${orig.no} any more`);
   return { state: 'ok', diff: 0, amount: c2(line.handTie.amount) };
+}
+
+/**
+ * 2.85.1 (the review of 2.85.0): "Untie from money added by hand" (adminbanktools.js untieHand) on the tie a removed copy left (removeCopy,
+ * handTie.copy). Untying frees the line while the copy stays withdrawn, so recording the line again would bring back the copy two admins
+ * removed. While that proposal can still be put back (proposals.js PUT_BACK_DAYS), it is refused: putting it back unties the line and the
+ * copy waits for a check again, in one save. After that, the admin who approves the untie is told which copy it was (pure).
+ * tie: the line's handTie; prop: the removeCopy proposal (tie.prop) or null. Returns { stop } or { warn } (words for admins), or {}.
+ */
+export function copyTieUntie(tie, prop, now = Date.now()) {
+  if (!tie || !tie.copy) return {};
+  const q = tie.prop || (prop && prop.no) || '';
+  // The same time rule as proposals.putBackBlock, so there is always one way: put it back, or untie it.
+  const at = rules.toMs(((prop || {}).confirmed || {}).at) || 0;
+  const canPutBack = !!prop && prop.status === 'confirmed' && !prop.putBack && now - at <= PUT_BACK_DAYS * DAY;
+  if (canPutBack) return { stop: `This line holds a removed copy (${tie.copy}): put back ${q} instead.` };
+  return { warn: `This line holds ${tie.copy}, a copy two admins removed${q ? ` (${q})` : ''}. ${tie.copy} stays withdrawn and the line can be recorded again: never as that copy` };
 }
 
 /* ---------------- setMethod ---------------- */

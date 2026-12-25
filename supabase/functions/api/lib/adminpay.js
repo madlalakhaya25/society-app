@@ -604,7 +604,14 @@ async function paysOf(sid, nos) {
   return Object.fromEntries(snaps.filter((s) => s.exists).map((s) => [s.data().no, s.data()]));
 }
 /** An unlinked deposit that was linked to a payment (p) which was rejected or undone, so it can be linked again (lineHeld). */
-const freeAgain = (d, p) => d.status === 'assigned' && !fromStatement(d.id) && !lineHeld(d, p);
+const freeAgain = (d, p, line = null) => d.status === 'assigned' && !fromStatement(d.id) && !lineHeld(d, p, line);
+const LINE_KEY = /^L[0-9a-f]{16}$/;
+/** 2.85.1: the saved bank lines (bankLines) of these deposits that keep their line's key, read together: { [key]: line }. */
+async function depositLines(sid, deps) {
+  const keys = [...new Set((deps || []).map((d) => String((d && d.lineKey) || '')).filter((k) => LINE_KEY.test(k)))];
+  const snaps = keys.length ? await db().getAll(...keys.map((k) => db().doc(`societies/${sid}/bankLines/${k}`))) : [];
+  return Object.fromEntries(snaps.map((x, i) => [keys[i], x.exists ? x.data() : null]).filter(([, v]) => v));
+}
 
 /**
  * What is already here for this date and amount: other deposits, and saved bank lines (statementLines) tied to a payment that is
@@ -618,12 +625,12 @@ async function sameMoney(sid, how, { date, amount, id = '', robot = false }) {
   const get = async (c, f) => (await db().collection(`societies/${sid}/${c}`).where(f, '==', date).limit(ledger.LEDGER_MAX).get()).docs.map((s) => ({ ...s.data(), id: s.id })).filter((x) => hit(x.amount));
   const deps = (await get('deposits', 'date')).filter((d) => d.id !== id && d.status !== 'set aside' && (how !== 'record' || d.status === 'open' || !fromStatement(d.id)));
   const lines = how === 'record' ? [] : (await get('statementLines', 'd')).filter((l) => /^L/.test(l.id));
-  const pays = await paysOf(sid, [...deps.map((d) => d.payNo), ...lines.flatMap((l) => l.payNos || [])]);
+  const [pays, held] = await Promise.all([paysOf(sid, [...deps.map((d) => d.payNo), ...lines.flatMap((l) => l.payNos || [])]), depositLines(sid, deps)]);
   const live = (n) => pays[n] && !['rejected', 'undone', 'withdrawn'].includes(pays[n].status);
   const said = (t) => (robot ? '' : ` ("${String(t || '').slice(0, 60)}")`);
   const out = [], seen = new Set();
   for (const d of deps) {
-    if (d.status === 'assigned' && lineHeld(d, pays[d.payNo])) { out.push({ id: d.id, words: `${d.payNo} for ${d.bp}` }); seen.add(d.payNo); }
+    if (d.status === 'assigned' && lineHeld(d, pays[d.payNo], held[d.lineKey])) { out.push({ id: d.id, words: `${d.payNo} for ${d.bp}` }); seen.add(d.payNo); }
     else if (how !== 'link') out.push({ id: d.id, words: `a bank deposit not linked to a member yet${said(d.desc)}`, open: true });
   }
   for (const l of lines) {
@@ -655,8 +662,9 @@ export const adminDeposits = onCall(async (req) => {
   await asAdmin(req, sid, { robot: true });
   const rows = (await ledger.readAll(db().collection(`societies/${sid}/deposits`), 'id', 'bank deposits')).map((d) => ({ id: d.id, ...d.data() }));
   // One whose payment was rejected or undone is money nobody has: it is on the list again (freeAgain), with the payment it was (was).
-  const pays = await paysOf(sid, rows.filter((d) => d.status === 'assigned' && !fromStatement(d.id)).map((d) => d.payNo));
-  const all = rows.map((d) => (freeAgain(d, pays[d.payNo]) ? { ...depPub(d), status: 'open', bp: '', payNo: '', was: d.payNo } : depPub(d)));
+  const linked = rows.filter((d) => d.status === 'assigned' && !fromStatement(d.id));
+  const [pays, held] = await Promise.all([paysOf(sid, linked.map((d) => d.payNo)), depositLines(sid, linked)]);
+  const all = rows.map((d) => (freeAgain(d, pays[d.payNo], held[d.lineKey]) ? { ...depPub(d), status: 'open', bp: '', payNo: '', was: d.payNo } : depPub(d)));
   const open = all.filter((d) => d.status === 'open').sort((a, b) => String(a.date).localeCompare(String(b.date)));
   return { open, done: all.length - open.length, total: open.reduce((t, d) => t + Number(d.amount || 0), 0) };
 });
@@ -741,12 +749,22 @@ async function lineHolder(sid, d, tx) {
   const no = String(d.payNo || '');
   if (!/^P-\d{4,6}$/.test(no)) return 'This statement line was already recorded.';
   const ref = db().doc(`societies/${sid}/payments/${no}`);
-  return lineHeld(d, (await (tx ? tx.get(ref) : ref.get())).data());
+  const k = String(d.lineKey || ''), lref = LINE_KEY.test(k) ? db().doc(`societies/${sid}/bankLines/${k}`) : null;
+  const get = (r) => (r ? (tx ? tx.get(r) : r.get()) : null);
+  const [ps, ls] = await Promise.all([get(ref), get(lref)]);
+  return lineHeld(d, ps.data(), ls && ls.exists ? ls.data() : null);
 }
-/** The same for a payment already read (pure). A bank line repair says "Same money as hand credit …": then it is that credit's. */
-function lineHeld(d, p) {
+/**
+ * The same for a payment already read (pure). A bank line repair says "Same money as hand credit …": then it is that credit's.
+ * line: the deposit's saved bank line (bankLines/{lineKey}), when it keeps one. 2.85.1 (the review of 2.85.0): a line that still holds a
+ * removed copy (removeCopy, handTie.copy) is held, whatever its payment's status: that copy's money is counted already, and recording
+ * the line again would bring back the copy two admins removed.
+ */
+export function lineHeld(d, p, line = null) {
   const no = String(d.payNo || '');
   if (!p || !['rejected', 'undone', 'withdrawn'].includes(p.status)) return `This statement line was already recorded as ${no}.`; // 2.82.0: withdrawn frees it too
+  const copy = line && line.handTie && line.handTie.copy;
+  if (copy) return `This bank line holds ${copy}, a copy two admins removed${line.handTie.prop ? ` (${line.handTie.prop})` : ''}: its money is counted already.`;
   const same = d.sameAs || p.undonePair || (/^Same money as (P-\d{4,6}|hand credit [^(]+?)(?: \(|$)/.exec(p.undoneReason || '') || [])[1] || '';
   return same ? `This statement line was recorded as ${no}, which was ${p.status} because it is the same money as ${same}.${/^P-/.test(same) ? ` A super admin can move the line to ${same}.` : ''}` : '';
 }
