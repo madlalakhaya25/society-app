@@ -2,6 +2,33 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.85.4] - 2026-12-25
+
+**Claude's proposals in To do**, and **a super admin may be the second admin for Claude** (the owner's decision of 25 Dec 2026, with a
+third admin off sick). The owner accepted Q-0001 and could not see where the second admin confirms it; another admin opened the slip and
+the bank line on it and then got no Confirm. Nothing changes for members.
+
+### Changed (a two-admin rule, the owner's decision of 25 Dec 2026)
+- **A super admin may be B although Claude works for them**, and is held responsible. It lifts only the rule "the admin Claude works for is
+  never B", and only for super admins. Everything else stays: B is never A, never who recorded, proved or made the pay link of what it
+  corrects, never about their own membership; B still opens the slip and the bank line first; the caps, the switch and 10 at once hold.
+  B types why (at least 10 letters) and ticks "I confirm this myself and am responsible for it". It is kept on the proposal and in the
+  activity log as "Confirmed by super admin {name} as second admin (held responsible)", shown on the card, and counted in This week.
+  The same for a top-up Claude suggested for them, confirmed in To do ("Confirm as super admin (you are responsible)"). Such a confirm is
+  one at a time, never ticked with others. A full admin who is not a super admin is refused as before.
+
+### Added
+- **To do: Claude's proposals that wait for you** (full admins): a row "Claude's proposals" with the count, split into "to accept" and
+  "to confirm" (read out as "Claude's proposals: N wait for you"), opening the proposals page. It counts only what this admin may do (the
+  server's own rules); admins who can act on none see nothing. One small read, kept 2 minutes.
+- **How-to videos** (full admins): two lines on how Claude's proposals work: A accepts; B opens the bank line and the slip, then confirms.
+
+### Fixed
+- **No Open buttons for an admin who could never confirm it**: an admin who accepted it, recorded what it corrects, or whose own
+  membership it is about now reads at the top of the card "Waiting for a second admin: another full admin opens the slip and the bank line
+  on their own phone and taps Confirm. You can't confirm this one because …" (the server's reason), instead of opening both and then
+  finding a grey line and no Confirm.
+
 ## [2.85.3] - 2026-12-25
 
 **Narrow the taken-off rule** (the owner's decision of 25 December 2026). No amount, hold or waiting period changes, and nothing

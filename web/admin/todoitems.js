@@ -14,7 +14,8 @@ import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, 
 import { holdsList, CLASH_TOP } from './holds.js';
 import { PAY_REASONS, payReasonText } from './payreasons.js';
 import { reasonHtml, reasonPicked, reasonEl } from './reasons.js';
-import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, amountStop, withdrawBlock, WITHDRAW_MIN } from './claim.js';
+import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, overrideTopUp, amountStop, withdrawBlock, WITHDRAW_MIN } from './claim.js';
+import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js'; // 2.85.2
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { changeCard, alsoRows, sameNameRows, noWaitNow } from './famchange.js';
@@ -418,7 +419,8 @@ function payActions(x, i) {
   if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>' + withdrawBtn(x);
   const blocked = confirmBlocked(x);
   if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`
-    + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '') + withdrawBtn(x);
+    + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '')
+    + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as super admin (you are responsible)</button>` : '') + withdrawBtn(x); // 2.85.2
   return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /**
@@ -464,6 +466,20 @@ export async function superConfirm(i) {
   if (why.trim().length < 10) return toast('Say why, in at least 10 letters.', 'err');
   const amountWhy = await askAmount(x); if (amountWhy == null) return;
   try { await confirmNow(x, { superWhy: why.trim(), ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`); } catch (e) { toast(e.message, 'err'); }
+  await loadTodo(); renderTodo();
+}
+/**
+ * 2.85.2 (the owner's decision of 25 Dec 2026): a super admin confirms a top-up Claude suggested for them (claim.js overrideTopUp), with a
+ * reason and the tick, held responsible. Only that one rule is lifted; the server checks every other rule again (open the bank line first).
+ */
+export async function bossConfirm(i) {
+  const x = S.todo.payments[i]; if (!x || !overrideTopUp(S.me.email, x, superAdmin())) return;
+  const why = await askText(`Confirm top-up ${x.no} (${R(x.amount)}) yourself? Claude suggested it for you, so normally a different admin confirms it. Open the bank line and the slip and compare them first. Your name and reason are kept, and you are responsible for it.`,
+    { label: `Why you confirm it yourself, at least ${OVERRIDE_MIN} letters (it goes in the log)`, ok: 'Confirm it', tick: OVERRIDE_TICK });
+  if (why == null) return;
+  const bad = overrideProblem(why, true); if (bad) return toast(bad, 'err');
+  const amountWhy = await askAmount(x); if (amountWhy == null) return;
+  try { await confirmNow(x, { override: { why: why.trim(), own: true }, ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`); } catch (e) { toast(e.message, 'err'); }
   await loadTodo(); renderTodo();
 }
 /**
@@ -1404,15 +1420,20 @@ function onEscape(fn) {
  * A short question that opens inside the app (never the browser's pop-up box). Resolves to the text, or null if cancelled. reasons:
  * a place in reasons.js, so the common reasons are shown first and "Other: type it" opens the text box; without it, typing only.
  */
-export function askText(title, { label = '', value = '', ok = 'Save', required = true, danger = false, reasons = '' } = {}) {
+// 2.85.2: tick, a box the admin must tick before OK works (for example "I confirm this myself and am responsible for it").
+export function askText(title, { label = '', value = '', ok = 'Save', required = true, danger = false, reasons = '', tick = '' } = {}) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
-    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${reasons ? reasonHtml('ask-i', reasons, { label: esc(label), value, none: required ? 'Choose one' : 'No reason' }) : `${label ? `<label for="ask-i">${esc(label)}</label>` : ''}<input id="ask-i" autocomplete="off" value="${esc(value)}">`}<p class="msg err hide" id="ask-e" role="alert"></p><button type="button" class="btn${danger ? ' bad' : ''}" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(title)}</h2>${reasons ? reasonHtml('ask-i', reasons, { label: esc(label), value, none: required ? 'Choose one' : 'No reason' }) : `${label ? `<label for="ask-i">${esc(label)}</label>` : ''}<input id="ask-i" autocomplete="off" value="${esc(value)}">`}${tick ? `<label class="tick"><input type="checkbox" id="ask-c"> ${esc(tick)}</label>` : ''}<p class="msg err hide" id="ask-e" role="alert"></p><button type="button" class="btn${danger ? ' bad' : ''}" id="ask-ok">${esc(ok)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const input = d.querySelector('#ask-i'), field = () => (reasons ? reasonEl('ask-i') : input);
     const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v); };
-    const submit = () => { const t = input.value.trim(); if (required && t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = field() === input ? 'Please type at least 3 letters.' : 'Please choose a reason.'; e.classList.remove('hide'); field().focus(); return; } done(t); };
+    const submit = () => {
+      const t = input.value.trim(); if (required && t.length < 3) { const e = d.querySelector('#ask-e'); e.textContent = field() === input ? 'Please type at least 3 letters.' : 'Please choose a reason.'; e.classList.remove('hide'); field().focus(); return; }
+      if (tick && !d.querySelector('#ask-c').checked) { const e = d.querySelector('#ask-e'); e.textContent = `Tick "${tick}".`; e.classList.remove('hide'); return; }
+      done(t);
+    };
     const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && document.activeElement === input) { e.preventDefault(); submit(); } };
     document.addEventListener('keydown', key, true);
     d.querySelector('#ask-ok').onclick = submit;

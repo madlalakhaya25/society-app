@@ -8,8 +8,13 @@
 // 2.85.0, the bank-line tools (three kinds, each off until a super admin switches it on; no money moves, members see nothing new):
 // a waiting copy of money already counted removed, a bank line tied to money paid ahead an admin added by hand, and a cash payment's
 // method set to what its bank line shows. The card says each in plain words.
+// 2.85.2: an admin who can never confirm an accepted one (they accepted it, recorded what it corrects, Claude works for them, it is about
+// their own membership) reads why at the top of the card, with no Open buttons (propwait.js); To do counts what waits for each admin.
+// The owner's decision of 25 Dec 2026: a super admin Claude works for may confirm as B (mayOverride), with a reason and the tick, held
+// responsible; the card says so, and a confirmed one shows who did it and why.
 import { esc, fmtWhen, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
+import { mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
@@ -19,6 +24,7 @@ const ticked = new Set();
 export function proposalsView() {
   view(`<section>${back('fixmoney', 'Fix the money')}<h1>Claude's proposals</h1><div id="qp">${loading()}</div></section>`);
   S.cur = 'proposals';
+  S.propWait = null; // 2.85.2: To do asks again what waits for this admin once they come back
   ticked.clear();
   load();
 }
@@ -44,7 +50,7 @@ const what = (p) => {
 function paint(o) {
   const list = o.list || [], waiting = list.filter((p) => ['proposed', 'accepted'].includes(p.statusNow)), done = list.filter((p) => !waiting.includes(p));
   const caps = o.caps || {}, today = o.today || {};
-  const toConfirm = waiting.filter((p) => p.mayConfirm === 'yes');
+  const toConfirm = waiting.filter((p) => p.mayConfirm === 'yes' && !p.mayOverride); // 2.85.2: a super admin's own confirm is one at a time
   $('qp').innerHTML = `${switchHtml(o)}
     <p class="muted lead0">Claude only proposes. A full admin accepts, and a different full admin opens the slip and the bank line, then confirms. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new.</p>
     <p class="muted">Today: ${Number(today.made || 0)} of ${Number(caps.made || 50)} made, ${esc(R(today.confirmed || 0))} of ${esc(R(caps.day || 2000))} confirmed. At most ${esc(R(caps.each || 500))} a proposal, ${Number(caps.waiting || 30)} waiting.</p>
@@ -76,19 +82,22 @@ function cardHtml(p) {
     `<p class="muted">Why: ${esc(p.reason || '')}</p>`,
     p.accepted ? `<p class="muted">Accepted by ${esc(p.accepted.by || '')}${p.accepted.at ? `, ${esc(fmtWhen(p.accepted.at))}` : ''}</p>` : '',
     p.confirmed ? `<p class="muted">Confirmed by ${esc(p.confirmed.by || '')}${p.confirmed.at ? `, ${esc(fmtWhen(p.confirmed.at))}` : ''}</p>` : '',
+    p.confirmed && p.confirmed.override ? `<p class="msg infonote">Confirmed by super admin ${esc(p.confirmed.override.by || '')} as second admin (held responsible), although Claude works for them. Why: ${esc(p.confirmed.override.why || '')}</p>` : '',
     p.rejected ? `<p class="muted">Turned down by ${esc(p.rejected.by || '')}: ${esc((CHIPS.find((c) => c[0] === p.rejected.chip) || [])[1] || '')}${p.rejected.note ? `. ${esc(p.rejected.note)}` : ''}</p>` : '',
     p.staleWhy ? `<p class="muted">${esc(p.staleWhy)}</p>` : '',
     p.putBack ? `<p class="muted">Put back (${esc(p.putBack)}).</p>` : '',
     p.asked ? `<p class="muted">Top-up ${esc(p.asked.topUpNo || '')} asked by ${esc(p.asked.by || '')}. A different full admin confirms it in To do (never the admin Claude works for).</p>` : '',
   ].join('');
-  let acts = '';
+  let acts = '', top = '';
   if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">${p.kind === 'topUp' ? 'Accept: ask for the top-up' : 'Accept'}</button>` : why(p.mayAccept);
-  if (p.statusNow === 'accepted') {
+  // 2.85.2: no Open buttons for an admin who could not confirm it after opening both: why, plainly, at the top of the card.
+  if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip))}</p>`;
+  else if (p.statusNow === 'accepted') {
     const opened = !!mine.line && (!p.needSlip || !!mine.slip);
     acts = `${p.needSlip ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="slip">Open the slip${mine.slip ? ' ✓' : ''}</button>` : ''}
       <button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line">Open the bank line${mine.line ? ' ✓' : ''}</button><div class="qpline" id="qpl-${esc(p.no)}"></div>
-      ${p.mayConfirm === 'yes' ? `<label class="tick"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}> Tick to confirm with others</label>
-        <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>` : why(p.mayConfirm)}`;
+      ${p.mayOverride ? overrideHtml(p, opened) : `<label class="tick"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}> Tick to confirm with others</label>
+        <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>`}`;
   }
   if (['proposed', 'accepted'].includes(p.statusNow)) {
     acts += `<details class="acc"><summary><span>Not right</span></summary>${CHIPS.map(([k, label]) => `<button class="btn alt sm" type="button" data-qpreject="${esc(p.no)}" data-chip="${k}">${label}</button>`).join(' ')}
@@ -98,8 +107,17 @@ function cardHtml(p) {
     acts += `<details class="acc"><summary><span>Put back</span></summary><label for="qpb-${esc(p.no)}">Why it goes back</label><input id="qpb-${esc(p.no)}" maxlength="160" autocomplete="off">
       <button class="btn alt" type="button" data-qpputback="${esc(p.no)}">Ask to put it back</button><p class="muted">A different full admin confirms it.</p></details>`;
   }
-  return `<div class="card qpcard" data-qp="${esc(p.no)}">${facts}${acts}</div>`;
+  return `<div class="card qpcard" data-qp="${esc(p.no)}">${top}${facts}${acts}</div>`;
 }
+
+/**
+ * 2.85.2: the super admin Claude works for confirms as B: why (at least 10 letters) and the tick, then one button. One at a time (never
+ * ticked with others). The server checks every other rule again.
+ */
+const overrideHtml = (p, opened) => `<p class="msg infonote">Claude works for you. As a super admin you may confirm this yourself as the second admin, and you are held responsible for it: your name and reason are kept and shown in This week.</p>
+  <label for="qpo-${esc(p.no)}">Why you confirm it yourself (at least ${OVERRIDE_MIN} letters)</label><input id="qpo-${esc(p.no)}" maxlength="160" autocomplete="off">
+  <label class="tick"><input type="checkbox" id="qpot-${esc(p.no)}"> ${esc(OVERRIDE_TICK)}</label>
+  <button class="btn" type="button" data-qpover="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm as super admin</button>`;
 
 const again = () => load();
 const failed = (e) => toast(e.message, 'err');
@@ -118,11 +136,18 @@ function wire(o) {
       if (r && r.line) { const el = $(`qpl-${b.dataset.qpopen}`); if (el) el.innerHTML = `<p class="muted">Bank line ${esc(r.line.d)}: ${esc(R(r.line.in))} in, balance ${esc(R(r.line.bal))}. ${esc(r.line.desc)}</p>`; }
       const card = b.closest('.qpcard'); b.textContent = b.textContent.replace(/ ✓$/, '') + ' ✓'; b.dataset.done = '1';
       const all = [...card.querySelectorAll('[data-qpopen]')].every((x) => x.dataset.done || / ✓$/.test(x.textContent));
-      if (all) card.querySelectorAll('[data-qpconfirm], [data-qptick]').forEach((x) => { x.disabled = false; });
+      if (all) card.querySelectorAll('[data-qpconfirm], [data-qptick], [data-qpover]').forEach((x) => { x.disabled = false; });
     }, failed);
   });
   box.querySelectorAll('[data-qptick]').forEach((c) => { c.onchange = () => { if (c.checked) ticked.add(c.dataset.qptick); else ticked.delete(c.dataset.qptick); }; });
   box.querySelectorAll('[data-qpconfirm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'confirm', no: b.dataset.qpconfirm }, 'Confirming…').then((r) => { said(r, 'Confirmed. The change is made.'); again(); }, failed)); });
+  box.querySelectorAll('[data-qpover]').forEach((b) => {
+    b.onclick = () => {
+      const no = b.dataset.qpover, why = (($(`qpo-${no}`) || {}).value || '').trim(), own = !!($(`qpot-${no}`) || {}).checked;
+      const bad = overrideProblem(why, own); if (bad) return toast(bad, 'err');
+      twoStep(b, () => run('adminProposalDecide', { step: 'confirm', no, override: { why, own } }, 'Confirming…').then((r) => { said(r, 'Confirmed. The change is made, with your name and reason.'); again(); }, failed));
+    };
+  });
   const many = $('qp-many');
   if (many) many.onclick = () => {
     const nos = [...ticked];
