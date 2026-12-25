@@ -127,12 +127,15 @@ async function applyMove(sid, actor, society, prop) {
     if (hand.tie) tx.set(handRef(sid), { ...(hs.data() || {}), ties: { ...handTies, [hand.tie.entry]: { key: X, prop: prop.no, at } } });
     // The new line: the payment's record, as two admins tie one (adminbankgap tieLines), with the proposal that made it.
     tx.create(tieRef(Y), { key: Y, d: to.d, desc: to.desc || '', amount: Number(to.in), payNos: [no], bp: p.bp, how: 'moved', prop: prop.no, movedFrom: X,
-      note: `Moved from bank line ${short(X)} by ${who.by}, approved by ${who.approvedBy || who.by} (${prop.no})`.slice(0, 160), by: actor.name, byEmail: actor.approvedByEmail || actor.email, approvedBy: who.approvedBy, at });
+      // 2.88.1: a cash deposit line up to R10 more (linemove.MOVE_CASH_EXTRA): the extra is the deposit fee the society keeps (bankgap reads it).
+      ...(plan.fee > 0 ? { keptFee: plan.fee } : {}),
+      note: `Moved from bank line ${short(X)} by ${who.by}, approved by ${who.approvedBy || who.by} (${prop.no})${plan.fee > 0 ? `; ${rand(plan.fee)} more is the cash deposit fee, kept by the society` : ''}`.slice(0, 160), by: actor.name, byEmail: actor.approvedByEmail || actor.email, approvedBy: who.approvedBy, at });
     if (to.suggest) tx.update(lineRef(Y), { suggest: null }); // a suggestion for this same payment (any other stops it: heldBy)
     const { id: _x, ...tieCopy } = xTie || {};
     const move = { prop: prop.no, from: X, to: Y, at, ...who, ...(xTie ? { ties: [tieCopy] } : {}), ...(xDeps.length ? { deposits: xDeps } : {}), fromWas, ...(hand.tie ? { handTie: hand.tie } : {}) };
     tx.update(pRef, { lineMoves: (p.lineMoves || []).concat([move]).slice(-10) });
     log(sid, actor, 'Payment moved to its own bank line', `${prop.no} ${no} ${p.bp} ${rand(p.amount)}: from bank line ${short(X)} (${plan.from.d}) to bank line ${short(Y)} (${plan.to.d}), Claude's proposal. `
+      + (plan.fee > 0 ? `Bank line ${short(Y)} is ${rand(plan.to.in)}: ${rand(plan.fee)} is the cash deposit fee, kept by the society. ` : '')
       + (hand.tie ? `Bank line ${short(X)} is tied to ${rand(hand.tie.amount)} added by hand on ${hand.tie.day} in the same save (no tieHandMoney step needed)`
         : `Bank line ${short(X)} is free but cannot be recorded for ${P.PUT_BACK_DAYS} days: tie it to the right money (two admins), or put the move back${hand.why ? ` (not tied to the money added by hand: ${hand.why})` : ''}`) + '. No money moved', tx);
     return { no, bp: p.bp, from: X, to: Y, ...(hand.tie ? { tied: hand.tie } : { held: { days: P.PUT_BACK_DAYS, ...(hand.why ? { why: hand.why } : {}) } }) };
@@ -202,7 +205,7 @@ P.registerKind('moveToLine', {
   changes: 'records', approvers: 2, defaultOff: true, putBack: true, delta: () => 0, dayAmount: (prop) => c2((prop.change || {}).amount), capAmount: (plan) => plan.amount,
   label: 'Move a payment to its own bank line',
   clean: M.cleanMove, draft: (x) => ({ target: { payNo: x.payNo }, change: { fromKey: x.fromKey, lineKey: x.lineKey }, reason: x.reason }), facts: moveFacts,
-  build: (draft, f) => (f.p ? { target: { payNo: f.p.no, bp: f.p.bp }, before: P.paySnapshot(f.p), change: { ...draft.change, amount: c2(f.p.amount), fromD: (f.from && f.from.d) || '', toD: (f.to && f.to.d) || '' } }
+  build: (draft, f) => (f.p ? { target: { payNo: f.p.no, bp: f.p.bp }, before: P.paySnapshot(f.p), change: { ...draft.change, amount: c2(f.p.amount), fromD: (f.from && f.from.d) || '', toD: (f.to && f.to.d) || '', ...(f.to && M.moveExtra(f.to, f.p.amount) > 0 ? { fee: M.moveExtra(f.to, f.p.amount) } : {}) } }
     : { error: `${draft.target.payNo} was not found.` }),
   // One waiting a payment, and one a bank line (the new one, and the old one: another tool may want it once it is free).
   slots: (prop) => [prop.target.payNo, `line:${prop.change.lineKey}`, `line:${prop.change.fromKey}`],

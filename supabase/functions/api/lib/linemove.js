@@ -7,6 +7,7 @@
 // starts off, two different admins, put back within 30 days, the log and This week):
 //   moveToLine  payment P is moved from bank line X to the free bank line Y. Only when: the same member and the same amount as Y; Y is free
 //               (nothing recorded, tied, parked, noted, hand-tied, suggested for another payment, or held by a deposit or a waiting
+//               [2.88.1: or a cash deposit line up to R10 more, MOVE_CASH_EXTRA, the extra kept as the deposit fee]
 //               payment; a waiting copy on Y is named: "remove or reject P-… first"); Y's date is within 3 days of P's paid date or a
 //               date read on its slip; Y names the member alone (their BP number, or a name that fits only them); P is on X alone (one
 //               bank record, X); X's records are the app's (a statement line record, or a deposit recorded from that line), never a
@@ -17,7 +18,7 @@
 // super admin asks for every row; the proposals have all of those, and B opens BOTH bank lines (the old and the new) before confirming.
 // These are the pure rules (tested with made-up data); adminlinemove.js reads the records, registers the kind and makes the change.
 import { cleanReason, snapshotDiff, PUT_BACK_DAYS } from './proposals.js';
-import { namesOnly, payDays, handHints, entryOf, takenOffBlock, handTied } from './banktools.js';
+import { namesOnly, payDays, handHints, entryOf, takenOffBlock, handTied, lineSays } from './banktools.js';
 import { byHand } from './payhistory.js';
 import { useBackOf } from './advance.js';
 import * as rules from './rules.js';
@@ -34,6 +35,21 @@ const apart = (a, b) => (a && b ? Math.round(Math.abs(Date.parse(a) - Date.parse
 export const fromStatement = (id) => /^line[0-9a-f]{24}$/.test(String(id || ''));
 /** The new line must be this many days or less from the payment's paid date or a date read on its slip (bank-statement-check 6d). */
 export const MOVE_DAYS = 3;
+/**
+ * 2.88.1: a payment may move to a CASH DEPOSIT line (its words say cash or ATM, not "Payment Received") that is up to this many rand more
+ * than the payment; the extra is the deposit fee the member added, kept by the society (P-0777: R150 on the 8 Dec R160 cash line). The
+ * owner's decision of 25 Dec 2026 ("allow R10 on moves to cash lines"), relayed through the coordinating session and to be confirmed by
+ * him on the pull request. Moves only: a top-up still waits for R5 more (topup.CASH_FEE), and an EFT line must be the payment's amount.
+ */
+export const MOVE_CASH_EXTRA = 10;
+/** How much more the new line is than the payment that may be kept as the fee: 0 for the same amount, the extra for a cash line within
+ *  MOVE_CASH_EXTRA, or -1 when it does not fit (less, more than that, or more on a line that is not a cash deposit). */
+export function moveExtra(line, amount) {
+  const extra = c2(c2(line && line.in) - c2(amount));
+  if (Math.abs(extra) <= CENT) return 0;
+  if (extra > 0 && extra <= MOVE_CASH_EXTRA + CENT && lineSays(line && line.desc) === 'Cash deposit') return extra;
+  return -1;
+}
 const hand = (why) => ({ state: 'hand', why }), stale = (why) => ({ state: 'stale', why });
 const LIVE = ['to-check', 'confirmed'];
 
@@ -151,7 +167,8 @@ export function movePlan(prop, f = {}) {
   // Where it goes: its own saved money-in line, free, of exactly its amount.
   if (!to) return hand(`bank line ${short(ch.lineKey)} is not saved`);
   if (!(c2(to.in) > 0) || c2(to.out) > 0) return hand(`bank line ${short(ch.lineKey)} is not money in`);
-  if (Math.abs(c2(to.in) - c2(p.amount)) > CENT) return hand(`bank line ${short(ch.lineKey)} is ${rand(to.in)}, ${p.no} is ${rand(p.amount)}: not the same amount`);
+  const fee = moveExtra(to, p.amount);
+  if (fee < 0) return hand(`bank line ${short(ch.lineKey)} is ${rand(to.in)}, ${p.no} is ${rand(p.amount)}: ${c2(to.in) > c2(p.amount) && lineSays(to.desc) === 'Cash deposit' ? `more than ${rand(MOVE_CASH_EXTRA)} more` : c2(to.in) > c2(p.amount) ? 'more, and it is not a cash deposit line' : 'not the same amount'}`);
   const held = heldBy(to, { tie: toTie, deps: toDeps, fitDeps, owners: { ...owners, [p.no]: { bp: p.bp, status: p.status } }, no: p.no });
   if (held) return hand(held);
   // The owner's rule: the line names this member alone (their BP number and no other, or a name that fits only them).
@@ -161,10 +178,10 @@ export function movePlan(prop, f = {}) {
   if (!days.some((x) => apart(x, to.d) <= MOVE_DAYS)) return hand(`${p.no} says ${days.join(', ')}, bank line ${short(ch.lineKey)} is ${to.d}: more than ${MOVE_DAYS} days apart`);
   // Another payment of the same member and money with no bank line may be the new line's money: a person decides.
   const rival = (payments || []).find((x) => x && x.no !== p.no && LIVE.includes(x.status) && !x.topUpOf && !tied.has(x.no)
-    && Math.abs(c2(x.amount) - c2(to.in)) <= CENT && apart(x.paidOn, to.d) <= MOVE_DAYS);
+    && moveExtra(to, x.amount) >= 0 && apart(x.paidOn, to.d) <= MOVE_DAYS);
   if (rival) return hand(`${rival.no} (${rand(rival.amount)}, ${rival.paidOn || 'no date'}) has no bank line and may be bank line ${short(ch.lineKey)}'s money`);
   const next = nextTie(p.bp, from, f);
-  return { state: 'ok', diff: 0, amount: c2(p.amount), from: { key: from.key, d: from.d || '', in: c2(from.in) }, to: { key: to.key, d: to.d || '', in: c2(to.in) }, next };
+  return { state: 'ok', diff: 0, amount: c2(p.amount), from: { key: from.key, d: from.d || '', in: c2(from.in) }, to: { key: to.key, d: to.d || '', in: c2(to.in) }, next, ...(fee > 0 ? { fee } : {}) };
 }
 
 /**
@@ -224,8 +241,8 @@ export function moveHints({ pays = [], tiesOf = () => ({ ties: [], loose: [] }),
     const days = payDays(p), T = ties[0];
     // The shape of 24 Dec: the line it is on is more than 3 days from every date the payment says (P-0533: 29 Nov, its slip 3 Dec).
     if (!days.length || days.some((x) => apart(x, T.day) <= MOVE_DAYS)) continue;
-    const fit = free.filter((l) => l && l.key !== T.key && Math.abs(c2(l.in) - c2(p.amount)) <= CENT && days.some((x) => apart(x, l.d) <= MOVE_DAYS) && namesOnly(l.desc, p.bp, people));
-    if (fit.length === 1) out.push({ kind: 'moveToLine', payNo: p.no, bp: p.bp, fromKey: T.key, lineKey: fit[0].key, amount: c2(p.amount), fromD: T.day, d: fit[0].d });
+    const fit = free.filter((l) => l && l.key !== T.key && moveExtra(l, p.amount) >= 0 && days.some((x) => apart(x, l.d) <= MOVE_DAYS) && namesOnly(l.desc, p.bp, people));
+    if (fit.length === 1) out.push({ kind: 'moveToLine', payNo: p.no, bp: p.bp, fromKey: T.key, lineKey: fit[0].key, amount: c2(p.amount), fromD: T.day, d: fit[0].d, ...(moveExtra(fit[0], p.amount) > 0 ? { fee: moveExtra(fit[0], p.amount) } : {}) });
   }
   return out;
 }

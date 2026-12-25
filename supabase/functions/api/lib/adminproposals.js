@@ -44,6 +44,7 @@ import { rand } from './fmt.js';
 import { proposalCandidates } from './adminbanktools.js'; // registers removeCopy, tieHandMoney and setMethod
 import { moveCandidates } from './adminlinemove.js'; // 2.86.0: registers moveToLine
 import { handCandidates, statementsOf } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine
+import { moreCandidates } from './adminmorekinds.js'; // 2.88.1: registers undoInsideCopy, untieSecondLine and setPaidDate
 import { covered, statementsFor } from './handkinds.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -473,7 +474,7 @@ export const adminProposals = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   // 2.85.0: the records that look like a bank-line tool's kind (read only, numbers only), for Claude to check before it proposes.
   const w = String(what || '');
-  if (op === 'candidates') return { ok: true, ...(w === 'moves' ? await moveCandidates(sid) : ['declines', 'bookings'].includes(w) ? await handCandidates(sid, w) : await proposalCandidates(sid, w)) }; // 2.86.0: moves; 2.88.0: declines, bookings
+  if (op === 'candidates') return { ok: true, ...(w === 'moves' ? await moveCandidates(sid) : ['declines', 'bookings'].includes(w) ? await handCandidates(sid, w) : ['insides', 'unties', 'dates'].includes(w) ? await moreCandidates(sid, w) : await proposalCandidates(sid, w)) }; // 2.86.0: moves; 2.88.0: declines, bookings; 2.88.1: insides, unties, dates
   if (op === 'waiting') return { ok: true, ...(await waitingForMe(sid, admin)) }; // 2.85.2: To do's line
   const now = Date.now();
   const [sw, count, list, boss] = await Promise.all([switchOf(sid), countRef(sid).get().then((d) => d.data()), recentProposals(sid, now), robotFor(sid)]);

@@ -183,7 +183,7 @@
 //       names them within 3 days of their paid or slip date (a hint: check the statement and the slip first)
 //   node tools/money/robot.mjs propose fixes.json   with
 //       { "kind": "moveToLine", "payNo": "P-0101", "fromKey": "L… (the line it is on now)", "lineKey": "L… (its own free line)", "reason": "…" }
-//          a CONFIRMED payment on the wrong bank line, moved to the free line that is its money: same member, exactly its amount, the
+//          a CONFIRMED payment on the wrong bank line, moved to the free line that is its money: same member, exactly its amount (2.88.1: or up to R10 more on a cash deposit line), the
 //          line names that member alone, within 3 days of its paid date or a slip date. Refused when the new line is recorded, tied,
 //          parked, noted, hand-tied, suggested for another payment or held by a deposit or a waiting payment ("remove or reject P-…
 //          first": admins reject that copy in To do, then propose the move), when the payment is on more than one line or
@@ -211,6 +211,31 @@
 //          with its fee), the line tied to it in the same save. Refused when the line names a member, is tied, recorded, suggested,
 //          parked, booked with book-out, may be money sent to a family, or other money or a payment with no bank line of the same
 //          amount is 3 days or less away. Counts in the R500 and the R2,000 a day.
+//
+// More by-hand fixes (2.88.1; the rules are in supabase/functions/api/lib/morekinds.js). Each kind is OFF until a super admin switches it
+// on; two different admins (B opens the evidence); put back within 30 days.
+//   node tools/money/robot.mjs candidates insides|unties|dates
+//       insides: confirmed payments whose money looks inside another confirmed payment of the same member (on its bank line, or with its
+//                slip), where that line holds exactly the other payment
+//       unties:  confirmed payments on two bank lines where only one line is the payment's amount (the other is the line to free)
+//       dates:   confirmed payments whose paid date is not their one bank line's date (or, with no line, their slip's), 7 days or less,
+//                the same month and no contribution opening or due between
+//   node tools/money/robot.mjs propose fixes.json   with
+//       { "kind": "undoInsideCopy", "payNo": "P-0101", "copyOf": "P-0102", "lineKey": "L… (P-0102's bank line)", "reason": "…" }
+//          a CONFIRMED payment whose money is already inside another confirmed payment of the same member: it is on that payment's bank
+//          line (and no other) or has its slip, the amounts differ, and the line holds exactly the other payment. Undone with the normal
+//          undo (the member reads "counted twice"). Refused for a top-up, a payment that gives help to a family, a member on hold, and when
+//          anything it paid is past its due time (it would put the member on hold). Counts in the R500 and the R2,000 a day. Put back: it
+//          waits for a check again. (Asked for as "undoPartCopy": "part" is never allowed in a kind's name.)
+//       { "kind": "untieSecondLine", "payNo": "P-0101", "fromKey": "L… (the line to free)", "lineKey": "L… (the line it keeps)", "reason": "…" }
+//          a CONFIRMED payment tied to exactly two bank lines, taken off one; the kept line must be its amount and its alone; the freed
+//          line is never tied back by itself (noAuto). Records only. (Asked for as "untieExtraLine": "extra" is never allowed.)
+//       { "kind": "setPaidDate", "payNo": "P-0101", "date": "YYYY-MM-DD", "lineKey": "L… (its one bank line; leave out for its slip's date)", "reason": "…" }
+//          a CONFIRMED payment's paid date set to its bank line's date (or its slip's, when it has no line and every read agrees), 7 days
+//          or less away. Refused across a month, or across the day a contribution opened or was due (a person looks), for a top-up, help
+//          to a family, or a payment with no time it reached the app. An R0 correction entry in the ledger. Records only.
+//       moveToLine (2.88.1): the new line may be up to R10 more than the payment when it is a CASH DEPOSIT line (its words say cash or
+//          ATM); the extra is the deposit fee, kept by the society. An EFT line must be the payment's amount. Top-ups stay at R5.
 //
 // Claude's flags (2.84.2; the rules are in supabase/functions/api/lib/claudeflags.js): warnings for the admins, never a decision.
 //   node tools/money/robot.mjs flag flags.json
@@ -500,7 +525,8 @@ async function propose(file) {
       const r = await call('adminProposalAdd', { kind: f.kind || 'setAmount', payNo: f.payNo, to: f.to, read: f.read, lineKey: f.lineKey, reason: f.reason,
         ...(f.bp ? { bp: f.bp } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.copyOf ? { copyOf: f.copyOf } : {}), ...(f.method ? { method: f.method } : {}),
         ...(f.fromKey ? { fromKey: f.fromKey } : {}), // 2.86.0: moveToLine
-        ...(f.code ? { code: f.code } : {}), ...(f.reasonCode ? { reasonCode: f.reasonCode } : {}) }); // 2.88.0: declinePending, bookBankLine
+        ...(f.code ? { code: f.code } : {}), ...(f.reasonCode ? { reasonCode: f.reasonCode } : {}), // 2.88.0: declinePending, bookBankLine
+        ...(f.date ? { date: f.date } : {}) }); // 2.88.1: setPaidDate (undoInsideCopy sends copyOf, untieSecondLine fromKey)
       made += 1;
       console.log(`${r.no} proposed: ${r.words}. A full admin accepts it and a different full admin confirms it.`);
     } catch (e) { console.log(`NOT proposed (${f.payNo || f.bp || '?'}): ${e.message}`); process.exitCode = 2; }
@@ -517,7 +543,7 @@ async function proposals() {
 
 /** 2.85.0: the records that look like a bank-line tool's kind (read only; check each before proposing it). */
 async function candidates(what) {
-  if (!['copies', 'ties', 'methods', 'moves', 'declines', 'bookings'].includes(what)) stop('usage: node tools/money/robot.mjs candidates copies|ties|methods|moves|declines|bookings');
+  if (!['copies', 'ties', 'methods', 'moves', 'declines', 'bookings', 'insides', 'unties', 'dates'].includes(what)) stop('usage: node tools/money/robot.mjs candidates copies|ties|methods|moves|declines|bookings|insides|unties|dates');
   const r = await call('adminProposals', { op: 'candidates', what });
   console.log(JSON.stringify({ what: r.what, list: r.list || [], ...(r.several ? { several: r.several } : {}) }, null, 2));
 }
@@ -601,5 +627,5 @@ const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof
   gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1),
   propose: () => propose(a1), proposals: () => proposals(), candidates: () => candidates(a1), flag: () => flagAdd(a1), flags: () => flagList(a1),
   asks: () => asks(), answer: () => answer(a1, a2, rest[0]) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves|declines|bookings | flag flags.json | flags [YYYY-MM] | asks | answer A-0001 proposal Q-0012|flag F-0007|cannot why');
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves|declines|bookings|insides|unties|dates | flag flags.json | flags [YYYY-MM] | asks | answer A-0001 proposal Q-0012|flag F-0007|cannot why');
 run().catch((e) => stop(e.message));

@@ -2,6 +2,45 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.1] - 2026-12-25
+
+**More by-hand fixes as Claude's proposals** (the owner's decision of 25 Dec 2026: "build the missing kinds"). Three more kinds of Claude's
+proposals and a cash fee on a move. Each kind is off until a super admin switches it on; a full admin accepts (A) and a different full
+admin opens the evidence and confirms (B: never A, never the admin Claude works for except with the 2.85.2 reason and tick, never who
+recorded the payment, never their own membership); the save checks everything again; one proposal waits per payment or bank line; the
+log carries numbers only; it can be put back within 30 days. No rule is weaker.
+
+### Added
+- **Undo a payment whose money is inside another payment** (`undoInsideCopy`; asked for as "undoPartCopy", but "part" is a word Claude
+  may never use in a kind's name, and that list stays closed). A confirmed payment P whose money is already inside a confirmed payment Q
+  of the same member: P is on Q's bank line (and no other) or has Q's slip, the amounts differ, and Q's line holds exactly Q's amount, so
+  there is no room for P (a R75 whose slip is another payment's R300 on the same line). Made with the normal undo (its ledger entry,
+  money paid ahead taken off, anything it paid owed again), the member reading "counted twice"; the other payment, the line and both
+  payments' bank records are read again in the same save. Refused for a top-up, a payment that gives help to a family, a member on hold,
+  and anything it paid that is past the member's due time, a hold that would start again or a family already paid (it would put the
+  member on hold). Counts in the R500 and the R2,000 a day. B opens the bank line (and P's slip). Put back: P waits for a check again
+  and counts only when a different admin confirms it.
+- **Take a payment off its second bank line** (`untieSecondLine`; asked for as "untieExtraLine", "extra" is on the same list). A
+  confirmed payment on exactly two bank lines is taken off one; the line it keeps must be its amount and its alone, so it is never left
+  with no line and the only line of its amount is never the one freed. The freed line is marked so the app never ties it back by itself.
+  B opens both lines. Records only. Put back: the records come back as they were, unless the line was recorded or tied since.
+- **Set a paid date to its bank line's or slip's date** (`setPaidDate`). The payment's one bank line (tied to it alone), or its slip's
+  date when it has no bank line and every read of the slip agrees; 7 days or less. Records only: an R0 correction entry in the ledger,
+  as a super admin's paid-date fix (entries are never changed). Holds and arrears count from when a payment reached the app, not its
+  paid date, but a paid date decides which month and statement it is read against: a change across a month, or across the day a
+  contribution opened or was due, is refused (a super admin fixes it by hand) rather than counted as money, which would still make it.
+  Refused for a top-up, help to a family, or a payment with no time it reached the app. Put back: the old date, with its own entry.
+- `tools/money/robot.mjs candidates insides|unties|dates` (numbers only) and `propose` with `date`. This week counts each kind. The
+  Approvals inbox groups them as "undo money counted inside another", "untie a second line" and "set the paid date".
+
+### Changed
+- **A move to a cash deposit line may be up to R10 more** (`moveToLine`, `linemove.MOVE_CASH_EXTRA`; the owner's decision of 25 Dec
+  2026, "allow R10 on moves to cash lines", relayed through the coordinating session and to be confirmed by him on this release's pull
+  request). Only when the new line's words say cash or ATM (not "Payment Received"); the extra is the cash deposit fee, kept by the
+  society, kept on the line's record (`keptFee`) and shown on the card and in the log. Bank vs app reads it as the fee kept, not a
+  difference. An EFT line must still be the payment's amount, and top-ups still wait for R5 more (`topup.CASH_FEE` unchanged).
+- `admindoubles.undoPayment` takes a `guard` that checks what the undo would do in its own save (used by undoInsideCopy only).
+
 ## [2.88.0] - 2026-12-25
 
 **Claude proposes the by-hand fixes** (the owner's decision of 25 Dec 2026: Claude proposes every by-hand money fix, admins only approve).
