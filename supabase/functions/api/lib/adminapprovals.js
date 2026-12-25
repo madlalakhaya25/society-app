@@ -224,8 +224,13 @@ async function rowFacts(sid, key) {
 
 const ok = (key, status, text = '') => ({ key, ok: true, status, ...(text ? { text } : {}) });
 const notStep = (key, step) => fail(`${AP.idOfKey(key)}: ${step === 'accept' ? 'there is nothing to accept' : step === 'confirm' ? 'there is nothing to confirm' : 'it cannot be turned down'} here.`);
-/** One result of a route that answers { results: [...] } for a list of one. */
-const first = (r) => ((r && r.results) || [])[0] || {};
+/** One result of a route that answers { results: [...] } for a list of one; a result that is not ok fails with its own reason. */
+const first = (r) => {
+  const x = ((r && r.results) || [])[0];
+  if (!x) fail('Nothing was done.');
+  if (x.ok === false) fail(x.error || 'It could not be done.');
+  return x;
+};
 
 /** Step A for one row. */
 async function acceptOne(req, sid, admin, row) {
@@ -248,8 +253,7 @@ async function acceptOne(req, sid, admin, row) {
   }
   if (row.group === 'undo') {
     // Checked as the undo itself will check it (the dry run, nothing saved), then accepted in a save: A only, kept on the suggestion.
-    const dry = first(await A.adminUndoRobotCopies(sub(req, { nos: [id], dryRun: true })));
-    if (!dry.ok) fail(dry.error || `${id} cannot be undone now.`);
+    first(await A.adminUndoRobotCopies(sub(req, { nos: [id], dryRun: true }))); // fails with why it cannot be undone now
     await db().runTransaction(async (tx) => {
       const p = (await tx.get(payRef(sid, id))).data();
       const block = AP.undoAcceptBlock(p, admin);
@@ -296,7 +300,6 @@ async function confirmOne(req, sid, admin, row, bossEmail) {
     const block = AP.undoConfirmBlock(p, admin, bossEmail);
     if (block) fail(block);
     const x = first(await A.adminUndoRobotCopies(sub(req, { nos: [id] })));
-    if (!x.ok) fail(x.error || `${id} was not undone.`);
     await log(sid, admin, "Confirmed Claude's undo suggestion", `${id} ${p.bp}: undone as a copy of ${p.robotUndo.copyOf}. Accepted by ${p.robotUndo.accepted.by || 'an admin'}`);
     return ok(row.key, 'undone', (x.owes || []).length ? `owes again: ${x.owes.join(', ')}` : '');
   }

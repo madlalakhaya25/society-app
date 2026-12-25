@@ -259,11 +259,13 @@ test('expand, then confirm several at once: each checked by its own route, and t
   const self = await adminApprovalsDecide(as('a', { step: 'confirm', keys: all }));
   assert.strictEqual(self.done, 0, JSON.stringify(self.results));
   assert.match(self.results.find((x) => x.key === 'undo:P-0202').error, /You accepted P-0202/);
+  assert.match(self.results.find((x) => x.key === `prop:${q.no}`).error, new RegExp(`You accepted ${q.no}`), 'the proposal route\'s own reason');
   // The admin Claude works for, and the recorder, are refused for the money ones.
   for (const k of all) await adminApprovalOpen(as('owner', { key: k }));
   const boss = await adminApprovalsDecide(as('owner', { step: 'confirm', keys: [`prop:${q.no}`, 'undo:P-0202'] }));
   assert.deepStrictEqual(boss.results.map((x) => x.ok), [false, false]);
   assert.match(boss.results[1].error, /Claude works for you/);
+  assert.match(boss.results[0].error, /Claude works for you/, 'the proposal route\'s own reason');
   for (const k of all) await adminApprovalOpen(as('rec', { key: k }));
   const recd = await adminApprovalsDecide(as('rec', { step: 'confirm', keys: [`prop:${q.no}`, 'undo:P-0202'] }));
   assert.deepStrictEqual(recd.results.map((x) => x.ok), [false, false], JSON.stringify(recd.results));
