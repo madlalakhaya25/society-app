@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.85.3] - 2026-12-25
+
+**Narrow the taken-off rule** (the owner's decision of 25 December 2026). No amount, hold or waiting period changes, and nothing
+changes for members. Claude's bank-line proposals stay two-admin and off until a super admin switches each kind on.
+
+### Changed
+- **Money added by hand that was later taken off** (the security review of 2.85.0): "Remove a waiting copy" (for money added by hand)
+  and "Tie a bank line to money added by hand" were refused after **any** take-off from that member's money paid ahead. On live data that
+  stopped real copies for unrelated events: a Help to finish gift (R15), the undo of another payment (R75), and a take-off put back the
+  next day. Now they are refused only when the money taken off could be this money:
+  - Left out: the app's own lines, "Used for" a contribution, Help to finish and early help gifts, and a take-off that comes from
+    undoing (or correcting) a different payment, which names that payment. A credit change an admin made (Take credit off) always
+    counts, whatever its words say.
+  - A take-off put back (a later admin line or credit change of the same amount that names it, or comes within 7 days) nets out.
+  - Anything left still stops it, and the reason now says which take-off: "an admin took R75 of money paid ahead off on 2026-12-10
+    (K-0004) after it was added by hand, and it was not put back: it could be this money", so an admin can judge. Still checked again
+    in the save.
+- **A bank line for money added by hand comes first** (found on live data: a hand entry of 24 Nov was offered a line of 28 Nov): money
+  is added by hand once an admin has seen it, so "Tie a bank line to money added by hand" and its candidates now need the line from 7
+  days before the hand entry to 1 day after it (before: 7 days either way). Removing a copy of money added by hand already needed the
+  same day.
+
 ## [2.85.1] - 2026-12-25
 
 **A removed copy stays removed** (a money fix from the review of 2.85.0). No rule, amount, hold or waiting period changes, and nothing
