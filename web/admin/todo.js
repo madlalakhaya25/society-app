@@ -4,7 +4,7 @@
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin } from './state.js';
 import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, kv, waitCard } from './shell.js';
-import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
+import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
@@ -256,7 +256,7 @@ export function renderTodo() {
  */
 function payFold(x, i) {
   const k = 'p:' + x.no;
-  return `<details class="acc payf" data-fold="${esc(k)}" data-pi="${i}"${isOpen(k, i === 0) ? ' open' : ''}>${foldSummary(x, payBadges(x))}${payCard(x, i)}${histSection(x, i)}</details>`;
+  return `<details class="acc payf" data-fold="${esc(k)}" data-pi="${i}"${isOpen(k, i === 0) ? ' open' : ''}>${foldSummary(x, payBadges(x))}${payCard(x, i)}${histSection(x, i)}${full() ? `<div class="mlinks">${askClaudeBtn('payment', x.no)}</div>` : ''}</details>`; // 2.87.0: under the card, so the card stays short
 }
 /** The badges on a closed payment, from what the card would show inside. */
 function payBadges(x) {

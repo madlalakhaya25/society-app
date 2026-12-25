@@ -421,15 +421,15 @@ function payActions(x, i) {
   if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`
     + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '')
     + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as super admin (you are responsible)</button>` : '') + withdrawBtn(x); // 2.85.2
-  return reject + swipe('pay', i, 'confirmed', 'Slide to confirm') + withdrawBtn(x); // 2.87.0: with Ask Claude
+  return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /**
  * 2.82.0: "Withdraw my recording" on a payment this admin recorded (or Claude recorded for them) that still waits for its first check
  * (claim.js withdrawBlock, the server's own rule). It is never on anyone else's payment.
  */
 export const canWithdraw = (x) => full() && !!(S.me && S.me.email) && !withdrawBlock(S.me.email, x);
-// 2.87.0: with "Ask Claude to fix this" first; withdrawing it yourself is folded under "Do it by hand instead".
-export const withdrawBtn = (x) => askClaudeBtn('payment', x.no) + (canWithdraw(x) ? `<details class="acc byhand"><summary><span>Do it by hand instead</span></summary><button class="btn alt" type="button" data-withdraw="${esc(x.no)}">Withdraw my recording</button></details>` : '');
+// 2.87.0: withdrawing it yourself is folded under "Do it by hand instead" ("Ask Claude to fix this" is under the card, todo.js).
+export const withdrawBtn = (x) => (canWithdraw(x) ? `<details class="acc byhand"><summary><span>Do it by hand instead</span></summary><button class="btn alt" type="button" data-withdraw="${esc(x.no)}">Withdraw my recording</button></details>` : '');
 /**
  * 2.87.0: "Ask Claude to fix this" on a payment or a bank line (full admins): kept for Claude's next run (lib/adminapprovals.js
  * adminClaudeAsk). Claude answers with a proposal in Approvals, or says there why it cannot. what: 'payment' (ref P-…) or 'line' (L…).
