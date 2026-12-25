@@ -26,8 +26,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   bank's charge (R80 for R75, R70 for R65). Those R5 are the cash deposit fee, kept by the society: never money paid ahead, never
   given back, no top-up. When a cash or ATM line holds more than R5 extra, R5 is still taken off once per cash line (R155 in cash
   captured as R75: the top-up is R75, not R80). Say "the cash deposit fee (R5, kept by the society)", not "the bank's fee".
-  **Moves to a cash line: up to R10** (2.88.1, **the owner's decision of 25 Dec 2026**, "allow R10 on moves to cash lines", relayed
-  through the coordinating session and to be confirmed by the owner on the pull request before it is merged): when Claude's proposal
+  **Moves to a cash line: up to R10** (2.88.1, **the owner's decision of 25 Dec 2026**, "allow R10 on moves to cash lines", given
+  by him directly; settled): when Claude's proposal
   moves a payment to its own CASH or ATM deposit line (moveToLine), that line may be up to R10 more than the payment (R150 on a R160
   cash line); the extra is the cash deposit fee, kept by the society. Moves only: a top-up still waits for R5 more (R5 above), and an
   EFT line ("Payment Received") must be the payment's amount.

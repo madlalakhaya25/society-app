@@ -210,8 +210,8 @@ zu, xh, st and tn translations.
 in the caps; the member reads "counted twice"; put back, it waits for a check again). `untieSecondLine` (asked for as "untieExtraLine";
 "extra" is on the list): for P-0602 on two lines (records; B opens both lines). `setPaidDate` (records; refused across a month or a
 contribution's opening or due day: a super admin fixes those by hand). `moveToLine` onto a cash or ATM line up to R10 more: for P-0777
-R150 to the 8 Dec R160 line. **The R10 is the owner's decision of 25 Dec ("allow R10 on moves to cash lines") as relayed by the
-coordinating session: the owner confirms it on the PR before merging.** Top-ups stay at R5 (`topup.CASH_FEE`), and a top-up never takes a
+R150 to the 8 Dec R160 line. **The R10 is the owner's decision of 25 Dec ("allow R10 on moves to cash lines"), given by him
+directly; settled.** Top-ups stay at R5 (`topup.CASH_FEE`), and a top-up never takes a
 move's kept fee again. The review of #341 (7 items, CHANGELOG "Security review") is fixed in the same PR: undoInsideCopy refused when P
 may be real money (own slip at its amount, a free line that fits), untieSecondLine never frees a line of its amount and the freed line is
 held 30 days (`untiedFrom`), slip dates need the phone's read, the hold reads are complete and inside the save, Q's recorder is never B.

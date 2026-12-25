@@ -35,8 +35,7 @@ log carries numbers only; it can be put back within 30 days. No rule is weaker.
 
 ### Changed
 - **A move to a cash deposit line may be up to R10 more** (`moveToLine`, `linemove.MOVE_CASH_EXTRA`; the owner's decision of 25 Dec
-  2026, "allow R10 on moves to cash lines", relayed through the coordinating session and to be confirmed by him on this release's pull
-  request). Only when the new line's words say cash or ATM (not "Payment Received"); the extra is the cash deposit fee, kept by the
+  2026, "allow R10 on moves to cash lines", given by him directly). Only when the new line's words say cash or ATM (not "Payment Received"); the extra is the cash deposit fee, kept by the
   society, kept on the line's record (`keptFee`) and shown on the card and in the log. Bank vs app reads it as the fee kept, not a
   difference. An EFT line must still be the payment's amount, and top-ups still wait for R5 more (`topup.CASH_FEE` unchanged).
 - `admindoubles.undoPayment` takes a `guard` that checks what the undo would do in its own save (used by undoInsideCopy only).
