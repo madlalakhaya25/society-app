@@ -373,6 +373,7 @@ export const CHIP = Object.freeze({
   confirm: (verb, name) => `${verb} by ${firstName(name)} · open and confirm`,
   waiting: (verb, name) => `${verb} by ${firstName(name)} · waiting for a second admin`,
   card: (verb, name) => `${verb} by ${firstName(name)} · confirm on its card`,
+  over: (verb, name) => `${verb} by ${firstName(name)} · open and confirm (as the admin Claude works for)`,
   done: 'Done',
 });
 /** A refusal kept for this admin on a row counts this long, and only for the version it was refused at. */
@@ -387,6 +388,12 @@ export function refusedFresh(list, email, version, now = Date.now()) {
   if (!r || now - toMs(r.at) > REFUSED_HOURS * HOUR || (version !== undefined && r.v !== version)) return null;
   return { step: r.step, why: String(r.why || ''), at: toMs(r.at) };
 }
+/**
+ * 2.88.6 (the owner, 25 Dec 2026: 17 accepted rows only the away third admin could confirm, turned down one card at a time): one of
+ * Claude's proposals, accepted, that only one admin or nobody can confirm (2.88.5's count). For an admin who cannot confirm it, it may
+ * be ticked for Turn down only (as Not right on its card: any full admin, P.WAITING); never for Accept or Confirm, never by "Tick all".
+ */
+export const stuckRow = (row) => !!row && row.group === 'prop' && row.next === 'confirm' && Number.isInteger(row.confirmers) && row.confirmers >= 0 && row.confirmers <= 1;
 /** Refusals of these rows that are about who the admin is (no Dismiss for them: a different admin deals with the row). */
 const WHO = /your own membership|Claude works for you|You accepted|You asked|You recorded|Only a super admin|Only full admins/;
 /**
@@ -394,11 +401,13 @@ const WHO = /your own membership|Claude works for you|You accepted|You asked|You
  *   state   'accept' | 'confirm' | 'look' (a flag or an answer to look at) | 'yours' (step A was this admin's: waiting for a second
  *           admin) | 'waiting' (step A done; this admin may not confirm it) | 'blocked' (this admin may not accept it) | 'refused'
  *           (refused the last time this admin tried, as it is now)
- *   tick    'accept' | 'confirm' | 'dismiss' | '' (no tick box)
+ *   tick    'accept' | 'confirm' | 'dismiss' | 'reject' (2.88.6: a stuck row, for Turn down only) | '' (no tick box)
  *   chip    the status words ('' when none)
  *   whyNot  why not (the server's own reason), or the last refusal
  *   dismiss a Dismiss (turn down) button on the row: a row that cannot go ahead as it is
  *   skipAll "Tick all" and "Accept all" leave it out (it can still be ticked by itself)
+ *   over    2.88.6: this super admin confirms it as the admin Claude works for (the page asks once for the reason and the tick)
+ *   stuck   2.88.6: accepted, this admin cannot confirm it, and only one admin or nobody can: it may be ticked to turn it down
  * a: stepAOf (or null); email: this admin; refused: refusedFresh (or null).
  */
 export function rowState(row, a, email, refused = null) {
@@ -406,13 +415,18 @@ export function rowState(row, a, email, refused = null) {
   if (row.next === 'dismiss') return { state: 'look', tick: 'dismiss', chip: '', whyNot: '', dismiss: false, skipAll: false };
   if (row.next === 'confirm') {
     const verb = (a && a.verb) || 'Accepted', name = (a && a.name) || '';
-    if (a && me && a.email === me) return { state: 'yours', tick: '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true };
-    if (row.mayOverride) return { state: 'waiting', tick: '', chip: CHIP.card(verb, name), whyNot: '', dismiss: false, skipAll: true };
+    if (a && me && a.email === me) return { state: 'yours', tick: stuckRow(row) ? 'reject' : '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true, ...(stuckRow(row) ? { stuck: true } : {}) };
+    // 2.88.6 (the owner's decision of 25 Dec 2026): a super admin Claude works for ticks it with the others; Confirm asks once for the
+    // reason and the tick. Its own card still confirms it alone (2.85.2).
+    if (row.mayOverride) {
+      return refused ? { state: 'refused', tick: 'confirm', over: true, chip: CHIP.over(verb, name), whyNot: refused.why, calm: harmless(refused.why), dismiss: false, skipAll: true }
+        : { state: 'confirm', tick: 'confirm', over: true, chip: CHIP.over(verb, name), whyNot: '', dismiss: false, skipAll: false };
+    }
     if (row.mayConfirm === 'yes') {
       return refused ? { state: 'refused', tick: 'confirm', chip: CHIP.confirm(verb, name), whyNot: refused.why, calm: harmless(refused.why), dismiss: false, skipAll: true }
         : { state: 'confirm', tick: 'confirm', chip: CHIP.confirm(verb, name), whyNot: '', dismiss: false, skipAll: false };
     }
-    return { state: 'waiting', tick: '', chip: CHIP.waiting(verb, name), whyNot: row.mayConfirm || '', dismiss: false, skipAll: true };
+    return { state: 'waiting', tick: stuckRow(row) ? 'reject' : '', chip: CHIP.waiting(verb, name), whyNot: row.mayConfirm || '', dismiss: false, skipAll: true, ...(stuckRow(row) ? { stuck: true } : {}) };
   }
   if (row.mayAccept !== 'yes') {
     const why = row.mayAccept || '';

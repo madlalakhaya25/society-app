@@ -6,11 +6,12 @@
 //   adminApprovalOpen     expand one row: its slip (a link for 10 minutes) and its bank line's facts, served to this admin only and
 //                         logged. It is kept that this admin opened it (approvalOpens/{id}); for a proposal, adminProposalOpen keeps it on
 //                         the proposal too, exactly as on its card. Confirm in the inbox needs it.
-//   adminApprovalsDecide  { step: 'accept' | 'confirm' | 'reject', keys, chip, note }: each ticked row is sent, one by one, to the route that
-//                         already decides it (Claude's proposals, a top-up, a tie, the repairs, a fix, a flag), with every rule of that
-//                         route checked there again: A is never B, the recorder is never B, the admin Claude works for is never B (a
-//                         super admin's 2.85.2 override is one at a time, on the proposal's own card), never their own membership, the
-//                         caps, the switch. The answer says which went through and why the others did not.
+//   adminApprovalsDecide  { step: 'accept' | 'confirm' | 'reject', keys, chip, note, ov? }: each ticked row is sent, one by one, to the route
+//                         that already decides it (Claude's proposals, a top-up, a tie, the repairs, a fix, a flag), with every rule of
+//                         that route checked there again: A is never B, the recorder is never B, the admin Claude works for is never B
+//                         (unless a super admin's 2.85.2 override: on the proposal's own card, or since 2.88.6 several of Claude's
+//                         proposals here with one reason, ov), never their own membership, the caps, the switch. The answer says which
+//                         went through and why the others did not.
 //   adminClaudeAsk        "Ask Claude to fix this" on a payment or a bank line (full admins): kept as claudeAsks/{A-…} (never read from a
 //                         browser), for Claude to read on its next run.
 //   adminClaudeAsks       full admins and Claude: the asks (only reads); Claude (the robot) only: op 'answer' marks one answered with the
@@ -516,7 +517,7 @@ async function acceptRepairs(req, sid, admin, reps) {
 }
 
 /** Step B for one row: it must have been opened by this admin; then the route that decides it. */
-async function confirmOne(req, sid, admin, row, bossEmail) {
+async function confirmOne(req, sid, admin, row, bossEmail, ov = null) {
   const id = AP.idOfKey(row.key);
   const rec = await recordOf(sid, row.key);
   // 2.87.2: only a fix asked from here (a tie or the repairs); any other is decided in To do.
@@ -525,7 +526,12 @@ async function confirmOne(req, sid, admin, row, bossEmail) {
   const opened = (await openRef(sid, row.key).get()).data() || {};
   const notOpened = AP.openBlock(row.key, opened.opened, admin.email, Date.now(), AP.versionOf(row.key, rec));
   if (notOpened) fail(notOpened);
-  if (row.group === 'prop') { const x = first(await A.adminProposalDecide(sub(req, { step: 'confirm', no: id }))); return ok(row.key, x.status || 'confirmed'); }
+  if (row.group === 'prop') {
+    // 2.88.6: with the batch's reason (ov), the proposal's own route decides whether this row needs it (only when the one rule "Claude
+    // works for you" stops this super admin) and checks every other rule as for any confirm. ovBatch is set here only, never by a page.
+    const x = first(await A.adminProposalDecide({ ...sub(req, { step: 'confirm', no: id, ...(ov ? { override: { why: ov.why, own: ov.own } } : {}) }), ...(ov ? { ovBatch: ov.batch } : {}) }));
+    return { ...ok(row.key, x.status || 'confirmed', x.override ? 'confirmed as the super admin Claude works for' : ''), ...(x.override ? { over: true } : {}) };
+  }
   if (row.group === 'tuw') { await A.adminDecidePayment(sub(req, { no: id, decision: 'confirmed' })); return ok(row.key, 'confirmed', 'the top-up is confirmed'); }
   if (row.group === 'fix') {
     const block = AP.fixConfirmBlock(rec, admin, bossEmail);
@@ -594,14 +600,18 @@ async function rejectOne(req, sid, admin, row, chip, note) {
  * (remaining), which the page sends in its next call. A row whose step is already done is skipped at once (approvals.alreadyDone).
  */
 export const adminApprovalsDecide = onCall(async (req) => {
-  const { sid, step, keys, chip, note } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+  const { sid, step, keys, chip, note, ov: ovSent } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true }); // never Claude (the robot): it can never send ov either
   const list = (Array.isArray(keys) ? keys : []).map(String);
   if (!list.every((k) => AP.KEY_RE.test(k))) fail('Not found.');
   if (step === 'reject' && !(chip in AP.CHIPS)) fail('Choose why: Wrong record, Already fixed or Not sure.');
   if (step === 'reject' && AP.noteBlock(note)) fail(AP.noteBlock(note)); // 2.87.2: never a cellphone, ID or account number in a note
   // The security review of #343: the list is capped before anything is read (bulkBlock checks the rows again with what they change).
   if (list.length > Math.max(AP.STEP_MAX, AP.RECORDS_MAX)) fail(`At most ${Math.max(AP.STEP_MAX, AP.RECORDS_MAX)} at a time. Untick some and tap again for the rest.`);
+  // 2.88.6 (the owner's decision of 25 Dec 2026, "yes build the batch confirm with one reason"): one reason and one tick for the rows a
+  // super admin Claude works for can confirm only that way. Checked once here (proposals.js overrideBlock); a reason that is too short
+  // or a missing tick refuses only the rows that need it, and the others go through. The page sends back the batch's id with the rest.
+  const ov = overrideOf(step, ovSent, admin, list.length);
   // 2.88.3: started before anything is read. env.timeBudget: the unit tests give a budget with their own clock.
   const budget = (typeof env.timeBudget === 'function' ? env.timeBudget : timeBudget)();
   const { rows, recs } = await rowFactsAll(sid, list); // 2.88.2: one read for all of them (was one read a row)
@@ -616,8 +626,8 @@ export const adminApprovalsDecide = onCall(async (req) => {
     const already = AP.alreadyDone(step, row, recs.get(row.key), admin);
     if (already) { results.push({ key: row.key, ok: false, already: true, harmless: true, error: already }); continue; }
     try {
-      results.push(step === 'accept' ? await acceptOne(req, sid, admin, row) : step === 'confirm' ? await confirmOne(req, sid, admin, row, bossEmail) : await rejectOne(req, sid, admin, row, chip, note));
-    } catch (e) { results.push({ key: row.key, ok: false, error: errText(e) }); }
+      results.push(step === 'accept' ? await acceptOne(req, sid, admin, row) : step === 'confirm' ? await confirmOne(req, sid, admin, row, bossEmail, ov && ov.ok ? ov : null) : await rejectOne(req, sid, admin, row, chip, note));
+    } catch (e) { results.push({ key: row.key, ok: false, error: ov && ov.bad && BOSS_RULE.test(errText(e)) ? `${AP.idOfKey(row.key)}: ${ov.bad}` : errText(e) }); }
     budget.row();
   }
   // 2.88.2: a row not done because it is already done or waits for another admin is marked harmless (shown neutral on the page).
@@ -630,10 +640,31 @@ export const adminApprovalsDecide = onCall(async (req) => {
   await keepInErrors(req, sid, step, bad);
   const word = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down' }[step];
   // 2.88.2: why each was not done is in the log line too (record numbers and the reason's first sentence; never an admin's name).
+  // 2.88.6: the batch confirmed with one reason has one more line, its Q numbers only (each row has its own line with the reason).
+  const over = done.filter((r) => r.over).map((r) => AP.idOfKey(r.key));
+  if (over.length) await log(sid, admin, P.overrideAction(admin.name), P.batchLogText(ov.batch, over));
   await log(sid, admin, 'Approvals', `${done.length} of ${results.length} ${word}${done.length ? `: ${done.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}${already.length ? ` · already done: ${already.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}${bad.length ? ` · ${AP.refusalText(bad)}` : ''}${remaining.length ? ` · ${remaining.length} left for the next call (time)` : ''}`);
   return { ok: true, results, done: done.length, doneKeys: done.map((r) => r.key), notDone: [...already, ...bad].map((r) => r.key),
-    ...(remaining.length ? { stoppedForTime: true, remaining } : {}) };
+    ...(remaining.length ? { stoppedForTime: true, remaining } : {}), ...(ov && ov.ok ? { batch: ov.batch } : {}) };
 });
+
+/** The refusal of the one rule a super admin's override lifts (proposals.js confirmBlock): with a bad reason, the reason's words say why. */
+const BOSS_RULE = /^Claude works for you, so you can accept its proposals but never confirm them\./;
+/**
+ * 2.88.6: the batch's reason as sent: null (none sent), { ok: true, why, own, batch } (overrideBlock passed once, for the whole call) or
+ * { ok: false, bad } (why it did not: only the rows that need it are refused). Confirm only; at most OVERRIDE_BATCH_MAX rows. The id the
+ * page sends back with the rest is kept when it has the right shape (it is only a label); otherwise a new one.
+ */
+function overrideOf(step, sent, admin, n) {
+  if (sent == null) return null;
+  if (step !== 'confirm') fail('A reason as the admin Claude works for goes with Confirm only.');
+  if (n > P.OVERRIDE_BATCH_MAX) fail(`At most ${P.OVERRIDE_BATCH_MAX} at a time as the admin Claude works for. Untick some and tap again for the rest.`);
+  const o = { why: String((sent && sent.why) || '').replace(/\s+/g, ' ').trim().slice(0, 160), own: !!sent && sent.own === true };
+  // As a turn-down note (2.87.2): the reason goes in the log on every row, so never a cellphone, ID or account number in it.
+  const bad = P.overrideBlock(admin, o) || (AP.longNumber(o.why) ? 'The reason may not hold a cellphone, ID or account number (9 or more digits).' : '');
+  if (bad) return { ok: false, bad };
+  return { ok: true, ...o, batch: P.BATCH_RE.test(String((sent && sent.batch) || '')) ? String(sent.batch) : P.newBatchId() };
+}
 
 /* ---------------- "Ask Claude to fix this" ---------------- */
 
