@@ -2,6 +2,42 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.87.0] - 2026-12-25
+
+**One approvals inbox** (the owner, 25 Dec 2026: "I'm just trying to minimize the manual stuff. Seems like Claude can handle most of it ...
+everything just needs to go through an approval system"). Admin site and server only; nothing changes for members, and no rule is weaker.
+
+### Added
+- **To do > Approvals** (full admins; a row at the top of To do with the count and what waits for you, replacing 2.85.4's "Claude's
+  proposals" row, whose proposals it counts). Everything Claude left for a person, grouped by kind with counts: Claude's proposals (each
+  kind), its top-up suggestions, the top-ups from it waiting for a second admin, its bank line tie suggestions (not the money check's
+  matches), its bank line repairs, its undo suggestions (payments recorded twice), its flags, and its answers when it could not fix what it
+  was asked. One line each: what, the BP and P numbers, the rands and why.
+- **Open a line in place**: its slip (a 10-minute link, or Google Drive) and its bank line's facts show under it, for that admin only. The
+  server keeps that this admin opened it (`approvalOpens`, for 12 hours) and logs "Opened in Approvals"; for a proposal it is also kept on
+  the proposal ("Opened for Claude's proposal"), exactly as on its card.
+- **Several at once**: Accept ticked, or "Accept all" of one kind (step A); Confirm ticked (step B: only lines this admin opened; at most 10
+  that change money in one tap, 25 in all); Turn down ticked with one reason (Wrong record, Already fixed, Not sure). Each line is sent to
+  the route that already decides it, with every rule checked there again for each: A is never B, the recorder is never B, the admin Claude
+  works for is never B (a super admin's 2.85.4 override stays one at a time, on the proposal's own card), never one's own membership, the
+  caps, the switch. The answer lists which went through and why the others did not, and the activity log keeps one line for the tap.
+- **Claude's undo suggestions through two admins** in the inbox: accept, then a different full admin (never the one who accepted, the admin
+  Claude works for, or who recorded the copy) confirms, and it is undone with the normal undo. Stricter than undoing by hand, which stays
+  one full admin as since 2.34.0.
+- **Claude's tie suggestions through the inbox**: accepting asks the tie as a fix (as Bank vs app's "Tie N ticked"), confirmed by a
+  different full admin in the inbox or To do; turning one down takes the suggestion off its lines (kept as dismissed, logged). New: the
+  admin Claude works for does not confirm a tie or repair asked from the inbox.
+- **Ask Claude to fix this** (full admins) on a payment in To do, on a member's payment (super admins) and on a line in Bank vs app. Kept as
+  an ask (`claudeAsks/A-…`, never read from a browser; one open ask a payment or line, at most 50, a short note with no 9-digit numbers,
+  never about one's own membership). Claude reads the asks at the start of every run (`robot.mjs asks`, the only new robot call:
+  `adminClaudeAsks`) and answers each with a proposal or a flag it made after the ask about the same thing (the server checks), or why it
+  cannot, in fixed words shown in the inbox until an admin has looked. Answering accepts, confirms or changes nothing.
+
+### Changed
+- Fix the money: "Approvals" first, then "Claude's proposals" (one card each, the switch, decided ones). On a payment card and a member's
+  page, withdrawing or fixing by hand is folded under "Do it by hand instead"; nothing was taken away.
+- The bank-statement-check skill and the money-checker agent check the ask queue first on every run (step 6m). How-to: Approvals.
+
 ## [2.85.4] - 2026-12-25
 
 **Claude's proposals in To do**, and **a super admin may be the second admin for Claude** (the owner's decision of 25 Dec 2026, with a

@@ -36,17 +36,22 @@ async function load() {
 const groupKey = (r) => (r.group === 'prop' ? `prop:${r.kind}` : r.group);
 const STEP = { accept: 'Accept', confirm: 'Confirm', dismiss: 'Look and dismiss' };
 
-/** One line: what, numbers, rands and why; what this admin may do next, or why not. */
+/**
+ * One line (the bank rows' look, Bank vs app): the tick, what it is with its BP and P numbers on the left and the rands on the right,
+ * why, then what this admin may do next or why not, and Open (shows the slip and the bank line here).
+ */
 function rowHtml(r) {
   const may = r.next === 'accept' ? r.mayAccept : r.next === 'confirm' ? r.mayConfirm : 'yes';
   const can = may === 'yes';
   const isOpen = opened.has(r.key);
-  return `<div class="aprow" data-aprow="${esc(r.key)}">
-    <label class="tick"><input type="checkbox" data-aptick="${esc(r.key)}"${ticked.has(r.key) ? ' checked' : ''}>
-    <span><b>${esc(r.what)}</b>${r.amount ? ` <small class="muted">${esc(R(r.amount))}</small>` : ''}</span></label>
-    <button class="linkish" type="button" data-apopen="${esc(r.key)}" aria-expanded="false">${isOpen ? 'Opened ✓' : 'Open'}</button>
-    <p class="muted sm">${r.why ? `Why: ${esc(r.why)} · ` : ''}${esc(STEP[r.next] || '')}${can ? '' : `: ${esc(may)}`}${r.next === 'confirm' && !isOpen ? ' · open it first' : ''}</p>
-    <div class="apev" id="ape-${esc(r.key.replace(':', '_'))}" hidden></div></div>`;
+  // 2.85.2: a super admin who may confirm one of Claude's proposals as the admin it works for does it on its own card, one at a time.
+  const over = r.mayOverride ? '<button class="link inl" type="button" data-go="proposals">Confirm it on its own card (you are responsible)</button>' : '';
+  return `<div class="bgrow mrow" data-aprow="${esc(r.key)}"><label class="bgtick"><input type="checkbox" data-aptick="${esc(r.key)}" aria-label="Tick ${esc(r.no || r.key)}"${ticked.has(r.key) ? ' checked' : ''}></label>
+    <div class="mbody"><p class="mhead"><span>${esc(r.what)}</span>${r.amount ? `<b class="amt">${esc(R(r.amount))}</b>` : ''}</p>
+    ${r.why ? `<p class="mwhy">Why: ${esc(r.why)}</p>` : ''}
+    <p class="muted mdesc">${esc(STEP[r.next] || '')}${can ? '' : `: ${esc(may)}`}${r.next === 'confirm' && can && !isOpen ? '. Open it first.' : ''}</p>
+    <div class="mcact mlinks"><button class="link inl" type="button" data-apopen="${esc(r.key)}" aria-expanded="false">${isOpen ? 'Opened ✓' : 'Open'}</button>${over}</div>
+    <div class="apev" id="ape-${esc(r.key.replace(':', '_'))}" hidden></div></div></div>`;
 }
 
 function groupHtml(g, rows) {
@@ -55,10 +60,10 @@ function groupHtml(g, rows) {
   const acceptAll = mine.some((r) => r.next === 'accept' && r.mayAccept === 'yes');
   const page = PAGE[mine[0] ? mine[0].group : ''] || null;
   return `<details class="acc grp" open data-apgroup="${esc(g.key)}"><summary><span>${esc(g.label)} (${g.n})</span> <small class="muted">${esc(counts)}</small></summary>
-    <p class="aptools"><button class="btn alt sm" type="button" data-aptickall="${esc(g.key)}">Tick all</button>
-    ${acceptAll ? `<button class="btn alt sm" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${esc(g.label.replace(/^Claude's proposals: /, ''))}</button>` : ''}</p>
+    <p class="mlinks"><button class="link inl" type="button" data-aptickall="${esc(g.key)}">Tick all</button>
+    ${acceptAll ? `<button class="link inl" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${esc(g.label.replace(/^Claude's proposals: /, ''))}</button>` : ''}</p>
     ${mine.map(rowHtml).join('')}
-    ${page ? `<details class="acc"><summary><span>Do it by hand instead</span></summary><p class="muted">The older page still works: <button class="linkish" type="button" data-go="${esc(page[0])}">${esc(page[1])}</button>.</p></details>` : ''}
+    ${page ? `<details class="acc"><summary><span>Do it by hand instead</span></summary><p class="muted">The older page still works: <button class="link inl" type="button" data-go="${esc(page[0])}">${esc(page[1])}</button>.</p></details>` : ''}
   </details>`;
 }
 
@@ -67,7 +72,7 @@ function paint(o) {
   $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; a different full admin opens it (tap Open: the slip and the bank line show here) and confirms. At most ${Number(lim.money || 10)} that change money in one Confirm, ${Number(lim.records || 25)} in all.</p>
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
     ${rows.length ? `<p><b>${Number(c.n || 0)} waiting</b>${c.toAccept ? ` · ${Number(c.toAccept)} you can accept` : ''}${c.toConfirm ? ` · ${Number(c.toConfirm)} you can confirm` : ''}</p>` : '<p class="msg ok">Nothing waiting. Claude has left nothing for a person.</p>'}
-    <div class="apbar" id="ap-bar"${rows.length ? '' : ' hidden'}>
+    <div class="card" id="ap-bar"${rows.length ? '' : ' hidden'}>
       <p id="ap-n" class="muted">Nothing ticked.</p>
       <button class="btn" type="button" id="ap-accept">Accept ticked</button>
       <button class="btn" type="button" id="ap-confirm">Confirm ticked</button>
