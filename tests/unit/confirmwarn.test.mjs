@@ -77,7 +77,7 @@ test('with only two full admins, the same case leaves nobody; the override is ne
   const two = ADMINS.slice(0, 2);
   // The boss accepts: B is never A (the override does not lift that), and two recorded it. Nobody: "let another admin accept it".
   assert.deepStrictEqual(P.confirmersOf(PROP, two, 'owner@test.local', CTX), { confirmers: 0, onlyOverride: false });
-  // two accepts it instead: only the owner, as a super admin, one at a time with a reason.
+  // two accepts it instead: only the owner, as a super admin, with a reason.
   assert.deepStrictEqual(P.confirmersOf(PROP, two, 'two@test.local', CTX), { confirmers: 0, onlyOverride: true });
   // An owner who is not a super admin cannot use the override at all.
   assert.deepStrictEqual(P.confirmersOf(PROP, [adm('owner'), adm('two')], 'two@test.local', CTX), { confirmers: 0, onlyOverride: false });
@@ -124,7 +124,7 @@ test('two full admins through the server: red for the boss, the override for the
   const other = await rowFor('two', q.no);
   assert.deepStrictEqual(who(other), [0, true]);
   assert.strictEqual(acceptWarn(other).level, 'warn');
-  assert.match(acceptWarn(other).text, /^Only a super admin can confirm this, one at a time with a reason, if you accept it\./);
+  assert.match(acceptWarn(other).text, /^Only a super admin can confirm this, with a reason, if you accept it\./);
   // An own-membership admin: three is BP-0001's own admin, so they never count, and the owner's row is red.
   world();
   docs[`${S}/admins/three@test.local`].bp = 'BP-0001';
@@ -159,7 +159,7 @@ test('no names or emails reach the page or Claude: a count and a flag only', asy
 test('the warnings on a row you can accept, and the note on one already accepted', () => {
   const r = (n, extra = {}) => ({ group: 'prop', next: 'accept', tick: 'accept', confirmers: n, ...extra });
   assert.deepStrictEqual(acceptWarn(r(0)), { level: 'err', text: 'Nobody else can confirm this if you accept it. Let another admin accept it instead.' });
-  assert.deepStrictEqual(acceptWarn(r(0, { onlyOverride: true })), { level: 'warn', text: 'Only a super admin can confirm this, one at a time with a reason, if you accept it. Better: let another admin accept it.' });
+  assert.deepStrictEqual(acceptWarn(r(0, { onlyOverride: true })), { level: 'warn', text: 'Only a super admin can confirm this, with a reason, if you accept it. Better: let another admin accept it.' });
   assert.deepStrictEqual(acceptWarn(r(1)), { level: 'warn', text: 'Only one other admin can confirm this if you accept it.' });
   assert.strictEqual(acceptWarn(r(2)), null);
   assert.strictEqual(acceptWarn(r(0, { tick: '' })), null, 'only on a row this admin can accept');
@@ -168,7 +168,7 @@ test('the warnings on a row you can accept, and the note on one already accepted
   const a = (n, extra = {}) => ({ group: 'prop', next: 'confirm', tick: '', confirmers: n, ...extra });
   assert.strictEqual(stuckNote(a(1)), 'Stuck? Only one admin can confirm this. If they cannot, turn it down as Not sure, so Claude can propose it again for another admin to accept.');
   assert.strictEqual(stuckNote(a(0)), 'Stuck? No admin can confirm this now. Please turn it down as Not sure, so Claude can propose it again for another admin to accept.');
-  assert.match(stuckNote(a(0, { onlyOverride: true })), /^Stuck\? Only a super admin can confirm this, one at a time with a reason\. Or turn it down as Not sure/);
+  assert.match(stuckNote(a(0, { onlyOverride: true })), /^Stuck\? Only a super admin can confirm this, with a reason\. Or turn it down as Not sure/);
   assert.strictEqual(stuckNote(a(2)), '');
   assert.strictEqual(stuckNote(a(1, { tick: 'confirm' })), '', 'not for the admin who can confirm it');
   assert.strictEqual(acceptWarn(a(0)), null);
@@ -183,7 +183,7 @@ test('the bulk Accept asks when some ticked rows can be confirmed by only one ad
   assert.deepStrictEqual(bulkWarnText(1, 1), { title: 'This one can be confirmed by only one admin (or nobody). Accept it anyway?', anyway: 'Accept it anyway',
     leave: 'Leave it out', leaveNote: 'Leave it out: it is unticked and nothing is accepted.' });
   const page = src('web/admin/approvals.js');
-  assert.match(page, /import \{ acceptWarn, stuckNote, warnedOf, bulkWarnText \} from '\.\/apwarn\.js'/);
+  assert.match(page, /import \{ acceptWarn, stuckNote, warnedOf, bulkWarnText(, [\w, ]+)? \} from '\.\/apwarn\.js'/);
   assert.match(page, /if \(step === 'accept' && !asked\) \{\s*const warned = warnedOf\(rows\);/, 'Accept ticked and Accept all both ask');
   assert.match(page, /ans === 'leave'[\s\S]{0,200}ticked\.delete\(k\)/, 'Leave those out unticks them');
   assert.match(page, /\$\{esc\(warn\.text\)\}/, 'escaped');

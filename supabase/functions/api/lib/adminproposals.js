@@ -603,7 +603,7 @@ async function acceptOne(sid, admin, society, no) {
   return { no, ok: true, status: 'accepted' };
 }
 
-async function confirmOne(sid, admin, society, no, ov = null) {
+async function confirmOne(sid, admin, society, no, ov = null, batch = '') {
   const found = (await propRef(sid, no).get()).data();
   if (!found) fail('Proposal not found.');
   // A claim that stopped more than 2 minutes ago is put right first (made: confirmed; not made: it waits again).
@@ -630,7 +630,8 @@ async function confirmOne(sid, admin, society, no, ov = null) {
   // With override asked, what still stops them is said (A, the recorder, their own membership, open the line first), never the lifted rule.
   const plain = P.confirmBlock(asAccepted(prop), admin, ctx), first = ov ? P.confirmBlock(asAccepted(prop), admin, { ...ctx, override: true }) : plain;
   if (first) fail(first);
-  const over = ov && plain ? { by: admin.name, email: admin.email, why: String(ov.why).replace(/\s+/g, ' ').trim().slice(0, 160), at: new Date() } : null;
+  // 2.88.6: own (the tick) is kept too, and the batch's id when it was one of several confirmed in Approvals with one reason.
+  const over = ov && plain ? { by: admin.name, email: admin.email, why: String(ov.why).replace(/\s+/g, ' ').trim().slice(0, 160), own: true, at: new Date(), ...(batch ? { batch } : {}) } : null;
   const ctx2 = over ? { ...ctx, override: true } : ctx;
   return made(sid, admin, society, prop, def, { ctx: ctx2, asAccepted, over });
 }
@@ -688,9 +689,9 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
     tx.update(propRef(sid, prop.no), { status: 'confirmed', confirmed: { by: admin.name, byEmail: admin.email, at: new Date(), ...(over ? { override: over } : {}) }, result: result || null });
   });
   await log(sid, admin, one ? "Accepted Claude's proposal (one admin)" : over ? P.overrideAction(admin.name) : "Confirmed Claude's proposal",
-    `${prop.no} ${P.propWords(prop)}${one ? '' : `. Accepted by ${a.by || 'an admin'}`}${over ? `. Claude works for them. Why: ${over.why}` : ''}`);
+    `${prop.no} ${P.propWords(prop)}${one ? '' : `. Accepted by ${a.by || 'an admin'}`}${over ? `. Claude works for them. Why: ${over.why}${over.batch ? ` (batch ${over.batch})` : ''}` : ''}`);
   if (prop.kind === 'putBack') await autoSwitch(sid, admin, (await propRef(sid, prop.of).get()).data()?.kind || 'setAmount');
-  return { no: prop.no, ok: true, status: 'confirmed', result };
+  return { no: prop.no, ok: true, status: 'confirmed', result, ...(over ? { override: true } : {}) };
 }
 
 /**
@@ -791,10 +792,12 @@ export const adminProposalDecide = onCall(async (req) => {
   const ov = override != null ? { why: String((override && override.why) || ''), own: !!override && override.own === true } : null;
   if (ov && (step !== 'confirm' || list.length !== 1)) fail('Confirm one at a time as the admin Claude works for.');
   if (ov) { const bad = P.overrideBlock(admin, ov); if (bad) fail(bad); }
+  // 2.88.6: the batch's id comes only from Approvals (adminapprovals.js sets req.ovBatch on its own call): a page cannot send it here.
+  const batch = ov && P.BATCH_RE.test(String(req.ovBatch || '')) ? String(req.ovBatch) : '';
   const results = [];
   for (const n of list) {
     try {
-      results.push(step === 'accept' ? await acceptOne(sid, admin, society, n) : step === 'confirm' ? await confirmOne(sid, admin, society, n, ov) : await rejectOne(sid, admin, n, chip, note));
+      results.push(step === 'accept' ? await acceptOne(sid, admin, society, n) : step === 'confirm' ? await confirmOne(sid, admin, society, n, ov, batch) : await rejectOne(sid, admin, n, chip, note));
     } catch (e) {
       if (list.length === 1) throw e;
       results.push({ no: n, ok: false, error: String((e && e.message) || e).slice(0, 300) });

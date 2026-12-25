@@ -79,6 +79,11 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   for it"; they are held responsible (name and reason kept, logged, counted in This week). The same for a top-up Claude suggested for
   them. Nothing else changes: B is still never A, never who recorded or proved what it corrects, never about their own membership, and
   still opens the slip and the bank line first. Admins only; never in a post.
+  Since 2.88.6 (**the owner's decision of 25 Dec 2026**, "yes build the batch confirm with one reason"; it changes "one at a time" for
+  this case only): in Approvals that super admin may tick several of Claude's proposals and confirm them with **one** reason and one
+  tick for the batch ("You confirm K of these as the super admin Claude works for, held responsible for each. The same reason is kept on
+  every one."). Each row is still checked on its own by every rule above; each keeps the reason and has its own log line, and the batch
+  has one more; at most 25 a tap. The proposal's own card and a top-up in To do stay one at a time.
 - **Approvals** (2.87.0, admins only, **the owner's decision of 25 Dec 2026**: "everything just needs to go through an approval system"):
   To do > Approvals has everything Claude suggested or proposed in one place (proposals, top-ups, ties, repairs, payments recorded twice,
   flags). A full admin accepts; a different full admin opens each line (slip and bank line) and confirms, up to 10 that change money in
@@ -93,6 +98,9 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   copy, moving to a line, undoing, declining, booking a bank line, tying a line to money added by hand, undo suggestions, repairs) is
   still opened one by one. Bulk accept sends the rest by itself when the
   server stops for time.
+  Since 2.88.6 (the same decision): an accepted proposal that only one admin or nobody can confirm ("stuck") can be ticked by an admin
+  who cannot confirm it, for Turn down only ("Tick the stuck ones"), so several are turned down as Not sure at once. "Not sure" never
+  counts against Claude.
   Since 2.88.5 (**the owner's decision of 25 Dec 2026**, "yes build the warning"): before an admin accepts one of Claude's proposals,
   its row says when only one other admin, or nobody, could confirm it once they accept it (the same who-rules as confirming: never who
   accepted, never the admin Claude works for except a super admin with a reason, never who recorded it, never their own membership).

@@ -2,6 +2,36 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.6] - 2026-12-25
+
+**A super admin can confirm a batch with one reason** (the owner's decision of 25 Dec 2026, "yes build the batch confirm with one
+reason, merge when green"; it changes his "one at a time" rule for the super admin's override, 2.85.2, in this case only). The second
+admin recorded the payments, so she accepts and the owner, the super admin Claude works for, confirms with the override. About 18 rows
+waited for that, one card, one reason and one tick each. Admins only; members see nothing new.
+
+### Added
+- **Confirm several with one reason** (To do > Approvals): a row the super admin Claude works for can confirm only as that admin now
+  has a tick ("Accepted by … · open and confirm (as the admin Claude works for)") and can be ticked with the others (Tick all takes it).
+  Confirm asks once: "You confirm K of these as the super admin Claude works for, held responsible for each. The same reason is kept on
+  every one.", with one reason box (at least 10 letters) and the tick "I confirm this myself and am responsible for it". Rows that need
+  no override go through as usual in the same tap.
+- The server checks the reason and the tick once a call, then each row on its own exactly as a single confirm: the override lifts only
+  "Claude works for you", and only on a row it stops; B is still never who accepted it, never who recorded or added what it corrects,
+  never about their own membership, still opens the slip and the bank line(s) first, and the caps, the switch and the checks in the save
+  all hold. Each row keeps the reason, the tick and the batch's id (`confirmed.override`) and has its own log line; the batch has one
+  more line with its Q numbers only. No reason, a short one, no tick, or a reason with a cellphone, ID or account number (9 or more
+  digits) in it: those rows are refused with why, the others go through.
+- At most 25 a call (the inbox's limit); no daily limit beyond the R500 and the R2,000 a day. A call that stops for time answers with
+  the rest, which the page sends with the same reason and the same batch id. Claude can never send a reason. The card's own confirm
+  (Claude's proposals) is unchanged: one at a time.
+- **Stuck rows can be turned down together**: an accepted proposal that only one admin or nobody can confirm (2.88.5's count), and that
+  you cannot confirm, has a tick for Turn down only. "Tick the stuck ones (N)" in its group ticks them (Tick all does not); Accept and
+  Confirm leave them out with a short note ("17 stuck rows were left out: only Turn down takes them."). Any full admin, the same rule as
+  Not right on the card. "Not sure" never counts against Claude.
+
+### Changed
+- The 2.88.5 warnings no longer say "one at a time": "Only a super admin can confirm this, with a reason, if you accept it."
+
 ## [2.88.5] - 2026-12-25
 
 **Approvals says who can still confirm, before you accept** (the owner's decision of 25 Dec 2026, "yes build the warning"). The owner

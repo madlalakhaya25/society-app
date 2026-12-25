@@ -282,6 +282,19 @@ export function overrideBlock(admin, ov) {
   if (!(ov && ov.own === true)) return `Tick "${OVERRIDE_TICK}".`;
   return '';
 }
+/**
+ * 2.88.6 (the owner's decision of 25 Dec 2026, "yes build the batch confirm with one reason"; it changes 2.85.2's "one at a time" for
+ * this case only): in Approvals a super admin Claude works for may confirm several accepted proposals with ONE reason and ONE tick. Each
+ * row is still checked on its own (confirmBlock with override only where that one rule stops them), keeps the reason, own and the
+ * batch's id (confirmed.override), and has its own log line; the batch has one more line with its Q numbers. At most this many rows in
+ * one call (the inbox's 25 in all, approvals.js RECORDS_MAX); there is no daily limit beyond the caps (the R500, the R2,000 a day).
+ */
+export const OVERRIDE_BATCH_MAX = 25;
+/** A batch's id ("OV-" with the time and 4 random letters): only a label that ties the rows of one confirm together. */
+export const BATCH_RE = /^OV-[0-9a-z]{6,12}-[0-9a-f]{4}$/;
+export const newBatchId = (now = Date.now()) => `OV-${now.toString(36)}-${Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')}`;
+/** The log line for the whole batch (Q numbers only, never a name, a BP number or the reason, which each row's own line keeps). */
+export const batchLogText = (batch, nos) => `${batch}: ${nos.length} confirmed with one reason as the admin Claude works for: ${nos.join(', ')}`;
 /** May this admin confirm only because Claude works for them, as a super admin with a reason? The list shows the reason box then. */
 export const mayOverride = (prop, admin, ctx = {}) => !!admin && !!admin.super && !!confirmBlock(prop, admin, ctx) && !confirmBlock(prop, admin, { ...ctx, override: true });
 
@@ -330,7 +343,7 @@ export function openedBy(prop, email) {
  * admins: the society's admin records (read once a call); only full admins count, and not one marked active: false (there is no away
  * or sick mark on an admin, so an admin who is away still counts). ctx: { bosses, recorders, recorderNames } as for confirmBlock.
  * -> { confirmers: how many other full admins could confirm it, onlyOverride: nobody could, but a super admin could with the override
- * (one at a time, with a reason) }. Numbers only: never who.
+ * (with a reason; 2.88.6: also several with one reason in Approvals) }. Numbers only: never who.
  */
 export function confirmersOf(prop, admins, aEmail, ctx = {}) {
   const a = low(aEmail);
