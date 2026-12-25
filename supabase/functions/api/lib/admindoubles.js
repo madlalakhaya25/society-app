@@ -67,7 +67,7 @@ export const adminDoubles = onCall(async (req) => {
  * was read on the slip, bank details, history) was read for every payment and never used: about 60% of the 1.1 MB.
  */
 export const DOUBLE_FIELDS = ['no', 'bp', 'member', 'status', 'amount', 'receivedAt', 'paidOn', 'items', 'fileHash', 'doubles', 'plan', 'boost',
-  'helps', 'applied', 'recordedByName', 'file', 'archived', 'driveUrl', 'robotUndo', 'restored'];
+  'helps', 'applied', 'recordedByName', 'file', 'archived', 'driveUrl', 'robotUndo', 'restored', 'topUpOf', 'topUp']; // 2.88.2: top-ups (rules.topUpPair, ownLineTopUps)
 /**
  * The open pairs (with Claude's note, if any) and the last 60 decided ones, worked out from all payments. Also used by the
  * robot's queue (adminrobot.js). pays: every payment, with the DOUBLE_FIELDS only (2.68.0); kept: the pairs decided "Both are real".

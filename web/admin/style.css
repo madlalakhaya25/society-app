@@ -641,6 +641,10 @@ details.bggrp>summary h2 small.chip,details.mcgrp>summary h2 small.chip{display:
 .mhead .amt{flex:none;margin-left:auto;font-weight:800;color:var(--navy);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .mbody .mdesc,.mbody .mwhy{display:block;margin:2px 0;font-size:var(--fs-small);overflow-wrap:anywhere}
 .mbody .mwhy{color:var(--text)}
+/* 2.88.2: where an Approvals row stands (Accepted by you · waiting for a second admin; Done). */
+.apst{margin:2px 0}.apst:empty{display:none}
+.apchip{display:inline-block;font-size:var(--fs-small);font-weight:700;background:var(--soft);color:var(--soft-ink);border-radius:var(--r-tick);padding:2px 8px}
+.apchip.wait{background:var(--warn-bg);color:var(--warn)}.apchip.done{background:var(--ok-bg);color:var(--ok)}
 .mlinks{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;margin-top:0}.mlinks .link.inl{padding:0;display:inline-flex;align-items:center}
 .card .link.inl.bad,.fold .link.inl.bad{color:var(--bad)}
 .mlinks.mind{margin-left:52px}

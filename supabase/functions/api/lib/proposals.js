@@ -258,7 +258,8 @@ export function acceptBlock(prop, admin) {
   if (!admin || admin.robot) return ROBOT_NO;
   if (admin.role !== 'full') return 'Only full admins can do this.';
   if (!prop) return 'Proposal not found.';
-  if (prop.status !== 'proposed') return prop.status === 'accepted' ? `${prop.no} was already accepted. A different full admin confirms it.` : `${prop.no} is ${prop.status} now.`;
+  // 2.88.2: a repeat says who did it and that it waits (the owner, 25 Dec 2026: no duplicate action for what is already done).
+  if (prop.status !== 'proposed') return prop.status === 'accepted' ? `${prop.no} was already accepted by ${(prop.accepted && prop.accepted.by) || 'an admin'}: waiting for a second admin to confirm it.` : `${prop.no} is ${prop.status} now.`;
   if (admin.bp && touchesBps(prop).includes(String(admin.bp).toUpperCase())) return `${prop.no} is about your own membership. A different admin must deal with it.`;
   return '';
 }

@@ -24,7 +24,7 @@ import * as ledger from './ledger.js';
 import * as P from './proposals.js';
 import * as K from './morekinds.js';
 import { robotFor } from './robot.js';
-import { bankTies, bankRecords, hasSlip } from './topup.js';
+import { bankTies, bankRecords, hasSlip, tieIndex } from './topup.js';
 import { depositId } from './banklines.js';
 import { fromStatement } from './linemove.js';
 import { undoPayment } from './admindoubles.js';
@@ -353,9 +353,9 @@ const PAY_FIELDS = ['no', 'bp', 'amount', 'status', 'paidOn', 'receivedAt', 'top
 /** adminProposals { op: 'candidates', what: 'insides' | 'unties' | 'dates' } (read only, numbers only). */
 export async function moreCandidates(sid, what) {
   const bf = await bankFacts(sid);
-  const pays = await ledger.allData(ledger.only(db().collection(`${S(sid)}/payments`).where('status', '==', 'confirmed'), PAY_FIELDS), 'no', 'payments');
+  const pays = await ledger.keptData(`${S(sid)}/payments`, 'morekinds-confirmed', ledger.only(db().collection(`${S(sid)}/payments`).where('status', '==', 'confirmed'), PAY_FIELDS), 'no', 'payments');
   const lines = new Map(bf.bank.lines.map((l) => [l.key, l]));
-  const tiesOf = (no) => bankTies(no, bf.deposits, bf.lines, bf.bank), lineOf = (k) => lines.get(k) || null;
+  const tiesOf = tieIndex(bf.deposits, bf.lines, bf.bank), lineOf = (k) => lines.get(k) || null; // 2.88.2: the records gone through once
   if (what === 'insides') return { what, list: K.insideHints({ pays, tiesOf, lineOf, free: freeLines(bf) }) };
   if (what === 'unties') return { what, list: K.untieHints({ pays, tiesOf, lineOf, recsOf: (k) => recsOf(bf, k) }) };
   return { what: 'dates', list: K.dateHints({ pays, tiesOf, lineOf, calls: await allCalls(sid) }) };

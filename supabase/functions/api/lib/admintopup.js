@@ -21,17 +21,19 @@ import { filePayment } from './adminpay.js';
 import { memberCreditLine } from './reads.js';
 import { creditsCol } from './credits.js';
 import { rand } from './fmt.js';
-import { topUpPlan, bankTies, copiesOf, handCredit, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
+import { topUpPlan, bankTies, copiesOf, handCredit, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, openBy, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
 import { depositKeys, depositIds, handTied, HAND_TIED } from './banklines.js';
 
 const S = (sid) => `societies/${sid}`;
-const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`${S(sid)}/${c}`)), key, c);
+// 2.88.2: whole-collection reads are kept while the collection does not change (ledger.keptAll), so a page and every row of a bulk
+// accept read only the collections' stamps when nothing changed (the inbox, Fix the money, Claude's candidate runs).
+const all = (sid, c, key, q = (x) => x, id = 'all') => ledger.keptData(`${S(sid)}/${c}`, id, q(db().collection(`${S(sid)}/${c}`)), key, c);
 const PAY = /^P-\d{4,6}$/, LINE_KEY = /^L[0-9a-f]{16}$/;
 const CENT = 0.005;
 /** The fields of a payment the top-up checks read for every payment (the rest stays in the database). */
 export const TOPUP_FIELDS = ['no', 'bp', 'amount', 'status', 'topUpOf', 'topUp', 'topUpSuggest', 'topUpOpen', 'method', 'paidOn', 'file', 'archived', 'proofRead', 'robotRead', 'decidedAt', 'receivedAt'];
-const livePays = (sid) => all(sid, 'payments', 'no', (q) => ledger.only(q.where('status', 'in', ['to-check', 'confirmed']), TOPUP_FIELDS));
-const withId = (sid, c, key) => ledger.readAll(db().collection(`${S(sid)}/${c}`), key, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
+const livePays = (sid) => all(sid, 'payments', 'no', (q) => ledger.only(q.where('status', 'in', ['to-check', 'confirmed']), TOPUP_FIELDS), 'topup-live');
+const withId = (sid, c, key) => ledger.keptAll(`${S(sid)}/${c}`, 'all', db().collection(`${S(sid)}/${c}`), key, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
 /**
  * 2.84.1: the saved bank lines and which line each deposit is (banklines.depositKeys, as Bank vs app reads them), so a deposit recorded
  * before 2.56.0 and the statement line record of the same line are one money (topup.js bankRecords).
@@ -138,7 +140,7 @@ export const adminTopUps = onCall(async (req) => {
   const candidates = !line && !f.loose.length && p.status === 'confirmed' && !p.topUpOf ? await freeLines(sid, f, now) : [];
   return {
     pay: { no: p.no, bp: p.bp, amount: Number(p.amount), now, status: p.status, method: p.method || '', paidOn: p.paidOn || '', slip: hasSlip(p), slips: slipAmounts(p), cash: isCashDeposit(p), topUpOf: p.topUpOf || '' },
-    line, candidates: admin.robot ? candidates.map(({ desc, ...x }) => x) : candidates, open: open ? open.no : '',
+    line, candidates: admin.robot ? candidates.map(({ desc, ...x }) => x) : candidates, open: open ? open.no : '', ...openBy(open),
     // What a top-up to its bank line would give (after the cash deposit fee), or why not.
     // 2.84.1: with a bank record that is no saved line, why not (no line, no chosen line and no slip is offered).
     ...(line || f.loose.length ? { preview: (({ stop, diff, fee }) => (stop ? { stop } : { diff, fee }))(topUpPlan({ ...f, total: line ? line.total : 0 })) } : {}),
@@ -193,7 +195,7 @@ export async function askTopUp(sid, admin, society, { no, total, key, why, handO
         if (!o || o.status !== 'confirmed') fail(`${p.no} is not confirmed any more.`);
         if (o.topUpOpen) {
           const x = (await tx.get(db().doc(`${S(sid)}/payments/${o.topUpOpen}`))).data();
-          if (x && x.status === 'to-check') fail(`${o.topUpOpen}, a top-up of ${p.no}, is waiting for a check. A different admin confirms or rejects it first.`);
+          if (x && x.status === 'to-check') fail(`${o.topUpOpen}, a top-up of ${p.no}, is waiting for a check: already asked by ${(x.topUp && x.topUp.by) || 'an admin'}, waiting for a second admin to confirm or reject it.`);
         }
         if (slRef) await lineFree(sid, sl, bl, tx);
       },

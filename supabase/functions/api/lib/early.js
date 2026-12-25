@@ -98,10 +98,12 @@ export const adminEarly = onCall(async (req) => {
     if (!admin.super) return out;
     const [requests, calls, boosts] = await Promise.all([allOf(sid, 'requests', 'no'), allOf(sid, 'calls', 'id'), allOf(sid, 'boosts', 'no')]);
     const byBp = Object.fromEntries(members.map((m) => [m.bp, m]));
+    // 2.88.2: a mark already sent for approval says so on its suggestion (no second Mark for the same payment).
+    const asked = await waitingAsks(sid, 'earlyHelp');
     return { ...out,
       marks: members.flatMap((m) => ((m.early || {}).marks || []).map((x) => markRow(m, x))).sort((a, b) => b.at - a.at).slice(0, 300),
       waiting: pays.filter((p) => p.status === 'to-check' && p.early && Number(p.early.amount) > 0).map((p) => ({ no: p.no, bp: p.bp, amount: c2(p.early.amount), fams: p.early.fams || [], by: p.early.by || '', approvedBy: p.early.approvedBy || '' })),
-      suggest: suggestions(pays, { ...suggestFacts(society, calls, requests), members: byBp }),
+      suggest: suggestions(pays, { ...suggestFacts(society, calls, requests), members: byBp }).map((s) => (asked[s.no] ? { ...s, waiting: asked[s.no] } : s)),
       families: openFamilies({ requests, calls, members, boosts, limit: Number(society.payout || 15000), on: boostOn(society) }) };
   }
   if (op === 'check' || op === 'ask') {
@@ -130,6 +132,12 @@ export const adminEarly = onCall(async (req) => {
     summary: waits ? `${B} ${pay}: do not keep ${rand(waits)} for Help to finish when it is confirmed` : `${B} ${pay}: give ${rand(left)} early help back to money paid ahead` });
   return { ...r, dry };
 });
+
+/** 2.88.2: fixes of a kind waiting for a second admin, by their key: { key: { no, by } } (at most 200 read). */
+async function waitingAsks(sid, kind) {
+  const snap = await db().collection(`societies/${sid}/fixes`).where('kind', '==', kind).where('status', '==', 'to-check').limit(200).get();
+  return Object.fromEntries(snap.docs.map((d) => d.data()).map((f) => [String(f.key || '').slice(kind.length + 1), { no: f.no, by: f.askedBy || '', byEmail: f.askedByEmail || '' }]));
+}
 
 /** A super admin, or Claude (the robot): only the payments that look like early help. Claude suggests; a person marks. */
 export const adminEarlySuggest = onCall(async (req) => {

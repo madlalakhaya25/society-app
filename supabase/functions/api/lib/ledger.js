@@ -19,6 +19,7 @@
 // 2.31.0: the database itself refuses to change or delete a ledger entry (migration 20261219200000_append_only.sql).
 import * as rules from './rules.js';
 import { db, fail } from './core.js';
+import { keptRead } from './kept.js';
 
 export const LEDGER_MAX = 5000; // a read with this limit means every row: since 2.68.0 it goes on page by page past 5,000 (store.js)
 /** 2.30.0: amounts are kept to the cent (R75.50 stays R75.50); only the pages round them for showing. */
@@ -66,6 +67,14 @@ export async function readAll(query, key, what = 'rows', { first = LEDGER_MAX } 
 export const only = (query, fields) => (typeof query.select === 'function' ? query.select(...fields) : query);
 /** readAll, the data only. */
 export const allData = async (query, key, what, o) => (await readAll(query, key, what, o)).map((d) => d.data());
+/**
+ * 2.88.2: readAll of the collection at path (all of it, or the part the query asks for), kept while the collection does not change
+ * (kept.js: the same answer as a fresh read, with only the collection's stamp read when nothing changed). id: names the query and its
+ * fields (the same id is always the same query). Only for reads outside a save.
+ */
+export const keptAll = (path, id, query, key, what) => keptRead(path, id, () => readAll(query, key, what));
+/** keptAll, the data only. */
+export const keptData = async (path, id, query, key, what) => (await keptAll(path, id, query, key, what)).map((d) => d.data());
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
 
 export const ledgerRef = (sid, id) => db().doc(`societies/${sid}/ledger/${id}`);

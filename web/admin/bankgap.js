@@ -149,11 +149,13 @@ function likelyHtml(r) {
   const line = (k, many) => { const x = rows.get(k); return x ? `${esc(day(x.d))}${many ? ` · ${rc(x.amount)}` : ''}${x.desc ? ` · ${esc(x.desc)}` : ''}` : esc(k); };
   r.likely = ties;
   const why = (t) => [t.why ? esc(t.why) : '', t.claude ? `<b>Suggested by Claude:</b> ${esc(t.claude)}` : '', t.check ? '<b>From the money check:</b> a BP number or a name, within R5 and 10 days. Check it before you tick it.' : ''].filter(Boolean).join('<br>');
+  // 2.88.2: a tie already asked (waiting for a second admin) has no tick box: it says who asked, and Tie the ticked ones skips it.
+  ties.forEach((t) => { if (t.waiting) t.strong = false; });
   const shown = ties.slice(0, 100), n = shown.filter((t) => t.strong).length;
-  return `<div class="bgties">${tickBarHtml('likely', shown.length, n)}<button class="btn" type="button" id="bg-tieall"${n ? '' : ' disabled'}>${tieLabel(n)}</button>
-    ${shown.map((t, i) => `<div class="bgtiebox"><label class="bgtie"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}>
+  return `<div class="bgties">${tickBarHtml('likely', shown.filter((t) => !t.waiting).length, n)}<button class="btn" type="button" id="bg-tieall"${n ? '' : ' disabled'}>${tieLabel(n)}</button>
+    ${shown.map((t, i) => `<div class="bgtiebox"><label class="bgtie">${t.waiting ? '<span class="bgtick" aria-hidden="true"></span>' : `<input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}>`}
     <span class="mbody"><span class="mhead"><span><b>${t.payNos.map(nw).join(' + ')}</b>${t.bps && t.bps.length ? ` · ${t.bps.map(nw).join(', ')}` : ''}${t.cash ? ` ${CASH_CHIP}` : ''}</span><b class="amt">${rc(t.bank)}</b></span>
-    <span class="muted mdesc">Bank: ${t.keys.map((k) => line(k, t.keys.length > 1)).join('<br>')}</span>${why(t) ? `<span class="mwhy">${why(t)}</span>` : ''}</span></label>
+    <span class="muted mdesc">Bank: ${t.keys.map((k) => line(k, t.keys.length > 1)).join('<br>')}</span>${why(t) ? `<span class="mwhy">${why(t)}</span>` : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}</span></label>
     ${t.mem ? `<div class="mlinks mind"><button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button></div>` : ''}</div>`).join('')}
     <p class="muted">A tie is a note that the bank line is this payment's money. No money moves. A different full admin approves them all in one tap, in To do, Needs your approval.</p></div>`;
 }

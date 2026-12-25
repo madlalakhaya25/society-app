@@ -196,6 +196,19 @@ const twoGifts = (a, b) => onlyHelp(a) && onlyHelp(b) && !helpsOf(a).some((x) =>
  * one money, never "the same money" as each other: the top-up is often the same amount on the same paid date (R150 captured as R75).
  */
 const topUpPair = (a, b) => !!a && !!b && ((!!a.topUpOf && (a.topUpOf === b.no || a.topUpOf === b.topUpOf)) || (!!b.topUpOf && b.topUpOf === a.no));
+/** The saved bank lines a top-up was asked from (topup.js: topUp.ties for a line, topUp.key for a line chosen for it); none for a slip. */
+const topUpLines = (p) => [...new Set([...((p && p.topUp && p.topUp.ties) || []).map((t) => t && t.key), p && p.topUp && p.topUp.key].filter(Boolean).map(String))];
+/**
+ * 2.88.2 (the owner's first use of Approvals, 25 Dec 2026): two top-ups of two different payments of the same member, each asked from its
+ * own saved bank line (no line in common), are two monies, never the same money: a member who paid R80 on 29 Nov and R80 on 3 Dec, both
+ * captured as R75, gets two R5 top-ups, and the second was refused as a "possible duplicate" of the first. A top-up from a slip, or one
+ * whose lines are not known, is still looked at as before.
+ */
+const ownLineTopUps = (a, b) => {
+  if (!a || !b || !a.topUpOf || !b.topUpOf || a.topUpOf === b.topUpOf) return false;
+  const la = topUpLines(a), lb = topUpLines(b);
+  return !!la.length && !!lb.length && !la.some((k) => lb.includes(k));
+};
 
 /**
  * 2.62.0: the help to finish a payment carries (boost.js), as [{ no: C-…, amount: rands }]. Since 2.62.0 one payment can help several
@@ -227,7 +240,7 @@ const GONE = ['rejected', 'undone', 'withdrawn'];
 function possibleDoubles(p, others, days = DOUBLE_DAYS) {
   const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
   const gap = (x) => { const t = whenMs(x.receivedAt); return t ? Math.abs(t - at) : Infinity; }; // no time known: only the paid-on date counts
-  return (others || []).filter((x) => x && x.no !== p.no && !GONE.includes(x.status) && x.bp === p.bp && Number(x.amount) === amt && !twoGifts(x, p) && !topUpPair(x, p)
+  return (others || []).filter((x) => x && x.no !== p.no && !GONE.includes(x.status) && x.bp === p.bp && Number(x.amount) === amt && !twoGifts(x, p) && !topUpPair(x, p) && !ownLineTopUps(x, p)
       && (gap(x) <= days * 864e5 || (p.paidOn && x.paidOn === p.paidOn)))
     .sort((a, b) => gap(a) - gap(b));
 }
@@ -295,7 +308,7 @@ function aheadNow(p, member = {}) {
  */
 function secondPayments(p, others, days = SECOND_DAYS) {
   const at = whenMs(p.receivedAt) || Date.now(), amt = Number(p.amount);
-  return (others || []).filter((x) => x && x.no !== p.no && LIVE.includes(x.status) && x.bp === p.bp && Math.abs(Number(x.amount) - amt) <= ROUND && before(x, p) && !twoGifts(x, p) && !topUpPair(x, p)
+  return (others || []).filter((x) => x && x.no !== p.no && LIVE.includes(x.status) && x.bp === p.bp && Math.abs(Number(x.amount) - amt) <= ROUND && before(x, p) && !twoGifts(x, p) && !topUpPair(x, p) && !ownLineTopUps(x, p)
     && ((whenMs(x.receivedAt) && Math.abs(at - whenMs(x.receivedAt)) <= days * DAY) || dayGap(x.paidOn, p.paidOn) <= days));
 }
 /**
@@ -311,7 +324,7 @@ function secondPayments(p, others, days = SECOND_DAYS) {
 function doubleStops(p, { mine = [], sameFile = [], linked = [], member = {}, done = new Set() } = {}) {
   const out = new Map();
   const add = (x, kind) => {
-    if (!x || !x.no || x.no === p.no || !LIVE.includes(x.status) || done.has(pairKey(p.no || '', x.no)) || topUpPair(p, x)) return;
+    if (!x || !x.no || x.no === p.no || !LIVE.includes(x.status) || done.has(pairKey(p.no || '', x.no)) || topUpPair(p, x) || ownLineTopUps(p, x)) return;
     const o = out.get(x.no) || { no: x.no, bp: x.bp, amount: Number(x.amount), kinds: [] };
     if (!o.kinds.includes(kind)) o.kinds.push(kind);
     out.set(x.no, o);
@@ -1753,5 +1766,5 @@ export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'ember', '
 /*  2.63.0: Community circle, Gathering gold and Motto ring added beside the six. */
 export const LOADERS = ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine', 'circle', 'gold', 'motto'];
 export const DEFAULT_LOADER = 'beads';
-export { amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
+export { ownLineTopUps, amountStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
 export { CHECK_AGAIN_TEXT, hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proposalTopUpBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, helpsOf, helpTotal, helpsGiven, helpWords, MAX_ADVANCE, allocate, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };
