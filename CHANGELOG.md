@@ -2,6 +2,30 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.87.2] - 2026-12-25
+
+**Approvals inbox: review follow-ups** (the security review of 2.87.0). Admin site and server only; nothing changes for members, and no
+rule is weaker.
+
+### Fixed
+- **Open counts only when something was shown.** When a slip that should show could not be loaded, or a row that changes money shows
+  neither a slip nor a saved bank line, Open fails, nothing is kept as opened and nothing is logged. The row says "Could not load the
+  slip of P-…; try again." (A slip moved to Google Drive still opens there.)
+- **Opened is for the version you saw.** What is kept when an admin opens a row now says which version it was (Claude's undo suggestion:
+  the copy it names and when it was suggested; the others: their number and when they were made, suggested or accepted). If Claude
+  suggests it again or it changes, Confirm says "P-… changed since you opened it. Open it again", and the row shows as not opened.
+- **The inbox confirms and turns down only its own fixes**: a tie or the bank line repairs asked from Approvals. Any other F- number is
+  refused there ("was not asked from Approvals. Decide it in To do.") and opens nowhere in the inbox.
+- **Undoing Claude's undo suggestion**: the admin who recorded the copy or added its proof is also recognised by `recordedByEmail`, and
+  by name (any capitals or spaces) when the record keeps a name, so they never confirm it.
+- **Turn-down notes** never hold a cellphone, ID or account number (9 or more digits, also with spaces, dots or dashes), the same check
+  as an ask's note. Nothing is turned down when the note has one.
+
+### Changed
+- **To do's Approvals count is cheaper.** The whole inbox was read on every To do load. The count is now kept for 2 minutes for each
+  admin and read again at once after anything is decided in the inbox. Decisions made on the older pages (a proposal's card, To do)
+  show in the count within the 2 minutes. The Approvals page itself is always read fresh.
+
 ## [2.87.1] - 2026-12-25
 
 **Method fixes don't fill the proposal limits** (the owner's decisions of 25 Dec 2026). The 100 waiting were full, mostly with method
