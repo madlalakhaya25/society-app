@@ -2,6 +2,58 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.85.4] - 2026-12-25
+
+**Claude's proposals in To do**, and **a super admin may be the second admin for Claude** (the owner's decision of 25 Dec 2026, with a
+third admin off sick). The owner accepted Q-0001 and could not see where the second admin confirms it; another admin opened the slip and
+the bank line on it and then got no Confirm. Nothing changes for members.
+
+### Changed (a two-admin rule, the owner's decision of 25 Dec 2026)
+- **A super admin may be B although Claude works for them**, and is held responsible. It lifts only the rule "the admin Claude works for is
+  never B", and only for super admins. Everything else stays: B is never A, never who recorded, proved or made the pay link of what it
+  corrects, never about their own membership; B still opens the slip and the bank line first; the caps, the switch and 10 at once hold.
+  B types why (at least 10 letters) and ticks "I confirm this myself and am responsible for it". It is kept on the proposal and in the
+  activity log as "Confirmed by super admin {name} as second admin (held responsible)", shown on the card, and counted in This week.
+  The same for a top-up Claude suggested for them, confirmed in To do ("Confirm as super admin (you are responsible)"). Such a confirm is
+  one at a time, never ticked with others. A full admin who is not a super admin is refused as before.
+
+### Added
+- **To do: Claude's proposals that wait for you** (full admins): a row "Claude's proposals" with the count, split into "to accept" and
+  "to confirm" (read out as "Claude's proposals: N wait for you"), opening the proposals page. It counts only what this admin may do (the
+  server's own rules); admins who can act on none see nothing. One small read, kept 2 minutes.
+- **How-to videos** (full admins): two lines on how Claude's proposals work: A accepts; B opens the bank line and the slip, then confirms.
+
+### Fixed
+- **No Open buttons for an admin who could never confirm it**: an admin who accepted it, recorded what it corrects, or whose own
+  membership it is about now reads at the top of the card "Waiting for a second admin: another full admin opens the slip and the bank line
+  on their own phone and taps Confirm. You can't confirm this one because …" (the server's reason), instead of opening both and then
+  finding a grey line and no Confirm.
+
+## [2.85.3] - 2026-12-25
+
+**Narrow the taken-off rule** (the owner's decision of 25 December 2026). No amount, hold or waiting period changes, and nothing
+changes for members. Claude's bank-line proposals stay two-admin and off until a super admin switches each kind on.
+
+### Changed
+- **Money added by hand that was later taken off** (the security review of 2.85.0): "Remove a waiting copy" (for money added by hand)
+  and "Tie a bank line to money added by hand" were refused after **any** take-off from that member's money paid ahead. On live data that
+  stopped real copies for unrelated events: a Help to finish gift (R15), the undo of another payment (R75), and a take-off put back the
+  next day. Now they are refused only when the money taken off could be this money:
+  - Left out: the app's own lines, "Used for" a contribution, Help to finish and early help gifts, and a take-off that comes from
+    undoing (or correcting) a different payment, which names that payment. A credit change an admin made (Take credit off) always
+    counts, whatever its words say.
+  - A take-off put back (a later admin line or credit change of the same amount that names it, or comes within 7 days) nets out.
+    Within the 7 days only a credit change, or a line that is not itself money added by hand, puts it back (the review of #333): a
+    separate, real hand entry of the same amount is new money, so it never makes the earlier entry whole again (else both could be
+    tied to bank lines and a real R150 hidden). To put back with a hand line, name the take-off's credit change (K-…) in it.
+  - Anything left still stops it, and the reason now says which take-off: "an admin took R75 of money paid ahead off on 2026-12-10
+    (K-0004) after it was added by hand, and it was not put back: it could be this money", so an admin can judge. Still checked again
+    in the save.
+- **A bank line for money added by hand comes first** (found on live data: a hand entry of 24 Nov was offered a line of 28 Nov): money
+  is added by hand once an admin has seen it, so "Tie a bank line to money added by hand" and its candidates now need the line from 7
+  days before the hand entry to 1 day after it (before: 7 days either way). Removing a copy of money added by hand already needed the
+  same day.
+
 ## [2.85.1] - 2026-12-25
 
 **A removed copy stays removed** (a money fix from the review of 2.85.0). No rule, amount, hold or waiting period changes, and nothing

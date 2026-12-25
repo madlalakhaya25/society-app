@@ -3,6 +3,7 @@
 //   adminProposalAdd     Claude (the robot) only: propose a fix of a kind it may (proposals/{Q-…}, status proposed). Checked now, with
 //                        the caps; a person never makes one here (they fix by hand, or ask for a put-back).
 //   adminProposals       full admins and Claude: the list, the switch and today's counts (only reads).
+//                        2.85.2: op 'waiting', what To do needs for its line "Claude's proposals: N wait for you" (only reads).
 //   adminProposalOpen    full admins (people): open the slip or the bank line on a card. The server keeps that this admin opened it:
 //                        B's Confirm works only after B opened both (the bank line alone when there is no slip).
 //   adminProposalDecide  full admins (people): accept (A), confirm (B, at most 10 at once) or turn down (with a one-tap reason).
@@ -123,7 +124,7 @@ async function recoverStuck(sid, admin, prop) {
       fields = { status: 'asked', accepted: { ...by, at }, asked: { topUpNo: tops[0].no, ...by, at, day: cur.runDay || '', amount: c2(cur.runAmount || 0), recovered: true } };
       what = `top-up ${tops[0].no} had been asked: it reads asked`;
     } else if (dRef ? def.isDone(done0.data() || null, cur) : (pay.amountSets || []).some((x) => x && x.prop === cur.no)) {
-      fields = { status: 'confirmed', confirmed: { ...by, at }, result: { already: true } };
+      fields = { status: 'confirmed', confirmed: { ...by, at, ...(cur.runOverride ? { override: cur.runOverride } : {}) }, result: { already: true } }; // 2.85.2: kept
       what = 'it had been made: it reads confirmed; nothing was made again';
     } else {
       const back = cur.runFrom || (cur.kind === 'topUp' ? 'proposed' : 'accepted');
@@ -408,12 +409,47 @@ export const adminProposalAdd = onCall(async (req) => {
 /** As if this admin opened the slip and the bank line: the list says whether they may confirm once they open both (the server checks it). */
 const asOpened = (p, admin) => ({ ...p, opened: [{ email: admin.email, slip: true, line: true }, ...(p.opened || [])] });
 
+/**
+ * What this admin may do with one proposal now: { statusNow, needSlip, mayAccept, mayConfirm } ('yes', or why not; '' when the step is not
+ * the one waiting). pay: the payment it is about (or null), boss: the admin Claude works for. The list and To do's line (2.85.2) use it.
+ */
+function mayOf(p, pay, admin, boss, now) {
+  const needSlip = !!(pay && pay.file) || !!p.needSlip;
+  // 2.85.0: a bank-line tool keeps who recorded or added what it corrects when it is proposed (a hand entry has no payment).
+  const ctx = { bosses: [p.forEmail, boss && boss.email].filter(Boolean), recorders: [...recordersOf(pay), ...(p.recorders || [])], recorderNames: p.recorderNames || [], needSlip };
+  const statusNow = P.statusNow(p, now);
+  // 2.85.2: a super admin Claude works for may confirm with a reason, held responsible (mayOverride: the page asks for the reason and the tick).
+  const mayOverride = statusNow === 'accepted' && P.mayOverride(asOpened(p, admin), admin, ctx);
+  return { statusNow, needSlip, mayOverride,
+    mayAccept: statusNow === 'proposed' ? P.acceptBlock(p, admin) || 'yes' : '', mayConfirm: statusNow === 'accepted' ? (mayOverride ? 'yes' : P.confirmBlock(asOpened(p, admin), admin, ctx) || 'yes') : '' }; // 'yes' once this admin opens them (the page asks)
+}
+
+/**
+ * 2.85.2 (the owner accepted Q-0001 and could not find where the second admin confirms it): To do's line "Claude's proposals: N wait for
+ * you". Only the waiting ones are read (at most 30 wait, the cap) and the payment of each accepted one; nothing is put right here (a
+ * stopped confirm is put right when the page is opened). One whose kind is switched off is frozen, so it is left out (a put-back a person
+ * asked for is never frozen). { list: [{ statusNow, mayAccept, mayConfirm }] }: no number, name or amount; the page counts them.
+ */
+async function waitingForMe(sid, admin) {
+  const now = Date.now();
+  const [sw, snap, boss] = await Promise.all([switchOf(sid), db().collection(`${S(sid)}/proposals`).where('status', 'in', [...P.WAITING]).limit(100).get(), robotFor(sid)]);
+  const live = snap.docs.map((d) => d.data()).filter((p) => { const def = p && defOf(p); return !!def && (P.switchedOn(sw, p.kind) || (!!def.person && p.status === 'accepted')); });
+  const list = await Promise.all(live.map(async (p) => {
+    const payNo = p.status === 'accepted' ? (p.target || {}).payNo : '';
+    const pay = payNo ? (await payRef(sid, payNo).get()).data() || null : null;
+    const { statusNow, mayAccept, mayConfirm } = mayOf(p, pay, admin, boss, now);
+    return { statusNow, mayAccept, mayConfirm };
+  }));
+  return { list };
+}
+
 /** Full admins and Claude: { on, kinds, today: { made, confirmed }, caps, list: [proposal + statusNow, mayAccept, mayConfirm, needSlip, opened] }. */
 export const adminProposals = onCall(async (req) => {
   const { sid, op, what } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   // 2.85.0: the records that look like a bank-line tool's kind (read only, numbers only), for Claude to check before it proposes.
   if (op === 'candidates') return { ok: true, ...(await proposalCandidates(sid, String(what || ''))) };
+  if (op === 'waiting') return { ok: true, ...(await waitingForMe(sid, admin)) }; // 2.85.2: To do's line
   const now = Date.now();
   const [sw, count, list, boss] = await Promise.all([switchOf(sid), countRef(sid).get().then((d) => d.data()), recentProposals(sid, now), robotFor(sid)]);
   const recent = [];
@@ -421,15 +457,12 @@ export const adminProposals = onCall(async (req) => {
   const pays = new Map();
   for (const no of [...new Set(recent.map((p) => (p.target || {}).payNo).filter(Boolean))]) pays.set(no, (await payRef(sid, no).get()).data() || null);
   const rows = recent.map((p) => {
-    const pay = pays.get((p.target || {}).payNo) || null, needSlip = !!(pay && pay.file) || !!p.needSlip;
-    // 2.85.0: a bank-line tool keeps who recorded or added what it corrects when it is proposed (a hand entry has no payment).
-    const ctx = { bosses: [p.forEmail, boss && boss.email].filter(Boolean), recorders: [...recordersOf(pay), ...(p.recorders || [])], recorderNames: p.recorderNames || [], needSlip };
-    const statusNow = P.statusNow(p, now);
+    const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride } = mayOf(p, pay, admin, boss, now);
     // Claude reads numbers and statuses: never who opened, accepted or decided (no admin's email or name).
     // A put-back's reason is a person's own words: never sent to Claude (the review of #327).
     const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' ? { reason: p.reason } : {}), status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}) } : p;
     return { ...shown, statusNow, needSlip, words: P.propWords(p), mine: P.openedBy(p, admin.email),
-      mayAccept: statusNow === 'proposed' ? P.acceptBlock(p, admin) || 'yes' : '', mayConfirm: statusNow === 'accepted' ? P.confirmBlock(asOpened(p, admin), admin, ctx) || 'yes' : '', // 'yes' once this admin opens them (the page asks)
+      mayAccept, mayConfirm, ...(mayOverride ? { mayOverride: true } : {}), // mayOf: 'yes' once this admin opens them (the page asks)
       mayPutBack: p.status === 'confirmed' && (P.kindOf(p.kind) || {}).putBack ? P.putBackBlock(p, now) || 'yes' : '' };
   });
   return { ok: true, on: P.switchedOn(sw), sw: admin.robot ? { on: sw.on === true, kinds: Object.fromEntries(Object.entries(sw.kinds || {}).map(([k, v]) => [k, { on: v.on, auto: !!v.auto }])) } : { on: sw.on === true, by: sw.by || '', at: sw.at || null, why: sw.why || '', kinds: sw.kinds || {} }, kinds: P.kinds().filter((k) => !P.kindOf(k).person).map((k) => ({ kind: k, label: P.kindOf(k).label, on: P.switchedOn(sw, k), changes: P.kindOf(k).changes, ...(P.kindOf(k).defaultOff ? { defaultOff: true } : {}) })),
@@ -522,7 +555,7 @@ async function acceptOne(sid, admin, society, no) {
   return { no, ok: true, status: 'accepted' };
 }
 
-async function confirmOne(sid, admin, society, no) {
+async function confirmOne(sid, admin, society, no, ov = null) {
   const found = (await propRef(sid, no).get()).data();
   if (!found) fail('Proposal not found.');
   // A claim that stopped more than 2 minutes ago is put right first (made: confirmed; not made: it waits again).
@@ -544,16 +577,21 @@ async function confirmOne(sid, admin, society, no) {
   const ctx = { bosses: [prop.forEmail, boss && boss.email].filter(Boolean), recorders: [...def.recorders(facts), ...(prop.recorders || [])],
     recorderNames: [...(def.recorderNames ? def.recorderNames(facts) : []), ...(prop.recorderNames || [])], needSlip: def.needSlip(facts) || !!prop.needSlip };
   const asAccepted = (x) => (stuck(x) ? { ...x, status: 'accepted' } : x);
-  const first = P.confirmBlock(asAccepted(prop), admin, ctx);
+  // 2.85.2 (the owner, 25 Dec 2026): a super admin Claude works for confirms with a reason, held responsible. Only that one rule is lifted,
+  // and only when it is the one stopping them: everything else in confirmBlock still holds, and is checked again in the save.
+  // With override asked, what still stops them is said (A, the recorder, their own membership, open the line first), never the lifted rule.
+  const plain = P.confirmBlock(asAccepted(prop), admin, ctx), first = ov ? P.confirmBlock(asAccepted(prop), admin, { ...ctx, override: true }) : plain;
   if (first) fail(first);
-  return made(sid, admin, society, prop, def, { ctx, asAccepted });
+  const over = ov && plain ? { by: admin.name, email: admin.email, why: String(ov.why).replace(/\s+/g, ' ').trim().slice(0, 160), at: new Date() } : null;
+  const ctx2 = over ? { ...ctx, override: true } : ctx;
+  return made(sid, admin, society, prop, def, { ctx: ctx2, asAccepted, over });
 }
 
 /**
  * Make it: claim it (running) with today's R2,000 counted, make the change as the admin who accepted it ("approved by" this admin), then
  * mark it confirmed. When making fails nothing changed: it waits again (or is out of date) and today's count is given back.
  */
-async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asAccepted = (x) => x } = {}) {
+async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asAccepted = (x) => x, over = null } = {}) {
   // A put-back undoes a change: it is not counted in the R2,000 a day (the review of #327).
   // 2.85.0: a kind that moves no money counts the money it is about (dayAmount), so the R2,000 a day still holds it.
   const amount = def.noDayCap ? 0 : def.dayAmount ? c2(def.dayAmount(prop)) : c2(Math.abs(Number((prop.change || {}).diff ?? ((prop.change || {}).to - (prop.change || {}).from)) || 0));
@@ -572,7 +610,7 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
       tx.set(countRef(sid), { ...c, confirmed: c2(c.confirmed + amount) });
     }
     // What a stuck claim needs to be put right (recoverStuck): how it waited, and what was counted today.
-    tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), runId: rid, runFrom: one ? 'proposed' : 'accepted', runDay: counted || '', runAmount: amount, ...(one ? { accepted: { by: admin.name, byEmail: admin.email, at: new Date(), one: true } } : {}) });
+    tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), runId: rid, runFrom: one ? 'proposed' : 'accepted', runDay: counted || '', runAmount: amount, runOverride: over || null, ...(one ? { accepted: { by: admin.name, byEmail: admin.email, at: new Date(), one: true } } : {}) });
   });
   const a = one ? { by: admin.name } : prop.accepted || {};
   const actor = { email: admin.email, name: one ? admin.name : `${a.by}, approved by ${admin.name}`.slice(0, 80), role: 'full', askedBy: a.by || admin.name, approvedBy: admin.name, approvedByEmail: admin.email };
@@ -599,9 +637,10 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(propRef(sid, prop.no))).data() || {};
     if (cur.status !== 'running') return;
-    tx.update(propRef(sid, prop.no), { status: 'confirmed', confirmed: { by: admin.name, byEmail: admin.email, at: new Date() }, result: result || null });
+    tx.update(propRef(sid, prop.no), { status: 'confirmed', confirmed: { by: admin.name, byEmail: admin.email, at: new Date(), ...(over ? { override: over } : {}) }, result: result || null });
   });
-  await log(sid, admin, one ? "Accepted Claude's proposal (one admin)" : "Confirmed Claude's proposal", `${prop.no} ${P.propWords(prop)}${one ? '' : `. Accepted by ${a.by || 'an admin'}`}`);
+  await log(sid, admin, one ? "Accepted Claude's proposal (one admin)" : over ? P.overrideAction(admin.name) : "Confirmed Claude's proposal",
+    `${prop.no} ${P.propWords(prop)}${one ? '' : `. Accepted by ${a.by || 'an admin'}`}${over ? `. Claude works for them. Why: ${over.why}` : ''}`);
   if (prop.kind === 'putBack') await autoSwitch(sid, admin, (await propRef(sid, prop.of).get()).data()?.kind || 'setAmount');
   return { no: prop.no, ok: true, status: 'confirmed', result };
 }
@@ -693,17 +732,21 @@ async function autoSwitch(sid, admin, kind) {
  * status } or { no, ok: false, error }] }. Each one on its own: one that fails says why and the others go on.
  */
 export const adminProposalDecide = onCall(async (req) => {
-  const { sid, step, no, nos, chip, note } = req.data || {};
+  const { sid, step, no, nos, chip, note, override } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   person(admin);
   const list = [...new Set((Array.isArray(nos) ? nos : [no]).map(String))].filter(Boolean);
   if (!list.length || !list.every((n) => P.PROPOSAL_NO.test(n))) fail('Proposal not found.');
   if (!['accept', 'confirm', 'reject'].includes(step)) fail('Choose Accept, Confirm or Not right.');
   if (list.length > (step === 'confirm' ? P.CONFIRM_MAX : 1)) fail(step === 'confirm' ? `Confirm at most ${P.CONFIRM_MAX} at a time.` : 'One at a time.');
+  // 2.85.2: a super admin Claude works for confirms one at a time, with a reason and the tick (P.overrideBlock), held responsible.
+  const ov = override != null ? { why: String((override && override.why) || ''), own: !!override && override.own === true } : null;
+  if (ov && (step !== 'confirm' || list.length !== 1)) fail('Confirm one at a time as the admin Claude works for.');
+  if (ov) { const bad = P.overrideBlock(admin, ov); if (bad) fail(bad); }
   const results = [];
   for (const n of list) {
     try {
-      results.push(step === 'accept' ? await acceptOne(sid, admin, society, n) : step === 'confirm' ? await confirmOne(sid, admin, society, n) : await rejectOne(sid, admin, n, chip, note));
+      results.push(step === 'accept' ? await acceptOne(sid, admin, society, n) : step === 'confirm' ? await confirmOne(sid, admin, society, n, ov) : await rejectOne(sid, admin, n, chip, note));
     } catch (e) {
       if (list.length === 1) throw e;
       results.push({ no: n, ok: false, error: String((e && e.message) || e).slice(0, 300) });

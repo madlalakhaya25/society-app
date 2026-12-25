@@ -6,7 +6,8 @@
 /** Server calls that only read. Any other call may change what To do shows, so an answer from before it is never used again. */
 const READS = new Set(['adminDoubles', 'adminTodoExtras', 'adminAlerts', 'adminDuplicates', 'adminTodoMore', 'adminMoneyCheck', 'adminRoster', 'adminPayHistory', 'adminFileLink',
   'adminPayoutHeld', 'adminPayoutBanked', 'adminLine', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminDeposits', 'adminSeenPending', 'adminClaudeFlags']); // 2.84.2: Claude's flags (a read)
-export const onlyReads = (name) => READS.has(name);
+// 2.85.2: adminProposals is a read when it only asks what waits (op 'waiting', To do's line); the page's own list may put right a stopped confirm.
+export const onlyReads = (name, data) => READS.has(name) || (name === 'adminProposals' && !!data && data.op === 'waiting');
 
 /** The 60-second poll uses an answer up to 5 minutes old (2.63.1); opening a list straight after To do, up to 1 minute. */
 export const DBL_POLL_MS = 5 * 60e3, DBL_OPEN_MS = 60e3;

@@ -127,12 +127,16 @@ async function loadApprovals() {
   if (S.approvals && Date.now() - S.approvals.at < CALLS_MS) return;
   try { S.approvals = { at: Date.now(), counts: (await run('adminApprovals', { op: 'count' }, false)).counts || {} }; } catch (e) { S.approvals = { at: Date.now(), counts: null }; }
 }
-/** The line at the top of To do: "Approvals · 6 waiting · 4 for you" (calm when nothing waits). */
+/**
+ * The line at the top of To do (2.87.0; it replaces 2.85.2's "Claude's proposals" line, whose proposals it counts): "Approvals", what
+ * this admin may do ("2 to accept · 1 to confirm") and how many wait in all. Nothing when nothing waits.
+ */
 function approvalsLine() {
   const c = full() && S.approvals && S.approvals.counts;
-  if (!c) return '';
-  const n = Number(c.n || 0), mine = Number(c.mine || 0);
-  return `<button type="button" data-go="inbox"${n ? '' : ' class="is-zero"'}><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>${n ? `Claude's suggestions and proposals${mine ? `: ${mine} for you` : ''}` : 'Nothing from Claude is waiting'}</small></span><span class="badge">${n}</span></button>`;
+  if (!c || !Number(c.n || 0)) return '';
+  const n = Number(c.n), acc = Number(c.toAccept || 0), conf = Number(c.toConfirm || 0);
+  const sub = [acc ? `${acc} to accept` : '', conf ? `${conf} to confirm` : ''].filter(Boolean).join(' · ') || `${n} waiting for another admin`;
+  return `<button type="button" data-go="inbox" aria-label="${esc(`Approvals: ${n} waiting. ${sub}`)}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>${esc(sub)}</small></span><span class="badge">${n}</span></button>`;
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
 function callLines() {

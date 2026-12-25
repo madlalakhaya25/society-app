@@ -361,7 +361,7 @@ a confirmed one can be put back within 30 days. Members see nothing new.
      member (the statement recorded twice), or that is the money an admin added by hand on the line's day. Before you propose: is there
      another line of the same money near it (2 deposits of R150 two days apart are two real payments)? The server refuses one 3 days
      or less from a free line of the same money, but look wider yourself.
-   - **ties**: money paid ahead an admin added by hand, with exactly one free bank line that fits (same amount, 7 days, the line names
+   - **ties**: money paid ahead an admin added by hand, with exactly one free bank line that fits (same amount, the line from 7 days before to 1 day after the entry, the line names
      that member alone). `several` lists the ones with more than one line: leave those to a person.
    - **methods**: confirmed "Cash to an admin" payments whose one bank line, tied to them alone, says "Payment Received" (EFT) or a
      cash or ATM deposit (Cash deposit).
@@ -377,7 +377,10 @@ a confirmed one can be put back within 30 days. Members see nothing new.
    payment's amount (up to R5 more on a cash deposit). Caps: the money each is about counts (R500 a proposal, R2,000 a day).
    Since the security review of #331 also: a copy whose paid date or slip date is more than 3 days from its line, or after the newest
    saved statement ends; a copy of money added by hand whose line does not name that member alone; money added by hand that an admin
-   took off (any of it) later; a deposit added by hand with no line key that fits the line. A removed copy of money added by hand ties
+   took off (any of it) later and did not put back (since 2.85.3 not for a Help to finish or early help gift, the undo of a different
+   payment, or a take-off put back within 7 days; the reason names the take-off, so look at it before proposing again); a deposit
+   added by hand with no line key that fits the line; for a tie, a line more than 7 days before the hand entry or more than 1 day after it
+   (the money comes first, 2.85.3). A removed copy of money added by hand ties
    its line to that money (the line is used). A wrong hand tie is taken off by two admins ("Untie from money added by hand" in Bank vs
    app, a super admin asks): never by Claude.
 4. Tell the owner: "N bank-line proposals are in Fix the money > Claude's proposals" and which kinds are still switched off.

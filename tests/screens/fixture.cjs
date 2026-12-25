@@ -206,6 +206,13 @@ const actions = {
       { no: 'Q-0001', kind: 'setAmount', label: 'Set a confirmed payment to its real amount', statusNow: 'accepted', status: 'accepted', target: { payNo: 'P-0101', bp: 'BP-0101' }, change: { from: 100, to: 75, diff: -25 },
         evidence: { lineKey: 'L2', line: { d: '2026-11-20', in: 75, bal: 1200 } }, reason: 'bank line 20 Nov R75; P-0101 captured as R100', accepted: { by: 'Sipho', at: { $date: '2026-11-24T09:00:00Z' } },
         mayAccept: '', mayConfirm: 'yes', mine: { slip: false, line: false }, needSlip: false },
+      // 2.85.2: one this admin can never confirm (the reason at the top, no Open buttons), and one a super admin confirms with a reason.
+      { no: 'Q-0003', kind: 'setAmount', label: 'Set a confirmed payment to its real amount', statusNow: 'accepted', status: 'accepted', target: { payNo: 'P-0103', bp: 'BP-0102' }, change: { from: 155, to: 150, diff: -5 },
+        evidence: { lineKey: 'L3', line: { d: '2026-11-22', in: 150, bal: 1350 } }, reason: 'bank line 22 Nov R150; P-0103 captured as R155', accepted: { by: 'Sipho', at: { $date: '2026-11-24T09:30:00Z' } },
+        mayAccept: '', mayConfirm: 'You recorded or added what Q-0003 corrects. A different full admin must confirm it.', mine: { slip: false, line: false }, needSlip: true },
+      { no: 'Q-0004', kind: 'setAmount', label: 'Set a confirmed payment to its real amount', statusNow: 'accepted', status: 'accepted', target: { payNo: 'P-0104', bp: 'BP-0103' }, change: { from: 80, to: 75, diff: -5 },
+        evidence: { lineKey: 'L4', line: { d: '2026-11-23', in: 75, bal: 1425 } }, reason: 'bank line 23 Nov R75; P-0104 captured as R80', accepted: { by: 'Sipho', at: { $date: '2026-11-24T10:00:00Z' } },
+        mayAccept: '', mayConfirm: 'yes', mayOverride: true, mine: { slip: false, line: false }, needSlip: false },
     ] },
   adminFixMoney: { ok: true, super: true,
     tools: [{ id: 'moneyOut', group: 'out', title: 'Money out not in the ledger', fn: 'adminBookOut', count: 4, ready: 3, line: '4 money-out bank lines are not in the ledger (R1,192.90): 3 ready to send, 1 waiting for a payout to be marked paid.' },
