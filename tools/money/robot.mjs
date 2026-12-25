@@ -176,6 +176,21 @@
 //          deposit is Cash deposit (the line's amount, or up to R5 more on a cash deposit). Never one in a cash batch.
 //       The caps count the money each is about (R500 a proposal, R2,000 a day), and one waits at a time per payment, line or entry.
 //
+// Moving a payment to its own bank line (2.86.0; the rules are in supabase/functions/api/lib/linemove.js). OFF until a super admin
+// switches the kind on; no money moves; two different admins (B opens BOTH bank lines, and the slip); put back within 30 days.
+//   node tools/money/robot.mjs candidates moves
+//       confirmed payments on one bank line alone, more than 3 days from their own dates, with exactly one free line of their money that
+//       names them within 3 days of their paid or slip date (a hint: check the statement and the slip first)
+//   node tools/money/robot.mjs propose fixes.json   with
+//       { "kind": "moveToLine", "payNo": "P-0101", "fromKey": "L… (the line it is on now)", "lineKey": "L… (its own free line)", "reason": "…" }
+//          a CONFIRMED payment on the wrong bank line, moved to the free line that is its money: same member, exactly its amount, the
+//          line names that member alone, within 3 days of its paid date or a slip date. Refused when the new line is recorded, tied,
+//          parked, noted, hand-tied, suggested for another payment or held by a deposit or a waiting payment ("remove or reject P-…
+//          first": admins reject that copy in To do, then propose the move), when the payment is on more than one line or
+//          shares its line, and when another payment of that money with no bank line could be the new line's. When the old line fits
+//          money added by hand, the done proposal says "next" (proposals): propose tieHandMoney for it then.
+//       This is not repair-suggest's "move" (that gives a line to a payment with NO line; this one takes a payment OFF its wrong line).
+//
 // Claude's flags (2.84.2; the rules are in supabase/functions/api/lib/claudeflags.js): warnings for the admins, never a decision.
 //   node tools/money/robot.mjs flag flags.json
 //       leaves flags, each shown "Flagged by Claude" on the card it is about, with a reason the server writes from the records
@@ -449,7 +464,8 @@ async function propose(file) {
     try {
       // 2.85.0: the bank-line tools send bp, entry, copyOf or method instead of an amount.
       const r = await call('adminProposalAdd', { kind: f.kind || 'setAmount', payNo: f.payNo, to: f.to, read: f.read, lineKey: f.lineKey, reason: f.reason,
-        ...(f.bp ? { bp: f.bp } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.copyOf ? { copyOf: f.copyOf } : {}), ...(f.method ? { method: f.method } : {}) });
+        ...(f.bp ? { bp: f.bp } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.copyOf ? { copyOf: f.copyOf } : {}), ...(f.method ? { method: f.method } : {}),
+        ...(f.fromKey ? { fromKey: f.fromKey } : {}) }); // 2.86.0: moveToLine
       made += 1;
       console.log(`${r.no} proposed: ${r.words}. A full admin accepts it and a different full admin confirms it.`);
     } catch (e) { console.log(`NOT proposed (${f.payNo || f.bp || '?'}): ${e.message}`); process.exitCode = 2; }
@@ -461,12 +477,12 @@ async function proposals() {
   const r = await call('adminProposals', {});
   console.log(JSON.stringify({ on: r.on, kinds: r.kinds, today: r.today, caps: r.caps,
     list: (r.list || []).map((p) => ({ no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), status: p.statusNow, payNo: (p.target || {}).payNo, bp: (p.target || {}).bp, words: p.words,
-      from: (p.change || {}).from, to: (p.change || {}).to, ...(p.asked ? { topUpNo: p.asked.topUpNo } : {}), why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
+      from: (p.change || {}).from, to: (p.change || {}).to, ...(p.asked ? { topUpNo: p.asked.topUpNo } : {}), ...(p.next ? { next: p.next } : {}), why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
 }
 
 /** 2.85.0: the records that look like a bank-line tool's kind (read only; check each before proposing it). */
 async function candidates(what) {
-  if (!['copies', 'ties', 'methods'].includes(what)) stop('usage: node tools/money/robot.mjs candidates copies|ties|methods');
+  if (!['copies', 'ties', 'methods', 'moves'].includes(what)) stop('usage: node tools/money/robot.mjs candidates copies|ties|methods|moves');
   const r = await call('adminProposals', { op: 'candidates', what });
   console.log(JSON.stringify({ what: r.what, list: r.list || [], ...(r.several ? { several: r.several } : {}) }, null, 2));
 }
@@ -537,5 +553,5 @@ const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof
   queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1),
   gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1),
   propose: () => propose(a1), proposals: () => proposals(), candidates: () => candidates(a1), flag: () => flagAdd(a1), flags: () => flagList(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods | flag flags.json | flags [YYYY-MM]');
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves | flag flags.json | flags [YYYY-MM]');
 run().catch((e) => stop(e.message));

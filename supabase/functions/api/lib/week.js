@@ -154,7 +154,7 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
     putBack: proposals.filter((p) => p && p.kind === 'putBack' && p.status === 'confirmed' && inWeek(ms((p.confirmed || {}).at))).length, expired: claude.filter(lapsed).length };
   // 2.85.0: the bank-line tools confirmed this week (counts only): copies removed, bank lines tied to money added by hand, methods set.
   const tool = (k) => conf.filter((p) => p.kind === k).length;
-  const bankTools = { copies: tool('removeCopy'), ties: tool('tieHandMoney'), methods: tool('setMethod') };
+  const bankTools = { copies: tool('removeCopy'), ties: tool('tieHandMoney'), methods: tool('setMethod'), moves: tool('moveToLine') }; // 2.86.0: moves
   const oldest = waitingList.reduce((t, p) => (ms(p.receivedAt) && (!t || ms(p.receivedAt) < t) ? ms(p.receivedAt) : t), 0);
   const flagsOpened = flags.filter((f) => f && inWeek(ms(f.firstSeen))).length;
   const flagsClosed = flags.filter((f) => f && f.status === 'fine' && inWeek(ms(f.at))).length;
@@ -216,7 +216,7 @@ export function weekText(w, societyName = 'Busizwe Phuthuma') {
   const q = w.proposals; // 2.84.0: counts and rands only
   if (q && (q.made || q.confirmed || q.asked || q.rejected || q.putBack || q.expired)) lines.push(`Claude's proposals: ${q.made} made, ${q.confirmed} confirmed (${rand(q.amount)}), ${q.rejected} turned down, ${q.putBack} put back${q.asked ? `, ${q.asked} asked as top-ups` : ''}${q.expired ? `, ${q.expired} expired` : ''}.`);
   const t = w.bankTools; // 2.85.0: counts only
-  if (t && (t.copies || t.ties || t.methods)) lines.push(`Bank-line tools: ${plural(t.copies, 'copy', 'copies')} removed, ${plural(t.ties, 'bank line', 'bank lines')} tied to money added by hand, ${plural(t.methods, 'method', 'methods')} set.`);
+  if (t && (t.copies || t.ties || t.methods || t.moves)) lines.push(`Bank-line tools: ${plural(t.copies, 'copy', 'copies')} removed, ${plural(t.ties, 'bank line', 'bank lines')} tied to money added by hand, ${plural(t.methods, 'method', 'methods')} set${t.moves ? `, ${plural(t.moves, 'payment moved to its own bank line', 'payments moved to their own bank lines')}` : ''}.`);
   lines.push('', 'Izandla Ziyagezana.');
   return lines.join('\n');
 }

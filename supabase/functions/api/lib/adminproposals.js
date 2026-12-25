@@ -25,6 +25,7 @@
 // draft/build (what Claude sends becomes the proposal's target and change), slots (one waiting a payment, a bank line or a hand entry),
 // capAmount/dayAmount (the money a proposal is about, for the R500 and the R2,000 a day), recorderNames, doneRef/isDone (a stopped
 // confirm is put right) and back (how a confirmed change is put back). setAmount, putBack and topUp work as before.
+// 2.86.0 (adminlinemove.js): moveToLine has two bank lines; B opens both (adminProposalOpen what 'from': the line it is on now).
 import { onCall, fail, db, env, HttpsError } from './core.js';
 import { asAdmin, log, withMember, nextNo } from './adminauth.js';
 import * as rules from './rules.js';
@@ -37,6 +38,7 @@ import { bankTies, topUpPlan, hasSlip } from './topup.js';
 import { topUpFacts, handWarn, askTopUp, bankOf } from './admintopup.js';
 import { rand } from './fmt.js';
 import { proposalCandidates } from './adminbanktools.js'; // registers removeCopy, tieHandMoney and setMethod
+import { moveCandidates } from './adminlinemove.js'; // 2.86.0: registers moveToLine
 
 const S = (sid) => `societies/${sid}`;
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -406,14 +408,14 @@ export const adminProposalAdd = onCall(async (req) => {
 /* ---------------- the list ---------------- */
 
 /** As if this admin opened the slip and the bank line: the list says whether they may confirm once they open both (the server checks it). */
-const asOpened = (p, admin) => ({ ...p, opened: [{ email: admin.email, slip: true, line: true }, ...(p.opened || [])] });
+const asOpened = (p, admin) => ({ ...p, opened: [{ email: admin.email, slip: true, line: true, from: true }, ...(p.opened || [])] });
 
 /** Full admins and Claude: { on, kinds, today: { made, confirmed }, caps, list: [proposal + statusNow, mayAccept, mayConfirm, needSlip, opened] }. */
 export const adminProposals = onCall(async (req) => {
   const { sid, op, what } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   // 2.85.0: the records that look like a bank-line tool's kind (read only, numbers only), for Claude to check before it proposes.
-  if (op === 'candidates') return { ok: true, ...(await proposalCandidates(sid, String(what || ''))) };
+  if (op === 'candidates') return { ok: true, ...(String(what || '') === 'moves' ? await moveCandidates(sid) : await proposalCandidates(sid, String(what || ''))) };
   const now = Date.now();
   const [sw, count, list, boss] = await Promise.all([switchOf(sid), countRef(sid).get().then((d) => d.data()), recentProposals(sid, now), robotFor(sid)]);
   const recent = [];
@@ -427,8 +429,8 @@ export const adminProposals = onCall(async (req) => {
     const statusNow = P.statusNow(p, now);
     // Claude reads numbers and statuses: never who opened, accepted or decided (no admin's email or name).
     // A put-back's reason is a person's own words: never sent to Claude (the review of #327).
-    const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' ? { reason: p.reason } : {}), status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}) } : p;
-    return { ...shown, statusNow, needSlip, words: P.propWords(p), mine: P.openedBy(p, admin.email),
+    const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' ? { reason: p.reason } : {}), status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}), ...(p.result && p.result.next ? { next: p.result.next } : {}) } : p; // 2.86.0: a move's next step (numbers only)
+    return { ...shown, statusNow, needSlip, ...((p.change || {}).fromKey ? { needFrom: true } : {}), words: P.propWords(p), mine: P.openedBy(p, admin.email),
       mayAccept: statusNow === 'proposed' ? P.acceptBlock(p, admin) || 'yes' : '', mayConfirm: statusNow === 'accepted' ? P.confirmBlock(asOpened(p, admin), admin, ctx) || 'yes' : '', // 'yes' once this admin opens them (the page asks)
       mayPutBack: p.status === 'confirmed' && (P.kindOf(p.kind) || {}).putBack ? P.putBackBlock(p, now) || 'yes' : '' };
   });
@@ -438,13 +440,16 @@ export const adminProposals = onCall(async (req) => {
 
 /* ---------------- opening the slip and the bank line ---------------- */
 
-/** Full admins (people): { no, what: 'slip' | 'line' } -> { url } or { line: { d, in, bal, desc } }. Kept as opened by this admin. */
+/**
+ * Full admins (people): { no, what: 'slip' | 'line' | 'from' } -> { url } or { line: { d, in, bal, desc } }. Kept as opened by this admin.
+ * 2.86.0: 'from' is the bank line a move takes the payment off (change.fromKey); 'line' is always the line the change is about.
+ */
 export const adminProposalOpen = onCall(async (req) => {
   const { sid, no, what } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   person(admin);
   if (!P.PROPOSAL_NO.test(String(no || ''))) fail('Proposal not found.');
-  if (!['slip', 'line'].includes(what)) fail('Open the slip or the bank line.');
+  if (!['slip', 'line', 'from'].includes(what)) fail('Open the slip or the bank line.');
   const found = (await propRef(sid, no).get()).data();
   if (!found) fail('Proposal not found.');
   const prop = await recoverStuck(sid, admin, found);
@@ -459,10 +464,11 @@ export const adminProposalOpen = onCall(async (req) => {
     if (p.file) { try { out = { url: await env.files.signedUrl(p.file, 600) }; } catch (e) { if (!drive) throw e; out = { drive }; } } else if (drive) out = { drive };
     else fail(`The slip of ${prop.target.payNo} is not in the app or Google Drive any more. Fix it by hand.`);
   } else {
-    const key = (prop.change || {}).lineKey;
+    const key = what === 'from' ? (prop.change || {}).fromKey : (prop.change || {}).lineKey;
+    if (!key) fail('This proposal has one bank line. Open the bank line.');
     const l = (await db().doc(`${S(sid)}/bankLines/${key}`).get()).data();
     if (!l) fail('The bank line is not saved any more.');
-    out = { line: { key, d: l.d || '', in: c2(l.in), bal: c2(l.bal), desc: String(l.desc || '') } };
+    out = { line: { key, d: l.d || '', in: c2(l.in), bal: c2(l.bal), desc: String(l.desc || '') }, ...(what === 'from' ? { old: true } : {}) };
   }
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(propRef(sid, no))).data();
@@ -471,7 +477,7 @@ export const adminProposalOpen = onCall(async (req) => {
     const row = { ...(i >= 0 ? list[i] : { email: admin.email, name: admin.name }), [what]: new Date() };
     if (i >= 0) list[i] = row; else list.push(row);
     tx.update(propRef(sid, no), { opened: list });
-    log(sid, admin, "Opened for Claude's proposal", `${no}: the ${what === 'slip' ? 'slip' : 'bank line'} of ${prop.target.payNo || prop.target.bp}`, tx);
+    log(sid, admin, "Opened for Claude's proposal", `${no}: the ${what === 'slip' ? 'slip' : what === 'from' ? 'old bank line' : 'bank line'} of ${prop.target.payNo || prop.target.bp}`, tx);
   });
   return { ok: true, ...out };
 });

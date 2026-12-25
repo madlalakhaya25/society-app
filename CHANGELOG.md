@@ -2,6 +2,42 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.86.0] - 2026-12-25
+
+**Move a payment to its own bank line** (the owner, 25 December 2026: "build the move repair"). The money check of 24 December found
+confirmed payments tied to the wrong bank line while their own line sat free (one on a line that was really money an admin added by
+hand that day, its own line four days later free). The bank line repair of 2.40.0 only gives a line to a payment that has none; nothing
+moved a payment off its wrong line. No rule, amount, hold or waiting period changes; no money moves; members see nothing new.
+
+### Added
+- **A fourth bank-line tool, "Move a payment to its own bank line"** (`moveToLine`, Fix the money > Claude's proposals). Claude proposes
+  moving a confirmed payment from the bank line it is on to a free bank line that is its real money. It changes records only, so two
+  different full admins approve: A accepts; B opens **both bank lines** (the old one and the new one) and the slip when there is one,
+  then confirms. Never Claude, never the admin Claude works for as B, never who recorded the payment, never anyone about their own
+  membership. **Off until a super admin switches it on.** It can be put back within 30 days by the same two steps (the new line's
+  record goes, the old line's records come back as they were). Allowed only when:
+  - the payment is on that one bank line alone (its only bank record), tied to it or recorded from it; never a split line, a cash
+    batch, a deposit added by hand, a line held for a top-up, a top-up or a payment with one;
+  - the new line is the same member's and exactly the payment's amount, names that member alone (their BP number and no other, or a
+    name that fits only them), and is within 3 days of the payment's paid date or a date read on its slip;
+  - the new line is free: nothing recorded, tied, parked, noted, tied to money added by hand, suggested for another payment, or held by
+    a deposit or a payment waiting for a check. A waiting copy on it is named: "remove or reject P-… first" (admins reject the copy
+    first; the move is refused until then);
+  - no other payment of that member and money without a bank line could be the new line's money.
+  Everything is checked again when A accepts, and again inside the save when B confirms. After the move the old line holds nothing of
+  the payment (never counted twice) and the app never ties it to that payment by itself again. When the old line fits money that member's
+  admin added by hand, the done card and the log say so: Claude proposes tying them next ("Tie a bank line to money paid ahead added by
+  hand").
+- **Candidates** for Claude (read only, numbers only): `node tools/money/robot.mjs candidates moves`, and `propose` takes
+  `{ "kind": "moveToLine", "payNo", "fromKey", "lineKey", "reason" }` (bank-statement-check step 6m).
+- **This week**: "N payments moved to their own bank lines" with the other bank-line tools (counts only).
+
+### Rules
+- The caps hold with the payment's amount (R500 a proposal, R2,000 confirmed a day with the other kinds, 30 waiting, 50 made a day). One
+  waits at a time for the payment, the new line and the old line.
+- Why a proposal and not a bank line repair row: the proposals already have the put-back, a switch per kind, the caps, the R2,000 a day
+  and "B opens the lines"; a repair row has none of those and needs a super admin to ask for every row.
+
 ## [2.85.1] - 2026-12-25
 
 **A removed copy stays removed** (a money fix from the review of 2.85.0). No rule, amount, hold or waiting period changes, and nothing
