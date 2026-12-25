@@ -17,7 +17,7 @@ import { bankTies, tieIndex } from '../../supabase/functions/api/lib/topup.js';
 import { tieWaiting } from '../../supabase/functions/api/lib/adminbankgap.js';
 import { adminApprovals, adminApprovalOpen, adminApprovalsDecide } from '../../supabase/functions/api/lib/adminapprovals.js';
 import { adminProposalAdd } from '../../supabase/functions/api/lib/adminproposals.js';
-import { adminTopUp } from '../../supabase/functions/api/lib/admintopup.js';
+import { adminTopUp, adminTopUps } from '../../supabase/functions/api/lib/admintopup.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { batchesOf, busyText, sendInBatches, summaryText } from '../../web/admin/apbatch.js';
 
@@ -102,6 +102,18 @@ test('why rows were not done: grouped, record numbers only, never an admin\'s na
   assert.doesNotMatch(text, /Thandi|Sipho|Nkosi|Dlamini/);
   assert.deepStrictEqual(AP.refusalGroups(bad).map((g) => g.ids), [['P-0564', 'P-0644'], ['P-0378']]);
   assert.strictEqual(AP.shortWhy('Kept for Claude to fix.'), 'Kept for Claude to fix', 'Claude stays Claude');
+  // The security review of #343: any name after "by" or "for", whatever its case or script, and emails.
+  for (const [t, want] of [
+    ['Possible duplicate: P-0001 for R5 (recorded by thandi nkosi, less than an hour ago). Look.', 'Possible duplicate: P-0001 for R5 (recorded by an admin, less than an hour ago)'],
+    ['Recorded by THANDI NKOSI: look first', 'Recorded by an admin: look first'],
+    ['Recorded by Ñandé Ölçü (today)', 'Recorded by an admin (today)'],
+    ['Asked by Зоя Иванова', 'Asked by an admin'],
+    ['Recorded by someone@example.com, less than an hour ago', 'Recorded by an admin, less than an hour ago'],
+    ['A note from x.y@example.org', 'A note from an admin'],
+    ['Recorded by T. Mokoena, less than an hour ago. Look.', 'Recorded by an admin, less than an hour ago'],
+    ['R5 was added by hand on 2026-11-30 by sipho', 'R5 was added by hand on 2026-11-30 by an admin'],
+    ['Kept for P-0001 and for BP-0002', 'Kept for P-0001 and for BP-0002'],
+  ]) assert.strictEqual(AP.shortWhy(t), want, t);
   for (const t of ['Q-0001 was already accepted by Admin one: waiting for a second admin to confirm it.', 'You accepted Q-0001. A different full admin must confirm it.', 'Q-0003 is confirmed now.']) assert.ok(AP.harmless(t), t);
   for (const t of ['Possible duplicate: P-0001 already has R5.', 'Open it first (tap its line).', 'Claude works for you: a different full admin confirms it.']) assert.ok(!AP.harmless(t), t);
   assert.strictEqual(AP.batchLine('accepted', [{ ok: true }, { ok: true }, { ok: false }]), '2 accepted · 1 not done');
@@ -126,7 +138,7 @@ test('on the store: a member paid R80 twice, both captured as R75; both R5 top-u
   const KA = 'La000000000000001', KB = 'La000000000000002';
   const docs = {
     [S]: { name: 'Invented Society', levy: 75, regFee: 65, payout: 15000, popiaVersion: '1' },
-    [`${S}/admins/one@test.local`]: adm('one'), [`${S}/admins/two@test.local`]: adm('two'),
+    [`${S}/admins/one@test.local`]: adm('one'), [`${S}/admins/two@test.local`]: adm('two'), [`${S}/admins/boss@test.local`]: adm('boss', { super: true }),
     [`${S}/members/BP-0001`]: { bp: 'BP-0001', name: 'Made', surname: 'Up', status: 'active', joinedAt: ago(200), regFee: { status: 'paid' }, calls: {}, credit: 0, creditLog: [], family: [] },
     [`${S}/private/counters`]: { nextPay: 1 },
   };
@@ -142,6 +154,16 @@ test('on the store: a member paid R80 twice, both captured as R75; both R5 top-u
   assert.notStrictEqual(a.payNo, b.payNo);
   // Asked again: refused with who asked and that it waits.
   await assert.rejects(adminTopUp(as('two', { no: 'P-0564', total: 80 })), /a top-up of P-0564, is waiting for a check: already asked by Admin one, waiting for a second admin/);
+  // The security review of #343: a page gets the name and "you", never an email; Claude gets neither.
+  const one = await adminTopUps(as('one', { no: 'P-0564' })), two = await adminTopUps(as('two', { no: 'P-0564' }));
+  assert.deepStrictEqual([one.open, one.openBy, one.openByYou, two.openByYou], [b.payNo, 'Admin one', true, false]);
+  const list = await adminTopUps(as('one', {}));
+  const rowB = list.rows.find((r) => r.no === 'P-0564');
+  assert.ok(rowB && rowB.open === b.payNo && rowB.openByYou === true, JSON.stringify(list.rows));
+  for (const x of [one, two, list]) assert.doesNotMatch(JSON.stringify(x), /@test\.local|openByEmail/, 'no email to a page');
+  const bot = await adminTopUps(robot({ no: 'P-0564' })), botList = await adminTopUps(robot({}));
+  for (const x of [bot, botList]) assert.doesNotMatch(JSON.stringify(x), /Admin one|Admin two|@test\.local|openBy/, `no name or email to Claude: ${JSON.stringify(x)}`);
+  assert.strictEqual(bot.open, b.payNo, 'Claude still sees that one waits');
 });
 
 /* ---------------- kept reads and the tie index ---------------- */
@@ -268,6 +290,26 @@ test('82 ticked go through in batches of 25 one after another; a row refused is 
   const row = (await adminApprovals(as('one', {}))).rows.find((x) => x.key === `prop:${nos[2]}`);
   assert.ok(!row || row.state === 'refused' || row.state === 'blocked', JSON.stringify(row));
   if (row && row.state === 'refused') assert.strictEqual(row.skipAll, true, '"Tick all" leaves it out');
+});
+
+test('a refusal is kept only on a row whose record exists, and more than 25 keys are refused before anything is read', async () => {
+  const docs = world(2);
+  const nos = await propose(1);
+  const out = await adminApprovalsDecide(as('one', { step: 'accept', keys: [`prop:${nos[0]}`, 'prop:Q-0999', 'tus:P-0999'] }));
+  assert.deepStrictEqual(out.results.map((x) => x.ok), [true, false, false]);
+  const kept = Object.keys(docs).filter((p) => p.startsWith(`${S}/approvalOpens/`));
+  assert.ok(kept.every((p) => !/Q-0999|P-0999/.test(p)), kept.join(', '));
+  const many = Array.from({ length: 26 }, (_, i) => `prop:Q-${String(i + 100).padStart(4, '0')}`);
+  await assert.rejects(adminApprovalsDecide(as('one', { step: 'accept', keys: many })), /At most 25 at a time/);
+});
+
+test('the stamp of kept reads says which documents it counted (migration 20261225120000)', () => {
+  const sql = src('supabase/migrations/20261225120000_doc_stamp_paths.sql');
+  assert.match(sql, /'p', coalesce\(sum\(hashtext\(path\)::bigint\), 0\)/);
+  assert.match(sql, /'h', coalesce\(bit_xor\(hashtext\(path \|\| ':' \|\| version::text\)\), 0\)/);
+  assert.match(sql, /'n', count\(\*\)[\s\S]*'v', coalesce\(sum\(version\), 0\)[\s\S]*'at', max\(updated_at\)/, 'the old keys stay');
+  assert.match(sql, /revoke all on function public\.doc_stamp\(text\[\], text\[\]\) from public, anon, authenticated;/);
+  assert.match(sql, /grant execute on function public\.doc_stamp\(text\[\], text\[\]\) to service_role;/);
 });
 
 /* ---------------- the pages ---------------- */

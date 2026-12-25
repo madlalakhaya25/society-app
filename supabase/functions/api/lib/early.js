@@ -99,7 +99,7 @@ export const adminEarly = onCall(async (req) => {
     const [requests, calls, boosts] = await Promise.all([allOf(sid, 'requests', 'no'), allOf(sid, 'calls', 'id'), allOf(sid, 'boosts', 'no')]);
     const byBp = Object.fromEntries(members.map((m) => [m.bp, m]));
     // 2.88.2: a mark already sent for approval says so on its suggestion (no second Mark for the same payment).
-    const asked = await waitingAsks(sid, 'earlyHelp');
+    const asked = await waitingAsks(sid, 'earlyHelp', admin);
     return { ...out,
       marks: members.flatMap((m) => ((m.early || {}).marks || []).map((x) => markRow(m, x))).sort((a, b) => b.at - a.at).slice(0, 300),
       waiting: pays.filter((p) => p.status === 'to-check' && p.early && Number(p.early.amount) > 0).map((p) => ({ no: p.no, bp: p.bp, amount: c2(p.early.amount), fams: p.early.fams || [], by: p.early.by || '', approvedBy: p.early.approvedBy || '' })),
@@ -133,10 +133,14 @@ export const adminEarly = onCall(async (req) => {
   return { ...r, dry };
 });
 
-/** 2.88.2: fixes of a kind waiting for a second admin, by their key: { key: { no, by } } (at most 200 read). */
-async function waitingAsks(sid, kind) {
+/**
+ * 2.88.2: fixes of a kind waiting for a second admin, by their key: { key: { no, by, you } } (at most 200 read). you: this admin asked
+ * it (worked out here: the security review of #343, no email goes to a page).
+ */
+async function waitingAsks(sid, kind, admin) {
+  const me = String((admin && admin.email) || '').toLowerCase();
   const snap = await db().collection(`societies/${sid}/fixes`).where('kind', '==', kind).where('status', '==', 'to-check').limit(200).get();
-  return Object.fromEntries(snap.docs.map((d) => d.data()).map((f) => [String(f.key || '').slice(kind.length + 1), { no: f.no, by: f.askedBy || '', byEmail: f.askedByEmail || '' }]));
+  return Object.fromEntries(snap.docs.map((d) => d.data()).map((f) => [String(f.key || '').slice(kind.length + 1), { no: f.no, by: f.askedBy || '', you: !!me && String(f.askedByEmail || '').toLowerCase() === me }]));
 }
 
 /** A super admin, or Claude (the robot): only the payments that look like early help. Claude suggests; a person marks. */

@@ -21,7 +21,7 @@ import { filePayment } from './adminpay.js';
 import { memberCreditLine } from './reads.js';
 import { creditsCol } from './credits.js';
 import { rand } from './fmt.js';
-import { topUpPlan, bankTies, copiesOf, handCredit, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, openBy, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
+import { topUpPlan, bankTies, copiesOf, handCredit, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, openBy, openByFor, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
 import { depositKeys, depositIds, handTied, HAND_TIED } from './banklines.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -131,7 +131,8 @@ export const adminTopUps = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   if (!no) {
     const [payments, deposits, lines] = await Promise.all([livePays(sid), withId(sid, 'deposits', 'id'), withId(sid, 'statementLines', 'key')]);
-    const rows = smallerThanLine(payments, deposits, lines, await bankOf(sid, deposits)).map((r) => (admin.robot && r.suggest ? { ...r, suggest: { total: r.suggest.total, at: r.suggest.at } } : r));
+    const rows = smallerThanLine(payments, deposits, lines, await bankOf(sid, deposits)).map((r) => (admin.robot && r.suggest ? { ...r, suggest: { total: r.suggest.total, at: r.suggest.at } } : r))
+      .map((r) => openByFor(r, admin)); // never an email to a page; no name to Claude
     return { rows, max: TOPUP_MAX, fee: CASH_FEE };
   }
   const f = await topUpFacts(sid, no);
@@ -140,10 +141,10 @@ export const adminTopUps = onCall(async (req) => {
   const candidates = !line && !f.loose.length && p.status === 'confirmed' && !p.topUpOf ? await freeLines(sid, f, now) : [];
   return {
     pay: { no: p.no, bp: p.bp, amount: Number(p.amount), now, status: p.status, method: p.method || '', paidOn: p.paidOn || '', slip: hasSlip(p), slips: slipAmounts(p), cash: isCashDeposit(p), topUpOf: p.topUpOf || '' },
-    line, candidates: admin.robot ? candidates.map(({ desc, ...x }) => x) : candidates, open: open ? open.no : '', ...openBy(open),
+    line, candidates: admin.robot ? candidates.map(({ desc, ...x }) => x) : candidates, ...openByFor({ open: open ? open.no : '', ...openBy(open) }, admin),
     // What a top-up to its bank line would give (after the cash deposit fee), or why not.
     // 2.84.1: with a bank record that is no saved line, why not (no line, no chosen line and no slip is offered).
-    ...(line || f.loose.length ? { preview: (({ stop, diff, fee }) => (stop ? { stop } : { diff, fee }))(topUpPlan({ ...f, total: line ? line.total : 0 })) } : {}),
+    ...(line || f.loose.length ? { preview: (({ stop, diff, fee }) => (stop ? { stop } : { diff, fee }))(topUpPlan({ ...f, total: line ? line.total : 0, named: !admin.robot })) } : {}),
     ...(p.topUpSuggest ? { suggest: admin.robot ? { total: p.topUpSuggest.total } : p.topUpSuggest } : {}), max: TOPUP_MAX, fee: CASH_FEE,
   };
 });
@@ -169,7 +170,7 @@ export async function askTopUp(sid, admin, society, { no, total, key, why, handO
   const f = await topUpFacts(sid, no, key ? String(key) : '');
   const p = f.p;
   notOwnBp(admin, p.bp, 'its payments', 'top up');
-  const plan = topUpPlan({ ...f, total: Number(total), why });
+  const plan = topUpPlan({ ...f, total: Number(total), why, named: true }); // a person (Claude is refused above)
   if (plan.stop) fail(plan.stop);
   const hand = await handWarn(sid, p, plan.diff);
   if (hand && handOk !== true) fail(`Possible double: ${hand}`);
