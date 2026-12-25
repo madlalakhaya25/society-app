@@ -165,6 +165,12 @@ async function correct(x, g, again) {
   run('adminOtherCorrect', { no, how: 'correct', key: got.l.key, amount: got.l.c / 100, st: g.id, reason: got.why }, 'Sending…').then((r) => { if (!sentToSecond(r)) toast('Sent.'); again(); }, (e) => toast(e.message, 'err'));
 }
 
+/** 2.85.0: untie a bank line from money added by hand (a super admin asks, a different full admin approves; no money moves). */
+async function untie(key, again) {
+  const reason = await askText('Untie from money added by hand?', { label: 'The bank line is free again and can be recorded; the money added by hand stays. A different full admin approves it. Why? (kept in the log)', reasons: 'superFix', ok: 'Send for approval' });
+  if (!reason) return;
+  run('adminUntieHand', { key, reason }, 'Sending…').then((r) => { if (!sentToSecond(r)) toast('Sent.'); again(); }, (e) => toast(e.message, 'err'));
+}
 /** Restore a payment undone by mistake (the existing restore, 2.37.0: a super admin asks, a different full admin approves). */
 async function restore(no, again) {
   const reason = await askText(`Restore ${no}?`, { label: 'Its money is on this bank statement. Why was the undo a mistake? (kept in the log)', reasons: 'superFix', value: 'Undone or rejected by mistake', ok: 'Check it' });
@@ -195,6 +201,7 @@ export function wireFixes(r, rowOf, again) {
   on('data-bgreject', (b) => { const x = rowOf(b.dataset.bgreject); if (x) reject(x, g, again); });
   on('data-bgcorrect', (b) => { const x = rowOf(b.dataset.bgcorrect); if (x) correct(x, g, again); });
   on('data-bgrestore', (b) => restore(b.dataset.bgrestore, again));
+  on('data-bguntie', (b) => untie(b.dataset.bguntie, again));
   on('data-bgdate', (b) => { const x = rowOf(b.dataset.bgdate); if (x) paidDate(x, again); });
   if ($('bg-kdry') && superAdmin()) {
     let dry = null;

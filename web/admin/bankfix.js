@@ -69,6 +69,8 @@ export function rowFixButtons(gid, x, i, me = {}) {
   const b = [], code = `${gid}:${i}`;
   if (gid === 'unknown' && x.keys.length === 1 && x.line) b.push(`<button class="link inl" type="button" data-bgpark="${code}">Park it</button>`);
   if (gid === 'parked' && x.keys.length === 1) b.push(`<button class="link inl" type="button" data-bgunpark="${esc(x.keys[0])}">Unpark</button>`);
+  // 2.85.0 (the security review of #331): a line tied to money added by hand, untied by two admins (a super admin asks), at any time.
+  if (x.how === 'hand' && x.keys.length === 1 && me.super) b.push(`<button class="link inl" type="button" data-bguntie="${esc(x.keys[0])}">Untie from money added by hand</button>`);
   if (gid === 'undone' && x.undone && me.super) b.push(`<button class="link inl" type="button" data-bgrestore="${esc(x.undone)}" aria-label="Restore ${esc(x.undone)}">Restore</button>`);
   if (gid === 'outApp' && otherNo(x)) {
     b.push(`<button class="link inl bad" type="button" data-bgreject="${code}">Reject</button>`);

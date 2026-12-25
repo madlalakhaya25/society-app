@@ -19,7 +19,7 @@ import { lineKey } from './reconcile.js';
  */
 export const handTied = (line) => !!(line && line.handTie && line.handTie.entry);
 /** What a person reads when such a line is refused. */
-export const HAND_TIED = 'This bank line is tied to money paid ahead that an admin added by hand, so it is already counted. If that is wrong, put it back in Claude\'s proposals.';
+export const HAND_TIED = 'This bank line is tied to money paid ahead that an admin added by hand, so it is already counted. If that is wrong, put it back in Claude\'s proposals, or a super admin unties it in Bank vs app.';
 /** Whole cents, so a statement is added up exactly. */
 export const cents = (v) => Math.round(Number(v || 0) * 100);
 /** "R1,344.30": rands with a comma between thousands and always the cents (the headline of Bank vs app). */
@@ -99,7 +99,8 @@ export async function depositIds(lines) {
 /**
  * Which bank line each deposit is (pure). deposits: every deposit; lines: the saved bank lines; ids: depositIds(lines). Exact: the
  * deposit's own lineKey (2.56.0), or its old id. Read only (never saved): a deposit added by hand (no key at all) is the one money-in
- * line of its date and amount, when exactly one line fits and no other deposit is that line. Returns Map(deposit id => line key).
+ * line of its date and amount, when exactly one line fits and no other deposit is that line (2.85.0: never a line tied to money added by
+ * hand). Returns Map(deposit id => line key).
  */
 export function depositKeys(deposits, lines, ids = new Map()) {
   const out = new Map(), used = new Set();
@@ -110,7 +111,8 @@ export function depositKeys(deposits, lines, ids = new Map()) {
     if (k) { out.set(d.id, k); used.add(k); }
   }
   const byDay = new Map();
-  for (const l of lines || []) if (cents(l.in) > 0) { const k = `${l.d}|${cents(l.in)}`; byDay.set(k, (byDay.get(k) || []).concat([l.key])); }
+  // A line tied to money added by hand (handTied) is that money: never the line of a deposit by date and amount (the security review of #331).
+  for (const l of lines || []) if (cents(l.in) > 0 && !handTied(l)) { const k = `${l.d}|${cents(l.in)}`; byDay.set(k, (byDay.get(k) || []).concat([l.key])); }
   const want = new Map();
   for (const d of deposits || []) {
     if (!d || !d.id || out.has(d.id) || d.lineKey) continue;

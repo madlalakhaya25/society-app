@@ -7,14 +7,17 @@
 //   removeCopy    the waiting copy is withdrawn as "Withdraw my recording" (withdraw.js bankUndo) withdraws one: status withdrawn, so the
 //                 member never sees it (reads.hiddenFromMember) and nothing counts it (rules GONE); its own bank record goes, so its line
 //                 is backed by the payment it copied alone. Put back: it waits for a check again, its bank record as it was.
+//                 A copy of money added by hand (the security review of #331): the line is tied to that hand entry in the same save (as
+//                 tieHandMoney), so the line is never recorded again and the entry never used twice; put back unties both.
 //   tieHandMoney  the bank line keeps handTie (which hand entry, who, when) and private/handTies keeps the entry's line, so one entry is
 //                 never tied to two lines. Bank vs app counts the line with that money (bankgap.js), and recording, tying, choosing for a
 //                 top-up or flagging the line is refused (banklines.handTied). Put back: the tie comes off.
 //   setMethod     the payment's method is set (methodChecked: who, when, what it was, which proposal), as adminSetPayMethod does by hand.
 //                 Put back: the method it had.
 // Nothing here moves money: no ledger entry, no credit, no hold. Candidates (proposalCandidates) are read-only hints, numbers only.
-import { db, fail } from './core.js';
-import { withMember, log } from './adminauth.js';
+import { db, fail, onCall } from './core.js';
+import { withMember, log, asAdmin, notOwnBp } from './adminauth.js';
+import { registerFix, askFix, fixOnce } from './fixes.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as P from './proposals.js';
@@ -76,6 +79,23 @@ function provedOf(member, credits, stLines, pays) {
   const { hand } = lineRest({ lines: mine, payments: live, members: [{ ...member, creditLog: credits }] });
   return new Set([...hand].map((e) => e.entry || B.entryOf(member.bp, e)));
 }
+/** The member's credit changes (creditChanges: credit taken off by two admins, takeCredit, and the ones asked before 2.34.0). */
+const changesOf = (sid, bp) => db().collection(`${S(sid)}/creditChanges`).where('bp', '==', bp).limit(500).get().then((x) => x.docs.map((d) => d.data()));
+/** The roster as whoOf reads it (the name rule). */
+const peopleOf = (roster) => ((roster && roster.list) || []).map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' }));
+/** The last day of the newest saved statement (stats/statements), or ''. */
+const statementEnd = (st) => ((st && st.list) || []).map((x) => String((x && x.to) || '')).filter(Boolean).sort().pop() || '';
+/** Other money-in lines within NEAR_DAYS of the copy's line (banktools.copyPlan: a free one could be the copy's own money). */
+const nearOf = (bf, line) => (line ? bf.bank.lines.filter((l) => l && l.key !== line.key && Number(l.in) > 0 && Math.abs(Date.parse(l.d) - Date.parse(line.d)) <= B.NEAR_DAYS * DAY) : []);
+/** The near lines as copyPlan reads them: free when nothing is recorded, tied, noted, parked or hand-tied on them. owners: their payments. */
+function nearLinesOf(bf, near, owners) {
+  const { byKey } = bankRecords(bf.deposits, bf.lines, bf.bank);
+  const noted = new Set(bf.lines.filter((l) => !(l.payNos || []).length).map((l) => l.id));
+  const depBusy = new Set(bf.deposits.filter((d) => ['open', 'set aside'].includes(d.status)).map((d) => d.lineKey || bf.bank.depKey.get(d.id)).filter(Boolean));
+  const live = (n) => owners[n] && ['to-check', 'confirmed'].includes(owners[n].status);
+  return near.map((l) => ({ key: l.key, d: l.d, in: Number(l.in), free: !noted.has(l.key) && !depBusy.has(l.key) && !l.park && !B.handTied(l) && !(byKey.get(l.key) || { nos: [] }).nos.some(live) }));
+}
+const nearNos = (bf, near) => { const { byKey } = bankRecords(bf.deposits, bf.lines, bf.bank); return near.flatMap((l) => (byKey.get(l.key) || { nos: [] }).nos); };
 const savedLine = (sid, key) => (key ? data(ref(sid, `bankLines/${key}`)).then((l) => (l ? { ...l, key } : null)) : null);
 const memberPays = (sid, bp) => db().collection(`${S(sid)}/payments`).where('bp', '==', bp).limit(500).get().then((x) => x.docs.map((d) => d.data()));
 /** The bank records of this payment's lines, read again in a save (as adminproposals.applySetAmount), so a tie changed meanwhile is caught. */
@@ -97,26 +117,44 @@ async function copyFacts(sid, society, prop) {
   const t = prop.target || {}, ch = prop.change || {};
   const p = await data(ref(sid, `payments/${t.payNo}`));
   if (!p) return { p: null };
-  const [member, mine, bf, line, handTies, batchDoc, openCalls, requests, boss] = await Promise.all([
+  const [member, mine, bf, line, handTies, batchDoc, openCalls, requests, boss, roster, changes, st] = await Promise.all([
     data(ref(sid, `members/${p.bp}`)), memberPays(sid, p.bp), bankFacts(sid), savedLine(sid, ch.lineKey),
     data(handRef(sid)).then((x) => (x && x.ties) || {}), data(batchRef(sid)),
     db().collection(`${S(sid)}/calls`).where('open', '==', true).get().then((x) => x.docs.map((d) => ({ id: d.id, ...d.data() }))),
     db().collection(`${S(sid)}/requests`).where('bp', '==', p.bp).limit(50).get().then((x) => x.docs.map((d) => d.data())),
-    robotFor(sid),
+    robotFor(sid), data(ref(sid, 'stats/roster')), changesOf(sid, p.bp), data(ref(sid, 'stats/statements')),
   ]);
   const { ties, loose } = bankTies(p.no, bf.deposits, bf.lines, bf.bank);
-  const { byKey } = bankRecords(bf.deposits, bf.lines, bf.bank);
-  // Other money-in lines near the copy's line: free ones could be the copy's own money (banktools.copyPlan).
-  const near = line ? bf.bank.lines.filter((l) => l && l.key !== line.key && Number(l.in) > 0 && Math.abs(Date.parse(l.d) - Date.parse(line.d)) <= B.NEAR_DAYS * DAY) : [];
-  const owners = await ownersOf(sid, [...ties.flatMap((x) => x.nos), ...near.flatMap((l) => (byKey.get(l.key) || { nos: [] }).nos)]);
-  const noted = new Set(bf.lines.filter((l) => !(l.payNos || []).length).map((l) => l.id));
-  const depBusy = new Set(bf.deposits.filter((d) => ['open', 'set aside'].includes(d.status)).map((d) => d.lineKey || bf.bank.depKey.get(d.id)).filter(Boolean));
-  const live = (n) => owners[n] && ['to-check', 'confirmed'].includes(owners[n].status);
-  const nearLines = near.map((l) => ({ key: l.key, d: l.d, in: Number(l.in), free: !noted.has(l.key) && !depBusy.has(l.key) && !l.park && !handTied(l) && !(byKey.get(l.key) || { nos: [] }).nos.some(live) }));
+  const near = nearOf(bf, line);
+  const owners = await ownersOf(sid, [...ties.flatMap((x) => x.nos), ...nearNos(bf, near)]);
   const credits = member ? await creditsOf(sid, member) : [];
-  return { p, member, mine, ties, loose, line, owners, credits, handTies, proved: member ? provedOf(member, credits, bf.lines, mine) : new Set(), nearLines,
+  return { p, member, mine, ties, loose, line, owners, credits, changes, handTies, proved: member ? provedOf(member, credits, bf.lines, mine) : new Set(),
+    nearLines: nearLinesOf(bf, near, owners), people: peopleOf(roster), statementTo: statementEnd(st),
     batch: ((batchDoc || {}).pays || {})[p.no] || '', openCalls, waiting: mine.filter((x) => x.status === 'to-check'), society, requests,
     boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '', bank: bf.bank, stLines: bf.lines, now: Date.now() };
+}
+
+/**
+ * The security review of #331: what removeCopy checks that can change between the facts and the save, read again inside the save
+ * (before its writes): the member's waiting payments, the hand entries other lines prove, the near lines, the credit lines (the member
+ * in the save, with the documents) and credit changes, and the newest statement. The documents it decides on are read in the
+ * transaction, so a change to any of them before the commit makes the save try again.
+ */
+async function copyAgain(tx, sid, p, m, line) {
+  const [bf, mine, credits, changes] = await Promise.all([bankFacts(sid), memberPays(sid, p.bp), creditsOf(sid, m), changesOf(sid, p.bp)]);
+  const near = nearOf(bf, line), nos = [...new Set(nearNos(bf, near))];
+  const waitNos = mine.filter((x) => x.status === 'to-check' && x.no !== p.no).map((x) => x.no);
+  const olds = (await Promise.all(near.map((l) => depositId(l)))).filter(Boolean);
+  const snaps = await tx.getAll(ref(sid, 'stats/statements'), ...near.map((l) => ref(sid, `bankLines/${l.key}`)), ...near.map((l) => ref(sid, `statementLines/${l.key}`)),
+    ...olds.map((id) => ref(sid, `deposits/${id}`)), ...nos.map((n) => ref(sid, `payments/${n}`)), ...waitNos.map((n) => ref(sid, `payments/${n}`)));
+  const st = snaps[0].data(), base = 1 + near.length * 2 + olds.length;
+  // The near lines as the save sees them (park, hand ties), and their payments.
+  const fresh = new Map(near.map((l, i) => [l.key, snaps[1 + i].exists ? { ...snaps[1 + i].data(), key: l.key } : null]));
+  const bank = { ...bf.bank, lines: bf.bank.lines.map((l) => (l && fresh.has(l.key) ? fresh.get(l.key) || l : l)) };
+  const owners = Object.fromEntries(nos.map((n, i) => [n, snaps[base + i].exists ? pick(snaps[base + i].data()) : null]).filter(([, v]) => v));
+  const waiting = [p, ...waitNos.map((n, i) => snaps[base + nos.length + i].data()).filter((x) => x && x.status === 'to-check')];
+  const bf2 = { ...bf, bank };
+  return { mine, waiting, credits, changes, proved: provedOf(m, credits, bf.lines, mine), nearLines: nearLinesOf(bf2, nearOf(bf2, line), owners), statementTo: statementEnd(st) };
 }
 
 /** removeCopy, made (a different full admin confirmed it): withdrawn quietly in one save with the member, as withdraw.js does. */
@@ -149,8 +187,9 @@ async function applyRemoveCopy(sid, actor, society, prop) {
     const owners = { ...f.owners };
     origSnaps.forEach((s, i) => { if (s.exists) owners[origNos[i]] = pick(s.data()); else delete owners[origNos[i]]; });
     const batch = ((batchSnap.data() || {}).pays || {})[no] || '';
-    const plan = B.copyPlan(prop, { ...f, p, member: m, ties: again.ties, loose: again.loose, line: lineSnap.exists ? { ...lineSnap.data(), key } : null, owners,
-      handTies: (htSnap.data() || {}).ties || {}, batch, now: Date.now() });
+    const lineNow = lineSnap.exists ? { ...lineSnap.data(), key } : null, handTies = (htSnap.data() || {}).ties || {};
+    const live = await copyAgain(tx, sid, p, m, lineNow);
+    const plan = B.copyPlan(prop, { ...f, ...live, p, member: m, ties: again.ties, loose: again.loose, line: lineNow, owners, handTies, batch, now: Date.now() });
     if (plan.state !== 'ok') planErr(plan);
     const undo = bankUndo(no, { deposits: depsNow, ties: tiesNow, lines: linesNow, batch, fixes });
     if (undo.stop) planErr({ state: 'hand', why: undo.stop });
@@ -162,19 +201,28 @@ async function applyRemoveCopy(sid, actor, society, prop) {
     for (const r of undo.reopen) tx.update(depRef(r.id), { status: 'set aside', bp: '', payNo: '', before: r.before, note: `A copy of money already counted (${prop.no})`, by: actor.name, decidedAt: when, second: null });
     for (const k of undo.untie) tx.delete(tieRef(k));
     for (const k of undo.unsuggest) tx.update(lineRef(k), { suggest: null });
+    // A copy of money added by hand: the line is now that money's (as tieHandMoney), in this same save, so it is never recorded again
+    // and the hand entry is never used for another copy or tie (the security review of #331).
+    if (plan.hand) {
+      tx.update(lineRef(key), { handTie: { entry: plan.hand.entry, bp: p.bp, amount: plan.hand.amount, day: plan.hand.day, prop: prop.no, copy: no, by: actor.askedBy || actor.name, approvedBy: actor.approvedBy || '', at: when } });
+      tx.set(handRef(sid), { ...(htSnap.data() || {}), ties: { ...handTies, [plan.hand.entry]: { key, prop: prop.no, at: when } } });
+    }
     tx.update(pRef, { status: 'withdrawn', checking: null,
       withdrawn: { by: actor.name, byEmail: actor.approvedByEmail || actor.email, at: when, why: `A copy of money already counted (${prop.no}): ${plan.what}`.slice(0, 160), prop: prop.no,
         askedBy: actor.askedBy, approvedBy: actor.approvedBy, ...(keep.deposits.length ? { deposits: keep.deposits } : {}), ...(keep.ties.length ? { ties: keep.ties } : {}),
         ...(undo.unsuggest.length ? { unsuggested: undo.unsuggest } : {}) } });
     const freed = undo.drop.length + undo.reopen.length + undo.untie.length;
-    log(sid, actor, 'Payment withdrawn', `${no} ${p.bp} ${rand(p.amount)}: ${plan.what} on bank line ${short(key)} (${prop.no}, Claude's proposal)${freed ? ` · its bank record is gone` : ''}`, tx);
+    log(sid, actor, 'Payment withdrawn', `${no} ${p.bp} ${rand(p.amount)}: ${plan.what} on bank line ${short(key)} (${prop.no}, Claude's proposal)${freed ? ` · its bank record is gone` : ''}${plan.hand ? ' · the line is tied to the money added by hand' : ''}`, tx);
     return { no, bp: p.bp, amount: c2(p.amount), freed };
   });
 }
 
 /** Putting a removed copy back: it waits for a check again, with its bank records as they were (when nothing took their place). */
 const copyBack = {
-  facts: async (sid, society, prop, orig) => { const p = await data(ref(sid, `payments/${orig.target.payNo}`)); return { p, orig, recorders: recordersOf(p) }; },
+  facts: async (sid, society, prop, orig) => {
+    const [p, line] = await Promise.all([data(ref(sid, `payments/${orig.target.payNo}`)), savedLine(sid, orig.change.lineKey)]);
+    return { p, line, orig, recorders: recordersOf(p) };
+  },
   plan: (prop, f) => B.copyBackPlan(f.orig, f),
   doneRef: (sid, prop) => ref(sid, `payments/${prop.target.payNo}`),
   isDone: (d, prop) => !!(d && (d.withdrawnBefore || []).some((x) => x && x.back === prop.no)),
@@ -183,7 +231,10 @@ const copyBack = {
     const p = (await tx.get(pRef)).data();
     if (p && (p.withdrawnBefore || []).some((x) => x && x.back === prop.no)) fail(P.MADE);
     const orig = (await tx.get(ref(sid, `proposals/${prop.of}`))).data();
-    const plan = B.copyBackPlan(orig, { p });
+    const key = orig.change.lineKey;
+    const [ls, ht] = await tx.getAll(ref(sid, `bankLines/${key}`), handRef(sid));
+    const line = ls.exists ? { ...ls.data(), key } : null;
+    const plan = B.copyBackPlan(orig, { p, line });
     if (plan.state !== 'ok') planErr(plan);
     const w = p.withdrawn, deps = w.deposits || [], ties = w.ties || [];
     const snaps = await tx.getAll(...deps.map((d) => ref(sid, `deposits/${d.id}`)), ...ties.map((x) => ref(sid, `statementLines/${x.key}`)));
@@ -199,9 +250,17 @@ const copyBack = {
       else tx.update(ref(sid, `deposits/${id}`), { status: 'assigned', bp: d.bp || p.bp, payNo: no, before: d.before || [], note: d.note || '', by: d.by || '', decidedAt: d.decidedAt || null, second: d.second || null });
     }
     for (const x of ties) tx.create(ref(sid, `statementLines/${x.key}`), x);
+    // Its line was tied to the money added by hand when the copy went (removeCopy): the tie comes off with it, the entry is free again.
+    const untie = !!(B.handTied(line) && line.handTie.prop === orig.no);
+    if (untie) {
+      const tie = line.handTie, hts = { ...((ht.data() || {}).ties || {}) };
+      if (hts[tie.entry] && hts[tie.entry].prop === orig.no) delete hts[tie.entry];
+      tx.update(ref(sid, `bankLines/${key}`), { handTie: null, handTiedBefore: (line.handTiedBefore || []).concat([{ ...tie, back: prop.no, backBy: actor.name, backAt: at }]).slice(-5) });
+      tx.set(handRef(sid), { ...(ht.data() || {}), ties: hts });
+    }
     tx.update(pRef, { status: 'to-check', withdrawn: null, withdrawnBefore: (p.withdrawnBefore || []).concat([{ ...w, back: prop.no, backBy: actor.name, backAt: at }]).slice(-5) });
     tx.update(ref(sid, `proposals/${orig.no}`), { putBack: prop.no, putBackAt: at });
-    log(sid, actor, 'Payment back after a put-back', `${prop.no} ${no} ${p.bp} ${rand(p.amount)}: ${orig.no} put back, it waits for a check again`, tx);
+    log(sid, actor, 'Payment back after a put-back', `${prop.no} ${no} ${p.bp} ${rand(p.amount)}: ${orig.no} put back, it waits for a check again${untie ? ` · bank line ${short(key)} untied from the money added by hand` : ''}`, tx);
     return { no, bp: p.bp };
   }),
 };
@@ -215,17 +274,24 @@ async function handFacts(sid, society, prop) {
     data(ref(sid, `members/${t.bp}`)), savedLine(sid, ch.lineKey), data(ref(sid, `statementLines/${ch.lineKey}`)), data(handRef(sid)).then((x) => (x && x.ties) || {}),
     data(ledger.ledgerRef(sid, ch.entry)), data(ref(sid, 'stats/roster')), robotFor(sid), memberPays(sid, t.bp), bankFacts(sid),
   ]);
-  const credits = member ? await creditsOf(sid, member) : [];
+  const [credits, changes] = member ? await Promise.all([creditsOf(sid, member), changesOf(sid, t.bp)]) : [[], []];
   const credit = credits.find((c) => c.entry === ch.entry) || null;
   const lineDeps = line ? bf.deposits.filter((d) => d.lineKey === line.key || bf.bank.depKey.get(d.id) === line.key) : [];
   const old = line ? await depositId(line) : '';
   if (old && !lineDeps.some((d) => d.id === old)) { const d = bf.deposits.find((x) => x.id === old); if (d) lineDeps.push(d); }
-  // The member's payments with no bank line (a slip or cash): one of the same money near the line may be its money instead.
+  return { member, credit, credits, changes, ledgerEntry, line, lineTie, lineDeps, oldId: old, handTies, proved: member ? provedOf(member, credits, bf.lines, mine) : new Set(),
+    people: peopleOf(roster), ...looseOf(bf, mine, line), boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
+}
+/**
+ * What may be a tieHandMoney line's money instead (banktools.handTiePlan): the member's payments with no bank line (a slip or cash), and
+ * deposits added by hand with no line key of the line's day and money (the security review of #331: Bank vs app may not have matched
+ * them to it, when two lines fit).
+ */
+function looseOf(bf, mine, line) {
   const tied = new Set([...bankRecords(bf.deposits, bf.lines, bf.bank).byKey.values()].flatMap((x) => x.nos));
   const loosePays = mine.filter((p) => ['to-check', 'confirmed'].includes(p.status) && !tied.has(p.no) && !p.topUpOf);
-  const people = ((roster && roster.list) || []).map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' }));
-  return { member, credit, ledgerEntry, line, lineTie, lineDeps, oldId: old, handTies, proved: member ? provedOf(member, credits, bf.lines, mine) : new Set(), people, loosePays,
-    boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
+  const fitDeps = line ? bf.deposits.filter((d) => d && !d.lineKey && !fromStatement(d.id) && d.date === line.d && c2(d.amount) === c2(line.in)) : [];
+  return { loosePays, fitDeps };
 }
 
 /** tieHandMoney, made: the line keeps which hand entry it is, and the entry keeps its line (private/handTies), in one save. */
@@ -234,11 +300,17 @@ async function applyTieHand(sid, actor, society, prop) {
   const f = await handFacts(sid, society, prop);
   const depIds = [...new Set([...f.lineDeps.map((d) => d.id), f.oldId].filter(Boolean))];
   return db().runTransaction(async (tx) => {
-    const [ls, st, ht, le, ...ds] = await tx.getAll(ref(sid, `bankLines/${key}`), ref(sid, `statementLines/${key}`), handRef(sid), ledger.ledgerRef(sid, entry), ...depIds.map((id) => ref(sid, `deposits/${id}`)));
+    const [ls, st, ht, le, ms, ...ds] = await tx.getAll(ref(sid, `bankLines/${key}`), ref(sid, `statementLines/${key}`), handRef(sid), ledger.ledgerRef(sid, entry),
+      ref(sid, `members/${prop.target.bp}`), ...depIds.map((id) => ref(sid, `deposits/${id}`)));
     const line = ls.exists ? { ...ls.data(), key } : null;
     if (line && line.handTie && line.handTie.prop === prop.no) fail(P.MADE);
     const ties = (ht.data() || {}).ties || {};
-    const plan = B.handTiePlan(prop, { ...f, line, lineTie: st.exists ? st.data() : null, lineDeps: ds.filter((x) => x.exists).map((x) => x.data()), handTies: ties, ledgerEntry: le.exists ? le.data() : null });
+    // The security review of #331: read again in the save (before its writes): the payments with no bank line, deposits added by hand
+    // that fit the line, and the credit lines (the member as the save reads it, with the documents) and credit changes.
+    const member = ms.exists ? ms.data() : null;
+    const [bf, mine, credits, changes] = await Promise.all([bankFacts(sid), memberPays(sid, prop.target.bp), member ? creditsOf(sid, member) : [], changesOf(sid, prop.target.bp)]);
+    const plan = B.handTiePlan(prop, { ...f, ...looseOf(bf, mine, line), member, credits, changes, credit: credits.find((c) => c.entry === entry) || null,
+      line, lineTie: st.exists ? st.data() : null, lineDeps: ds.filter((x) => x.exists).map((x) => x.data()), handTies: ties, ledgerEntry: le.exists ? le.data() : null });
     if (plan.state !== 'ok') planErr(plan);
     const at = new Date();
     tx.update(ref(sid, `bankLines/${key}`), { handTie: { entry, bp: prop.target.bp, amount: plan.amount, day: plan.day, prop: prop.no, by: actor.askedBy, approvedBy: actor.approvedBy, at } });
@@ -271,6 +343,53 @@ const handBack = {
     return { key };
   }),
 };
+
+/* ---------------- Untie from money added by hand (a two-admin fix) ---------------- */
+
+const LINE_KEY = /^L[0-9a-f]{16}$/;
+/** The fix kind (fixes.js TWO_ADMIN_FIXES): a super admin asks, a different full admin approves; no 30-day limit, unlike a put-back. */
+export const UNTIE_KIND = 'untieHand';
+
+/**
+ * The security review of #331: a super admin asks to take a hand tie off a bank line (tieHandMoney, or the tie a removed copy of money
+ * added by hand left), at any time; a different full admin approves it in To do (fixes.js). No money moves: the line is free again
+ * (it can be recorded), and the hand entry too. Never for the asker's own membership; never Claude (askFix).
+ */
+export const adminUntieHand = onCall(async (req) => {
+  const { sid, key, reason } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) fail('Only a super admin can do this.');
+  const k = String(key || '');
+  const line = LINE_KEY.test(k) ? await savedLine(sid, k) : null;
+  if (!line) fail('That bank line was not found.');
+  if (!handTied(line)) fail('That bank line is not tied to money added by hand.');
+  const tie = line.handTie;
+  notOwnBp(admin, tie.bp, 'a bank line tied to its money', 'untie');
+  return askFix(sid, admin, { kind: UNTIE_KIND, data: { key: k, entry: tie.entry }, key: k, bp: tie.bp, reason,
+    summary: `Untie bank line ${short(k)} (${line.d}, ${rand(line.in)}) from ${tie.bp}'s ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop ? ` (${tie.prop})` : ''}. No money moves; the line is free again` });
+});
+
+/** Approved (fixes.js): the tie is checked again and taken off in one save, once (fixOnce). */
+async function untieHand(sid, admin, society, d) {
+  const key = String((d && d.key) || '');
+  if (!LINE_KEY.test(key)) fail('That bank line was not found.');
+  return db().runTransaction(async (tx) => {
+    const [ls, ht] = await tx.getAll(ref(sid, `bankLines/${key}`), handRef(sid));
+    const line = ls.exists ? { ...ls.data(), key } : null;
+    if (!line) fail('That bank line was not found.');
+    if (!handTied(line)) fail('That bank line is not tied to money added by hand any more.');
+    if (d.entry && line.handTie.entry !== d.entry) fail('That bank line is tied to other money added by hand now. Turn this down and ask again.');
+    fixOnce(tx, sid, admin);
+    const at = new Date(), tie = line.handTie, ties = { ...((ht.data() || {}).ties || {}) };
+    if (ties[tie.entry] && ties[tie.entry].key === key) delete ties[tie.entry];
+    tx.update(ref(sid, `bankLines/${key}`), { handTie: null,
+      handTiedBefore: (line.handTiedBefore || []).concat([{ ...tie, fix: admin.fix || '', backBy: admin.askedBy || admin.name, approvedBy: admin.approvedBy || '', backAt: at }]).slice(-5) });
+    tx.set(handRef(sid), { ...(ht.data() || {}), ties });
+    log(sid, admin, 'Bank line untied from money added by hand', `${admin.fix || ''} bank line ${short(key)} ${line.d} ${rand(line.in)}: ${tie.bp} ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop ? ` (tied by ${tie.prop})` : ''}. The line is free again. No money moved`.trim(), tx);
+    return { ok: true, key, done: true };
+  });
+}
+registerFix(UNTIE_KIND, { label: 'Untie from money added by hand', run: untieHand });
 
 /* ---------------- setMethod ---------------- */
 
@@ -414,5 +533,11 @@ export async function proposalCandidates(sid, what) {
   }
   const [cash, batchDoc] = await Promise.all([
     ledger.allData(ledger.only(db().collection(`${S(sid)}/payments`).where('method', '==', B.CASH_ADMIN), LIVE_FIELDS), 'no', 'payments'), data(batchRef(sid))]);
-  return { what, list: B.methodHints({ payments: cash, tiesOf, lineOf: (k) => strip(lineBy.get(k)), inBatch: new Set(Object.keys((batchDoc || {}).pays || {})) }) };
+  // The top-ups of those payments, so a hint counts what each counts now (amountNow), as methodPlan does (the security review of #331).
+  const nos = cash.filter((p) => p && p.status === 'confirmed' && !p.topUpOf).map((p) => p.no), ups = [];
+  for (let i = 0; i < nos.length; i += 30) {
+    ups.push(...(await db().collection(`${S(sid)}/payments`).where('topUpOf', 'in', nos.slice(i, i + 30)).limit(500).get()).docs.map((d) => d.data()));
+  }
+  const all = [...cash, ...ups.filter((u) => !cash.some((c) => c.no === u.no))];
+  return { what, list: B.methodHints({ payments: cash, all, tiesOf, lineOf: (k) => strip(lineBy.get(k)), inBatch: new Set(Object.keys((batchDoc || {}).pays || {})) }) };
 }

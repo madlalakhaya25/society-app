@@ -117,6 +117,31 @@ export function goneBlock(member, p, { waiting = [], openCalls = [], society = {
   return '';
 }
 
+/**
+ * The security review of #331 (25 Dec 2026): money added by hand that an admin later took off (all or part) is not whole any more, so
+ * neither a copy of it nor a bank line tied to it may count it again. credits: the member's credit lines; changes: their credit changes
+ * (creditChanges, takeCredit). Any line taken off by an admin (not the app, not "Used for" a contribution) after the entry, or a credit
+ * change confirmed after it, stops it: a person decides. Returns why, or ''.
+ */
+export function takenOffBlock(e, { credits = [], changes = [] } = {}) {
+  const since = rules.whenMs(e && e.at) || 0;
+  const off = (credits || []).find((c) => c && c !== e && (!e.entry || c.entry !== e.entry) && Number(c.amount) < 0 && String(c.by || '') !== 'The app'
+    && !/^Used for /.test(String(c.reason || '')) && (rules.whenMs(c.at) || 0) > since);
+  if (off) return `an admin took ${rand(-Number(off.amount))} of money paid ahead off on ${day(rules.whenMs(off.at))}, after it was added by hand`;
+  const k = (changes || []).find((x) => x && Number(x.amount) < 0 && (x.status || 'confirmed') === 'confirmed' && (rules.whenMs(x.at) || 0) > since);
+  if (k) return `money paid ahead was taken off (${k.no || 'a credit change'}) after it was added by hand`;
+  return '';
+}
+/** Does a bank line name this member alone: their BP number and no other, or a name that fits only them (the owner's rule)? */
+export function namesOnly(desc, bp, people = []) {
+  const w = whoOf(String(desc || ''), { people });
+  return (w.bps.length === 1 && w.bps[0] === bp) || (!w.bps.length && w.names.length === 1 && w.names[0] === bp);
+}
+/** A YYYY-MM-DD day, or ''. */
+const isDay = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) && !Number.isNaN(Date.parse(x)) ? String(x) : '');
+/** The days a payment says its money came: its paid date and the dates read on its slip (Claude's read and the phone's). */
+export const payDays = (p) => [...new Set([isDay(p && p.paidOn), isDay(p && p.robotRead && p.robotRead.date), ...(((p && p.proofRead && p.proofRead.dates) || []).map(isDay))].filter(Boolean))];
+
 /* ---------------- removeCopy ---------------- */
 
 /**
@@ -124,12 +149,15 @@ export function goneBlock(member, p, { waiting = [], openCalls = [], society = {
  * owners: { [no]: { bp, status, amount, topUpOf } } for every payment on that line, credits: the member's credit lines (with entry ids),
  * handTies: { [entry]: { key } }, proved: Set of entry ids another bank line already holds (bankexplain.lineRest), nearLines: [{ key, d, in,
  * free }] (other money-in lines; free: nothing recorded, tied or noted on it), batch: the cash batch it is in ('' when none), waiting,
- * openCalls, society, requests, now, boss }.
- * Returns { state: 'ok', diff: 0, amount, line } or { state: 'stale' | 'hand', why }.
+ * openCalls, society, requests, now, boss, people (the roster: the line must name the member for a copy of money added by hand),
+ * changes (the member's credit changes), statementTo (the last day of the newest saved statement) }.
+ * Returns { state: 'ok', diff: 0, amount, line, what, hand? ({ entry, day, amount }: the hand entry the line is then tied to) } or
+ * { state: 'stale' | 'hand', why }.
  */
 export function copyPlan(prop, f = {}) {
   const t = (prop && prop.target) || {}, ch = (prop && prop.change) || {};
-  const { p, member, ties = [], loose = [], line, owners = {}, credits = [], handTies = {}, proved = new Set(), nearLines = [], batch = '', boss = '', now = Date.now() } = f;
+  const { p, member, ties = [], loose = [], line, owners = {}, credits = [], handTies = {}, proved = new Set(), nearLines = [], batch = '', boss = '', now = Date.now(),
+    people = [], changes = [], statementTo = '' } = f;
   if (!p) return stale(`${t.payNo} was not found`);
   if (prop.before) { const moved = snapshotDiff(prop.before, p); if (moved) return stale(`${p.no} changed since Claude proposed this: ${moved}`); }
   if (p.status !== 'to-check') return stale(`${p.no} is ${String(p.status || 'not waiting').replace(/-/g, ' ')} now`);
@@ -149,8 +177,15 @@ export function copyPlan(prop, f = {}) {
   const L = c2(line.in), cash = isCashDeposit(p, line.desc), fee = cash ? CASH_FEE : 0;
   if (!(L > 0) || c2(line.out) > 0) return hand(`bank line ${short(ch.lineKey)} is not money in`);
   if (Math.abs(c2(p.amount) - L) > fee + CENT) return hand(`${p.no} is ${rand(p.amount)}, the bank line ${rand(L)}: not a whole copy of it`);
+  // The security review of #331: the copy's own dates must be the line's (its paid date and every date read on its slip, at most 3
+  // days apart), and never after the newest saved statement ends: then its own money may be in a statement not saved yet.
+  const days = payDays(p);
+  const far = days.find((x) => apart(x, line.d) > NEAR_DAYS);
+  if (far) return hand(`${p.no} says ${far}, the bank line is ${line.d}: more than ${NEAR_DAYS} days apart, so it may be other money`);
+  const late = days.find((x) => statementTo && x > statementTo);
+  if (late || !statementTo) return hand(late ? `${p.no} says ${late}, after the newest saved statement ends (${statementTo}): its own money may be in the next one` : 'no bank statement is saved');
   const others = T.nos.filter((n) => n !== p.no);
-  let what;
+  let what, handTie = null;
   if (PAY_NO.test(String(ch.copyOf || ''))) {
     // A copy of a confirmed payment of the same member on the same line; anything else on the line stops it.
     if (!others.includes(ch.copyOf)) return hand(`bank line ${short(ch.lineKey)} is not tied to ${ch.copyOf}`);
@@ -174,22 +209,32 @@ export function copyPlan(prop, f = {}) {
     if (Math.abs(c2(e.amount) - c2(p.amount)) > CENT) return hand(`${rand(e.amount)} was added by hand, ${p.no} is ${rand(p.amount)}: not the same money`);
     const d = day(rules.whenMs(e.at));
     if (d !== line.d) return hand(`the money was added by hand on ${d}, the bank line is ${line.d}: not the same day`);
-    if (handTies[ch.copyOf]) return hand(`that money added by hand is tied to bank line ${short(handTies[ch.copyOf].key)}`);
+    // The security review of #331: once removed, the copy's line holds that money (it is tied to it in the same save), so one hand
+    // entry is used once: never by a second copy, a tie, or a line that does not name this member.
+    if (handTies[ch.copyOf]) return hand(`that money added by hand is already used for bank line ${short(handTies[ch.copyOf].key)}`);
     if (proved.has(ch.copyOf)) return hand('another bank line already holds that money added by hand');
+    if (!namesOnly(line.desc, p.bp, people)) return hand(`bank line ${short(ch.lineKey)} does not point at ${p.bp} alone (their BP number and no other, or a name that fits only them)`);
+    const off = takenOffBlock(e, { credits, changes });
+    if (off) return hand(off);
     what = `a copy of money added by hand on ${d}`;
+    handTie = { entry: ch.copyOf, day: d, amount: c2(e.amount) };
   }
   // Two lines of the same money near each other may be two real payments (bank-statement-check section 3): a person decides.
   const twin = (nearLines || []).find((x) => x && x.key !== T.key && x.free && apart(x.d, line.d) <= NEAR_DAYS && Math.abs(c2(x.in) - L) <= fee + CENT);
   if (twin) return hand(`another bank line of ${rand(twin.in)} on ${twin.d} could be ${p.no}'s own money`);
   const gone = goneBlock(member, p, { waiting: f.waiting || [], openCalls: f.openCalls || [], society: f.society || {}, requests: f.requests || [], now });
   if (gone) return hand(gone);
-  return { state: 'ok', diff: 0, amount: c2(p.amount), line: L, what };
+  return { state: 'ok', diff: 0, amount: c2(p.amount), line: L, what, ...(handTie ? { hand: handTie } : {}) };
 }
 
-/** Putting a removed copy back (pure): it must still be withdrawn by this proposal. */
-export function copyBackPlan(orig, { p } = {}) {
+/**
+ * Putting a removed copy back (pure): it must still be withdrawn by this proposal, and its bank line must not be tied to money added
+ * by hand by anything else (the security review of #331: the copy and that money would both count). line: its saved bank line.
+ */
+export function copyBackPlan(orig, { p, line = null } = {}) {
   if (!p) return stale('the payment was not found');
   if (p.status !== 'withdrawn' || !p.withdrawn || p.withdrawn.prop !== orig.no) return stale(`${p.no} is not the copy ${orig.no} removed any more`);
+  if (handTied(line) && line.handTie.prop !== orig.no) return hand(`bank line ${short(line.key)} is tied to money added by hand (${line.handTie.prop || 'by two admins'}): the copy would count it twice`);
   return { state: 'ok', diff: 0, amount: c2(p.amount) };
 }
 
@@ -203,7 +248,8 @@ export function copyBackPlan(orig, { p } = {}) {
  */
 export function handTiePlan(prop, f = {}) {
   const t = (prop && prop.target) || {}, ch = (prop && prop.change) || {};
-  const { member, credit, ledgerEntry, line, lineTie = null, lineDeps = [], handTies = {}, proved = new Set(), people = [], loosePays = [], boss = '' } = f;
+  const { member, credit, ledgerEntry, line, lineTie = null, lineDeps = [], handTies = {}, proved = new Set(), people = [], loosePays = [], boss = '',
+    credits = [], changes = [], fitDeps = [] } = f;
   if (!member) return stale(`${t.bp} was not found`);
   if (boss && String(t.bp).toUpperCase() === String(boss).toUpperCase()) return hand(`${t.bp} is the membership of the admin Claude works for`);
   if (!credit) return stale(`the money added by hand (${ch.entry}) was not found`);
@@ -221,12 +267,15 @@ export function handTiePlan(prop, f = {}) {
   const d = day(rules.whenMs(credit.at));
   if (apart(d, line.d) > TIE_DAYS) return hand(`the money was added by hand on ${d}, the bank line is ${line.d}: more than ${TIE_DAYS} days apart`);
   // The owner's rule: the line names this member alone (their BP number and no other, or a name that fits only them).
-  const who = whoOf(line.desc || '', { people });
-  const ok = (who.bps.length === 1 && who.bps[0] === t.bp) || (!who.bps.length && who.names.length === 1 && who.names[0] === t.bp);
-  if (!ok) return hand(`bank line ${short(ch.lineKey)} does not point at ${t.bp} alone (their BP number and no other, or a name that fits only them)`);
+  if (!namesOnly(line.desc, t.bp, people)) return hand(`bank line ${short(ch.lineKey)} does not point at ${t.bp} alone (their BP number and no other, or a name that fits only them)`);
   // A payment of the same money with no bank line may be this line's money instead: a person decides.
   const rival = (loosePays || []).find((x) => x && Math.abs(c2(x.amount) - c2(line.in)) <= CASH_FEE + CENT && apart(x.paidOn, line.d) <= TIE_DAYS);
   if (rival) return hand(`${rival.no} (${rand(rival.amount)}, ${rival.paidOn}) has no bank line and may be this line's money`);
+  // The security review of #331: a deposit added by hand with no line key, of this line's day and money, may be this line recorded.
+  const dep = (fitDeps || []).find(Boolean);
+  if (dep) return hand(`a deposit added by hand (${String(dep.id || '').slice(0, 10)}) of ${rand(dep.amount)} on ${dep.date} may be this bank line`);
+  const off = takenOffBlock(credit, { credits, changes });
+  if (off) return hand(off);
   return { state: 'ok', diff: 0, amount: c2(credit.amount), day: d };
 }
 
@@ -333,15 +382,15 @@ export function handHints({ entries = [], lines = [], handTies = {}, people = []
  * Confirmed "Cash to an admin" payments whose one bank line, tied to them alone, shows how the money came (pure).
  * Returns [{ kind: 'setMethod', payNo, bp, lineKey, method, amount, d }].
  */
-export function methodHints({ payments = [], tiesOf = () => ({ ties: [], loose: [] }), lineOf = () => null, inBatch = new Set() } = {}) {
+export function methodHints({ payments = [], tiesOf = () => ({ ties: [], loose: [] }), lineOf = () => null, inBatch = new Set(), all = payments } = {}) {
   const out = [];
   for (const p of payments) {
     if (!p || p.status !== 'confirmed' || p.method !== CASH_ADMIN || p.topUpOf || inBatch.has(p.no)) continue;
     const { ties, loose } = tiesOf(p.no);
-    if (loose.length || ties.length !== 1 || ties[0].nos.some((n) => n !== p.no)) continue;
+    if (loose.length || ties.length !== 1 || ties[0].nos.some((n) => n !== p.no && !all.some((x) => x && x.no === n && x.topUpOf === p.no))) continue;
     const line = lineOf(ties[0].key), says = line ? lineSays(line.desc) : '';
     if (!says) continue;
-    const extra = c2(c2(line.in) - c2(p.amount));
+    const extra = c2(c2(line.in) - amountNow(p, all)); // with its confirmed top-ups, as methodPlan (the security review of #331)
     if (says === 'EFT' ? Math.abs(extra) > CENT : extra < -CENT || extra > CASH_FEE + CENT) continue;
     out.push({ kind: 'setMethod', payNo: p.no, bp: p.bp, lineKey: ties[0].key, method: says, amount: c2(p.amount), d: line.d });
   }

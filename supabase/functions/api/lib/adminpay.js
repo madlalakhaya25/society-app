@@ -661,6 +661,21 @@ export const adminDeposits = onCall(async (req) => {
   return { open, done: all.length - open.length, total: open.reduce((t, d) => t + Number(d.amount || 0), 0) };
 });
 
+/**
+ * 2.85.0 (the security review of #331): the one saved money-in bank line of this date and amount, or null when none or more than one
+ * fits. A deposit added or linked by hand that is a line tied to money added by hand (banklines.handTied) would count that money twice,
+ * so it is refused. tx: read the line again in that save.
+ */
+async function oneLineOf(sid, date, amount, tx = null) {
+  const c = (v) => Math.round(Number(v || 0) * 100);
+  const docs = (await db().collection(`societies/${sid}/bankLines`).where('d', '==', String(date || '')).limit(200).get()).docs;
+  const fit = docs.map((d) => ({ ...d.data(), key: d.id })).filter((l) => c(l.in) > 0 && c(l.in) === c(amount) && !(c(l.out) > 0));
+  if (fit.length !== 1) return null;
+  if (!tx) return fit[0];
+  const snap = await tx.get(db().doc(`societies/${sid}/bankLines/${fit[0].key}`));
+  return snap.exists ? { ...snap.data(), key: fit[0].key } : null;
+}
+
 export const adminDepositAdd = onCall(async (req) => {
   const { sid, date, desc, amount, secondWhy } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
@@ -669,6 +684,7 @@ export const adminDepositAdd = onCall(async (req) => {
   if (d.length < 3) fail('Copy the description from the bank statement.');
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
   if (!rules.validPastDate(String(date || ''), 2020)) fail('Please check the date.');
+  if (handTied(await oneLineOf(sid, date, amt))) fail(HAND_TIED); // 2.85.0
   const second = await secondLine(sid, admin, 'add', { date, amount: amt }, secondWhy);
   const ref = db().collection(`societies/${sid}/deposits`).doc();
   await ref.create({ id: ref.id, date, desc: d, amount: amt, status: 'open', addedBy: admin.name || 'Admin', at: new Date(), ...(second ? { second } : {}) });
@@ -703,10 +719,11 @@ export const adminDepositAssign = onCall(async (req) => {
     await log(sid, admin, 'Set aside a deposit', `${rand(d.amount)} ${d.desc}`);
     return { ok: true };
   }
+  if (handTied(await oneLineOf(sid, d.date, d.amount))) fail(HAND_TIED); // 2.85.0, and again in the save
   const second = await secondLine(sid, admin, 'link', { date: d.date, amount: Number(d.amount), id: ref.id }, secondWhy, d.second || null);
   const r = await filePayment(sid, admin, society, { bp, items, amount: d.amount, paidOn: d.date, method: 'Bank deposit', from: `Bank statement: ${d.desc}`.slice(0, 120), source: 'deposit',
     note: secondNote(second), allowDup: allowDup === true,
-    claim: { refs: [ref], check: ([snap], tx) => stillOpen(snap, tx),
+    claim: { refs: [ref], check: async ([snap], tx) => { const x = await stillOpen(snap, tx); if (handTied(await oneLineOf(sid, x.date, x.amount, tx))) fail(HAND_TIED); return x; },
       write: (tx, no, mbp, [snap]) => {
         const x = snap.data(), was = (x.before || []).concat(x.payNo || []); // the payments it was on before
         tx.update(ref, { status: 'assigned', bp: mbp, payNo: no, by: admin.name || 'Admin', decidedAt: new Date(), ...(was.length ? { before: [...new Set(was)] } : {}), ...(second ? { second } : {}) });
