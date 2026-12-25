@@ -131,7 +131,7 @@ function cardHtml(p) {
       ${p.needFrom ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="from">Open the old bank line${mine.from ? ' ✓' : ''}</button>` : ''}
       ${p.needLine === false ? '' : `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line">Open the ${p.needFrom ? 'new ' : ''}bank line${mine.line ? ' ✓' : ''}</button>`}
       ${p.needStatement ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="statement">Open the bank statement${mine.statement ? ' ✓' : ''}</button>` : ''}<div class="qpline" id="qpl-${esc(p.no)}"></div>
-      ${p.mayOverride ? overrideHtml(p, opened) : `<label class="tick"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}> Tick to confirm with others</label>
+      ${p.mayOverride ? overrideHtml(p, opened) : `<label class="check"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}><span>Tick to confirm with others</span></label>
         <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>`}`;
   }
   if (['proposed', 'accepted'].includes(p.statusNow)) {
@@ -151,7 +151,7 @@ function cardHtml(p) {
  */
 const overrideHtml = (p, opened) => `<p class="msg infonote">Claude works for you. As a super admin you may confirm this yourself as the second admin, and you are held responsible for it: your name and reason are kept and shown in This week.</p>
   <label for="qpo-${esc(p.no)}">Why you confirm it yourself (at least ${OVERRIDE_MIN} letters)</label><input id="qpo-${esc(p.no)}" maxlength="160" autocomplete="off">
-  <label class="tick"><input type="checkbox" id="qpot-${esc(p.no)}"> ${esc(OVERRIDE_TICK)}</label>
+  <label class="check"><input type="checkbox" id="qpot-${esc(p.no)}"><span>${esc(OVERRIDE_TICK)}</span></label>
   <button class="btn" type="button" data-qpover="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm as super admin</button>`;
 
 const again = () => load();
