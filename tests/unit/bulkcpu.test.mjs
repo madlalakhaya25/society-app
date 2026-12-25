@@ -203,13 +203,14 @@ test('inline open keeps as opened only the rows it served; a money kind or an un
   const base = { status: 'accepted', target: { payNo: payNo(4), bp: 'BP-0007' }, change: { lineKey: keyOf(4), from: 75, to: 80, diff: 5 }, createdAt: ago(1), expiresAt: new Date(NOW + 5 * DAY), accepted: { by: 'Admin one', byEmail: 'one@test.local', at: ago(0.5) }, reason: 'invented' };
   docs[`${S}/proposals/Q-0901`] = { ...base, no: 'Q-0901', kind: 'setAmount' };
   docs[`${S}/proposals/Q-0902`] = { ...base, no: 'Q-0902', kind: 'mystery' };
-  // One setMethod payment has a slip: it keeps Open (the slip is seen one by one).
-  docs[`${S}/payments/${payNo(3)}`].file = 'slips/invented.jpg';
+  // One setMethod payment has a slip whose link cannot be made now: it is not shown and keeps Open.
+  docs[`${S}/payments/${payNo(3)}`].file = 'slips/broken.jpg';
+  env.files.signedUrl = async (f) => { if (/broken/.test(f)) throw new Error('store down'); return `https://files.invalid/${f}`; };
   const keys = [...nos, 'Q-0901', 'Q-0902'].map((q) => `prop:${q}`);
   const r = await adminApprovalOpen(as('two', { op: 'inline', keys }));
   assert.deepStrictEqual(r.rows.map((x) => x.key), keys.slice(0, 2));
   assert.deepStrictEqual(r.refused.map((x) => x.key).sort(), keys.slice(2).sort());
-  assert.match(r.refused.find((x) => x.key === keys[2]).why, /has a slip: tap Open/);
+  assert.match(r.refused.find((x) => x.key === keys[2]).why, new RegExp(`^Could not load the slip of ${payNo(3)}; try again\\.`));
   assert.match(r.refused.find((x) => x.key === 'prop:Q-0901').why, /not shown on its line: open it on its own/);
   // What the row shows: the bank line (account digits masked), the payment as it is, the change. No name.
   const ev = r.rows[0];
@@ -226,7 +227,7 @@ test('inline open keeps as opened only the rows it served; a money kind or an un
     assert.ok(!kept(q) || !(kept(q).opened || []).some((o) => o.email === 'two@test.local'), q);
     assert.ok(!(docs[`${S}/proposals/${q}`].opened || []).some((o) => o && o.email === 'two@test.local'), q);
   }
-  assert.match(logs(docs, 'Opened in Approvals').pop().details, new RegExp(`^2 shown on their lines \\(bank line, no slip\\): ${nos[0]}, ${nos[1]}$`));
+  assert.match(logs(docs, 'Opened in Approvals').pop().details, new RegExp(`^2 shown on their lines: ${nos[0]}, ${nos[1]}$`));
   // The inbox marks those rows inline and opened; the money kinds are not inline.
   const rows = (await adminApprovals(as('two', {}))).rows;
   const of = (q) => rows.find((x) => x.key === `prop:${q}`);
@@ -268,4 +269,130 @@ test('a second admin confirms 25 setMethod rows shown on their lines in one tap,
   assert.ok(nos.every((q) => docs[`${S}/proposals/${q}`].status === 'confirmed'));
   assert.ok(Array.from({ length: 25 }, (_, i) => docs[`${S}/payments/${payNo(i + 1)}`].method).every((m) => m === 'Cash deposit'));
   env.timeBudget = undefined;
+});
+
+test('"show slips inline too" (the owner, 25 Dec 2026): a slip row is opened inline only when its slip was served; a money kind with a slip is still refused', async () => {
+  const docs = world(4);
+  docs[`${S}/payments/${payNo(1)}`].file = 'slips/one.jpg'; // a picture: shown small on the row
+  docs[`${S}/payments/${payNo(2)}`].file = 'slips/two.pdf'; // a PDF: a link
+  docs[`${S}/payments/${payNo(3)}`].archived = { driveId: 'drive-invented' }; // moved to Google Drive: counts the same as on Open
+  docs[`${S}/payments/${payNo(3)}`].driveUrl = 'https://drive.google.com/file/d/invented/view';
+  docs[`${S}/payments/${payNo(4)}`].file = 'slips/four.jpg';
+  const nos = await propose(3);
+  await adminApprovalsDecide(as('one', { step: 'accept', keys: nos.map((q) => `prop:${q}`) }));
+  const signed = [];
+  env.files.signedUrl = async (f, secs) => { signed.push([f, secs]); return `https://files.invalid/${f}?for=${secs}`; };
+  docs[`${S}/proposals/Q-0901`] = { no: 'Q-0901', kind: 'setAmount', status: 'accepted', target: { payNo: payNo(4), bp: 'BP-0007' }, change: { lineKey: keyOf(4), from: 75, to: 80, diff: 5 },
+    createdAt: ago(1), expiresAt: new Date(NOW + 5 * DAY), accepted: { by: 'Admin one', byEmail: 'one@test.local', at: ago(0.5) }, reason: 'invented' };
+  const keys = [...nos, 'Q-0901'].map((q) => `prop:${q}`);
+  const r = await adminApprovalOpen(as('two', { op: 'inline', keys }));
+  assert.deepStrictEqual(r.rows.map((x) => x.key), keys.slice(0, 3));
+  assert.deepStrictEqual(r.rows.map((x) => x.slips[0]), [
+    { payNo: payNo(1), url: 'https://files.invalid/slips/one.jpg?for=600', image: true },
+    { payNo: payNo(2), url: 'https://files.invalid/slips/two.pdf?for=600', image: false },
+    { payNo: payNo(3), drive: 'https://drive.google.com/file/d/invented/view' }]);
+  assert.deepStrictEqual(signed, [['slips/one.jpg', 600], ['slips/two.pdf', 600]], 'links for 10 minutes, as Open; the money kind\'s slip is never signed');
+  assert.deepStrictEqual(r.refused.map((x) => x.key), ['prop:Q-0901']);
+  for (const q of nos) {
+    const o = docs[`${S}/proposals/${q}`].opened.find((x) => x.email === 'two@test.local');
+    assert.ok(o.slip && o.line && o.inline, q);
+    assert.strictEqual(docs[`${S}/approvalOpens/${AP.openId(`prop:${q}`)}`].opened.find((x) => x.email === 'two@test.local').slips, 1);
+  }
+  assert.ok(!(docs[`${S}/proposals/Q-0901`].opened || []).length, 'nothing kept for the money kind');
+  // Confirm needs the slip opened (proposals.confirmBlock): the inline opening counts.
+  const c = await adminApprovalsDecide(as('two', { step: 'confirm', keys: keys.slice(0, 3) }));
+  assert.deepStrictEqual(c.results.map((x) => x.ok), [true, true, true], JSON.stringify(c.results));
+  // The page shows a picture small, loaded when it scrolls into view, full size on tap; a PDF or Drive slip as a link.
+  const page = src('web/admin/approvals.js');
+  assert.match(page, /<a class="pthumb" href="\$\{esc\(url\)\}" target="_blank" rel="noopener"[^>]*><img src="\$\{esc\(url\)\}"[^>]*loading="lazy"/);
+  assert.match(page, /pthumb nothumb/);
+});
+
+test('a slip whose link could not be made: that row is not shown and nothing is kept for it; the others are', async () => {
+  const docs = world(2);
+  docs[`${S}/payments/${payNo(1)}`].file = 'slips/one.jpg';
+  docs[`${S}/payments/${payNo(2)}`].file = 'slips/two.jpg';
+  const nos = await propose(2);
+  await adminApprovalsDecide(as('one', { step: 'accept', keys: nos.map((q) => `prop:${q}`) }));
+  env.files.signedUrl = async (f) => { if (/one/.test(f)) throw new Error('store down'); return `https://files.invalid/${f}`; };
+  const r = await adminApprovalOpen(as('two', { op: 'inline', keys: nos.map((q) => `prop:${q}`) }));
+  assert.deepStrictEqual([r.rows.map((x) => x.key), r.refused.map((x) => x.key)], [[`prop:${nos[1]}`], [`prop:${nos[0]}`]]);
+  assert.ok(!(docs[`${S}/proposals/${nos[0]}`].opened || []).some((o) => o && o.email === 'two@test.local'));
+  assert.ok(!docs[`${S}/approvalOpens/${AP.openId(`prop:${nos[0]}`)}`]);
+  const c = await adminApprovalsDecide(as('two', { step: 'confirm', keys: nos.map((q) => `prop:${q}`) }));
+  assert.deepStrictEqual(c.results.map((x) => x.ok), [false, true]);
+  assert.match(c.results[0].error, /Open .* first/);
+});
+
+/* ---------------- the review of #344 ---------------- */
+
+/** A proposal record as the store keeps it, waiting for a second admin (accepted by Admin one). The inline call reads its stored kind. */
+const waitingProp = (no, kind, target, change, more = {}) => ({ no, kind, status: 'accepted', target, change, createdAt: ago(1), expiresAt: new Date(NOW + 5 * DAY),
+  accepted: { by: 'Admin one', byEmail: 'one@test.local', at: ago(0.5) }, reason: 'invented', ...more });
+
+test('Claude (the robot) cannot show rows inline; a put-back, tieHandMoney and a row whose bank line is gone are refused', async () => {
+  const docs = world(4);
+  await assert.rejects(adminApprovalOpen(robot({ op: 'inline', keys: ['prop:Q-0001'] })), /Claude \(the robot\) cannot do this\. A person must do it in the app\./);
+  docs[`${S}/proposals/Q-0801`] = waitingProp('Q-0801', 'putBack', { payNo: payNo(1), bp: 'BP-0007' }, { lineKey: keyOf(1), method: 'Cash to an admin', diff: 0 }, { ofKind: 'setMethod', of: 'Q-0001' });
+  docs[`${S}/proposals/Q-0802`] = waitingProp('Q-0802', 'tieHandMoney', { bp: 'BP-0007' }, { lineKey: keyOf(2), entry: 'crd-BP-0007-1', amount: 80 });
+  docs[`${S}/proposals/Q-0803`] = waitingProp('Q-0803', 'setMethod', { payNo: payNo(3), bp: 'BP-0007' }, { lineKey: 'L00000000000000ff', method: 'Cash deposit', was: 'Cash to an admin', amount: 75 });
+  const r = await adminApprovalOpen(as('two', { op: 'inline', keys: ['prop:Q-0801', 'prop:Q-0802', 'prop:Q-0803'] }));
+  assert.deepStrictEqual(r.rows, []);
+  const why = Object.fromEntries(r.refused.map((x) => [x.key, x.why]));
+  assert.match(why['prop:Q-0801'], /not shown on its line: open it on its own/);
+  assert.match(why['prop:Q-0802'], /not shown on its line: open it on its own/);
+  assert.match(why['prop:Q-0803'], /bank line L000000 is not saved any more/);
+  assert.ok(!Object.keys(docs).some((p) => p.startsWith(`${S}/approvalOpens/`)), 'nothing kept');
+  assert.deepStrictEqual(AP.INLINE_KINDS, ['setMethod', 'setPaidDate', 'untieSecondLine']);
+});
+
+test('untieSecondLine shows both bank lines and keeps "line" and "from" opened; a line gone before the save keeps nothing', async () => {
+  const docs = world(3);
+  docs[`${S}/proposals/Q-0811`] = waitingProp('Q-0811', 'untieSecondLine', { payNo: payNo(1), bp: 'BP-0007' }, { lineKey: keyOf(1), fromKey: keyOf(2), amount: 75 });
+  const r = await adminApprovalOpen(as('two', { op: 'inline', keys: ['prop:Q-0811'] }));
+  assert.deepStrictEqual(r.rows[0].lines.map((l) => [l.key, !!l.from]), [[keyOf(1), false], [keyOf(2), true]]);
+  assert.match(r.rows[0].facts.find(([k]) => k === 'Change')[1], new RegExp(`take ${payNo(1)} off bank line ${keyOf(2).slice(0, 7)}`));
+  const o = docs[`${S}/proposals/Q-0811`].opened.find((x) => x.email === 'two@test.local');
+  assert.ok(o.line && o.from && o.inline && !o.slip, JSON.stringify(o));
+  // setMethod's own line only: "line", never "from".
+  docs[`${S}/proposals/Q-0812`] = waitingProp('Q-0812', 'setMethod', { payNo: payNo(3), bp: 'BP-0007' }, { lineKey: keyOf(3), method: 'Cash deposit', was: 'Cash to an admin', amount: 75 });
+  // The bank line is deleted while it is being shown (between the read and the save): nothing is kept.
+  const real = env.db.runTransaction;
+  env.db.runTransaction = (fn) => { delete docs[`${S}/bankLines/${keyOf(3)}`]; env.db.runTransaction = real; return real(fn); };
+  const gone = await adminApprovalOpen(as('two', { op: 'inline', keys: ['prop:Q-0812'] }));
+  assert.deepStrictEqual([gone.rows.length, gone.refused[0].why], [0, 'Q-0812 changed while it was being shown. Tap Open.']);
+  assert.ok(!(docs[`${S}/proposals/Q-0812`].opened || []).length);
+});
+
+test('a slip archived to Google Drive with no Drive link is not shown and not opened; links never go in the log', async () => {
+  const docs = world(2);
+  docs[`${S}/payments/${payNo(1)}`].archived = { driveId: 'drive-invented' }; // no driveUrl
+  docs[`${S}/payments/${payNo(2)}`].file = 'slips/two.jpg';
+  const nos = await propose(2);
+  await adminApprovalsDecide(as('one', { step: 'accept', keys: nos.map((q) => `prop:${q}`) }));
+  env.files.signedUrl = async (f) => `https://files.invalid/${f}?token=secret-invented`;
+  const r = await adminApprovalOpen(as('two', { op: 'inline', keys: nos.map((q) => `prop:${q}`) }));
+  assert.deepStrictEqual([r.rows.map((x) => x.key), r.refused.map((x) => x.key)], [[`prop:${nos[1]}`], [`prop:${nos[0]}`]]);
+  assert.ok(!(docs[`${S}/proposals/${nos[0]}`].opened || []).some((o) => o && o.email === 'two@test.local'));
+  assert.ok(!JSON.stringify(r.rows).includes('"file"'), 'the storage path is not sent as a field');
+  const text = JSON.stringify([logs(docs, 'Opened in Approvals'), errorsOf(docs)]);
+  assert.ok(!/files\.invalid|token|slips\//.test(text), text);
+});
+
+test('alreadyDone: a proposal already turned down or confirmed is skipped on a repeat; other rows go to their route', () => {
+  const row = { key: 'prop:Q-0007', group: 'prop' }, me = { email: 'two@test.local' };
+  assert.strictEqual(AP.alreadyDone('reject', row, { no: 'Q-0007', status: 'rejected' }, me), 'Q-0007 was already turned down.');
+  assert.strictEqual(AP.alreadyDone('reject', row, { no: 'Q-0007', status: 'accepted' }, me), '');
+  assert.strictEqual(AP.alreadyDone('confirm', row, { no: 'Q-0007', status: 'confirmed', confirmed: { byEmail: 'two@test.local' } }, me), 'Q-0007 was already confirmed by you.');
+  assert.strictEqual(AP.alreadyDone('accept', { key: 'tus:P-0001', group: 'tus' }, { status: 'accepted' }, me), '');
+  for (const t of ['Q-0007 was already turned down.', 'Q-0007 was already confirmed by you.']) assert.ok(AP.harmless(t), t);
+});
+
+test('the page keeps nothing as opened when it loads: the admin taps "Show these on the rows", 25 at a time; only https links go in', () => {
+  const page = src('web/admin/approvals.js');
+  const load = page.slice(page.indexOf('async function load()'), page.indexOf('async function load()') + 600);
+  assert.ok(!/showInline|op: 'inline'/.test(load), 'load() shows nothing inline');
+  assert.match(page, /Show these on the rows \(\$\{show\}\)/);
+  assert.match(page, /inlineWaiting\(gkey\)\.slice\(0, 25\)/);
+  assert.match(page, /const https = \(u\) => \(\/\^https:/);
 });

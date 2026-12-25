@@ -26,14 +26,23 @@ row is still checked by its own route, every check inside a save still reads its
 
 ### Changed
 - **Proposals that move no money show their evidence on the row** (**the owner's decision of 25 Dec 2026**, "2nd admin has to open every
-  single one? no bulk action?", then "yes build the first option"). For the second admin, rows of set the method, set the paid date, tie
-  a bank line to money added by hand and take a payment off its second bank line show the bank line (account numbers masked, amount,
-  date), the payment as it is now and the change. The server serves them (`adminApprovalOpen` op `inline`, at most 25 at a time) and keeps
-  each row it served as opened by that admin, on the proposal and with the row's version, exactly as Open does; so "Tick all" and Confirm
-  take 25 at once. Which kinds may is the stored proposal's kind (`approvals.INLINE_KINDS`), never the page's; an unknown kind counts as
-  money. A row whose payment has a slip, a row whose bank line is not saved, and every row that moves money (setAmount, topUp,
-  removeCopy, moveToLine, undoInsideCopy, declinePending, bookBankLine, put-backs, undo suggestions, repairs, top-ups, ties) keep Open,
-  one by one. A row that changed after it was shown says "changed since you opened it" at Confirm.
+  single one? no bulk action?", then "yes build the first option"). For the second admin, each group of set the method, set the paid
+  date and take a payment off its second bank line has "Show these on the rows (N)": one tap shows up to 25 rows' bank lines (account
+  numbers masked, amount, date), the payment as it is now and the change. The server serves them (`adminApprovalOpen` op `inline`) and
+  keeps each row it served as opened by that admin, on the proposal and with the row's version, exactly as Open does (its own line only
+  when that line was served, the line it is on now only when that was; the bank lines read again in the save); so "Tick all" and Confirm
+  take 25 at once. Nothing is kept as opened when the page loads. Which kinds may is the stored proposal's kind (`approvals.INLINE_KINDS`), never the page's; an unknown kind counts as
+  money. A row whose bank line is not saved, tieHandMoney (it counts in the rand caps and decides whose money a line is), and every row
+  that moves money (setAmount, topUp, removeCopy, moveToLine, undoInsideCopy, declinePending, bookBankLine, put-backs, undo suggestions,
+  repairs, top-ups, ties) keep Open, one by one. A row that changed after it
+  was shown says "changed since you opened it" at Confirm.
+- **Their slips show on the row too** (**the owner's decision of 25 Dec 2026**, "show slips inline too"). For those kinds only, the
+  payment's slip is served in the same tap as Open serves it (a link made for 10 minutes before the save, or its https Google Drive
+  link): a picture shows small, loaded only when the row scrolls into view, and opens full size on tap; a PDF or a Drive slip is a link.
+  The slip counts as opened only when its link was made, in the same save as the row's version; a slip that could not be served
+  (including one moved to Drive with no Drive link) leaves that row not shown, with nothing kept for it (2.87.2's rule), and it keeps
+  Open. Links never go in the log or errors/; the page puts only https links in a picture or a link. 25 signed links cost about 6–10 ms
+  of CPU a call (measured), inside the same 25 a call and time budget.
 
 ## [2.88.2] - 2026-12-25
 

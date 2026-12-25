@@ -516,20 +516,23 @@ export function alreadyDone(step, row, rec, admin) {
 /**
  * The owner's decision of 25 Dec 2026 ("2nd admin has to open every single one? no bulk action?", then "yes build the first option"):
  * Claude's proposals of these kinds change a record and move no money, hide none and change no hold: their bank line, the payment as it
- * is and the change show on the row itself, and showing them counts as this admin opening them, so a second admin can tick all and
- * Confirm 25 at once. Every other kind (setAmount, topUp, removeCopy, moveToLine, undoInsideCopy, declinePending, bookBankLine, a
- * put-back, any kind not named here) and every other row (undo suggestions, repairs, top-ups, ties) keeps its own Open, one by one.
+ * is and the change show on the row itself when the admin taps "Show these on the rows", and showing them counts as this admin opening
+ * them, so a second admin can tick all and Confirm 25 at once. Every other kind (setAmount, topUp, removeCopy, moveToLine, undoInsideCopy,
+ * declinePending, bookBankLine, tieHandMoney, a put-back, any kind not named here) and every other row (undo suggestions, repairs,
+ * top-ups, ties) keeps its own Open, one by one.
  * The kind is the stored proposal's (rowFacts), never the page's.
  */
-export const INLINE_KINDS = Object.freeze(['setMethod', 'setPaidDate', 'tieHandMoney', 'untieSecondLine']);
+// The review of #344: tieHandMoney is not one of them: it counts in the rand caps and decides whose money a bank line is, so it keeps Open.
+export const INLINE_KINDS = Object.freeze(['setMethod', 'setPaidDate', 'untieSecondLine']);
 /** May this row's evidence be shown on the row (by its stored kind)? */
 export const inlineKind = (row) => !!row && row.group === 'prop' && INLINE_KINDS.includes(row.kind);
 
 /**
  * Why this proposal's evidence cannot be shown on the row and counted as opened, or '' (pure). prop: the stored proposal; pay: its
- * payment now (or null); lines: Map(key => saved bank line) of the lines read. Only while it waits; never when it needs a slip or a bank
- * statement (those are opened one by one, so the slip itself is seen); and only when every bank line it needs is saved (the evidence must
- * exist: nothing is counted as opened when nothing was shown).
+ * payment now (or null); lines: Map(key => saved bank line) of the lines read. Only while it waits; never when it needs a bank statement
+ * (opened one by one); only when every bank line it needs is saved and there is something to show (the evidence must exist: nothing is
+ * counted as opened when nothing was shown). The owner's decision of 25 Dec 2026, "show slips inline too": a payment's slip no longer
+ * stops it here; the server serves the slip with the row, and a slip that could not be served stops that row (adminApprovalOpen).
  */
 export function inlineBlock(row, prop, pay, lines) {
   const no = (prop && prop.no) || idOfKey(row && row.key);
@@ -537,14 +540,15 @@ export function inlineBlock(row, prop, pay, lines) {
   if (!inlineKind({ group: 'prop', kind: prop.ofKind && prop.kind === 'putBack' ? 'putBack' : prop.kind })) return `${no} is not shown on its line: open it on its own (tap Open).`;
   const st = P.statusNow(prop);
   if (!P.WAITING.includes(st)) return `${no} is ${st} now.`;
-  if (pay && (pay.file || (pay.archived && pay.archived.driveId))) return `${no} has a slip: tap Open, so you see the slip.`;
   if (prop.needStatement) return `${no} needs its bank statement: tap Open.`;
   const need = needLines(prop);
-  if (!need.length) return `${no} has no bank line to show: tap Open.`;
+  if (!need.length && !slipOn(pay)) return `${no} has no bank line or slip to show: tap Open.`;
   const gone = need.filter((k) => !(lines && lines.get(k)));
   if (gone.length) return `${no}: bank line ${gone.map((k) => String(k).slice(0, 7)).join(', ')} is not saved any more. Fix it by hand.`;
   return '';
 }
+/** Has this payment a slip (in the app or in Google Drive; as topup.hasSlip)? */
+export const slipOn = (pay) => !!(pay && (pay.file || (pay.archived && pay.archived.driveId)));
 /** The bank lines a proposal's second admin must see: its own (unless needLine is false) and, for a move or untie, the one it is on. */
 export const needLines = (prop) => [prop && prop.needLine !== false ? (prop.change || {}).lineKey : '', ((prop && prop.change) || {}).fromKey].filter(Boolean);
 
@@ -563,8 +567,7 @@ export function inlineEvidence(prop, pay, lines) {
   else if (t.bp) out.facts.push(['Member', String(t.bp)]);
   const change = {
     setMethod: () => `method ${ch.was || (pay && pay.method) || ''} to ${ch.method}`,
-    setPaidDate: () => `paid date ${ch.was || (pay && pay.paidOn) || ''} to ${ch.date} (the bank line's date: ${(lines.get(ch.lineKey) || {}).d || ''})`,
-    tieHandMoney: () => `tie the bank line to money paid ahead added by hand (${R(ch.amount)}${ch.day ? `, ${ch.day}` : ''})`,
+    setPaidDate: () => `paid date ${ch.was || (pay && pay.paidOn) || ''} to ${ch.date} (${ch.lineKey ? `the bank line's date: ${(lines.get(ch.lineKey) || {}).d || ''}` : `the slip's date${(prop.evidence || {}).slipDate ? `: ${prop.evidence.slipDate}` : ''}`})`,
     untieSecondLine: () => `take ${t.payNo} off bank line ${String(ch.fromKey || '').slice(0, 7)}; it stays on ${String(ch.lineKey || '').slice(0, 7)}`,
   }[prop.kind];
   if (change) out.facts.push(['Change', change()]);

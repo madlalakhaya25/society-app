@@ -299,10 +299,12 @@ export const adminApprovalOpen = onCall(async (req) => {
 /**
  * 2.88.3 (the owner's decision of 25 Dec 2026, "yes build the first option"): the rows of Claude's proposals that move no money show
  * their evidence on the row, and each row whose evidence the server served is kept as opened by this admin, exactly as Open keeps it:
- * on the proposal (its bank lines, so its own Confirm accepts it) and in approvalOpens with the row's version (approvals.versionOf), so a
- * row that changed afterwards says "changed since you opened it" at Confirm. Only rows of INLINE_KINDS (the stored proposal's kind, never
- * the page's) that wait, need no slip and no statement, and whose every bank line is saved; any other row is refused with why and keeps
- * its own Open. Read in one go, kept in one save, one log line. Stops for time as a decide does (budget.js).
+ * on the proposal (its bank lines, and its slip when one was served, so its own Confirm accepts it) and in approvalOpens with the row's
+ * version (approvals.versionOf), so a row that changed afterwards says "changed since you opened it" at Confirm. Only rows of INLINE_KINDS
+ * (the stored proposal's kind, never the page's) that wait, need no statement, and whose every bank line is saved and whose slip, when
+ * the payment has one, was served ("show slips inline too", the owner, 25 Dec 2026); any other row is refused with why and keeps its own
+ * Open. Read in one go, kept in one save, one log line. Stops for time as a decide does (budget.js); signing a slip's link is a call to
+ * the file store (waiting, little CPU) and is counted in the row's time.
  */
 async function inlineOpen(sid, admin, keys) {
   const list = [...new Set((Array.isArray(keys) ? keys : []).map(String))];
@@ -326,7 +328,19 @@ async function inlineOpen(sid, admin, keys) {
     const prop = recs.get(row.key), pay = prop ? pays.get((prop.target || {}).payNo) || null : null;
     const why = AP.inlineBlock(row, prop, pay, lines);
     if (why) { refused.push({ key: row.key, why }); continue; }
-    served.push({ key: row.key, no: prop.no, v: AP.versionOf(row.key, prop), ev: AP.inlineEvidence(prop, pay, lines), from: !!(prop.change || {}).fromKey });
+    // The owner's decision of 25 Dec 2026, "show slips inline too": the slip is served with the row as Open serves it (a link for 10
+    // minutes, or its Google Drive link). A payment with a slip whose link could not be made is not shown and nothing is kept for it
+    // (2.87.2's rule: a slip that should show and did not).
+    let slip = null;
+    if (hasSlip(pay)) {
+      slip = await slipOf(pay);
+      if (!slip) { refused.push({ key: row.key, why: SLIP_FAILED(pay.no) }); budget.row(); continue; }
+      if (slip.url) slip.image = !/\.pdf$/i.test(String(pay.file || '')); // a picture shows small on the row; a PDF is a link
+    }
+    const ev = AP.inlineEvidence(prop, pay, lines);
+    // The review of #344: "line" is kept only when the proposal's own line was served, "from" only when the line it is on now was.
+    const ch = prop.change || {}, has = (k, from) => !!k && ev.lines.some((l) => l.key === k && !!l.from === from);
+    served.push({ key: row.key, no: prop.no, v: AP.versionOf(row.key, prop), ev: { ...ev, slips: slip ? [slip] : [] }, line: has(ch.lineKey, false), from: has(ch.fromKey, true), slip: !!slip });
     budget.row();
   }
   if (!served.length) return { ok: true, rows: [], refused, ...(remaining.length ? { remaining } : {}) };
@@ -334,21 +348,24 @@ async function inlineOpen(sid, admin, keys) {
   const kept = [], late = [];
   await db().runTransaction(async (tx) => {
     kept.length = 0; late.length = 0; // a save tried again starts over
-    const snaps = await tx.getAll(...served.flatMap((x) => [db().doc(`${S(sid)}/proposals/${x.no}`), openRef(sid, x.key)]));
+    // The review of #344: the bank lines shown are read again in the save; a row whose line is gone meanwhile is not kept.
+    const lineKeysNow = [...new Set(served.flatMap((x) => x.ev.lines.map((l) => l.key)))];
+    const snaps = await tx.getAll(...served.flatMap((x) => [db().doc(`${S(sid)}/proposals/${x.no}`), openRef(sid, x.key)]), ...lineKeysNow.map((k) => db().doc(`${S(sid)}/bankLines/${k}`)));
+    const still = new Set(lineKeysNow.filter((k, i) => snaps[2 * served.length + i].exists));
     const at = new Date();
     served.forEach((x, i) => {
       const cur = snaps[2 * i].data(), open = snaps[2 * i + 1].data() || {};
-      if (!cur || !P.WAITING.includes(P.statusNow(cur)) || AP.versionOf(x.key, cur) !== x.v) { late.push({ key: x.key, why: `${x.no} changed while it was being shown. Tap Open.` }); return; }
+      if (!cur || !P.WAITING.includes(P.statusNow(cur)) || AP.versionOf(x.key, cur) !== x.v || x.ev.lines.some((l) => !still.has(l.key))) { late.push({ key: x.key, why: `${x.no} changed while it was being shown. Tap Open.` }); return; }
       const mine = Array.isArray(cur.opened) ? cur.opened.slice() : [];
       const j = mine.findIndex((o) => o && String(o.email).toLowerCase() === admin.email);
-      mine[j >= 0 ? j : mine.length] = { ...(j >= 0 ? mine[j] : { email: admin.email, name: admin.name }), line: at, ...(x.from ? { from: at } : {}), inline: at };
+      mine[j >= 0 ? j : mine.length] = { ...(j >= 0 ? mine[j] : { email: admin.email, name: admin.name }), ...(x.line ? { line: at } : {}), ...(x.from ? { from: at } : {}), ...(x.slip ? { slip: at } : {}), inline: at };
       tx.update(db().doc(`${S(sid)}/proposals/${x.no}`), { opened: mine });
       const was = (Array.isArray(open.opened) ? open.opened : []).filter((o) => o && String(o.email).toLowerCase() !== admin.email);
-      was.push({ email: admin.email, name: admin.name, at, slips: 0, lines: x.ev.lines.length, v: x.v, inline: true });
+      was.push({ email: admin.email, name: admin.name, at, slips: x.slip ? 1 : 0, lines: x.ev.lines.length, v: x.v, inline: true });
       tx.set(openRef(sid, x.key), { ...open, key: x.key, opened: was.slice(-OPEN_KEEP) });
       kept.push(x);
     });
-    if (kept.length) log(sid, admin, 'Opened in Approvals', `${kept.length} shown on their lines (bank line, no slip): ${kept.map((x) => x.no).join(', ')}`, tx);
+    if (kept.length) log(sid, admin, 'Opened in Approvals', `${kept.length} shown on their lines: ${kept.map((x) => `${x.no}${x.slip ? ' (slip)' : ''}`).join(', ')}`, tx);
   });
   refused.push(...late);
   return { ok: true, rows: kept.map((x) => ({ key: x.key, ...x.ev })), refused, ...(remaining.length ? { remaining } : {}) };

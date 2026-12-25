@@ -86,10 +86,12 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   payment or bank line; Claude answers with a proposal or says why it cannot. Undoing a copy through Approvals needs two admins (by hand,
   still one). Members see nothing new; never in a post.
   Since 2.88.3 (**the owner's decision of 25 Dec 2026**, "yes build the first option"): Claude's proposals that move no money (set the
-  method, set the paid date, tie a bank line to money added by hand, take a payment off its second bank line) show their bank line, the
-  payment as it is and the change on the row; showing it counts as the second admin opening it, so they can tick all and confirm 25 at
-  once. A row whose payment has a slip, and every row that moves money (amounts, top-ups, removing a copy, moving to a line, undoing,
-  declining, booking a bank line, undo suggestions, repairs), is still opened one by one. Bulk accept sends the rest by itself when the
+  method, set the paid date, take a payment off its second bank line) show their bank line, the payment as it is and the change on the
+  row when the second admin taps "Show these on the rows" (25 a tap), and (**the owner's decision of 25 Dec 2026**, "show slips inline too") the payment's slip
+  as a small picture that opens full size; showing it counts as the second admin opening it, so they can tick all and confirm 25 at
+  once. A slip that could not be shown leaves that row to be opened by hand. Every row that moves money (amounts, top-ups, removing a
+  copy, moving to a line, undoing, declining, booking a bank line, tying a line to money added by hand, undo suggestions, repairs) is
+  still opened one by one. Bulk accept sends the rest by itself when the
   server stops for time.
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.
