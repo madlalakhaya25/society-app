@@ -48,6 +48,27 @@ nothing new (a removed copy was never counted and is hidden from them, as a with
   of the same line were two lines, so a "Possible doubles" flag (P-0904 and P-0916) was refused with "The bank shows 2 lines". Flags now
   read each saved bank line once, as top-ups (2.84.1) and Bank vs app do ("May have paid" too).
 
+### Security review
+The security review of the pull request (#331) asked for these before it is merged; each attack has a unit test.
+- **Money added by hand that was later taken off still counted** (high): a copy of it could be removed, or a bank line tied to it, after
+  an admin took some or all of it off. Both are now refused when an admin took money paid ahead off that member after it was added
+  (a credit line by an admin, not "Used for" a contribution, or a credit change), checked again in the save.
+- **A removed copy of money added by hand left its line free** (high): the line could be recorded again and the hand entry used for
+  another copy or tie, so the money counted twice. Now the line is tied to that money in the same save (as "Tie a bank line to money
+  added by hand" does); a put-back unties both; a put-back is refused when the line is tied by anything else; a hand entry is used once.
+  The line must name that member alone (their BP number, or a name that fits only them), as for a tie.
+- **No date check on removing a copy** (medium-high): refused when the copy's paid date, or a date read on its slip, is more than 3 days
+  from its bank line, or after the end of the newest saved statement (its own money may be in the next one).
+- **A hand-tied line could still be recorded as a deposit** (medium): adding or linking a deposit is refused when its date and amount fit
+  exactly one saved bank line and that line is tied to money added by hand (checked again in the save), and a deposit is never matched
+  to such a line by date and amount.
+- **"Untie from money added by hand"** (medium-low): a two-admin fix in Bank vs app. A super admin asks, a different full admin approves
+  in To do; no 30-day limit (a put-back has one). No money moves: the line is free again and the money added by hand stays.
+- **Read again in the save** (low): removing a copy reads the member's waiting payments, the hand entries other lines hold and the bank
+  lines nearby again in its save; a tie reads the payments with no bank line and the deposits added by hand that fit the line again.
+- **Cash method hints counted a payment without its top-ups** (low): they now count what it counts with its confirmed top-ups, as the
+  check that makes the change does.
+
 ## [2.84.2] - 2026-12-25
 
 **Claude flags for admins** (the owner's decision of 24 December 2026: Claude only suggests and flags; people decide). Claude can now

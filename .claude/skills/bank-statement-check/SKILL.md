@@ -372,6 +372,11 @@ a confirmed one can be put back within 30 days. Members see nothing new.
    already past; a line that is parked, tied, recorded or held by another proposal; a hand entry already held by a line; a payment of
    the same money with no bank line (it may be that line's money); a method the line does not show, or a line that is not the
    payment's amount (up to R5 more on a cash deposit). Caps: the money each is about counts (R500 a proposal, R2,000 a day).
+   Since the security review of #331 also: a copy whose paid date or slip date is more than 3 days from its line, or after the newest
+   saved statement ends; a copy of money added by hand whose line does not name that member alone; money added by hand that an admin
+   took off (any of it) later; a deposit added by hand with no line key that fits the line. A removed copy of money added by hand ties
+   its line to that money (the line is used). A wrong hand tie is taken off by two admins ("Untie from money added by hand" in Bank vs
+   app, a super admin asks): never by Claude.
 4. Tell the owner: "N bank-line proposals are in Fix the money > Claude's proposals" and which kinds are still switched off.
 
 ## 7. Telling the owner and the admins

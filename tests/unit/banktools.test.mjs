@@ -17,6 +17,11 @@ import { adminProposalAdd, adminProposals, adminProposalOpen, adminProposalDecid
 import { ROBOT_EMAIL, robotWhat } from '../../supabase/functions/api/lib/robot.js';
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { hiddenFromMember } from '../../supabase/functions/api/lib/reads.js';
+import { depositKeys } from '../../supabase/functions/api/lib/banklines.js';
+import { adminDepositAdd, adminDepositAssign } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminUntieHand } from '../../supabase/functions/api/lib/adminbanktools.js';
+import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
+import * as rules from '../../supabase/functions/api/lib/rules.js';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
 const K1 = 'L00000000000000a1', K2 = 'L00000000000000b2', K3 = 'L00000000000000c3', K4 = 'L00000000000000d4', K5 = 'L00000000000000e5';
@@ -61,6 +66,7 @@ function world() {
     [`${S}/statementLines/${K4}`]: { key: K4, d: day(8), desc: 'CASH DEPOSIT BP0001', amount: 105, payNos: ['P-0003'], bp: 'BP-0001', how: 'admin' },
     [`${S}/bankLines/${K4}`]: { key: K4, d: day(8), desc: 'CASH DEPOSIT BP0001', in: 105, out: 0, fee: 0, bal: 330 },
     [`${S}/private/counters`]: { nextPay: 10 },
+    [`${S}/stats/statements`]: { list: [{ from: day(40), to: day(1) }] },
   };
   env.db = memDb(docs); env.secret = () => 'x'; env.files = { upload: async () => {}, remove: async () => {}, signedUrl: async () => 'https://files.invalid/x' }; env.waitUntil = null;
 }
@@ -110,7 +116,7 @@ const copyFacts = (more = {}) => {
   const p = { no: 'P-0002', bp: 'BP-0001', amount: 75, status: 'to-check', method: 'Bank deposit', paidOn: day(10), source: 'statement' };
   return { p, member: { bp: 'BP-0001', status: 'active', calls: { 'L-0001': 'paid' }, creditLog: [] }, ties: [{ key: K1, nos: ['P-0001', 'P-0002'] }], loose: [],
     line: { key: K1, d: day(10), desc: 'BP0001 PAYMENT RECEIVED', in: 75, out: 0 }, owners: { 'P-0001': { bp: 'BP-0001', status: 'confirmed', amount: 75 }, 'P-0002': { bp: 'BP-0001', status: 'to-check', amount: 75 } },
-    waiting: [p], openCalls: [], society: { levy: 75 }, now: NOW, ...more };
+    waiting: [p], openCalls: [], society: { levy: 75 }, now: NOW, statementTo: day(1), people: [{ bp: 'BP-0001', n: 'Made', s: 'Up' }, { bp: 'BP-0002', n: 'Also', s: 'Invented' }], ...more };
 };
 const copyProp = (copyOf = 'P-0001') => ({ no: 'Q-0001', kind: 'removeCopy', target: { payNo: 'P-0002', bp: 'BP-0001' }, change: { lineKey: K1, copyOf } });
 
@@ -143,7 +149,7 @@ test('removeCopy of money added by hand: the same money on the bank line\'s day,
   const f = copyFacts({ ties: [{ key: K1, nos: ['P-0002'] }], credits: [{ ...credit, entry }] });
   assert.strictEqual(B.copyPlan(copyProp(entry), f).state, 'ok');
   assert.match(B.copyPlan(copyProp(entry), { ...f, credits: [{ ...credit, at: ago(4), entry }] }).why, /not the same day/);
-  assert.match(B.copyPlan(copyProp(entry), { ...f, handTies: { [entry]: { key: K3 } } }).why, /tied to bank line/);
+  assert.match(B.copyPlan(copyProp(entry), { ...f, handTies: { [entry]: { key: K3 } } }).why, /already used for bank line/);
   assert.match(B.copyPlan(copyProp(entry), { ...f, proved: new Set([entry]) }).why, /another bank line already holds/);
   assert.match(B.copyPlan(copyProp(entry), { ...f, credits: [{ ...credit, by: 'The app', entry }] }).why, /not added by hand/);
   assert.match(B.copyPlan(copyProp(entry), { ...f, ties: [{ key: K1, nos: ['P-0002', 'P-0007'] }] }).why, /tied to P-0007 too/);
@@ -360,4 +366,161 @@ test('the candidates for copies, and one proposal at a time for each bank line a
   await proposeTie();
   // Another member's entry on the same line: the line is held by the waiting one.
   assert.match(await err(proposeTie()), /bank line L000000 already has a proposal waiting|already has a proposal waiting/);
+});
+
+/* ---------------- The security review of #331 (25 Dec 2026): each attack, refused ---------------- */
+
+const HAND_DAY = rules.saDay(HAND_AT.getTime());
+/** A copy of money added by hand: BP-0002's R150 added on HAND_DAY, and P-0005 (R150, waiting) recorded from the line of that day. */
+function handWorld() {
+  world();
+  delete docs[`${S}/bankLines/${K3}`];
+  docs[`${S}/bankLines/${K5}`] = { key: K5, d: HAND_DAY, desc: 'BP0002 PAYMENT RECEIVED', in: 150, out: 0, fee: 0, bal: 400 };
+  docs[`${S}/payments/P-0005`] = { no: 'P-0005', bp: 'BP-0002', amount: 150, status: 'to-check', method: 'Bank deposit', paidOn: HAND_DAY, items: [], recordedBy: 'rec@test.local', receivedAt: ago(3), source: 'statement' };
+  docs[`${S}/deposits/dep-0005`] = { id: 'dep-0005', date: HAND_DAY, amount: 150, status: 'assigned', bp: 'BP-0002', payNo: 'P-0005', lineKey: K5 };
+}
+const proposeHandCopy = () => adminProposalAdd(robot({ kind: 'removeCopy', payNo: 'P-0005', lineKey: K5, copyOf: ENTRY, reason: 'same line 150 added by hand' }));
+async function confirmed(no) {
+  await adminProposalDecide(as('one', { step: 'accept', no }));
+  await adminProposalOpen(as('two', { no, what: 'line' }));
+  return adminProposalDecide(as('two', { step: 'confirm', no }));
+}
+/** Change the records at the start of the save that reads path (as another admin could, between the checks and the save). */
+function midSave(path, change) {
+  const real = env.db.runTransaction;
+  let done = false;
+  env.db.runTransaction = (fn) => real((tx) => {
+    const hit = (rs) => { if (!done && rs.some((r) => r.path === `${S}/${path}`)) { done = true; change(); } };
+    const g = tx.get, ga = tx.getAll;
+    tx.get = async (r) => { hit([r]); return g(r); };
+    tx.getAll = async (...rs) => { hit(rs); return ga(...rs); };
+    return fn(tx);
+  });
+}
+
+test('review 1: money added by hand that an admin took off later is not whole: no copy of it removed, no line tied to it', () => {
+  const credit = { amount: 75, reason: 'Paid ahead', by: 'Admin rec', at: new Date(`${day(10)}T08:00:00Z`) }, entry = B.entryOf('BP-0001', credit);
+  const f = copyFacts({ ties: [{ key: K1, nos: ['P-0002'] }], credits: [{ ...credit, entry }] });
+  const off = { amount: -75, reason: 'Added by mistake', by: 'Admin one', at: ago(5) };
+  assert.match(B.copyPlan(copyProp(entry), { ...f, credits: [{ ...credit, entry }, off] }).why, /took R75 .* off/);
+  assert.match(B.copyPlan(copyProp(entry), { ...f, changes: [{ no: 'K-0001', amount: -20, status: 'confirmed', at: ago(5) }] }).why, /taken off \(K-0001\)/);
+  // Used for a contribution (the app), or taken off before it was added: not this money.
+  assert.strictEqual(B.copyPlan(copyProp(entry), { ...f, credits: [{ ...credit, entry }, { amount: -75, reason: 'Used for L-0002', by: 'The app', at: ago(5) }] }).state, 'ok');
+  assert.strictEqual(B.copyPlan(copyProp(entry), { ...f, credits: [{ ...credit, entry }, { ...off, at: ago(30) }] }).state, 'ok');
+  assert.match(B.handTiePlan(tieProp, tieFacts({ credits: [tieFacts().credit, { ...off, at: ago(2) }] })).why, /took R75 .* off/);
+  assert.match(B.handTiePlan(tieProp, tieFacts({ changes: [{ no: 'K-0002', amount: -10, at: ago(2) }] })).why, /taken off \(K-0002\)/);
+});
+
+test('review 1: credit taken off after the facts were read, before the save: the tie is refused in the save', async () => {
+  world();
+  const r = await proposeTie();
+  midSave(`bankLines/${K3}`, () => {
+    const m = docs[`${S}/members/BP-0002`];
+    m.creditLog = [...m.creditLog, { amount: -75, reason: 'Added by mistake', by: 'Admin one', at: new Date() }];
+    m.credit = 0;
+  });
+  assert.match(await err(confirmed(r.no)), /cannot be made now: an admin took R75 of money paid ahead off/);
+  assert.strictEqual(docs[`${S}/bankLines/${K3}`].handTie, undefined, 'not tied');
+});
+
+test('review 2: a removed copy of money added by hand ties its line to that money in the same save; the entry is used once; put back unties', async () => {
+  handWorld();
+  const r = await proposeHandCopy();
+  const out = await confirmed(r.no);
+  assert.strictEqual(out.results[0].status, 'confirmed', JSON.stringify(out.results[0]));
+  assert.strictEqual(pay('P-0005').status, 'withdrawn');
+  const l = docs[`${S}/bankLines/${K5}`];
+  assert.deepStrictEqual([l.handTie.entry, l.handTie.prop, l.handTie.copy, docs[`${S}/private/handTies`].ties[ENTRY].key], [ENTRY, r.no, 'P-0005', K5]);
+  // The line is used: never recorded again by hand, and the hand entry never tied to another line.
+  assert.match(await err(adminDepositAdd(as('one', { date: HAND_DAY, desc: 'BP0002 PAYMENT RECEIVED', amount: 150 }))), /tied to money paid ahead/);
+  docs[`${S}/bankLines/${K3}`] = { key: K3, d: day(19), desc: 'BP0002 PAYMENT RECEIVED', in: 150, out: 0, fee: 0, bal: 225 };
+  assert.match(await err(proposeTie()), /already used for bank line|tied to bank line/);
+  // Put back: the copy waits again and the line and the entry are untied in the same save.
+  const pb = await adminProposalPutBack(as('one', { no: r.no, reason: 'it was real money' }));
+  await adminProposalOpen(as('two', { no: pb.no, what: 'line' }));
+  await adminProposalDecide(as('two', { step: 'confirm', no: pb.no }));
+  assert.deepStrictEqual([pay('P-0005').status, docs[`${S}/bankLines/${K5}`].handTie, docs[`${S}/private/handTies`].ties[ENTRY]], ['to-check', null, undefined]);
+});
+
+test('review 2: the hand path needs the line to name the member; a put-back is refused when the line is tied by something else', () => {
+  const credit = { amount: 75, reason: 'Paid ahead', by: 'Admin rec', at: new Date(`${day(10)}T08:00:00Z`) }, entry = B.entryOf('BP-0001', credit);
+  const f = copyFacts({ ties: [{ key: K1, nos: ['P-0002'] }], credits: [{ ...credit, entry }] });
+  assert.deepStrictEqual(B.copyPlan(copyProp(entry), f).hand, { entry, day: day(10), amount: 75 });
+  assert.match(B.copyPlan(copyProp(entry), { ...f, line: { ...f.line, desc: 'PAYMENT RECEIVED' } }).why, /does not point at BP-0001 alone/);
+  assert.match(B.copyPlan(copyProp(entry), { ...f, line: { ...f.line, desc: 'BP0001 BP0002 PAYMENT' } }).why, /does not point at BP-0001 alone/);
+  assert.strictEqual(B.copyPlan(copyProp(), copyFacts()).hand, undefined, 'a copy of a payment ties nothing');
+  const orig = { no: 'Q-0001' }, p = { no: 'P-0002', status: 'withdrawn', withdrawn: { prop: 'Q-0001' }, amount: 75 };
+  assert.strictEqual(B.copyBackPlan(orig, { p, line: { key: K1, handTie: { entry, prop: 'Q-0001' } } }).state, 'ok');
+  assert.match(B.copyBackPlan(orig, { p, line: { key: K1, handTie: { entry, prop: 'Q-0009' } } }).why, /would count it twice/);
+  assert.match(B.copyBackPlan(orig, { p, line: { key: K1, handTie: { entry } } }).why, /would count it twice/);
+});
+
+test('review 3: removeCopy checks the copy\'s dates: within 3 days of the line, never after the newest saved statement', () => {
+  const why = (more) => B.copyPlan(copyProp(), copyFacts(more)).why || 'ok';
+  const p = copyFacts().p;
+  assert.match(why({ p: { ...p, paidOn: day(15) } }), /more than 3 days apart/);
+  assert.match(why({ p: { ...p, robotRead: { date: day(4) } } }), /more than 3 days apart/);
+  assert.match(why({ p: { ...p, proofRead: { dates: [day(20)] } } }), /more than 3 days apart/);
+  assert.strictEqual(why({ p: { ...p, paidOn: day(8), robotRead: { date: day(11) } } }), 'ok');
+  assert.match(why({ p: { ...p, paidOn: day(8) }, statementTo: day(9) }), /after the newest saved statement ends/);
+  assert.match(why({ statementTo: '' }), /no bank statement is saved/);
+  assert.deepStrictEqual(B.payDays({ paidOn: day(3), robotRead: { date: 'not a day' }, proofRead: { dates: [day(3), day(4)] } }), [day(3), day(4)]);
+});
+
+test('review 4: a hand-tied line is never recorded by hand: deposits by date and amount skip it; adding or linking one is refused', async () => {
+  const tied = { key: K3, d: day(19), in: 150, handTie: { entry: ENTRY } }, free = { key: K2, d: day(19), in: 150 };
+  assert.strictEqual(depositKeys([{ id: 'd1', date: day(19), amount: 150 }], [tied]).size, 0);
+  assert.strictEqual(depositKeys([{ id: 'd1', date: day(19), amount: 150 }], [tied, free]).get('d1'), K2, 'the free line of that day');
+  world();
+  docs[`${S}/bankLines/${K3}`].handTie = { entry: ENTRY, bp: 'BP-0002', prop: 'Q-0009' };
+  assert.match(await err(adminDepositAdd(as('one', { date: day(19), desc: 'BP0002 PAYMENT RECEIVED', amount: 150 }))), /tied to money paid ahead/);
+  docs[`${S}/deposits/dep0009`] = { id: 'dep0009', date: day(19), desc: 'BP0002 PAYMENT RECEIVED', amount: 150, status: 'open', addedBy: 'Admin one' };
+  assert.match(await err(adminDepositAssign(as('one', { id: 'dep0009', bp: 'BP-0002', items: ['L-0002'] }))), /tied to money paid ahead/);
+  // Tied while the link was being saved: refused in the save.
+  docs[`${S}/bankLines/${K3}`].handTie = null;
+  midSave('deposits/dep0009', () => { docs[`${S}/bankLines/${K3}`].handTie = { entry: ENTRY, bp: 'BP-0002', prop: 'Q-0009' }; });
+  assert.match(await err(adminDepositAssign(as('one', { id: 'dep0009', bp: 'BP-0002', items: ['L-0002'] }))), /tied to money paid ahead/);
+  assert.strictEqual(docs[`${S}/deposits/dep0009`].status, 'open');
+});
+
+test('review 5: "Untie from money added by hand": a super admin asks, a different full admin approves, at any time; no money moves', async () => {
+  world();
+  docs[`${S}/bankLines/${K3}`].handTie = { entry: ENTRY, bp: 'BP-0002', amount: 150, day: HAND_DAY, prop: 'Q-0009', at: ago(90) };
+  docs[`${S}/private/handTies`] = { ties: { [ENTRY]: { key: K3, prop: 'Q-0009' } } };
+  assert.match(await err(adminUntieHand(as('one', { key: K3, reason: 'other money' }))), /Only a super admin/);
+  assert.match(await err(adminUntieHand(robot({ key: K3, reason: 'other money' }))), /robot|cannot|Only/i);
+  assert.match(await err(adminUntieHand(as('boss', { key: K1, reason: 'other money' }))), /not tied to money added by hand/);
+  const r = await adminUntieHand(as('boss', { key: K3, reason: 'the line was other money' }));
+  assert.strictEqual(r.waiting, true);
+  assert.ok(docs[`${S}/bankLines/${K3}`].handTie, 'nothing changes until approved');
+  assert.match(await err(adminFixDecide(as('boss', { no: r.no, decision: 'confirmed' }))), /asked|different/i);
+  await adminFixDecide(as('two', { no: r.no, decision: 'confirmed' }));
+  const l = docs[`${S}/bankLines/${K3}`];
+  assert.deepStrictEqual([l.handTie, l.handTiedBefore[0].fix, docs[`${S}/private/handTies`].ties[ENTRY]], [null, r.no, undefined]);
+  assert.strictEqual(docs[`${S}/members/BP-0002`].credit, 75, 'no money moved');
+  assert.ok(of('log').some((x) => x.action === 'Bank line untied from money added by hand'));
+});
+
+test('review 6: removeCopy reads near lines and waiting payments again in the save; tieHandMoney its loose payments and hand deposits', async () => {
+  world();
+  const r = await proposeCopy();
+  // A free line of the same money lands next to the copy's line between the checks and the save: it could be the copy's own money.
+  midSave('members/BP-0001', () => { docs[`${S}/bankLines/${K2}`] = { key: K2, d: day(9), desc: 'BP0001 PAYMENT RECEIVED', in: 75, out: 0, fee: 0, bal: 150 }; });
+  assert.match(await err(confirmed(r.no)), /another bank line of R75 .* could be P-0002's own money/);
+  assert.strictEqual(pay('P-0002').status, 'to-check');
+  world();
+  const t = await proposeTie();
+  midSave(`bankLines/${K3}`, () => { docs[`${S}/deposits/dep0011`] = { id: 'dep0011', date: day(19), amount: 150, status: 'open', desc: 'x', addedBy: 'Admin one' }; });
+  assert.match(await err(confirmed(t.no)), /a deposit added by hand .* may be this bank line/);
+  assert.strictEqual(docs[`${S}/bankLines/${K3}`].handTie, undefined);
+  assert.match(B.handTiePlan(tieProp, tieFacts({ fitDeps: [{ id: 'dep0011', date: day(19), amount: 150 }] })).why, /deposit added by hand .* may be this bank line/);
+});
+
+test('review 7: methodHints counts confirmed top-ups, as methodPlan does', () => {
+  const p = { no: 'P-0003', bp: 'BP-0001', amount: 100, status: 'confirmed', method: 'Cash to an admin' };
+  const up = { no: 'P-0004', bp: 'BP-0001', amount: 5, status: 'confirmed', topUpOf: 'P-0003' };
+  const line = { key: K4, d: day(8), desc: 'EFT BP0001 PAYMENT RECEIVED', in: 105 };
+  const hints = (payments) => B.methodHints({ payments, all: payments, tiesOf: (no) => (no === 'P-0003' ? { ties: [{ key: K4, nos: payments.map((x) => x.no) }], loose: [] } : { ties: [], loose: [] }), lineOf: () => line });
+  assert.deepStrictEqual(hints([p, up]).map((h) => [h.payNo, h.method]), [['P-0003', 'EFT']], 'R100 + R5 top-up is the R105 EFT');
+  assert.deepStrictEqual(hints([p]).length, 0, 'without its top-up R100 is not a R105 EFT');
 });
