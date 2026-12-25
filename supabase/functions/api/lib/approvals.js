@@ -289,8 +289,14 @@ export function propRow(p) {
   const amount = c2(Math.abs(Number(ch.diff ?? ch.amount ?? ((ch.from || 0) - (ch.to || 0))) || 0));
   return { key: `prop:${p.no}`, group: 'prop', kind: p.kind, no: p.no, bps: [t.bp, ...(t.bps || [])].filter(Boolean), payNo: t.payNo || '', amount,
     what: `${p.no} ${p.words || P.propWords(p)}`, why: String(p.reason || ''), next: p.statusNow === 'proposed' ? 'accept' : 'confirm',
-    mayAccept: p.mayAccept || '', mayConfirm: p.mayConfirm || '', ...(p.mayOverride ? { mayOverride: true } : {}), slip: !!p.needSlip, opened: !!(p.mine && p.mine.line && (!p.needSlip || p.mine.slip)) };
+    mayAccept: p.mayAccept || '', mayConfirm: p.mayConfirm || '', ...(p.mayOverride ? { mayOverride: true } : {}), slip: !!p.needSlip, opened: !!(p.mine && p.mine.line && (!p.needSlip || p.mine.slip)),
+    ...whoCanConfirm(p) };
 }
+/**
+ * 2.88.5: how many other full admins could confirm a proposal (if this admin accepts it now, or as it was accepted) and whether only a
+ * super admin's override could (adminProposals works it out: proposals.js confirmersOf). Numbers and a flag only, never who.
+ */
+export const whoCanConfirm = (p) => (Number.isInteger(p && p.confirmers) && p.confirmers >= 0 ? { confirmers: p.confirmers, ...(p.onlyOverride === true ? { onlyOverride: true } : {}) } : {});
 /** Claude's top-up suggestion kept on a confirmed payment (topUpSuggest). */
 export function topUpSuggestRow(p, admin) {
   const s = p.topUpSuggest || {};

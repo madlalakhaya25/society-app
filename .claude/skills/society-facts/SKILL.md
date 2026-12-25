@@ -93,6 +93,11 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   copy, moving to a line, undoing, declining, booking a bank line, tying a line to money added by hand, undo suggestions, repairs) is
   still opened one by one. Bulk accept sends the rest by itself when the
   server stops for time.
+  Since 2.88.5 (**the owner's decision of 25 Dec 2026**, "yes build the warning"): before an admin accepts one of Claude's proposals,
+  its row says when only one other admin, or nobody, could confirm it once they accept it (the same who-rules as confirming: never who
+  accepted, never the admin Claude works for except a super admin with a reason, never who recorded it, never their own membership).
+  An accepted one that only one admin or nobody can confirm says "Stuck?": turn it down as Not sure so Claude can propose it again for
+  another admin to accept ("Not sure" never counts against Claude). Bulk Accept asks first and can leave those out. Counts only, never names.
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.
 - **An approved death request with a contribution stays approved** (2.55.6). A request that is not approved can be reported again.

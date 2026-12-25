@@ -322,6 +322,32 @@ export function openedBy(prop, email) {
   return { slip: !!o.slip, line: !!o.line, from: !!o.from, statement: !!o.statement };
 }
 
+/**
+ * 2.88.5 (the owner's decision of 25 Dec 2026, "yes build the warning"): who could confirm (B) this proposal once aEmail has accepted it
+ * (A), by confirmBlock's rules about WHO confirms, never what they opened: not A, not the admin Claude works for (unless a super admin's
+ * override), not who recorded or added what it corrects, not about their own membership. The owner accepted 17 proposals about payments
+ * the second admin recorded, and only the third admin could confirm them; nothing said so before he accepted.
+ * admins: the society's admin records (read once a call); only full admins count, and not one marked active: false (there is no away
+ * or sick mark on an admin, so an admin who is away still counts). ctx: { bosses, recorders, recorderNames } as for confirmBlock.
+ * -> { confirmers: how many other full admins could confirm it, onlyOverride: nobody could, but a super admin could with the override
+ * (one at a time, with a reason) }. Numbers only: never who.
+ */
+export function confirmersOf(prop, admins, aEmail, ctx = {}) {
+  const a = low(aEmail);
+  const people = (admins || []).filter((x) => x && x.role === 'full' && x.active !== false && x.email && low(x.email) !== a)
+    .map((x) => ({ email: low(x.email), name: String(x.name || x.email), role: 'full', super: x.super === true, bp: x.bp || '' }));
+  // As if each of them had opened everything: only who they are counts here (the page asks them to open it).
+  const p = { ...(prop || {}), status: 'accepted', accepted: { ...((prop || {}).accepted || {}), byEmail: a },
+    opened: people.map((x) => ({ email: x.email, slip: true, line: true, from: true, statement: true })) };
+  const c = { bosses: ctx.bosses || [], recorders: ctx.recorders || [], recorderNames: ctx.recorderNames || [] };
+  let confirmers = 0, override = false;
+  for (const x of people) {
+    if (!confirmBlock(p, x, c)) confirmers += 1;
+    else if (x.super && !confirmBlock(p, x, { ...c, override: true })) override = true;
+  }
+  return { confirmers, onlyOverride: confirmers === 0 && override };
+}
+
 /* ---------------- the switch ---------------- */
 
 /**
