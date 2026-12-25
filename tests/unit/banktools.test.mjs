@@ -443,19 +443,24 @@ test('2.85.3: the undo of a different payment (it names that payment) does not s
 
 test('2.85.3: a take-off put back (the same amount, within 7 days or naming it) nets out; a late or different put-back does not', () => {
   const off = { amount: -75, reason: 'Added by mistake', by: 'Admin one', at: at(6) };
-  assert.strictEqual(offWhy([off, { amount: 75, reason: 'Put back: it was right', by: 'Admin one', at: at(5) }]), '', 'put back the next day');
+  // Put back the next day: by a confirmed credit change (and its line), a line that names the take-off, or a correction line.
+  const k0 = { no: 'K-0010', amount: -75, reason: 'Added by mistake', status: 'confirmed', at: at(6), decidedAt: at(6) };
+  const kBack = { no: 'K-0011', amount: 75, reason: 'It was right after all', status: 'confirmed', at: at(5), decidedAt: at(5) };
+  assert.strictEqual(offWhy([off, { amount: 75, reason: kBack.reason, by: 'Admin two, confirmed by Admin one', at: at(5) }], [k0, kBack]), '', 'a credit change the next day');
+  assert.strictEqual(offWhy([off, { amount: 75, reason: 'Put back K-0010: it was right', by: 'Admin one', at: at(5) }], [k0]), '', 'a line naming it');
+  assert.strictEqual(offWhy([off, { amount: 75, reason: 'Correction: taken off by mistake', by: 'Admin one', at: at(5) }]), '', 'a correction line, not money added by hand');
   // A credit change and its credit line are one take-off; a reversal record naming it puts it back, also after 7 days.
   const k = { no: 'K-0007', amount: -75, reason: 'Added by mistake', status: 'confirmed', at: at(6), decidedAt: at(6) };
   const back = { no: 'K-0008', amount: 75, reason: 'Reverses K-0007', status: 'confirmed', at: at(-5), decidedAt: at(-5) };
   assert.strictEqual(offWhy([{ ...off }, { amount: 75, reason: 'Reverses K-0007', by: 'Admin one', at: at(-5) }], [k, back]), '');
   assert.strictEqual(offWhy([], [k, { ...back, reason: 'put back', ref: 'K-0007' }]), '', 'the change named in its ref');
   // Too late and not naming it, another amount, the app's line, or a payment's money: still stopped.
-  assert.match(offWhy([off, { amount: 75, reason: 'Added again', by: 'Admin one', at: at(-3) }]), /took R75 of money paid ahead off on .* not put back/);
+  assert.match(offWhy([off, { amount: 75, reason: 'Correction: added again', by: 'Admin one', at: at(-3) }]), /took R75 of money paid ahead off on .* not put back/);
   assert.match(offWhy([off, { amount: 50, reason: 'Put back part', by: 'Admin one', at: at(5) }]), /took R75/);
   assert.match(offWhy([off, { amount: 75, reason: 'Given back: help to finish L-0007 (C-0003)', by: 'The app', at: at(5) }]), /took R75/);
   assert.match(offWhy([off, { amount: 75, reason: 'Paid R75 in advance (P-0060)', ref: 'P-0060', by: 'Admin one', at: at(5) }]), /took R75/, 'a payment\'s money is no put-back');
   // One put-back nets one take-off (the earliest it can): the other is still named.
-  assert.match(offWhy([off, { ...off, at: at(4) }, { amount: 75, reason: 'Put back', by: 'Admin one', at: at(3) }]), new RegExp(`took R75 of money paid ahead off on ${day(4)}`));
+  assert.match(offWhy([off, { ...off, at: at(4) }, { amount: 75, reason: 'Correction: put back', by: 'Admin one', at: at(3) }]), new RegExp(`took R75 of money paid ahead off on ${day(4)}`));
 });
 
 test('2.85.3: a real take-off of the hand money is still stopped, and the reason says which take-off', () => {
@@ -466,7 +471,7 @@ test('2.85.3: a real take-off of the hand money is still stopped, and the reason
     `admins took R95 of money paid ahead off after it was added by hand, and it was not put back (R75 on ${day(6)}, R20 on ${day(4)} (K-0009)): it could be this money`);
   // Among unrelated lines (a gift, an undo, a take-off put back), the real one is the one named.
   const why = offWhy([{ amount: -15, reason: 'Help to finish L-0007 (C-0003)', by: 'Admin one', at: at(8) }, { amount: -75, reason: 'Undone: P-0050 (x)', ref: 'P-0050', by: 'Admin one', at: at(7) },
-    { amount: -40, reason: 'oops', by: 'Admin one', at: at(7) }, { amount: 40, reason: 'oops undone', by: 'Admin one', at: at(6) }, { ...off, amount: -30, at: at(3) }]);
+    { amount: -40, reason: 'oops', by: 'Admin one', at: at(7) }, { amount: 40, reason: 'Correction: oops undone', by: 'Admin one', at: at(6) }, { ...off, amount: -30, at: at(3) }]);
   assert.strictEqual(why, `an admin took R30 of money paid ahead off on ${day(3)} after it was added by hand, and it was not put back: it could be this money`);
   // Both plans refuse with it.
   const f = copyFacts({ ties: [{ key: K1, nos: ['P-0002'] }], credits: [HAND_E, off] });
@@ -475,6 +480,22 @@ test('2.85.3: a real take-off of the hand money is still stopped, and the reason
   // A change not confirmed, or before the entry: not counted.
   assert.strictEqual(offWhy([], [{ ...k, status: 'to-check' }]), '');
   assert.strictEqual(offWhy([], [{ ...k, at: at(12), decidedAt: at(12) }]), '');
+});
+
+test('2.85.3 (review of #333): a separate hand entry of the same amount is new money, never a put-back of an earlier take-off', () => {
+  // E1 R150 added by hand on day 0, R150 taken off on day 2 (K-0001), then a different, real hand entry E2 R150 on day 5.
+  const e1 = { amount: 150, reason: 'Paid ahead', by: 'Admin rec', at: at(10) }, E1 = { ...e1, entry: B.entryOf('BP-0003', e1) };
+  const take = { amount: -150, reason: 'Added by mistake', by: 'Admin two, confirmed by Admin one', at: at(8) };
+  const k = { no: 'K-0001', amount: -150, reason: 'Added by mistake', status: 'confirmed', at: at(8), decidedAt: at(8) };
+  const e2 = { amount: 150, reason: 'Paid ahead', by: 'Admin rec', at: at(5) }, E2 = { ...e2, entry: B.entryOf('BP-0003', e2) };
+  const credits = [E1, take, E2];
+  // E1 stays stopped (its take-off is named), so E1 and E2 cannot both be tied to a line and hide a real R150.
+  assert.strictEqual(B.takenOffBlock(E1, { credits, changes: [k] }), `an admin took R150 of money paid ahead off on ${day(8)} (K-0001) after it was added by hand, and it was not put back: it could be this money`);
+  assert.strictEqual(B.takenOffBlock(E1, { credits: [E1, { ...take, by: 'Admin one' }, E2] }).length > 0, true, 'also with no credit change record');
+  // E2 itself is whole: the take-off was before it.
+  assert.strictEqual(B.takenOffBlock(E2, { credits, changes: [k] }), '');
+  // The same E2 with a reference to K-0001 is a put-back the admins named.
+  assert.strictEqual(B.takenOffBlock(E1, { credits: [E1, take, { ...e2, ref: 'K-0001' }], changes: [k] }), '');
 });
 
 test('2.85.3: a bank line for money added by hand comes first: from 7 days before the entry to 1 day after, never later', () => {

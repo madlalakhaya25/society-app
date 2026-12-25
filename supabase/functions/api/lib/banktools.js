@@ -23,6 +23,7 @@ import { amountNow, isCashDeposit, CASH_FEE } from './topup.js';
 import { cleanReason, paySnapshot, snapshotDiff, oweMoreBlock, PUT_BACK_DAYS } from './proposals.js';
 import { rand } from './fmt.js';
 import { handTied, HAND_TIED } from './banklines.js';
+import { isCreditMoneyIn } from './ledger.js';
 
 export { handTied, HAND_TIED };
 
@@ -130,7 +131,10 @@ export function goneBlock(member, p, { waiting = [], openCalls = [], society = {
   return '';
 }
 
-/** A take-off an admin put back (the same amount) within this many days, or with a record that names it, nets out (2.85.3). */
+/**
+ * A take-off an admin put back (the same amount) within this many days, or with a record that names it, nets out (2.85.3). Within the
+ * days, only a confirmed credit change or a line that is not itself money added by hand (ledger.isCreditMoneyIn) puts it back.
+ */
 export const BACK_DAYS = 7;
 /** Lines the rules write for Help to finish and early help: money given to a family, or kept for it, never a correction. */
 const GIFT = /^(?:Help to finish |Given back: help to finish |Kept for Help to finish \(|Early help )/;
@@ -153,7 +157,8 @@ function elsewhere(c) {
 /**
  * The member's credit lines and confirmed credit changes after the hand entry, as admin take-offs (amount < 0) and put-backs (> 0), each
  * once: a credit change is also written as a credit line (takeCredit, adminCreditDecide), so a change and its line (the same amount, a
- * day or less apart) are one, and a line that is a credit change always counts, whatever its words say. [{ amount, at, no }].
+ * day or less apart) are one, and a line that is a credit change always counts, whatever its words say.
+ * [{ amount, at, no, ref, reason, change (a confirmed credit change), hand (money added by hand with its own ledger entry) }].
  */
 function adminMoves(e, credits, changes, since) {
   const lines = (credits || []).filter((c) => c && c !== e && (!e.entry || c.entry !== e.entry) && Number(c.amount))
@@ -165,13 +170,21 @@ function adminMoves(e, credits, changes, since) {
     const fits = lines.filter((x) => !x.k && x.amount === c2(k.amount) && Math.abs(x.at - at) <= DAY);
     const same = fits.find((x) => String(x.c.reason || '') === String(k.reason || '').slice(0, 120)) || fits[0];
     if (same) Object.assign(same, { k: true, no });
-    else out.push({ amount: c2(k.amount), at, no, ref: String(k.ref || ''), reason: String(k.reason || '') });
+    else out.push({ amount: c2(k.amount), at, no, ref: String(k.ref || ''), reason: String(k.reason || ''), change: true, hand: false });
   }
-  for (const x of lines) if (x.k || !elsewhere(x.c)) out.push({ amount: x.amount, at: x.at, no: x.no, ref: String(x.c.ref || ''), reason: String(x.c.reason || '') });
+  for (const x of lines) {
+    if (x.k || !elsewhere(x.c)) out.push({ amount: x.amount, at: x.at, no: x.no, ref: String(x.c.ref || ''), reason: String(x.c.reason || ''), change: !!x.k, hand: !x.k && isCreditMoneyIn(x.c) });
+  }
   return out.filter((x) => x.at > since).sort((a, b) => a.at - b.at);
 }
 /** Does a put-back name this take-off (its credit change number in the put-back's ref or words)? */
 const namesIt = (b, t) => !!t.no && (b.ref === t.no || new RegExp(`\\b${t.no}\\b`).test(b.reason));
+/**
+ * Does this later line of the same amount put take-off t back? When it names t; or within BACK_DAYS when it is a confirmed credit
+ * change, or a line that is not money added by hand. The review of #333: a separate, real hand entry of the same amount (E2) is new
+ * money, never a put-back of an earlier entry's take-off, or E1 would count as whole and a real R150 could be hidden.
+ */
+const putsBack = (b, t) => b.amount === -t.amount && b.at >= t.at && (namesIt(b, t) || (b.at - t.at <= BACK_DAYS * DAY && (b.change || !b.hand)));
 
 /**
  * The security review of #331, narrowed in 2.85.3 (the owner, 25 Dec 2026): money added by hand that an admin later took off (all or
@@ -179,7 +192,8 @@ const namesIt = (b, t) => !!t.no && (b.ref === t.no || new RegExp(`\\b${t.no}\\b
  * take-off after the entry, and on live data that stopped real copies for unrelated events: a Help to finish gift, the undo of another
  * payment, a take-off put back the next day. Now only money that could be this entry's stops it:
  *   - lines about something else are left out (elsewhere: the app's lines, "Used for", gifts, the undo of a different payment);
- *   - a take-off put back (a later admin line or credit change of the same amount that names it, or comes within BACK_DAYS) nets out;
+ *   - a take-off put back (a later admin line or credit change of the same amount that names it, or comes within BACK_DAYS and is not
+ *     itself money added by hand) nets out;
  *   - any take-off left, by an admin, for a reason not tied to another payment, could be part of this money: a person decides, and the
  *     reason says which take-off (date, amount, credit change) so an admin can judge.
  * credits: the member's credit lines; changes: their credit changes (creditChanges, takeCredit). Both are read again in the save
@@ -190,7 +204,7 @@ export function takenOffBlock(e, { credits = [], changes = [] } = {}) {
   const moves = adminMoves(e, credits, changes, since);
   const offs = moves.filter((x) => x.amount < 0), backs = moves.filter((x) => x.amount > 0), used = new Set();
   const left = offs.filter((t) => {
-    const b = backs.find((x) => !used.has(x) && x.amount === -t.amount && x.at >= t.at && (namesIt(x, t) || x.at - t.at <= BACK_DAYS * DAY));
+    const b = backs.find((x) => !used.has(x) && putsBack(x, t));
     if (b) used.add(b);
     return !b;
   });

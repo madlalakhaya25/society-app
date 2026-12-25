@@ -16,6 +16,9 @@ changes for members. Claude's bank-line proposals stay two-admin and off until a
     undoing (or correcting) a different payment, which names that payment. A credit change an admin made (Take credit off) always
     counts, whatever its words say.
   - A take-off put back (a later admin line or credit change of the same amount that names it, or comes within 7 days) nets out.
+    Within the 7 days only a credit change, or a line that is not itself money added by hand, puts it back (the review of #333): a
+    separate, real hand entry of the same amount is new money, so it never makes the earlier entry whole again (else both could be
+    tied to bank lines and a real R150 hidden). To put back with a hand line, name the take-off's credit change (K-…) in it.
   - Anything left still stops it, and the reason now says which take-off: "an admin took R75 of money paid ahead off on 2026-12-10
     (K-0004) after it was added by hand, and it was not put back: it could be this money", so an admin can judge. Still checked again
     in the save.
