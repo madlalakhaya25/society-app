@@ -207,7 +207,7 @@ export function undoAcceptBlock(p, admin) {
   const no = (p && p.no) || 'This payment', u = (p && p.robotUndo) || null;
   if (!admin || admin.robot) return 'Claude (the robot) cannot do this. A person must do it in the app.';
   if (!u || u.dismissed) return `${no} has no suggestion to undo it any more.`;
-  if (u.accepted) return `${no} was already accepted. A different full admin confirms it.`;
+  if (u.accepted) return `${no} was already accepted by ${u.accepted.by || 'an admin'}: waiting for a second admin to confirm it.`; // 2.88.2
   if (admin.bp && String(admin.bp).toUpperCase() === String(p.bp || '').toUpperCase()) return `${no} is about your own membership. A different admin must deal with it.`;
   return '';
 }
@@ -337,4 +337,132 @@ export function flagRow(f) {
 export function askRow(a) {
   return { key: `ask:${a.no}`, group: 'ask', no: a.no, bps: [a.bp].filter(Boolean), payNo: a.what === 'payment' ? a.ref : '', amount: 0,
     what: `${a.no}: ${a.what === 'payment' ? a.ref : `bank line ${String(a.ref).slice(0, 7)}`}, asked by ${a.askedBy || 'an admin'}`, why: CANNOT[(a.answer || {}).why] || '', next: 'dismiss', mayAccept: '', mayConfirm: '', slip: false };
+}
+
+/* ---------------- 2.88.2: what each row shows and may be ticked for (the owner's first use, 25 Dec 2026) ---------------- */
+// The owner ticked all, and rows he had already accepted (waiting for a second admin), rows he could never accept (a possible double)
+// and rows refused a moment before were all sent again. Now each row says where it stands, and only rows this admin can act on now
+// have a tick box: "Tick all" and "Accept all" take only those. The server checks every row again whatever the page sends.
+
+/**
+ * Who took step A of a row (accepted it, or asked for it), from its record: { name, email, verb } or null. rec: the proposal, the
+ * payment (an undo suggestion, a top-up waiting), the fix.
+ */
+export function stepAOf(key, rec) {
+  if (!rec) return null;
+  const kind = kindOfKey(key);
+  const a = kind === 'prop' ? rec.accepted : kind === 'undo' ? (rec.robotUndo || {}).accepted
+    : kind === 'tuw' ? (rec.topUp ? { by: rec.topUp.by, byEmail: rec.topUp.byEmail } : null)
+      : kind === 'fix' ? { by: rec.askedBy, byEmail: rec.askedByEmail } : null;
+  if (!a || !(a.by || a.byEmail)) return null;
+  return { name: String(a.by || ''), email: low(a.byEmail), verb: kind === 'tuw' || kind === 'fix' ? 'Asked' : 'Accepted' };
+}
+/** A first name for a chip ("Accepted by Thandi"), never an email. */
+export const firstName = (n) => String(n || '').replace(/\(.*$/, '').trim().split(/[\s,]+/)[0] || 'an admin';
+/** The chips' words. */
+export const CHIP = Object.freeze({
+  yours: (verb) => `${verb} by you · waiting for a second admin`,
+  confirm: (verb, name) => `${verb} by ${firstName(name)} · open and confirm`,
+  waiting: (verb, name) => `${verb} by ${firstName(name)} · waiting for a second admin`,
+  card: (verb, name) => `${verb} by ${firstName(name)} · confirm on its card`,
+  done: 'Done',
+});
+/** A refusal kept for this admin on a row counts this long, and only for the version it was refused at. */
+export const REFUSED_HOURS = OPEN_HOURS;
+/**
+ * This admin's last refusal of a row, still about the row as it is now: { step, why, at } or null. list: approvalOpens/{id}.refused
+ * ([{ email, step, why, at, v }]).
+ */
+export function refusedFresh(list, email, version, now = Date.now()) {
+  const me = low(email);
+  const r = (Array.isArray(list) ? list : []).filter((x) => x && low(x.email) === me).pop();
+  if (!r || now - toMs(r.at) > REFUSED_HOURS * HOUR || (version !== undefined && r.v !== version)) return null;
+  return { step: r.step, why: String(r.why || ''), at: toMs(r.at) };
+}
+/** Refusals of these rows that are about who the admin is (no Dismiss for them: a different admin deals with the row). */
+const WHO = /your own membership|Claude works for you|You accepted|You asked|You recorded|Only a super admin|Only full admins/;
+/**
+ * What a row shows this admin, and what it may be ticked for: { state, tick, chip, why, dismiss, skipAll }.
+ *   state   'accept' | 'confirm' | 'look' (a flag or an answer to look at) | 'yours' (step A was this admin's: waiting for a second
+ *           admin) | 'waiting' (step A done; this admin may not confirm it) | 'blocked' (this admin may not accept it) | 'refused'
+ *           (refused the last time this admin tried, as it is now)
+ *   tick    'accept' | 'confirm' | 'dismiss' | '' (no tick box)
+ *   chip    the status words ('' when none)
+ *   whyNot  why not (the server's own reason), or the last refusal
+ *   dismiss a Dismiss (turn down) button on the row: a row that cannot go ahead as it is
+ *   skipAll "Tick all" and "Accept all" leave it out (it can still be ticked by itself)
+ * a: stepAOf (or null); email: this admin; refused: refusedFresh (or null).
+ */
+export function rowState(row, a, email, refused = null) {
+  const me = low(email);
+  if (row.next === 'dismiss') return { state: 'look', tick: 'dismiss', chip: '', whyNot: '', dismiss: false, skipAll: false };
+  if (row.next === 'confirm') {
+    const verb = (a && a.verb) || 'Accepted', name = (a && a.name) || '';
+    if (a && me && a.email === me) return { state: 'yours', tick: '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true };
+    if (row.mayOverride) return { state: 'waiting', tick: '', chip: CHIP.card(verb, name), whyNot: '', dismiss: false, skipAll: true };
+    if (row.mayConfirm === 'yes') {
+      return refused ? { state: 'refused', tick: 'confirm', chip: CHIP.confirm(verb, name), whyNot: refused.why, calm: harmless(refused.why), dismiss: false, skipAll: true }
+        : { state: 'confirm', tick: 'confirm', chip: CHIP.confirm(verb, name), whyNot: '', dismiss: false, skipAll: false };
+    }
+    return { state: 'waiting', tick: '', chip: CHIP.waiting(verb, name), whyNot: row.mayConfirm || '', dismiss: false, skipAll: true };
+  }
+  if (row.mayAccept !== 'yes') {
+    const why = row.mayAccept || '';
+    return { state: 'blocked', tick: '', chip: '', whyNot: why, dismiss: row.group !== 'rep' && !WHO.test(why), skipAll: true };
+  }
+  // calm (2.88.2): the reason is expected and harmless (already done, waiting for another admin): the page shows it neutral, not red.
+  if (refused) return { state: 'refused', tick: 'accept', chip: '', whyNot: refused.why, calm: harmless(refused.why), dismiss: row.group !== 'rep' && !harmless(refused.why), skipAll: true };
+  return { state: 'accept', tick: 'accept', chip: '', whyNot: '', dismiss: false, skipAll: false };
+}
+
+/* ---------------- 2.88.2: why rows were not done, in the Approvals log line ---------------- */
+
+/** Record numbers in a reason (BP, P, Q, F, A, C numbers and bank line keys), for grouping the same reason. */
+const RECORD_NO = /\b(?:BP|[PQFAC])-\d{4,6}\b|\bL[0-9a-f]{6,16}\b/g;
+const WHY_LOG = 120;
+/**
+ * A refusal as the log keeps it: its first sentence, at most 120 letters, and never an admin's name ("recorded by Thandi" becomes
+ * "recorded by an admin"; Claude stays Claude). Record numbers, amounts and dates stay.
+ */
+export function shortWhy(text) {
+  let s = String(text || '').replace(/\s+/g, ' ').trim();
+  s = s.replace(/\b(by|for) (?!Claude\b)[A-Z][a-z][\w'-]*(?: [A-Z][a-z][\w'-]*)*/g, '$1 an admin');
+  const cut = s.search(/\.(\s|$)/);
+  if (cut > 0 && cut < WHY_LOG) s = s.slice(0, cut);
+  return s.length > WHY_LOG ? `${s.slice(0, WHY_LOG - 1)}…` : s;
+}
+/**
+ * The "not" part of the Approvals log line: the rows not done, grouped by the same reason (record numbers aside), each group with its
+ * reason once: "not: P-0564, P-0644 (Possible duplicate: … already has … for R5 …); P-0378 (Possible double: …)". '' when none.
+ */
+export function refusalText(bad) {
+  const groups = refusalGroups(bad);
+  return groups.length ? `not: ${groups.map((g) => `${g.ids.join(', ')} (${g.why})`).join('; ')}` : '';
+}
+/**
+ * The rows not done, grouped by the same reason: [{ ids: ['P-0564', ...], why }] (pure). One row: its reason in full; several with the
+ * same reason: the reason once, with the record numbers left out. Also each refusal kept in errors/ (adminApprovalsDecide).
+ */
+export function refusalGroups(bad) {
+  const groups = new Map();
+  for (const r of bad || []) {
+    const why = shortWhy(r.error || 'not done'), k = why.replace(RECORD_NO, '…');
+    const g = groups.get(k) || { ids: [], why, k };
+    g.ids.push(idOfKey(r.key));
+    groups.set(k, g);
+  }
+  return [...groups.values()].map((g) => ({ ids: g.ids, why: g.ids.length > 1 ? g.k : g.why }));
+}
+
+/**
+ * 2.88.2 (the owner, 25 Dec 2026: "so many errors"): a row that was not done because it is already done, or waits for another admin,
+ * is expected and harmless. The page shows it in a neutral colour, not as an error. Anything else (a rule said no) stays red.
+ */
+export const HARMLESS = /\b(was|were|is|are) already (accepted|confirmed|decided|done|asked|dismissed|turned down|tied)\b|waiting for a second admin|\bYou accepted\b|\bYou asked\b|^[A-Z]{1,2}-\d{4,6} is (accepted|confirmed|rejected|dismissed|decided|turned down|undone|withdrawn) now\b|\bopen the list again\b|\b(has no|is not on the bank line) [\w -]*any more\b|\bwas already answered\b/i;
+// "Out of date: P-… changed since Claude proposed this" is not harmless: the suggestion is wrong now and is turned down.
+export const harmless = (text) => !/^Out of date\b/.test(String(text || '')) && HARMLESS.test(String(text || ''));
+/** "18 accepted · 7 not done" (pure): the one line the page shows after a batch. */
+export function batchLine(word, results) {
+  const res = results || [], good = res.filter((x) => x && x.ok).length, bad = res.length - good;
+  return `${good} ${word}${bad ? ` · ${bad} not done` : ''}`;
 }

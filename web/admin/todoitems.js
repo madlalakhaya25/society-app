@@ -719,7 +719,7 @@ export function cellCard(x, i) {
   const mine = x.askedByEmail === S.me.email;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Whose', whose], ['From', x.from || 'none'], ['To', x.to], ['Asked by', `${x.askedBy} · ${fmtWhen(x.at)}`]])}
     <p class="muted">The cellphone number is used to sign in, so check with the member (phone the old number if you can) before you confirm.</p>
-    ${mine ? '<p class="muted">You asked for this. A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 export async function decideCell(i, ok) {
   const x = S.todo.cells[i]; if (!x || x.done) return;
@@ -747,7 +747,7 @@ export function fixCard(x, i) {
   if (x.status === 'running') return stuckFixCard(x, i);
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
-    ${mine ? '<p class="muted">You asked for this. A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 /**
  * 2.55.13: a fix being made by an admin (status running). Under 2 minutes: someone is making it now. After that it stopped part way
@@ -984,8 +984,10 @@ function reqButtons(x, i) {
   const b = requestButtons(x.status, statusChoices(x));
   if (!full()) return b.approve || b.reject ? '<p class="muted">A full admin approves, rejects or disputes it.</p>' : '';
   const go = (to, cls, words) => `<button class="btn ${cls}" type="button" data-reqgo="${i}" data-no="${esc(x.no)}" data-to="${to}">${words}</button>`;
+  // 2.88.2 (the owner, 25 Dec 2026): the admin who gave the first approval sees it is done and waiting, not an Approve the server refuses.
+  const firstMine = x.firstApproval && x.firstApproval.email && x.firstApproval.email === S.me.email;
   return `${x.status === 'disputed' ? '<p class="muted">Disputed: something needs more checks first. It stays open until a full admin approves or rejects it.</p>' : ''}
-    ${b.approve ? go('approved', '', 'Approve this request') : ''}${b.pending ? go('pending', 'alt', 'Back to pending') : ''}${b.dispute ? go('disputed', 'alt', 'Something is wrong (dispute)') : ''}
+    ${b.approve && firstMine ? '<p><span class="apchip wait">Approved by you · waiting for a second admin</span></p>' : b.approve ? go('approved', '', 'Approve this request') : ''}${b.pending ? go('pending', 'alt', 'Back to pending') : ''}${b.dispute ? go('disputed', 'alt', 'Something is wrong (dispute)') : ''}
     ${b.reject ? `<button class="btn alt bad" type="button" data-reqrj="${i}" aria-expanded="false" aria-controls="rjb${i}">Reject</button>
     <div id="rjb${i}" hidden>${reasonHtml('rj' + i, 'rejectRequest', { label: 'Why it is not approved (only admins see this)', attrs: 'maxlength="200"' })}<p class="muted">The family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p>
     ${go('rejected', 'bad', 'Reject this request')}</div>` : ''}`;

@@ -21,7 +21,7 @@ import * as ledger from './ledger.js';
 import * as P from './proposals.js';
 import * as M from './linemove.js';
 import { robotFor } from './robot.js';
-import { bankTies, bankRecords, hasSlip } from './topup.js';
+import { bankTies, bankRecords, hasSlip, tieIndex } from './topup.js';
 import { depositId } from './banklines.js';
 import { rand } from './fmt.js';
 import { bankFacts, ownersOf, creditsOf, changesOf, peopleOf, savedLine, memberPays, tiesAgain, provedOf, looseOf } from './adminbanktools.js';
@@ -225,9 +225,9 @@ const PAY_FIELDS = ['no', 'bp', 'amount', 'status', 'paidOn', 'topUpOf', 'robotR
 export async function moveCandidates(sid) {
   const bf = await bankFacts(sid);
   const [pays, roster] = await Promise.all([
-    ledger.allData(ledger.only(db().collection(`${S(sid)}/payments`).where('status', '==', 'confirmed'), PAY_FIELDS), 'no', 'payments'), data(ref(sid, 'stats/roster'))]);
+    ledger.keptData(`${S(sid)}/payments`, 'linemove-confirmed', ledger.only(db().collection(`${S(sid)}/payments`).where('status', '==', 'confirmed'), PAY_FIELDS), 'no', 'payments'), data(ref(sid, 'stats/roster'))]);
   const { byKey } = bankRecords(bf.deposits, bf.lines, bf.bank);
   const busy = new Set([...bf.lines.map((l) => l.id || l.key), ...bf.deposits.map((d) => d.lineKey || bf.bank.depKey.get(d.id)).filter(Boolean), ...byKey.keys()]);
   const free = bf.bank.lines.filter((l) => l && Number(l.in) > 0 && !Number(l.out) && !busy.has(l.key) && !l.park && !l.handTie && !(l.suggest && (l.suggest.payNos || []).length));
-  return { what: 'moves', list: M.moveHints({ pays, tiesOf: (no) => bankTies(no, bf.deposits, bf.lines, bf.bank), free, people: peopleOf(roster) }) };
+  return { what: 'moves', list: M.moveHints({ pays, tiesOf: tieIndex(bf.deposits, bf.lines, bf.bank), free, people: peopleOf(roster) }) };
 }

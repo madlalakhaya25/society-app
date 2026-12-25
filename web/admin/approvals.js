@@ -7,21 +7,29 @@
 // with one reason. The server checks every rule again for each row and says which went through and why the others did not
 // (lib/adminapprovals.js). 2.87.2: when Open shows nothing (a slip that could not load), the row says so and nothing is kept as opened.
 // The older pages stay; doing it by hand is still there, folded under "Do it by hand instead".
+// 2.88.2 (the owner's first use, 25 Dec 2026): each row says where it stands for this admin (the server's rowState): "Accepted by you ·
+// waiting for a second admin" with no tick box, "Accepted by Thandi · open and confirm" with a tick for Confirm, why this admin cannot
+// take it, or why it was not done the last time (with Dismiss when the row cannot go ahead as it is). Only rows this admin can act on
+// have a tick box; "Tick all" and "Accept all" take only those. What is ticked goes in batches of the server's limits, one after another,
+// with how far it is ("Accepting 26–50 of 82…"), and each row done says Done (apbatch.js).
 import { esc, R } from './format.js';
 import { S, $ } from './state.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
+import { sendInBatches, summaryText } from './apbatch.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
 /** Where a row's own page is, to do it by hand or see more. */
 const PAGE = { prop: ['proposals', "Claude's proposals"], tus: ['fixmoney', 'Fix the money'], tuw: ['todo', 'To do'], tie: ['bankgap', 'Bank vs app'], rep: ['fixmoney', 'Fix the money'], undo: ['fixmoney', 'Fix the money'], fix: ['todo', 'To do'], flag: ['fixmoney', 'Fix the money'], ask: ['fixmoney', 'Fix the money'] };
 const ticked = new Set();
 const opened = new Set();
+/** Rows done in this visit (2.88.2): they say Done until the inbox is read again. */
+const doneNow = new Set();
 let last = null;
 
 export function approvalsView() {
   view(`<section>${back('todo', 'To do')}<h1>Approvals</h1><div id="ap">${loading()}</div></section>`);
   S.cur = 'inbox';
-  ticked.clear(); opened.clear();
+  ticked.clear(); opened.clear(); doneNow.clear();
   load();
 }
 
@@ -36,36 +44,51 @@ async function load() {
 
 const groupKey = (r) => (r.group === 'prop' ? `prop:${r.kind}` : r.group);
 const STEP = { accept: 'Accept', confirm: 'Confirm', dismiss: 'Look and dismiss' };
+/** 2.88.2: a row this admin can tick (the server's rowState: '' when step A was theirs, or they may not take the next step). */
+const tickable = (r) => !!r.tick && !doneNow.has(r.key);
+/** "Tick all" and "Accept all" take only rows that can go now (not one refused last time, which can still be ticked by itself). */
+const goesNow = (r) => tickable(r) && !r.skipAll;
+const chipHtml = (r) => {
+  if (doneNow.has(r.key)) return `<span class="apchip done">${esc('Done')}</span>`;
+  if (!r.chip) return '';
+  return `<span class="apchip${['yours', 'waiting'].includes(r.state) ? ' wait' : ''}">${esc(r.chip)}</span>`;
+};
 
 /**
  * One line (the bank rows' look, Bank vs app): the tick, what it is with its BP and P numbers on the left and the rands on the right,
  * why, then what this admin may do next or why not, and Open (shows the slip and the bank line here).
  */
 function rowHtml(r) {
-  const may = r.next === 'accept' ? r.mayAccept : r.next === 'confirm' ? r.mayConfirm : 'yes';
-  const can = may === 'yes';
   const isOpen = opened.has(r.key);
   // 2.85.2: a super admin who may confirm one of Claude's proposals as the admin it works for does it on its own card, one at a time.
   const over = r.mayOverride ? '<button class="link inl" type="button" data-go="proposals">Confirm on its card</button>' : '';
-  return `<div class="bgrow mrow" data-aprow="${esc(r.key)}"><label class="bgtick"><input type="checkbox" data-aptick="${esc(r.key)}" aria-label="Tick ${esc(r.no || r.key)}"${ticked.has(r.key) ? ' checked' : ''}></label>
+  // 2.88.2: what this admin can do now, or why not (the server's words), or why it was not done the last time.
+  const can = r.state === 'accept' || r.state === 'confirm' || r.state === 'look' || r.state === 'refused';
+  const step = doneNow.has(r.key) ? '' : r.state === 'refused' ? `Not done the last time you tried: ${r.whyNot}` : can ? `${STEP[r.next] || ''}${r.next === 'confirm' && !isOpen ? '. Open it first.' : ''}`
+    : r.state === 'blocked' ? `You cannot accept it: ${r.whyNot}` : r.state === 'waiting' && r.whyNot ? r.whyNot : '';
+  const tick = tickable(r) ? `<label class="bgtick"><input type="checkbox" data-aptick="${esc(r.key)}" aria-label="Tick ${esc(r.no || r.key)}"${ticked.has(r.key) ? ' checked' : ''}></label>` : '<span class="bgtick" aria-hidden="true"></span>';
+  const dismiss = r.dismiss && !doneNow.has(r.key) ? `<button class="link inl" type="button" data-apdismiss="${esc(r.key)}">Dismiss</button>` : '';
+  return `<div class="bgrow mrow" data-aprow="${esc(r.key)}">${tick}
     <div class="mbody"><p class="mhead"><span>${esc(r.what)}</span>${r.amount ? `<b class="amt">${esc(R(r.amount))}</b>` : ''}</p>
     ${r.why ? `<p class="mwhy">Why: ${esc(r.why)}</p>` : ''}
-    <p class="muted mdesc">${esc(STEP[r.next] || '')}${can ? '' : `: ${esc(may)}`}${r.next === 'confirm' && can && !isOpen ? '. Open it first.' : ''}</p>
-    <div class="mcact mlinks"><button class="link inl" type="button" data-apopen="${esc(r.key)}" aria-expanded="false">${isOpen ? 'Opened ✓' : 'Open'}</button>${over}</div>
+    <p class="apst">${chipHtml(r)}</p>
+    ${step ? `<p class="${r.state === 'refused' && !r.calm ? 'msg err' : 'muted'} mdesc">${esc(step)}</p>` : ''}
+    <div class="mcact mlinks"><button class="link inl" type="button" data-apopen="${esc(r.key)}" aria-expanded="false">${isOpen ? 'Opened ✓' : 'Open'}</button>${over}${dismiss}</div>
     <div class="apev" id="ape-${esc(r.key.replace(':', '_'))}" hidden></div></div></div>`;
 }
 
 function groupHtml(g, rows) {
   const mine = rows.filter((r) => groupKey(r) === g.key);
-  const counts = [g.toAccept ? `${g.toAccept} to accept` : '', g.toConfirm ? `${g.toConfirm} to confirm` : '', g.toDismiss ? `${g.toDismiss} to look at` : ''].filter(Boolean).join(', ');
-  const acceptAll = mine.some((r) => r.next === 'accept' && r.mayAccept === 'yes');
+  // 2.88.2: "N to accept · N waiting for a second admin" (accepted ones wait for a different admin, whoever looks).
+  const counts = [g.toAccept ? `${g.toAccept} to accept` : '', g.toConfirm ? `${g.toConfirm} waiting for a second admin` : '', g.toDismiss ? `${g.toDismiss} to look at` : ''].filter(Boolean).join(' · ');
   const page = PAGE[mine[0] ? mine[0].group : ''] || null;
   // At 320 px: the summary is the short group name and its count only; what waits, the tools and the rows are in a card under it.
-  const n = mine.filter((r) => r.next === 'accept' && r.mayAccept === 'yes').length;
+  const n = mine.filter((r) => r.state === 'accept' && goesNow(r)).length;
+  const all = mine.some(goesNow);
   return `<details class="acc grp" open data-apgroup="${esc(g.key)}"><summary><span>${esc(g.label)} <small class="muted">${g.n}</small></span></summary>
     <div class="card"><p class="muted">${esc(counts)}</p>
-    <div class="mlinks"><button class="link inl" type="button" data-aptickall="${esc(g.key)}">Tick all</button>
-    ${acceptAll ? `<button class="link inl" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${n}</button>` : ''}</div>
+    <div class="mlinks">${all ? `<button class="link inl" type="button" data-aptickall="${esc(g.key)}">Tick all</button>` : ''}
+    ${n ? `<button class="link inl" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${n}</button>` : ''}</div>
     ${mine.map(rowHtml).join('')}
     ${page ? `<details class="acc"><summary><span>Do it by hand instead</span></summary><div class="mlinks"><button class="link inl" type="button" data-go="${esc(page[0])}">Open ${esc(page[1])}</button></div></details>` : ''}
   </div></details>`;
@@ -73,7 +96,7 @@ function groupHtml(g, rows) {
 
 function paint(o) {
   const rows = o.rows || [], groups = o.groups || [], lim = o.limits || {}, c = o.counts || {};
-  $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; a different full admin opens it (tap Open: the slip and the bank line show here) and confirms. At most ${Number(lim.money || 10)} that change money in one Confirm, ${Number(lim.records || 25)} in all.</p>
+  $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; a different full admin opens it (tap Open: the slip and the bank line show here) and confirms. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money).</p>
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
     ${rows.length ? `<p><b>${Number(c.n || 0)} waiting</b>${c.toAccept ? ` · ${Number(c.toAccept)} you can accept` : ''}${c.toConfirm ? ` · ${Number(c.toConfirm)} you can confirm` : ''}</p>` : '<p class="msg ok">Nothing waiting. Claude has left nothing for a person.</p>'}
     <div class="card" id="ap-bar"${rows.length ? '' : ' hidden'}>
@@ -93,10 +116,9 @@ function paint(o) {
 function count() {
   const el = $('ap-n'); if (!el) return;
   const rows = (last.rows || []).filter((r) => ticked.has(r.key));
-  const lim = last.limits || {};
-  const money = rows.filter((r) => r.next === 'confirm' && r.changes === 'money').length;
-  const notOpen = rows.filter((r) => r.next === 'confirm' && !opened.has(r.key)).length;
-  el.textContent = rows.length ? `${rows.length} ticked${notOpen ? ` · ${notOpen} not opened yet (open before Confirm)` : ''}${money > Number(lim.money || 10) ? ` · more than ${Number(lim.money || 10)} that change money: Confirm sends at most ${Number(lim.money || 10)}` : ''}` : 'Nothing ticked.';
+  const notOpen = rows.filter((r) => r.tick === 'confirm' && !opened.has(r.key)).length;
+  const acc = rows.filter((r) => r.tick === 'accept').length, conf = rows.filter((r) => r.tick === 'confirm').length;
+  el.textContent = rows.length ? `${rows.length} ticked${acc ? ` · ${acc} to accept` : ''}${conf ? ` · ${conf} to confirm` : ''}${notOpen ? ` · ${notOpen} not opened yet (open before Confirm)` : ''}` : 'Nothing ticked.';
 }
 
 /** Show a row's slip and bank line (the server keeps that this admin opened it). */
@@ -109,21 +131,44 @@ function evHtml(ev) {
 
 const failed = (e) => toast(e.message, 'err');
 /** Which went through and why the others did not. */
-function said(r, word) {
-  const res = (r && r.results) || [], bad = res.filter((x) => !x.ok), good = res.filter((x) => x.ok);
+/**
+ * 2.88.2 (the owner, 25 Dec 2026: "so many errors"): after a run, one tidy line ("18 accepted · 7 not done") and a fold with each row
+ * not done and its plain reason. A reason that is expected and harmless (already done, waiting for a second admin: the server marks it
+ * harmless) is neutral; only a real "no" is red. Each row in the list below says its own reason too (the server keeps it on the row).
+ */
+function said(out, word) {
+  const res = (out && out.results) || [], bad = res.filter((x) => !x.ok), good = res.filter((x) => x.ok);
+  const step = { accepted: 'accept', confirmed: 'confirm', 'turned down': 'reject' }[word];
+  const real = bad.filter((x) => !x.harmless);
+  const head = out.stopped ? summaryText(step, out) : batchWords(word, good.length, bad.length);
+  const row = (x) => `<li><b>${esc(x.key.split(':')[1])}</b>: ${esc(x.error)}</li>`;
   const box = $('ap-res');
-  if (box) box.innerHTML = `<div class="card"><p><b>${good.length} of ${res.length} ${esc(word)}</b></p>
-    ${good.map((x) => `<p class="muted">✓ ${esc(x.key.split(':')[1])}${x.text ? `: ${esc(x.text)}` : ''}</p>`).join('')}
-    ${bad.map((x) => `<p class="msg err">${esc(x.key.split(':')[1])}: ${esc(x.error)}</p>`).join('')}</div>`;
-  toast(`${good.length} of ${res.length} ${word}`, bad.length ? 'err' : 'ok');
+  if (box) box.innerHTML = `<div class="card"><p><b>${esc(head)}</b></p>
+    ${bad.length ? `<details class="fold"><summary>${esc(`Why ${bad.length} ${bad.length === 1 ? 'was' : 'were'} not done`)}</summary>
+      ${real.length ? `<ul class="msg err">${real.map(row).join('')}</ul>` : ''}${bad.length > real.length ? `<ul class="muted">${bad.filter((x) => x.harmless).map(row).join('')}</ul>` : ''}</details>` : ''}
+    ${good.length ? `<details class="fold"><summary>${esc(`The ${good.length} ${word}`)}</summary><p class="muted">${esc(good.map((x) => x.key.split(':')[1]).join(', '))}</p></details>` : ''}</div>`;
+  toast(head, out.stopped || real.length ? 'err' : 'ok');
 }
+/** "18 accepted · 7 not done" (the same words as the server's approvals.batchLine). */
+const batchWords = (word, good, bad) => `${good} ${word}${bad ? ` · ${bad} not done` : ''}`;
+/**
+ * 2.88.2: sends the rows in batches of the server's limits, one after another, saying how far it is; each row done says Done at once.
+ * A batch that does not reach the server (or is refused as a whole) stops it: the page says what was done. Then the inbox is read again.
+ */
 function send(step, keys, b, extra = {}) {
   if (!keys.length) return toast('Tick at least one.');
   const word = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down' }[step];
-  twoStep(b, () => run('adminApprovalsDecide', { step, keys, ...extra }, 'Sending…').then((r) => {
+  const byKey = new Map((last.rows || []).map((r) => [r.key, r]));
+  const rows = keys.map((k) => byKey.get(k) || { key: k, changes: 'money' });
+  twoStep(b, async () => {
+    const out = await sendInBatches(step, rows, last.limits, (batch, text) => run('adminApprovalsDecide', { step, keys: batch, ...extra }, text), ({ results }) => {
+      for (const x of results || []) if (x && x.ok) { doneNow.add(x.key); ticked.delete(x.key); const el = document.querySelector(`[data-aprow="${CSS.escape(x.key)}"] .apst`); if (el) el.innerHTML = '<span class="apchip done">Done</span>'; }
+    });
     ticked.clear(); S.approvals = null; // To do's count is read again
-    load().then(() => said(r, word));
-  }, failed));
+    await load();
+    doneNow.clear();
+    said(out, word);
+  });
 }
 
 function wire(o) {
@@ -132,7 +177,7 @@ function wire(o) {
   box.querySelectorAll('[data-aptickall]').forEach((b) => {
     b.onclick = () => {
       const g = b.dataset.aptickall;
-      const keys = (o.rows || []).filter((r) => groupKey(r) === g).map((r) => r.key);
+      const keys = (o.rows || []).filter((r) => groupKey(r) === g && goesNow(r)).map((r) => r.key); // 2.88.2: only rows that can go now
       const all = keys.every((k) => ticked.has(k));
       keys.forEach((k) => (all ? ticked.delete(k) : ticked.add(k)));
       box.querySelectorAll('[data-aptick]').forEach((c) => { c.checked = ticked.has(c.dataset.aptick); });
@@ -155,16 +200,26 @@ function wire(o) {
     };
   });
   box.querySelectorAll('[data-apacceptkind]').forEach((b) => {
-    b.onclick = () => send('accept', (o.rows || []).filter((r) => groupKey(r) === b.dataset.apacceptkind && r.next === 'accept' && r.mayAccept === 'yes').map((r) => r.key), b);
+    b.onclick = () => send('accept', (o.rows || []).filter((r) => groupKey(r) === b.dataset.apacceptkind && r.state === 'accept' && goesNow(r)).map((r) => r.key), b);
   });
   const acc = $('ap-accept');
-  if (acc) acc.onclick = () => send('accept', [...ticked].filter((k) => (o.rows || []).some((r) => r.key === k && r.next === 'accept')), acc);
+  if (acc) acc.onclick = () => send('accept', [...ticked].filter((k) => (o.rows || []).some((r) => r.key === k && r.tick === 'accept')), acc);
   const conf = $('ap-confirm');
   if (conf) conf.onclick = () => {
-    const keys = [...ticked].filter((k) => (o.rows || []).some((r) => r.key === k && r.next === 'confirm'));
+    const keys = [...ticked].filter((k) => (o.rows || []).some((r) => r.key === k && r.tick === 'confirm'));
     const notOpen = keys.filter((k) => !opened.has(k));
     if (notOpen.length) return toast(`Open ${notOpen.map((k) => k.split(':')[1]).slice(0, 5).join(', ')} first: tap Open on each line.`);
     send('confirm', keys, conf);
   };
   box.querySelectorAll('[data-apreject]').forEach((b) => { b.onclick = () => send('reject', [...ticked], b, { chip: b.dataset.apreject, note: ($('ap-note') || {}).value || '' }); });
+  // 2.88.2: Dismiss on a row that cannot go ahead as it is: only that row is ticked and the reasons to turn it down open.
+  box.querySelectorAll('[data-apdismiss]').forEach((b) => {
+    b.onclick = () => {
+      ticked.clear(); ticked.add(b.dataset.apdismiss);
+      box.querySelectorAll('[data-aptick]').forEach((c) => { c.checked = ticked.has(c.dataset.aptick); });
+      count();
+      const d = box.querySelector('#ap-bar details'); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); }
+      toast('Choose why it is turned down: Wrong record, Already fixed or Not sure.');
+    };
+  });
 }

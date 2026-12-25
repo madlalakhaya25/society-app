@@ -299,7 +299,13 @@ export const adminBankGap = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
   if (id && !STATEMENT_ID.test(String(id))) fail('Unknown statement.');
   const r = await gapFor(sid, id ? String(id) : '', society);
-  return { statements: r.statements, gap: forScreen(r.gap, admin.robot, r.byKey, r.noAuto, r.auto), suggest: r.suggest || [] };
+  const gap = forScreen(r.gap, admin.robot, r.byKey, r.noAuto, r.auto);
+  // 2.88.2: a likely tie whose line or payment is already asked says so (no tick box on the page; adminTieAsk refuses it too).
+  if (gap && !admin.robot) {
+    const busy = await waitingTies(sid);
+    if (busy.length) gap.ties = gap.ties.map((t) => { const w = tieWaiting(t, busy, admin.email); return w ? { ...t, waiting: `Done · ${w}` } : t; });
+  }
+  return { statements: r.statements, gap, suggest: r.suggest || [] };
 });
 
 export const adminAutoTie = onCall(async (req) => {
@@ -353,6 +359,21 @@ export async function checkTies(sid, ties) {
   }
   return { ok, refused, f };
 }
+/** 2.88.2: the ties waiting for a second admin (fix kind tieLines, to-check): [{ no, by, byEmail, keys: Set, payNos: Set }]. */
+async function waitingTies(sid) {
+  const snap = await db().collection(`${S(sid)}/fixes`).where('kind', '==', KIND).where('status', '==', 'to-check').limit(100).get();
+  return snap.docs.map((d) => d.data()).map((f) => {
+    const ts = ((f.data || {}).ties || []);
+    return { no: f.no, by: f.askedBy || '', byEmail: f.askedByEmail || '', keys: new Set(ts.flatMap((t) => t.keys || [])), payNos: new Set(ts.flatMap((t) => t.payNos || [])) };
+  });
+}
+/** 2.88.2 (pure): why a tie cannot be asked because a waiting ask already has its line or payment, or ''. */
+export function tieWaiting(t, busy, email = '') {
+  const w = (busy || []).find((b) => t.keys.some((k) => b.keys.has(k)) || t.payNos.some((n) => b.payNos.has(n)));
+  if (!w) return '';
+  return `already asked by ${w.byEmail && w.byEmail === email ? 'you' : w.by || 'an admin'} (${w.no}), waiting for a second admin`;
+}
+
 /** A short, fixed key for a set of ties (FNV-1a), so the same set is not asked twice while one waits. */
 const tiesKey = (ties) => { let h = 0x811c9dc5; const s = ties.map((t) => `${t.keys.join('+')}=${t.payNos.join('+')}`).join('|'); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h.toString(16).padStart(8, '0'); };
 
@@ -389,9 +410,14 @@ export const adminTieAsk = onCall(async (req) => {
     if (n) await log(sid, admin, 'Claude suggests bank line ties', `${good.length} ${good.length === 1 ? 'tie' : 'ties'} (${n} lines): ${good.slice(0, 12).map((t) => t.payNos.join('+')).join(', ')}. A person ticks them in Bank vs app; a different full admin approves`);
     return { ok: true, suggested: good.length, refused };
   }
+  // 2.88.2 (the owner, 25 Dec 2026: no duplicate action for what is already done): a line or a payment already in a tie that waits for
+  // a second admin is not asked again; the row says who asked. (The approval checks every line again anyway: this stops the second ask.)
+  const busy = await waitingTies(sid);
+  const free = [];
+  for (const t of ok) { const w = tieWaiting(t, busy, admin.email); if (w) refused.push({ tie: t, why: `${t.payNos.join(' and ')}: ${w}` }); else free.push(t); }
   // A person: never a tie to their own membership's payment (the same rule as every money action; the approver is checked too).
   const mine = [], others = [];
-  for (const t of ok) { try { for (const b of t.bps) notOwnBp(admin, b, 'a bank line for it', 'tie'); others.push(t); } catch (e) { mine.push({ tie: t, why: `${t.payNos.join(' and ')}: ${e.message}` }); } }
+  for (const t of free) { try { for (const b of t.bps) notOwnBp(admin, b, 'a bank line for it', 'tie'); others.push(t); } catch (e) { mine.push({ tie: t, why: `${t.payNos.join(' and ')}: ${e.message}` }); } }
   return askTies(sid, admin, others, refused.concat(mine), reason);
 });
 

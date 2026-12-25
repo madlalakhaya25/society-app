@@ -2,6 +2,47 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.2] - 2026-12-25
+
+**Approvals: fixes from the owner's first use** (25 Dec 2026: "seems like a few issues", "so many errors", and "when something is
+awaiting a second admin, can we hide the tick"). No rule is weaker: every row is still checked by its own route, the server's limits
+stay, and every check inside a save still reads its records itself.
+
+### Fixed
+- **"Tick all" and "Accept all 82" were refused** ("At most 25 at a time"). The page now sends what is ticked in batches of the server's
+  limits (25 accepted or turned down; Confirm at most 10 that change money and 25 in all), one after another, saying how far it is
+  ("Accepting 26–50 of 82…"); each row done says Done at once. A batch that does not reach the server stops the run and the page says
+  what was done (`web/admin/apbatch.js`).
+- **Six top-ups were refused as a "Possible duplicate"** of a top-up asked a minute earlier in the same batch: the same member, the same
+  R5 or R1, two payments, each from its own saved bank line. Two top-ups of two different payments, each asked from its own bank line
+  with no line in common, are two monies (`rules.ownLineTopUps`, used by the duplicate warning, the second-payment check and the
+  double stop). A top-up from a slip, or with no known line, is looked at as before. The seventh (a R5 already added by hand as money
+  paid ahead) is a correct "Possible double": its row now says so and offers Dismiss instead of Accept.
+- **A row the admin accepted showed "Confirm"**, and Confirm was refused. Each row now says where it stands for this admin (the server's
+  `approvals.rowState`): "Accepted by you · waiting for a second admin" with no tick box; for another admin "Accepted by Thandi · open
+  and confirm" with a tick for Confirm only; why this admin cannot take it; or why it was not done the last time. "Tick all" and
+  "Accept all" take only rows that can go now. Group counts read "N to accept · N waiting for a second admin".
+- **Slow bulk decides and page time-outs** (3–13 s a call; a statement timeout and "CPU time exceeded" while Claude's candidate runs
+  read the same records). Whole-collection reads outside a save (saved bank lines, statement lines, deposits, live payments) are kept
+  in the server's memory with the collection's stamp (`lib/kept.js`, `doc_stamp`): the next call reads the stamp only and reads again
+  when anything changed, so the answer is always that of a fresh read. The rows of one decide are read in one round trip. The bank
+  records of every payment are built once a run (`topup.tieIndex`), not once a payment.
+
+### Changed
+- **Why a row was not done is kept**: on the row (for 12 hours, for the admin refused, until the record changes), in the Approvals log
+  line ("19 of 25 accepted · not: P-0564, P-0644 (Possible duplicate: …)", record numbers only, never an admin's name) and as a refusal
+  in the problems list (errors/), one record a reason. On 25 Dec none of the owner's 20 red rows was in errors/.
+- **After a batch, one tidy line** ("18 accepted · 7 not done") with a fold that lists each row not done and its reason. A reason that is
+  expected and harmless (already done, waiting for a second admin, the suggestion is gone) is neutral, not red.
+- **A repeat is refused with who did it**, everywhere a step waits for a second admin: a proposal or an undo suggestion ("Q-0001 was
+  already accepted by Thandi: waiting for a second admin to confirm it"), a top-up ("already asked by Thandi, waiting for a second admin
+  to confirm or reject it"), every fix asked of a second admin ("asked by you"), and a tie whose bank line or payment is already in a
+  tie that waits (refused, and shown in Bank vs app with no tick box).
+- **"Done · waiting for a second admin" where an action waits for someone else**: Payments smaller than their bank line (no Top up
+  button while one waits), Bank vs app's likely ties, early help suggestions (no Mark while a mark waits), a death claim's first
+  approval (no Approve for the admin who gave it), the fixes and cellphone changes an admin asked for, and a family payout an admin
+  approved.
+
 ## [2.88.1] - 2026-12-25
 
 **More by-hand fixes as Claude's proposals** (the owner's decision of 25 Dec 2026: "build the missing kinds"). Three more kinds of Claude's

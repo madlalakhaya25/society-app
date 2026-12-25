@@ -198,7 +198,7 @@ function waitingHtml(x, i, m, p) {
     ${changed ? '<p class="msg err">The family\'s bank letter changed after this was filled in. Fill it in again so the approvers see it.</p>' : ''}
     <p class="muted ppneed">${esc(`${Who()} must approve this exact payment.`)}</p>
     ${list.map((a) => { const y = has(a), skip = !y && agreed; return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : skip ? ' (not needed)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : skip ? 'chip info' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : skip ? 'Not needed' : 'Waiting'}</span></div>`; }).join('')}</div>
-    ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : ''}
+    ${mine ? `<button class="btn ok" type="button" data-pap="${i}">I approve this payout</button>` : has({ email: S.me.email }) && !agreed ? '<p><span class="apchip wait">Approved by you · waiting for the other approvers</span></p>' : ''}
     ${pay}
     ${p.part && !p.final && !p.release ? `<p class="muted">Part ${p.part + 1} can only be filled in after this part's proof is uploaded.</p>` : ''}
     <details class="card fold"><summary><h2>Change the payout</h2></summary>${m.room.can ? form(x, i, m, p) : `<p class="muted">${esc(quietLine(x, m))}</p>`}</details>

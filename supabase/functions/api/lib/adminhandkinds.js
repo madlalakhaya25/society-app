@@ -18,7 +18,7 @@ import * as ledger from './ledger.js';
 import * as P from './proposals.js';
 import * as H from './handkinds.js';
 import { robotFor } from './robot.js';
-import { bankTies, hasSlip } from './topup.js';
+import { bankTies, hasSlip, tieIndex } from './topup.js';
 import { depositId } from './banklines.js';
 import { queueLearn } from './afterpay.js';
 import { payoutsOf, payoutFor, refundsOf } from './moneyout.js';
@@ -185,7 +185,8 @@ async function bookFacts(sid, society, prop) {
     r.dir === 'out' && line ? db().collection(`${S(sid)}/ledger`).where('kind', '==', 'refund').limit(2000).get().then((x) => refundsOf(x.docs.map((d) => d.data()))) : [],
   ]);
   // A payment counts only when it has no bank record at all (one with a line is that line's money).
-  const loose = payments.filter((p) => { const t = bankTies(p.no, bf.deposits, bf.lines, bf.bank); return !t.ties.length && !t.loose.length; });
+  const tiesOf = tieIndex(bf.deposits, bf.lines, bf.bank); // 2.88.2: the records gone through once
+  const loose = payments.filter((p) => { const t = tiesOf(p.no); return !t.ties.length && !t.loose.length; });
   return { line, lineTie: bf.lines.find((l) => (l.id || l.key) === key) || null, deps: line ? lineDeps(bf, key) : [], outLine, payout: line && r.dir === 'out' ? payoutFor(line, payoutsOf(requests)) : null,
     others, refunds, payments: loose, people: peopleOf(roster), bf };
 }
@@ -296,7 +297,7 @@ export async function handCandidates(sid, what) {
   const people = peopleOf(roster);
   if (what === 'declines') {
     const waiting = await ledger.allData(db().collection(`${S(sid)}/payments`).where('status', '==', 'to-check'), 'no', 'payments');
-    return { what, list: H.declineHints({ waiting, tiesOf: (no) => bankTies(no, bf.deposits, bf.lines, bf.bank), statements, lines: bf.bank.lines, people }) };
+    return { what, list: H.declineHints({ waiting, tiesOf: tieIndex(bf.deposits, bf.lines, bf.bank), statements, lines: bf.bank.lines, people }) };
   }
   const others = await ledger.allData(db().collection(`${S(sid)}/others`), 'no', 'other money');
   const busy = new Set([...bf.lines.filter((l) => (l.payNos || []).length || !l.robot).map((l) => l.id || l.key), ...bf.deposits.map((d) => d.lineKey || bf.bank.depKey.get(d.id)).filter(Boolean),

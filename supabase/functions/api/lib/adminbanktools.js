@@ -23,7 +23,7 @@ import * as ledger from './ledger.js';
 import * as P from './proposals.js';
 import * as B from './banktools.js';
 import { robotFor } from './robot.js';
-import { bankTies, bankRecords, hasSlip } from './topup.js';
+import { bankTies, bankRecords, hasSlip, tieIndex } from './topup.js';
 import { bankOf } from './admintopup.js';
 import { bankUndo } from './withdraw.js';
 import { lineRest } from './bankexplain.js';
@@ -37,7 +37,8 @@ const data = async (r) => (await r.get()).data() || null;
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DAY = 864e5;
 const short = (k) => String(k || '').slice(0, 7);
-const withId = (sid, c, key) => ledger.readAll(db().collection(`${S(sid)}/${c}`), key, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
+// 2.88.2: kept while the collection does not change (ledger.keptAll); the checks inside each save read their records again themselves.
+const withId = (sid, c, key) => ledger.keptAll(`${S(sid)}/${c}`, 'all', db().collection(`${S(sid)}/${c}`), key, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
 /** A plan that is not ok, thrown so adminproposals.made marks it out of date (stale) or says why it cannot be made (hand). */
 const planErr = (plan) => { const e = new Error(plan.why); e.plan = plan.state; throw e; };
 /** Who recorded or added what a payment kind corrects (as adminproposals.recordersOf and claim.js). */
@@ -529,7 +530,7 @@ export async function proposalCandidates(sid, what) {
   if (!['copies', 'ties', 'methods'].includes(what)) fail('Choose copies, ties or methods.');
   const bf = await bankFacts(sid);
   const lineBy = new Map(bf.bank.lines.map((l) => [l.key, l]));
-  const tiesOf = (no) => bankTies(no, bf.deposits, bf.lines, bf.bank);
+  const tiesOf = tieIndex(bf.deposits, bf.lines, bf.bank); // 2.88.2: the records gone through once
   const strip = (l) => (l ? { key: l.key, d: l.d, in: Number(l.in || 0), out: Number(l.out || 0), desc: l.desc || '', park: l.park || null, handTie: l.handTie || null } : null);
   if (what === 'copies') {
     const waiting = await ledger.allData(ledger.only(db().collection(`${S(sid)}/payments`).where('status', '==', 'to-check'), LIVE_FIELDS), 'no', 'payments');

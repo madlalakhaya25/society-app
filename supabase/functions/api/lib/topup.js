@@ -48,6 +48,8 @@ export const cleanWhy = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice
 export const isTopUpOf = (x, no) => !!x && !!no && x.topUpOf === no;
 /** The top-ups of payment no among payments (any status). */
 export const topUpsOf = (no, payments) => (payments || []).filter((x) => isTopUpOf(x, no));
+/** 2.88.2: who asked the waiting top-up, for the row's "Done · waiting for a second admin" ({} when none). */
+export const openBy = (open) => (open ? { openBy: (open.topUp && open.topUp.by) || '', openByEmail: (open.topUp && open.topUp.byEmail) || '' } : {});
 /** The one top-up of no still waiting for a check, or null (one open top-up per payment). */
 export const openTopUp = (no, payments) => topUpsOf(no, payments).find((x) => x.status === 'to-check') || null;
 /** The top-ups of no that count or may count (waiting or confirmed). */
@@ -113,9 +115,24 @@ export function bankRecords(deposits = [], lines = [], bank = {}) {
  * kind and id are the record a top-up is tied to (the statement line record when there is one).
  */
 export function bankTies(no, deposits = [], lines = [], bank = {}) {
+  return tieIndex(deposits, lines, bank)(no);
+}
+/**
+ * 2.88.2: bankTies for many payments over the same records: the records are gone through once, then each payment's ties are found at
+ * once (Claude's candidate runs asked bankTies for every confirmed payment, each going through all 1,800 records again: the server ran
+ * out of time, "CPU Time exceeded"). Returns (no) -> { ties, loose }, exactly what bankTies(no, deposits, lines, bank) gives, in the same
+ * order. Build it from records read once, and again after anything changes them.
+ */
+export function tieIndex(deposits = [], lines = [], bank = {}) {
   const { byKey, loose } = bankRecords(deposits, lines, bank);
-  const ties = [...byKey.values()].filter((t) => t.nos.includes(no)).map((t) => ({ kind: t.recs[0].kind, id: t.recs[0].id, key: t.key, amount: t.amount, nos: t.nos, day: t.day, desc: t.desc, recs: t.recs, ...(t.keptFee ? { keptFee: t.keptFee } : {}) }));
-  return { ties, loose: loose.filter((x) => x.nos.includes(no)) };
+  const ties = new Map(), lost = new Map();
+  const put = (m, n, x) => { const l = m.get(n); if (l) { if (l[l.length - 1] !== x) l.push(x); } else m.set(n, [x]); };
+  for (const t of byKey.values()) {
+    const row = { kind: t.recs[0].kind, id: t.recs[0].id, key: t.key, amount: t.amount, nos: t.nos, day: t.day, desc: t.desc, recs: t.recs, ...(t.keptFee ? { keptFee: t.keptFee } : {}) };
+    for (const n of t.nos) put(ties, n, row);
+  }
+  for (const x of loose) for (const n of x.nos) put(lost, n, x);
+  return (no) => ({ ties: (ties.get(no) || []).map((t) => ({ ...t })), loose: (lost.get(no) || []).slice() });
 }
 /** The bank lines tied to payment no, each saved line once (bankTies(...).ties). */
 export const tiesOf = (no, deposits = [], lines = [], bank = {}) => bankTies(no, deposits, lines, bank).ties;
@@ -184,7 +201,8 @@ export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, cho
   if (p.topUpOf) return { stop: `${p.no} is a top-up of ${p.topUpOf}. Top up ${p.topUpOf} instead.` };
   if (p.status !== 'confirmed') return { stop: `Only a confirmed payment can be topped up. ${p.no} is ${String(p.status || 'not decided').replace(/-/g, ' ')}.` };
   const open = openTopUp(p.no, payments);
-  if (open) return { stop: `${open.no}, a top-up of ${p.no}, is waiting for a check. A different admin confirms or rejects it first.` };
+  // 2.88.2: who asked it, so a second tap (or a second admin) reads that it is already done and waiting, not a fault.
+  if (open) return { stop: `${open.no}, a top-up of ${p.no}, is waiting for a check: already asked by ${(open.topUp && open.topUp.by) || 'an admin'}, waiting for a second admin to confirm or reject it.` };
   // 2.84.1: a bank record that is no saved line may be the same money as the line counted here, or as a line chosen for it.
   const lw = looseWhy(p.no, loose);
   if (lw) return { stop: lw };
@@ -291,12 +309,12 @@ export function smallerThanLine(payments = [], deposits = [], lines = [], bank =
     const now = amountNow(p, all), diff = r2(line - now - fee), cash = fee > 0;
     if (!(diff > CENT)) continue;
     const open = openTopUp(p.no, all);
-    rows.push({ no: p.no, bp: p.bp, amount: now, line, diff, d: day || p.paidOn || '', cash, open: open ? open.no : '', ...(p.topUpSuggest ? { suggest: p.topUpSuggest } : {}) });
+    rows.push({ no: p.no, bp: p.bp, amount: now, line, diff, d: day || p.paidOn || '', cash, open: open ? open.no : '', ...openBy(open), ...(p.topUpSuggest ? { suggest: p.topUpSuggest } : {}) });
   }
   // Claude's suggestions on a slip (no bank line) are listed too.
   for (const p of all) if (p.topUpSuggest && p.status === 'confirmed' && !out.has(p.no) && !skip.has(p.no)) {
     const now = amountNow(p, all), open = openTopUp(p.no, all);
-    rows.push({ no: p.no, bp: p.bp, amount: now, line: null, diff: r2(Number(p.topUpSuggest.total) - now), d: p.paidOn || '', cash: isCashDeposit(p), open: open ? open.no : '', suggest: p.topUpSuggest });
+    rows.push({ no: p.no, bp: p.bp, amount: now, line: null, diff: r2(Number(p.topUpSuggest.total) - now), d: p.paidOn || '', cash: isCashDeposit(p), open: open ? open.no : '', ...openBy(open), suggest: p.topUpSuggest });
   }
   return rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.no < b.no ? -1 : 1));
 }

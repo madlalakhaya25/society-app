@@ -424,7 +424,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   // Possible doubles: the same member and amount within 2 days or paid on the same date (a member upload and an admin, or two
   // admins, entering the same money). Kept on the payment for the admin who confirms it; the admin recording it is asked first.
   const mine = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  const doubles = rules.possibleDoubles({ bp: member.bp, amount: amt, paidOn, ...(topUp ? { topUpOf: topUp.of } : {}) }, mine).map(rules.doubleOf); // 2.83.0: never its own first payment
+  const doubles = rules.possibleDoubles({ bp: member.bp, amount: amt, paidOn, ...(topUp ? { topUpOf: topUp.of, topUp } : {}) }, mine).map(rules.doubleOf); // 2.83.0: never its own first payment
   // The same proof sent twice, or a possible double: ask before saving it again. Saved anyway after the warning: noted on
   // the payment for the admin who confirms it, and in the admin log.
   let warn = '';
@@ -441,7 +441,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   // can confirm it until an admin decides on the Doubles page. Becoming paid ahead within 3 days of about the same amount needs
   // a reason and the bank line there (2.6.0).
   const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
-  const draft = { bp: member.bp, amount: amt, paidOn, items: its, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date(), ...(topUp ? { topUpOf: topUp.of } : {}) };
+  const draft = { bp: member.bp, amount: amt, paidOn, items: its, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date(), ...(topUp ? { topUpOf: topUp.of, topUp } : {}) }; // 2.88.2: with its lines (rules.ownLineTopUps)
   const stops = rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member });
   const second = stops.find((s) => s.line);
   if (!warn && second) {

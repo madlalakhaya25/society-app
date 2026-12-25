@@ -7,7 +7,15 @@
 // R5 or less more on a cash or ATM deposit is the cash deposit fee, kept by the society (the owner, 24 Dec 2026): no top-up.
 import { esc, fmtWhen, R } from './format.js';
 import { run, toast } from './shell.js';
+import { S } from './state.js';
 import { askText, askSure } from './todoitems.js';
+
+/**
+ * 2.88.2 (the owner, 25 Dec 2026: show what is already done and waiting, so nobody asks again): a payment with a top-up waiting for a
+ * check has no Top up button; it says who asked and that a second admin confirms it.
+ */
+export const openChip = (r) => (r.openByEmail && r.openByEmail === ((S.me || {}).email || '') ? `Done · ${r.open} asked by you, waiting for a second admin`
+  : `Done · ${r.open} asked${r.openBy ? ` by ${String(r.openBy).split(/\s+/)[0]}` : ''}, waiting for a second admin`);
 
 /** The Fix the money section: "Payments smaller than their bank line", each with Top up (and Dismiss for a suggestion by Claude). */
 export async function topUpSection(box) {
@@ -18,7 +26,7 @@ export async function topUpSection(box) {
   if (!rows.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<details class="acc fmrow" id="tu-fold"><summary><span class="fmt">Payments smaller than their bank line</span><small class="chip warn">${rows.length}</small></summary><div class="fmbody">
     <p class="muted">Each payment was confirmed for less than the bank line tied to it (or the slip). Top up gives the difference to the member: it pays what they owe now, the rest is money paid ahead, from when a different full admin confirms it. ${R(o.fee)} or less more on a cash deposit is the cash deposit fee, kept by the society, so it is not listed.</p>
-    ${rows.map((r) => `<div class="urow"><span><b>${esc(r.no)}</b> · ${esc(r.bp)} · ${R(r.amount)} confirmed, bank line ${R(r.line)}${r.d ? ` (${esc(r.d)})` : ''}<br><span class="muted">${R(r.diff)} more${r.cash ? ' · cash deposit (R5 fee kept by the society)' : ''}</span>${r.suggest ? `<br><small class="chip info">Suggested by Claude</small> <span class="muted">${R(r.suggest.total)}${r.suggest.why ? ` · ${esc(r.suggest.why)}` : ''}</span>` : ''}${r.open ? `<br><span class="muted">${esc(r.open)} waits for a check (To do)</span>` : ''}</span>
+    ${rows.map((r) => `<div class="urow"><span><b>${esc(r.no)}</b> · ${esc(r.bp)} · ${R(r.amount)} confirmed, bank line ${R(r.line)}${r.d ? ` (${esc(r.d)})` : ''}<br><span class="muted">${R(r.diff)} more${r.cash ? ' · cash deposit (R5 fee kept by the society)' : ''}</span>${r.suggest ? `<br><small class="chip info">Suggested by Claude</small> <span class="muted">${R(r.suggest.total)}${r.suggest.why ? ` · ${esc(r.suggest.why)}` : ''}</span>` : ''}${r.open ? `<br><span class="apchip wait">${esc(openChip(r))}</span>` : ''}</span>
       ${r.open ? '' : `<span><button type="button" class="btn alt sm" data-tu="${esc(r.no)}">Top up</button>${r.suggest ? `<button type="button" class="btn alt sm" data-tudrop="${esc(r.no)}">Dismiss</button>` : ''}</span>`}</div>`).join('')}</div></details>`;
   box.querySelectorAll('[data-tu]').forEach((b) => { b.onclick = () => topUpAsk(b.dataset.tu, () => topUpSection(box)); });
   box.querySelectorAll('[data-tudrop]').forEach((b) => { b.onclick = () => dismiss(b.dataset.tudrop, () => topUpSection(box)); });
@@ -40,7 +48,7 @@ export async function topUpAsk(no, after = () => {}) {
   try { f = await run('adminTopUps', { no }); } catch (e) { toast(e.message, 'err'); return; }
   const p = f.pay;
   if (p.status !== 'confirmed' || p.topUpOf) { toast(p.topUpOf ? `${no} is a top-up. Top up ${p.topUpOf} instead.` : 'Only a confirmed payment can be topped up.', 'err'); return; }
-  if (f.open) { toast(`${f.open}, a top-up of ${no}, is waiting for a check. Confirm or reject it first.`, 'err'); return; }
+  if (f.open) { toast(`${f.open}, a top-up of ${no}, is already asked${f.openBy ? ` by ${f.openBy}` : ''}: waiting for a second admin to confirm or reject it.`, 'err'); return; }
   let total = 0, key = '', why = '';
   // 2.84.1: a bank record that is no saved bank line (an old key, a deposit with no line): no top-up from a line, a chosen line or a slip.
   if (!f.line && f.preview && f.preview.stop) { toast(f.preview.stop, 'err'); return; }

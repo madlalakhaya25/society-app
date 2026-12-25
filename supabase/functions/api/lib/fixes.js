@@ -103,7 +103,11 @@ export async function askFix(sid, admin, { kind, data, key, summary, reason, bp 
   const k = `${kind}:${String(key || '')}`;
   const waiting = (await db().collection(`societies/${sid}/fixes`).where('key', '==', k).limit(20).get()).docs.map((d) => d.data())
     .filter((f) => f.status === 'to-check' || f.status === 'running');
-  if (waiting.length) fail(`This is already waiting for a second admin (To do, Needs your approval, ${waiting[0].no}). Approve or turn that one down first.`);
+  // 2.88.2: a repeat says who asked (the owner, 25 Dec 2026: "Already done by X, waiting for a second admin", never a second ask).
+  if (waiting.length) {
+    const w = waiting[0], you = admin && w.askedByEmail && w.askedByEmail === admin.email;
+    fail(`This is already waiting for a second admin (To do, Needs your approval, ${w.no}), asked by ${you ? 'you' : w.askedBy || 'an admin'}. ${you ? 'A different full admin approves or turns it down.' : 'Approve or turn that one down first.'}`);
+  }
   const no = await nextNo(sid, 'nextFix', 'F-');
   await db().runTransaction(async (tx) => tx.create(fixRef(sid, no), { no, kind, label: def.label, data: data || {}, key: k, summary: clean(summary, 300), reason: why, ...(bp ? { bp } : {}), ...(bps.length ? { bps: [...new Set(bps)].slice(0, 100) } : {}),
     status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, askedSuper: !!admin.super, ...(admin.bp ? { askedBp: admin.bp } : {}), at: new Date() }));

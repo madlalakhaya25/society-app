@@ -195,7 +195,7 @@ async function setAmountFacts(sid, society, prop, p0 = null) {
   const p = p0 || (await payRef(sid, t.payNo).get()).data() || null;
   const bp = (p && p.bp) || t.bp;
   // Every bank record naming the payment (the review of #327: a payment over two lines must never be set to one of them).
-  const withId = (c, k) => ledger.readAll(db().collection(`${S(sid)}/${c}`), k, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
+  const withId = (c, k) => ledger.keptAll(`${S(sid)}/${c}`, 'all', db().collection(`${S(sid)}/${c}`), k, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id }))); // 2.88.2: kept while unchanged
   const [member, line, depositsAll, linesAll, calls, requests, boss, payEntry] = await Promise.all([
     bp ? db().doc(`${S(sid)}/members/${bp}`).get().then((d) => d.data() || null) : null,
     db().doc(`${S(sid)}/bankLines/${key}`).get().then((d) => (d.exists ? { ...d.data(), key } : null)),
