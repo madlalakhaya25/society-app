@@ -503,8 +503,10 @@ P.registerKind('tieHandMoney', {
   doneRef: handBack.doneRef, isDone: (d, prop) => !!(d && d.handTie && d.handTie.prop === prop.no), back: { ...handBack, ask: askBack(handBack) },
 });
 
+// 2.85.5 (the owner's decision of 25 Dec 2026): a method change moves no money and hides none (the payment was already confirmed and
+// counted), so it is not counted in the R500 a proposal or the R2,000 a day. removeCopy and tieHandMoney still count.
 P.registerKind('setMethod', {
-  ...common, label: 'Set how a cash payment came, from its bank line',
+  ...common, label: 'Set how a cash payment came, from its bank line', noDayCap: true, dayAmount: () => 0, capAmount: () => 0,
   clean: B.cleanSetMethod, draft: (x) => ({ target: { payNo: x.payNo }, change: { lineKey: x.lineKey, method: x.method }, reason: x.reason }), facts: methodFacts,
   build: (draft, f) => (f.p ? { target: { payNo: f.p.no, bp: f.p.bp }, before: P.paySnapshot(f.p), change: { ...draft.change, was: f.p.method || '', amount: c2(f.p.amount) } } : { error: `${draft.target.payNo} was not found.` }),
   slots: (prop) => [prop.target.payNo],

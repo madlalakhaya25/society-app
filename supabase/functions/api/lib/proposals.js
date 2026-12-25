@@ -8,8 +8,8 @@
 //         being corrected, never an admin whose own membership it touches. A kind that only changes notes (no money, no member record)
 //         needs one admin (the owner, 24 Dec); a kind that changes money or member records always needs two (registerKind refuses
 //         otherwise).
-//   caps  R500 a proposal, R2,000 a South African day of confirmed changes, at most 30 waiting at once and 50 made a day. Over a cap
-//         it is refused with a plain message; admins can still fix it by hand.
+//   caps  R500 a proposal, R2,000 a South African day of confirmed changes, at most 100 waiting at once and 100 made a day (30 and
+//         50 until 2.85.5). Over a cap it is refused with a plain message; admins can still fix it by hand.
 //   never a hard-coded list of things Claude may never propose (NEVER_WORDS): payouts, deaths, name holds, holds, family lists,
 //         leaving, refunds, next of kin, cellphones, codes, sign-in, pay links, buddies, roles, settings, switches, Help to finish, the
 //         pot, messages, and anything about the membership of the admin Claude works for.
@@ -45,8 +45,11 @@ const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DAY = 864e5;
 export const CAP_EACH = 500;
 export const CAP_DAY = 2000;
-export const CAP_WAITING = 30;
-export const CAP_MADE = 50;
+// 2.85.5, "Higher caps for Claude's proposals" (the owner's decision of 25 Dec 2026, "we can increase"): 100 waiting and 100 made a
+// day (were 30 and 50). The R500 a proposal and the R2,000 a day stay for kinds that move or hide money; setMethod, which moves
+// none, is not counted in either (adminbanktools.js).
+export const CAP_WAITING = 100;
+export const CAP_MADE = 100;
 /** B confirms at most this many in one press. */
 export const CONFIRM_MAX = 10;
 /** A proposal waits at most this many days (the same as a fix, fixes.js FIX_DAYS). */

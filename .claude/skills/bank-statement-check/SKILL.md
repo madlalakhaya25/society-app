@@ -310,7 +310,8 @@ bank line and confirms it (never the admin you work for, never the admin who rec
    "L…", "reason": "bank line 3 Dec R90 and slip read R90 agree; P-0101 captured as R75" }`. Only from the payment's one bank line, or a
    free line of the member when it has none; never from a slip alone. Accepting it asks the top-up (2.83.0, all its checks); a different
    admin confirms it in To do. Use it instead of `topup-suggest` when proposals are on.
-3. The server refuses (and says why): more than R500 a proposal, 30 waiting, 50 made today; a payment captured for LESS (that is a
+3. The server refuses (and says why): more than R500 a proposal, 100 waiting, 100 made today (2.85.5, the owner's decision of 25 Dec
+   2026; it was 30 and 50); a payment captured for LESS (that is a
    top-up, its own payment); a difference bigger than what the payment added as money paid ahead; a payment that gave help to finish
    or early help; the membership of the admin you work for; and anything that would make the member owe a contribution that is
    already past due, while the family has an open request or in the 30 days after a death, or in the first 7 days on hold; a payment
@@ -372,7 +373,9 @@ a confirmed one can be put back within 30 days. Members see nothing new.
    anything else on the line, near another free line of the same money, or whose removal could put the member on hold for days
    already past; a line that is parked, tied, recorded or held by another proposal; a hand entry already held by a line; a payment of
    the same money with no bank line (it may be that line's money); a method the line does not show, or a line that is not the
-   payment's amount (up to R5 more on a cash deposit). Caps: the money each is about counts (R500 a proposal, R2,000 a day).
+   payment's amount (up to R5 more on a cash deposit). Caps: for a copy and a hand tie the money each is about counts (R500 a
+   proposal, R2,000 a day); a method change moves no money and counts in neither (2.85.5, the owner's decision of 25 Dec 2026), only
+   in the 100 waiting and 100 made a day.
    Since the security review of #331 also: a copy whose paid date or slip date is more than 3 days from its line, or after the newest
    saved statement ends; a copy of money added by hand whose line does not name that member alone; money added by hand that an admin
    took off (any of it) later and did not put back (since 2.85.3 not for a Help to finish or early help gift, the undo of a different

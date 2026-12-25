@@ -15,7 +15,7 @@
 // admin's own membership. Every step writes a line to the activity log (numbers only, never a name), and every robot call is kept
 // in robotCalls (app.js).
 // The security review of #327 (24 Dec 2026): a decided proposal is never marked out of date or expired (only in a save, while it waits);
-// the 30-waiting cap and one proposal per payment are checked in the save (private/proposalsOpen); the switch is changed in a save and
+// the waiting cap (100 since 2.85.5) and one proposal per payment are checked in the save (private/proposalsOpen); the switch is changed in a save and
 // a kind only ever switches itself OFF; the list reads the waiting ones and the last 37 days, newest first; a put-back is not counted in
 // the R2,000 a day, is checked again for its 30 days when confirmed, and stays possible while Claude's proposals are switched off (off
 // freezes new changes, never undoing one).
@@ -391,7 +391,7 @@ export const adminProposalAdd = onCall(async (req) => {
   const doc = { no, kind, label: def.label, approvers: def.approvers, ...(prop.target.payNo ? { payNo: prop.target.payNo } : {}), target: prop.target, before: prop.before ?? null, change: { ...prop.change, diff: c2(def.delta(plan)) },
     evidence: def.evidence(facts, x), reason: x.reason, ...((plan.unpay || []).length ? { owes: plan.unpay } : {}), ...guard, status: 'proposed', createdAt: at, expiresAt: P.expiresAt(now), by: admin.name, forEmail: admin.forEmail || admin.email };
   await db().runTransaction(async (tx) => {
-    // The caps and one proposal a payment, checked in the save (the review of #327): two calls at once never make 31, or two for one payment.
+    // The caps and one proposal a payment, checked in the save (the review of #327): two calls at once never make 101, or two for one payment.
     const [cs, open] = await Promise.all([tx.get(countRef(sid)), openInTx(tx, sid, now)]);
     const c = today(cs.data(), now);
     const same = holding(open, slots);
@@ -428,7 +428,7 @@ function mayOf(p, pay, admin, boss, now) {
 
 /**
  * 2.85.2 (the owner accepted Q-0001 and could not find where the second admin confirms it): To do's line "Claude's proposals: N wait for
- * you". Only the waiting ones are read (at most 30 wait, the cap) and the payment of each accepted one; nothing is put right here (a
+ * you". Only the waiting ones are read (at most 100 wait, the cap) and the payment of each accepted one; nothing is put right here (a
  * stopped confirm is put right when the page is opened). One whose kind is switched off is frozen, so it is left out (a put-back a person
  * asked for is never frozen). { list: [{ statusNow, mayAccept, mayConfirm }] }: no number, name or amount; the page counts them.
  */

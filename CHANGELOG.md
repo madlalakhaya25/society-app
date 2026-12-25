@@ -33,10 +33,23 @@ moved a payment off its wrong line. No rule, amount, hold or waiting period chan
 - **This week**: "N payments moved to their own bank lines" with the other bank-line tools (counts only).
 
 ### Rules
-- The caps hold with the payment's amount (R500 a proposal, R2,000 confirmed a day with the other kinds, 30 waiting, 50 made a day). One
+- The caps hold with the payment's amount (R500 a proposal, R2,000 confirmed a day with the other kinds, 100 waiting, 100 made a day). One
   waits at a time for the payment, the new line and the old line.
 - Why a proposal and not a bank line repair row: the proposals already have the put-back, a switch per kind, the caps, the R2,000 a day
   and "B opens the lines"; a repair row has none of those and needs a super admin to ask for every row.
+
+## [2.85.5] - 2026-12-25
+
+**Higher caps for Claude's proposals** (the owner's decision of 25 Dec 2026, "we can increase"), so Claude can propose more of the
+money fixes in one pass and the admins do fewer by hand. Nothing changes for members.
+
+### Changed
+- **At most 100 proposals waiting and 100 made a day** (were 30 and 50). The two-admin steps are the same for each one.
+- **The money limits stay** for kinds that move or hide money: at most R500 a proposal and R2,000 of confirmed changes a day
+  (setAmount, topUp, removing a waiting copy, tying a bank line to money added by hand).
+- **Setting how a cash payment came** (setMethod) is no longer counted in the R500 a proposal or the R2,000 a day: it changes only the
+  method on a payment already confirmed and moves no money. It still counts in the 100 waiting and 100 made a day, and still needs two
+  different admins.
 
 ## [2.85.4] - 2026-12-25
 
