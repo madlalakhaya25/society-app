@@ -94,7 +94,9 @@ export function confirmBlock(email, p, ctx = null) {
   // 2.83.0: a top-up of a confirmed payment (topup.js) is recorded by the admin who asked for it.
   if (me(p.recordedBy) && p.topUpOf) return 'You asked for this top-up. A different admin must confirm it.';
   // The owner's decision on the review of #326: when Claude suggested a top-up, the admin Claude works for may ask for it, never confirm it.
-  if (p.topUpOf && p.topUp && me(p.topUp.suggestedByEmail)) return 'Claude suggested this top-up for you, so a different admin must confirm it.';
+  // 2.85.2 (the owner, 25 Dec 2026): except a super admin with a reason and the tick, held responsible (ctx.override: only the server sets it,
+  // after proposals.js overrideBlock). It lifts this one rule only: every other rule below still holds.
+  if (p.topUpOf && p.topUp && me(p.topUp.suggestedByEmail) && !(ctx && ctx.override)) return 'Claude suggested this top-up for you, so a different admin must confirm it.';
   if (me(p.recordedBy)) return p.recordedVia ? 'Claude recorded this payment for you. A different admin must confirm it.' : 'You recorded this cash yourself. A different admin must confirm it.';
   if (p.proofAddedVia && me(p.proofAddedByEmail)) return 'Claude added the proof of this payment for you. A different admin must confirm it.';
   if (p.reopened && me(p.reopened.byEmail)) return 'You re-opened this payment. A different admin must confirm it.';
@@ -103,6 +105,15 @@ export function confirmBlock(email, p, ctx = null) {
   if (p.payLinkBy && me(p.payLinkBy.byEmail)) return 'You made this member\'s pay link, so a different admin must confirm the payment sent with it.';
   // 2.84.0: a top-up Claude proposed and a full admin accepted (adminproposals.js), confirmed here in To do.
   return proposalTopUpBlock(email, p, ctx);
+}
+/**
+ * 2.85.2: may this SUPER admin confirm this top-up only because Claude suggested it for them (with a reason and the tick, held
+ * responsible)? As if they opened its bank line and slip (the server checks that they did). The card shows "Confirm as super admin" then.
+ */
+export function overrideTopUp(email, p, isSuper) {
+  if (!isSuper || !confirmBlock(email, p)) return false;
+  const opened = { override: true, opened: [{ email, line: true, slip: true }], needSlip: false };
+  return !confirmBlock(email, p, opened) && !proposalTopUpBlock(email, p, opened);
 }
 /**
  * 2.84.0, the re-review of #327: the owner's rules for B on a top-up Claude proposed (p.topUp.proposal), as for Claude's proposals.

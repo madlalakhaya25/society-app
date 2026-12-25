@@ -272,3 +272,26 @@ test('the put-back plan: only the last move, the new line still this move alone,
   assert.match(M.moveBackPlan(orig, { p, toTie, fromDeps: [{ id: 'line1' }] }).why, /recorded again/);
   assert.strictEqual(M.moveBackPlan(orig, { p: { ...p, status: 'undone' }, toTie }).state, 'stale');
 });
+
+test('2.85.4 holds for a move: the super admin Claude works for may be B only with a reason and the tick, after opening both lines', async () => {
+  world();
+  const r = await proposeA();
+  await adminProposalDecide(as('one', { step: 'accept', no: r.no }));
+  await adminProposalOpen(as('boss', { no: r.no, what: 'line' }));
+  await adminProposalOpen(as('boss', { no: r.no, what: 'slip' }));
+  const over = { why: 'the third admin is off sick today', own: true };
+  assert.match(await err(adminProposalDecide(as('boss', { step: 'confirm', no: r.no }))), /Claude works for you/);
+  assert.match(await err(adminProposalDecide(as('boss', { step: 'confirm', no: r.no, override: over }))), /both bank lines/);
+  const row = (await adminProposals(as('boss', {}))).list.find((x) => x.no === r.no);
+  assert.deepStrictEqual([row.needFrom, row.mayOverride], [true, true]);
+  await adminProposalOpen(as('boss', { no: r.no, what: 'from' }));
+  const done = await adminProposalDecide(as('boss', { step: 'confirm', no: r.no, override: over }));
+  assert.strictEqual(done.results[0].status, 'confirmed');
+  assert.deepStrictEqual(docs[`${S}/statementLines/${KY}`].payNos, ['P-0101']);
+});
+
+test('the card for an admin who can never be B names both bank lines', async () => {
+  const { cantConfirmText } = await import('../../web/admin/propwait.js');
+  assert.match(cantConfirmText('You accepted Q-0001.', true, true), /opens the slip and both bank lines on their own phone/);
+  assert.match(cantConfirmText('You accepted Q-0001.', false, false), /opens the bank line on their own phone/);
+});

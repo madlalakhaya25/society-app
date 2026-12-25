@@ -2,7 +2,6 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
-<<<<<<< HEAD
 ## [2.86.0] - 2026-12-25
 
 **Move a payment to its own bank line** (the owner, 25 December 2026: "build the move repair"). The money check of 24 December found
@@ -14,8 +13,8 @@ moved a payment off its wrong line. No rule, amount, hold or waiting period chan
 - **A fourth bank-line tool, "Move a payment to its own bank line"** (`moveToLine`, Fix the money > Claude's proposals). Claude proposes
   moving a confirmed payment from the bank line it is on to a free bank line that is its real money. It changes records only, so two
   different full admins approve: A accepts; B opens **both bank lines** (the old one and the new one) and the slip when there is one,
-  then confirms. Never Claude, never the admin Claude works for as B, never who recorded the payment, never anyone about their own
-  membership. **Off until a super admin switches it on.** It can be put back within 30 days by the same two steps (the new line's
+  then confirms. Never Claude, never who recorded the payment, never anyone about their own membership; the admin Claude works for
+  only as a super admin with a reason, held responsible (2.85.4). It shows in To do with the other proposals. **Off until a super admin switches it on.** It can be put back within 30 days by the same two steps (the new line's
   record goes, the old line's records come back as they were). Allowed only when:
   - the payment is on that one bank line alone (its only bank record), tied to it or recorded from it; never a split line, a cash
     batch, a deposit added by hand, a line held for a top-up, a top-up or a payment with one;
@@ -38,7 +37,34 @@ moved a payment off its wrong line. No rule, amount, hold or waiting period chan
   waits at a time for the payment, the new line and the old line.
 - Why a proposal and not a bank line repair row: the proposals already have the put-back, a switch per kind, the caps, the R2,000 a day
   and "B opens the lines"; a repair row has none of those and needs a super admin to ask for every row.
-=======
+
+## [2.85.4] - 2026-12-25
+
+**Claude's proposals in To do**, and **a super admin may be the second admin for Claude** (the owner's decision of 25 Dec 2026, with a
+third admin off sick). The owner accepted Q-0001 and could not see where the second admin confirms it; another admin opened the slip and
+the bank line on it and then got no Confirm. Nothing changes for members.
+
+### Changed (a two-admin rule, the owner's decision of 25 Dec 2026)
+- **A super admin may be B although Claude works for them**, and is held responsible. It lifts only the rule "the admin Claude works for is
+  never B", and only for super admins. Everything else stays: B is never A, never who recorded, proved or made the pay link of what it
+  corrects, never about their own membership; B still opens the slip and the bank line first; the caps, the switch and 10 at once hold.
+  B types why (at least 10 letters) and ticks "I confirm this myself and am responsible for it". It is kept on the proposal and in the
+  activity log as "Confirmed by super admin {name} as second admin (held responsible)", shown on the card, and counted in This week.
+  The same for a top-up Claude suggested for them, confirmed in To do ("Confirm as super admin (you are responsible)"). Such a confirm is
+  one at a time, never ticked with others. A full admin who is not a super admin is refused as before.
+
+### Added
+- **To do: Claude's proposals that wait for you** (full admins): a row "Claude's proposals" with the count, split into "to accept" and
+  "to confirm" (read out as "Claude's proposals: N wait for you"), opening the proposals page. It counts only what this admin may do (the
+  server's own rules); admins who can act on none see nothing. One small read, kept 2 minutes.
+- **How-to videos** (full admins): two lines on how Claude's proposals work: A accepts; B opens the bank line and the slip, then confirms.
+
+### Fixed
+- **No Open buttons for an admin who could never confirm it**: an admin who accepted it, recorded what it corrects, or whose own
+  membership it is about now reads at the top of the card "Waiting for a second admin: another full admin opens the slip and the bank line
+  on their own phone and taps Confirm. You can't confirm this one because …" (the server's reason), instead of opening both and then
+  finding a grey line and no Confirm.
+
 ## [2.85.3] - 2026-12-25
 
 **Narrow the taken-off rule** (the owner's decision of 25 December 2026). No amount, hold or waiting period changes, and nothing
@@ -63,7 +89,6 @@ changes for members. Claude's bank-line proposals stay two-admin and off until a
   is added by hand once an admin has seen it, so "Tie a bank line to money added by hand" and its candidates now need the line from 7
   days before the hand entry to 1 day after it (before: 7 days either way). Removing a copy of money added by hand already needed the
   same day.
->>>>>>> origin/main
 
 ## [2.85.1] - 2026-12-25
 
@@ -324,6 +349,7 @@ period changes, and nothing changes for members.
 - A look with no internet address shares one daily count instead of having none, and a link for a society that does not exist writes nothing.
 - After the re-review: a link stays claimed for 7 minutes (longer than a save can ever run), and a saved proof always uses its link up, so one link never gives two payments. Many pay links from one admin no longer push out another admin's sign-in or cellphone block: the same admin doing the same thing again replaces their earlier entry, and every entry of the last 30 days is kept.
 - The page is given only the four bank details (bank, account name, account number, branch code). Expired pay and buddy link records are deleted every night.
+
 ## [2.80.0] - 2026-12-24
 
 **Bead icons everywhere and seven more bead screens** (the owner's choice B and yes on 24 December 2026). No rule, amount, hold or waiting period changes.
@@ -474,6 +500,7 @@ members on hold, so someone can help before a hold starts.
   members on hold), never once the member asked to leave; once in 6 months. On hold, nothing changes: the link asks for what is
   late, under "I need help".
 - New member text in isiZulu, isiXhosa, Sesotho and Setswana (drafts for first-language review).
+
 ## [2.72.3] - 2026-12-24
 
 **Claude's "seen in the bank" marks wait for a person** (the owner's decision of 24 Dec 2026). No rule for members changes.
@@ -563,6 +590,7 @@ A tie is only a note that a bank line is a payment's money: it never confirms a 
 - **Money check, Save this check:** the matches it found are no longer tied with one tap. A certain one is tied by the app;
   every other one waits in Bank vs app's likely list, marked "From the money check", for two admins (one asks, a different
   full admin approves). "Yes, this is it" works the same way.
+
 ## [2.71.0] - 2026-12-24
 
 **Cleaner money screens, and ticking many at once.** The owner asked for "cleaner ui on the buttons and money fixes" and "bulk select
@@ -611,6 +639,7 @@ or support changes.
   WhatsApp button each and "Remind N members one after another" (members whose last payment already had it are left out of that).
   The message is warm and short and names only the member's own BP number.
 - Pay is unchanged: it already shows the reference first in the bank details, large, with Copy.
+
 ## [2.68.0] - 2026-12-24
 
 **Sending a slip keeps working as the payments grow.** Each slip a member sent made the server read every payment waiting for a
@@ -631,6 +660,7 @@ from about August 2027 (about 500 payments a month) every slip would have failed
 - The database read (`doc_query`, migration `20261224160000_doc_query_fields.sql`) can return only some fields and go on after a
   given row. The old call still works the same, so the server and the database can be released in either order: a server newer
   than the database reads the old way until the database catches up.
+
 ## [2.67.0] - 2026-12-24
 
 **The app uses less data and opens faster on slow phones.** Nothing members or admins do changes, and no rule changes.
@@ -3103,6 +3133,7 @@ The new look. Nothing changes in how payments, family lists or support requests 
 - Death reports from a member who is not on the main list (for example on the waiting list) now show a warning for the admin.
 - Members on hold were told "You are fully active. Your family is supported." at the top of their account; it now says their family's support is on hold.
 - Monthly report (admins): "Paid out" counted the R15 000 limit for every paid claim instead of what the family was actually paid, so paid out and the balance were wrong.
+
 ## [1.48.0] - 2026-11-30
 
 ### Added

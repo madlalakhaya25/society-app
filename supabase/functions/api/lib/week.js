@@ -155,6 +155,10 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   // 2.85.0: the bank-line tools confirmed this week (counts only): copies removed, bank lines tied to money added by hand, methods set.
   const tool = (k) => conf.filter((p) => p.kind === k).length;
   const bankTools = { copies: tool('removeCopy'), ties: tool('tieHandMoney'), methods: tool('setMethod'), moves: tool('moveToLine') }; // 2.86.0: moves
+  // 2.85.2 (the owner, 25 Dec 2026): confirmed by a super admin as second admin although Claude works for them (held responsible): a
+  // proposal or put-back (confirmed.override) and a top-up Claude suggested (override on the payment). A count only.
+  const overrides = proposals.filter((p) => p && p.status === 'confirmed' && (p.confirmed || {}).override && inWeek(ms(p.confirmed.override.at))).length
+    + payments.filter((p) => p && p.status === 'confirmed' && p.override && inWeek(ms(p.override.at))).length;
   const oldest = waitingList.reduce((t, p) => (ms(p.receivedAt) && (!t || ms(p.receivedAt) < t) ? ms(p.receivedAt) : t), 0);
   const flagsOpened = flags.filter((f) => f && inWeek(ms(f.firstSeen))).length;
   const flagsClosed = flags.filter((f) => f && f.status === 'fine' && inWeek(ms(f.at))).length;
@@ -189,7 +193,7 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   return {
     from: first, to: today, days, moneyIn: Math.round(days.reduce((t, d) => t + d.amount, 0) * 100) / 100, moneyN: days.reduce((t, d) => t + d.n, 0),
     deaths, onHold, newHolds, waiting: { n: waitingList.length, oldestHours: oldest ? Math.floor((now - oldest) / 36e5) : null },
-    flags: { opened: flagsOpened, closed: flagsClosed }, reminders, admins, withdrawn, proposals: props, bankTools,
+    flags: { opened: flagsOpened, closed: flagsClosed }, reminders, admins, withdrawn, proposals: props, bankTools, overrides,
   };
 }
 
@@ -217,6 +221,7 @@ export function weekText(w, societyName = 'Busizwe Phuthuma') {
   if (q && (q.made || q.confirmed || q.asked || q.rejected || q.putBack || q.expired)) lines.push(`Claude's proposals: ${q.made} made, ${q.confirmed} confirmed (${rand(q.amount)}), ${q.rejected} turned down, ${q.putBack} put back${q.asked ? `, ${q.asked} asked as top-ups` : ''}${q.expired ? `, ${q.expired} expired` : ''}.`);
   const t = w.bankTools; // 2.85.0: counts only
   if (t && (t.copies || t.ties || t.methods || t.moves)) lines.push(`Bank-line tools: ${plural(t.copies, 'copy', 'copies')} removed, ${plural(t.ties, 'bank line', 'bank lines')} tied to money added by hand, ${plural(t.methods, 'method', 'methods')} set${t.moves ? `, ${plural(t.moves, 'payment moved to its own bank line', 'payments moved to their own bank lines')}` : ''}.`);
+  if (w.overrides) lines.push(`Confirmed by a super admin as second admin (held responsible): ${w.overrides}.`); // 2.85.2: a count only
   lines.push('', 'Izandla Ziyagezana.');
   return lines.join('\n');
 }
