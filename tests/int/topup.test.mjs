@@ -63,6 +63,9 @@ test('a cash deposit: R5 more is the cash deposit fee, kept by the society; no t
   await A.call('adminDecidePayment', { sid: SID, no: p.payNo, decision: 'confirmed' });
   const key = 'L00000000000000d4';
   await seed({ [`${S}/statementLines/${key}`]: { key, d: '2026-12-05', desc: 'CASH DEPOSIT BP0001', amount: 70, payNos: [p.payNo], bp: 'BP-0001', how: 'admin' } });
+  // 2.84.1: a tie that is no line of a saved bank statement is never counted: a top-up needs a real bank line.
+  assert.match(await errOf(A.call('adminTopUp', { sid: SID, no: p.payNo, total: 70 })), /not a line of a saved bank statement .*A top-up needs a real bank line/);
+  await seed({ [`${S}/bankLines/${key}`]: { key, d: '2026-12-05', desc: 'CASH DEPOSIT BP0001', in: 70, out: 0, fee: 0, bal: 1070 } });
   assert.match(await errOf(A.call('adminTopUp', { sid: SID, no: p.payNo, total: 70 })), /cash deposit fee \(R5, kept by the society\)/);
   assert.ok(!(await A.call('adminTopUps', { sid: SID })).rows.some((x) => x.no === p.payNo));
 });
