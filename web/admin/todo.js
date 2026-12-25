@@ -15,7 +15,7 @@ import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
 import { icon } from './ui.js';
 import { markSvg, beadIcon } from './beads.js';
-import { moreHtml, moreWire } from './todomore.js';
+import { moreHtml, moreWire, flagsInto } from './todomore.js'; // 2.84.2: flagsInto, Claude's flags on the cards they are about
 import { holdsHtml, holdsWire } from './holdtalk.js';
 import { kinTodo } from './kin.js';
 import { stopWire } from './callstop.js';
@@ -191,7 +191,7 @@ export function renderTodo() {
   if (pre) pre.innerHTML = ''; if (post) post.innerHTML = '';
   if (S.tab !== 'payments') box.classList.remove('splitmode');
   if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); stopWire(box, reopenRequests); return; }
-  if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); return; }
+  if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); flagsInto(box, { place: 'doubles' }); return; } // 2.84.2: flags under the pairs
   if (S.tab === 'second') { box.innerHTML = secondHtml(); return; }
   if (S.tab === 'confirm') { box.innerHTML = confirmHtml(); moreWire(box, S.tab); return; }
   if (S.tab === 'remind') { box.innerHTML = moreHtml('remind'); moreWire(box, 'remind'); return; } // 2.26.0 (todomore.js)
@@ -209,6 +209,7 @@ export function renderTodo() {
     if (post) post.innerHTML = (onward.length ? partHead('onward', 'Family payment proof', onward.length) + onwardHtml(a) : '')
       + (kin.length ? partHead('kin', 'Main member passed away', kin.length) + kinTodo(kin) : '')
       + (!full() ? '<button class="btn alt" type="button" data-go="topay">Approved and finished requests ›</button>' : '');
+    flagsInto(post, { place: 'requests' }); // 2.84.2: certificates, family additions and family payment proof Claude flagged
     return;
   }
   if (S.tab === 'payments') paintCopies(post);

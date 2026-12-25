@@ -104,6 +104,8 @@ const ACTIONS = {
   // 2.84.0: Claude proposes a fix (the robot only), a full admin accepts it, a different full admin confirms it (adminproposals.js).
   adminProposalAdd: admin.adminProposalAdd, adminProposals: admin.adminProposals, adminProposalOpen: admin.adminProposalOpen, adminProposalDecide: admin.adminProposalDecide,
   adminProposalPutBack: admin.adminProposalPutBack, adminProposalSwitch: admin.adminProposalSwitch,
+  // 2.84.2: Claude leaves flags for the admins (the robot only), full admins and Claude read them, a full admin (a person) dismisses one.
+  adminFlagAdd: admin.adminFlagAdd, adminClaudeFlags: admin.adminClaudeFlags, adminFlagDismiss: admin.adminFlagDismiss,
   memberRefTip, adminRefTips, // 2.70.0: the BP number as the bank reference: Home's card and the admins' reminder list (reftip.js)
 };
 /** 2.64.0: every action's name, for the unit test that checks each one is sorted into reads and changes (oplog.js). */

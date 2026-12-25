@@ -321,6 +321,30 @@ bank line and confirms it (never the admin you work for, never the admin who rec
 Members see only the new amount and "The amount was corrected to match the bank." A change can be put back within 30 days (two admins;
 also while proposals are switched off). You never read why a person put one back.
 
+## 6k. Claude's flags: warnings for the admins (robot key only, 2.84.2)
+The owner's decision (24 Dec 2026): you only suggest and flag; people decide. A flag is a warning shown "Flagged by Claude" on the card
+it is about (To do > Support requests, To do > Possible doubles, the member's page, Fix the money). It stops nothing and decides
+nothing. You send no words: the server checks each flag against the records and writes the reason itself, in numbers only (BP, P, L
+and C numbers, dates, rands). A flag the records do not show is refused, with why.
+1. Look for these while you read slips, certificates and the statement:
+   - **cert**: an open death report whose certificate you read: `"why": "date"` (the date of death you read is not the report's),
+     `"id"` (the ID number is not the one on the member or the family list), `"unreadable"` (send your read with confidence "low"
+     first), `"sameFile"` (the same file is on another case). Names that do not match are already a name hold: never flag them.
+   - **paid** ("may have paid"): a member on hold or owing, a line of a saved statement with their BP number alone (or a name that fits
+     only them: the owner's rule), and nothing recorded from it (no tie, no deposit, no payment waiting or near it). Give `bp` and
+     `lineKey`. When you are 100% sure, record it as in step 4 instead (only when the owner asked); a flag is for the rest.
+   - **family**: `"why": "soon"` (added 60 days or less before the death report about that person: give `personId` and `no`),
+     `"sameId"` (the same ID number on another member, from the stored hashes) or `"age"` (listed as a parent or older relative, but
+     under 12 by the date of birth on the list).
+   - **payout**: a family payment (or part `"part": n`) recorded as paid with no proof from the bank after 2 days.
+   - **doubles**: a pair kept as "both real" on Possible doubles while the bank shows one line for the two (`"pair": "P-0101+P-0102"`).
+2. Write flags.json in the scratchpad (`[{ "kind": "cert", "why": "date", "no": "C-0003" }, { "kind": "paid", "bp": "BP-0042",
+   "lineKey": "L…" }]`), then `node tools/money/robot.mjs flag flags.json`. `node tools/money/robot.mjs flags` lists the open ones and
+   today's count; `flags 2026-12` gives the month in numbers (also on This week, "Claude this month").
+3. At most 50 flags a day and never a second open flag for the same thing. A full admin dismisses a flag with why; you never can, and
+   you never read their reason. A payout proof's amount, date or account holder cannot be flagged yet (you cannot open payout proofs).
+4. Tell the owner: "N flags are on the cards (Flagged by Claude)". Never tell a member about a flag, and never name anyone in one.
+
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
   answer to "is slow paying because of missing captures" (usually: only a little of it).
