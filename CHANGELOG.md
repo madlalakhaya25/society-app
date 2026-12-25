@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.86.1] - 2026-12-25
+
+**Method fixes don't fill the proposal limits** (the owner's decisions of 25 Dec 2026). The 100 waiting were full, mostly with method
+fixes, so the money fixes could not be proposed. Nothing changes for members.
+
+### Changed
+- **Setting how a cash payment came** (setMethod) is no longer counted in the 100 waiting and 100 made a day. It has its own limits:
+  **300 waiting and 300 made a day**. It moves no money (since 2.85.5 it is not counted in the R500 or the R2,000 either). There is
+  still one proposal a payment, and it still needs two different admins.
+- The other kinds (set an amount, top-up, remove a copy, tie money added by hand, move to its own line) keep 100 waiting and 100 made
+  a day, R500 a proposal and R2,000 confirmed a day.
+- Claude's proposals page shows the method limits on their own line, and lists every proposal that waits (not only the newest 200).
+
+### Added
+- **Clean-up limits** (the owner: "the increase should be high now because of the fixes and balancing; when done we can put it back
+  to normal"). A super admin switches them on next to the switch on Claude's proposals page, for 1 to 30 days (30 unless fewer are
+  chosen). While on: 300 waiting and 300 made a day for the other kinds, 500 and 500 for setting a method. **R500 a proposal and
+  R2,000 a day do not change.** The page shows "Clean-up limits on until {date}". They go back to the normal limits by themselves at
+  that date (never more than 30 days), or at once with "Back to the normal limits now". Switching them is logged. Claude can never
+  switch them, and nothing switches them on by itself. The limits are checked in the same save that makes each proposal.
+
 ## [2.86.0] - 2026-12-25
 
 **Move a payment to its own bank line** (the owner, 25 December 2026: "build the move repair"). The money check of 24 December found
