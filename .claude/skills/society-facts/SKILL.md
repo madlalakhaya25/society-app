@@ -43,7 +43,12 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   captured for MORE than its bank line to the bank's amount, and a top-up (accepting it asks the top-up, confirmed in To do as above; there
   B opens the bank line and the slip first, is never who recorded the first payment, and cannot confirm while proposals are off).
   At most R500 a proposal, R2,000 a day, 100 waiting, 100 made a day (2.85.5, **the owner's decision of 25 Dec 2026**, "we can increase";
-  it was 30 waiting and 50 made). A method change (setMethod, below) moves no money: it is not counted in the R500 or the R2,000. A payment is set only when its one bank line, tied to it alone,
+  it was 30 waiting and 50 made). A method change (setMethod, below) moves no money: it is not counted in the R500 or the R2,000, and
+  since 2.87.1 (**the owner, 25 Dec 2026**, the 100 waiting were full with method fixes) not in the 100s either: it has its own 300
+  waiting and 300 made a day (still one proposal a payment). **Clean-up limits** (2.87.1, **the owner, 25 Dec 2026**: high for now,
+  during the clean-up and balancing, then back to normal): a super admin switches them on next to the switch, for at most 30 days;
+  then 300 waiting and 300 made a day for the other kinds, 500 and 500 for setMethod. They go back to normal by themselves at the end
+  (or at once when switched off); the R500 and the R2,000 never change; Claude never switches them. A payment is set only when its one bank line, tied to it alone,
   shows exactly the new amount (never one of two lines); the slip read must agree, and a phone read too when there is one (Claude's
   own read is never the only check). A change can be put back within 30 days by two admins, also while Claude's proposals are switched
   off: off stops new changes, never undoing one. Members never see Claude or a proposal, only "The amount was corrected to match the bank."

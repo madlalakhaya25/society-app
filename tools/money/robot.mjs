@@ -489,7 +489,7 @@ async function propose(file) {
 
 async function proposals() {
   const r = await call('adminProposals', {});
-  console.log(JSON.stringify({ on: r.on, kinds: r.kinds, today: r.today, caps: r.caps,
+  console.log(JSON.stringify({ on: r.on, kinds: r.kinds, today: r.today, caps: r.caps, cleanup: r.cleanup,
     list: (r.list || []).map((p) => ({ no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), status: p.statusNow, payNo: (p.target || {}).payNo, bp: (p.target || {}).bp, words: p.words,
       from: (p.change || {}).from, to: (p.change || {}).to, ...(p.asked ? { topUpNo: p.asked.topUpNo } : {}), ...(p.tied ? { tied: p.tied } : {}), ...(p.held ? { held: p.held } : {}), why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
 }

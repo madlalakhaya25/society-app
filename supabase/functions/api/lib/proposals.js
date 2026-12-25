@@ -9,7 +9,8 @@
 //         needs one admin (the owner, 24 Dec); a kind that changes money or member records always needs two (registerKind refuses
 //         otherwise).
 //   caps  R500 a proposal, R2,000 a South African day of confirmed changes, at most 100 waiting at once and 100 made a day (30 and
-//         50 until 2.85.5). Over a cap it is refused with a plain message; admins can still fix it by hand.
+//         50 until 2.85.5); since 2.87.1 setMethod has its own 300 and 300, and a super admin can switch on higher clean-up limits for at
+//         most 30 days. Over a cap it is refused with a plain message; admins can still fix it by hand.
 //   never a hard-coded list of things Claude may never propose (NEVER_WORDS): payouts, deaths, name holds, holds, family lists,
 //         leaving, refunds, next of kin, cellphones, codes, sign-in, pay links, buddies, roles, settings, switches, Help to finish, the
 //         pot, messages, and anything about the membership of the admin Claude works for.
@@ -48,8 +49,23 @@ export const CAP_DAY = 2000;
 // 2.85.5, "Higher caps for Claude's proposals" (the owner's decision of 25 Dec 2026, "we can increase"): 100 waiting and 100 made a
 // day (were 30 and 50). The R500 a proposal and the R2,000 a day stay for kinds that move or hide money; setMethod, which moves
 // none, is not counted in either (adminbanktools.js).
+// 2.87.1, "Method fixes don't fill the proposal limits" (the owner's decision of 25 Dec 2026: the 100 waiting were full, mostly with
+// method fixes): a kind may have its own limits (ownCaps: { waiting, made }). It is counted only in them, and the 100s never count it.
+// setMethod, which moves no money, has 300 waiting and 300 made a day; the money and records kinds keep 100 and 100. It still holds its
+// payment (slots), so there is still one proposal a payment.
 export const CAP_WAITING = 100;
 export const CAP_MADE = 100;
+export const METHOD_WAITING = 300;
+export const METHOD_MADE = 300;
+// 2.87.1, "Clean-up limits" (the owner, 25 Dec 2026: "the increase should be high now because of the fixes and balancing. When done,
+// we can put it back to normal"): a super admin switches them on for at most 30 days (private/proposals cleanup: { on, until, by, at });
+// they end by themselves at until. While on: 300 waiting and 300 made a day for the kinds counted together, 500 and 500 for setMethod.
+// The R500 a proposal and the R2,000 a day never change. Claude never switches them, and no code switches them on.
+export const CLEANUP_DAYS = 30;
+export const CLEANUP_WAITING = 300;
+export const CLEANUP_MADE = 300;
+export const CLEANUP_METHOD_WAITING = 500;
+export const CLEANUP_METHOD_MADE = 500;
 /** B confirms at most this many in one press. */
 export const CONFIRM_MAX = 10;
 /** A proposal waits at most this many days (the same as a fix, fixes.js FIX_DAYS). */
@@ -108,6 +124,13 @@ export function registerKind(kind, def) {
   if (!['money', 'records', 'notes'].includes(d.changes)) throw new Error(`${kind}: say what it changes (money, records or notes).`);
   if (![1, 2].includes(d.approvers)) throw new Error(`${kind}: approvers must be 1 or 2.`);
   if (d.approvers === 1 && d.changes !== 'notes') throw new Error(`${kind}: a kind that changes money or member records needs two admins.`);
+  // 2.87.1: own limits only for a kind that moves no money, whole numbers from 1 to 1,000 (and the same for its clean-up limits).
+  if (d.ownCaps) {
+    if (d.changes === 'money') throw new Error(`${kind}: a kind that changes money is counted in the shared limits.`);
+    const whole = (n) => Number.isInteger(n) && n >= 1 && n <= 1000;
+    const ok = (c) => !!c && whole(c.waiting) && whole(c.made);
+    if (!ok(d.ownCaps) || (d.ownCaps.cleanup && !ok(d.ownCaps.cleanup))) throw new Error(`${kind}: own limits are whole numbers from 1 to 1,000.`);
+  }
   KINDS.set(kind, Object.freeze({ ...d, kind })); // the review of #327: a kind is never changed after it is registered
 }
 export const kindOf = (kind) => KINDS.get(String(kind || '')) || null;
@@ -144,11 +167,55 @@ export function cleanReason(v) {
 
 /* ---------------- caps ---------------- */
 
-/** Why Claude may not make this proposal now (the caps), or ''. amount: what it changes, in rands; waiting, made: counts now. */
-export function capBlock({ amount = 0, waiting = 0, made = 0 } = {}) {
+/**
+ * 2.87.1: are the clean-up limits on now? sw: private/proposals. Only while switched on and before until, and never more than
+ * CLEANUP_DAYS after they were switched on, whatever until says.
+ */
+export function cleanupOn(sw, now = Date.now()) {
+  const c = sw && sw.cleanup;
+  if (!(c && c.on === true)) return false;
+  const at = rules.toMs(c.at) || 0, until = rules.toMs(c.until) || 0;
+  return at > 0 && now < Math.min(until, at + CLEANUP_DAYS * DAY);
+}
+/** When the clean-up limits end (the earlier of until and 30 days after they were switched on), or null when they are off. */
+export const cleanupUntil = (sw, now = Date.now()) => (cleanupOn(sw, now) ? new Date(Math.min(rules.toMs(sw.cleanup.until), rules.toMs(sw.cleanup.at) + CLEANUP_DAYS * DAY)) : null);
+/** The pool a kind is counted in: its own name when it has its own limits, '' for the shared ones. */
+const poolOf = (kind) => ((kindOf(kind) || {}).ownCaps ? String(kind) : '');
+/**
+ * The limits this kind is counted in now: { waiting, made, own }. Its own (ownCaps) or the shared 100s; with the clean-up limits on,
+ * the kind's clean-up limits (ownCaps.cleanup) or the shared 300s.
+ */
+export function capsOf(kind, sw = null, now = Date.now()) {
+  const own = (kindOf(kind) || {}).ownCaps, up = cleanupOn(sw, now);
+  if (own) { const c = up && own.cleanup ? own.cleanup : own; return { waiting: c.waiting, made: c.made, own: true }; }
+  return up ? { waiting: CLEANUP_WAITING, made: CLEANUP_MADE, own: false } : { waiting: CAP_WAITING, made: CAP_MADE, own: false };
+}
+/**
+ * What counts against this kind's limits now: { waiting, made }. open: the waiting ones ({ [Q-no]: { kind } }); count: today's
+ * ({ made, madeBy }). The shared limits count every kind without its own (never a put-back); a kind with its own counts only itself.
+ */
+export function capCounts(kind, open, count) {
+  const pool = poolOf(kind), c = count || {};
+  const waiting = Object.values(open || {}).filter((v) => v && v.kind !== 'putBack' && poolOf(v.kind) === pool).length;
+  return { waiting, made: pool ? Number((c.madeBy || {})[pool] || 0) : Number(c.made || 0) };
+}
+/** Today's count with one more of this kind made: in its own (madeBy) or in the shared (made). */
+export function countMade(kind, count) {
+  const c = { ...(count || {}) }, pool = poolOf(kind);
+  if (pool) c.madeBy = { ...(c.madeBy || {}), [pool]: Number((c.madeBy || {})[pool] || 0) + 1 };
+  else c.made = Number(c.made || 0) + 1;
+  return c;
+}
+/**
+ * Why Claude may not make this proposal now (the caps), or ''. amount: what it changes, in rands; waiting, made: counts now (capCounts);
+ * caps: the limits it is counted in (capsOf; the shared 100s when not given).
+ */
+export function capBlock({ amount = 0, waiting = 0, made = 0, caps = null } = {}) {
+  const cap = caps || { waiting: CAP_WAITING, made: CAP_MADE, own: false };
+  const these = cap.own ? 'proposals of this kind' : 'proposals';
   if (c2(Math.abs(amount)) > CAP_EACH) return `${rand(c2(Math.abs(amount)))} is more than ${rand(CAP_EACH)}, the most one proposal may change. An admin fixes it by hand.`;
-  if (waiting >= CAP_WAITING) return `${CAP_WAITING} proposals are already waiting for the admins. Wait until they are dealt with.`;
-  if (made >= CAP_MADE) return `Claude already made ${CAP_MADE} proposals today. Try again tomorrow, or an admin fixes it by hand.`;
+  if (waiting >= cap.waiting) return `${cap.waiting} ${these} are already waiting for the admins. Wait until they are dealt with.`;
+  if (made >= cap.made) return `Claude already made ${cap.made} ${these} today. Try again tomorrow, or an admin fixes it by hand.`;
   return '';
 }
 /** Why this change may not be confirmed today (R2,000 of confirmed changes a day), or ''. done: rands confirmed today already. */

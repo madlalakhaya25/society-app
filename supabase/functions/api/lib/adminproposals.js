@@ -10,7 +10,8 @@
 //                        Everything is checked again at each step; a proposal whose record changed is "out of date" (stale).
 //   adminProposalPutBack full admins (people): ask to put a confirmed change back within 30 days; the asker is A, a different full
 //                        admin confirms it as B, the same steps.
-//   adminProposalSwitch  super admins: Claude's proposals on or off (why, to switch off), or one kind on or off.
+//   adminProposalSwitch  super admins: Claude's proposals on or off (why, to switch off), or one kind on or off; 2.87.1: the clean-up
+//                        limits on (for at most 30 days) or off.
 // Never Claude for anything but proposing and reading, never a view as a member (app.js refuses every change in a view), never for an
 // admin's own membership. Every step writes a line to the activity log (numbers only, never a name), and every robot call is kept
 // in robotCalls (app.js).
@@ -27,6 +28,8 @@
 // capAmount/dayAmount (the money a proposal is about, for the R500 and the R2,000 a day), recorderNames, doneRef/isDone (a stopped
 // confirm is put right) and back (how a confirmed change is put back). setAmount, putBack and topUp work as before.
 // 2.86.0 (adminlinemove.js): moveToLine has two bank lines; B opens both (adminProposalOpen what 'from': the line it is on now).
+// 2.87.1: a kind with its own limits (setMethod) is counted only in them (private/proposalDays madeBy, by kind); a super admin switches
+// the clean-up limits on for at most 30 days (adminProposalSwitch cleanup); both are read in the save that makes a proposal.
 import { onCall, fail, db, env, HttpsError } from './core.js';
 import { asAdmin, log, withMember, nextNo } from './adminauth.js';
 import * as rules from './rules.js';
@@ -56,6 +59,19 @@ const bare = (x) => String(x || '').replace(/\.+$/, '');
 
 const openRef = (sid) => db().doc(`${S(sid)}/private/proposalsOpen`);
 const DAY = 864e5;
+/** 2.87.1: the most waiting proposals read at once (300 shared and 500 setMethod with the clean-up limits on, and put-backs). */
+const WAIT_READ = 1000;
+/** The limits now, for the page and for Claude: the shared ones, and each kind with its own (2.87.1). */
+const capsList = (sw, now) => {
+  const shared = P.capsOf('', sw, now);
+  const own = Object.fromEntries(P.kinds().filter((k) => P.kindOf(k).ownCaps).map((k) => { const c = P.capsOf(k, sw, now); return [k, { waiting: c.waiting, made: c.made }]; }));
+  return { each: P.CAP_EACH, day: P.CAP_DAY, waiting: shared.waiting, made: shared.made, own, confirmAtOnce: P.CONFIRM_MAX };
+};
+/** The clean-up limits as the page shows them: on, until; who switched them only for a person (never for Claude). */
+const cleanupOf = (sw, now, admin) => {
+  const c = sw.cleanup || {}, on = P.cleanupOn(sw, now);
+  return { on, ...(on ? { until: P.cleanupUntil(sw, now) } : {}), days: P.CLEANUP_DAYS, ...(!admin.robot && c.by ? { by: c.by, at: c.at || null, ...(c.offBy ? { offBy: c.offBy, offAt: c.offAt || null } : {}) } : {}) };
+};
 const switchOf = async (sid) => (await switchRef(sid).get()).data() || {};
 /** A random id for one confirm, so only that confirm gives its claim back. */
 const runId = () => Math.random().toString(36).slice(2, 12);
@@ -156,15 +172,15 @@ async function openInTx(tx, sid, now = Date.now()) {
 /** The proposals an admin may still look at: every one waiting, and those made in the last 37 days (30 to put back, 7 to wait), newest first. */
 async function recentProposals(sid, now = Date.now()) {
   const col = db().collection(`${S(sid)}/proposals`);
-  const [waiting, recent] = await Promise.all([col.where('status', 'in', [...P.WAITING, 'running']).limit(500).get(),
+  const [waiting, recent] = await Promise.all([col.where('status', 'in', [...P.WAITING, 'running']).limit(WAIT_READ).get(),
     col.where('createdAt', '>=', new Date(now - (P.PUT_BACK_DAYS + P.EXPIRE_DAYS) * DAY)).limit(2000).get()]);
   const byNo = new Map();
   for (const d of [...recent.docs, ...waiting.docs]) { const x = d.data(); if (x && x.no) byNo.set(x.no, x); }
   const n = (x) => Number(String(x.no || '').replace(/\D/g, '')) || 0;
   return [...byNo.values()].sort((a, b) => n(b) - n(a)); // by number: Q-10000 after Q-9999
 }
-/** Today's counts (South African day): { day, made, confirmed (rands) }, reset each day. */
-const today = (c, now = Date.now()) => { const day = rules.saDay(now); return c && c.day === day ? { day, made: Number(c.made || 0), confirmed: c2(c.confirmed) } : { day, made: 0, confirmed: 0 }; };
+/** Today's counts (South African day): { day, made, madeBy (2.87.1: kinds with their own limits), confirmed (rands) }, reset each day. */
+const today = (c, now = Date.now()) => { const day = rules.saDay(now); return c && c.day === day ? { day, made: Number(c.made || 0), ...(c.madeBy ? { madeBy: { ...c.madeBy } } : {}), confirmed: c2(c.confirmed) } : { day, made: 0, confirmed: 0 }; };
 /** The admin as a person: never Claude, always a full admin. */
 const person = (admin) => { if (!admin || admin.robot) throw new HttpsError('permission-denied', ROBOT_NO); return admin; };
 
@@ -381,10 +397,12 @@ export const adminProposalAdd = onCall(async (req) => {
   const capAmount = def.capAmount ? def.capAmount(plan) : plan.diff;
   const now = Date.now(), at = new Date(now);
   // A first look, so a refused one takes no Q number; the save checks it all again (below).
-  const first = await db().runTransaction(async (tx) => ({ open: await openInTx(tx, sid, now), c: today((await tx.get(countRef(sid))).data(), now) }));
+  // 2.87.1: the limits this kind is counted in (its own, the shared, or the clean-up limits while a super admin has them on).
+  const capsNow = (o, c, sw1) => P.capBlock({ amount: capAmount, ...P.capCounts(kind, o, c), caps: P.capsOf(kind, sw1, now) });
+  const first = await db().runTransaction(async (tx) => ({ open: await openInTx(tx, sid, now), c: today((await tx.get(countRef(sid))).data(), now), sw: (await tx.get(switchRef(sid))).data() || {} }));
   const sameFirst = holding(first.open, slots);
   if (sameFirst) fail(`${slotWords(slotsOf(sameFirst[1]).find((s) => slots.includes(s)))} already has a proposal waiting (${sameFirst[0]}).`);
-  const capFirst = P.capBlock({ amount: capAmount, waiting: Object.values(first.open).filter((v) => v && v.kind !== 'putBack').length, made: first.c.made });
+  const capFirst = capsNow(first.open, first.c, first.sw);
   if (capFirst) fail(capFirst);
   const no = await nextNo(sid, 'nextProposal', 'Q-');
   const guard = def.build ? { recorders: def.recorders(facts), ...(def.recorderNames ? { recorderNames: def.recorderNames(facts) } : {}), needSlip: !!def.needSlip(facts), slots } : {};
@@ -392,13 +410,13 @@ export const adminProposalAdd = onCall(async (req) => {
     evidence: def.evidence(facts, x), reason: x.reason, ...((plan.unpay || []).length ? { owes: plan.unpay } : {}), ...guard, status: 'proposed', createdAt: at, expiresAt: P.expiresAt(now), by: admin.name, forEmail: admin.forEmail || admin.email };
   await db().runTransaction(async (tx) => {
     // The caps and one proposal a payment, checked in the save (the review of #327): two calls at once never make 101, or two for one payment.
-    const [cs, open] = await Promise.all([tx.get(countRef(sid)), openInTx(tx, sid, now)]);
+    const [cs, open, sws] = await Promise.all([tx.get(countRef(sid)), openInTx(tx, sid, now), tx.get(switchRef(sid))]);
     const c = today(cs.data(), now);
     const same = holding(open, slots);
     if (same) fail(`${slotWords(slotsOf(same[1]).find((s) => slots.includes(s)))} already has a proposal waiting (${same[0]}).`);
-    const cap = P.capBlock({ amount: capAmount, waiting: Object.values(open).filter((v) => v && v.kind !== 'putBack').length, made: c.made });
+    const cap = capsNow(open, c, sws.data() || {});
     if (cap) fail(cap);
-    tx.set(countRef(sid), { ...c, made: c.made + 1 });
+    tx.set(countRef(sid), P.countMade(kind, c));
     tx.set(openRef(sid), { open: { ...open, [no]: { ...(prop.target.payNo ? { payNo: prop.target.payNo } : {}), kind, ...(def.slots ? { slots } : {}) } } });
     tx.create(propRef(sid, no), doc);
     log(sid, admin, "Claude proposed a fix", `${no} ${def.label}: ${P.propWords(doc)}. Reason: ${x.reason}`, tx);
@@ -428,13 +446,13 @@ function mayOf(p, pay, admin, boss, now) {
 
 /**
  * 2.85.2 (the owner accepted Q-0001 and could not find where the second admin confirms it): To do's line "Claude's proposals: N wait for
- * you". Only the waiting ones are read (at most 100 wait, the cap) and the payment of each accepted one; nothing is put right here (a
+ * you". Only the waiting ones are read (at most 800 wait, 2.87.1: the clean-up limits) and the payment of each accepted one; nothing is put right here (a
  * stopped confirm is put right when the page is opened). One whose kind is switched off is frozen, so it is left out (a put-back a person
  * asked for is never frozen). { list: [{ statusNow, mayAccept, mayConfirm }] }: no number, name or amount; the page counts them.
  */
 async function waitingForMe(sid, admin) {
   const now = Date.now();
-  const [sw, snap, boss] = await Promise.all([switchOf(sid), db().collection(`${S(sid)}/proposals`).where('status', 'in', [...P.WAITING]).limit(100).get(), robotFor(sid)]);
+  const [sw, snap, boss] = await Promise.all([switchOf(sid), db().collection(`${S(sid)}/proposals`).where('status', 'in', [...P.WAITING]).limit(WAIT_READ).get(), robotFor(sid)]);
   const live = snap.docs.map((d) => d.data()).filter((p) => { const def = p && defOf(p); return !!def && (P.switchedOn(sw, p.kind) || (!!def.person && p.status === 'accepted')); });
   const list = await Promise.all(live.map(async (p) => {
     const payNo = p.status === 'accepted' ? (p.target || {}).payNo : '';
@@ -455,9 +473,10 @@ export const adminProposals = onCall(async (req) => {
   const now = Date.now();
   const [sw, count, list, boss] = await Promise.all([switchOf(sid), countRef(sid).get().then((d) => d.data()), recentProposals(sid, now), robotFor(sid)]);
   const recent = [];
-  for (const p of list.slice(0, 200)) recent.push(stuck(p) ? await recoverStuck(sid, admin, p) : p);
-  const pays = new Map();
-  for (const no of [...new Set(recent.map((p) => (p.target || {}).payNo).filter(Boolean))]) pays.set(no, (await payRef(sid, no).get()).data() || null);
+  // 2.87.1: every waiting one is shown (more than 200 can wait now), and the 200 newest of the rest.
+  for (const [i, p] of list.entries()) if (i < 200 || P.WAITING.includes(p.status) || p.status === 'running') recent.push(stuck(p) ? await recoverStuck(sid, admin, p) : p);
+  const payNos = [...new Set(recent.map((p) => (p.target || {}).payNo).filter(Boolean))];
+  const pays = new Map((payNos.length ? await db().getAll(...payNos.map((no) => payRef(sid, no))) : []).map((d, i) => [payNos[i], d.data() || null]));
   const rows = recent.map((p) => {
     const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride } = mayOf(p, pay, admin, boss, now);
     // Claude reads numbers and statuses: never who opened, accepted or decided (no admin's email or name).
@@ -468,7 +487,7 @@ export const adminProposals = onCall(async (req) => {
       mayPutBack: p.status === 'confirmed' && (P.kindOf(p.kind) || {}).putBack ? P.putBackBlock(p, now) || 'yes' : '' };
   });
   return { ok: true, on: P.switchedOn(sw), sw: admin.robot ? { on: sw.on === true, kinds: Object.fromEntries(Object.entries(sw.kinds || {}).map(([k, v]) => [k, { on: v.on, auto: !!v.auto }])) } : { on: sw.on === true, by: sw.by || '', at: sw.at || null, why: sw.why || '', kinds: sw.kinds || {} }, kinds: P.kinds().filter((k) => !P.kindOf(k).person).map((k) => ({ kind: k, label: P.kindOf(k).label, on: P.switchedOn(sw, k), changes: P.kindOf(k).changes, ...(P.kindOf(k).defaultOff ? { defaultOff: true } : {}) })),
-    today: today(count, now), caps: { each: P.CAP_EACH, day: P.CAP_DAY, waiting: P.CAP_WAITING, made: P.CAP_MADE, confirmAtOnce: P.CONFIRM_MAX }, super: !!admin.super, list: rows };
+    today: today(count, now), caps: capsList(sw, now), cleanup: cleanupOf(sw, now, admin), super: !!admin.super, list: rows };
 });
 
 /* ---------------- opening the slip and the bank line ---------------- */
@@ -811,10 +830,11 @@ export const adminProposalPutBack = onCall(async (req) => {
 
 /** Super admins (people): { on, kind?, reason } -> { ok, on }. Off needs a reason; waiting proposals are frozen while it is off. */
 export const adminProposalSwitch = onCall(async (req) => {
-  const { sid, on, kind, reason } = req.data || {};
+  const { sid, on, kind, reason, cleanup, days } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   person(admin);
   if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can do this.');
+  if (cleanup !== undefined) return cleanupSwitch(sid, admin, cleanup, days);
   if (typeof on !== 'boolean') fail("Say whether Claude's proposals are on.");
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (!on && why.length < 3) fail('Say why (it is kept in the log).');
@@ -828,6 +848,25 @@ export const adminProposalSwitch = onCall(async (req) => {
   await log(sid, admin, "Claude's proposals switched", `${kind ? `${P.kindOf(kind).label}: ` : ''}${on ? 'On' : 'Off: waiting ones are frozen'}${why ? `. Why: ${why}` : ''}`);
   return { ok: true, on };
 });
+
+/**
+ * 2.87.1, the clean-up limits (the owner, 25 Dec 2026): a super admin (a person) switches them on for 1 to 30 days (30 unless fewer are
+ * asked) or off at once. Saved in private/proposals as cleanup: { on, until, by, at }, in a save that changes nothing else, and logged.
+ * They end by themselves at until (P.cleanupOn); nothing else ever switches them on.
+ */
+async function cleanupSwitch(sid, admin, on, days) {
+  if (typeof on !== 'boolean') fail('Say whether the clean-up limits are on.');
+  const n = days === undefined || days === null || days === '' ? P.CLEANUP_DAYS : Number(days);
+  if (on && !(Number.isInteger(n) && n >= 1 && n <= P.CLEANUP_DAYS)) fail(`The clean-up limits run for 1 to ${P.CLEANUP_DAYS} days.`);
+  const at = new Date(), until = new Date(at.getTime() + n * DAY);
+  await db().runTransaction(async (tx) => {
+    const sw = (await tx.get(switchRef(sid))).data() || {};
+    tx.set(switchRef(sid), { ...sw, cleanup: on ? { on: true, until, by: admin.name, at } : { ...(sw.cleanup || {}), on: false, offBy: admin.name, offAt: at } });
+  });
+  const shared = `${P.CLEANUP_WAITING} waiting and ${P.CLEANUP_MADE} made a day, ${P.CLEANUP_METHOD_WAITING} and ${P.CLEANUP_METHOD_MADE} for setting a method`;
+  await log(sid, admin, "Claude's proposals: clean-up limits", on ? `On until ${rules.saDay(until.getTime())} (${shared}; R${P.CAP_EACH} a proposal and R${P.CAP_DAY} a day stay)` : 'Off: the normal limits again');
+  return { ok: true, cleanup: on, ...(on ? { until } : {}) };
+}
 
 /* ---------------- a top-up Claude proposed, decided in To do (adminpay.js) ---------------- */
 

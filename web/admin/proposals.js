@@ -15,7 +15,9 @@
 // 2.86.0: a confirmed payment moved from the bank line it is on to its own free line (off until switched on; no money moves). The card
 // has both lines: B opens the old one and the new one (and the slip), then confirms. When the old line fits money added by hand, the
 // done card says so (Claude proposes tying them next).
-import { esc, fmtWhen, R } from './format.js';
+// 2.87.1: setting a method has its own limits (300 waiting, 300 made a day), shown on their own line. Super admins can switch on the
+// clean-up limits next to the switch (higher limits for at most 30 days; they end by themselves).
+import { esc, fmtWhen, fmtDate, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
@@ -57,11 +59,28 @@ function paint(o) {
   const toConfirm = waiting.filter((p) => p.mayConfirm === 'yes' && !p.mayOverride); // 2.85.2: a super admin's own confirm is one at a time
   $('qp').innerHTML = `${switchHtml(o)}
     <p class="muted lead0">Claude only proposes. A full admin accepts, and a different full admin opens the slip and the bank line, then confirms. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new.</p>
-    <p class="muted">Today: ${Number(today.made || 0)} of ${Number(caps.made || 50)} made, ${esc(R(today.confirmed || 0))} of ${esc(R(caps.day || 2000))} confirmed. At most ${esc(R(caps.each || 500))} a proposal, ${Number(caps.waiting || 30)} waiting.</p>
+    <p class="muted">Today: ${Number(today.made || 0)} of ${Number(caps.made || 100)} made, ${esc(R(today.confirmed || 0))} of ${esc(R(caps.day || 2000))} confirmed. At most ${esc(R(caps.each || 500))} a proposal, ${Number(caps.waiting || 100)} waiting.${ownCapsText(o)}</p>
     ${waiting.length ? waiting.map(cardHtml).join('') : '<p class="msg ok">Nothing waiting.</p>'}
     ${toConfirm.length > 1 ? `<button class="btn" type="button" id="qp-many">Confirm the ticked ones</button>` : ''}
     ${done.length ? `<details class="acc grp"><summary><span>Decided (${done.length})</span></summary>${done.map(cardHtml).join('')}</details>` : ''}`;
   wire(o);
+}
+
+/** 2.87.1: the kinds with their own limits (setting a method), counted apart from the others. */
+function ownCapsText(o) {
+  const own = (o.caps || {}).own || {}, by = (o.today || {}).madeBy || {}, label = (k) => (k === 'setMethod' ? 'Setting a method' : ((o.kinds || []).find((x) => x.kind === k) || {}).label || k);
+  return Object.entries(own).map(([k, c]) => ` ${esc(label(k))}, counted on its own: ${Number(by[k] || 0)} of ${Number(c.made || 0)} made today, at most ${Number(c.waiting || 0)} waiting.`).join('');
+}
+
+/** 2.87.1: the clean-up limits, next to the switch (super admins switch them; they end by themselves). */
+function cleanupHtml(o) {
+  const c = o.cleanup || {};
+  const state = c.on ? `<p><span class="chip info">Clean-up limits on until ${esc(fmtDate(c.until))}</span>${c.by ? ` <small class="muted">by ${esc(c.by)}${c.at ? `, ${esc(fmtWhen(c.at))}` : ''}</small>` : ''}</p>`
+    : '<p class="muted">Clean-up limits: off (the normal limits).</p>';
+  const help = '<p class="muted">For the clean-up and balancing: 300 waiting and 300 made a day (500 and 500 for setting a method). R500 a proposal and R2,000 a day stay. They go back to normal by themselves at the end.</p>';
+  if (!superAdmin()) return state;
+  return `${state}${help}${c.on ? '<button class="btn alt" type="button" id="qp-cleanup" data-on="">Back to the normal limits now</button>'
+    : `<label for="qp-cdays">For how many days (1 to ${Number(c.days || 30)})</label><input id="qp-cdays" type="number" min="1" max="${Number(c.days || 30)}" value="${Number(c.days || 30)}" inputmode="numeric"><button class="btn alt" type="button" id="qp-cleanup" data-on="1">Switch the clean-up limits on</button>`}`;
 }
 
 /** The switch: super admins only (off needs a reason, and waiting ones are frozen). */
@@ -72,6 +91,7 @@ function switchHtml(o) {
   return `<details class="acc grp" id="qp-sw"><summary><span>Claude's proposals ${state}</span></summary>
     ${sw.by ? `<p class="muted">${o.on ? 'Switched on' : 'Switched off'} by ${esc(sw.by)}${sw.at ? `, ${esc(fmtWhen(sw.at))}` : ''}${sw.why ? `. Why: ${esc(sw.why)}` : ''}</p>` : ''}
     ${kinds}
+    ${cleanupHtml(o)}
     ${superAdmin() ? `<label for="qp-why">Why (to switch off)</label><input id="qp-why" maxlength="160" autocomplete="off"><button class="btn alt" type="button" id="qp-onoff" data-on="${o.on ? '' : '1'}">${o.on ? "Switch Claude's proposals off" : "Switch Claude's proposals on"}</button>` : '<p class="muted">A super admin switches this on or off.</p>'}</details>`;
 }
 
@@ -178,6 +198,12 @@ function wire(o) {
     const on = !!onoff.dataset.on, why = ($('qp-why').value || '').trim();
     if (!on && why.length < 3) { $('qp-why').focus(); return toast('Say why (it is kept in the log).'); }
     twoStep(onoff, () => run('adminProposalSwitch', { on, reason: why }, 'Saving…').then(() => { toast(on ? 'Switched on' : 'Switched off. Waiting ones are frozen.', 'ok'); again(); }, failed));
+  };
+  const cleanup = $('qp-cleanup');
+  if (cleanup) cleanup.onclick = () => {
+    const on = !!cleanup.dataset.on, days = on ? Number(($('qp-cdays') || {}).value || 30) : undefined;
+    if (on && !(Number.isInteger(days) && days >= 1 && days <= 30)) return toast('Choose 1 to 30 days.');
+    twoStep(cleanup, () => run('adminProposalSwitch', { cleanup: on, ...(on ? { days } : {}) }, 'Saving…').then(() => { toast(on ? 'Clean-up limits on. They end by themselves.' : 'Back to the normal limits.', 'ok'); again(); }, failed));
   };
   box.querySelectorAll('[data-qpkind]').forEach((b) => {
     b.onclick = () => {
