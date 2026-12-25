@@ -23,6 +23,7 @@ import { amountNow, isCashDeposit, CASH_FEE } from './topup.js';
 import { cleanReason, paySnapshot, snapshotDiff, oweMoreBlock, PUT_BACK_DAYS } from './proposals.js';
 import { rand } from './fmt.js';
 import { handTied, HAND_TIED } from './banklines.js';
+import { isCreditMoneyIn } from './ledger.js';
 
 export { handTied, HAND_TIED };
 
@@ -37,8 +38,21 @@ const day = (ms) => (ms ? rules.saDay(ms) : '');
 const apart = (a, b) => (a && b ? Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / DAY) : Infinity);
 const short = (k) => String(k || '').slice(0, 7);
 
-/** Money added by hand and its bank line: at most this many days apart (the owner's rule for ties, tiematch.js LIKELY_DAYS). */
+/** Money added by hand and its bank line: the line at most this many days before the hand entry (the owner's rule for ties, tiematch.js LIKELY_DAYS). */
 export const TIE_DAYS = 7;
+/**
+ * 2.85.3 (found on live data, 25 Dec 2026: a hand entry of 24 Nov was offered a line of 28 Nov): money is added by hand once an admin
+ * has seen it, so its bank line comes first. The line may be at most this many days after the hand entry (a line dated the next day
+ * may still be the money the admin saw: the bank's date and the South African day can differ), never more.
+ */
+export const LINE_AFTER_DAYS = 1;
+/** Can a bank line of day lineDay be the money of a hand entry of day entryDay? From TIE_DAYS before to LINE_AFTER_DAYS after. */
+export function tieWindow(entryDay, lineDay) {
+  const a = Date.parse(entryDay), b = Date.parse(lineDay);
+  if (Number.isNaN(a) || Number.isNaN(b)) return false;
+  const gap = Math.round((b - a) / DAY);
+  return gap >= -TIE_DAYS && gap <= LINE_AFTER_DAYS;
+}
 /** Another bank line of the same money this many days or less from a copy's line could be the copy's own money (bank-statement-check 6d). */
 export const NEAR_DAYS = 3;
 /** The method a cash payment had: the only one setMethod changes. */
@@ -118,19 +132,89 @@ export function goneBlock(member, p, { waiting = [], openCalls = [], society = {
 }
 
 /**
- * The security review of #331 (25 Dec 2026): money added by hand that an admin later took off (all or part) is not whole any more, so
- * neither a copy of it nor a bank line tied to it may count it again. credits: the member's credit lines; changes: their credit changes
- * (creditChanges, takeCredit). Any line taken off by an admin (not the app, not "Used for" a contribution) after the entry, or a credit
- * change confirmed after it, stops it: a person decides. Returns why, or ''.
+ * A take-off an admin put back (the same amount) within this many days, or with a record that names it, nets out (2.85.3). Within the
+ * days, only a confirmed credit change or a line that is not itself money added by hand (ledger.isCreditMoneyIn) puts it back.
+ */
+export const BACK_DAYS = 7;
+/** Lines the rules write for Help to finish and early help: money given to a family, or kept for it, never a correction. */
+const GIFT = /^(?:Help to finish |Given back: help to finish |Kept for Help to finish \(|Early help )/;
+/** Lines the app writes when a different payment is undone or set to its real amount (adminclosedundo, admindoubles, setAmount). */
+const UNDO = /^(?:Undone|Corrected): (P-\d+)\b/;
+/** A credit change's number (creditChanges, K-0001). */
+const K_NO = /^K-\d{4,6}$/;
+/**
+ * Is this credit line about something other than money added by hand? It is when the app wrote it, it is "Used for" a contribution,
+ * a use given back (advance.js USE_BACK), a Help to finish or early help gift, or it comes from undoing (or correcting) a different
+ * payment that it names in its words and its ref. A positive line that names a payment is that payment's money. Admin words alone
+ * never make a line "elsewhere": an admin's take-off that names a payment in its reference is still counted.
+ */
+function elsewhere(c) {
+  const why = String(c.reason || ''), u = UNDO.exec(why);
+  if (String(c.by || '') === 'The app' || /^Used for /.test(why) || useBackOf(why) || GIFT.test(why)) return true;
+  if (u && String(c.ref || '') === u[1]) return true;
+  return Number(c.amount) > 0 && (/^P-\d+$/.test(String(c.ref || '')) || /\((?:more than due on |restored )?P-\d+\)/.test(why));
+}
+/**
+ * The member's credit lines and confirmed credit changes after the hand entry, as admin take-offs (amount < 0) and put-backs (> 0), each
+ * once: a credit change is also written as a credit line (takeCredit, adminCreditDecide), so a change and its line (the same amount, a
+ * day or less apart) are one, and a line that is a credit change always counts, whatever its words say.
+ * [{ amount, at, no, ref, reason, change (a confirmed credit change), hand (money added by hand with its own ledger entry) }].
+ */
+function adminMoves(e, credits, changes, since) {
+  const lines = (credits || []).filter((c) => c && c !== e && (!e.entry || c.entry !== e.entry) && Number(c.amount))
+    .map((c) => ({ amount: c2(c.amount), at: rules.whenMs(c.at) || 0, no: '', c }));
+  const out = [];
+  for (const k of changes || []) {
+    if (!k || (k.status || 'confirmed') !== 'confirmed' || !Number(k.amount)) continue;
+    const at = rules.whenMs(k.decidedAt || k.at) || 0, no = K_NO.test(String(k.no || '')) ? String(k.no) : '';
+    const fits = lines.filter((x) => !x.k && x.amount === c2(k.amount) && Math.abs(x.at - at) <= DAY);
+    const same = fits.find((x) => String(x.c.reason || '') === String(k.reason || '').slice(0, 120)) || fits[0];
+    if (same) Object.assign(same, { k: true, no });
+    else out.push({ amount: c2(k.amount), at, no, ref: String(k.ref || ''), reason: String(k.reason || ''), change: true, hand: false });
+  }
+  for (const x of lines) {
+    if (x.k || !elsewhere(x.c)) out.push({ amount: x.amount, at: x.at, no: x.no, ref: String(x.c.ref || ''), reason: String(x.c.reason || ''), change: !!x.k, hand: !x.k && isCreditMoneyIn(x.c) });
+  }
+  return out.filter((x) => x.at > since).sort((a, b) => a.at - b.at);
+}
+/** Does a put-back name this take-off (its credit change number in the put-back's ref or words)? */
+const namesIt = (b, t) => !!t.no && (b.ref === t.no || new RegExp(`\\b${t.no}\\b`).test(b.reason));
+/**
+ * Does this later line of the same amount put take-off t back? When it names t; or within BACK_DAYS when it is a confirmed credit
+ * change, or a line that is not money added by hand. The review of #333: a separate, real hand entry of the same amount (E2) is new
+ * money, never a put-back of an earlier entry's take-off, or E1 would count as whole and a real R150 could be hidden.
+ */
+const putsBack = (b, t) => b.amount === -t.amount && b.at >= t.at && (namesIt(b, t) || (b.at - t.at <= BACK_DAYS * DAY && (b.change || !b.hand)));
+
+/**
+ * The security review of #331, narrowed in 2.85.3 (the owner, 25 Dec 2026): money added by hand that an admin later took off (all or
+ * part) is not whole any more, so neither a copy of it nor a bank line tied to it may count it again. The 2.85.0 rule refused on any
+ * take-off after the entry, and on live data that stopped real copies for unrelated events: a Help to finish gift, the undo of another
+ * payment, a take-off put back the next day. Now only money that could be this entry's stops it:
+ *   - lines about something else are left out (elsewhere: the app's lines, "Used for", gifts, the undo of a different payment);
+ *   - a take-off put back (a later admin line or credit change of the same amount that names it, or comes within BACK_DAYS and is not
+ *     itself money added by hand) nets out;
+ *   - any take-off left, by an admin, for a reason not tied to another payment, could be part of this money: a person decides, and the
+ *     reason says which take-off (date, amount, credit change) so an admin can judge.
+ * credits: the member's credit lines; changes: their credit changes (creditChanges, takeCredit). Both are read again in the save
+ * (adminbanktools copyAgain, applyTieHand). Returns why, or ''.
  */
 export function takenOffBlock(e, { credits = [], changes = [] } = {}) {
   const since = rules.whenMs(e && e.at) || 0;
-  const off = (credits || []).find((c) => c && c !== e && (!e.entry || c.entry !== e.entry) && Number(c.amount) < 0 && String(c.by || '') !== 'The app'
-    && !/^Used for /.test(String(c.reason || '')) && (rules.whenMs(c.at) || 0) > since);
-  if (off) return `an admin took ${rand(-Number(off.amount))} of money paid ahead off on ${day(rules.whenMs(off.at))}, after it was added by hand`;
-  const k = (changes || []).find((x) => x && Number(x.amount) < 0 && (x.status || 'confirmed') === 'confirmed' && (rules.whenMs(x.at) || 0) > since);
-  if (k) return `money paid ahead was taken off (${k.no || 'a credit change'}) after it was added by hand`;
-  return '';
+  const moves = adminMoves(e, credits, changes, since);
+  const offs = moves.filter((x) => x.amount < 0), backs = moves.filter((x) => x.amount > 0), used = new Set();
+  const left = offs.filter((t) => {
+    const b = backs.find((x) => !used.has(x) && putsBack(x, t));
+    if (b) used.add(b);
+    return !b;
+  });
+  const net = c2(left.reduce((s, t) => s - t.amount, 0));
+  if (!(net > 0)) return '';
+  const one = (t) => `${rand(-t.amount)} on ${day(t.at)}${t.no ? ` (${t.no})` : ''}`;
+  const list = left.slice(0, 3).map(one).join(', ') + (left.length > 3 ? ` and ${left.length - 3} more` : '');
+  return left.length === 1
+    ? `an admin took ${list.replace(' on ', ' of money paid ahead off on ')} after it was added by hand, and it was not put back: it could be this money`
+    : `admins took ${rand(net)} of money paid ahead off after it was added by hand, and it was not put back (${list}): it could be this money`;
 }
 /** Does a bank line name this member alone: their BP number and no other, or a name that fits only them (the owner's rule)? */
 export function namesOnly(desc, bp, people = []) {
@@ -265,7 +349,7 @@ export function handTiePlan(prop, f = {}) {
   if ((lineDeps || []).some((d) => d && ['assigned', 'set aside', 'open'].includes(d.status))) return hand(`bank line ${short(ch.lineKey)} was recorded as a deposit`);
   if (c2(line.in) !== c2(credit.amount)) return hand(`bank line ${short(ch.lineKey)} is ${rand(line.in)}, the money added by hand ${rand(credit.amount)}: not the same amount`);
   const d = day(rules.whenMs(credit.at));
-  if (apart(d, line.d) > TIE_DAYS) return hand(`the money was added by hand on ${d}, the bank line is ${line.d}: more than ${TIE_DAYS} days apart`);
+  if (!tieWindow(d, line.d)) return hand(`the money was added by hand on ${d}, the bank line is ${line.d}: the line must be from ${TIE_DAYS} days before to ${LINE_AFTER_DAYS} day after it (the money comes first)`);
   // The owner's rule: the line names this member alone (their BP number and no other, or a name that fits only them).
   if (!namesOnly(line.desc, t.bp, people)) return hand(`bank line ${short(ch.lineKey)} does not point at ${t.bp} alone (their BP number and no other, or a name that fits only them)`);
   // A payment of the same money with no bank line may be this line's money instead: a person decides.
@@ -375,7 +459,8 @@ export function copyHints({ waiting = [], tiesOf = () => ({ ties: [], loose: [] 
 }
 
 /**
- * Money added by hand with one free bank line that fits it (pure): the same amount, at most 7 days apart, the line naming that member
+ * Money added by hand with one free bank line that fits it (pure): the same amount, the line from 7 days before to 1 day after the
+ * entry (tieWindow, 2.85.3), the line naming that member
  * alone. entries: the ledger's hand entries ({ id, bp, amount, day }); lines: the free money-in lines; people: the roster.
  * Returns [{ kind: 'tieHandMoney', bp, entry, lineKey, amount, day, d }] and, apart, entries with more than one line ('several').
  */
@@ -385,7 +470,7 @@ export function handHints({ entries = [], lines = [], handTies = {}, people = []
   const names = (l) => { if (!whoBy.has(l.key)) whoBy.set(l.key, whoOf(l.desc || '', { people })); return whoBy.get(l.key); };
   for (const e of entries) {
     if (!e || !ENTRY.test(String(e.id || '')) || handTies[e.id] || !(c2(e.amount) > 0)) continue;
-    const fit = lines.filter((l) => l && !handTied(l) && !l.park && c2(l.in) === c2(e.amount) && apart(l.d, e.day) <= TIE_DAYS && (() => {
+    const fit = lines.filter((l) => l && !handTied(l) && !l.park && c2(l.in) === c2(e.amount) && tieWindow(e.day, l.d) && (() => {
       const w = names(l);
       return (w.bps.length === 1 && w.bps[0] === e.bp) || (!w.bps.length && w.names.length === 1 && w.names[0] === e.bp);
     })());

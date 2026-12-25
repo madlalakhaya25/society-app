@@ -164,7 +164,7 @@ test('tieHandMoney: the same amount, 7 days, a free line naming that member alon
   assert.deepStrictEqual(B.handTiePlan(tieProp, tieFacts()), { state: 'ok', diff: 0, amount: 150, day: day(20) });
   const why = (f) => B.handTiePlan(tieProp, f).why;
   assert.match(why(tieFacts({ line: { ...tieFacts().line, in: 140 } })), /not the same amount/);
-  assert.match(why(tieFacts({ line: { ...tieFacts().line, d: day(5) } })), /more than 7 days apart/);
+  assert.match(why(tieFacts({ line: { ...tieFacts().line, d: day(5) } })), /from 7 days before to 1 day after it/);
   assert.match(why(tieFacts({ line: { ...tieFacts().line, desc: 'BP0002 BP0001 PAYMENT' } })), /does not point at BP-0002 alone/);
   assert.match(why(tieFacts({ line: { ...tieFacts().line, desc: 'PAYMENT RECEIVED' } })), /does not point at BP-0002 alone/);
   assert.strictEqual(B.handTiePlan(tieProp, tieFacts({ line: { ...tieFacts().line, desc: 'ALSO INVENTED PAYMENT RECEIVED' } })).state, 'ok', 'a name that fits only them');
@@ -403,12 +403,110 @@ test('review 1: money added by hand that an admin took off later is not whole: n
   const f = copyFacts({ ties: [{ key: K1, nos: ['P-0002'] }], credits: [{ ...credit, entry }] });
   const off = { amount: -75, reason: 'Added by mistake', by: 'Admin one', at: ago(5) };
   assert.match(B.copyPlan(copyProp(entry), { ...f, credits: [{ ...credit, entry }, off] }).why, /took R75 .* off/);
-  assert.match(B.copyPlan(copyProp(entry), { ...f, changes: [{ no: 'K-0001', amount: -20, status: 'confirmed', at: ago(5) }] }).why, /taken off \(K-0001\)/);
+  assert.match(B.copyPlan(copyProp(entry), { ...f, changes: [{ no: 'K-0001', amount: -20, status: 'confirmed', at: ago(5) }] }).why, /took R20 of money paid ahead off on .* \(K-0001\)/);
   // Used for a contribution (the app), or taken off before it was added: not this money.
   assert.strictEqual(B.copyPlan(copyProp(entry), { ...f, credits: [{ ...credit, entry }, { amount: -75, reason: 'Used for L-0002', by: 'The app', at: ago(5) }] }).state, 'ok');
   assert.strictEqual(B.copyPlan(copyProp(entry), { ...f, credits: [{ ...credit, entry }, { ...off, at: ago(30) }] }).state, 'ok');
   assert.match(B.handTiePlan(tieProp, tieFacts({ credits: [tieFacts().credit, { ...off, at: ago(2) }] })).why, /took R75 .* off/);
-  assert.match(B.handTiePlan(tieProp, tieFacts({ changes: [{ no: 'K-0002', amount: -10, at: ago(2) }] })).why, /taken off \(K-0002\)/);
+  assert.match(B.handTiePlan(tieProp, tieFacts({ changes: [{ no: 'K-0002', amount: -10, at: ago(2) }] })).why, /took R10 .* off on .* \(K-0002\)/);
+});
+
+/* ---------------- 2.85.3: the taken-off rule, narrowed (the owner, 25 Dec 2026) ---------------- */
+
+/** BP-0001's R75 added by hand 10 days ago, as copyPlan and handTiePlan read it, and takenOffBlock on it with these other lines. */
+const HAND = { amount: 75, reason: 'Paid ahead', by: 'Admin rec', at: new Date(`${day(10)}T08:00:00Z`) };
+const HAND_E = { ...HAND, entry: B.entryOf('BP-0001', HAND) };
+const offWhy = (lines = [], changes = []) => B.takenOffBlock(HAND_E, { credits: [HAND_E, ...lines], changes });
+const at = (d) => new Date(`${day(d)}T09:00:00Z`);
+
+test('2.85.3: a Help to finish gift (or early help) after the entry does not stop a copy or a tie', () => {
+  assert.strictEqual(offWhy([{ amount: -15, reason: 'Help to finish L-0007 (C-0003)', by: 'Admin one', at: at(6) }]), '');
+  assert.strictEqual(offWhy([{ amount: -15, reason: 'Help to finish L-0007 (C-0003)', ref: 'P-0040', by: 'BP-0001', at: at(6) }]), '');
+  assert.strictEqual(offWhy([{ amount: -30, reason: 'Kept for Help to finish (P-0041)', ref: 'P-0041', by: 'Admin one', at: at(6) }]), '');
+  const f = copyFacts({ ties: [{ key: K1, nos: ['P-0002'] }], credits: [HAND_E, { amount: -15, reason: 'Help to finish L-0007 (C-0003)', by: 'Admin one', at: at(6) }] });
+  assert.strictEqual(B.copyPlan(copyProp(HAND_E.entry), f).state, 'ok', JSON.stringify(B.copyPlan(copyProp(HAND_E.entry), f)));
+  // Words alone never make a take-off a gift: a credit change (takeCredit) with those words still counts.
+  const k = { no: 'K-0005', amount: -15, reason: 'Help to finish L-0007 (C-0003)', status: 'confirmed', at: at(6), decidedAt: at(6) };
+  assert.match(offWhy([{ amount: -15, reason: k.reason, by: 'Admin two, confirmed by Admin one', at: at(6) }], [k]), /took R15 of money paid ahead off on .* \(K-0005\)/);
+});
+
+test('2.85.3: the undo of a different payment (it names that payment) does not stop it; an admin\'s reference to a payment does', () => {
+  assert.strictEqual(offWhy([{ amount: -75, reason: 'Undone: P-0050 (counted twice)', ref: 'P-0050', by: 'Admin one', at: at(5) }]), '');
+  assert.strictEqual(offWhy([{ amount: -5, reason: 'Corrected: P-0051 (set to R150, the bank line)', ref: 'P-0051', by: 'Admin one', at: at(5) }]), '');
+  const tie = tieFacts();
+  assert.strictEqual(B.handTiePlan(tieProp, tieFacts({ credits: [tie.credit, { amount: -75, reason: 'Undone: P-0050 (counted twice)', ref: 'P-0050', by: 'Admin one', at: ago(2) }] })).state, 'ok');
+  // The words without the matching ref, or a take-off by credit change that only mentions a payment: counted (it could be this money).
+  assert.match(offWhy([{ amount: -75, reason: 'Undone: P-0050 (counted twice)', by: 'Admin one', at: at(5) }]), /took R75 .* off/);
+  const k = { no: 'K-0006', amount: -75, reason: 'added twice, see P-0050', ref: 'P-0050', status: 'confirmed', at: at(5), decidedAt: at(5) };
+  assert.match(offWhy([{ amount: -75, reason: k.reason, ref: 'P-0050', by: 'Admin one', at: at(5) }], [k]), /\(K-0006\)/);
+});
+
+test('2.85.3: a take-off put back (the same amount, within 7 days or naming it) nets out; a late or different put-back does not', () => {
+  const off = { amount: -75, reason: 'Added by mistake', by: 'Admin one', at: at(6) };
+  // Put back the next day: by a confirmed credit change (and its line), a line that names the take-off, or a correction line.
+  const k0 = { no: 'K-0010', amount: -75, reason: 'Added by mistake', status: 'confirmed', at: at(6), decidedAt: at(6) };
+  const kBack = { no: 'K-0011', amount: 75, reason: 'It was right after all', status: 'confirmed', at: at(5), decidedAt: at(5) };
+  assert.strictEqual(offWhy([off, { amount: 75, reason: kBack.reason, by: 'Admin two, confirmed by Admin one', at: at(5) }], [k0, kBack]), '', 'a credit change the next day');
+  assert.strictEqual(offWhy([off, { amount: 75, reason: 'Put back K-0010: it was right', by: 'Admin one', at: at(5) }], [k0]), '', 'a line naming it');
+  assert.strictEqual(offWhy([off, { amount: 75, reason: 'Correction: taken off by mistake', by: 'Admin one', at: at(5) }]), '', 'a correction line, not money added by hand');
+  // A credit change and its credit line are one take-off; a reversal record naming it puts it back, also after 7 days.
+  const k = { no: 'K-0007', amount: -75, reason: 'Added by mistake', status: 'confirmed', at: at(6), decidedAt: at(6) };
+  const back = { no: 'K-0008', amount: 75, reason: 'Reverses K-0007', status: 'confirmed', at: at(-5), decidedAt: at(-5) };
+  assert.strictEqual(offWhy([{ ...off }, { amount: 75, reason: 'Reverses K-0007', by: 'Admin one', at: at(-5) }], [k, back]), '');
+  assert.strictEqual(offWhy([], [k, { ...back, reason: 'put back', ref: 'K-0007' }]), '', 'the change named in its ref');
+  // Too late and not naming it, another amount, the app's line, or a payment's money: still stopped.
+  assert.match(offWhy([off, { amount: 75, reason: 'Correction: added again', by: 'Admin one', at: at(-3) }]), /took R75 of money paid ahead off on .* not put back/);
+  assert.match(offWhy([off, { amount: 50, reason: 'Put back part', by: 'Admin one', at: at(5) }]), /took R75/);
+  assert.match(offWhy([off, { amount: 75, reason: 'Given back: help to finish L-0007 (C-0003)', by: 'The app', at: at(5) }]), /took R75/);
+  assert.match(offWhy([off, { amount: 75, reason: 'Paid R75 in advance (P-0060)', ref: 'P-0060', by: 'Admin one', at: at(5) }]), /took R75/, 'a payment\'s money is no put-back');
+  // One put-back nets one take-off (the earliest it can): the other is still named.
+  assert.match(offWhy([off, { ...off, at: at(4) }, { amount: 75, reason: 'Correction: put back', by: 'Admin one', at: at(3) }]), new RegExp(`took R75 of money paid ahead off on ${day(4)}`));
+});
+
+test('2.85.3: a real take-off of the hand money is still stopped, and the reason says which take-off', () => {
+  const off = { amount: -75, reason: 'Added by mistake', by: 'Admin one', at: at(6) };
+  assert.strictEqual(offWhy([off]), `an admin took R75 of money paid ahead off on ${day(6)} after it was added by hand, and it was not put back: it could be this money`);
+  const k = { no: 'K-0009', amount: -20, reason: 'part was wrong', status: 'confirmed', at: at(4), decidedAt: at(4) };
+  assert.strictEqual(offWhy([off, { amount: -20, reason: 'part was wrong', by: 'Admin two, confirmed by Admin one', at: at(4) }], [k]),
+    `admins took R95 of money paid ahead off after it was added by hand, and it was not put back (R75 on ${day(6)}, R20 on ${day(4)} (K-0009)): it could be this money`);
+  // Among unrelated lines (a gift, an undo, a take-off put back), the real one is the one named.
+  const why = offWhy([{ amount: -15, reason: 'Help to finish L-0007 (C-0003)', by: 'Admin one', at: at(8) }, { amount: -75, reason: 'Undone: P-0050 (x)', ref: 'P-0050', by: 'Admin one', at: at(7) },
+    { amount: -40, reason: 'oops', by: 'Admin one', at: at(7) }, { amount: 40, reason: 'Correction: oops undone', by: 'Admin one', at: at(6) }, { ...off, amount: -30, at: at(3) }]);
+  assert.strictEqual(why, `an admin took R30 of money paid ahead off on ${day(3)} after it was added by hand, and it was not put back: it could be this money`);
+  // Both plans refuse with it.
+  const f = copyFacts({ ties: [{ key: K1, nos: ['P-0002'] }], credits: [HAND_E, off] });
+  assert.match(B.copyPlan(copyProp(HAND_E.entry), f).why, new RegExp(`took R75 of money paid ahead off on ${day(6)}`));
+  assert.match(B.handTiePlan(tieProp, tieFacts({ credits: [tieFacts().credit, { ...off, at: ago(2) }] })).why, /it could be this money/);
+  // A change not confirmed, or before the entry: not counted.
+  assert.strictEqual(offWhy([], [{ ...k, status: 'to-check' }]), '');
+  assert.strictEqual(offWhy([], [{ ...k, at: at(12), decidedAt: at(12) }]), '');
+});
+
+test('2.85.3 (review of #333): a separate hand entry of the same amount is new money, never a put-back of an earlier take-off', () => {
+  // E1 R150 added by hand on day 0, R150 taken off on day 2 (K-0001), then a different, real hand entry E2 R150 on day 5.
+  const e1 = { amount: 150, reason: 'Paid ahead', by: 'Admin rec', at: at(10) }, E1 = { ...e1, entry: B.entryOf('BP-0003', e1) };
+  const take = { amount: -150, reason: 'Added by mistake', by: 'Admin two, confirmed by Admin one', at: at(8) };
+  const k = { no: 'K-0001', amount: -150, reason: 'Added by mistake', status: 'confirmed', at: at(8), decidedAt: at(8) };
+  const e2 = { amount: 150, reason: 'Paid ahead', by: 'Admin rec', at: at(5) }, E2 = { ...e2, entry: B.entryOf('BP-0003', e2) };
+  const credits = [E1, take, E2];
+  // E1 stays stopped (its take-off is named), so E1 and E2 cannot both be tied to a line and hide a real R150.
+  assert.strictEqual(B.takenOffBlock(E1, { credits, changes: [k] }), `an admin took R150 of money paid ahead off on ${day(8)} (K-0001) after it was added by hand, and it was not put back: it could be this money`);
+  assert.strictEqual(B.takenOffBlock(E1, { credits: [E1, { ...take, by: 'Admin one' }, E2] }).length > 0, true, 'also with no credit change record');
+  // E2 itself is whole: the take-off was before it.
+  assert.strictEqual(B.takenOffBlock(E2, { credits, changes: [k] }), '');
+  // The same E2 with a reference to K-0001 is a put-back the admins named.
+  assert.strictEqual(B.takenOffBlock(E1, { credits: [E1, take, { ...e2, ref: 'K-0001' }], changes: [k] }), '');
+});
+
+test('2.85.3: a bank line for money added by hand comes first: from 7 days before the entry to 1 day after, never later', () => {
+  // The entry is day(20); the line 7 days before it, the same day, and the next day fit; 2 or 4 days after (the live case) and 8 before do not.
+  for (const d of [27, 20, 19]) assert.strictEqual(B.handTiePlan(tieProp, tieFacts({ line: { ...tieFacts().line, d: day(d) } })).state, 'ok', `line ${d} days ago`);
+  for (const d of [28, 18, 16]) assert.match(B.handTiePlan(tieProp, tieFacts({ line: { ...tieFacts().line, d: day(d) } })).why, /from 7 days before to 1 day after it \(the money comes first\)/);
+  assert.deepStrictEqual([B.tieWindow('2026-11-24', '2026-11-28'), B.tieWindow('2026-11-24', '2026-11-25'), B.tieWindow('2026-11-24', '2026-11-17'), B.tieWindow('2026-11-24', 'x')], [false, true, true, false]);
+  // The candidates list the same window: a line 4 days after the entry is no hint.
+  const people = [{ bp: 'BP-0002', n: 'Also', s: 'Invented' }], line = { key: K3, d: day(16), desc: 'BP0002 PAYMENT RECEIVED', in: 150 };
+  assert.deepStrictEqual(B.handHints({ entries: [{ id: ENTRY, bp: 'BP-0002', amount: 150, day: day(20) }], lines: [line], people }), { hints: [], several: [] });
+  assert.strictEqual(B.handHints({ entries: [{ id: ENTRY, bp: 'BP-0002', amount: 150, day: day(20) }], lines: [{ ...line, d: day(24) }], people }).hints.length, 1);
 });
 
 test('review 1: credit taken off after the facts were read, before the save: the tie is refused in the save', async () => {
