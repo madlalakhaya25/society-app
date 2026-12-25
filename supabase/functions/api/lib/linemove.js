@@ -191,14 +191,24 @@ export function movePlan(prop, f = {}) {
  * the mark only warns (movedOffNote). line: the saved bank line (bankLines/X). Returns the refusal, or ''.
  */
 export function movedOffStop(line, now = Date.now()) {
-  const m = line && line.movedOff;
-  if (!m || !m.payNo || handTied(line)) return '';
+  const m = offMark(line);
+  if (!m || handTied(line)) return '';
   const at = rules.whenMs(m.at) || 0;
   if (now - at > PUT_BACK_DAYS * DAY) return '';
-  return `This line had ${m.payNo} moved off it${m.prop ? ` (${m.prop})` : ''}: tie it to the right money, or put the move back.`;
+  return `This line had ${m.payNo} ${m.how} it${m.prop ? ` (${m.prop})` : ''}: tie it to the right money, or put the ${m.what} back.`;
+}
+/**
+ * The mark a line keeps when a payment was taken off it: moved (moveToLine, movedOff) or untied (2.88.1 untieSecondLine, untiedFrom; the
+ * security review of #341: a freed line is held the same way, so it is never recorded as new money while the untie can be put back).
+ */
+function offMark(line) {
+  const m = line && line.movedOff, u = line && line.untiedFrom;
+  if (m && m.payNo) return { ...m, how: 'moved off', what: 'move' };
+  if (u && u.payNo) return { ...u, how: 'taken off', what: 'untie' };
+  return null;
 }
 /** After the PUT_BACK_DAYS, the mark kept on the line, for the admin who checks a payment recorded from it (words only), or ''. */
-export const movedOffNote = (line) => (line && line.movedOff && line.movedOff.payNo && !handTied(line) ? ` This bank line had ${line.movedOff.payNo} moved off it${line.movedOff.prop ? ` (${line.movedOff.prop})` : ''}: check it is this payment's money.` : '');
+export const movedOffNote = (line) => { const m = offMark(line); return m && !handTied(line) ? ` This bank line had ${m.payNo} ${m.how} it${m.prop ? ` (${m.prop})` : ''}: check it is this payment's money.` : ''; };
 
 /** The move this proposal made, as the payment keeps it (lineMoves), or null. */
 export const moveOf = (p, propNo) => ((p && p.lineMoves) || []).find((x) => x && x.prop === propNo) || null;

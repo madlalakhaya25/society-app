@@ -84,18 +84,20 @@ export function bankRecords(deposits = [], lines = [], bank = {}) {
   const saved = new Map(((bank && bank.lines) || []).filter((l) => l && l.key).map((l) => [String(l.key), l]));
   const depKey = (bank && bank.depKey) || new Map();
   const byKey = new Map(), loose = [];
-  const put = (kind, id, key, nos) => {
+  const put = (kind, id, key, nos, kept = 0) => {
     const l = key ? saved.get(key) : null;
     if (!l) { loose.push({ kind, id, nos }); return; }
     const o = byKey.get(key) || { key, amount: r2(Math.abs(Number(l.in) || 0)), day: String(l.d || ''), desc: String(l.desc || ''), nos: [], recs: [] };
     o.nos = [...new Set([...o.nos, ...nos])];
+    // 2.88.1: a payment moved to a cash line up to R10 more keeps the extra as the fee on the line's record (linemove.MOVE_CASH_EXTRA).
+    if (Number(kept) > 0) o.keptFee = Math.max(Number(o.keptFee || 0), r2(Number(kept)));
     // The statement line record first: a top-up is tied to it when confirmed (topUpInTx).
     if (kind === 'line') o.recs.unshift({ kind, id }); else o.recs.push({ kind, id });
     byKey.set(key, o);
   };
   for (const l of lines || []) {
     const id = String((l && (l.id || l.key)) || ''), nos = (l && Array.isArray(l.payNos) ? l.payNos : []).filter(Boolean).map(String);
-    if (/^L/.test(id) && nos.length) put('line', id, id, nos);
+    if (/^L/.test(id) && nos.length) put('line', id, id, nos, l.keptFee);
   }
   for (const d of deposits || []) {
     if (!d || d.status !== 'assigned') continue;
@@ -112,7 +114,7 @@ export function bankRecords(deposits = [], lines = [], bank = {}) {
  */
 export function bankTies(no, deposits = [], lines = [], bank = {}) {
   const { byKey, loose } = bankRecords(deposits, lines, bank);
-  const ties = [...byKey.values()].filter((t) => t.nos.includes(no)).map((t) => ({ kind: t.recs[0].kind, id: t.recs[0].id, key: t.key, amount: t.amount, nos: t.nos, day: t.day, desc: t.desc, recs: t.recs }));
+  const ties = [...byKey.values()].filter((t) => t.nos.includes(no)).map((t) => ({ kind: t.recs[0].kind, id: t.recs[0].id, key: t.key, amount: t.amount, nos: t.nos, day: t.day, desc: t.desc, recs: t.recs, ...(t.keptFee ? { keptFee: t.keptFee } : {}) }));
   return { ties, loose: loose.filter((x) => x.nos.includes(no)) };
 }
 /** The bank lines tied to payment no, each saved line once (bankTies(...).ties). */
@@ -126,6 +128,8 @@ export function looseWhy(no, loose = []) {
 
 /** Is this a cash or ATM deposit (the payment's method, or the bank line's words)? */
 export const isCashDeposit = (p, desc = '') => isDepositMethod(p && p.method) || CASH_LINE.test(String(desc || ''));
+/** The fee kept on one bank line: R5 on a cash deposit, or what a move kept there (keptFee, up to R10) when that is more (2.88.1). */
+export const lineFee = (p, desc = '', kept = 0) => (Number(kept) > 0 ? Math.max(CASH_FEE, r2(Number(kept))) : isCashDeposit(p, desc) ? CASH_FEE : 0);
 
 /**
  * Does a free bank line belong to this member? Its reference names their BP number and no other, or it names none and the payer
@@ -235,9 +239,10 @@ export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, cho
   }
   // The owner's decision of 24 Dec 2026: up to R5 more on a cash deposit is the cash deposit fee, kept by the society. When it is more, R5
   // is taken off once per cash line (a top-up already confirmed on that line counts in what p counts now, so the fee is never taken twice).
-  const cashLines = basis === 'line' ? ties.filter((t) => isCashDeposit(p, t.desc)).length : isCashDeposit(p, desc) ? 1 : 0;
-  const cash = cashLines > 0, fee = r2(CASH_FEE * cashLines);
-  if (cash && more <= fee + CENT) return { stop: `${rand(more)} more on a cash deposit is the cash deposit fee (${rand(CASH_FEE)}, kept by the society). There is no top-up for ${rand(CASH_FEE)} or less on a cash or ATM deposit.` };
+  // The security review of #341: a line a payment was moved to with a fee kept (keptFee, up to R10) never tops that fee up again.
+  const lineFees = basis === 'line' ? ties.map((t) => lineFee(p, t.desc, t.keptFee)) : [isCashDeposit(p, desc) ? CASH_FEE : 0];
+  const cash = lineFees.some((x) => x > 0), fee = r2(lineFees.reduce((t, x) => t + x, 0));
+  if (cash && more <= fee + CENT) return { stop: `${rand(more)} more on a cash deposit is the cash deposit fee (${rand(fee > CASH_FEE ? fee : CASH_FEE)}, kept by the society). There is no top-up for ${rand(fee > CASH_FEE ? fee : CASH_FEE)} or less on ${fee > CASH_FEE ? 'this' : 'a cash or ATM'} deposit.` };
   const diff = r2(more - fee);
   const before = r2(liveTopUps(p.no, payments).reduce((t, x) => t + Number(x.amount || 0), 0));
   if (before + diff > TOPUP_MAX + CENT) return { stop: `That is ${rand(diff)} more${before ? `, after ${rand(before)} in top-ups already` : ''}. Top-ups of one payment give at most ${rand(TOPUP_MAX)} in all: ask a super admin to look at ${p.no}.` };
@@ -269,17 +274,17 @@ export function smallerThanLine(payments = [], deposits = [], lines = [], bank =
   // A payment (or its top-up) named by a loose record is never listed.
   const firstOf = (n) => { const x = by.get(n); return x && x.topUpOf ? x.topUpOf : n; };
   const out = new Map(), skip = new Set(loose.flatMap((x) => x.nos).map(firstOf));
-  const add = (nos, amount, day, desc) => {
+  const add = (nos, amount, day, desc, kept) => {
     const ps = [...new Set(nos)].map((n) => by.get(n)).filter(Boolean);
     const firsts = ps.filter((x) => !x.topUpOf);
     if (firsts.length !== 1) return;
     const p = firsts[0];
     if (skip.has(p.no) || p.status !== 'confirmed' || ps.some((x) => x !== p && !isTopUpOf(x, p.no))) return;
     const o = out.get(p.no) || { p, line: 0, day, desc: '', fee: 0 };
-    o.line = r2(o.line + amount); o.desc += ` ${desc}`; if (isCashDeposit(p, desc)) o.fee = r2(o.fee + CASH_FEE);
+    o.line = r2(o.line + amount); o.desc += ` ${desc}`; o.fee = r2(o.fee + lineFee(p, desc, kept));
     out.set(p.no, o);
   };
-  for (const t of byKey.values()) add(t.nos, t.amount, t.day, t.desc);
+  for (const t of byKey.values()) add(t.nos, t.amount, t.day, t.desc, t.keptFee);
   const all = [...by.values()];
   const rows = [];
   for (const { p, line, day, fee } of out.values()) {
