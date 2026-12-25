@@ -4,13 +4,16 @@
 //   adminFlagAdd       Claude (the robot) only: leave flags ({ items: [{ kind, why, no | bp | personId | lineKey | pair | part }] }, at most
 //                      50 in one call). Each is checked against the records now (the rule of its kind); one that the records do not show
 //                      is refused with why. Kept as claudeFlags/F-…, open. At most 50 made a South African day; never a second open
-//                      flag for the same thing (both checked in the save, private/claudeFlags).
+//                      flag for the same thing, nor one an admin dismissed in the last 30 days (all checked in the save,
+//                      private/claudeFlags); at most 200 refused a day (refusals read records too). One call reads all members, or
+//                      all statement lines, at most once.
 //   adminClaudeFlags   full admins and Claude: the open flags (for one member, bp, or one request, no; dismissed: the last 30 days too),
 //                      or, with op 'month', Claude's month in numbers (claudeflags.monthNumbers: This week's month view). Only reads.
-//   adminFlagDismiss   full admins (people): dismiss an open flag with a reason. Never Claude, never an admin about their own membership.
+//   adminFlagDismiss   full admins (people): dismiss an open flag with a reason. Never Claude, never an admin whose own membership is
+//                      any of the flag's (bps: both payments of a doubles pair, every member with the same ID number).
 // A flag never stops, changes or decides anything: nothing else in the app reads claudeFlags. Browsers can never read it (reads.js):
 // only these calls serve it, to full admins and Claude, and members never see Claude or a flag. Every step writes a line to the
-// activity log (numbers only), and every Claude call is kept in robotCalls (app.js).
+// activity log (the flag, its kind and its numbers only: never the reason or why it was dismissed), and every Claude call is kept in robotCalls (app.js).
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log, notOwnBp, takeNo } from './adminauth.js';
 import * as rules from './rules.js';
@@ -61,7 +64,9 @@ async function paidFacts(sid, t, society) {
   const people = ((roster && roster.list) || []).map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' }));
   return { m, owing, line, tie, people, waiting: mine.filter((p) => p.status === 'to-check'), recent: mine.filter((p) => p.status === 'confirmed') };
 }
-async function familyFacts(sid, t) {
+/** Read once per adminFlagAdd call (cache.members, cache.lines): a call of 50 flags never reads every member 50 times. */
+const once = (cache, k, read) => (cache[k] ||= read());
+async function familyFacts(sid, t, cache = {}) {
   const { bp, personId, no } = t.target;
   const m = await data(doc(sid, `members/${bp}`));
   const r = no ? await data(doc(sid, `requests/${no}`)) : null;
@@ -69,53 +74,59 @@ async function familyFacts(sid, t) {
   const p = m && (m.family || []).find((x) => x && x.id === personId);
   if (t.why === 'sameId' && p && p.idHash) {
     // The stored hashes only (never an ID number): another member's own record, or a living person on another member's list.
-    const all = await rows(col(sid, 'members'));
+    const all = await once(cache, 'members', () => rows(col(sid, 'members')));
     sameId = all.filter((x) => x && x.bp !== bp && x.status !== 'left' && (x.idHash === p.idHash || (x.family || []).some((y) => y && !y.deceasedAt && y.idHash === p.idHash))).map((x) => x.bp);
   }
   return { m, r, sameId };
 }
 async function payoutFacts(sid, t) { return { r: await data(doc(sid, `requests/${t.target.no}`)) }; }
-async function doublesFacts(sid, t) {
+async function doublesFacts(sid, t, cache = {}) {
   const [a, b] = t.target.pair.split('+');
   const check = await data(doc(sid, `doubleChecks/${rules.pairKey(a, b)}`));
   if (!check || check.decision !== 'both-real') return { check };
-  const lines = (await ledger.allData(col(sid, 'statementLines'), 'key', 'statement lines')).filter((l) => (l.payNos || []).some((n) => n === a || n === b))
+  const pays = (await Promise.all([a, b].map((n) => data(doc(sid, `payments/${n}`))))).filter(Boolean).map((p) => ({ no: p.no, bp: p.bp || '' }));
+  const lines = (await once(cache, 'lines', () => ledger.allData(col(sid, 'statementLines'), 'key', 'statement lines'))).filter((l) => (l.payNos || []).some((n) => n === a || n === b))
     .map((l) => ({ key: l.key, d: l.d || '', amount: Number(l.amount || 0) }));
   const deps = (await rows(col(sid, 'deposits').where('payNo', 'in', [a, b]))).filter((d) => ['assigned', 'set aside'].includes(d.status))
     .map((d) => ({ key: d.lineKey || `deposit:${d.id}`, d: d.date || '', amount: Number(d.amount || 0) }));
-  return { check, lines: lines.concat(deps.filter((d) => !lines.some((l) => l.key === d.key))) };
+  return { check, pays, lines: lines.concat(deps.filter((d) => !lines.some((l) => l.key === d.key))) };
 }
-/** The records for one flag, as its rule wants them. */
-export function factsFor(sid, t, society, now = Date.now()) {
+/** The records for one flag, as its rule wants them. cache: shared by the flags of one call (members, statement lines). */
+export function factsFor(sid, t, society, now = Date.now(), cache = {}) {
   if (t.kind === 'cert') return certFacts(sid, t);
   if (t.kind === 'paid') return paidFacts(sid, t, society);
-  if (t.kind === 'family') return familyFacts(sid, t).then((x) => ({ ...x, now }));
+  if (t.kind === 'family') return familyFacts(sid, t, cache).then((x) => ({ ...x, now }));
   if (t.kind === 'payout') return payoutFacts(sid, t).then((x) => ({ ...x, now }));
-  return doublesFacts(sid, t);
+  return doublesFacts(sid, t, cache);
 }
 
 /* ---------------- Claude leaves a flag ---------------- */
 
 /**
- * Keep one flag, in a save that checks the duplicate and the day's cap against private/claudeFlags { open: { key: F-… }, days: { day: n } },
- * so two calls at once never make two flags for one thing or 51 in a day. Returns the record.
+ * private/claudeFlags: { open: { key: F-… }, dismissed: { key: ms, the last 30 days }, days: { day: flags made }, refused: { day: n } }.
+ * Only the last 7 days of counts are kept.
+ */
+const recent = (m, now) => Object.fromEntries(Object.entries(m || {}).filter(([d]) => d >= rules.saDay(now - 7 * DAY)));
+const quiet = (m, now) => Object.fromEntries(Object.entries(m || {}).filter(([, at]) => now - Number(at) < F.DISMISSED_QUIET_DAYS * DAY));
+/**
+ * Keep one flag, in a save that checks the duplicate, a recent dismissal and the day's cap against private/claudeFlags, so two calls at
+ * once never make two flags for one thing or 51 in a day. Returns the record.
  */
 async function keepFlag(sid, admin, t, out, now = Date.now()) {
   const key = F.flagKey(t), today = rules.saDay(now);
   return db().runTransaction(async (tx) => {
     const ix = (await tx.get(indexRef(sid))).data() || {};
     const open = ix.open || {}, days = ix.days || {};
-    const block = F.addBlock(key, { open, made: Number(days[today] || 0) });
+    const block = F.addBlock(key, { open, dismissed: ix.dismissed || {}, made: Number(days[today] || 0), now });
     if (block) fail(block);
     const n = await takeNo(tx, sid, 'claudeFlag', 'F-', (id) => flagRef(sid, id));
-    const rec = { id: n.no, kind: t.kind, why: t.why, key, bp: out.bp || '', target: { ...t.target, ...(out.no && !t.target.no ? { no: out.no } : {}) }, reason: out.reason,
+    const bps = [...new Set([out.bp, ...(out.bps || [])].filter(Boolean))];
+    const rec = { id: n.no, kind: t.kind, why: t.why, key, bp: out.bp || '', bps, target: { ...t.target, ...(out.no && !t.target.no ? { no: out.no } : {}) }, reason: out.reason,
       status: 'open', createdAt: new Date(now), by: admin.name, robot: true };
     tx.set(flagRef(sid, n.no), rec);
-    // Only the last 7 days are kept in the count.
-    const keep = Object.fromEntries(Object.entries(days).filter(([d]) => d >= rules.saDay(now - 7 * DAY)));
-    tx.set(indexRef(sid), { open: { ...open, [key]: n.no }, days: { ...keep, [today]: Number(days[today] || 0) + 1 } });
+    tx.set(indexRef(sid), { ...ix, open: { ...open, [key]: n.no }, dismissed: quiet(ix.dismissed, now), days: { ...recent(days, now), [today]: Number(days[today] || 0) + 1 } });
     n.save();
-    log(sid, admin, 'Flagged by Claude', `${F.flagWords(rec)} A warning only: a full admin looks and dismisses it`.slice(0, 500), tx);
+    log(sid, admin, 'Flagged by Claude', `${F.flagWords(rec)}. A warning only: a full admin looks at it on its card`.slice(0, 500), tx);
     return rec;
   });
 }
@@ -128,16 +139,31 @@ export const adminFlagAdd = onCall(async (req) => {
   const list = Array.isArray(items) ? items : [one];
   if (!list.length) fail('Nothing to flag.');
   if (list.length > ADD_MAX) fail(`At most ${ADD_MAX} flags in one call.`);
+  const now = Date.now(), today = rules.saDay(now), cache = {};
+  const ix = (await indexRef(sid).get()).data() || {};
+  const before = Number((ix.refused || {})[today] || 0);
   const saved = [], refused = [];
+  let counted = 0; // refusals that read records (or could have), counted against REFUSED_DAY
   for (let i = 0; i < list.length; i++) {
     try {
+      if (before + counted >= F.REFUSED_DAY) { refused.push({ i, why: `${F.REFUSED_DAY} flags were already refused today: try again tomorrow.` }); continue; }
       const t = F.cleanFlag(list[i]);
       if (t.error) throw new Error(t.error);
-      const out = F.RULES[t.kind](t, await factsFor(sid, t, society));
+      // Cheap checks first, before any record is read (keepFlag checks them again in its save).
+      const block = F.addBlock(F.flagKey(t), { open: ix.open || {}, dismissed: ix.dismissed || {}, made: 0, now });
+      if (block) throw new Error(block);
+      const out = F.RULES[t.kind](t, await factsFor(sid, t, society, now, cache));
       if (out.stop) throw new Error(`Not flagged: ${out.stop}`);
-      const rec = await keepFlag(sid, admin, t, out);
+      const rec = await keepFlag(sid, admin, t, out, now);
       saved.push({ id: rec.id, kind: rec.kind, why: rec.why, reason: rec.reason });
-    } catch (e) { refused.push({ i, why: String((e && e.message) || e).slice(0, 300) }); }
+    } catch (e) { counted += 1; refused.push({ i, why: String((e && e.message) || e).slice(0, 300) }); }
+  }
+  if (counted) {
+    await db().runTransaction(async (tx) => {
+      const cur = (await tx.get(indexRef(sid))).data() || {};
+      const r = cur.refused || {};
+      tx.set(indexRef(sid), { ...cur, refused: { ...recent(r, now), [today]: Number(r[today] || 0) + counted } });
+    });
   }
   return { saved, refused };
 });
@@ -145,7 +171,7 @@ export const adminFlagAdd = onCall(async (req) => {
 /* ---------------- the list, and the month ---------------- */
 
 /** A flag as the page (or Claude) gets it: Claude never reads an admin's reason for dismissing (a person's own words). */
-const shown = (f, robot) => ({ id: f.id, kind: f.kind, label: F.kindLabel(f.kind), why: f.why, bp: f.bp || '', target: f.target || {}, reason: f.reason || '', status: f.status,
+const shown = (f, robot) => ({ id: f.id, kind: f.kind, label: F.kindLabel(f.kind), why: f.why, bp: f.bp || '', bps: f.bps || (f.bp ? [f.bp] : []), target: f.target || {}, reason: f.reason || '', status: f.status,
   createdAt: rules.toMs(f.createdAt) || null, by: f.by || '',
   ...(f.dismissed ? { dismissed: { by: f.dismissed.by || '', at: rules.toMs(f.dismissed.at) || null, ...(robot ? {} : { why: f.dismissed.why || '' }) } } : {}) });
 
@@ -167,10 +193,11 @@ export const adminClaudeFlags = onCall(async (req) => {
   const since = now - DISMISSED_DAYS * DAY;
   const B = String(bp || '').toUpperCase(), N = String(no || '').toUpperCase();
   const list = all.filter((f) => f.status === 'open' || rules.toMs((f.dismissed || {}).at) >= since)
-    .filter((f) => (!B || f.bp === B) && (!N || (f.target || {}).no === N))
+    .filter((f) => (!B || f.bp === B || (f.bps || []).includes(B)) && (!N || (f.target || {}).no === N))
     .sort((a, b) => (a.status === b.status ? (a.id < b.id ? 1 : -1) : a.status === 'open' ? -1 : 1));
   const ix = (await indexRef(sid).get()).data() || {};
-  return { flags: list.map((f) => shown(f, !!admin.robot)), today: { made: Number((ix.days || {})[rules.saDay(now)] || 0), cap: F.CAP_DAY } };
+  const day = rules.saDay(now);
+  return { flags: list.map((f) => shown(f, !!admin.robot)), today: { made: Number((ix.days || {})[day] || 0), cap: F.CAP_DAY, refused: Number((ix.refused || {})[day] || 0), refusedCap: F.REFUSED_DAY } };
 });
 
 /* ---------------- a person dismisses one ---------------- */
@@ -187,14 +214,16 @@ export const adminFlagDismiss = onCall(async (req) => {
     const cur = (await tx.get(ref)).data();
     const block = F.dismissBlock(cur);
     if (block) fail(block);
-    notOwnBp(admin, cur.bp, 'a flag about it', 'dismiss');
+    // Every membership the flag is about (both payments of a doubles pair, every member with the same ID number), not only the first.
+    for (const b of new Set([cur.bp, ...(cur.bps || [])].filter(Boolean))) notOwnBp(admin, b, 'a flag about it', 'dismiss');
     const ix = (await tx.get(indexRef(sid))).data() || {};
     const open = { ...(ix.open || {}) };
     if (open[cur.key] === cur.id) delete open[cur.key];
     const at = new Date();
     tx.update(ref, { status: 'dismissed', dismissed: { by: admin.name, byEmail: admin.email, at, why: w.why } });
-    tx.set(indexRef(sid), { ...ix, open });
-    log(sid, admin, 'Claude\'s flag dismissed', `${F.flagWords(cur)} Dismissed: ${w.why}`.slice(0, 500), tx);
+    // The same thing is not flagged again for 30 days (addBlock).
+    tx.set(indexRef(sid), { ...ix, open, dismissed: { ...quiet(ix.dismissed, at.getTime()), [cur.key]: at.getTime() } });
+    log(sid, admin, 'Claude\'s flag dismissed', `${F.flagWords(cur)}. Why it was dismissed is on the flag`.slice(0, 500), tx);
     return cur;
   });
   return { ok: true, id: f.id };

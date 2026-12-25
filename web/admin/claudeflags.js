@@ -5,8 +5,8 @@
 //   To do > Possible doubles   a pair kept as "both real" while the bank shows one line
 //   the member's page          every open flag about that member (may have paid, family additions too)
 //   Fix the money              every open flag, and the ones dismissed in the last 30 days
-// A flag stops nothing and decides nothing. A full admin looks and taps Dismiss with why (kept in the activity log); Claude can never
-// dismiss one. The month in numbers is on This week (monthHtml). Pure: no page and no server call (the unit tests check it); the
+// A flag stops nothing and decides nothing. A full admin looks and taps Dismiss with why (kept on the flag; the activity log has only
+// its numbers); Claude can never dismiss one, nor an admin whose own membership it is about. The month in numbers is on This week (monthHtml). Pure: no page and no server call (the unit tests check it); the
 // loading and the Dismiss button are in todomore.js (flagsInto).
 import { esc, R, fmtWhen } from './format.js';
 
@@ -15,7 +15,7 @@ export const FLAG_PLACES = Object.freeze({ requests: ['cert', 'family', 'payout'
 /** The flags for one place: a request-list place takes the flags of its kinds that name a request (or, for doubles, a pair). */
 export function flagsFor(list, { place = '', bp = '' } = {}) {
   const kinds = FLAG_PLACES[place];
-  return (list || []).filter((f) => f && f.status === 'open' && (!kinds || kinds.includes(f.kind)) && (!bp || f.bp === bp)
+  return (list || []).filter((f) => f && f.status === 'open' && (!kinds || kinds.includes(f.kind)) && (!bp || f.bp === bp || (f.bps || []).includes(bp))
     && (place !== 'requests' || !!(f.target || {}).no));
 }
 /** What a flag is about, in numbers: "C-0004", "BP-0001 · line 3 Dec", "P-0101+P-0102", "C-0004 part 2". */

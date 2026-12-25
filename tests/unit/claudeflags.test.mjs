@@ -75,7 +75,8 @@ test('cert: the date of death, the ID number, a read Claude could not make, the 
   assert.match(F.certRule(tt('date'), { r: { ...r, robotRead: null } }).stop, /has not read/);
   // The ID number: a main member's ID on file, or a person on the list with one (stored hashes only, never the number).
   const main = { ...r, personId: 'main', robotRead: { ...r.robotRead, idLast4: '0087', idOnMember: 'different' } };
-  assert.strictEqual(F.certRule(tt('id'), { r: main }).reason, "The ID number read on the certificate (ending 0087) is not the one on BP-0001's member record.");
+  assert.strictEqual(F.certRule(tt('id'), { r: main }).reason, "The ID number read on the certificate does not match the one on file (BP-0001's member record).");
+  assert.ok(!/0087/.test(F.certRule(tt('id'), { r: main }).reason), 'no digits of the ID number in a flag');
   assert.match(F.certRule(tt('id'), { r: { ...main, robotRead: { ...main.robotRead, idOnMember: 'same' } } }).stop, /the one on file/);
   const listed = { ...r, robotRead: { ...r.robotRead, idLast4: '0087', idPep: 'aa' } };
   assert.match(F.certRule(tt('id'), { r: listed, person: { id: 'p1', idHash: 'bb' } }).reason, /family list/);
@@ -121,9 +122,16 @@ test('family: added shortly before the death report, the same ID number on two m
   assert.match(F.familyRule(soon, { m, r: { ...r, personId: 'p2' } }).stop, /not a death report about that person/);
   const same = clean({ kind: 'family', why: 'sameId', bp: 'BP-0001', personId: 'p1' });
   assert.strictEqual(F.familyRule(same, { m, sameId: ['BP-0002', 'BP-0001'] }).reason, "The same ID number is on BP-0002 too (a person on BP-0001's family list).");
+  assert.deepStrictEqual(F.familyRule(same, { m, sameId: ['BP-0002', 'BP-0001'] }).bps, ['BP-0001', 'BP-0002'], 'every membership involved');
   assert.match(F.familyRule(same, { m, sameId: [] }).stop, /No other member/);
   const age = (id) => clean({ kind: 'family', why: 'age', bp: 'BP-0001', personId: id });
-  assert.strictEqual(F.familyRule(age('p2'), { m, now: NOW }).reason, "Listed as a parent or an older relative on BP-0001's family list, but born 2020-03-01 (6 years old).");
+  assert.strictEqual(F.familyRule(age('p2'), { m, now: NOW }).reason, "Listed as a parent or an older relative on BP-0001's family list, but under 12 (age from the family list).");
+  // A date of birth that is not a real day as YYYY-MM-DD: no age flag (never a guess).
+  for (const born of ['2020-02-30', '01/03/2020', '2020-3-1', '2020-03-01T00:00', '2099-01-01', 'soon', 20200301]) {
+    const bad = { ...m, family: [{ id: 'p2', relationship: 'Mother', born }] };
+    assert.match(F.familyRule(age('p2'), { m: bad, now: NOW }).stop, /not a day the app can read/, String(born));
+  }
+  assert.deepStrictEqual([F.bornDay('2020-02-29', NOW), F.bornDay('2021-02-29', NOW), F.bornDay(' 1950-01-01 ', NOW)], ['2020-02-29', '', '1950-01-01']);
   assert.match(F.familyRule(age('p3'), { m, now: NOW }).stop, /fits the relationship/);
   assert.match(F.familyRule(age('p1'), { m, now: NOW }).stop, /not listed as a parent/);
   assert.match(F.familyRule(age('p9'), { m, now: NOW }).stop, /not on BP-0001's family list/);
@@ -146,8 +154,11 @@ test('payout: a family payment or a part recorded as paid with no proof after 2 
 test('doubles: kept as both real while the bank shows one line for the two', () => {
   const tt = clean({ kind: 'doubles', pair: 'P-0101+P-0102' });
   const check = { decision: 'both-real', bp: 'BP-0001' };
-  assert.strictEqual(F.doublesRule(tt, { check, lines: [{ key: KEY, d: '2026-12-03', amount: 75 }, { key: KEY, d: '2026-12-03', amount: 75 }] }).reason,
-    'P-0101 and P-0102 were kept as two real payments, but the bank shows one line for them (2026-12-03 R75). A second look, please.');
+  const one = F.doublesRule(tt, { check, lines: [{ key: KEY, d: '2026-12-03', amount: 75 }, { key: KEY, d: '2026-12-03', amount: 75 }], pays: [{ no: 'P-0101', bp: 'BP-0001' }, { no: 'P-0102', bp: 'BP-0002' }] });
+  assert.strictEqual(one.reason, 'P-0101 and P-0102 were kept as two real payments, but the bank shows one line for them (2026-12-03 R75). A second look, please.');
+  assert.deepStrictEqual([one.bp, one.bps], ['BP-0001', ['BP-0001', 'BP-0002']], 'both payments\' memberships');
+  // No BP number anywhere: refused (an admin could not tell whose it is, nor who may not dismiss it).
+  assert.match(F.doublesRule(tt, { check: { decision: 'both-real' }, lines: [{ key: KEY }], pays: [{ no: 'P-0101' }] }).stop, /no BP number/);
   assert.match(F.doublesRule(tt, { check, lines: [{ key: KEY }, { key: KEY2 }] }).stop, /2 lines/);
   assert.match(F.doublesRule(tt, { check, lines: [] }).stop, /No bank line/);
   assert.match(F.doublesRule(tt, { check: { decision: 'undone' }, lines: [{ key: KEY }] }).stop, /not kept as both real/);
@@ -158,6 +169,12 @@ test('the caps: never two open flags for one thing; at most 50 made in a day; a 
   assert.strictEqual(F.addBlock('cert:date:C-0001', { open: {}, made: 49 }), '');
   assert.match(F.addBlock('cert:date:C-0001', { open: { 'cert:date:C-0001': 'F-0003' } }), /F-0003 is already open for the same thing/);
   assert.match(F.addBlock('cert:date:C-0002', { made: 50 }), /already made 50 flags today/);
+  // Dismissed in the last 30 days: not flagged again.
+  const dismissed = { 'cert:date:C-0001': NOW - 29 * DAY };
+  assert.match(F.addBlock('cert:date:C-0001', { dismissed, now: NOW }), /dismissed a flag for the same thing on 2026-11-26: not flagged again for 30 days/);
+  assert.strictEqual(F.addBlock('cert:date:C-0001', { dismissed: { 'cert:date:C-0001': NOW - 31 * DAY }, now: NOW }), '');
+  assert.strictEqual(F.addBlock('cert:date:C-0002', { dismissed, now: NOW }), '');
+  assert.strictEqual(F.REFUSED_DAY, 200);
   assert.match(F.dismissWhy(' ok ').error, /Say why/);
   assert.strictEqual(F.dismissWhy('Checked the certificate:  dates fine').why, 'Checked the certificate: dates fine');
   assert.match(F.dismissBlock({ id: 'F-0001', status: 'dismissed', dismissed: { by: 'Admin a' } }), /already dismissed by Admin a/);
@@ -198,7 +215,10 @@ test('Claude leaves a flag; admins read it; members, limited admins and browsers
   // Read: full admins and Claude; the request's own and the member's own.
   assert.deepStrictEqual((await adminClaudeFlags(as('a', { no: 'C-0001' }))).flags.map((f) => f.id), ['F-0001']);
   assert.deepStrictEqual((await adminClaudeFlags(as('a', { bp: 'BP-0001' }))).flags.map((f) => f.id), ['F-0002', 'F-0001']);
-  assert.deepStrictEqual((await adminClaudeFlags(robot({}))).today, { made: 2, cap: 50 });
+  assert.deepStrictEqual((await adminClaudeFlags(robot({}))).today, { made: 2, cap: 50, refused: 2, refusedCap: 200 });
+  // The activity log (limited admins and Claude read it): the flag, its kind and its numbers only, never the reason.
+  assert.deepStrictEqual(logs('Flagged by Claude').map((l) => l.details).sort(),
+    ['F-0001 Death certificate C-0001 BP-0001. A warning only: a full admin looks at it on its card', 'F-0002 May have paid BP-0001. A warning only: a full admin looks at it on its card'].sort());
   await assert.rejects(adminClaudeFlags(as('look', {})), /Only full admins/);
   await assert.rejects(adminClaudeFlags(member({})), /sign in/i);
   // Browsers never read them: not a member, not even a full admin or Claude.
@@ -213,15 +233,19 @@ test('Claude leaves a flag; admins read it; members, limited admins and browsers
   await assert.rejects(adminFlagDismiss(as('a', { id: 'F-0001', why: '' })), /Say why/);
   await adminFlagDismiss(as('a', { id: 'F-0001', why: 'Phoned: the report had a typing slip' }));
   assert.deepStrictEqual([docs[`${S}/claudeFlags/F-0001`].status, docs[`${S}/claudeFlags/F-0001`].dismissed.by], ['dismissed', 'Admin a']);
-  assert.match(logs("Claude's flag dismissed")[0].details, /^F-0001 Death certificate C-0001: .* Dismissed: Phoned/);
+  assert.strictEqual(logs("Claude's flag dismissed")[0].details, 'F-0001 Death certificate C-0001 BP-0001. Why it was dismissed is on the flag');
+  assert.strictEqual(docs[`${S}/claudeFlags/F-0001`].dismissed.why, 'Phoned: the report had a typing slip', 'why stays on the flag');
   await assert.rejects(adminFlagDismiss(as('a', { id: 'F-0001', why: 'again' })), /already dismissed by Admin a/);
   // Claude never reads an admin's words; the admins see who and why.
   const forRobot = (await adminClaudeFlags(robot({ dismissed: true }))).flags.find((f) => f.id === 'F-0001');
   assert.deepStrictEqual(forRobot.dismissed.why, undefined);
   assert.strictEqual((await adminClaudeFlags(as('a', { dismissed: true }))).flags.find((f) => f.id === 'F-0001').dismissed.why, 'Phoned: the report had a typing slip');
   assert.deepStrictEqual((await adminClaudeFlags(as('a', {}))).flags.map((f) => f.id), ['F-0002'], 'open ones only by default');
-  // Once dismissed, the same thing may be flagged again (a new flag, a new number).
+  // Once dismissed, the same thing is not flagged again for 30 days; after that it may be (a new flag, a new number).
+  assert.match((await adminFlagAdd(robot({ kind: 'cert', why: 'date', no: 'C-0001' }))).refused[0].why, /An admin dismissed a flag for the same thing on .*: not flagged again for 30 days/);
+  docs[`${S}/private/claudeFlags`].dismissed['cert:date:C-0001'] -= 31 * DAY;
   assert.deepStrictEqual((await adminFlagAdd(robot({ kind: 'cert', why: 'date', no: 'C-0001' }))).saved.map((x) => x.id), ['F-0003']);
+  assert.deepStrictEqual(docs[`${S}/private/claudeFlags`].dismissed, {}, 'old dismissals are dropped');
   // The flag changed nothing on the request or the member.
   assert.strictEqual(docs[`${S}/requests/C-0001`].status, 'pending');
   assert.ok(!('flags' in docs[`${S}/requests/C-0001`]) && !('claudeFlags' in docs[`${S}/members/BP-0001`]));
@@ -237,11 +261,44 @@ test('at most 50 flags made by Claude in a South African day, checked in the sav
   await assert.rejects(adminFlagAdd(robot({ items: Array.from({ length: 51 }, () => ({ kind: 'cert', why: 'date', no: 'C-0001' })) })), /At most 50 flags in one call/);
 });
 
+test('at most 200 refused a day: past that, nothing is read for a flag; the count is kept with the flags', async () => {
+  const today = saDay(Date.now());
+  world({ [`${S}/private/claudeFlags`]: { open: {}, days: {}, refused: { [today]: 199, '2026-01-01': 9 } } });
+  const r = await adminFlagAdd(robot({ items: [{ kind: 'cert', why: 'unreadable', no: 'C-0001' }, { kind: 'cert', why: 'date', no: 'C-0001' }, { kind: 'nonsense' }] }));
+  assert.deepStrictEqual(r.saved, []);
+  assert.match(r.refused[0].why, /Not flagged/);
+  for (const x of r.refused.slice(1)) assert.match(x.why, /200 flags were already refused today: try again tomorrow/);
+  assert.deepStrictEqual(docs[`${S}/private/claudeFlags`].refused, { [today]: 200 }, 'counted, and only the last 7 days kept');
+  assert.strictEqual(docs[`${S}/claudeFlags/F-0001`], undefined);
+});
+
+test('one call reads every member at most once (the same ID number on two people), and both memberships keep the flag from their admins', async () => {
+  world({
+    [`${S}/members/BP-0002`]: { bp: 'BP-0002', name: 'Other', surname: 'Person', status: 'active', idHash: 'x1', family: [{ id: 'q1', relationship: 'Son', idHash: 'x2' }] },
+    [`${S}/admins/d@test.local`]: adm('d', { bp: 'BP-0002' }),
+  });
+  docs[`${S}/members/BP-0001`].family = [{ id: 'p1', relationship: 'Son', idHash: 'x1' }, { id: 'p3', relationship: 'Daughter', idHash: 'x2' }];
+  const base = env.db;
+  let scans = 0;
+  env.db = { ...base, collection: (p) => { if (p === `${S}/members`) scans += 1; return base.collection(p); } };
+  const r = await adminFlagAdd(robot({ items: [{ kind: 'family', why: 'sameId', bp: 'BP-0001', personId: 'p1' }, { kind: 'family', why: 'sameId', bp: 'BP-0001', personId: 'p3' }] }));
+  env.db = base;
+  assert.deepStrictEqual(r.saved.map((x) => x.id), ['F-0001', 'F-0002']);
+  assert.strictEqual(scans, 1, 'members read once in one call');
+  assert.deepStrictEqual(docs[`${S}/claudeFlags/F-0001`].bps, ['BP-0001', 'BP-0002']);
+  // The other membership's admin cannot dismiss it either, and sees it on that member's page.
+  await assert.rejects(adminFlagDismiss(as('d', { id: 'F-0001', why: 'Checked it' })), /BP-0002 is your own membership/);
+  await assert.rejects(adminFlagDismiss(as('c', { id: 'F-0001', why: 'Checked it' })), /BP-0001 is your own membership/);
+  assert.deepStrictEqual((await adminClaudeFlags(as('a', { bp: 'BP-0002' }))).flags.map((f) => f.id), ['F-0002', 'F-0001']);
+  await adminFlagDismiss(as('a', { id: 'F-0001', why: 'Checked it' }));
+});
+
 test('each kind through the store: a family addition, a payout with no proof, a pair kept as both real on one line', async () => {
   world({
     [`${S}/requests/C-0002`]: { no: 'C-0002', bp: 'BP-0001', personId: 'p1', status: 'approved', receivedAt: t('2026-12-12'), parts: [{ n: 1, amount: 2000, paidAt: t('2026-12-20') }] },
     [`${S}/payments/P-0101`]: { no: 'P-0101', bp: 'BP-0001', amount: 75, status: 'confirmed', paidOn: '2026-12-03' },
-    [`${S}/payments/P-0102`]: { no: 'P-0102', bp: 'BP-0001', amount: 75, status: 'confirmed', paidOn: '2026-12-03' },
+    [`${S}/payments/P-0102`]: { no: 'P-0102', bp: 'BP-0002', amount: 75, status: 'confirmed', paidOn: '2026-12-03' },
+    [`${S}/admins/d@test.local`]: adm('d', { bp: 'BP-0002' }),
     [`${S}/doubleChecks/P-0101+P-0102`]: { key: 'P-0101+P-0102', pair: ['P-0101', 'P-0102'], bp: 'BP-0001', decision: 'both-real' },
     [`${S}/statementLines/${KEY2}`]: { key: KEY2, d: '2026-12-03', amount: 75, payNos: ['P-0101', 'P-0102'] },
   });
@@ -253,6 +310,9 @@ test('each kind through the store: a family addition, a payout with no proof, a 
   assert.deepStrictEqual(r.saved.map((x) => x.kind), ['family', 'family', 'payout', 'doubles']);
   assert.match(r.refused[0].why, /BP-0009 is not on hold and owes nothing/);
   assert.strictEqual(docs[`${S}/claudeFlags/F-0003`].target.no, 'C-0002');
+  // The doubles flag: both payments' memberships; the admin of either one cannot dismiss it.
+  assert.deepStrictEqual(docs[`${S}/claudeFlags/F-0004`].bps, ['BP-0001', 'BP-0002']);
+  await assert.rejects(adminFlagDismiss(as('d', { id: 'F-0004', why: 'Checked it' })), /BP-0002 is your own membership/);
   // The paid line once it is tied: nothing to flag.
   docs[`${S}/statementLines/${KEY}`] = { key: KEY, payNos: ['P-0101'] };
   assert.match((await adminFlagAdd(robot({ kind: 'paid', bp: 'BP-0001', lineKey: KEY }))).refused[0].why, /already tied to P-0101/);
