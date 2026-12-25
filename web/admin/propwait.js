@@ -54,9 +54,16 @@ export function cantConfirmText(why, needSlip, needFrom = false, needLine = true
  */
 export const OVERRIDE_MIN = 10;
 export const OVERRIDE_TICK = 'I confirm this myself and am responsible for it';
-/** What is missing before the page sends it, or '': the reason (at least 10 letters) and the tick. The server checks again. */
+/** 2.88.7: 9 or more digits in a row, also with spaces, dots, commas or dashes between them (the server's proposals.js longNumber). */
+export const longNumber = (s) => /\d{9,}/.test(String(s == null ? '' : s).replace(/(\d)[\s.,-]+(?=\d)/g, '$1'));
+export const OVERRIDE_LONG = 'The reason may not hold a cellphone, ID or account number (9 or more digits).';
+/**
+ * What is missing before the page sends it, or '': the reason (at least 10 letters), the tick, and (2.88.7) no cellphone, ID or account
+ * number in the reason (it goes in the log). The server checks again (overrideBlock).
+ */
 export function overrideProblem(why, own) {
   if ((String(why || '').match(/[A-Za-z]/g) || []).length < OVERRIDE_MIN) return `Say why you confirm it yourself, in at least ${OVERRIDE_MIN} letters (it is kept in the log).`;
   if (own !== true) return `Tick "${OVERRIDE_TICK}".`;
+  if (longNumber(why)) return OVERRIDE_LONG;
   return '';
 }

@@ -234,8 +234,8 @@ export function fixConfirmBlock(f, admin, bossEmail = '') {
 /* ---------------- "Ask Claude to fix this" ---------------- */
 
 const PAY_NO = /^P-\d{4,6}$/, LINE_KEY = /^L[0-9a-f]{16}$/;
-/** 9 or more digits in a row, also with spaces, dots, commas or dashes between them: a cellphone, ID or account number. */
-export const longNumber = (s) => /\d{9,}/.test(String(s == null ? '' : s).replace(/(\d)[\s.,-]+(?=\d)/g, '$1'));
+/** 9 or more digits in a row (a cellphone, ID or account number): 2.88.7, one helper for both, kept in proposals.js. */
+export const longNumber = P.longNumber;
 /** 2.87.2: a turn-down note (the inbox) is held to the same rule as an ask's note. '' or why not. */
 export const noteBlock = (note) => (longNumber(note) ? 'The note may not hold a cellphone, ID or account number (9 or more digits). Nothing was turned down.' : '');
 /**
