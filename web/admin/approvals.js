@@ -17,8 +17,10 @@
 // the server stopped; 59 left"), the rows done showing their new state; a row already done is "already done", neutral, never red.
 // 2.88.3 (the owner's decision of 25 Dec 2026: "2nd admin has to open every single one? no bulk action?", "yes build the first option"):
 // Claude's proposals that move no money (set the method, set the paid date, tie to money added by hand, take off a second bank line)
-// show their bank line, the payment as it is and the change on the row itself for the admin who confirms; the server keeps each row it
-// served as opened, so "Tick all" and Confirm take 25 at once. Rows that move money keep Open, one by one.
+// show their bank line, the payment as it is and the change on the row itself for the admin who confirms (when they tap "Show these on
+// the rows", 25 a tap; nothing is kept as opened when the page loads), and (the owner, 25 Dec 2026:
+// "show slips inline too") the payment's slip as a small picture that opens full size; the server keeps each row it served as opened,
+// so "Tick all" and Confirm take 25 at once. Rows that move money keep Open, one by one.
 import { esc, R } from './format.js';
 import { S, $ } from './state.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
@@ -50,26 +52,24 @@ async function load() {
   last = o || {};
   for (const r of last.rows || []) if (r.opened) opened.add(r.key);
   if ($('ap')) paint(last);
-  showInline(); // not awaited: the list is usable while the rows' evidence comes
   return true;
 }
 
 /**
- * 2.88.3: the rows this admin may confirm whose evidence can show on the row (the server marks them inline) and that are not opened
- * yet are asked for, 25 at a time; each row the server served shows it, and counts as opened (the server kept it). A row it did not
- * serve says why and keeps Open.
+ * 2.88.3: the rows of a group this admin may confirm whose evidence can show on the row (the server marks them inline) and that are not
+ * opened or shown yet. The review of #344: nothing is shown or kept as opened when the page loads; the admin taps "Show these on the
+ * rows", at most 25 at a time.
  */
-async function showInline() {
-  const pending = () => ((last && last.rows) || []).filter((r) => r.inline && r.tick === 'confirm' && !opened.has(r.key) && !shown.has(r.key) && !notShown.has(r.key)).map((r) => r.key);
-  for (let keys = pending().slice(0, 25); keys.length && $('ap'); keys = pending().slice(0, 25)) {
-    let o;
-    try { o = await run('adminApprovalOpen', { op: 'inline', keys }, false); } catch (e) { keys.forEach((k) => notShown.set(k, e.message)); break; }
-    for (const x of o.rows || []) { shown.set(x.key, x); opened.add(x.key); }
-    for (const x of o.refused || []) notShown.set(x.key, x.why);
-    for (const k of keys) paintInline(k);
-    count();
-    if (!(o.rows || []).length && !(o.refused || []).length) break; // nothing moved on: never ask forever
-  }
+const inlineWaiting = (gkey) => ((last && last.rows) || []).filter((r) => groupKey(r) === gkey && r.inline && r.tick === 'confirm' && !opened.has(r.key) && !shown.has(r.key) && !notShown.has(r.key));
+/** One tap: the server shows those rows (their bank lines, the payment, the change and the slip) and keeps each one it served as opened. */
+async function showInline(gkey) {
+  const keys = inlineWaiting(gkey).slice(0, 25).map((r) => r.key);
+  if (!keys.length) return;
+  let o;
+  try { o = await run('adminApprovalOpen', { op: 'inline', keys }, 'Showing…'); } catch (e) { failed(e); return; }
+  for (const x of o.rows || []) { shown.set(x.key, x); opened.add(x.key); }
+  for (const x of o.refused || []) notShown.set(x.key, x.why);
+  if ($('ap')) paint(last);
 }
 /** One row's evidence on the row (or why it could not show). */
 function paintInline(key) {
@@ -81,7 +81,18 @@ function paintInline(key) {
     if (btn) { btn.textContent = 'Shown below ✓'; btn.setAttribute('aria-expanded', 'true'); }
   } else if (notShown.has(key)) { el.innerHTML = `<p class="muted">${esc(notShown.get(key))}</p>`; el.hidden = false; }
 }
-const inlineHtml = (ev) => `${(ev.lines || []).map((l) => `<p class="muted">${l.from ? 'Bank line it is on now' : 'Bank line'} ${esc(l.d)}: ${esc(R(l.in))} in. ${esc(l.desc)}</p>`).join('')}
+/**
+ * The owner's decision of 25 Dec 2026, "show slips inline too": a slip picture shows small on the row, loaded only when the row scrolls
+ * into view (loading="lazy"), and opens full size on tap; a PDF or a slip in Google Drive is a link. The link works for 10 minutes.
+ */
+const https = (u) => (/^https:\/\//.test(String(u || '')) ? String(u) : ''); // only an https link goes into src or href
+const slipThumb = (s) => {
+  const url = https(s.url), drive = https(s.drive);
+  if (url && s.image) return `<a class="pthumb" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Slip of ${esc(s.payNo)}, full size"><img src="${esc(url)}" alt="Slip of ${esc(s.payNo)}" loading="lazy" decoding="async"></a>`;
+  if (url || drive) return `<a class="pthumb nothumb" href="${esc(url || drive)}" target="_blank" rel="noopener">Slip of ${esc(s.payNo)}${drive && !url ? ' (Google Drive)' : ''}</a>`;
+  return `<p class="muted">The slip of ${esc(s.payNo)} could not be shown: tap Open.</p>`;
+};
+const inlineHtml = (ev) => `${(ev.slips || []).map(slipThumb).join('')}${(ev.lines || []).map((l) => `<p class="muted">${l.from ? 'Bank line it is on now' : 'Bank line'} ${esc(l.d)}: ${esc(R(l.in))} in. ${esc(l.desc)}</p>`).join('')}
   ${(ev.facts || []).map(([k, v]) => `<p class="muted">${esc(k)}: ${esc(v)}</p>`).join('')}`;
 
 const groupKey = (r) => (r.group === 'prop' ? `prop:${r.kind}` : r.group);
@@ -127,10 +138,12 @@ function groupHtml(g, rows) {
   // At 320 px: the summary is the short group name and its count only; what waits, the tools and the rows are in a card under it.
   const n = mine.filter((r) => r.state === 'accept' && goesNow(r)).length;
   const all = mine.some(goesNow);
+  const show = Math.min(25, inlineWaiting(g.key).length); // 2.88.3: what one tap shows on the rows
   return `<details class="acc grp" open data-apgroup="${esc(g.key)}"><summary><span>${esc(g.label)} <small class="muted">${g.n}</small></span></summary>
     <div class="card"><p class="muted">${esc(counts)}</p>
     <div class="mlinks">${all ? `<button class="link inl" type="button" data-aptickall="${esc(g.key)}">Tick all</button>` : ''}
-    ${n ? `<button class="link inl" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${n}</button>` : ''}</div>
+    ${n ? `<button class="link inl" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${n}</button>` : ''}
+    ${show ? `<button class="link inl" type="button" data-apshow="${esc(g.key)}">Show these on the rows (${show})</button>` : ''}</div>
     ${mine.map(rowHtml).join('')}
     ${page ? `<details class="acc"><summary><span>Do it by hand instead</span></summary><div class="mlinks"><button class="link inl" type="button" data-go="${esc(page[0])}">Open ${esc(page[1])}</button></div></details>` : ''}
   </div></details>`;
@@ -138,7 +151,7 @@ function groupHtml(g, rows) {
 
 function paint(o) {
   const rows = o.rows || [], groups = o.groups || [], lim = o.limits || {}, c = o.counts || {};
-  $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; a different full admin opens it (tap Open: the slip and the bank line show here) and confirms. A proposal that moves no money shows its bank line on its row, so there is nothing to open. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money).</p>
+  $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; a different full admin opens it (tap Open: the slip and the bank line show here) and confirms. A proposal that moves no money shows its bank line and slip on its row, so there is nothing to open. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money).</p>
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
     ${rows.length ? `<p><b>${Number(c.n || 0)} waiting</b>${c.toAccept ? ` · ${Number(c.toAccept)} you can accept` : ''}${c.toConfirm ? ` · ${Number(c.toConfirm)} you can confirm` : ''}</p>` : '<p class="msg ok">Nothing waiting. Claude has left nothing for a person.</p>'}
     <div class="card" id="ap-bar"${rows.length ? '' : ' hidden'}>
@@ -243,6 +256,7 @@ function wire(o) {
       });
     };
   });
+  box.querySelectorAll('[data-apshow]').forEach((b) => { b.onclick = () => showInline(b.dataset.apshow); });
   box.querySelectorAll('[data-apacceptkind]').forEach((b) => {
     b.onclick = () => send('accept', (o.rows || []).filter((r) => groupKey(r) === b.dataset.apacceptkind && r.state === 'accept' && goesNow(r)).map((r) => r.key), b);
   });
