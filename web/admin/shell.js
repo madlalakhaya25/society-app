@@ -28,7 +28,7 @@ export function toast(m, kind) {
   t.className = 'msg ' + (kind || (DONE.test(String(m)) && !/^(nothing|could not|not )/i.test(String(m)) ? 'ok' : 'info')); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), Math.max(3500, String(m).length * 70)); }
 export async function run(name, data, text) {
   if (text !== false) busy(true, text);
-  const changed = () => { if (!onlyReads(name)) S.changes = (S.changes || 0) + 1; }; // 2.78.0: counted as it starts and as it ends (todowaves.js)
+  const changed = () => { if (!onlyReads(name, data)) S.changes = (S.changes || 0) + 1; }; // 2.78.0: counted as it starts and as it ends (todowaves.js)
   changed();
   try { const r = await call(name, { sid: S.sid, ...data }); if (RECORDS.has(name)) recordedNow(); return r; }
   catch (e) { if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); } throw new Error(e.message || 'Could not reach the system.'); }

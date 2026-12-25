@@ -22,6 +22,7 @@ import { handTied, HAND_TIED } from './banklines.js'; // 2.85.0
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
+import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a super admin Claude works for confirms its top-up, held responsible
 
 /* ---------------- payments ---------------- */
 
@@ -31,10 +32,12 @@ import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; //
  * never on the payment, which the member can read. memberWhy (2.55.6, rejecting only): the reason the member reads, chosen from
  * payreasons.js and kept on the payment; none from a page not yet updated: the member reads "Please speak to an admin". superWhy (2.46.0): a super admin confirms a payment that both admins at work are
  * stopped from confirming (rules.stuckWith), with the reason, kept in the activity log. amountWhy (2.48.0): why the amount is right
- * although the slip or its bank line shows another one (rules.amountStop); kept in the activity log only.
+ * although the slip or its bank line shows another one (rules.amountStop); kept in the activity log only. override (2.85.2, the owner's
+ * decision of 25 Dec 2026): { why, own }: a super admin confirms a top-up Claude suggested for them, held responsible (proposals.js
+ * overrideBlock: a reason of at least 10 letters and the tick); only that one rule is lifted, kept on the payment and in the log.
  */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk } = req.data || {};
+  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
   if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
@@ -43,6 +46,8 @@ export const adminDecidePayment = onCall(async (req) => {
   if (sWhy && !admin.super) fail('Only a super admin can confirm a payment this way.');
   if (superWhy != null && decision === 'confirmed' && sWhy.length < 10) fail('Say why, in at least 10 letters (it is kept in the log).');
   const aWhy = decision === 'confirmed' ? String(amountWhy || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+  const ov = decision === 'confirmed' && override != null ? { why: String((override && override.why) || '').replace(/\s+/g, ' ').trim().slice(0, 160), own: !!override && override.own === true } : null;
+  if (ov) { const bad = overrideBlock(admin, ov); if (bad) fail(bad); }
   const pRef = db().doc(`societies/${sid}/payments/${no}`);
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
@@ -83,7 +88,10 @@ export const adminDecidePayment = onCall(async (req) => {
     const claimed = rules.claimBlock(admin.email, p, Date.now());
     if (claimed) fail(claimed);
     // Two-admin rule: not the admin who recorded it, who re-opened it, or for whom Claude recorded it or added its proof.
-    const blocked = decision === 'confirmed' ? rules.confirmBlock(admin.email, p, pctx) : '';
+    // 2.85.2: with override, a super admin passes only "Claude suggested this top-up for you" (claim.js confirmBlock, ctx.override).
+    const plain = decision === 'confirmed' ? rules.confirmBlock(admin.email, p, pctx) : '';
+    const blocked = ov && plain ? rules.confirmBlock(admin.email, p, { ...(pctx || {}), override: true }) : plain;
+    const over = ov && plain && !blocked ? { by: admin.name, email: admin.email, why: ov.why, at: new Date() } : null;
     const stuck = blocked && sWhy ? rules.stuckWith(admin.email, p) : '';
     if (blocked && !stuck) fail(blocked);
     // A top-up Claude proposed: the owner's rules for B, never passed by a super admin's "confirm anyway" (stuckWith).
@@ -220,9 +228,10 @@ export const adminDecidePayment = onCall(async (req) => {
     // enough, so support goes on hold (rules.arrearsHold), also when the hold check no longer looks at that contribution.
     const held = rules.arrearsHold(member, Date.now(), { waiting: waits, openCalls, society }, `${p.no} ${decision === 'rejected' ? 'not accepted' : 'did not pay all of it'}`);
     if (held) log(sid, admin, 'Support on hold', held, tx);
+    if (over) upd.override = over; // 2.85.2: who confirmed it as the admin Claude works for, and why (admins only)
     tx.update(pRef, upd);
     if (topUp) topUp.write(tx, admin); // 2.83.0: the bank line tied to the top-up too; the first payment has no open top-up any more
-    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}${p.topUpOf ? ` · top-up of ${p.topUpOf}${decision === 'confirmed' ? ', counted from now' : ''}` : ''}`, tx);
+    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : over ? overrideAction(admin.name) : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : over ? `: Claude suggested this top-up for them. Why: ${over.why}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}${p.topUpOf ? ` · top-up of ${p.topUpOf}${decision === 'confirmed' ? ', counted from now' : ''}` : ''}`, tx);
     queueLearn(tx, sid, p.no, admin); // 2.78.0: a note only: what is learned from it, after the answer (afterpay.js)
     decided = p;
   });

@@ -52,8 +52,15 @@ test('Claude proposes; it cannot accept or confirm; the owner accepts but never 
   assert.strictEqual(r.no, 'Q-0001');
   for (const step of ['accept', 'confirm']) assert.match(await errOf(R.call('adminProposalDecide', { sid: SID, step, no: 'Q-0001' })), /Claude \(the robot\) cannot do this/);
   assert.match(await errOf(R.call('adminProposalOpen', { sid: SID, no: 'Q-0001', what: 'line' })), /Claude \(the robot\) cannot do this/);
+  // 2.85.2: To do's line counts only what each admin may do (op 'waiting': statuses and reasons, never a number, name or amount).
+  const waits = async (who) => (await who.call('adminProposals', { sid: SID, op: 'waiting' })).list;
+  assert.deepStrictEqual((await waits(B)).map((x) => [x.statusNow, x.mayAccept]), [['proposed', 'yes']]);
   await SU.call('adminProposalDecide', { sid: SID, step: 'accept', no: 'Q-0001' });
   assert.match(await errOf(SU.call('adminProposalDecide', { sid: SID, step: 'confirm', no: 'Q-0001' })), /You accepted Q-0001/);
+  assert.match((await waits(SU))[0].mayConfirm, /You accepted Q-0001/);
+  assert.match((await waits(REC))[0].mayConfirm, /You recorded or added what Q-0001 corrects/); // before opening anything: no Open buttons for them
+  assert.deepStrictEqual((await waits(B)).map((x) => [x.statusNow, x.mayConfirm]), [['accepted', 'yes']]); // 'yes' once B opens the line
+  assert.ok((await waits(B)).every((x) => Object.keys(x).sort().join() === 'mayAccept,mayConfirm,statusNow'));
   await REC.call('adminProposalOpen', { sid: SID, no: 'Q-0001', what: 'line' });
   assert.match(await errOf(REC.call('adminProposalDecide', { sid: SID, step: 'confirm', no: 'Q-0001' })), /You recorded or added what Q-0001 corrects/);
   assert.match(await errOf(B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: 'Q-0001' })), /Open the bank line on the card first/);
@@ -72,7 +79,7 @@ test('Claude proposes; it cannot accept or confirm; the owner accepts but never 
   for (const a of ["Claude proposed a fix", "Accepted Claude's proposal", "Opened for Claude's proposal", 'Payment set to its real amount', "Confirmed Claude's proposal"]) assert.ok(log.includes(a), a);
 });
 
-test('the owner Claude works for can never be B, even when another admin accepted', async () => {
+test('the owner Claude works for is never B without a reason, even when another admin accepted; as a super admin, with one (2.85.2)', async () => {
   await seed({ [`${S}/payments/P-0102`]: { no: 'P-0102', bp: 'BP-0001', amount: 100, status: 'confirmed', method: 'EFT', items: ['ADV1'], paidOn: '2026-12-05',
     applied: { paid: [], credit: 100, roundup: 0, short: {}, parts: { reg: 0, contrib: 0, ahead: 100, extra: 0 } } },
   [`${S}/ledger/pay-P-0102`]: { id: 'pay-P-0102', dir: 'in', kind: 'payment', amount: 100, cents: true, parts: { reg: 0, contrib: 0, ahead: 100, extra: 0 }, day: '2026-12-05', ref: 'P-0102', bp: 'BP-0001' },
@@ -84,6 +91,13 @@ test('the owner Claude works for can never be B, even when another admin accepte
   await SU.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
   assert.match(await errOf(SU.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no })), /Claude works for you/);
   assert.strictEqual((await readDoc(`${S}/payments/P-0102`)).amount, 100, 'nothing changed');
+  // 2.85.2 (the owner, 25 Dec 2026): a super admin may, with a reason and the tick, held responsible; a full admin who is not super may not.
+  assert.match(await errOf(SU.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no, override: { why: 'sick', own: true } })), /at least 10 letters/);
+  assert.match(await errOf(B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no, override: { why: 'the third admin is off sick', own: true } })), /Only a super admin/);
+  const ok = await SU.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no, override: { why: 'the third admin is off sick', own: true } });
+  assert.strictEqual(ok.results[0].status, 'confirmed');
+  assert.strictEqual((await readDoc(`${S}/payments/P-0102`)).amount, 75);
+  assert.strictEqual((await readDoc(`${S}/proposals/${r.no}`)).confirmed.override.why, 'the third admin is off sick');
 });
 
 test('browsers never read proposals or the switch', async () => {

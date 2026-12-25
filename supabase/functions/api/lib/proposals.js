@@ -185,11 +185,34 @@ export function acceptBlock(prop, admin) {
   return '';
 }
 /**
+ * 2.85.2 (the owner's decision of 25 Dec 2026, a third admin off sick): a SUPER admin may be B even though Claude works for them, and is
+ * held responsible for it. It lifts only that one rule: B is still never A, never who recorded or added what it corrects, never about
+ * their own membership, still opens the slip and the bank line first; the caps and the switch hold. B types why (at least 10 letters)
+ * and ticks "I confirm this myself and am responsible for it". It is kept on the proposal (confirmed.override) and in the log.
+ */
+export const OVERRIDE_MIN = 10;
+export const OVERRIDE_TICK = 'I confirm this myself and am responsible for it';
+/** The activity log's action for such a confirm. */
+export const overrideAction = (name) => `Confirmed by super admin ${name} as second admin (held responsible)`;
+/** Why this admin may not confirm as the super admin Claude works for, or ''. ov: { why, own } as sent; the reason in plain letters. */
+export function overrideBlock(admin, ov) {
+  if (!admin || admin.robot) return ROBOT_NO;
+  if (!admin.super) return 'Only a super admin can confirm as the admin Claude works for.';
+  const why = String((ov && ov.why) || '').replace(/\s+/g, ' ').trim();
+  if ((why.match(/[A-Za-z]/g) || []).length < OVERRIDE_MIN) return `Say why you confirm it yourself, in at least ${OVERRIDE_MIN} letters (it is kept in the log).`;
+  if (!(ov && ov.own === true)) return `Tick "${OVERRIDE_TICK}".`;
+  return '';
+}
+/** May this admin confirm only because Claude works for them, as a super admin with a reason? The list shows the reason box then. */
+export const mayOverride = (prop, admin, ctx = {}) => !!admin && !!admin.super && !!confirmBlock(prop, admin, ctx) && !confirmBlock(prop, admin, { ...ctx, override: true });
+
+/**
  * Why this admin may not confirm (B) this proposal, or ''. ctx: { bosses: emails of the admins Claude works for (when it was made and
  * now), recorders: emails of who recorded or added the entry being corrected, recorderNames: their names when only a name was kept (credit
- * added by hand, 2.85.0), needSlip: the slip must be opened too }.
+ * added by hand, 2.85.0), needSlip: the slip must be opened too, override: a super admin Claude works for confirms with a reason
+ * (2.85.2, overrideBlock checked it) }.
  */
-export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorderNames = [], needSlip = false } = {}) {
+export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorderNames = [], needSlip = false, override = false } = {}) {
   if (!admin || admin.robot) return ROBOT_NO;
   if (admin.role !== 'full') return 'Only full admins can do this.';
   if (!prop) return 'Proposal not found.';
@@ -197,7 +220,8 @@ export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorde
   const me = low(admin.email);
   if (!me) return 'Only full admins can do this.';
   if (me === low((prop.accepted || {}).byEmail)) return `You accepted ${prop.no}. A different full admin must confirm it.`;
-  if (bosses.map(low).includes(me)) return `Claude works for you, so you can accept its proposals but never confirm them. A different full admin confirms ${prop.no}.`;
+  // 2.85.2: a super admin may pass this one rule with a reason, held responsible (overrideBlock); nobody passes any other.
+  if (bosses.map(low).includes(me) && !(override && admin.super)) return `Claude works for you, so you can accept its proposals but never confirm them. A different full admin confirms ${prop.no}.`;
   // 2.85.0: credit added by hand keeps only the admin's name (not an email): a name that is the same counts too.
   const myName = low(admin.name).trim();
   if (recorders.map(low).includes(me) || (myName && recorderNames.map((n) => low(n).trim()).includes(myName))) return `You recorded or added what ${prop.no} corrects. A different full admin must confirm it.`;

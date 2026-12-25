@@ -27,6 +27,7 @@ import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, payoutsForMe } 
 import { approvers, moneyNow } from './payouts.js';
 import { inWaves } from './todowaves.js';
 import { waitingMine } from './waitfor.js';
+import { proposalsWaiting, proposalsLine } from './propwait.js'; // 2.85.2: Claude's proposals in To do
 
 /* ---------- to do ---------- */
 // 2.80.0: each row of work has its bead icon (beads.js); a support request is the muted candle.
@@ -99,7 +100,7 @@ async function rowsView() {
   // still never asked at the same moment (2.63.1: on 23 Dec 2026 the database stopped the heaviest reads, statement timeout).
   const mine = S.wave = {};
   await inWaves({
-    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls], last: () => loadExtras(),
+    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadPropWait], last: () => loadExtras(),
     latest: () => S.wave === mine, shown: () => busy(false), failed: (e) => toast(e.message, 'err'),
     paint: (waiting) => { S.restWait = waiting; paintRows(); },
   });
@@ -117,6 +118,20 @@ async function loadOpenCalls() {
     const fig = (await roster('calls', { open: true })).calls || {};
     S.openCalls = { at: Date.now(), list: Object.keys(fig).sort().map((id) => ({ id, amount: fig[id].amount, owe: fig[id].oweN })) };
   } catch (e) { S.openCalls = { at: Date.now(), list: [] }; }
+}
+/**
+ * 2.85.2: Claude's proposals that wait for this admin (full admins; adminProposals op 'waiting', counts only), kept for 2 minutes like the
+ * contributions; opening the proposals page clears it, so coming back asks again. A failed read only leaves the line out.
+ */
+async function loadPropWait() {
+  if (!full()) return;
+  if (S.propWait && Date.now() - S.propWait.at < CALLS_MS) return;
+  try { S.propWait = { at: Date.now(), w: proposalsWaiting((await run('adminProposals', { op: 'waiting' }, false)).list) }; } catch (e) { S.propWait = { at: Date.now(), w: null }; }
+}
+/** "Claude's proposals: 2 wait for you" (2 to accept · 1 to confirm), opening the proposals page. Nothing when none waits for this admin. */
+function propLine() {
+  const l = proposalsLine(S.propWait && S.propWait.w, !!full());
+  return l ? `<button type="button" class="callline" data-go="proposals"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(l.label)}<small>${esc(l.sub)} ›</small></span></button>` : '';
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
 function callLines() {
@@ -159,6 +174,7 @@ function paintRows() {
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
     ${superAdmin() && backupLineHtml(a) ? `<div class="today tdtop">${backupLineHtml(a)}</div>` : ''}
     ${appr && appr.n && appr !== r0 ? `<div class="today tdtop">${rowHtml(appr)}</div>` : ''}
+    ${propLine() ? `<div class="today tdtop">${propLine()}</div>` : ''}
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
     ${S.restWait && r0 ? '<p class="muted" role="status">Checking what else is waiting…</p>' : ''}
