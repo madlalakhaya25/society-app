@@ -26,8 +26,7 @@ moved a payment off its wrong line. No rule, amount, hold or waiting period chan
   - no other payment of that member and money without a bank line could be the new line's money.
   Everything is checked again when A accepts, and again inside the save when B confirms. After the move the old line holds nothing of
   the payment (never counted twice) and the app never ties it to that payment by itself again. When the old line fits money that member's
-  admin added by hand, the done card and the log say so: Claude proposes tying them next ("Tie a bank line to money paid ahead added by
-  hand").
+  admin added by hand, the same save ties it to that money (see "Security review"); otherwise it cannot be recorded for 30 days.
 - **Candidates** for Claude (read only, numbers only): `node tools/money/robot.mjs candidates moves`, and `propose` takes
   `{ "kind": "moveToLine", "payNo", "fromKey", "lineKey", "reason" }` (bank-statement-check step 6m).
 - **This week**: "N payments moved to their own bank lines" with the other bank-line tools (counts only).
@@ -37,6 +36,21 @@ moved a payment off its wrong line. No rule, amount, hold or waiting period chan
   waits at a time for the payment, the new line and the old line.
 - Why a proposal and not a bank line repair row: the proposals already have the put-back, a switch per kind, the caps, the R2,000 a day
   and "B opens the lines"; a repair row has none of those and needs a super admin to ask for every row.
+
+### Security review
+The review of the pull request (#335) asked for these before it is merged; each attack has a unit test.
+- **A put-back could count the old line twice** (high): if the old line was recorded (from the statement, or as a deposit added or
+  linked by hand) or tied after the move, putting the move back brought the payment's old records back beside the new ones. The put-back
+  now reads, in its save, the old line's statement record and every deposit that may be it (the ones the move took off, the deposit a
+  recording from the line gets, and those Bank vs app reads as it by line key or by date and amount), and is refused when any is recorded,
+  open or set aside, or the line is tied: "bank line … was recorded or tied since the move (…): put that back first". A tie to money
+  added by hand that the move itself made is taken off by the put-back.
+- **The old line was freed while it was still money added by hand** (medium): when it fits money that member's admin added by hand and
+  the rule of "Tie a bank line to money paid ahead added by hand" holds (checked in the same save: the ledger entry, take-offs, other
+  lines and payments that could be that money), the move ties it there in the same save; no separate proposal is needed, and the done card
+  says so. Otherwise the line keeps a mark, and for 30 days (while the move can be put back) recording it from the statement, or adding or
+  linking a deposit of it, is refused: "This line had P-… moved off it (Q-…): tie it to the right money, or put the move back." Two
+  admins can still tie it to the right money. After the 30 days the mark only warns the admin who checks a payment recorded from it.
 
 ## [2.85.5] - 2026-12-25
 

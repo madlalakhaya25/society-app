@@ -11,12 +11,12 @@
 //               date read on its slip; Y names the member alone (their BP number, or a name that fits only them); P is on X alone (one
 //               bank record, X); X's records are the app's (a statement line record, or a deposit recorded from that line), never a
 //               split, a cash batch or a deposit added by hand. After the move X is free and holds nothing of P (never counted twice);
-//               when X fits money that member's admin added by hand, the result offers the tieHandMoney next step.
+//               when X fits money that member's admin added by hand, the save ties it there (the review of #335; else X is held).
 // No money moves: it changes records only, so two different admins approve (registerKind refuses one). A proposal kind fits better than
 // a bankRepair row (bankrepair.js): that machinery has no put-back, no per-kind switch, no caps and no "B opens the lines" rule, and a
 // super admin asks for every row; the proposals have all of those, and B opens BOTH bank lines (the old and the new) before confirming.
 // These are the pure rules (tested with made-up data); adminlinemove.js reads the records, registers the kind and makes the change.
-import { cleanReason, snapshotDiff } from './proposals.js';
+import { cleanReason, snapshotDiff, PUT_BACK_DAYS } from './proposals.js';
 import { namesOnly, payDays, handHints, entryOf, takenOffBlock, handTied } from './banktools.js';
 import { byHand } from './payhistory.js';
 import { useBackOf } from './advance.js';
@@ -105,7 +105,7 @@ export function fromBlock(no, { ties = [], deps = [] } = {}) {
 }
 
 /**
- * The next step once the old line is free: the money that member's admin added by hand that the old line fits (the same rule as
+ * The old line's own money, once it is free (adminlinemove ties it in the move's save when handTiePlan holds): the money that member's admin added by hand that the old line fits (the same rule as
  * tieHandMoney's candidates, banktools.handHints: same amount, 7 days, the line names that member alone, not used, not taken off), or
  * null. credits: the member's credit lines (with entry ids); handTies: private/handTies; people: the roster; changes: credit changes.
  */
@@ -167,13 +167,32 @@ export function movePlan(prop, f = {}) {
   return { state: 'ok', diff: 0, amount: c2(p.amount), from: { key: from.key, d: from.d || '', in: c2(from.in) }, to: { key: to.key, d: to.d || '', in: c2(to.in) }, next };
 }
 
+/**
+ * The review of #335 (medium): the old line is free after a move, and when it is not tied to money added by hand in the same save it may
+ * still be that money, or nobody's. While the move can be put back (PUT_BACK_DAYS from the move), recording it (from the statement, or as
+ * a deposit added or linked by hand) is refused: a person ties it to the right money with two admins, or puts the move back. After that
+ * the mark only warns (movedOffNote). line: the saved bank line (bankLines/X). Returns the refusal, or ''.
+ */
+export function movedOffStop(line, now = Date.now()) {
+  const m = line && line.movedOff;
+  if (!m || !m.payNo || handTied(line)) return '';
+  const at = rules.whenMs(m.at) || 0;
+  if (now - at > PUT_BACK_DAYS * DAY) return '';
+  return `This line had ${m.payNo} moved off it${m.prop ? ` (${m.prop})` : ''}: tie it to the right money, or put the move back.`;
+}
+/** After the PUT_BACK_DAYS, the mark kept on the line, for the admin who checks a payment recorded from it (words only), or ''. */
+export const movedOffNote = (line) => (line && line.movedOff && line.movedOff.payNo && !handTied(line) ? ` This bank line had ${line.movedOff.payNo} moved off it${line.movedOff.prop ? ` (${line.movedOff.prop})` : ''}: check it is this payment's money.` : '');
+
 /** The move this proposal made, as the payment keeps it (lineMoves), or null. */
 export const moveOf = (p, propNo) => ((p && p.lineMoves) || []).find((x) => x && x.prop === propNo) || null;
 
 /**
  * Putting a move back (pure): the payment is still confirmed and this move is its last, not put back; the new line still holds this move
  * alone; the old line is free again (nothing recorded, tied, hand-tied or parked on it meanwhile). facts: { p, toTie, fromTie, fromLine,
- * fromDeps: the deposits kept on the move, as they are now (null when gone) }. Returns { state: 'ok', diff: 0, amount, move } or why not.
+ * fromDeps: every deposit that may be the old line now, read in the save (the ones kept on the move, depositId of the line, those Bank vs
+ * app maps to it by line key or by date and amount); null when gone }. The review of #335 (high): a deposit recorded or added on the old
+ * line since the move, put back beside the old records, would count the line twice. Only a hand tie this move made itself is taken off
+ * by the put-back. Returns { state: 'ok', diff: 0, amount, move } or why not.
  */
 export function moveBackPlan(orig, { p, toTie = null, fromTie = null, fromLine = null, fromDeps = [] } = {}) {
   if (!p) return stale('the payment was not found');
@@ -181,9 +200,11 @@ export function moveBackPlan(orig, { p, toTie = null, fromTie = null, fromLine =
   const moves = (p.lineMoves || []).filter(Boolean), last = moves[moves.length - 1];
   if (!last || last.prop !== orig.no || last.back) return stale(`${p.no} was moved again after ${orig.no}`);
   if (!toTie || toTie.prop !== orig.no || (toTie.payNos || []).length !== 1 || toTie.payNos[0] !== p.no) return hand(`bank line ${short(last.to)} was changed after ${orig.no}`);
-  if (fromTie) return hand(`bank line ${short(last.from)} was tied again meanwhile${(fromTie.payNos || []).length ? ` (${fromTie.payNos.join(', ')})` : ''}`);
-  if ((fromDeps || []).some(Boolean)) return hand(`bank line ${short(last.from)} was recorded again meanwhile`);
-  if (handTied(fromLine)) return hand(`bank line ${short(last.from)} is tied to money added by hand now${fromLine.handTie.prop ? ` (${fromLine.handTie.prop}): put that back first` : ''}`);
+  const since = (what) => hand(`bank line ${short(last.from)} was recorded or tied since the move (${what}): put that back first`);
+  if (fromTie) return since((fromTie.payNos || []).length ? `tied to ${fromTie.payNos.join(', ')}` : 'a note');
+  const dep = (fromDeps || []).find((d) => d && (!d.status || ['assigned', 'open', 'set aside'].includes(d.status)));
+  if (dep) return since(dep.payNo ? `recorded as ${dep.payNo}` : `a deposit ${String(dep.id || '').slice(0, 10)}`);
+  if (handTied(fromLine) && fromLine.handTie.prop !== orig.no) return since(`tied to money added by hand${fromLine.handTie.prop ? ` by ${fromLine.handTie.prop}` : ''}`);
   if (fromLine && fromLine.park) return hand(`bank line ${short(last.from)} is parked now`);
   return { state: 'ok', diff: 0, amount: c2(p.amount), move: last };
 }

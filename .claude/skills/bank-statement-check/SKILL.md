@@ -406,9 +406,11 @@ old line, the new line and the slip); put back within 30 days.
    that is a split, a cash batch's, held for a top-up, or a deposit added by hand; a new line of another amount, more than 3 days from
    the paid and slip dates, naming nobody or someone else, or not free (recorded, tied, parked, noted, hand-tied, suggested for another
    payment, held by a deposit or a waiting payment); another payment of that money with no bank line (it may be the new line's).
-5. Once confirmed, `node tools/money/robot.mjs proposals` shows `next` on it when the old line fits money that member's admin added by
-   hand: check it, then propose `tieHandMoney` for that entry and the old line (6l), so the old line is not left free to be recorded
-   again. Tell the owner: "N moves are in Fix the money > Claude's proposals" and whether the kind is switched on.
+5. Once confirmed, `node tools/money/robot.mjs proposals` shows on it what happened to the old line. `tied`: it fitted money that
+   member's admin added by hand (tieHandMoney's rule, checked in the same save) and is tied to it already; propose nothing more for it.
+   `held`: it was not tied (the reason is in `why`), and it cannot be recorded for 30 days: work out whose money it is and tell the
+   owner, so two admins tie it to the right money, or the move is put back. Tell the owner: "N moves are in Fix the money > Claude's
+   proposals" and whether the kind is switched on.
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest

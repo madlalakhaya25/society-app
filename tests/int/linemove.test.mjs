@@ -2,8 +2,8 @@
 // 2.86.0, "Move a payment to its own bank line", end to end through the real server: Claude (the robot key) finds and proposes moving a
 // confirmed payment from the bank line it is on (really money an admin added by hand that day) to its own free line. The kind is off
 // until a super admin switches it on; Claude never accepts or confirms; the admin who recorded the payment never confirms; a different
-// full admin opens both bank lines and confirms. The old line is free, the new line holds the payment, no money moves, and the next step
-// (tie the old line to the money added by hand) is offered. Made-up data only.
+// full admin opens both bank lines and confirms. The old line holds nothing of the payment, the new line holds it, no money moves, and the old line
+// is tied to the money added by hand in the same save (the review of #335). Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, listDocs, newSid, adminToken, errOf } from './helpers.mjs';
@@ -66,15 +66,16 @@ test('suggest, approve, done: Claude proposes, A accepts, the recorder never con
   assert.deepStrictEqual([old.old, old.line.d, old.line.in], [true, '2026-11-29', 150]);
   const done = await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no });
   assert.strictEqual(done.results[0].status, 'confirmed');
-  assert.deepStrictEqual(done.results[0].result.next, { kind: 'tieHandMoney', bp: 'BP-0001', entry: ENTRY, lineKey: KX, amount: 150, day: '2026-11-29' });
-  const [x, y, p, m] = await Promise.all([readDoc(`${S}/statementLines/${KX}`), readDoc(`${S}/statementLines/${KY}`), readDoc(`${S}/payments/P-0301`), readDoc(`${S}/members/BP-0001`)]);
+  // The review of #335: the old line is the R150 added by hand that day, so the same save ties it there (no tieHandMoney step).
+  assert.deepStrictEqual(done.results[0].result.tied, { entry: ENTRY, amount: 150, day: '2026-11-29' });
+  const [x, y, p, m, xl] = await Promise.all([readDoc(`${S}/statementLines/${KX}`), readDoc(`${S}/statementLines/${KY}`), readDoc(`${S}/payments/P-0301`), readDoc(`${S}/members/BP-0001`), readDoc(`${S}/bankLines/${KX}`)]);
   assert.strictEqual(x, null, 'the old line holds nothing of the payment');
+  assert.deepStrictEqual([xl.handTie.entry, xl.handTie.prop, xl.handTie.move], [ENTRY, r.no, 'P-0301']);
   assert.deepStrictEqual([y.payNos, y.how, y.prop, p.amount, p.status, p.lineMoves[0].from, m.credit], [['P-0301'], 'moved', r.no, 150, 'confirmed', KX, 300]);
   const log = (await listDocs(`${S}/log`)).map((d) => d.action);
   for (const a of ['Claude proposed a fix', "Accepted Claude's proposal", "Opened for Claude's proposal", 'Payment moved to its own bank line', "Confirmed Claude's proposal"]) assert.ok(log.includes(a), a);
-  // Done: no candidate any more; and the next step is a tieHandMoney candidate now that the old line is free.
+  // Done: no candidate any more, and nothing left to tie (the old line is tied to the money added by hand already).
   assert.deepStrictEqual((await R.call('adminProposals', { sid: SID, op: 'candidates', what: 'moves' })).list, []);
   await SU.call('adminProposalSwitch', { sid: SID, on: true, kind: 'tieHandMoney' });
-  const ties = await R.call('adminProposals', { sid: SID, op: 'candidates', what: 'ties' });
-  assert.deepStrictEqual(ties.list.map((t) => [t.entry, t.lineKey]), [[ENTRY, KX]]);
+  assert.deepStrictEqual((await R.call('adminProposals', { sid: SID, op: 'candidates', what: 'ties' })).list, []);
 });

@@ -90,7 +90,8 @@ function cardHtml(p) {
     p.rejected ? `<p class="muted">Turned down by ${esc(p.rejected.by || '')}: ${esc((CHIPS.find((c) => c[0] === p.rejected.chip) || [])[1] || '')}${p.rejected.note ? `. ${esc(p.rejected.note)}` : ''}</p>` : '',
     p.staleWhy ? `<p class="muted">${esc(p.staleWhy)}</p>` : '',
     p.putBack ? `<p class="muted">Put back (${esc(p.putBack)}).</p>` : '',
-    p.result && p.result.next ? `<p class="muted">The old bank line fits ${esc(R(p.result.next.amount))} added by hand on ${esc(p.result.next.day || '')}. Claude proposes tying them next (a bank line tied to money added by hand).</p>` : '',
+    p.result && p.result.tied ? `<p class="muted">The old bank line was tied to ${esc(R(p.result.tied.amount))} added by hand on ${esc(p.result.tied.day || '')} in the same step. Nothing else to do for it.</p>` : '',
+    p.result && p.result.held ? `<p class="muted">The old bank line cannot be recorded for ${esc(String(p.result.held.days || 30))} days: tie it to the right money (two admins), or put this back.</p>` : '',
     p.asked ? `<p class="muted">Top-up ${esc(p.asked.topUpNo || '')} asked by ${esc(p.asked.by || '')}. A different full admin confirms it in To do (never the admin Claude works for).</p>` : '',
   ].join('');
   let acts = '', top = '';

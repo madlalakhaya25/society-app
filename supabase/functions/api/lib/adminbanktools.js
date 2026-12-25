@@ -73,7 +73,7 @@ export async function creditsOf(sid, member) {
   return out;
 }
 /** The hand entries another bank line already holds (bankexplain.lineRest: a line split into a payment and credit added by hand). */
-function provedOf(member, credits, stLines, pays) {
+export function provedOf(member, credits, stLines, pays) {
   const live = (pays || []).filter((p) => p && ['confirmed', 'to-check'].includes(p.status)), nos = new Set(live.map((p) => p.no));
   const mine = (stLines || []).map((l) => ({ ...l, key: l.key || l.id })).filter((l) => /^L/.test(String(l.key)) && (l.payNos || []).some((n) => nos.has(n)));
   const { hand } = lineRest({ lines: mine, payments: live, members: [{ ...member, creditLog: credits }] });
@@ -287,7 +287,7 @@ async function handFacts(sid, society, prop) {
  * deposits added by hand with no line key of the line's day and money (the security review of #331: Bank vs app may not have matched
  * them to it, when two lines fit).
  */
-function looseOf(bf, mine, line) {
+export function looseOf(bf, mine, line) {
   const tied = new Set([...bankRecords(bf.deposits, bf.lines, bf.bank).byKey.values()].flatMap((x) => x.nos));
   const loosePays = mine.filter((p) => ['to-check', 'confirmed'].includes(p.status) && !tied.has(p.no) && !p.topUpOf);
   const fitDeps = line ? bf.deposits.filter((d) => d && !d.lineKey && !fromStatement(d.id) && d.date === line.d && c2(d.amount) === c2(line.in)) : [];

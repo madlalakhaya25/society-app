@@ -188,7 +188,8 @@
 //          parked, noted, hand-tied, suggested for another payment or held by a deposit or a waiting payment ("remove or reject P-…
 //          first": admins reject that copy in To do, then propose the move), when the payment is on more than one line or
 //          shares its line, and when another payment of that money with no bank line could be the new line's. When the old line fits
-//          money added by hand, the done proposal says "next" (proposals): propose tieHandMoney for it then.
+//          money added by hand (tieHandMoney's rule, checked in the save), the move ties it there too: the done proposal says "tied"
+//          (proposals), no tieHandMoney step. Otherwise it says "held": the old line cannot be recorded for 30 days; tell the owner.
 //       This is not repair-suggest's "move" (that gives a line to a payment with NO line; this one takes a payment OFF its wrong line).
 //
 // Claude's flags (2.84.2; the rules are in supabase/functions/api/lib/claudeflags.js): warnings for the admins, never a decision.
@@ -477,7 +478,7 @@ async function proposals() {
   const r = await call('adminProposals', {});
   console.log(JSON.stringify({ on: r.on, kinds: r.kinds, today: r.today, caps: r.caps,
     list: (r.list || []).map((p) => ({ no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), status: p.statusNow, payNo: (p.target || {}).payNo, bp: (p.target || {}).bp, words: p.words,
-      from: (p.change || {}).from, to: (p.change || {}).to, ...(p.asked ? { topUpNo: p.asked.topUpNo } : {}), ...(p.next ? { next: p.next } : {}), why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
+      from: (p.change || {}).from, to: (p.change || {}).to, ...(p.asked ? { topUpNo: p.asked.topUpNo } : {}), ...(p.tied ? { tied: p.tied } : {}), ...(p.held ? { held: p.held } : {}), why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
 }
 
 /** 2.85.0: the records that look like a bank-line tool's kind (read only; check each before proposing it). */
