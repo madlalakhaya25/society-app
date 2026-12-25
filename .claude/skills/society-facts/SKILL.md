@@ -26,6 +26,9 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   bank's charge (R80 for R75, R70 for R65). Those R5 are the cash deposit fee, kept by the society: never money paid ahead, never
   given back, no top-up. When a cash or ATM line holds more than R5 extra, R5 is still taken off once per cash line (R155 in cash
   captured as R75: the top-up is R75, not R80). Say "the cash deposit fee (R5, kept by the society)", not "the bank's fee".
+- **Extra on a bank transfer** (the owner's decision of 25 Dec 2026): a transfer ("Payment Received", no bank fee) for more than
+  the payment, such as R80 for R75, is the member's own money. It is topped up and goes to what they owe, then money paid ahead.
+  The R5 rule above is for cash and ATM deposits only.
 - **A top-up** (2.83.0): when a payment was confirmed for less than the money in the bank (R90 in the bank, R75 confirmed), a full admin
   asks for a top-up of the difference and a **different** full admin confirms it (Claude may only suggest one; when it did, the admin
   Claude works for may ask for it but never confirm it). The admins who recorded or confirmed the first payment may confirm its top-up;
