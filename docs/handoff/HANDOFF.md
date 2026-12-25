@@ -198,6 +198,10 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
 
 ## 4. Open items
 
+**Approvals (2.87.2, the review of 2.87.0):** Open fails and keeps nothing when a slip could not load or a money row shows nothing; an
+opening counts only for the version opened (`approvals.js versionOf`); the inbox decides only its own fixes (`inboxFixBlock`: `approvals`,
+tieLines or bankRepair); the undo check also knows `recordedByEmail` and names; turn-down notes refuse 9+ digits; To do's count is kept
+2 minutes per admin (`approvalCounts/{email}`, cleared by `private/approvalCounts` on every inbox decision).
 **Approvals (2.87.0), what is left:** a top-up waiting in To do is turned down there (the member reads the reason), and one with a
 possible double (hand money the same day) is asked or confirmed on its own form; a super admin's override (2.85.4) is one at a time on
 the proposal's card. Bank line repairs are accepted by a super admin as one fix of every row that is right now (as Repair tools). An ask

@@ -5,7 +5,8 @@
 // opens it here: its slip and bank line are shown (the server keeps that this admin opened them, and logs it). Tick and tap once:
 // Accept (the first admin), Confirm (a different admin, only rows they opened: at most 10 that change money, 25 in all), or Turn down
 // with one reason. The server checks every rule again for each row and says which went through and why the others did not
-// (lib/adminapprovals.js). The older pages stay; doing it by hand is still there, folded under "Do it by hand instead".
+// (lib/adminapprovals.js). 2.87.2: when Open shows nothing (a slip that could not load), the row says so and nothing is kept as opened.
+// The older pages stay; doing it by hand is still there, folded under "Do it by hand instead".
 import { esc, R } from './format.js';
 import { S, $ } from './state.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
@@ -146,7 +147,11 @@ function wire(o) {
       run('adminApprovalOpen', { key }, 'Opening…').then((ev) => {
         el.innerHTML = evHtml(ev || {}); el.hidden = false; b.setAttribute('aria-expanded', 'true');
         opened.add(key); b.textContent = 'Opened ✓'; count();
-      }, failed);
+      }, (e) => {
+        // 2.87.2: nothing was shown, so nothing is kept as opened; the row says why ("Could not load the slip; try again.").
+        el.innerHTML = `<p class="msg err" role="alert">${esc(e.message || 'Could not load the slip; try again.')}</p>`; el.hidden = false;
+        b.setAttribute('aria-expanded', 'true'); failed(e);
+      });
     };
   });
   box.querySelectorAll('[data-apacceptkind]').forEach((b) => {

@@ -15,10 +15,14 @@
 //                         browser), for Claude to read on its next run.
 //   adminClaudeAsks       full admins and Claude: the asks (only reads); Claude (the robot) only: op 'answer' marks one answered with the
 //                         proposal or flag it made, or why it cannot. Claude never acts on an ask beyond proposing.
+// 2.87.2 (the review of 2.87.0): an opening counts only when something was shown (a slip that should show did, and a row that changes
+// money showed a slip or a bank line) and only for the version opened (approvals.js versionOf); Confirm and Turn down take only fixes
+// asked from here; the undo check also knows recordedByEmail and names; turn-down notes never hold 9 or more digits; To do's count is
+// kept for 2 minutes for each admin (approvalCounts/{email}) and read again at once after anything is decided here.
 // Two things that had one admin before go through two here: Claude's undo suggestions (accepted, then a different full admin confirms;
 // undoing by hand in To do stays one full admin, as since 2.34.0) and nothing else changes in those routes. Never Claude (asAdmin refuses
 // the robot on every call but adminClaudeAsks), never a view as a member (app.js refuses every change in a view).
-import { onCall, fail, db, env } from './core.js';
+import { onCall, fail, db, env, ApiError } from './core.js';
 import { asAdmin, log, nextNo, notOwnBp } from './adminauth.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -37,13 +41,16 @@ const payRef = (sid, no) => db().doc(`${S(sid)}/payments/${no}`);
 const openRef = (sid, key) => db().doc(`${S(sid)}/approvalOpens/${AP.openId(key)}`);
 const askRef = (sid, no) => db().doc(`${S(sid)}/claudeAsks/${no}`);
 const askIndexRef = (sid) => db().doc(`${S(sid)}/private/claudeAsks`);
+/** To do's count, kept for each admin (never read from a browser), and the time it was last cleared (any decision in the inbox). */
+const countRef = (sid, email) => db().doc(`${S(sid)}/approvalCounts/${String(email || '').toLowerCase()}`);
+const clearedRef = (sid) => db().doc(`${S(sid)}/private/approvalCounts`);
 /** Another route, as this same admin (their sign-in, so every rule of that route applies to them). */
 const sub = (req, data) => ({ ...req, data: { sid: (req.data || {}).sid, ...data } });
 const errText = (e) => String((e && e.message) || e).slice(0, 300);
 /** The fields of a confirmed payment the inbox needs (a top-up suggestion, an undo suggestion and who recorded it). */
-const PAY_FIELDS = ['no', 'bp', 'amount', 'status', 'paidOn', 'file', 'driveUrl', 'archived', 'recordedBy', 'proofAddedByEmail', 'restored', 'topUpSuggest', 'topUpOpen', 'robotUndo'];
+const PAY_FIELDS = ['no', 'bp', 'amount', 'status', 'paidOn', 'file', 'driveUrl', 'archived', 'recordedBy', 'recordedByEmail', 'recordedByName', 'proofAddedBy', 'proofAddedByEmail', 'restored', 'topUpSuggest', 'topUpOpen', 'robotUndo'];
 /** Fixes the inbox sends (fixes.js kinds), marked approvals: true so the second admin finds them here too (and in To do as before). */
-const INBOX_FIXES = ['tieLines', 'bankRepair'];
+const INBOX_FIXES = AP.INBOX_FIXES;
 const OPEN_KEEP = 20, SLIPS_MAX = 4, LINES_MAX = 4;
 
 /* ---------------- the inbox ---------------- */
@@ -66,17 +73,20 @@ async function collect(req, sid, admin) {
   ]);
   const bossEmail = String((boss && boss.email) || '').toLowerCase();
   const rows = [];
+  // Each row's version now (approvals.js versionOf), from the record it comes from: an opening counts only for the same version.
+  const recs = new Map();
+  const add = (row, rec) => { recs.set(row.key, rec); rows.push(row); };
   // Claude's proposals: as adminProposals worked them out for this admin. A kind switched off is frozen (a put-back a person asked is not).
   const off = new Set((props.kinds || []).filter((k) => !k.on).map((k) => k.kind));
   for (const p of (props.list || []).filter((x) => ['proposed', 'accepted'].includes(x.statusNow))) {
     const r = AP.propRow(p);
     if ((off.has(p.kind) || props.on === false) && p.kind !== 'putBack') { const why = "Claude's proposals of this kind are switched off: waiting ones are frozen."; if (r.next === 'accept') r.mayAccept = why; else r.mayConfirm = why; }
-    rows.push(r);
+    add(r, p);
   }
-  for (const p of confirmed.filter((x) => x.topUpSuggest && !x.topUpOpen)) rows.push(AP.topUpSuggestRow(p, admin));
+  for (const p of confirmed.filter((x) => x.topUpSuggest && !x.topUpOpen)) add(AP.topUpSuggestRow(p, admin), p);
   for (const p of toCheck.filter((x) => x.topUpOf && x.topUp && (x.topUp.suggestedBy || x.topUp.proposal))) {
     const own = admin.bp && String(admin.bp).toUpperCase() === String(p.bp).toUpperCase() ? `${p.no} is about your own membership. A different admin must confirm it.` : '';
-    rows.push(AP.topUpWaitRow(p, own || rules.confirmBlock(admin.email, p, null) || rules.proposalTopUpBlock(admin.email, p, null) || 'yes'));
+    add(AP.topUpWaitRow(p, own || rules.confirmBlock(admin.email, p, null) || rules.proposalTopUpBlock(admin.email, p, null) || 'yes'), p);
   }
   // Claude's tie suggestions (not the money check's, marked from 'check'), while every line of it is still free and no tie fix waits for it.
   const busy = new Set([...ties.map((t) => t.key), ...deps.filter((d) => d.lineKey && d.status !== 'deleted').map((d) => d.lineKey)]);
@@ -85,21 +95,21 @@ async function collect(req, sid, admin) {
   for (const l of lines.filter((x) => x.suggest && !x.suggest.from && (x.suggest.payNos || []).length && (x.suggest.keys || [x.key])[0] === x.key)) {
     const keys = l.suggest.keys || [l.key];
     if (keys.some((k) => busy.has(k) || asked.has(k))) continue;
-    rows.push(AP.tieSuggestRow(l, [...new Set(l.suggest.payNos.map((n) => bpOf.get(n)).filter(Boolean))], admin));
+    add(AP.tieSuggestRow(l, [...new Set(l.suggest.payNos.map((n) => bpOf.get(n)).filter(Boolean))], admin), l);
   }
   // Claude's repairs: the open rows, while no repair fix waits (then the fix is the row to confirm).
-  if (!fixes.some((f) => f.kind === 'bankRepair')) for (const r of repairs) rows.push(AP.repairRow(r, admin));
-  for (const p of confirmed.filter((x) => x.robotUndo && x.robotUndo.copyOf && !x.robotUndo.dismissed && !x.restored)) rows.push(AP.undoRow(p, admin, bossEmail));
+  if (!fixes.some((f) => f.kind === 'bankRepair')) for (const r of repairs) add(AP.repairRow(r, admin), r);
+  for (const p of confirmed.filter((x) => x.robotUndo && x.robotUndo.copyOf && !x.robotUndo.dismissed && !x.restored)) add(AP.undoRow(p, admin, bossEmail), p);
   for (const f of fixes.filter((x) => x.approvals && INBOX_FIXES.includes(x.kind))) {
     const own = admin.bp && [f.bp, ...(f.bps || [])].filter(Boolean).map((b) => String(b).toUpperCase()).includes(String(admin.bp).toUpperCase()) ? 'It is about your own membership. A different admin must approve it.' : '';
-    rows.push(AP.fixRow(f, approveBlock(f, admin) || own || AP.fixConfirmBlock(f, admin, bossEmail)));
+    add(AP.fixRow(f, approveBlock(f, admin) || own || AP.fixConfirmBlock(f, admin, bossEmail)), f);
   }
-  for (const f of (flags.flags || []).filter((x) => x.status === 'open')) rows.push(AP.flagRow(f));
-  for (const a of asks) rows.push(AP.askRow(a));
+  for (const f of (flags.flags || []).filter((x) => x.status === 'open')) add(AP.flagRow(f), f);
+  for (const a of asks) add(AP.askRow(a), a);
   for (const r of rows) r.changes = AP.changesOf(r); // the Confirm limits: 10 that change money, 25 in all
   // Whether this admin opened each row (the server's record): a proposal's own record is used for it as well.
   const snaps = rows.length ? await db().getAll(...rows.map((r) => openRef(sid, r.key))) : [];
-  snaps.forEach((s, i) => { const o = s.exists ? (s.data() || {}).opened : []; rows[i].opened = AP.openedFresh(o, admin.email); });
+  snaps.forEach((s, i) => { const o = s.exists ? (s.data() || {}).opened : []; rows[i].opened = AP.openedFresh(o, admin.email, Date.now(), AP.versionOf(rows[i].key, recs.get(rows[i].key))); });
   return { rows, proposalsError: props.error || '' };
 }
 
@@ -107,8 +117,16 @@ async function collect(req, sid, admin) {
 export const adminApprovals = onCall(async (req) => {
   const { sid, op } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
+  // 2.87.2: To do asks for the count on every load; the whole inbox is read at most every 2 minutes for each admin, and at once after
+  // anything was decided here (adminApprovalsDecide clears it). Decisions made on the older pages show within the 2 minutes.
+  if (op === 'count') {
+    const [mine, cleared] = await db().getAll(countRef(sid, admin.email), clearedRef(sid));
+    if (AP.countFresh(mine.data(), cleared.data())) return { ok: true, counts: mine.data().counts };
+  }
+  const from = new Date(); // before reading, so a decision made while reading is never hidden by this count
   const { rows, proposalsError } = await collect(req, sid, admin);
   const counts = AP.countsOf(rows);
+  await countRef(sid, admin.email).set({ from, counts }).catch(() => {}); // only a shortcut: a failed save is read again next time
   if (op === 'count') return { ok: true, counts };
   return { ok: true, groups: AP.groupRows(rows), rows, counts, super: !!admin.super, chips: AP.CHIPS, ...(proposalsError ? { proposalsError } : {}),
     limits: { money: AP.MONEY_MAX, records: AP.RECORDS_MAX, step: AP.STEP_MAX, openHours: AP.OPEN_HOURS } };
@@ -116,7 +134,10 @@ export const adminApprovals = onCall(async (req) => {
 
 /* ---------------- expanding one row: its evidence ---------------- */
 
-/** A slip to open: a link for 10 minutes (or the Google Drive link of a slip moved there, 2.66.0), or null. */
+/**
+ * A slip to open: a link for 10 minutes (or the Google Drive link of a slip moved there, 2.66.0), or null (no slip, or it could not be
+ * served: the caller fails when the payment has a slip, 2.87.2).
+ */
 async function slipOf(p) {
   if (!p || !hasSlip(p)) return null;
   const drive = /^https:\/\/drive\.google\.com\//.test(String(p.driveUrl || '')) ? String(p.driveUrl) : '';
@@ -133,21 +154,36 @@ const payOf = async (sid, no) => (/^P-\d{4,6}$/.test(String(no || '')) ? (await 
 /** The bank lines tied to a payment now (topup.js ties: each saved line once). */
 const tiedKeys = async (sid, no) => { try { return (await topUpFacts(sid, no)).ties.map((t) => t.key).filter(Boolean); } catch (e) { return []; } };
 
+/** 2.87.2: a slip that should show and did not. Nothing is kept as opened; the row shows these words. */
+const SLIP_FAILED = (no) => `Could not load the slip${no ? ` of ${no}` : ''}; try again.`;
+
 /**
- * What expanding a row shows: { slips: [{ payNo, url | drive }], lines: [{ key, d, in, bal, desc }], facts: [[label, value]] }. A proposal is
- * opened through adminProposalOpen (kept on the proposal as on its card); everything else is read here.
+ * What expanding a row shows: { slips: [{ payNo, url | drive }], lines: [{ key, d, in, bal, desc }], facts: [[label, value]], v }. v: the
+ * row's version (approvals.js versionOf), from the record read here. A proposal is opened through adminProposalOpen (kept on the proposal
+ * as on its card); everything else is read here. Fails (and nothing is kept as opened) when a payment that has a slip could not show it.
  */
 async function evidence(req, sid, key) {
   const kind = AP.kindOfKey(key), id = AP.idOfKey(key);
-  const out = { slips: [], lines: [], facts: [] };
-  const slips = async (nos) => { for (const n of [...new Set(nos)].filter(Boolean).slice(0, SLIPS_MAX)) { const s = await slipOf(await payOf(sid, n)); if (s) out.slips.push(s); } };
+  const out = { slips: [], lines: [], facts: [], v: '' };
+  const slips = async (nos) => {
+    for (const n of [...new Set(nos)].filter(Boolean).slice(0, SLIPS_MAX)) {
+      const p = await payOf(sid, n), s = await slipOf(p);
+      if (s) out.slips.push(s); else if (hasSlip(p)) fail(SLIP_FAILED(n));
+    }
+  };
   const lines = async (keys) => { for (const k of [...new Set(keys)].filter(Boolean).slice(0, LINES_MAX)) { const l = await lineOf(sid, k); if (l) out.lines.push(l); } };
   /** A proposal's own opening (adminProposalOpen keeps it on the proposal; B's Confirm there needs it). */
   const viaProposal = async (no) => {
     const prop = (await db().doc(`${S(sid)}/proposals/${no}`).get()).data();
     if (!prop) fail('Proposal not found.');
     const pay = await payOf(sid, (prop.target || {}).payNo);
-    if (hasSlip(pay)) { const r = await A.adminProposalOpen(sub(req, { no, what: 'slip' })); out.slips.push({ payNo: pay.no, ...(r.url ? { url: r.url } : { drive: r.drive }) }); }
+    if (hasSlip(pay)) {
+      let r = null;
+      // The proposal route's own refusals (its status, a slip no longer kept) say why; a link that could not be made says try again.
+      try { r = await A.adminProposalOpen(sub(req, { no, what: 'slip' })); } catch (e) { if (e instanceof ApiError) throw e; fail(SLIP_FAILED(pay.no)); }
+      if (!r || !(r.url || r.drive)) fail(SLIP_FAILED(pay.no));
+      out.slips.push({ payNo: pay.no, ...(r.url ? { url: r.url } : { drive: r.drive }) });
+    }
     try { const r = await A.adminProposalOpen(sub(req, { no, what: 'line' })); if (r.line) out.lines.push(r.line); } catch (e) { out.facts.push(['Bank line', errText(e)]); }
     // 2.86.0 (moveToLine): the line it is on now is opened too, as on its card (B's Confirm needs both).
     if ((prop.change || {}).fromKey) {
@@ -155,44 +191,53 @@ async function evidence(req, sid, key) {
     }
     out.facts.push(['Why', String(prop.reason || '')]);
   };
-  if (kind === 'prop') await viaProposal(id);
+  if (kind === 'prop') { await viaProposal(id); out.v = AP.versionOf(key, (await db().doc(`${S(sid)}/proposals/${id}`).get()).data()); }
   else if (kind === 'tus') {
     const p = await payOf(sid, id); if (!p || !p.topUpSuggest) fail(`${id} has no top-up suggestion any more.`);
+    out.v = AP.versionOf(key, p);
     await slips([id]); await lines(p.topUpSuggest.key ? [p.topUpSuggest.key] : await tiedKeys(sid, id));
     out.facts.push(['Recorded as', rand(p.amount)], ['Claude suggests', `${rand(p.topUpSuggest.total)} (${rand(p.topUpSuggest.diff)} more)`]);
   } else if (kind === 'tuw') {
     const p = await payOf(sid, id); if (!p || !p.topUpOf) fail(`${id} is not a top-up.`);
     const t = p.topUp || {};
+    out.v = AP.versionOf(key, p);
     if (t.proposal) await viaProposal(t.proposal);
     else { await slips([p.topUpOf]); await lines(t.key ? [t.key] : await tiedKeys(sid, p.topUpOf)); }
   } else if (kind === 'tie') {
     const l = (await db().doc(`${S(sid)}/bankLines/${id}`).get()).data();
     if (!l || !l.suggest) fail('This suggestion is not on the bank line any more.');
+    out.v = AP.versionOf(key, l);
     await lines(l.suggest.keys || [id]); await slips(l.suggest.payNos || []);
   } else if (kind === 'rep') {
     const r = (await db().doc(`${S(sid)}/bankRepairs/${id}`).get()).data();
     if (!r) fail('Row not found.');
+    out.v = AP.versionOf(key, r);
     if (r.kind === 'move') { await lines([r.lineKey]); await slips([r.fromPayNo, r.toPayNo]); } else await slips([r.payNo, r.sameAs]);
     out.facts.push(['Claude says', String(r.evidence || '')]);
   } else if (kind === 'undo') {
     const p = await payOf(sid, id); if (!p || !p.robotUndo) fail(`${id} has no undo suggestion any more.`);
+    out.v = AP.versionOf(key, p);
     await slips([id, p.robotUndo.copyOf]); await lines(await tiedKeys(sid, id));
     const l = p.robotUndo.line || {};
     out.facts.push(['Bank line (Claude read)', `${l.date || ''} ${rand(c2(l.amount))}, balance ${rand(c2(l.bal))}`], ['Copy of', String(p.robotUndo.copyOf || '')]);
   } else if (kind === 'fix') {
     const f = (await db().doc(`${S(sid)}/fixes/${id}`).get()).data();
-    if (!f) fail('Fix not found.');
+    const notHere = AP.inboxFixBlock(f, id);
+    if (notHere) fail(notHere);
+    out.v = AP.versionOf(key, f);
     if (f.kind === 'tieLines') { const ts = (f.data || {}).ties || []; await lines(ts.flatMap((t) => t.keys || [])); await slips(ts.flatMap((t) => t.payNos || [])); }
     out.facts.push(['What', String(f.summary || '')], ['Asked by', `${f.askedBy || ''}: ${f.reason || ''}`]);
     if (f.kind === 'bankRepair') out.facts.push(['Rows', ((f.data || {}).items || []).map((x) => String(x).split('|')[0]).join(', ')]);
   } else if (kind === 'flag') {
     const all = (await A.adminClaudeFlags(sub(req, { dismissed: true }))).flags || [];
     const f = all.find((x) => x.id === id); if (!f) fail('Flag not found.');
+    out.v = AP.versionOf(key, f);
     const t = f.target || {};
     await slips([t.no, ...String(t.pair || '').split('+')].filter((n) => /^P-/.test(String(n)))); await lines([t.lineKey]);
     out.facts.push(['Claude says', String(f.reason || '')]);
   } else if (kind === 'ask') {
     const a = (await askRef(sid, id).get()).data(); if (!a) fail('Ask not found.');
+    out.v = AP.versionOf(key, a);
     if (a.what === 'payment') { await slips([a.ref]); await lines(await tiedKeys(sid, a.ref)); } else await lines([a.ref]);
     out.facts.push(['Claude says', AP.CANNOT[(a.answer || {}).why] || '']);
   }
@@ -205,11 +250,15 @@ export const adminApprovalOpen = onCall(async (req) => {
   const { sid, key } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   if (!AP.KEY_RE.test(String(key || ''))) fail('Not found.');
-  const ev = await evidence(req, sid, String(key));
+  const { v, ...ev } = await evidence(req, sid, String(key));
+  // 2.87.2: a row that changes money and showed neither a slip nor a bank line is not opened (nothing to have looked at).
+  if (AP.changesOf(await rowFacts(sid, String(key))) === 'money' && !ev.slips.length && !ev.lines.length) {
+    fail(`Could not load a slip or a bank line for ${AP.idOfKey(key)}; try again. If it has neither, do it by hand on its own page.`);
+  }
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(openRef(sid, key))).data() || {};
     const list = (Array.isArray(cur.opened) ? cur.opened : []).filter((o) => o && String(o.email).toLowerCase() !== admin.email);
-    list.push({ email: admin.email, name: admin.name, at: new Date(), slips: ev.slips.length, lines: ev.lines.length });
+    list.push({ email: admin.email, name: admin.name, at: new Date(), slips: ev.slips.length, lines: ev.lines.length, v });
     tx.set(openRef(sid, key), { key, opened: list.slice(-OPEN_KEEP) });
     log(sid, admin, 'Opened in Approvals', `${key}: ${ev.slips.length} ${ev.slips.length === 1 ? 'slip' : 'slips'} (${ev.slips.map((s) => s.payNo).join(', ') || 'none'}), ${ev.lines.length} bank ${ev.lines.length === 1 ? 'line' : 'lines'}`, tx);
   });
@@ -224,6 +273,13 @@ async function rowFacts(sid, key) {
   if (kind === 'prop') { const p = (await db().doc(`${S(sid)}/proposals/${id}`).get()).data(); return { key, group: 'prop', kind: (p && (p.ofKind && p.kind === 'putBack' ? 'putBack' : p.kind)) || '' }; }
   if (kind === 'fix') { const f = (await db().doc(`${S(sid)}/fixes/${id}`).get()).data(); return { key, group: 'fix', fixKind: (f && f.kind) || '' }; }
   return { key, group: kind };
+}
+
+/** The record a row comes from, read now (for its version, approvals.js versionOf), or null. Flags are never confirmed: null. */
+async function recordOf(sid, key) {
+  const kind = AP.kindOfKey(key), id = AP.idOfKey(key);
+  const path = { prop: 'proposals', tus: 'payments', tuw: 'payments', undo: 'payments', tie: 'bankLines', rep: 'bankRepairs', fix: 'fixes', ask: 'claudeAsks' }[kind];
+  return path ? (await db().doc(`${S(sid)}/${path}/${id}`).get()).data() || null : null;
 }
 
 const ok = (key, status, text = '') => ({ key, ok: true, status, ...(text ? { text } : {}) });
@@ -287,14 +343,17 @@ async function acceptRepairs(req, sid, admin, reps) {
 /** Step B for one row: it must have been opened by this admin; then the route that decides it. */
 async function confirmOne(req, sid, admin, row, bossEmail) {
   const id = AP.idOfKey(row.key);
+  const rec = await recordOf(sid, row.key);
+  // 2.87.2: only a fix asked from here (a tie or the repairs); any other is decided in To do.
+  if (row.group === 'fix') { const notHere = AP.inboxFixBlock(rec, id); if (notHere) fail(notHere); }
+  // Opened by this admin, in the last 12 hours, as it is now (2.87.2: the same version).
   const opened = (await openRef(sid, row.key).get()).data() || {};
-  const notOpened = AP.openBlock(row.key, opened.opened, admin.email);
+  const notOpened = AP.openBlock(row.key, opened.opened, admin.email, Date.now(), AP.versionOf(row.key, rec));
   if (notOpened) fail(notOpened);
   if (row.group === 'prop') { const x = first(await A.adminProposalDecide(sub(req, { step: 'confirm', no: id }))); return ok(row.key, x.status || 'confirmed'); }
   if (row.group === 'tuw') { await A.adminDecidePayment(sub(req, { no: id, decision: 'confirmed' })); return ok(row.key, 'confirmed', 'the top-up is confirmed'); }
   if (row.group === 'fix') {
-    const f = (await db().doc(`${S(sid)}/fixes/${id}`).get()).data();
-    const block = AP.fixConfirmBlock(f, admin, bossEmail);
+    const block = AP.fixConfirmBlock(rec, admin, bossEmail);
     if (block) fail(block);
     const r = await adminFixDecide(sub(req, { no: id, decision: 'confirmed' }));
     return ok(row.key, 'done', r && r.result && r.result.refused && r.result.refused.length ? `not made: ${r.result.refused.slice(0, 3).join('; ')}` : '');
@@ -318,7 +377,11 @@ async function rejectOne(req, sid, admin, row, chip, note) {
   if (row.group === 'tuw') fail(`${id}: turn a top-up down in To do, where you choose the reason the member reads.`);
   if (row.group === 'rep') { await A.adminBankRepairDrop(sub(req, { id, reason: why })); return ok(row.key, 'dropped'); }
   if (row.group === 'undo') { await A.adminRobotUndoDismiss(sub(req, { no: id, note: why })); return ok(row.key, 'dismissed'); }
-  if (row.group === 'fix') { await adminFixDecide(sub(req, { no: id, decision: 'rejected', note: why })); return ok(row.key, 'rejected'); }
+  if (row.group === 'fix') {
+    const notHere = AP.inboxFixBlock((await db().doc(`${S(sid)}/fixes/${id}`).get()).data(), id); // 2.87.2: only a fix asked from here
+    if (notHere) fail(notHere);
+    await adminFixDecide(sub(req, { no: id, decision: 'rejected', note: why })); return ok(row.key, 'rejected');
+  }
   if (row.group === 'flag') { await A.adminFlagDismiss(sub(req, { id, why })); return ok(row.key, 'dismissed'); }
   if (row.group === 'tie') {
     // Claude's tie suggestion taken off its lines (kept as suggestDismissed, with who and why). No tie is made or taken off.
@@ -357,6 +420,7 @@ export const adminApprovalsDecide = onCall(async (req) => {
   const list = (Array.isArray(keys) ? keys : []).map(String);
   if (!list.every((k) => AP.KEY_RE.test(k))) fail('Not found.');
   if (step === 'reject' && !(chip in AP.CHIPS)) fail('Choose why: Wrong record, Already fixed or Not sure.');
+  if (step === 'reject' && AP.noteBlock(note)) fail(AP.noteBlock(note)); // 2.87.2: never a cellphone, ID or account number in a note
   const rows = [];
   for (const k of list) rows.push(await rowFacts(sid, k));
   const block = AP.bulkBlock(step, rows);
@@ -370,6 +434,8 @@ export const adminApprovalsDecide = onCall(async (req) => {
     } catch (e) { results.push({ key: row.key, ok: false, error: errText(e) }); }
   }
   const done = results.filter((r) => r.ok), bad = results.filter((r) => !r.ok);
+  // 2.87.2: every admin's kept count is read again at once (one decision changes what waits for the others too).
+  await clearedRef(sid).set({ at: new Date() }).catch(() => {});
   const word = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down' }[step];
   await log(sid, admin, 'Approvals', `${done.length} of ${results.length} ${word}${done.length ? `: ${done.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}${bad.length ? ` · not: ${bad.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}`);
   return { ok: true, results, done: done.length };

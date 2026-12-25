@@ -364,3 +364,151 @@ test('the admin site: Approvals at the top of To do, the page in the app shell, 
   assert.match(src('web/admin/todoitems.js'), /Do it by hand instead/);
   assert.match(src('web/admin/super.js'), /Do it by hand instead/);
 });
+
+/* ---------------- 2.87.2: the review of 2.87.0 ---------------- */
+
+test('2.87.2 opening: a slip that should show and did not fails the open and keeps nothing; a money row with nothing to show too', async () => {
+  world();
+  await adminApprovalsDecide(as('a', { step: 'accept', keys: ['undo:P-0202'] }));
+  const failing = async () => { throw new Error('storage is down'); };
+  env.files.signedUrl = failing;
+  await assert.rejects(adminApprovalOpen(as('b', { key: 'undo:P-0202' })), /^Error: Could not load the slip of P-0202; try again\.$/);
+  assert.strictEqual(docs[`${S}/approvalOpens/undo_P-0202`], undefined, 'nothing kept as opened');
+  assert.strictEqual(logs('Opened in Approvals').length, 0, 'nothing logged');
+  assert.strictEqual(row(await rowsOf('b'), 'undo:P-0202').opened, false);
+  const conf = await adminApprovalsDecide(as('b', { step: 'confirm', keys: ['undo:P-0202'] }));
+  assert.match(conf.results[0].error, /Open P-0202 first/);
+  assert.strictEqual(pay('P-0202').status, 'confirmed');
+  // A proposal's slip the same (its own route could not make the link): nothing kept on the proposal either.
+  const q = await propose();
+  await assert.rejects(adminApprovalOpen(as('b', { key: `prop:${q.no}` })), /Could not load the slip of P-0101; try again/);
+  assert.strictEqual(docs[`${S}/approvalOpens/prop_${q.no}`], undefined);
+  assert.ok(!(docs[`${S}/proposals/${q.no}`].opened || []).length, 'not opened on the proposal');
+  // A slip moved to Google Drive still opens there.
+  docs[`${S}/payments/P-0202`].driveUrl = 'https://drive.google.com/file/d/invented';
+  const viaDrive = await adminApprovalOpen(as('b', { key: 'undo:P-0202' }));
+  assert.deepStrictEqual(viaDrive.slips, [{ payNo: 'P-0202', drive: 'https://drive.google.com/file/d/invented' }]);
+  // A row that changes money with neither a slip nor a saved bank line: not opened.
+  world();
+  await adminApprovalsDecide(as('a', { step: 'accept', keys: ['undo:P-0202'] }));
+  delete docs[`${S}/payments/P-0202`].file;
+  await assert.rejects(adminApprovalOpen(as('b', { key: 'undo:P-0202' })), /Could not load a slip or a bank line for P-0202; try again/);
+  assert.strictEqual(docs[`${S}/approvalOpens/undo_P-0202`], undefined);
+  // A flag (notes) with nothing to show still opens: it is only looked at.
+  docs[`${S}/claudeFlags/F-0001`].target = { bp: 'BP-0050' };
+  const fl = await adminApprovalOpen(as('b', { key: 'flag:F-0001' }));
+  assert.deepStrictEqual([fl.slips.length, fl.lines.length], [0, 0]);
+  // The page says it in the row, and keeps nothing as opened.
+  assert.match(src('web/admin/approvals.js'), /\(e\) => \{[\s\S]{0,200}el\.innerHTML = `<p class="msg err" role="alert">\$\{esc\(e\.message \|\| 'Could not load the slip; try again\.'\)\}<\/p>`/);
+});
+
+test('2.87.2 the inbox confirms and turns down only fixes asked from it: a tie or the repairs', async () => {
+  assert.strictEqual(AP.inboxFixBlock({ no: 'F-0900', kind: 'tieLines', approvals: true }), '');
+  assert.strictEqual(AP.inboxFixBlock({ no: 'F-0900', kind: 'bankRepair', approvals: true }), '');
+  assert.match(AP.inboxFixBlock({ no: 'F-0900', kind: 'tieLines' }), /F-0900 was not asked from Approvals\. Decide it in To do\./);
+  assert.match(AP.inboxFixBlock({ no: 'F-0900', kind: 'creditAdd', approvals: true }), /not asked from Approvals/);
+  assert.match(AP.inboxFixBlock(null, 'F-0900'), /F-0900: fix not found/);
+  world();
+  const fx = (no, kind, extra) => { docs[`${S}/fixes/${no}`] = { no, kind, status: 'to-check', summary: 'invented', reason: 'invented', askedBy: 'Admin a', askedByEmail: 'a@test.local', at: t('2026-12-10'), data: {}, ...extra }; };
+  fx('F-0900', 'tieLines', {});
+  fx('F-0901', 'creditAdd', { approvals: true });
+  for (const no of ['F-0900', 'F-0901']) {
+    await assert.rejects(adminApprovalOpen(as('b', { key: `fix:${no}` })), /not asked from Approvals/);
+    docs[`${S}/approvalOpens/fix_${no}`] = { opened: [{ email: 'b@test.local', at: new Date(), v: AP.versionOf(`fix:${no}`, docs[`${S}/fixes/${no}`]) }] };
+    const c = await adminApprovalsDecide(as('b', { step: 'confirm', keys: [`fix:${no}`] }));
+    assert.match(c.results[0].error, new RegExp(`${no} was not asked from Approvals`), no);
+    const r = await adminApprovalsDecide(as('b', { step: 'reject', chip: 'wrong', keys: [`fix:${no}`] }));
+    assert.match(r.results[0].error, /not asked from Approvals/, no);
+    assert.strictEqual(docs[`${S}/fixes/${no}`].status, 'to-check', `${no} is untouched`);
+  }
+  await assert.rejects(adminApprovalOpen(as('b', { key: 'fix:F-0999' })), /fix not found/);
+});
+
+test('2.87.2 the undo check knows recordedByEmail, and names whatever their capitals', () => {
+  const acc = { by: 'Admin a', byEmail: 'a@test.local' };
+  const who = (email, name, extra) => ({ email, name, ...extra });
+  const p = (extra) => ({ no: 'P-0202', bp: 'BP-0042', robotUndo: { copyOf: 'P-0201', accepted: acc }, ...extra });
+  // The record keeps a name in recordedBy and the email in recordedByEmail (two admins recording credit, admindoubles.js).
+  assert.match(AP.undoConfirmBlock(p({ recordedBy: 'Admin rec', recordedByEmail: 'REC@test.local' }), who('rec@test.local', 'Someone else')), /You recorded or added P-0202/);
+  // Only names: the same name, other capitals and spaces.
+  assert.match(AP.undoConfirmBlock(p({ recordedBy: 'Admin  REC' }), who('rec2@test.local', 'admin rec')), /You recorded or added/);
+  assert.match(AP.undoConfirmBlock(p({ recordedByName: 'Admin Rec' }), who('rec2@test.local', 'ADMIN REC')), /You recorded or added/);
+  assert.match(AP.undoConfirmBlock(p({ proofAddedBy: 'Admin Rec' }), who('rec2@test.local', 'admin rec')), /You recorded or added/);
+  // Someone else may.
+  assert.strictEqual(AP.undoConfirmBlock(p({ recordedBy: 'Admin rec', recordedByEmail: 'rec@test.local', proofAddedBy: 'Admin rec' }), who('b@test.local', 'Admin b')), '');
+  assert.ok(!AP.madeBy({ recordedBy: 'rec@test.local' }, who('b@test.local', 'rec@test.local')), 'an email is never compared as a name');
+});
+
+test('2.87.2 an opening counts only for the version opened: a suggestion replaced under the same key must be opened again', async () => {
+  const u = { no: 'P-0202', robotUndo: { copyOf: 'P-0201', at: t('2026-12-05') } };
+  const v = AP.versionOf('undo:P-0202', u);
+  assert.strictEqual(v, `P-0202|P-0201|${Date.parse('2026-12-05')}`);
+  assert.notStrictEqual(AP.versionOf('undo:P-0202', { ...u, robotUndo: { copyOf: 'P-0203', at: t('2026-12-05') } }), v, 'another copy');
+  assert.notStrictEqual(AP.versionOf('undo:P-0202', { ...u, robotUndo: { copyOf: 'P-0201', at: t('2026-12-06') } }), v, 'suggested again');
+  assert.strictEqual(AP.versionOf('undo:P-0202', { ...u, robotUndo: { ...u.robotUndo, accepted: { by: 'x' } } }), v, 'accepting it is the same version');
+  assert.notStrictEqual(AP.versionOf('prop:Q-0001', { createdAt: t('2026-12-05') }), AP.versionOf('prop:Q-0001', { createdAt: t('2026-12-05'), accepted: { at: t('2026-12-06') } }));
+  assert.notStrictEqual(AP.versionOf('tie:L1', { suggest: { at: t('2026-12-05'), payNos: ['P-0401'] } }), AP.versionOf('tie:L1', { suggest: { at: t('2026-12-05'), payNos: ['P-0402'] } }));
+  assert.strictEqual(AP.versionOf('undo:P-0202', null), '');
+  const now = Date.parse('2026-12-20T12:00:00Z'), at = new Date(now - 36e5);
+  assert.ok(AP.openedFresh([{ email: 'b@test.local', at, v }], 'b@test.local', now, v));
+  assert.ok(!AP.openedFresh([{ email: 'b@test.local', at, v: 'other' }], 'b@test.local', now, v));
+  assert.ok(!AP.openedFresh([{ email: 'b@test.local', at }], 'b@test.local', now, v), 'an opening kept before 2.87.2 has no version');
+  assert.match(AP.openBlock('undo:P-0202', [{ email: 'b@test.local', at, v: 'other' }], 'b@test.local', now, v), /P-0202 changed since you opened it\. Open it again/);
+  // On the store: B opens the accepted undo suggestion, then Claude suggests it again (another copy): B must open it again.
+  world();
+  await adminApprovalsDecide(as('a', { step: 'accept', keys: ['undo:P-0202'] }));
+  await adminApprovalOpen(as('b', { key: 'undo:P-0202' }));
+  assert.strictEqual(docs[`${S}/approvalOpens/undo_P-0202`].opened[0].v, AP.versionOf('undo:P-0202', pay('P-0202')));
+  assert.strictEqual(row(await rowsOf('b'), 'undo:P-0202').opened, true);
+  docs[`${S}/payments/P-0202`].robotUndo = { ...pay('P-0202').robotUndo, copyOf: 'P-0401', at: t('2026-12-07') };
+  assert.strictEqual(row(await rowsOf('b'), 'undo:P-0202').opened, false, 'shown as not opened');
+  const c = await adminApprovalsDecide(as('b', { step: 'confirm', keys: ['undo:P-0202'] }));
+  assert.match(c.results[0].error, /P-0202 changed since you opened it/);
+  assert.strictEqual(pay('P-0202').status, 'confirmed');
+  docs[`${S}/payments/P-0202`].robotUndo.copyOf = 'P-0201';
+  await adminApprovalOpen(as('b', { key: 'undo:P-0202' }));
+  const ok2 = await adminApprovalsDecide(as('b', { step: 'confirm', keys: ['undo:P-0202'] }));
+  assert.ok(ok2.results[0].ok, JSON.stringify(ok2.results));
+  assert.strictEqual(pay('P-0202').status, 'undone');
+});
+
+test('2.87.2 turn-down notes never hold 9 or more digits (spaced too); nothing is turned down', async () => {
+  for (const n of ['call 0821234567', 'ID 800101 5009 087', 'acc 1234.5678.90', '082-123-4567']) { assert.ok(AP.longNumber(n), n); assert.match(AP.noteBlock(n), /cellphone, ID or account number \(9 or more digits\)\. Nothing was turned down/, n); }
+  for (const n of ['', 'R75 on 3 Dec', 'P-0101 and P-0202', null]) assert.strictEqual(AP.noteBlock(n), '', String(n));
+  assert.match(AP.cleanAsk({ what: 'payment', no: 'P-0101', note: 'acc 1234 5678 90' }).error, /Nothing was saved/, 'the ask uses the same check');
+  world();
+  const q = await propose();
+  await assert.rejects(adminApprovalsDecide(as('a', { step: 'reject', chip: 'wrong', note: 'phoned 082 123 4567', keys: [`prop:${q.no}`, 'flag:F-0001'] })), /cellphone, ID or account number/);
+  assert.strictEqual(docs[`${S}/proposals/${q.no}`].status, 'proposed');
+  assert.strictEqual(docs[`${S}/claudeFlags/F-0001`].status, 'open');
+  assert.strictEqual(logs('Approvals').length, 0);
+});
+
+test("2.87.2 To do's count is kept 2 minutes for each admin, read again at once after a decision in the inbox, and never read from a browser", async () => {
+  const now = Date.parse('2026-12-20T12:00:00Z');
+  const c = { from: new Date(now - 60e3), counts: { n: 1 } };
+  assert.strictEqual(AP.COUNT_MS, 120000);
+  assert.ok(AP.countFresh(c, null, now));
+  assert.ok(!AP.countFresh({ ...c, from: new Date(now - 121e3) }, null, now), 'older than 2 minutes');
+  assert.ok(!AP.countFresh(c, { at: new Date(now - 30e3) }, now), 'cleared after it was counted');
+  assert.ok(AP.countFresh(c, { at: new Date(now - 90e3) }, now), 'cleared before it was counted');
+  assert.ok(!AP.countFresh(null, null, now) && !AP.countFresh({ from: c.from }, null, now));
+  world();
+  const first = (await adminApprovals(as('a', { op: 'count' }))).counts;
+  assert.deepStrictEqual(first, { n: 4, mine: 4, toAccept: 3, toConfirm: 0 });
+  assert.deepStrictEqual(docs[`${S}/approvalCounts/a@test.local`].counts, first);
+  // Something new waits: the kept count is used (no whole inbox read) until 2 minutes have passed or something is decided here.
+  docs[`${S}/claudeFlags/F-0002`] = { ...docs[`${S}/claudeFlags/F-0001`], id: 'F-0002', key: 'paid:BP-0050:other', createdAt: t('2026-12-11') };
+  assert.deepStrictEqual((await adminApprovals(as('a', { op: 'count' }))).counts, first, 'kept');
+  assert.strictEqual((await adminApprovals(as('b', { op: 'count' }))).counts.n, 5, 'kept for each admin: b counts now');
+  docs[`${S}/approvalCounts/a@test.local`].from = new Date(Date.now() - 3 * 60e3);
+  assert.strictEqual((await adminApprovals(as('a', { op: 'count' }))).counts.n, 5, 'read again after 2 minutes');
+  await adminApprovalsDecide(as('b', { step: 'reject', chip: 'fixed', keys: ['flag:F-0002'] }));
+  assert.ok(docs[`${S}/private/approvalCounts`].at, 'a decision clears every kept count');
+  assert.strictEqual((await adminApprovals(as('a', { op: 'count' }))).counts.n, 4, 'read again at once');
+  // The page's full list is always read fresh (and keeps the count it found).
+  docs[`${S}/claudeFlags/F-0003`] = { ...docs[`${S}/claudeFlags/F-0001`], id: 'F-0003', key: 'paid:BP-0050:third', createdAt: t('2026-12-12') };
+  assert.strictEqual((await rowsOf('a')).counts.n, 5);
+  for (const tok of [{ email: 'owner@test.local', email_verified: true }, { member: true, bp: 'BP-0001', sid: SID }])
+    for (const p of [`${S}/approvalCounts/a@test.local`, `${S}/private/approvalCounts`]) assert.strictEqual(await canRead(tok, p, {}).catch(() => false), false, p);
+});

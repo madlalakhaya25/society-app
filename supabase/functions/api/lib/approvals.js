@@ -119,14 +119,55 @@ export function bulkBlock(step, rows) {
   return '';
 }
 
-/** Did this admin open (expand) this row in the last OPEN_HOURS? opened: approvalOpens/{id}.opened ([{ email, at }]). */
-export function openedFresh(opened, email, now = Date.now()) {
+/**
+ * Did this admin open (expand) this row in the last OPEN_HOURS? opened: approvalOpens/{id}.opened ([{ email, at, v }]). version (2.87.2):
+ * the row's version now (versionOf); when given, an opening counts only if it was of that same version, so a suggestion that was
+ * replaced under the same key after it was opened is not "opened". An opening kept before 2.87.2 has no version and does not count.
+ */
+export function openedFresh(opened, email, now = Date.now(), version) {
   const me = low(email);
-  return (opened || []).some((o) => o && low(o.email) === me && now - toMs(o.at) <= OPEN_HOURS * HOUR);
+  return (opened || []).some((o) => o && low(o.email) === me && now - toMs(o.at) <= OPEN_HOURS * HOUR && (version === undefined || o.v === version));
 }
-/** Why this row may not be confirmed yet because it was not opened, or ''. */
-export const openBlock = (key, opened, email, now = Date.now()) => (openedFresh(opened, email, now) ? '' : `Open ${idOfKey(key)} first (tap its line), so its slip and bank line are shown to you.`);
+/** Why this row may not be confirmed yet because it was not opened (or changed since), or ''. */
+export function openBlock(key, opened, email, now = Date.now(), version) {
+  if (openedFresh(opened, email, now, version)) return '';
+  if (version !== undefined && openedFresh(opened, email, now)) return `${idOfKey(key)} changed since you opened it. Open it again (tap its line), so you see it as it is now.`;
+  return `Open ${idOfKey(key)} first (tap its line), so its slip and bank line are shown to you.`;
+}
 const toMs = (v) => (v == null ? 0 : v instanceof Date ? v.getTime() : typeof v === 'number' ? v : typeof v.toMillis === 'function' ? v.toMillis() : Date.parse(v) || 0);
+
+/**
+ * 2.87.2 (the review of 2.87.0): the version of a row, kept with "opened" and compared before Confirm. rec: the record the row comes from
+ * (the proposal, the payment, the bank line, the repair row, the fix, the flag, the ask). Claude's undo suggestion: the copy it names and
+ * when it was suggested; the others: their number and when they were made or last suggested (a proposal also when it was accepted).
+ * Numbers and times only. '' when there is no record.
+ */
+export function versionOf(key, rec) {
+  if (!rec) return '';
+  const kind = kindOfKey(key), id = idOfKey(key), r = rec;
+  const u = r.robotUndo || {}, s = r.topUpSuggest || {}, t = r.topUp || {}, g = r.suggest || {};
+  const parts = {
+    prop: () => [toMs(r.createdAt), toMs((r.accepted || {}).at)],
+    undo: () => [u.copyOf || '', toMs(u.at)],
+    tus: () => [toMs(s.at), c2(s.total)],
+    tuw: () => [toMs(t.at), c2(r.amount), c2(t.total)],
+    tie: () => [toMs(g.at), (g.payNos || []).join('+'), (g.keys || []).join('+')],
+    rep: () => [toMs(r.at)],
+    fix: () => [toMs(r.at)],
+    flag: () => [toMs(r.createdAt)],
+    ask: () => [toMs((r.answer || {}).at)],
+  }[kind];
+  return parts ? [id, ...parts()].join('|') : '';
+}
+
+/** 2.87.2: To do's count (op 'count') is kept this long for each admin, and read again at once after anything is decided in the inbox. */
+export const COUNT_MS = 2 * 60 * 1000;
+/** May this admin's kept count be used? cache: approvalCounts/{email} { from, counts }; cleared: private/approvalCounts { at }. */
+export function countFresh(cache, cleared, now = Date.now()) {
+  if (!cache || !cache.counts) return false;
+  const from = toMs(cache.from);
+  return !!from && now - from < COUNT_MS && now >= from && from > toMs(cleared && cleared.at);
+}
 
 /** The words a turned-down row keeps (the reason each route needs): the chip, and that it came from the inbox. */
 export const chipWhy = (chip, note = '') => `${CHIPS[chip] || 'Not sure'} (Approvals)${String(note || '').trim() ? `: ${String(note).replace(/\s+/g, ' ').trim().slice(0, 120)}` : ''}`;
@@ -145,10 +186,21 @@ export function undoConfirmBlock(p, admin, bossEmail = '') {
   if (!u.accepted) return `${no} must be accepted by a full admin first.`;
   if (me && me === low(u.accepted.byEmail)) return `You accepted ${no}. A different full admin must confirm it.`;
   if (me && me === low(bossEmail)) return `Claude works for you, so you can accept its suggestions but never confirm them. A different full admin confirms ${no}.`;
-  if ([p.recordedBy, p.proofAddedByEmail].filter(Boolean).map(low).includes(me)) return `You recorded or added ${no}. A different full admin must confirm it.`;
+  if (madeBy(p, admin)) return `You recorded or added ${no}. A different full admin must confirm it.`;
   if (admin.bp && String(admin.bp).toUpperCase() === String(p.bp || '').toUpperCase()) return `${no} is about your own membership. A different admin must confirm it.`;
   return '';
 }
+/**
+ * Did this admin record the payment or add its proof? 2.87.2: by email (recordedBy, recordedByEmail, proofAddedByEmail), and by name as a
+ * fallback, whatever the capitals and spaces (some records keep a name in recordedBy, or only recordedByName and proofAddedBy).
+ */
+export function madeBy(p, admin) {
+  if (!p || !admin) return false;
+  const me = low(admin.email), name = sameName(admin.name);
+  if (me && [p.recordedBy, p.recordedByEmail, p.proofAddedByEmail].filter(Boolean).map(low).includes(me)) return true;
+  return !!name && [p.recordedBy, p.recordedByName, p.proofAddedBy].filter((x) => x && !String(x).includes('@')).map(sameName).includes(name);
+}
+const sameName = (n) => String(n || '').replace(/\s+/g, ' ').trim().toLowerCase();
 /** Accepting Claude's undo suggestion (step A): any full admin, a person, never for their own membership, once. */
 export function undoAcceptBlock(p, admin) {
   const no = (p && p.no) || 'This payment', u = (p && p.robotUndo) || null;
@@ -156,6 +208,14 @@ export function undoAcceptBlock(p, admin) {
   if (!u || u.dismissed) return `${no} has no suggestion to undo it any more.`;
   if (u.accepted) return `${no} was already accepted. A different full admin confirms it.`;
   if (admin.bp && String(admin.bp).toUpperCase() === String(p.bp || '').toUpperCase()) return `${no} is about your own membership. A different admin must deal with it.`;
+  return '';
+}
+/** Fixes the inbox asks (fixes.js kinds), marked approvals: true: only these are confirmed or turned down in the inbox. */
+export const INBOX_FIXES = Object.freeze(['tieLines', 'bankRepair']);
+/** 2.87.2: why the inbox may not confirm or turn down this fix (any other F- number is decided in To do), or ''. */
+export function inboxFixBlock(f, no = '') {
+  if (!f) return `${no || 'This fix'}: fix not found.`;
+  if (f.approvals !== true || !INBOX_FIXES.includes(f.kind)) return `${f.no || no} was not asked from Approvals. Decide it in To do.`;
   return '';
 }
 /**
@@ -171,6 +231,10 @@ export function fixConfirmBlock(f, admin, bossEmail = '') {
 /* ---------------- "Ask Claude to fix this" ---------------- */
 
 const PAY_NO = /^P-\d{4,6}$/, LINE_KEY = /^L[0-9a-f]{16}$/;
+/** 9 or more digits in a row, also with spaces, dots, commas or dashes between them: a cellphone, ID or account number. */
+export const longNumber = (s) => /\d{9,}/.test(String(s == null ? '' : s).replace(/(\d)[\s.,-]+(?=\d)/g, '$1'));
+/** 2.87.2: a turn-down note (the inbox) is held to the same rule as an ask's note. '' or why not. */
+export const noteBlock = (note) => (longNumber(note) ? 'The note may not hold a cellphone, ID or account number (9 or more digits). Nothing was turned down.' : '');
 /**
  * An admin's ask, cleaned: { what: 'payment', ref: 'P-…' } or { what: 'line', ref: 'L…' }, with a short note (at most 160 characters, never
  * 9 or more digits in a row: a cellphone, ID or account number). Or { error }.
@@ -182,7 +246,7 @@ export function cleanAsk({ what, no, key, note } = {}) {
   if (w === 'payment' && !PAY_NO.test(ref)) return { error: 'Payment not found.' };
   if (w === 'line' && !LINE_KEY.test(ref)) return { error: 'Unknown bank line.' };
   const n = String(note == null ? '' : note).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
-  if (/\d{9,}/.test(n.replace(/(\d)[\s.,-]+(?=\d)/g, '$1'))) return { error: 'The note may not hold a cellphone, ID or account number (9 or more digits). Nothing was saved.' };
+  if (longNumber(n)) return { error: 'The note may not hold a cellphone, ID or account number (9 or more digits). Nothing was saved.' };
   return { what: w, ref, note: n };
 }
 /**
