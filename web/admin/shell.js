@@ -31,7 +31,14 @@ export async function run(name, data, text) {
   const changed = () => { if (!onlyReads(name, data)) S.changes = (S.changes || 0) + 1; }; // 2.78.0: counted as it starts and as it ends (todowaves.js)
   changed();
   try { const r = await call(name, { sid: S.sid, ...data }); if (RECORDS.has(name)) recordedNow(); return r; }
-  catch (e) { if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); } throw new Error(e.message || 'Could not reach the system.'); }
+  catch (e) {
+    if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); }
+    // 2.88.3: whether the call reached the server and how it ended (network, status) stay with the error: after a batch that stopped,
+    // Approvals reads the inbox again to say what was really done.
+    const x = new Error(e.message || 'Could not reach the system.');
+    if (e.network) x.network = true; if (e.status) x.status = e.status; if (e.code) x.code = e.code;
+    throw x;
+  }
   finally { changed(); if (text !== false) busy(false); }
 }
 /* ---------- 2.78.0: waiting for a different person (waitfor.js) ---------- */

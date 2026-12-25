@@ -12,10 +12,17 @@
 // take it, or why it was not done the last time (with Dismiss when the row cannot go ahead as it is). Only rows this admin can act on
 // have a tick box; "Tick all" and "Accept all" take only those. What is ticked goes in batches of the server's limits, one after another,
 // with how far it is ("Accepting 26–50 of 82…"), and each row done says Done (apbatch.js).
+// 2.88.3 ("0 of 82 accepted" when 23 were saved, 25 Dec 2026): rows the server had no time for are sent next by themselves; Claude's
+// proposals go 10 at a time; when a call fails the inbox is read again and the page says what really happened ("23 of 82 accepted before
+// the server stopped; 59 left"), the rows done showing their new state; a row already done is "already done", neutral, never red.
+// 2.88.3 (the owner's decision of 25 Dec 2026: "2nd admin has to open every single one? no bulk action?", "yes build the first option"):
+// Claude's proposals that move no money (set the method, set the paid date, tie to money added by hand, take off a second bank line)
+// show their bank line, the payment as it is and the change on the row itself for the admin who confirms; the server keeps each row it
+// served as opened, so "Tick all" and Confirm take 25 at once. Rows that move money keep Open, one by one.
 import { esc, R } from './format.js';
 import { S, $ } from './state.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
-import { sendInBatches, summaryText } from './apbatch.js';
+import { sendInBatches, summaryText, afterStopText } from './apbatch.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
 /** Where a row's own page is, to do it by hand or see more. */
@@ -24,23 +31,58 @@ const ticked = new Set();
 const opened = new Set();
 /** Rows done in this visit (2.88.2): they say Done until the inbox is read again. */
 const doneNow = new Set();
+/** 2.88.3: the evidence shown on rows in this visit (key => { lines, facts }), and why a row's could not be. */
+const shown = new Map(), notShown = new Map();
 let last = null;
 
 export function approvalsView() {
   view(`<section>${back('todo', 'To do')}<h1>Approvals</h1><div id="ap">${loading()}</div></section>`);
   S.cur = 'inbox';
-  ticked.clear(); opened.clear(); doneNow.clear();
+  ticked.clear(); opened.clear(); doneNow.clear(); shown.clear(); notShown.clear();
   load();
 }
 
+/** Reads the inbox and paints it. True when it was read (2.88.3: after a failed call, what it says is only trusted when it was). */
 async function load() {
-  const box = $('ap'); if (!box) return;
+  const box = $('ap'); if (!box) return false;
   let o;
-  try { o = await run('adminApprovals', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  try { o = await run('adminApprovals', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return false; }
   last = o || {};
   for (const r of last.rows || []) if (r.opened) opened.add(r.key);
   if ($('ap')) paint(last);
+  showInline(); // not awaited: the list is usable while the rows' evidence comes
+  return true;
 }
+
+/**
+ * 2.88.3: the rows this admin may confirm whose evidence can show on the row (the server marks them inline) and that are not opened
+ * yet are asked for, 25 at a time; each row the server served shows it, and counts as opened (the server kept it). A row it did not
+ * serve says why and keeps Open.
+ */
+async function showInline() {
+  const pending = () => ((last && last.rows) || []).filter((r) => r.inline && r.tick === 'confirm' && !opened.has(r.key) && !shown.has(r.key) && !notShown.has(r.key)).map((r) => r.key);
+  for (let keys = pending().slice(0, 25); keys.length && $('ap'); keys = pending().slice(0, 25)) {
+    let o;
+    try { o = await run('adminApprovalOpen', { op: 'inline', keys }, false); } catch (e) { keys.forEach((k) => notShown.set(k, e.message)); break; }
+    for (const x of o.rows || []) { shown.set(x.key, x); opened.add(x.key); }
+    for (const x of o.refused || []) notShown.set(x.key, x.why);
+    for (const k of keys) paintInline(k);
+    count();
+    if (!(o.rows || []).length && !(o.refused || []).length) break; // nothing moved on: never ask forever
+  }
+}
+/** One row's evidence on the row (or why it could not show). */
+function paintInline(key) {
+  const el = $(`ape-${key.replace(':', '_')}`), btn = document.querySelector(`[data-apopen="${CSS.escape(key)}"]`);
+  if (!el) return;
+  const ev = shown.get(key);
+  if (ev) {
+    el.innerHTML = inlineHtml(ev); el.hidden = false;
+    if (btn) { btn.textContent = 'Shown below ✓'; btn.setAttribute('aria-expanded', 'true'); }
+  } else if (notShown.has(key)) { el.innerHTML = `<p class="muted">${esc(notShown.get(key))}</p>`; el.hidden = false; }
+}
+const inlineHtml = (ev) => `${(ev.lines || []).map((l) => `<p class="muted">${l.from ? 'Bank line it is on now' : 'Bank line'} ${esc(l.d)}: ${esc(R(l.in))} in. ${esc(l.desc)}</p>`).join('')}
+  ${(ev.facts || []).map(([k, v]) => `<p class="muted">${esc(k)}: ${esc(v)}</p>`).join('')}`;
 
 const groupKey = (r) => (r.group === 'prop' ? `prop:${r.kind}` : r.group);
 const STEP = { accept: 'Accept', confirm: 'Confirm', dismiss: 'Look and dismiss' };
@@ -96,7 +138,7 @@ function groupHtml(g, rows) {
 
 function paint(o) {
   const rows = o.rows || [], groups = o.groups || [], lim = o.limits || {}, c = o.counts || {};
-  $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; a different full admin opens it (tap Open: the slip and the bank line show here) and confirms. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money).</p>
+  $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; a different full admin opens it (tap Open: the slip and the bank line show here) and confirms. A proposal that moves no money shows its bank line on its row, so there is nothing to open. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money).</p>
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
     ${rows.length ? `<p><b>${Number(c.n || 0)} waiting</b>${c.toAccept ? ` · ${Number(c.toAccept)} you can accept` : ''}${c.toConfirm ? ` · ${Number(c.toConfirm)} you can confirm` : ''}</p>` : '<p class="msg ok">Nothing waiting. Claude has left nothing for a person.</p>'}
     <div class="card" id="ap-bar"${rows.length ? '' : ' hidden'}>
@@ -109,6 +151,7 @@ function paint(o) {
     ${groups.map((g) => groupHtml(g, rows)).join('')}
     <div id="ap-res"></div>`;
   wire(o);
+  for (const k of [...shown.keys(), ...notShown.keys()]) paintInline(k);
   count();
 }
 
@@ -136,11 +179,11 @@ const failed = (e) => toast(e.message, 'err');
  * not done and its plain reason. A reason that is expected and harmless (already done, waiting for a second admin: the server marks it
  * harmless) is neutral; only a real "no" is red. Each row in the list below says its own reason too (the server keeps it on the row).
  */
-function said(out, word) {
+function said(out, word, stopText = '') {
   const res = (out && out.results) || [], bad = res.filter((x) => !x.ok), good = res.filter((x) => x.ok);
   const step = { accepted: 'accept', confirmed: 'confirm', 'turned down': 'reject' }[word];
-  const real = bad.filter((x) => !x.harmless);
-  const head = out.stopped ? summaryText(step, out) : batchWords(word, good.length, bad.length);
+  const real = bad.filter((x) => !x.harmless), already = bad.filter((x) => x.already).length;
+  const head = out.stopped ? stopText || summaryText(step, out) : batchWords(word, good.length, bad.length - already, already);
   const row = (x) => `<li><b>${esc(x.key.split(':')[1])}</b>: ${esc(x.error)}</li>`;
   const box = $('ap-res');
   if (box) box.innerHTML = `<div class="card"><p><b>${esc(head)}</b></p>
@@ -149,8 +192,8 @@ function said(out, word) {
     ${good.length ? `<details class="fold"><summary>${esc(`The ${good.length} ${word}`)}</summary><p class="muted">${esc(good.map((x) => x.key.split(':')[1]).join(', '))}</p></details>` : ''}</div>`;
   toast(head, out.stopped || real.length ? 'err' : 'ok');
 }
-/** "18 accepted · 7 not done" (the same words as the server's approvals.batchLine). */
-const batchWords = (word, good, bad) => `${good} ${word}${bad ? ` · ${bad} not done` : ''}`;
+/** "18 accepted · 2 already done · 5 not done" (the same words as the server's approvals.batchLine). */
+const batchWords = (word, good, bad, already = 0) => `${good} ${word}${already ? ` · ${already} already done` : ''}${bad ? ` · ${bad} not done` : ''}`;
 /**
  * 2.88.2: sends the rows in batches of the server's limits, one after another, saying how far it is; each row done says Done at once.
  * A batch that does not reach the server (or is refused as a whole) stops it: the page says what was done. Then the inbox is read again.
@@ -165,9 +208,10 @@ function send(step, keys, b, extra = {}) {
       for (const x of results || []) if (x && x.ok) { doneNow.add(x.key); ticked.delete(x.key); const el = document.querySelector(`[data-aprow="${CSS.escape(x.key)}"] .apst`); if (el) el.innerHTML = '<span class="apchip done">Done</span>'; }
     });
     ticked.clear(); S.approvals = null; // To do's count is read again
-    await load();
+    const fresh = await load(); // the rows done show their new state (also those of a call that failed after saving some)
     doneNow.clear();
-    said(out, word);
+    // 2.88.3: a call that failed may have saved some rows before it stopped: say what the inbox shows now, never "0 of 82".
+    said(out, word, out.stopped ? afterStopText(step, out, fresh ? (last && last.rows) || [] : null).text : '');
   });
 }
 

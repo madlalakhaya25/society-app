@@ -27,6 +27,7 @@ import { asAdmin, log, nextNo, notOwnBp } from './adminauth.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as AP from './approvals.js';
+import * as P from './proposals.js';
 import * as A from './admin.js';
 import { adminFixDecide, approveBlock } from './fixes.js';
 import { robotFor } from './robot.js';
@@ -34,6 +35,7 @@ import { hasSlip } from './topup.js';
 import { topUpFacts } from './admintopup.js';
 import { rand } from './fmt.js';
 import { recordIssue } from './errlog.js';
+import { timeBudget } from './budget.js';
 
 const S = (sid) => `societies/${sid}`;
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -120,6 +122,7 @@ async function collect(req, sid, admin) {
     // ticked for. Only who took step A's first name goes to the page, never an email.
     const a = AP.stepAOf(r.key, rec);
     Object.assign(r, AP.rowState(r, a, admin.email, AP.refusedFresh(d.refused, admin.email, v, now)), a ? { aName: AP.firstName(a.name) } : {});
+    if (AP.inlineKind(r)) r.inline = true; // 2.88.3: its evidence can show on the row (the server checks again: adminApprovalOpen 'inline')
   });
   return { rows, proposalsError: props.error || '' };
 }
@@ -268,10 +271,15 @@ async function evidence(req, sid, key) {
   return out;
 }
 
-/** Full admins (people): { key } -> { slips, lines, facts }. Kept as opened by this admin and logged (numbers only). */
+/**
+ * Full admins (people): { key } -> { slips, lines, facts }. Kept as opened by this admin and logged (numbers only).
+ * 2.88.3: { op: 'inline', keys } (at most 25) -> { rows: [{ key, lines, facts }], refused: [{ key, why }], remaining }: the evidence of
+ * Claude's proposals that move no money, shown on their rows (approvals.inlineBlock, inlineEvidence; the owner's decision of 25 Dec 2026).
+ */
 export const adminApprovalOpen = onCall(async (req) => {
-  const { sid, key } = req.data || {};
+  const { sid, key, op, keys } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
+  if (op === 'inline') return inlineOpen(sid, admin, keys);
   if (!AP.KEY_RE.test(String(key || ''))) fail('Not found.');
   const { v, ...ev } = await evidence(req, sid, String(key));
   // 2.87.2: a row that changes money and showed neither a slip nor a bank line is not opened (nothing to have looked at).
@@ -288,6 +296,64 @@ export const adminApprovalOpen = onCall(async (req) => {
   return { ok: true, key, ...ev };
 });
 
+/**
+ * 2.88.3 (the owner's decision of 25 Dec 2026, "yes build the first option"): the rows of Claude's proposals that move no money show
+ * their evidence on the row, and each row whose evidence the server served is kept as opened by this admin, exactly as Open keeps it:
+ * on the proposal (its bank lines, so its own Confirm accepts it) and in approvalOpens with the row's version (approvals.versionOf), so a
+ * row that changed afterwards says "changed since you opened it" at Confirm. Only rows of INLINE_KINDS (the stored proposal's kind, never
+ * the page's) that wait, need no slip and no statement, and whose every bank line is saved; any other row is refused with why and keeps
+ * its own Open. Read in one go, kept in one save, one log line. Stops for time as a decide does (budget.js).
+ */
+async function inlineOpen(sid, admin, keys) {
+  const list = [...new Set((Array.isArray(keys) ? keys : []).map(String))];
+  if (!list.length || !list.every((k) => AP.KEY_RE.test(k))) fail('Not found.');
+  if (list.length > AP.RECORDS_MAX) fail(`At most ${AP.RECORDS_MAX} at a time.`);
+  const budget = (typeof env.timeBudget === 'function' ? env.timeBudget : timeBudget)();
+  const { rows, recs } = await rowFactsAll(sid, list);
+  const refused = [], ok = [];
+  for (const row of rows) if (!AP.inlineKind(row)) refused.push({ key: row.key, why: `${AP.idOfKey(row.key)} is not shown on its line: open it on its own (tap Open).` }); else ok.push(row);
+  // The payments and bank lines of all of them, read in one go.
+  const props = ok.map((r) => recs.get(r.key)).filter(Boolean);
+  const payNos = [...new Set(props.map((p) => (p.target || {}).payNo).filter((n) => /^P-\d{4,6}$/.test(String(n || ''))))];
+  const lineKeys = [...new Set(props.flatMap((p) => AP.needLines(p)).filter((k) => /^L[0-9a-f]{16}$/.test(String(k))))];
+  const [paySnaps, lineSnaps] = await Promise.all([
+    payNos.length ? db().getAll(...payNos.map((n) => payRef(sid, n))) : [], lineKeys.length ? db().getAll(...lineKeys.map((k) => db().doc(`${S(sid)}/bankLines/${k}`))) : []]);
+  const pays = new Map(payNos.map((n, i) => [n, paySnaps[i].data() || null]));
+  const lines = new Map(lineKeys.map((k, i) => [k, lineSnaps[i].exists ? lineSnaps[i].data() : null]).filter(([, l]) => l));
+  const served = [], remaining = [];
+  for (const row of ok) {
+    if (!budget.more()) { remaining.push(row.key); continue; }
+    const prop = recs.get(row.key), pay = prop ? pays.get((prop.target || {}).payNo) || null : null;
+    const why = AP.inlineBlock(row, prop, pay, lines);
+    if (why) { refused.push({ key: row.key, why }); continue; }
+    served.push({ key: row.key, no: prop.no, v: AP.versionOf(row.key, prop), ev: AP.inlineEvidence(prop, pay, lines), from: !!(prop.change || {}).fromKey });
+    budget.row();
+  }
+  if (!served.length) return { ok: true, rows: [], refused, ...(remaining.length ? { remaining } : {}) };
+  // Kept as opened in one save, each checked again as it is now: still waiting, still the version that was shown.
+  const kept = [], late = [];
+  await db().runTransaction(async (tx) => {
+    kept.length = 0; late.length = 0; // a save tried again starts over
+    const snaps = await tx.getAll(...served.flatMap((x) => [db().doc(`${S(sid)}/proposals/${x.no}`), openRef(sid, x.key)]));
+    const at = new Date();
+    served.forEach((x, i) => {
+      const cur = snaps[2 * i].data(), open = snaps[2 * i + 1].data() || {};
+      if (!cur || !P.WAITING.includes(P.statusNow(cur)) || AP.versionOf(x.key, cur) !== x.v) { late.push({ key: x.key, why: `${x.no} changed while it was being shown. Tap Open.` }); return; }
+      const mine = Array.isArray(cur.opened) ? cur.opened.slice() : [];
+      const j = mine.findIndex((o) => o && String(o.email).toLowerCase() === admin.email);
+      mine[j >= 0 ? j : mine.length] = { ...(j >= 0 ? mine[j] : { email: admin.email, name: admin.name }), line: at, ...(x.from ? { from: at } : {}), inline: at };
+      tx.update(db().doc(`${S(sid)}/proposals/${x.no}`), { opened: mine });
+      const was = (Array.isArray(open.opened) ? open.opened : []).filter((o) => o && String(o.email).toLowerCase() !== admin.email);
+      was.push({ email: admin.email, name: admin.name, at, slips: 0, lines: x.ev.lines.length, v: x.v, inline: true });
+      tx.set(openRef(sid, x.key), { ...open, key: x.key, opened: was.slice(-OPEN_KEEP) });
+      kept.push(x);
+    });
+    if (kept.length) log(sid, admin, 'Opened in Approvals', `${kept.length} shown on their lines (bank line, no slip): ${kept.map((x) => x.no).join(', ')}`, tx);
+  });
+  refused.push(...late);
+  return { ok: true, rows: kept.map((x) => ({ key: x.key, ...x.ev })), refused, ...(remaining.length ? { remaining } : {}) };
+}
+
 /* ---------------- deciding several at once ---------------- */
 
 /** What a row is, from its record (never what the page says): { key, group, kind?, fixKind? }. */
@@ -298,17 +364,21 @@ async function rowFacts(sid, key) {
   return { key, group: kind };
 }
 
-/** 2.88.2: rowFacts for many keys, with every proposal and fix read in one go. */
+/**
+ * 2.88.2: rowFacts for many keys, with every proposal and fix read in one go. 2.88.3: also the record as read (rec, kept apart from the
+ * row so it never goes to the page), for approvals.alreadyDone.
+ */
 async function rowFactsAll(sid, keys) {
   const need = keys.filter((k) => ['prop', 'fix'].includes(AP.kindOfKey(k)));
   const snaps = need.length ? await db().getAll(...need.map((k) => db().doc(`${S(sid)}/${AP.kindOfKey(k) === 'prop' ? 'proposals' : 'fixes'}/${AP.idOfKey(k)}`))) : [];
   const got = new Map(need.map((k, i) => [k, snaps[i].data() || null]));
-  return keys.map((key) => {
+  const rows = keys.map((key) => {
     const kind = AP.kindOfKey(key), x = got.get(key);
     if (kind === 'prop') return { key, group: 'prop', kind: (x && (x.ofKind && x.kind === 'putBack' ? 'putBack' : x.kind)) || '' };
     if (kind === 'fix') return { key, group: 'fix', fixKind: (x && x.kind) || '' };
     return { key, group: kind };
   });
+  return { rows, recs: got };
 }
 
 /**
@@ -331,36 +401,43 @@ async function keepInErrors(req, sid, step, bad) {
 }
 
 async function keepRefusals(sid, admin, step, bad) {
-  for (const r of bad) {
-    try {
-      // The security review of #343: kept only for a row whose record exists (a made-up key never leaves a document behind).
-      if (!(await recordExists(sid, r.key))) continue;
-      const v = AP.versionOf(r.key, await recordOf(sid, r.key));
-      await db().runTransaction(async (tx) => {
-        const cur = (await tx.get(openRef(sid, r.key))).data() || {};
-        const list = (Array.isArray(cur.refused) ? cur.refused : []).filter((x) => x && String(x.email).toLowerCase() !== admin.email);
-        list.push({ email: admin.email, step, why: String(r.error || '').slice(0, 300), at: new Date(), v });
-        tx.set(openRef(sid, r.key), { ...cur, key: r.key, refused: list.slice(-5) });
+  // 2.88.3: every record and every kept row read in one go and saved in one save (2.88.2 read each record twice and saved each row on
+  // its own, three round trips a row refused).
+  const list = bad.filter((r) => pathOf(r.key));
+  if (!list.length) return;
+  try {
+    const recs = await db().getAll(...list.map((r) => db().doc(pathOf(r.key))));
+    // The security review of #343: kept only for a row whose record exists (a made-up key never leaves a document behind).
+    const keep = list.map((r, i) => ({ r, rec: recs[i].exists ? recs[i].data() || null : null })).filter((x) => x.rec);
+    if (!keep.length) return;
+    await db().runTransaction(async (tx) => {
+      const cur = await tx.getAll(...keep.map((x) => openRef(sid, x.r.key)));
+      const at = new Date();
+      keep.forEach(({ r, rec }, i) => {
+        const c = cur[i].data() || {};
+        const was = (Array.isArray(c.refused) ? c.refused : []).filter((x) => x && String(x.email).toLowerCase() !== admin.email);
+        was.push({ email: admin.email, step, why: String(r.error || '').slice(0, 300), at, v: AP.versionOf(r.key, rec) });
+        tx.set(openRef(sid, r.key), { ...c, key: r.key, refused: was.slice(-5) });
       });
-    } catch (e) { console.error('keepRefusals', r.key, e && e.message); }
+    });
+  } catch (e) { console.error('keepRefusals', e && e.message); }
+
+  function pathOf(key) {
+    const kind = AP.kindOfKey(key), id = AP.idOfKey(key), c = RECORD_OF[kind];
+    return c && id ? `${S(sid)}/${c}/${id}` : '';
   }
 }
 
 /**
- * Does the record a row comes from exist now? A flag is never read here (only adminclaudeflags.js reads Claude's flags: a flag decides
+ * Where the record a row comes from is. A flag is never read here (only adminclaudeflags.js reads Claude's flags: a flag decides
  * nothing), so a refusal on a flag row is not kept on the row; it is still in the log line and errors/.
  */
-async function recordExists(sid, key) {
-  const kind = AP.kindOfKey(key), id = AP.idOfKey(key);
-  const path = { prop: 'proposals', tus: 'payments', tuw: 'payments', undo: 'payments', tie: 'bankLines', rep: 'bankRepairs', fix: 'fixes', ask: 'claudeAsks' }[kind];
-  return !!path && !!id && (await db().doc(`${S(sid)}/${path}/${id}`).get()).exists;
-}
+const RECORD_OF = { prop: 'proposals', tus: 'payments', tuw: 'payments', undo: 'payments', tie: 'bankLines', rep: 'bankRepairs', fix: 'fixes', ask: 'claudeAsks' };
 
 /** The record a row comes from, read now (for its version, approvals.js versionOf), or null. Flags are never confirmed: null. */
 async function recordOf(sid, key) {
-  const kind = AP.kindOfKey(key), id = AP.idOfKey(key);
-  const path = { prop: 'proposals', tus: 'payments', tuw: 'payments', undo: 'payments', tie: 'bankLines', rep: 'bankRepairs', fix: 'fixes', ask: 'claudeAsks' }[kind];
-  return path ? (await db().doc(`${S(sid)}/${path}/${id}`).get()).data() || null : null;
+  const c = RECORD_OF[AP.kindOfKey(key)];
+  return c ? (await db().doc(`${S(sid)}/${c}/${AP.idOfKey(key)}`).get()).data() || null : null;
 }
 
 const ok = (key, status, text = '') => ({ key, ok: true, status, ...(text ? { text } : {}) });
@@ -492,8 +569,12 @@ async function rejectOne(req, sid, admin, row, chip, note) {
 
 /**
  * Full admins (people): { step: 'accept' | 'confirm' | 'reject', keys, chip?, note? } -> { results: [{ key, ok, status, text? } or { key,
- * ok: false, error }], done }. Each row on its own: one that cannot be done says why and the others go on. The limits are checked first
- * (approvals.js bulkBlock: at most 10 that change money in one Confirm, 25 in all).
+ * ok: false, error, harmless?, already? }], done (how many), doneKeys, notDone (keys), stoppedForTime?, remaining? (keys) }. Each row on
+ * its own: one that cannot be done says why and the others go on. The limits are checked first (approvals.js bulkBlock: at most 10 that
+ * change money in one Confirm, 25 in all).
+ * 2.88.3 (25 Dec 2026, "CPU Time exceeded" after 23 of 25): the rows are done one at a time and after each the time budget (budget.js)
+ * says whether one more fits; when it does not, the call stops there and answers stoppedForTime with the keys it did not reach
+ * (remaining), which the page sends in its next call. A row whose step is already done is skipped at once (approvals.alreadyDone).
  */
 export const adminApprovalsDecide = onCall(async (req) => {
   const { sid, step, keys, chip, note } = req.data || {};
@@ -504,28 +585,37 @@ export const adminApprovalsDecide = onCall(async (req) => {
   if (step === 'reject' && AP.noteBlock(note)) fail(AP.noteBlock(note)); // 2.87.2: never a cellphone, ID or account number in a note
   // The security review of #343: the list is capped before anything is read (bulkBlock checks the rows again with what they change).
   if (list.length > Math.max(AP.STEP_MAX, AP.RECORDS_MAX)) fail(`At most ${Math.max(AP.STEP_MAX, AP.RECORDS_MAX)} at a time. Untick some and tap again for the rest.`);
-  const rows = await rowFactsAll(sid, list); // 2.88.2: one read for all of them (was one read a row)
+  // 2.88.3: started before anything is read. env.timeBudget: the unit tests give a budget with their own clock.
+  const budget = (typeof env.timeBudget === 'function' ? env.timeBudget : timeBudget)();
+  const { rows, recs } = await rowFactsAll(sid, list); // 2.88.2: one read for all of them (was one read a row)
   const block = AP.bulkBlock(step, rows);
   if (block) fail(block);
   const boss = await robotFor(sid), bossEmail = String((boss && boss.email) || '').toLowerCase();
-  const results = [];
+  const results = [], remaining = [];
   if (step === 'accept') results.push(...await acceptRepairs(req, sid, admin, rows.filter((r) => r.group === 'rep')));
   for (const row of rows.filter((r) => !(step === 'accept' && r.group === 'rep'))) {
+    // 2.88.3: one more row only while it fits in the time budget; the rest go back to the page, which sends them next.
+    if (!budget.more()) { remaining.push(row.key); continue; }
+    const already = AP.alreadyDone(step, row, recs.get(row.key), admin);
+    if (already) { results.push({ key: row.key, ok: false, already: true, harmless: true, error: already }); continue; }
     try {
       results.push(step === 'accept' ? await acceptOne(req, sid, admin, row) : step === 'confirm' ? await confirmOne(req, sid, admin, row, bossEmail) : await rejectOne(req, sid, admin, row, chip, note));
     } catch (e) { results.push({ key: row.key, ok: false, error: errText(e) }); }
+    budget.row();
   }
   // 2.88.2: a row not done because it is already done or waits for another admin is marked harmless (shown neutral on the page).
   for (const r of results) if (!r.ok && AP.harmless(r.error)) r.harmless = true;
-  const done = results.filter((r) => r.ok), bad = results.filter((r) => !r.ok);
+  const done = results.filter((r) => r.ok), bad = results.filter((r) => !r.ok && !r.already), already = results.filter((r) => r.already);
   // 2.87.2: every admin's kept count is read again at once (one decision changes what waits for the others too).
   await clearedRef(sid).set({ at: new Date() }).catch(() => {});
+  // 2.88.3: a row already done is neither a refusal nor a problem: only the others are kept on the row and in errors/.
   await keepRefusals(sid, admin, step, bad); // 2.88.2: the row says why the next time the inbox is read
   await keepInErrors(req, sid, step, bad);
   const word = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down' }[step];
   // 2.88.2: why each was not done is in the log line too (record numbers and the reason's first sentence; never an admin's name).
-  await log(sid, admin, 'Approvals', `${done.length} of ${results.length} ${word}${done.length ? `: ${done.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}${bad.length ? ` · ${AP.refusalText(bad)}` : ''}`);
-  return { ok: true, results, done: done.length };
+  await log(sid, admin, 'Approvals', `${done.length} of ${results.length} ${word}${done.length ? `: ${done.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}${already.length ? ` · already done: ${already.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}${bad.length ? ` · ${AP.refusalText(bad)}` : ''}${remaining.length ? ` · ${remaining.length} left for the next call (time)` : ''}`);
+  return { ok: true, results, done: done.length, doneKeys: done.map((r) => r.key), notDone: [...already, ...bad].map((r) => r.key),
+    ...(remaining.length ? { stoppedForTime: true, remaining } : {}) };
 });
 
 /* ---------------- "Ask Claude to fix this" ---------------- */

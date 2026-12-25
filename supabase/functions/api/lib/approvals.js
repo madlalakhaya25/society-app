@@ -13,6 +13,7 @@
 import * as P from './proposals.js';
 import { rand as R } from './fmt.js';
 import { scrub } from './errlog.js'; // the security review of #343: what the log keeps is scrubbed as errors/ is
+import { maskAccounts } from './checks.js';
 
 const low = (e) => String(e || '').toLowerCase();
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -486,8 +487,87 @@ export function refusalGroups(bad) {
 export const HARMLESS = /\b(was|were|is|are) already (accepted|confirmed|decided|done|asked|dismissed|turned down|tied)\b|waiting for a second admin|\bYou accepted\b|\bYou asked\b|^[A-Z]{1,2}-\d{4,6} is (accepted|confirmed|rejected|dismissed|decided|turned down|undone|withdrawn) now\b|\bopen the list again\b|\b(has no|is not on the bank line) [\w -]*any more\b|\bwas already answered\b/i;
 // "Out of date: P-… changed since Claude proposed this" is not harmless: the suggestion is wrong now and is turned down.
 export const harmless = (text) => !/^Out of date\b/.test(String(text || '')) && HARMLESS.test(String(text || ''));
-/** "18 accepted · 7 not done" (pure): the one line the page shows after a batch. */
+/** "18 accepted · 2 already done · 5 not done" (pure): the one line the page shows after a batch (2.88.3: rows already done apart). */
 export function batchLine(word, results) {
-  const res = results || [], good = res.filter((x) => x && x.ok).length, bad = res.length - good;
-  return `${good} ${word}${bad ? ` · ${bad} not done` : ''}`;
+  const res = results || [], good = res.filter((x) => x && x.ok).length, already = res.filter((x) => x && !x.ok && x.already).length;
+  const bad = res.length - good - already;
+  return `${good} ${word}${already ? ` · ${already} already done` : ''}${bad ? ` · ${bad} not done` : ''}`;
+}
+
+/**
+ * 2.88.3: a row whose step is already done, read from its record before anything else is checked, or ''. A retry after a call that
+ * stopped half way (the 25 Dec run: 23 of 25 were saved, the page never heard) sends rows that are done: each is skipped at once as
+ * "already done" (neutral on the page, never kept as a refusal or a problem), so a retry is harmless and costs nothing. Only Claude's
+ * proposals are read this way (rowFacts reads them anyway); every other row goes to its own route, which refuses a repeat itself.
+ */
+export function alreadyDone(step, row, rec, admin) {
+  if (!row || row.group !== 'prop' || !rec || !rec.status) return '';
+  const no = rec.no || idOfKey(row.key), mine = (x) => x && String(x.byEmail || '').toLowerCase() === String((admin && admin.email) || '').toLowerCase();
+  const who = (x) => (mine(x) ? 'you' : (x && x.by) || 'an admin'); // as proposals.acceptBlock says it
+  if (step === 'accept' && rec.status === 'accepted') return `${no} was already accepted by ${who(rec.accepted)}: waiting for a second admin to confirm it.`;
+  if (step === 'accept' && rec.status === 'confirmed') return `${no} was already confirmed.`;
+  if (step === 'confirm' && rec.status === 'confirmed') return `${no} was already confirmed${rec.confirmed && mine(rec.confirmed) ? ' by you' : ''}.`;
+  if (step === 'reject' && rec.status === 'rejected') return `${no} was already turned down.`;
+  return '';
+}
+
+/* ---------------- 2.88.3: the evidence on the row, for kinds that move no money ---------------- */
+
+/**
+ * The owner's decision of 25 Dec 2026 ("2nd admin has to open every single one? no bulk action?", then "yes build the first option"):
+ * Claude's proposals of these kinds change a record and move no money, hide none and change no hold: their bank line, the payment as it
+ * is and the change show on the row itself, and showing them counts as this admin opening them, so a second admin can tick all and
+ * Confirm 25 at once. Every other kind (setAmount, topUp, removeCopy, moveToLine, undoInsideCopy, declinePending, bookBankLine, a
+ * put-back, any kind not named here) and every other row (undo suggestions, repairs, top-ups, ties) keeps its own Open, one by one.
+ * The kind is the stored proposal's (rowFacts), never the page's.
+ */
+export const INLINE_KINDS = Object.freeze(['setMethod', 'setPaidDate', 'tieHandMoney', 'untieSecondLine']);
+/** May this row's evidence be shown on the row (by its stored kind)? */
+export const inlineKind = (row) => !!row && row.group === 'prop' && INLINE_KINDS.includes(row.kind);
+
+/**
+ * Why this proposal's evidence cannot be shown on the row and counted as opened, or '' (pure). prop: the stored proposal; pay: its
+ * payment now (or null); lines: Map(key => saved bank line) of the lines read. Only while it waits; never when it needs a slip or a bank
+ * statement (those are opened one by one, so the slip itself is seen); and only when every bank line it needs is saved (the evidence must
+ * exist: nothing is counted as opened when nothing was shown).
+ */
+export function inlineBlock(row, prop, pay, lines) {
+  const no = (prop && prop.no) || idOfKey(row && row.key);
+  if (!prop) return 'Proposal not found.';
+  if (!inlineKind({ group: 'prop', kind: prop.ofKind && prop.kind === 'putBack' ? 'putBack' : prop.kind })) return `${no} is not shown on its line: open it on its own (tap Open).`;
+  const st = P.statusNow(prop);
+  if (!P.WAITING.includes(st)) return `${no} is ${st} now.`;
+  if (pay && (pay.file || (pay.archived && pay.archived.driveId))) return `${no} has a slip: tap Open, so you see the slip.`;
+  if (prop.needStatement) return `${no} needs its bank statement: tap Open.`;
+  const need = needLines(prop);
+  if (!need.length) return `${no} has no bank line to show: tap Open.`;
+  const gone = need.filter((k) => !(lines && lines.get(k)));
+  if (gone.length) return `${no}: bank line ${gone.map((k) => String(k).slice(0, 7)).join(', ')} is not saved any more. Fix it by hand.`;
+  return '';
+}
+/** The bank lines a proposal's second admin must see: its own (unless needLine is false) and, for a move or untie, the one it is on. */
+export const needLines = (prop) => [prop && prop.needLine !== false ? (prop.change || {}).lineKey : '', ((prop && prop.change) || {}).fromKey].filter(Boolean);
+
+/**
+ * What the row shows (pure): { lines: [{ key, d, in, desc }], facts: [[label, value]] }. The bank line's words with account numbers
+ * masked (checks.maskAccounts), its amount and date; the payment as it is now (amount, method, paid date); the change. Never a name.
+ */
+export function inlineEvidence(prop, pay, lines) {
+  const ch = prop.change || {}, t = prop.target || {};
+  const out = { lines: [], facts: [] };
+  for (const k of needLines(prop)) {
+    const l = lines.get(k);
+    out.lines.push({ key: k, d: String(l.d || ''), in: c2(l.in), desc: maskAccounts(String(l.desc || '')), ...(k === ch.fromKey ? { from: true } : {}) });
+  }
+  if (pay) out.facts.push([`${pay.no} now`, `${R(pay.amount)} · ${pay.method || 'no method'} · paid ${pay.paidOn || 'no date'}`]);
+  else if (t.bp) out.facts.push(['Member', String(t.bp)]);
+  const change = {
+    setMethod: () => `method ${ch.was || (pay && pay.method) || ''} to ${ch.method}`,
+    setPaidDate: () => `paid date ${ch.was || (pay && pay.paidOn) || ''} to ${ch.date} (the bank line's date: ${(lines.get(ch.lineKey) || {}).d || ''})`,
+    tieHandMoney: () => `tie the bank line to money paid ahead added by hand (${R(ch.amount)}${ch.day ? `, ${ch.day}` : ''})`,
+    untieSecondLine: () => `take ${t.payNo} off bank line ${String(ch.fromKey || '').slice(0, 7)}; it stays on ${String(ch.lineKey || '').slice(0, 7)}`,
+  }[prop.kind];
+  if (change) out.facts.push(['Change', change()]);
+  if (prop.reason) out.facts.push(['Why', String(prop.reason)]);
+  return out;
 }

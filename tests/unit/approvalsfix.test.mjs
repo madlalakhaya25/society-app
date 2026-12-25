@@ -316,7 +316,7 @@ test('the stamp of kept reads says which documents it counted (migration 2026122
 
 test('the inbox page: no tick box on a row that cannot be acted on, batches with progress, one tidy summary, harmless reasons neutral', () => {
   const p = src('web/admin/approvals.js');
-  assert.match(p, /import \{ sendInBatches, summaryText \} from '\.\/apbatch\.js'/);
+  assert.match(p, /import \{ sendInBatches, summaryText, afterStopText \} from '\.\/apbatch\.js'/);
   assert.match(p, /const tickable = \(r\) => !!r\.tick/);
   assert.match(p, /const goesNow = \(r\) => tickable\(r\) && !r\.skipAll/);
   assert.match(p, /waiting for a second admin/);

@@ -87,8 +87,19 @@ async function sha256hex(text) {
  */
 export async function depositId(line) {
   if (!(cents(line && line.in) > 0)) return '';
-  return 'line' + (await sha256hex(`${line.d}|${Number(line.in).toFixed(2)}|${Number(line.bal).toFixed(2)}`)).slice(0, 24);
+  const text = `${line.d}|${Number(line.in).toFixed(2)}|${Number(line.bal).toFixed(2)}`;
+  // 2.88.3: the same line always gives the same id, so each is worked out once in this server's memory. Every bulk accept of "set the
+  // method" worked out all 946 bank lines' ids again for every row (about 50 ms of the server's 2 s of CPU a row): "CPU Time exceeded".
+  const known = IDS.get(text);
+  if (known) return known;
+  const id = 'line' + (await sha256hex(text)).slice(0, 24);
+  if (IDS.size >= IDS_MAX) IDS.delete(IDS.keys().next().value); // the oldest first
+  IDS.set(text, id);
+  return id;
 }
+/** depositId's answers kept (the line's date, money in and balance => id): at most IDS_MAX, a few hundred KB. */
+const IDS = new Map();
+const IDS_MAX = 20000;
 /** Map(old deposit id => line key) for the money-in lines given. */
 export async function depositIds(lines) {
   const out = new Map();

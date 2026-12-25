@@ -16,7 +16,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api${LOCAL ? '' : '?forceFunctionRegion=eu-west-1'}`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.88.2';
+export const VERSION = '2.88.3';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -229,7 +229,7 @@ export async function call(fn, data = {}) {
     const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.network = true; throw e;
   }
   const b = await r.json().catch(() => ({}));
-  if (!b.error && r.status >= 500) { reportIssue({ action: fn, data, type: 'server', status: r.status, what: whatOf(fn, data), ms: Date.now() - t0 }); const e = new Error(SORRY); e.network = true; throw e; }
+  if (!b.error && r.status >= 500) { reportIssue({ action: fn, data, type: 'server', status: r.status, what: whatOf(fn, data), ms: Date.now() - t0 }); const e = new Error(SORRY); e.network = true; e.status = r.status; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token && !member.viewing) member.signOut();
     if (b.error.code === 'unauthenticated' && admin.pinToken) clearPin();

@@ -4,10 +4,19 @@
 // Confirm at most 10 that change money and 25 in all). The page now splits what is ticked into batches of those limits and sends them
 // one after another, saying how far it is ("Accepting 26–50 of 82…"). A batch that is refused or does not reach the server stops the
 // run: the page says what was done and that the rest can be sent again. Rows the server turned down one by one do not stop it.
+// 2.88.3 ("0 of 82 accepted", 25 Dec 2026: the server ran out of CPU after saving 23 of the first 25, and the page said none were done):
+// the server now stops by itself before its time runs out and answers with the rows it did not reach (stoppedForTime, remaining); they
+// go first in the next call, so one tap still sends every row. Claude's proposals go 10 at a time (each is checked against every bank
+// record again), so the page says how far it is more often. When a call fails all the same (no signal, or the server stopped), the page
+// reads the inbox again and says what really happened (afterStopText): "23 of 82 accepted before the server stopped; 59 left".
 // Pure (no page access): the unit tests check it.
 
 /** The limits the server sends with the inbox (adminApprovals limits), or the same numbers when they are missing. */
-const lims = (l = {}) => ({ step: Number(l.step) > 0 ? Number(l.step) : 25, money: Number(l.money) > 0 ? Number(l.money) : 10, records: Number(l.records) > 0 ? Number(l.records) : 25 });
+const lims = (l = {}) => ({ step: Number(l.step) > 0 ? Number(l.step) : 25, money: Number(l.money) > 0 ? Number(l.money) : 10, records: Number(l.records) > 0 ? Number(l.records) : 25,
+  heavy: Number(l.heavy) > 0 ? Number(l.heavy) : HEAVY });
+/** 2.88.3: a batch with any of Claude's proposals in it holds at most this many (each one reads every bank record to be checked again). */
+export const HEAVY = 10;
+const isHeavy = (r) => !!r && r.group === 'prop';
 
 /**
  * The keys to send, in batches the server accepts: [[key, ...], ...]. rows: [{ key, changes: 'money' | 'records' | 'notes' }], in the
@@ -16,14 +25,15 @@ const lims = (l = {}) => ({ step: Number(l.step) > 0 ? Number(l.step) : 25, mone
  */
 export function batchesOf(step, rows, limits) {
   const l = lims(limits), out = [], seen = new Set();
-  let cur = [], money = 0;
+  let cur = [], money = 0, heavy = false;
   for (const r of rows || []) {
     if (!r || !r.key || seen.has(r.key)) continue;
     seen.add(r.key);
-    const m = step === 'confirm' && r.changes === 'money' ? 1 : 0;
-    const full = step === 'confirm' ? cur.length >= l.records || money + m > l.money : cur.length >= l.step;
-    if (full && cur.length) { out.push(cur); cur = []; money = 0; }
-    cur.push(r.key); money += m;
+    const m = step === 'confirm' && r.changes === 'money' ? 1 : 0, h = heavy || isHeavy(r);
+    const most = Math.min(step === 'confirm' ? l.records : l.step, h ? l.heavy : Infinity);
+    const full = cur.length >= most || (step === 'confirm' && money + m > l.money);
+    if (full && cur.length) { out.push(cur); cur = []; money = 0; heavy = false; }
+    cur.push(r.key); money += m; heavy = heavy || isHeavy(r);
   }
   if (cur.length) out.push(cur);
   return out;
@@ -37,25 +47,32 @@ export function busyText(step, from, to, n) {
 }
 
 /**
- * Sends the batches one after another. send(keys) -> the server's answer ({ results }), or throws. onBatch({ from, to, n, results })
- * after each answer (the page marks those rows). Stops at the first batch that throws (no signal, or the server refused the batch).
- * Returns { results: every row's answer so far, sent: rows answered, n, stopped: { from, to, error } or null }.
+ * Sends the batches one after another. send(keys) -> the server's answer ({ results, stoppedForTime?, remaining? }), or throws.
+ * onBatch({ from, to, n, results }) after each answer (the page marks those rows). 2.88.3: rows the server did not reach (it stopped
+ * for time) go first in the next batch. Stops at the first batch that throws (no signal, the server stopped, or it refused the batch),
+ * and when the server answered none of a batch (so a run always ends). Returns { results: every row's answer so far, sent: rows
+ * answered, n, stopped: { from, to, error, keys (that batch), left (every key not answered), network, status } or null }.
  */
 export async function sendInBatches(step, rows, limits, send, onBatch = () => {}, onStart = () => {}) {
-  const batches = batchesOf(step, rows, limits), n = batches.reduce((t, b) => t + b.length, 0);
-  const results = [];
-  let from = 1;
-  for (const keys of batches) {
-    const to = from + keys.length - 1;
+  let queue = [], seen = new Set();
+  for (const r of rows || []) if (r && r.key && !seen.has(r.key)) { seen.add(r.key); queue.push(r); }
+  const n = queue.length, results = [];
+  const stop = (from, to, keys, error, e) => ({ results, sent: results.length, n,
+    stopped: { from, to, error, keys, left: queue.map((r) => r.key), network: !!(e && e.network), status: Number((e && e.status) || 0) } });
+  while (queue.length) {
+    const keys = batchesOf(step, queue, limits)[0], from = results.length + 1, to = from + keys.length - 1;
     onStart({ from, to, n, text: busyText(step, from, to, n) });
     let r;
     try { r = await send(keys, busyText(step, from, to, n)); } catch (e) {
-      return { results, sent: results.length, n, stopped: { from, to, error: String((e && e.message) || e || 'Could not reach the system.') } };
+      return stop(from, to, keys, String((e && e.message) || e || 'Could not reach the system.'), e);
     }
-    const got = (r && r.results) || [];
+    const got = ((r && r.results) || []).filter((x) => x && keys.includes(x.key));
+    if (!got.length) return stop(from, to, keys, 'The server did not get to any of them.', null);
     results.push(...got);
-    onBatch({ from, to, n, results: got });
-    from = to + 1;
+    onBatch({ from, to: from + got.length - 1, n, results: got });
+    // Whatever the server did not answer (it stopped for time: remaining) goes first next time; the rest keep their order.
+    const answered = new Set(got.map((x) => x.key));
+    queue = queue.filter((q) => !answered.has(q.key));
   }
   return { results, sent: results.length, n, stopped: null };
 }
@@ -69,4 +86,40 @@ export function summaryText(step, out) {
   const head = `${good} of ${out.n} ${ED[step] || 'done'}`;
   if (!out.stopped) return head;
   return `${head}. Stopped at ${out.stopped.from}–${out.stopped.to}: ${out.stopped.error} Nothing after that was sent: tick them again and tap to send the rest.`;
+}
+
+/**
+ * 2.88.3: has this row's step been done, by the inbox as read again (rowsNow: the server's rows)? A row no longer in the inbox is done
+ * (it waits for nobody now); a row still there is done when its next step is no longer this one (accepted: it waits for a second admin).
+ */
+export function doneNow(step, row) {
+  if (!row) return true;
+  if (step === 'accept') return row.next !== 'accept' || ['yours', 'waiting', 'confirm'].includes(row.state);
+  if (step === 'confirm') return row.next !== 'confirm';
+  return false; // turned down: the row is gone
+}
+
+/**
+ * 2.88.3: after a run that stopped because a call failed (no answer: the server stopped, or no signal), the page reads the inbox again
+ * and says what really happened, never "0 of 82" when rows were saved: "23 of 82 accepted before the server stopped; 59 left. Tick them
+ * again and tap to send the rest." rowsNow: the inbox's rows as read again. A batch the server refused with a reason (it answered)
+ * keeps summaryText. Returns { text, done: keys done in the failed batch, left: keys still to do }.
+ */
+export function afterStopText(step, out, rowsNow) {
+  const s = out && out.stopped;
+  if (!s) return { text: summaryText(step, out), done: [], left: [] };
+  if (!rowsNow && (s.network || s.status)) {
+    const good = (out.results || []).filter((x) => x && (x.ok || x.already)).length;
+    return { text: `${good} of ${out.n} ${ED[step] || 'done'}, and maybe more: the answer did not reach the page. Open Approvals again to see which were done.`, done: [], left: s.left || [] };
+  }
+  const byKey = new Map((rowsNow || []).map((r) => [r.key, r]));
+  const good = (out.results || []).filter((x) => x && (x.ok || x.already)).length;
+  const done = (s.keys || []).filter((k) => doneNow(step, byKey.get(k)));
+  const left = (s.left || []).filter((k) => !done.includes(k));
+  if (!s.network && !s.status) return { text: summaryText(step, out), done, left };
+  const how = s.status >= 500 ? 'before the server stopped' : 'before the connection was lost';
+  const total = good + done.length, word = ED[step] || 'done';
+  const text = left.length ? `${total} of ${out.n} ${word} ${how}; ${left.length} left. Tick them again and tap to send the rest.`
+    : `${total} of ${out.n} ${word}. The answer did not reach the page, but every one was done.`;
+  return { text, done, left };
 }
