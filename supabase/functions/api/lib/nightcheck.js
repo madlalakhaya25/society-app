@@ -37,7 +37,7 @@ import { caseIndex, caseOf } from './moneycases.js';
 import { familyMoney, paidSoFar } from './parts.js';
 import { bankGap, groupLines, headline } from './bankgap.js';
 import { memoryMap } from './payers.js';
-import { depositKeys, depositIds, rands } from './banklines.js';
+import { depositKeys, depositIds, rands, handTied } from './banklines.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 import { recordFault } from './errlog.js'; // 2.64.0: a read the night check could not make is a fault too
 import { isDepositMethod } from './depositmatch.js'; // 2.75.0: a cash deposit is named as one
@@ -55,7 +55,8 @@ export function statementGap(d, s) {
     requests: d.requests || [], others: d.others || [], ties: d.statementLines || [], deposits: d.deposits || [], depositKey: depositKeys(d.deposits || [], d.bankLines, ids),
     outLines: d.bankOut || [], members: d.members || [], payers: d.payers || [], noAuto: new Set(d.bankLines.filter((l) => l.noAuto).map((l) => l.key)),
     // 2.59.0: the members (names, cellphone numbers) and the payer memory for the matching, as the screen has them (adminbankgap.js).
-    people: (d.members || []).filter((m) => m && m.bp).map((m) => ({ bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '' })), memory: memoryMap(d.payerMemory || []) });
+    people: (d.members || []).filter((m) => m && m.bp).map((m) => ({ bp: m.bp, n: m.name || '', s: m.surname || '', c: m.cell || '' })), memory: memoryMap(d.payerMemory || []),
+    handLines: d.bankLines.filter(handTied) }); // 2.85.0: lines tied to money added by hand
 }
 
 const c2 = ledger.cents;

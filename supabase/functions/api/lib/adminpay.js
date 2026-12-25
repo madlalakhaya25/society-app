@@ -18,6 +18,7 @@ import { giftContexts, giftReads, giveFromPayment } from './boost.js';
 import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
+import { handTied, HAND_TIED } from './banklines.js'; // 2.85.0
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
@@ -760,11 +761,14 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const lk = key ? String(key) : '';
   if (lk && (nums.length < 2 || lineKey({ d: paidOn, in: nums[0], out: 0, fee: Number(fee || 0), bal: nums[1] }) !== lk)) fail('This bank line does not match its key. Choose the statement again.');
   const slRef = lk ? db().doc(`societies/${sid}/statementLines/${lk}`) : null;
-  const refs = slRef ? [...deps, slRef] : deps;
+  // 2.85.0: the saved line too: one tied to money added by hand (tieHandMoney) is that money, never recorded again.
+  const blRef = lk ? db().doc(`societies/${sid}/bankLines/${lk}`) : null;
+  const refs = slRef ? [...deps, slRef, blRef] : deps;
   // 2.30.0: "already recorded as P-…". Checked here for a quick answer, and again in the transaction that saves the payment (claim).
   // 2.48.0: a line whose payment was rejected or undone is free again, unless it is the same money as another payment (lineHolder).
   const used = async (all, tx = null) => {
-    const snaps = all.slice(0, deps.length), sl = slRef ? all[deps.length] : null;
+    const snaps = all.slice(0, deps.length), sl = slRef ? all[deps.length] : null, bl = blRef ? all[deps.length + 1] : null;
+    if (bl && bl.exists && handTied(bl.data())) fail(HAND_TIED);
     if (sl && sl.exists) {
       const nos = (sl.data().payNos || []);
       // 2.72.2 (a hands-on test: the money check's "Record all" recorded lines just marked "Dealt with"): a line with a note and no

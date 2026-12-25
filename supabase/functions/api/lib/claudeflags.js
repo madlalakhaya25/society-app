@@ -146,6 +146,7 @@ export function paidRule(t, { m = null, owing = [], line = null, tie = '', waiti
   if (!line) return { stop: `${lineKey} is not a line of a saved bank statement. An admin saves the statement in Bank vs app first.` };
   if (!(Number(line.in) > 0)) return { stop: `${lineKey} is not money in.` };
   if (line.park) return { stop: `${lineKey} is parked in Bank vs app: an admin already looked at it.` };
+  if (line.handTie && line.handTie.entry) return { stop: `${lineKey} is tied to money paid ahead added by hand: its money is recorded.` }; // 2.85.0
   if (tie) return { stop: `${lineKey} is already ${tie}: its money is recorded.` };
   if (waiting.length) return { stop: `${bp} has a payment waiting for a check (${waiting.map((p) => p.no).join(', ')}): that may be this money.` };
   const near = recent.filter((p) => Math.abs(Number(p.amount) - Number(line.in)) <= NEAR_RAND && p.paidOn && Math.abs(Date.parse(p.paidOn) - Date.parse(line.d)) / DAY <= NEAR_DAYS);
@@ -219,6 +220,35 @@ export function payoutRule(t, { r = null, now = Date.now() } = {}) {
   const days = Math.floor((now - ms(one.paidAt)) / DAY);
   if (days < PROOF_DAYS) return { stop: `${what} was paid less than ${PROOF_DAYS} days ago: the proof may still come.` };
   return { bp: r.bp, no, reason: `${what}: ${rand(Number(one.amount || 0))} paid to the family on ${day(one.paidAt)}, with no proof from the bank after ${days} days.` };
+}
+
+/**
+ * 2.85.0 (a bug of 2.84.2: P-0904 and P-0916, one bank line, were refused as "The bank shows 2 lines"): the bank lines tied to these
+ * payments, each saved bank line once (pure), as topup.js bankRecords reads them (2.84.1). A deposit recorded before 2.56.0 has no
+ * lineKey; it is the line banklines.depositKeys gives it (its old id, or the one line of its date and amount), so it and the statement
+ * line record of the same line are one line. A record that is no saved line stays a line of its own (it may be other money).
+ *   stLines: statement line records ({ key or id, d, amount, payNos }); deposits: ({ id, status, payNo, alsoPays, lineKey, date, amount });
+ *   bank: { lines: the saved bank lines, depKey: banklines.depositKeys }; nos: the payment numbers.
+ * Returns [{ key, d, amount }], one a line. Deposits assigned or set aside count, as before.
+ */
+export function linesOf({ stLines = [], deposits = [], bank = {}, nos = [] } = {}) {
+  const saved = new Map(((bank && bank.lines) || []).filter((l) => l && l.key).map((l) => [String(l.key), l]));
+  const depKey = (bank && bank.depKey) || new Map(), want = new Set(nos.map(String)), out = new Map();
+  const put = (key, d, amount) => {
+    const l = saved.get(key);
+    if (!out.has(key)) out.set(key, l ? { key, d: String(l.d || d || ''), amount: Number(l.in || amount || 0) } : { key, d: d || '', amount: Number(amount || 0) });
+  };
+  for (const l of stLines || []) {
+    const key = String((l && (l.key || l.id)) || '');
+    if (key && (l.payNos || []).some((n) => want.has(String(n)))) put(key, l.d, l.amount);
+  }
+  for (const d of deposits || []) {
+    if (!d || !['assigned', 'set aside'].includes(d.status)) continue;
+    if (![d.payNo, ...(Array.isArray(d.alsoPays) ? d.alsoPays : [])].some((n) => n && want.has(String(n)))) continue;
+    const k = depKey.get(d.id) || (d.lineKey && saved.has(d.lineKey) ? d.lineKey : '');
+    put(k || `deposit:${d.id}`, d.date, d.amount);
+  }
+  return [...out.values()];
 }
 
 /**

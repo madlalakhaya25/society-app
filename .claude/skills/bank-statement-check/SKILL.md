@@ -348,6 +348,32 @@ and C numbers, dates, rands). A flag the records do not show is refused, with wh
    their reason (the activity log has only the flag's numbers). A payout proof's amount, date or account holder cannot be flagged yet (you cannot open payout proofs).
 4. Tell the owner: "N flags are on the cards (Flagged by Claude)". Never tell a member about a flag, and never name anyone in one.
 
+## 6l. The bank-line tools: copies, hand money, cash methods (robot key only, 2.85.0)
+Three kinds of Claude's proposals that change records, never money (section 3 lessons of 24 Dec). Each kind is OFF until a super
+admin switches that kind on (Fix the money > Claude's proposals; Claude's proposals on is not enough). Two different admins, as in 6j;
+a confirmed one can be put back within 30 days. Members see nothing new.
+1. Find candidates (read only, numbers only): `node tools/money/robot.mjs candidates copies`, `... ties`, `... methods`. A candidate
+   is a hint from the records, never proof: check each against the statement (and the slip) first, as in steps 6a to 6d.
+   - **copies**: a payment waiting for its first check, recorded from a bank line that already backs a confirmed payment of the same
+     member (the statement recorded twice), or that is the money an admin added by hand on the line's day. Before you propose: is there
+     another line of the same money near it (2 deposits of R150 two days apart are two real payments)? The server refuses one 3 days
+     or less from a free line of the same money, but look wider yourself.
+   - **ties**: money paid ahead an admin added by hand, with exactly one free bank line that fits (same amount, 7 days, the line names
+     that member alone). `several` lists the ones with more than one line: leave those to a person.
+   - **methods**: confirmed "Cash to an admin" payments whose one bank line, tied to them alone, says "Payment Received" (EFT) or a
+     cash or ATM deposit (Cash deposit).
+2. Add them to fixes.json and run `node tools/money/robot.mjs propose fixes.json`:
+   `{ "kind": "removeCopy", "payNo": "P-0110", "lineKey": "L…", "copyOf": "P-0101", "reason": "same line 3 Dec R150 recorded twice" }`
+   (copyOf is the confirmed payment, or the hand entry `crd-BP-0042-…` the candidates list gives);
+   `{ "kind": "tieHandMoney", "bp": "BP-0042", "entry": "crd-BP-0042-…", "lineKey": "L…", "reason": "bank line 3 Dec R150 is the money added by hand 4 Dec" }`;
+   `{ "kind": "setMethod", "payNo": "P-0101", "lineKey": "L…", "method": "EFT", "reason": "bank line 3 Dec shows payment received" }`.
+3. The server checks each again and refuses with why: a copy that is cash or a slip with no bank line, in a cash batch, a top-up, with
+   anything else on the line, near another free line of the same money, or whose removal could put the member on hold for days
+   already past; a line that is parked, tied, recorded or held by another proposal; a hand entry already held by a line; a payment of
+   the same money with no bank line (it may be that line's money); a method the line does not show, or a line that is not the
+   payment's amount (up to R5 more on a cash deposit). Caps: the money each is about counts (R500 a proposal, R2,000 a day).
+4. Tell the owner: "N bank-line proposals are in Fix the money > Claude's proposals" and which kinds are still switched off.
+
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
   answer to "is slow paying because of missing captures" (usually: only a little of it).

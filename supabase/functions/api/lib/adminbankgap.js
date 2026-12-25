@@ -27,7 +27,7 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { askFix, registerFix, fixOnce } from './fixes.js';
 import { continuity } from './checks.js';
-import { cleanStatement, depositIds, depositId, depositKeys, depositKeyPlan, rands, cents, STATEMENT_ID } from './banklines.js';
+import { cleanStatement, depositIds, depositId, depositKeys, depositKeyPlan, rands, cents, STATEMENT_ID, handTied } from './banklines.js';
 import { bankGap, headline } from './bankgap.js';
 import { bankLineNos } from './banked.js';
 import { overLines } from './linetotals.js';
@@ -81,7 +81,7 @@ export async function tieFacts(sid) {
 /** 2.72.0: the cash batches not tied yet and not deleted (cashBatches/{CB-…}), as batchMatch takes them. */
 export const openBatches = (f) => (f.batches || []).filter((b) => b && b.status === 'open').map((b) => ({ no: b.no, payNos: b.payNos || [], total: cents(b.total), day: b.day }));
 /** The free money-in lines (no tie, no note, not recorded, not parked). */
-const freeLines = (f) => f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key) && !l.park);
+const freeLines = (f) => f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key) && !l.park && !handTied(l));
 /** 2.72.0: which free lines are which cash batches (cashBatch.js). A line put back is never tied by the app again. */
 export function batchNow(f) {
   const status = new Map(f.payments.map((p) => [p.no, p.status]));
@@ -107,11 +107,13 @@ export async function matchNow(sid, f) {
  * deposit recorded from it is another payment (its old id, or its lineKey).
  */
 async function lineBusy(sid, tx, line, payNos) {
-  const refs = [db().doc(`${S(sid)}/statementLines/${line.key}`)];
+  // 2.85.0: the saved line itself too: a line tied to money added by hand (tieHandMoney) is used.
+  const refs = [db().doc(`${S(sid)}/statementLines/${line.key}`), db().doc(`${S(sid)}/bankLines/${line.key}`)];
   const old = await depositId(line);
   if (old) refs.push(db().doc(`${S(sid)}/deposits/${old}`));
-  const [st, dep] = await tx.getAll(...refs);
+  const [st, bl, dep] = await tx.getAll(...refs);
   if (st && st.exists) return `bank line ${short(line.key)} is already tied or has a note`;
+  if (bl && handTied(bl.data())) return `bank line ${short(line.key)} is tied to money added by hand`;
   const d = dep && dep.exists ? dep.data() : null;
   if (d && d.status === 'assigned' && d.payNo && !payNos.includes(d.payNo)) return `bank line ${short(line.key)} was recorded as ${d.payNo}`;
   return '';
@@ -263,7 +265,7 @@ export async function gapFor(sid, id, society = null) {
   const byKey = new Map(lines.map((l) => [l.key, l])), mine = rec ? (rec.keys || []).map((k) => byKey.get(k)).filter(Boolean) : [];
   const gap = bankGap({ statement: { id: `${s.from}_${s.to}`, from: s.from, to: s.to, opening: s.opening, closing: s.closing }, lines: mine, entries, payments, requests, others, ties,
     deposits, depositKey: depositKeys(deposits, lines, await depositIds(lines)), outLines, members: withFullCredit(members, credits), payers: ppl.payers, people: ppl.people,
-    noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), memory: ppl.memory, autoOff: !auto });
+    noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), memory: ppl.memory, autoOff: !auto, handLines: lines.filter(handTied) });
   // Claude's suggestions, kept on the lines (adminTieAsk): shown as "Suggested by Claude", with its reason, in the likely group. Only
   // while every line of the suggestion is still free (not tied, noted or recorded).
   const busy = new Set(ties.map((t) => t.key));
@@ -340,6 +342,7 @@ export async function checkTies(sid, ties) {
     const why = ls.some((l) => !l) ? 'a bank line is not saved: save the statement first'
       : ls.some((l) => !(cents(l.in) > 0)) ? 'only money-in lines are tied to payments'
         : ls.some((l) => f.tied.has(l.key)) ? 'a bank line is already tied or has a note'
+        : ls.some(handTied) ? 'a bank line is tied to money added by hand'
           : ls.some((l) => f.viaDeposit.has(l.key) && !t.payNos.includes(f.viaDeposit.get(l.key).payNo)) ? 'a bank line was recorded as another payment'
             : ps.some((p) => !p || p.status !== 'confirmed') ? 'a payment is not confirmed (confirm it first, in To do)'
               : ps.some((p) => f.lineNos.has(p.no)) ? 'a payment already has a bank line'
@@ -529,7 +532,7 @@ export async function routeChecked(sid, admin, list) {
     if (!line) { out.notSaved.push(x.key); continue; }
     const had = tieBy.get(x.key);
     if (had) { if ((had.payNos || []).slice().sort().join('+') === x.payNos.slice().sort().join('+')) out.already += 1; else out.busy += 1; continue; }
-    if (f.viaDeposit.has(x.key)) { out.busy += 1; continue; }
+    if (f.viaDeposit.has(x.key) || handTied(line)) { out.busy += 1; continue; }
     const over = overLines([{ key: x.key, amount: Number(line.in), payNos: x.payNos }], f.ties, f.payments);
     if (over.length) { out.over.push(...over); continue; }
     if (claude) {

@@ -82,7 +82,7 @@ function sets() {
 const CASH_LINE = /\b(?:cash|atm)\b/i;
 
 export function bankGap({ statement, lines = [], entries = [], payments = [], requests = [], others = [], ties = [], deposits = [], depositKey = new Map(),
-  outLines = [], members = [], payers = [], people = [], noAuto = new Set(), memory = new Map(), autoOff = false } = {}) {
+  outLines = [], members = [], payers = [], people = [], noAuto = new Set(), memory = new Map(), autoOff = false, handLines = [] } = {}) {
   const s = statement || {}, from = s.from, to = s.to, inP = (d) => !!d && d >= from && d <= to;
   const U = sets(), items = new Map();
   const put = (id, it) => { items.set(id, it); U.add(id); };
@@ -160,11 +160,22 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (d.status === 'assigned' && d.payNo) tieTo(k, [d.payNo, ...(d.alsoPays || [])].filter(holds), 'admin', d.date || '');
     else if (d.status === 'set aside' && lineBy.has(k)) flag(k, { note: true });
   }
+  // 2.85.0 (tieHandMoney, banktools.js): a bank line tied to money paid ahead an admin added by hand is that money. handLines: every
+  // saved line so tied (in any statement), so a hand entry whose line is in another statement is only timing here.
+  const handOf = new Map();
+  for (const l of [...(handLines || []), ...lines]) if (l && l.handTie && l.handTie.entry) handOf.set(l.handTie.entry, l);
+  for (const [id, l] of handOf) {
+    if (lineBy.has(l.key)) {
+      flag(l.key, { how: 'hand' });
+      if (items.has(id)) U.join(l.key, id); else far(l.key, apart(l.handTie.day, l.d));
+    } else if (items.has(id)) far(id, apart((items.get(id).e || {}).day, l.d), false, l.d);
+  }
   // A credit added by hand that a line proves (the admin split one deposit in two, before members could pay ahead).
   if (members.length) {
     const { proved } = lineRest({ lines: (ties || []).filter((t) => /^L/.test(String(t.key || ''))), payments, members });
     for (const [key, { bp, entry }] of proved) {
       const id = ledger.creditEntryId(bp, rules.toMs(entry.at));
+      if (handOf.has(id)) continue; // tied to its own line by two admins
       if (lineBy.has(key) && items.has(id)) U.join(key, id);
     }
   }
@@ -199,7 +210,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   // Matching for what is not tied: money-in lines alone, confirmed payments alone (tiematch.js).
   const loneLines = [], lonePays = [], payOf = new Map(payments.map((p) => [p.no, p]));
   for (const b of bundles.values()) {
-    if (b.bank.length && !b.app.length && !b.f.note && !b.f.wait) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park) loneLines.push(m.line); }
+    if (b.bank.length && !b.app.length && !b.f.note && !b.f.wait) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park && !m.line.handTie) loneLines.push(m.line); }
     if (!b.bank.length && b.app.length && !b.f.note) {
       const nos = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))];
       if (nos.length === 1 && b.app.reduce((t, x) => t + x.amt, 0) > 0) { const p = payOf.get(nos[0]); if (p && p.status === 'confirmed' && !p.topUpOf) lonePays.push(payRow(p)); }

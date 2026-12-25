@@ -207,6 +207,7 @@ export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, cho
     const inAmt = r2(chosen.in);
     if (!(inAmt > 0)) return { stop: 'That bank line is not money in.' };
     if (chosen.park || (parked || []).includes(chosen.key)) return { stop: 'That bank line is parked in Bank vs app. Take it off the parked list first.' };
+    if (chosen.hand) return { stop: 'That bank line is tied to money paid ahead that an admin added by hand, so it is already counted.' }; // 2.85.0
     if (chosen.pendingTopUp && chosen.pendingTopUp !== p.no) return { stop: `That bank line is held for top-up ${chosen.pendingTopUp}, waiting for a check.` };
     if (Math.abs(inAmt - amt) >= CENT) return { stop: `The bank line shows ${rand(inAmt)}. The real amount must be exactly that.` };
     const tied = ((chosenTie && chosenTie.payNos) || []).filter(live);
