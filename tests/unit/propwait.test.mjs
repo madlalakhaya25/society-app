@@ -25,9 +25,9 @@ test('To do counts only what this admin may do: proposed and mayAccept yes, acce
   ];
   assert.deepStrictEqual(proposalsWaiting(list), { accept: 1, confirm: 2, n: 3 });
   assert.deepStrictEqual(proposalsWaiting(undefined), { accept: 0, confirm: 0, n: 0 });
-  assert.deepStrictEqual(proposalsLine(proposalsWaiting(list), true), { label: "Claude's proposals: 3 wait for you", sub: '1 to accept · 2 to confirm' });
-  assert.deepStrictEqual(proposalsLine({ accept: 0, confirm: 1, n: 1 }, true), { label: "Claude's proposals: 1 waits for you", sub: '1 to confirm' });
-  assert.deepStrictEqual(proposalsLine({ accept: 2, confirm: 0, n: 2 }, true), { label: "Claude's proposals: 2 wait for you", sub: '2 to accept' });
+  assert.deepStrictEqual(proposalsLine(proposalsWaiting(list), true), { label: "Claude's proposals: 3 wait for you", sub: '1 to accept · 2 to confirm', n: 3 });
+  assert.deepStrictEqual(proposalsLine({ accept: 0, confirm: 1, n: 1 }, true), { label: "Claude's proposals: 1 waits for you", sub: '1 to confirm', n: 1 });
+  assert.deepStrictEqual(proposalsLine({ accept: 2, confirm: 0, n: 2 }, true), { label: "Claude's proposals: 2 wait for you", sub: '2 to accept', n: 2 });
 });
 
 test('who sees the line: full admins with something to do; a limited admin, or one who can act on none, sees nothing', () => {

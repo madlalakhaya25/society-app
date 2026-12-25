@@ -128,10 +128,13 @@ async function loadPropWait() {
   if (S.propWait && Date.now() - S.propWait.at < CALLS_MS) return;
   try { S.propWait = { at: Date.now(), w: proposalsWaiting((await run('adminProposals', { op: 'waiting' }, false)).list) }; } catch (e) { S.propWait = { at: Date.now(), w: null }; }
 }
-/** "Claude's proposals: 2 wait for you" (2 to accept · 1 to confirm), opening the proposals page. Nothing when none waits for this admin. */
+/**
+ * "Claude's proposals: 2 wait for you" (1 to accept · 1 to confirm), opening the proposals page, drawn as a To do row with its count in
+ * the badge (the whole sentence is what a screen reader says; at 320 px the sentence did not fit on two lines). Nothing when none waits.
+ */
 function propLine() {
   const l = proposalsLine(S.propWait && S.propWait.w, !!full());
-  return l ? `<button type="button" class="callline" data-go="proposals"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(l.label)}<small>${esc(l.sub)} ›</small></span></button>` : '';
+  return l ? `<button type="button" data-go="proposals" aria-label="${esc(`${l.label}: ${l.sub}`)}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Claude's proposals<small>${esc(l.sub)}</small></span><span class="badge">${l.n}</span></button>` : '';
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
 function callLines() {

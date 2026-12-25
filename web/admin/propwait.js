@@ -19,12 +19,12 @@ export function proposalsWaiting(list) {
 
 /**
  * To do's line, or null: full admins only, and only when something waits for them. { label: "Claude's proposals: 3 wait for you",
- * sub: "2 to accept · 1 to confirm" }.
+ * sub: "2 to accept · 1 to confirm", n: 3 } (the row shows "Claude's proposals", the sub and n in its badge; label is read out).
  */
 export function proposalsLine(w, isFull) {
   if (!isFull || !w || !(w.n > 0)) return null;
   const parts = [w.accept ? `${w.accept} to accept` : '', w.confirm ? `${w.confirm} to confirm` : ''].filter(Boolean);
-  return { label: `Claude's proposals: ${w.n} ${w.n === 1 ? 'waits' : 'wait'} for you`, sub: parts.join(' · ') };
+  return { label: `Claude's proposals: ${w.n} ${w.n === 1 ? 'waits' : 'wait'} for you`, sub: parts.join(' · '), n: w.n };
 }
 
 /** May this admin open the slip and the bank line on an accepted card? Only when they could confirm it once both are open. */

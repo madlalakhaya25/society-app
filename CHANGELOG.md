@@ -18,8 +18,9 @@ the bank line on it and then got no Confirm. Nothing changes for members.
   one at a time, never ticked with others. A full admin who is not a super admin is refused as before.
 
 ### Added
-- **To do: "Claude's proposals: N wait for you"** (full admins), split into "to accept" and "to confirm", opening the proposals page. It
-  counts only what this admin may do (the server's own rules); admins who can act on none see nothing. One small read, kept 2 minutes.
+- **To do: Claude's proposals that wait for you** (full admins): a row "Claude's proposals" with the count, split into "to accept" and
+  "to confirm" (read out as "Claude's proposals: N wait for you"), opening the proposals page. It counts only what this admin may do (the
+  server's own rules); admins who can act on none see nothing. One small read, kept 2 minutes.
 - **How-to videos** (full admins): two lines on how Claude's proposals work: A accepts; B opens the bank line and the slip, then confirms.
 
 ### Fixed
