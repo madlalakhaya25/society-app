@@ -116,7 +116,7 @@ test('the groups and their counts: proposals by kind first, in a fixed order, an
   const props = g.slice(0, 2).map((x) => [x.key, x.n, x.toAccept, x.toConfirm, x.toDismiss]).sort();
   assert.deepStrictEqual(props, [['prop:removeCopy', 1, 0, 1, 0], ['prop:setAmount', 2, 1, 1, 0]]);
   assert.deepStrictEqual(g.slice(2).map((x) => [x.key, x.n, x.toAccept, x.toConfirm, x.toDismiss]), [['tus', 1, 1, 0, 0], ['undo', 1, 1, 0, 0], ['flag', 1, 0, 0, 1]]);
-  assert.match(g.find((x) => x.key === 'prop:setAmount').label, /^Claude's proposals: /);
+  assert.match(g.find((x) => x.key === 'prop:setAmount').label, /^Proposals: set to the bank amount$/);
   assert.deepStrictEqual(AP.countsOf(rows), { n: 6, mine: 5, toAccept: 3, toConfirm: 1 }, 'Q-0002 waits for a different admin, not this one');
 });
 

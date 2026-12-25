@@ -231,8 +231,8 @@ const actions = {
     const g = (key, label, changes, list) => ({ key, label, changes, n: list.length, toAccept: list.filter((r) => r.next === 'accept').length, toConfirm: list.filter((r) => r.next === 'confirm').length, toDismiss: list.filter((r) => r.next === 'dismiss').length });
     const of = (k) => rows.filter((r) => (r.group === 'prop' ? `prop:${r.kind}` : r.group) === k);
     return { ok: true, rows, counts, super: true, chips: { wrong: 'Wrong record', fixed: 'Already fixed', unsure: 'Not sure' }, limits: { money: 10, records: 25, step: 25, openHours: 12 },
-      groups: [g('prop:setAmount', "Claude's proposals: Set a confirmed payment to its real amount", 'money', of('prop:setAmount')), g('tus', "Claude's top-up suggestions", 'money', of('tus')),
-        g('tie', 'Bank line ties Claude suggests', 'records', of('tie')), g('undo', 'Payments recorded twice (Claude suggests undo)', 'money', of('undo')), g('flag', "Claude's flags", 'notes', of('flag'))] };
+      groups: [g('prop:setAmount', 'Proposals: set to the bank amount', 'money', of('prop:setAmount')), g('tus', 'Top-ups Claude suggests', 'money', of('tus')),
+        g('tie', 'Bank line ties', 'records', of('tie')), g('undo', 'Recorded twice: undo', 'money', of('undo')), g('flag', "Claude's flags", 'notes', of('flag'))] };
   },
   adminApprovalOpen: { ok: true, key: 'undo:P-0421', slips: [{ payNo: 'P-0421', url: 'about:blank' }], lines: [{ key: 'L00000000000000bb', d: '2026-11-28', in: 75, bal: 1500, desc: 'MADE UP LINE BP-0106' }], facts: [['Copy of', 'P-0420']] },
   adminFixMoney: { ok: true, super: true,

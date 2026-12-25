@@ -45,7 +45,7 @@ function rowHtml(r) {
   const can = may === 'yes';
   const isOpen = opened.has(r.key);
   // 2.85.2: a super admin who may confirm one of Claude's proposals as the admin it works for does it on its own card, one at a time.
-  const over = r.mayOverride ? '<button class="link inl" type="button" data-go="proposals">Confirm it on its own card (you are responsible)</button>' : '';
+  const over = r.mayOverride ? '<button class="link inl" type="button" data-go="proposals">Confirm on its card</button>' : '';
   return `<div class="bgrow mrow" data-aprow="${esc(r.key)}"><label class="bgtick"><input type="checkbox" data-aptick="${esc(r.key)}" aria-label="Tick ${esc(r.no || r.key)}"${ticked.has(r.key) ? ' checked' : ''}></label>
     <div class="mbody"><p class="mhead"><span>${esc(r.what)}</span>${r.amount ? `<b class="amt">${esc(R(r.amount))}</b>` : ''}</p>
     ${r.why ? `<p class="mwhy">Why: ${esc(r.why)}</p>` : ''}
@@ -59,12 +59,15 @@ function groupHtml(g, rows) {
   const counts = [g.toAccept ? `${g.toAccept} to accept` : '', g.toConfirm ? `${g.toConfirm} to confirm` : '', g.toDismiss ? `${g.toDismiss} to look at` : ''].filter(Boolean).join(', ');
   const acceptAll = mine.some((r) => r.next === 'accept' && r.mayAccept === 'yes');
   const page = PAGE[mine[0] ? mine[0].group : ''] || null;
-  return `<details class="acc grp" open data-apgroup="${esc(g.key)}"><summary><span>${esc(g.label)} (${g.n})</span> <small class="muted">${esc(counts)}</small></summary>
-    <p class="mlinks"><button class="link inl" type="button" data-aptickall="${esc(g.key)}">Tick all</button>
-    ${acceptAll ? `<button class="link inl" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${esc(g.label.replace(/^Claude's proposals: /, ''))}</button>` : ''}</p>
+  // At 320 px: the summary is the short group name and its count only; what waits, the tools and the rows are in a card under it.
+  const n = mine.filter((r) => r.next === 'accept' && r.mayAccept === 'yes').length;
+  return `<details class="acc grp" open data-apgroup="${esc(g.key)}"><summary><span>${esc(g.label)} <small class="muted">${g.n}</small></span></summary>
+    <div class="card"><p class="muted">${esc(counts)}</p>
+    <div class="mlinks"><button class="link inl" type="button" data-aptickall="${esc(g.key)}">Tick all</button>
+    ${acceptAll ? `<button class="link inl" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${n}</button>` : ''}</div>
     ${mine.map(rowHtml).join('')}
-    ${page ? `<details class="acc"><summary><span>Do it by hand instead</span></summary><p class="muted">The older page still works: <button class="link inl" type="button" data-go="${esc(page[0])}">${esc(page[1])}</button>.</p></details>` : ''}
-  </details>`;
+    ${page ? `<details class="acc"><summary><span>Do it by hand instead</span></summary><div class="mlinks"><button class="link inl" type="button" data-go="${esc(page[0])}">Open ${esc(page[1])}</button></div></details>` : ''}
+  </div></details>`;
 }
 
 function paint(o) {

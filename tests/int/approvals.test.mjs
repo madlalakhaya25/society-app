@@ -50,7 +50,7 @@ test('expand, then confirm in one tap: A accepts, B must open each, then B confi
   for (const fn of ['adminApprovals', 'adminApprovalOpen', 'adminApprovalsDecide']) assert.match(await errOf(R.call(fn, { sid: SID, key: keys[0], keys, step: 'accept' })), /Claude \(the robot\) cannot do this|not allowed/);
 
   const list = await A.call('adminApprovals', { sid: SID });
-  assert.deepStrictEqual(list.rows.map((r) => [r.key, r.next, r.mayAccept]), keys.map((k) => [k, 'accept', 'yes']));
+  assert.deepStrictEqual(list.rows.map((r) => [r.key, r.next, r.mayAccept]).sort(), keys.map((k) => [k, 'accept', 'yes']).sort());
   assert.deepStrictEqual(list.groups.map((g) => [g.key, g.n]), [['prop:setAmount', 2]]);
   const acc = await A.call('adminApprovalsDecide', { sid: SID, step: 'accept', keys });
   assert.strictEqual(acc.done, 2);

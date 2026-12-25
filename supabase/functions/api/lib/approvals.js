@@ -43,16 +43,18 @@ export const CANNOT = Object.freeze({
  * kind's own label and what it changes) before these. changes: 'money' | 'records' | 'notes' (the Confirm limits).
  */
 export const GROUPS = Object.freeze([
-  ['tus', "Claude's top-up suggestions", 'money'],
-  ['tuw', 'Top-ups from Claude waiting for a second admin', 'money'],
-  ['tie', 'Bank line ties Claude suggests', 'records'],
-  ['rep', 'Bank line repairs Claude suggests', 'money'],
-  ['undo', 'Payments recorded twice (Claude suggests undo)', 'money'],
-  ['fix', 'Sent from here: waiting for a second admin', 'money'],
+  ['tus', 'Top-ups Claude suggests', 'money'],
+  ['tuw', 'Top-ups to confirm', 'money'],
+  ['tie', 'Bank line ties', 'records'],
+  ['rep', 'Bank line repairs', 'money'],
+  ['undo', 'Recorded twice: undo', 'money'],
+  ['fix', 'Sent: to confirm', 'money'],
   ['flag', "Claude's flags", 'notes'],
-  ['ask', "Claude's answers: it could not fix these", 'notes'],
+  ['ask', 'Claude could not fix', 'notes'],
 ]);
 const GROUP = new Map(GROUPS.map(([k, label, changes]) => [k, { key: k, label, changes }]));
+/** A proposal kind's short name, for a group heading that fits a 320 px phone (the kind's own label is on the card). */
+const SHORT = { setAmount: 'set to the bank amount', putBack: 'put back', topUp: 'top-ups', removeCopy: 'remove a copy', tieHandMoney: 'tie money added by hand', setMethod: 'set the method' };
 /** What a fix sent from the inbox changes (fixes.js kinds): a tie is a note, a repair can undo a payment. */
 const FIX_CHANGES = { tieLines: 'records', bankRepair: 'money' };
 
@@ -67,7 +69,7 @@ export const openId = (key) => String(key || '').replace(':', '_');
 export function groupOf(row) {
   if (row.group === 'prop') {
     const k = P.kindOf(row.kind);
-    return { key: `prop:${row.kind}`, label: `Claude's proposals: ${(k && k.label) || row.kind}`, changes: (k && k.changes) || 'money' };
+    return { key: `prop:${row.kind}`, label: `Proposals: ${SHORT[row.kind] || (k && k.label) || row.kind}`, changes: (k && k.changes) || 'money' };
   }
   if (row.group === 'fix') return { ...GROUP.get('fix'), changes: FIX_CHANGES[row.fixKind] || 'money' };
   return GROUP.get(row.group) || { key: row.group, label: row.group, changes: 'money' };
