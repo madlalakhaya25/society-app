@@ -22,7 +22,7 @@ import { memberCreditLine } from './reads.js';
 import { creditsCol } from './credits.js';
 import { rand } from './fmt.js';
 import { topUpPlan, bankTies, copiesOf, handCredit, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
-import { depositKeys, depositIds } from './banklines.js';
+import { depositKeys, depositIds, handTied, HAND_TIED } from './banklines.js';
 
 const S = (sid) => `societies/${sid}`;
 const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`${S(sid)}/${c}`)), key, c);
@@ -60,7 +60,7 @@ export async function topUpFacts(sid, no, key = '') {
   if (key && !ties.length) {
     const l = (await db().doc(`${S(sid)}/bankLines/${key}`).get()).data();
     if (!l) fail('That bank line was not found. Save the statement in Bank vs app first.');
-    chosen = { key, d: l.d, desc: l.desc || '', in: Number(l.in || 0), park: !!l.park };
+    chosen = { key, d: l.d, desc: l.desc || '', in: Number(l.in || 0), park: !!l.park, hand: handTied(l) };
     chosenTie = lines.find((x) => x.id === key) || null;
     chosenDeps = deposits.filter((d) => d.lineKey === key || bank.depKey.get(d.id) === key);
     payers = (await all(sid, 'payers', 'id').catch(() => [])).filter((x) => x && !x.removed);
@@ -80,6 +80,7 @@ export async function topUpFacts(sid, no, key = '') {
 async function lineFree(sid, sl, bl, tx) {
   if (!bl || !bl.exists) fail('That bank line was not found. Save the statement in Bank vs app first.');
   if (bl.data().park) fail('That bank line is parked in Bank vs app. Take it off the parked list first.');
+  if (handTied(bl.data())) fail(HAND_TIED); // 2.85.0
   if (!sl || !sl.exists) return;
   const nos = sl.data().payNos || [];
   if (!nos.length) fail('That bank line already has a note (dealt with). Put it back on the list in Bank vs app first if that is wrong.');
@@ -116,7 +117,7 @@ async function freeLines(sid, f, now) {
   const payers = (await all(sid, 'payers', 'id').catch(() => [])).filter((x) => x && !x.removed);
   const lines = f.bank.lines;
   const near = (d) => f.p.paidOn && d && Math.abs(Date.parse(d) - Date.parse(f.p.paidOn)) / 864e5 <= LINE_DAYS;
-  return lines.filter((l) => Number(l.in) > now + CENT && !tied.has(l.key) && !viaDeposit.has(l.key) && !l.park && near(l.d) && !lineOfMember(l, f.p.bp, payers))
+  return lines.filter((l) => Number(l.in) > now + CENT && !tied.has(l.key) && !viaDeposit.has(l.key) && !l.park && !handTied(l) && near(l.d) && !lineOfMember(l, f.p.bp, payers))
     .slice(0, 20).map((l) => ({ key: l.key, d: l.d, amount: Number(l.in), desc: String(l.desc || '').slice(0, 80) }));
 }
 

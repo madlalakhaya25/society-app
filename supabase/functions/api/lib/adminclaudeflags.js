@@ -19,7 +19,7 @@ import { asAdmin, log, notOwnBp, takeNo } from './adminauth.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as F from './claudeflags.js';
-import { depositId } from './banklines.js';
+import { depositKeys, depositIds } from './banklines.js';
 
 const S = (sid) => `societies/${sid}`;
 const col = (sid, c) => db().collection(`${S(sid)}/${c}`);
@@ -45,22 +45,33 @@ async function certFacts(sid, t) {
   return { r, person, same };
 }
 
+/**
+ * 2.85.0: every deposit, statement line record and saved bank line, with which line each deposit is (banklines.depositKeys, as
+ * topup.js and Bank vs app read them), read once per call: a deposit recorded before 2.56.0 (no lineKey) is the line it was recorded
+ * from, never a second line.
+ */
+const bankAll = (sid, cache = {}) => once(cache, 'bank', async () => {
+  const withId = (c, k) => ledger.readAll(col(sid, c), k, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
+  const [deposits, stLines, saved] = await Promise.all([withId('deposits', 'id'), withId('statementLines', 'key'), withId('bankLines', 'key')]);
+  const lines = saved.map((l) => ({ ...l, key: l.key || l.id }));
+  return { deposits, stLines, bank: { lines, depKey: depositKeys(deposits, lines, await depositIds(lines)) } };
+});
 /** What a saved bank line already is, or '': tied to payments, dealt with (a note), or the line an old or new deposit was recorded from. */
-async function lineTie(sid, line) {
+async function lineTie(sid, line, cache = {}) {
   const st = await data(doc(sid, `statementLines/${line.key}`));
   if (st && (st.payNos || []).length) return `tied to ${st.payNos.join(', ')}`;
   if (st) return 'dealt with in Bank vs app';
   const live = (d) => d && ['assigned', 'set aside'].includes(d.status);
-  if ((await rows(col(sid, 'deposits').where('lineKey', '==', line.key))).some(live)) return 'recorded as a deposit';
-  const old = await depositId(line); // a deposit recorded before 2.56.0 carries the line's old id (banklines.depositKeys)
-  return old && live(await data(doc(sid, `deposits/${old}`))) ? 'recorded as a deposit' : '';
+  // 2.85.0: a deposit is the line depositKeys gives it (its lineKey, its old id, or the one line of its date and amount).
+  const { deposits, bank } = await bankAll(sid, cache);
+  return deposits.some((d) => live(d) && (d.lineKey === line.key || bank.depKey.get(d.id) === line.key)) ? 'recorded as a deposit' : '';
 }
-async function paidFacts(sid, t, society) {
+async function paidFacts(sid, t, society, cache = {}) {
   const { bp, lineKey } = t.target;
   const [m, line, calls, mine, roster] = await Promise.all([data(doc(sid, `members/${bp}`)), data(doc(sid, `bankLines/${lineKey}`)), rows(col(sid, 'calls').where('open', '==', true)),
     rows(col(sid, 'payments').where('bp', '==', bp)), data(doc(sid, 'stats/roster'))]);
   const owing = m ? rules.owedItems(society, m, calls, []).filter((i) => Number(i.amount) > 0).map((i) => i.no) : [];
-  const tie = line ? await lineTie(sid, { ...line, key: line.key || lineKey }) : '';
+  const tie = line ? await lineTie(sid, { ...line, key: line.key || lineKey }, cache) : '';
   const people = ((roster && roster.list) || []).map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' }));
   return { m, owing, line, tie, people, waiting: mine.filter((p) => p.status === 'to-check'), recent: mine.filter((p) => p.status === 'confirmed') };
 }
@@ -85,16 +96,14 @@ async function doublesFacts(sid, t, cache = {}) {
   const check = await data(doc(sid, `doubleChecks/${rules.pairKey(a, b)}`));
   if (!check || check.decision !== 'both-real') return { check };
   const pays = (await Promise.all([a, b].map((n) => data(doc(sid, `payments/${n}`))))).filter(Boolean).map((p) => ({ no: p.no, bp: p.bp || '' }));
-  const lines = (await once(cache, 'lines', () => ledger.allData(col(sid, 'statementLines'), 'key', 'statement lines'))).filter((l) => (l.payNos || []).some((n) => n === a || n === b))
-    .map((l) => ({ key: l.key, d: l.d || '', amount: Number(l.amount || 0) }));
-  const deps = (await rows(col(sid, 'deposits').where('payNo', 'in', [a, b]))).filter((d) => ['assigned', 'set aside'].includes(d.status))
-    .map((d) => ({ key: d.lineKey || `deposit:${d.id}`, d: d.date || '', amount: Number(d.amount || 0) }));
-  return { check, pays, lines: lines.concat(deps.filter((d) => !lines.some((l) => l.key === d.key))) };
+  // 2.85.0: each saved bank line once (claudeflags.linesOf): an old deposit and the statement line record of one line are one line.
+  const { deposits, stLines, bank } = await bankAll(sid, cache);
+  return { check, pays, lines: F.linesOf({ stLines, deposits, bank, nos: [a, b] }) };
 }
 /** The records for one flag, as its rule wants them. cache: shared by the flags of one call (members, statement lines). */
 export function factsFor(sid, t, society, now = Date.now(), cache = {}) {
   if (t.kind === 'cert') return certFacts(sid, t);
-  if (t.kind === 'paid') return paidFacts(sid, t, society);
+  if (t.kind === 'paid') return paidFacts(sid, t, society, cache);
   if (t.kind === 'family') return familyFacts(sid, t, cache).then((x) => ({ ...x, now }));
   if (t.kind === 'payout') return payoutFacts(sid, t).then((x) => ({ ...x, now }));
   return doublesFacts(sid, t, cache);

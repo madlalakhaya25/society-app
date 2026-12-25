@@ -5,6 +5,9 @@
 // who recorded what it corrects, never anyone about their own membership. "Not right" turns it down with a reason. A confirmed change
 // can be put back within 30 days, by the same two steps. The server checks everything again (lib/adminproposals.js); this page only
 // shows what each admin may do. Super admins switch it on or off here.
+// 2.85.0, the bank-line tools (three kinds, each off until a super admin switches it on; no money moves, members see nothing new):
+// a waiting copy of money already counted removed, a bank line tied to money paid ahead an admin added by hand, and a cash payment's
+// method set to what its bank line shows. The card says each in plain words.
 import { esc, fmtWhen, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
@@ -29,8 +32,13 @@ async function load() {
 
 /** What the card says the change is: the payment, the member's number, from and to. Never a name. */
 const what = (p) => {
-  const c = p.change || {}, t = p.target || {};
-  return `${esc(t.payNo || '')} · ${esc(t.bp || '')}: ${esc(R(c.from))} to ${esc(R(c.to))}`;
+  const c = p.change || {}, t = p.target || {}, kind = p.ofKind || p.kind;
+  const who = `${t.payNo ? `${esc(t.payNo)} · ` : ''}${esc(t.bp || '')}`;
+  // 2.85.0: the bank-line tools, in plain words (what confirming does, and that no money moves).
+  if (kind === 'removeCopy') return `${who}: ${esc(R(c.amount))} waiting is a copy of ${/^P-/.test(String(c.copyOf || '')) ? `${esc(c.copyOf)} (already counted)` : `money paid ahead added by hand${c.day ? ` on ${esc(c.day)}` : ''}`}. ${p.kind === 'putBack' ? 'Putting it back: it waits for a check again.' : 'Confirming withdraws it quietly: nothing is counted and the member does not see it.'}`;
+  if (kind === 'tieHandMoney') return `${who}: ${esc(R(c.amount))} paid ahead, added by hand${c.day ? ` on ${esc(c.day)}` : ''}, is this bank line. ${p.kind === 'putBack' ? 'Putting it back unties them.' : 'Confirming ties them, so Bank vs app shows them as one. No money moves.'}`;
+  if (kind === 'setMethod') return `${who}: "${esc(c.was || 'Cash to an admin')}" to "${esc(c.method || '')}", as its bank line shows. ${p.kind === 'putBack' ? 'Putting it back sets it as it was.' : 'The amount does not change.'}`;
+  return `${who}: ${esc(R(c.from))} to ${esc(R(c.to))}`;
 };
 
 function paint(o) {
@@ -38,7 +46,7 @@ function paint(o) {
   const caps = o.caps || {}, today = o.today || {};
   const toConfirm = waiting.filter((p) => p.mayConfirm === 'yes');
   $('qp').innerHTML = `${switchHtml(o)}
-    <p class="muted lead0">Claude only proposes. A full admin accepts, and a different full admin opens the slip and the bank line, then confirms. Members see only the new amount and "The amount was corrected to match the bank."</p>
+    <p class="muted lead0">Claude only proposes. A full admin accepts, and a different full admin opens the slip and the bank line, then confirms. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new.</p>
     <p class="muted">Today: ${Number(today.made || 0)} of ${Number(caps.made || 50)} made, ${esc(R(today.confirmed || 0))} of ${esc(R(caps.day || 2000))} confirmed. At most ${esc(R(caps.each || 500))} a proposal, ${Number(caps.waiting || 30)} waiting.</p>
     ${waiting.length ? waiting.map(cardHtml).join('') : '<p class="msg ok">Nothing waiting.</p>'}
     ${toConfirm.length > 1 ? `<button class="btn" type="button" id="qp-many">Confirm the ticked ones</button>` : ''}
@@ -50,7 +58,7 @@ function paint(o) {
 function switchHtml(o) {
   const sw = o.sw || {};
   const state = o.on ? '<span class="chip ok">On</span>' : '<span class="chip warn">Off</span>';
-  const kinds = (o.kinds || []).map((k) => `<p>${esc(k.label)} ${k.on ? '<span class="chip ok">On</span>' : '<span class="chip warn">Off</span>'}${(sw.kinds || {})[k.kind] && sw.kinds[k.kind].auto ? ` <small class="muted">switched off by itself: ${esc(sw.kinds[k.kind].why || '')}</small>` : ''}${superAdmin() ? ` <button class="btn alt sm" type="button" data-qpkind="${esc(k.kind)}" data-on="${k.on ? '' : '1'}">${k.on ? 'Switch off' : 'Switch on'}</button>` : ''}</p>`).join('');
+  const kinds = (o.kinds || []).map((k) => `<p>${esc(k.label)}${k.changes === 'records' ? ' <small class="muted">(no money moves)</small>' : ''} ${k.on ? '<span class="chip ok">On</span>' : '<span class="chip warn">Off</span>'}${(sw.kinds || {})[k.kind] && sw.kinds[k.kind].auto ? ` <small class="muted">switched off by itself: ${esc(sw.kinds[k.kind].why || '')}</small>` : ''}${superAdmin() ? ` <button class="btn alt sm" type="button" data-qpkind="${esc(k.kind)}" data-on="${k.on ? '' : '1'}">${k.on ? 'Switch off' : 'Switch on'}</button>` : ''}</p>`).join('');
   return `<details class="acc grp" id="qp-sw"><summary><span>Claude's proposals ${state}</span></summary>
     ${sw.by ? `<p class="muted">${o.on ? 'Switched on' : 'Switched off'} by ${esc(sw.by)}${sw.at ? `, ${esc(fmtWhen(sw.at))}` : ''}${sw.why ? `. Why: ${esc(sw.why)}` : ''}</p>` : ''}
     ${kinds}
@@ -64,7 +72,7 @@ function cardHtml(p) {
   const facts = [
     `<p><b>${esc(p.no)}</b> ${status}${p.kind === 'putBack' ? ` <small class="muted">puts back ${esc(p.of || '')}</small>` : ''}</p>`,
     `<p>${what(p)}</p>`,
-    `<p class="muted">${esc(p.label || '')}. Bank line ${esc(line.d || '')} ${esc(R(line.in))}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
+    `<p class="muted">${esc(p.label || '')}${p.ofKind ? ` (${esc(p.ofKind === 'removeCopy' ? 'a removed copy' : p.ofKind === 'tieHandMoney' ? 'a bank line tied to money added by hand' : 'a method set')})` : ''}. Bank line ${esc(line.d || '')} ${esc(R(line.in))}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
     `<p class="muted">Why: ${esc(p.reason || '')}</p>`,
     p.accepted ? `<p class="muted">Accepted by ${esc(p.accepted.by || '')}${p.accepted.at ? `, ${esc(fmtWhen(p.accepted.at))}` : ''}</p>` : '',
     p.confirmed ? `<p class="muted">Confirmed by ${esc(p.confirmed.by || '')}${p.confirmed.at ? `, ${esc(fmtWhen(p.confirmed.at))}` : ''}</p>` : '',

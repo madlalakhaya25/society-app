@@ -13,6 +13,13 @@
 // first; it only adds a field, so running it twice changes nothing).
 import { lineKey } from './reconcile.js';
 
+/**
+ * 2.85.0 (banktools.js, tieHandMoney): is this saved bank line tied to money paid ahead an admin added by hand? Then it is used, as a line
+ * tied to a payment is: Bank vs app counts it with that money, and it is never recorded, tied, chosen for a top-up or flagged again.
+ */
+export const handTied = (line) => !!(line && line.handTie && line.handTie.entry);
+/** What a person reads when such a line is refused. */
+export const HAND_TIED = 'This bank line is tied to money paid ahead that an admin added by hand, so it is already counted. If that is wrong, put it back in Claude\'s proposals.';
 /** Whole cents, so a statement is added up exactly. */
 export const cents = (v) => Math.round(Number(v || 0) * 100);
 /** "R1,344.30": rands with a comma between thousands and always the cents (the headline of Bank vs app). */

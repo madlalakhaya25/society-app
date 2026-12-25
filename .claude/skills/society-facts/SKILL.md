@@ -46,6 +46,10 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   shows exactly the new amount (never one of two lines); the slip read must agree, and a phone read too when there is one (Claude's
   own read is never the only check). A change can be put back within 30 days by two admins, also while Claude's proposals are switched
   off: off stops new changes, never undoing one. Members never see Claude or a proposal, only "The amount was corrected to match the bank."
+  **Bank-line tools** (2.85.0, admins only, each kind off until a super admin switches it on): Claude may also propose removing a
+  waiting copy of money already counted (withdrawn quietly, as "Withdraw my recording"), tying a bank line to money paid ahead an admin
+  added by hand, and setting a "Cash to an admin" payment's method to what its bank line shows (EFT or Cash deposit). No money moves;
+  two different admins each time; put back within 30 days; members see nothing new.
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.
 - **An approved death request with a contribution stays approved** (2.55.6). A request that is not approved can be reported again.

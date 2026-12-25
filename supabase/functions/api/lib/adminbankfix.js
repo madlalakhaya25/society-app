@@ -19,7 +19,7 @@ import { onCall, fail, db } from './core.js';
 import { asAdmin, log, notOwnBp, takeNos } from './adminauth.js';
 import { askFix, registerFix, fixOnce, fixReason } from './fixes.js';
 import { preparePayment } from './adminpay.js';
-import { depositId, rands, cents, STATEMENT_ID } from './banklines.js';
+import { depositId, rands, cents, STATEMENT_ID, handTied, HAND_TIED } from './banklines.js';
 import { gapFor, checkTies, cleanTies, askTies } from './adminbankgap.js';
 import * as bf from './bankfix.js';
 import * as codes from './codes.js';
@@ -52,12 +52,12 @@ async function lineRecords(sid, line) {
   return { refs: paths.map((p) => db().doc(p)) };
 }
 async function busyNow(sid, tx, line, recs) {
-  const [tie, ...deps] = await tx.getAll(tieRef(sid, line.key), ...recs.refs);
+  const [tie, saved, ...deps] = await tx.getAll(tieRef(sid, line.key), db().doc(`societies/${sid}/bankLines/${line.key}`), ...recs.refs);
   const t = tie && tie.exists ? tie.data() : null, ds = deps.filter((d) => d && d.exists).map((d) => d.data());
   const nos = [...new Set([...((t && t.payNos) || []), ...ds.flatMap((d) => [d.payNo, ...(d.alsoPays || [])])].filter(Boolean))];
   const ps = nos.length ? await tx.getAll(...nos.map((n) => payRef(sid, n))) : [];
   const status = new Map(ps.map((p, i) => [nos[i], p && p.exists ? p.data().status : '']));
-  return bf.lineBusy({ tie: t, deposits: ds, status });
+  return bf.lineBusy({ tie: t, deposits: ds, status, line: saved && saved.exists ? saved.data() : null });
 }
 /** Fail when the line is not free (checked again inside the transaction that saves). */
 async function mustBeFree(sid, line) {
@@ -162,6 +162,7 @@ export const adminBankPark = onCall(async (req) => {
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(lineRef(sid, key))).data() || {};
     if (cur.park) fail('This bank line is already parked.');
+    if (handTied(cur)) fail(HAND_TIED); // 2.85.0: it is money added by hand
     const why = await busyNow(sid, tx, line, recs);
     if (why) fail(why);
     tx.update(lineRef(sid, key), { park: { ...c.park, by: admin.name, byEmail: admin.email, at: new Date() } });

@@ -2,6 +2,52 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.85.0] - 2026-12-25
+
+**Bank-line tools** (the owner's decisions of 24 and 25 December 2026: Claude proposes, two different human admins approve). The money
+check of 24 December found three kinds of record that are wrong in the app but move no money, which admins fixed one by one by hand.
+Claude can now propose each as one of Claude's proposals. No rule, amount, hold or waiting period changes; no money moves; members see
+nothing new (a removed copy was never counted and is hidden from them, as a withdrawn recording is).
+
+### Added
+- **Three kinds of Claude's proposals** (Fix the money > Claude's proposals). Each changes records, so each needs two different full
+  admins: A accepts, B opens the bank line (and the slip when there is one) and confirms. Never Claude, never the admin Claude works for
+  as B, never who recorded or added what it corrects (for money added by hand, by the name kept on it too), never anyone about their own
+  membership. **Each kind is off until a super admin switches it on** (switching Claude's proposals on is not enough). Each can be put
+  back within 30 days, by the same two steps.
+  - **Remove a waiting copy of money already counted** (`removeCopy`): a payment waiting for its first check, never decided, whose one
+    bank line already backs a confirmed payment of the same member that counts the whole line, or that is the money an admin added by
+    hand on the line's day (the same amount, the line holding nothing else). Confirming withdraws it quietly, as "Withdraw my recording"
+    does: nothing counts it, the member never sees it, and its own bank record is taken off (a deposit added by hand is set aside, never
+    opened to be linked again). Refused for cash or a slip with no bank line, a payment in a cash batch, a top-up, anything else on the
+    line, when another free bank line of the same money is 3 days or less away (it may be real money), and when taking it away could put
+    the member on hold for days already past or make a member who may not owe more now owe more.
+  - **Tie a bank line to money paid ahead added by hand** (`tieHandMoney`): money an admin added by hand ("Added by an admin") and the
+    free bank line it came from: the same amount, 7 days or less apart, the line naming that member alone (their BP number and no other,
+    or a name that fits only them). Confirming ties them: Bank vs app shows them as one (no more "added by hand, not in the bank" and "in
+    the bank, not recorded"), and the line can never be recorded, tied, split, parked, chosen for a top-up or flagged again. Refused when a
+    payment of that money has no bank line (it may be that line's money), or the money is already held by another line. ("Credit" is a
+    word Claude may never propose, so the kind says "money".)
+  - **Set how a cash payment came, from its bank line** (`setMethod`): a confirmed "Cash to an admin" payment whose one bank line is
+    tied to it alone: "Payment Received" sets EFT; a cash or ATM deposit sets Cash deposit (the line's amount, or up to R5 more on a cash
+    deposit). Never one in a cash batch. Kept with who, when and what it was. **Two admins**, not one: the method is not only a note; it
+    decides the R5 cash deposit fee on a later top-up, whether a payment counts as banked before a family is paid, how a cash deposit is
+    matched to its line, and cash batches.
+- **Candidates** for Claude (read only, numbers only): `node tools/money/robot.mjs candidates copies|ties|methods` lists the records
+  that look like each kind, for Claude to check against the statement and the slip before it proposes (bank-statement-check step 6l).
+- **This week**: "Bank-line tools: N copies removed, N bank lines tied to money added by hand, N methods set" (counts only). A removed
+  copy is not listed under "Recordings withdrawn".
+
+### Rules
+- The caps hold for these kinds with the money each is about: at most R500 a proposal and R2,000 confirmed a day (with the other kinds),
+  30 waiting, 50 made a day. One waits at a time for each payment, bank line and hand entry. A kind switches itself off as the others
+  do (too many put back or turned down as wrong).
+
+### Fixed
+- **Claude's flags counted one bank line twice** (2.84.2): a deposit recorded before 2.56.0 (no line key) and the statement line record
+  of the same line were two lines, so a "Possible doubles" flag (P-0904 and P-0916) was refused with "The bank shows 2 lines". Flags now
+  read each saved bank line once, as top-ups (2.84.1) and Bank vs app do ("May have paid" too).
+
 ## [2.84.2] - 2026-12-25
 
 **Claude flags for admins** (the owner's decision of 24 December 2026: Claude only suggests and flags; people decide). Claude can now

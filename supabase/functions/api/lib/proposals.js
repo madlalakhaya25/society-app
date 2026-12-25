@@ -29,6 +29,10 @@
 // The security review of #327 (24 Dec 2026): the bank line must be the payment's ONLY bank record (a payment over two lines is fixed
 // by hand); a phone read of the slip must agree too (Claude's own read is never enough alone); a decided proposal is never marked
 // out of date or expired; the caps and the one-per-payment rule are checked inside the save; a put-back is not counted in the R2,000.
+// 2.85.0, "Bank-line tools" (banktools.js, adminbanktools.js): three kinds that change records, never money: removeCopy (a waiting copy
+// of money already counted, withdrawn quietly), tieHandMoney (a free bank line tied to money paid ahead an admin added by hand) and
+// setMethod ("Cash to an admin" set to what its bank line shows). Each needs two admins, starts switched off (defaultOff: a super admin
+// switches each one on), and can be put back. The one-a-payment rule became one-a-thing (slots: a payment, a bank line, a hand entry).
 import * as rules from './rules.js';
 import { EVIDENCE_WORDS } from './bankrepair.js';
 import { mourning } from './pledge.js';
@@ -58,6 +62,8 @@ export const WAITING = Object.freeze(['proposed', 'accepted']);
 export const STATUSES = Object.freeze(['proposed', 'accepted', 'running', 'confirmed', 'asked', 'rejected', 'expired', 'stale']);
 /** Why a person turned one down (one tap); 'wrong' counts towards switching the kind off. */
 export const CHIPS = Object.freeze({ wrong: 'Wrong record', fixed: 'Already fixed', unsure: 'Not sure' });
+/** Making a change that was already made (a confirm that ran twice): nothing is made again. */
+export const MADE = 'already made';
 /** The one sentence a member reads on a payment whose amount was changed (translated on the member page). */
 export const MEMBER_TEXT = 'The amount was corrected to match the bank.';
 export const PROPOSAL_NO = /^Q-\d{4,6}$/;
@@ -108,7 +114,9 @@ export const approversOf = (prop) => { const k = kindOf(prop && prop.kind); retu
 
 /** Words a reason may use besides numbers, amounts, dates and record numbers (bankrepair.js EVIDENCE_WORDS and a few more). */
 export const REASON_WORDS = new Set([...EVIDENCE_WORDS, 'real', 'new', 'set', 'correct', 'corrected', 'should', 'be', 'came', 'into', 'all', 'three',
-  'agree', 'agrees', 'read', 'claude', 'captured', 'lower', 'higher', 'difference', 'put', 'back', 'out', 'too', 'much', 'little', 'ahead']);
+  'agree', 'agrees', 'read', 'claude', 'captured', 'lower', 'higher', 'difference', 'put', 'back', 'out', 'too', 'much', 'little', 'ahead',
+  // 2.85.0, the bank-line tools.
+  'atm', 'method', 'counted', 'waiting', 'remove', 'removed', 'withdraw', 'withdrawn', 'given', 'free', 'names', 'bp', 'its', 'own']);
 /**
  * Claude's reason, cleaned (up to 160 characters), or { error }. Numbers, amounts, dates, P-, BP-, L-, C-, K-, F-, Q- numbers, line keys
  * and REASON_WORDS only: never a name. The refusal never repeats what was sent (a robot call's error is kept in robotCalls).
@@ -178,9 +186,10 @@ export function acceptBlock(prop, admin) {
 }
 /**
  * Why this admin may not confirm (B) this proposal, or ''. ctx: { bosses: emails of the admins Claude works for (when it was made and
- * now), recorders: emails of who recorded or added the entry being corrected, needSlip: the slip must be opened too }.
+ * now), recorders: emails of who recorded or added the entry being corrected, recorderNames: their names when only a name was kept (credit
+ * added by hand, 2.85.0), needSlip: the slip must be opened too }.
  */
-export function confirmBlock(prop, admin, { bosses = [], recorders = [], needSlip = false } = {}) {
+export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorderNames = [], needSlip = false } = {}) {
   if (!admin || admin.robot) return ROBOT_NO;
   if (admin.role !== 'full') return 'Only full admins can do this.';
   if (!prop) return 'Proposal not found.';
@@ -189,7 +198,9 @@ export function confirmBlock(prop, admin, { bosses = [], recorders = [], needSli
   if (!me) return 'Only full admins can do this.';
   if (me === low((prop.accepted || {}).byEmail)) return `You accepted ${prop.no}. A different full admin must confirm it.`;
   if (bosses.map(low).includes(me)) return `Claude works for you, so you can accept its proposals but never confirm them. A different full admin confirms ${prop.no}.`;
-  if (recorders.map(low).includes(me)) return `You recorded or added what ${prop.no} corrects. A different full admin must confirm it.`;
+  // 2.85.0: credit added by hand keeps only the admin's name (not an email): a name that is the same counts too.
+  const myName = low(admin.name).trim();
+  if (recorders.map(low).includes(me) || (myName && recorderNames.map((n) => low(n).trim()).includes(myName))) return `You recorded or added what ${prop.no} corrects. A different full admin must confirm it.`;
   if (admin.bp && touchesBps(prop).includes(String(admin.bp).toUpperCase())) return `${prop.no} is about your own membership. A different admin must confirm it.`;
   const o = openedBy(prop, me);
   if (!o.line || (needSlip && !o.slip)) return `Open ${needSlip ? 'the slip and the bank line' : 'the bank line'} on the card first.`;
@@ -203,8 +214,16 @@ export function openedBy(prop, email) {
 
 /* ---------------- the switch ---------------- */
 
-/** Are Claude's proposals on, and this kind? sw: private/proposals { on, kinds: { [kind]: { on } } }. Off unless a super admin switched it on. */
-export const switchedOn = (sw, kind = '') => !!(sw && sw.on === true) && !(kind && sw.kinds && sw.kinds[kind] && sw.kinds[kind].on === false);
+/**
+ * Are Claude's proposals on, and this kind? sw: private/proposals { on, kinds: { [kind]: { on } } }. Off unless a super admin switched it on.
+ * 2.85.0: a kind registered with defaultOff (the bank-line tools) is off until a super admin switches that kind on too.
+ */
+export const switchedOn = (sw, kind = '') => {
+  if (!(sw && sw.on === true)) return false;
+  const k = kind && sw.kinds ? sw.kinds[kind] : null;
+  if (kind && (kindOf(kind) || {}).defaultOff) return !!(k && k.on === true);
+  return !(k && k.on === false);
+};
 export const offText = (sw, kind = '') => (!(sw && sw.on === true) ? "Claude's proposals are switched off. Waiting ones stay as they are until a super admin switches them on."
   : `Claude's proposals of this kind are switched off${((sw.kinds || {})[kind] || {}).auto ? ' by themselves (too many put back or turned down as wrong)' : ''}. Waiting ones stay as they are.`);
 
@@ -393,7 +412,13 @@ export const amountCorrected = (p) => Math.abs((Array.isArray(p && p.amountSets)
 export function propWords(prop) {
   const t = prop.target || {}, ch = prop.change || {};
   if (prop.kind === 'setAmount') return `${t.payNo} ${t.bp}: ${rand(ch.from)} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
-  if (prop.kind === 'putBack') return `put back ${prop.of}: ${t.payNo} ${t.bp} ${rand(ch.from)} to ${rand(ch.to)}`;
+  if (prop.kind === 'putBack' && !prop.ofKind) return `put back ${prop.of}: ${t.payNo} ${t.bp} ${rand(ch.from)} to ${rand(ch.to)}`;
   if (prop.kind === 'topUp') return `${t.payNo} ${t.bp}: top-up of ${rand(Math.abs(Number(ch.diff || 0)))} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
+  // 2.85.0, the bank-line tools: numbers only.
+  const line = `bank line ${String(ch.lineKey || '').slice(0, 7)}`;
+  if (prop.kind === 'removeCopy') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} waiting, a copy of ${/^P-/.test(String(ch.copyOf || '')) ? ch.copyOf : `money added by hand on ${ch.day || ''}`.trim()} (${line})`;
+  if (prop.kind === 'tieHandMoney') return `${t.bp}: ${rand(ch.amount)} added by hand on ${ch.day || ''} tied to ${line}`;
+  if (prop.kind === 'setMethod') return `${t.payNo} ${t.bp}: ${ch.was || 'Cash to an admin'} to ${ch.method} (${line})`;
+  if (prop.kind === 'putBack' && prop.ofKind) return `put back ${prop.of}: ${prop.ofKind} ${t.payNo || t.bp || ''}`.trim();
   return `${prop.kind} ${t.payNo || t.bp || ''}`.trim();
 }
