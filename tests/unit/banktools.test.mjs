@@ -18,7 +18,7 @@ import { ROBOT_EMAIL, robotWhat } from '../../supabase/functions/api/lib/robot.j
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { hiddenFromMember } from '../../supabase/functions/api/lib/reads.js';
 import { depositKeys } from '../../supabase/functions/api/lib/banklines.js';
-import { adminDepositAdd, adminDepositAssign } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminDepositAdd, adminDepositAssign, adminDeposits, lineHeld } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminUntieHand } from '../../supabase/functions/api/lib/adminbanktools.js';
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
@@ -499,6 +499,69 @@ test('review 5: "Untie from money added by hand": a super admin asks, a differen
   assert.deepStrictEqual([l.handTie, l.handTiedBefore[0].fix, docs[`${S}/private/handTies`].ties[ENTRY]], [null, r.no, undefined]);
   assert.strictEqual(docs[`${S}/members/BP-0002`].credit, 75, 'no money moved');
   assert.ok(of('log').some((x) => x.action === 'Bank line untied from money added by hand'));
+});
+
+/* ---------------- 2.85.1, the review of 2.85.0: the tie a removed copy left ---------------- */
+
+test('2.85.1: copyTieUntie refuses a copy\'s tie while its proposal can be put back, then warns', () => {
+  const tie = { entry: ENTRY, bp: 'BP-0002', prop: 'Q-0003', copy: 'P-0005', at: ago(2) };
+  const q = (days, more = {}) => ({ no: 'Q-0003', kind: 'removeCopy', status: 'confirmed', confirmed: { at: ago(days) }, ...more });
+  assert.deepStrictEqual(B.copyTieUntie({ ...tie, copy: undefined }, q(2), NOW), {}, 'a tie by tieHandMoney: nothing to say');
+  assert.deepStrictEqual(B.copyTieUntie(null, null, NOW), {});
+  assert.strictEqual(B.copyTieUntie(tie, q(2), NOW).stop, 'This line holds a removed copy (P-0005): put back Q-0003 instead.');
+  assert.ok(B.copyTieUntie(tie, q(29.9), NOW).stop, 'still within the 30 days');
+  for (const r of [B.copyTieUntie(tie, q(31), NOW), B.copyTieUntie(tie, q(2, { putBack: 'Q-0004' }), NOW), B.copyTieUntie(tie, null, NOW)]) {
+    assert.strictEqual(r.stop, undefined);
+    assert.match(r.warn, /holds P-0005, a copy two admins removed \(Q-0003\)\. P-0005 stays withdrawn and the line can be recorded again/);
+  }
+  // The same time rule as a put-back: when one is refused for its age, the other is allowed.
+  assert.ok(P.putBackBlock(q(31), NOW) && !B.copyTieUntie(tie, q(31), NOW).stop);
+  assert.ok(!P.putBackBlock(q(29), NOW) && B.copyTieUntie(tie, q(29), NOW).stop);
+});
+
+test('2.85.1: lineHeld holds a line that still has a removed copy\'s tie, whatever its payment says', () => {
+  const d = { id: 'dep-0007', payNo: 'P-0007', lineKey: K5 }, gone = { no: 'P-0007', status: 'withdrawn' };
+  assert.strictEqual(lineHeld(d, gone), '', 'withdrawn frees the line (2.82.0)');
+  assert.strictEqual(lineHeld(d, gone, { handTie: { entry: ENTRY, prop: 'Q-0003', copy: 'P-0005' } }),
+    'This bank line holds P-0005, a copy two admins removed (Q-0003): its money is counted already.');
+  assert.match(lineHeld(d, { status: 'rejected' }, { handTie: { copy: 'P-0005' } }), /holds P-0005, a copy two admins removed:/, 'also without an entry');
+  assert.strictEqual(lineHeld(d, gone, { handTie: { entry: ENTRY, prop: 'Q-0009' } }), '', 'a tie with no copy is the hand tie checks\' business');
+  assert.match(lineHeld(d, { status: 'confirmed' }, { handTie: { copy: 'P-0005' } }), /already recorded as P-0007/);
+});
+
+test('2.85.1: a deposit whose line holds a removed copy is not linked again, nor listed as free', async () => {
+  world();
+  // Two R150 lines that day, so the date-and-amount check (oneLineOf) finds no single line: only lineHeld stops it.
+  docs[`${S}/bankLines/${K2}`] = { key: K2, d: day(19), desc: 'BP0002 PAYMENT RECEIVED', in: 150, out: 0, fee: 0, bal: 375, handTie: { copy: 'P-0007', prop: 'Q-0003' } };
+  docs[`${S}/payments/P-0007`] = { no: 'P-0007', bp: 'BP-0002', amount: 150, status: 'rejected', items: [], recordedBy: 'rec@test.local' };
+  docs[`${S}/deposits/dep0012`] = { id: 'dep0012', date: day(19), desc: 'BP0002 PAYMENT RECEIVED', amount: 150, status: 'assigned', bp: 'BP-0002', payNo: 'P-0007', lineKey: K2 };
+  assert.match(await err(adminDepositAssign(as('one', { id: 'dep0012', bp: 'BP-0002', items: ['L-0002'] }))), /already been dealt with \(recorded as P-0007\)/);
+  assert.ok(!(await adminDeposits(as('one', {}))).open.some((x) => x.id === 'dep0012'));
+  delete docs[`${S}/bankLines/${K2}`].handTie;
+  assert.ok((await adminDeposits(as('one', {}))).open.some((x) => x.id === 'dep0012' && x.was === 'P-0007'), 'without the copy it is free again');
+});
+
+test('2.85.1: "Untie from money added by hand" on a removed copy\'s tie: put it back within 30 days; after, the approver is told', async () => {
+  handWorld();
+  const r = await proposeHandCopy();
+  await confirmed(r.no);
+  assert.strictEqual(docs[`${S}/bankLines/${K5}`].handTie.copy, 'P-0005');
+  assert.strictEqual(await err(adminUntieHand(as('boss', { key: K5, reason: 'the line was other money' }))), `This line holds a removed copy (P-0005): put back ${r.no} instead.`);
+  assert.ok(!of('fixes').length, 'nothing asked');
+  // After the 30 days: it may be asked, and the summary the approver reads names the copy.
+  prop(r.no).confirmed.at = ago(31);
+  const f = await adminUntieHand(as('boss', { key: K5, reason: 'the line was other money' }));
+  const summary = docs[`${S}/fixes/${f.no}`].summary;
+  assert.match(summary, new RegExp(`This line holds P-0005, a copy two admins removed \\(${r.no}\\)\\. P-0005 stays withdrawn and the line can be recorded again: never as that copy\\. No money moves`));
+  assert.ok(summary.length <= 300, `kept whole (${summary.length})`);
+  // Checked again when approved: a fix asked while the copy could be put back (as before 2.85.1) is refused then.
+  prop(r.no).confirmed.at = ago(5);
+  assert.match(await err(adminFixDecide(as('two', { no: f.no, decision: 'confirmed' }))), /This line holds a removed copy \(P-0005\): put back Q-/);
+  assert.strictEqual(docs[`${S}/bankLines/${K5}`].handTie.copy, 'P-0005', 'still tied');
+  prop(r.no).confirmed.at = ago(31);
+  await adminFixDecide(as('two', { no: f.no, decision: 'confirmed' }));
+  assert.deepStrictEqual([docs[`${S}/bankLines/${K5}`].handTie, pay('P-0005').status], [null, 'withdrawn']);
+  assert.ok(of('log').some((x) => x.action === 'Bank line untied from money added by hand' && /P-0005, a removed copy, stays withdrawn/.test(x.details)));
 });
 
 test('review 6: removeCopy reads near lines and waiting payments again in the save; tieHandMoney its loose payments and hand deposits', async () => {

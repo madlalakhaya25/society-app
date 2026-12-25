@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.85.1] - 2026-12-25
+
+**A removed copy stays removed** (a money fix from the review of 2.85.0). No rule, amount, hold or waiting period changes, and nothing
+changes for members.
+
+### Fixed
+- **"Untie from money added by hand" could bring back a removed copy**: when two admins remove a copy of money added by hand (Claude's
+  proposal "Remove a waiting copy"), its bank line is tied to that money. Untying that line freed it while the copy stayed withdrawn, so
+  recording the line again would have counted the copy two admins removed. Now, while that proposal can still be put back (30 days),
+  asking to untie the line is refused: "This line holds a removed copy (P-…): put back Q-… instead." (a put-back unties the line and the
+  copy waits for a check again, in one save). It is checked again when the second admin approves. After the 30 days, the summary the
+  approving admin reads names the copy and warns that it stays withdrawn and that the line can be recorded again; the activity log says so too.
+- **A line that still holds a removed copy is never free**: a deposit tied to that line is not linked again and not listed as free under
+  Bank deposits, even when its payment was rejected, undone or withdrawn: "This bank line holds P-…, a copy two admins removed (Q-…): its
+  money is counted already."
+
 ## [2.85.0] - 2026-12-25
 
 **Bank-line tools** (the owner's decisions of 24 and 25 December 2026: Claude proposes, two different human admins approve). The money

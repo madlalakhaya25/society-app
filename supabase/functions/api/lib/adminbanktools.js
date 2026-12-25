@@ -354,6 +354,8 @@ export const UNTIE_KIND = 'untieHand';
  * The security review of #331: a super admin asks to take a hand tie off a bank line (tieHandMoney, or the tie a removed copy of money
  * added by hand left), at any time; a different full admin approves it in To do (fixes.js). No money moves: the line is free again
  * (it can be recorded), and the hand entry too. Never for the asker's own membership; never Claude (askFix).
+ * 2.85.1 (the review of 2.85.0): the tie a removed copy left (handTie.copy) is not untied while its proposal can be put back (put it back
+ * instead, so the copy waits for a check again); after that, the summary names the copy, which stays withdrawn (banktools.copyTieUntie).
  */
 export const adminUntieHand = onCall(async (req) => {
   const { sid, key, reason } = req.data || {};
@@ -365,9 +367,19 @@ export const adminUntieHand = onCall(async (req) => {
   if (!handTied(line)) fail('That bank line is not tied to money added by hand.');
   const tie = line.handTie;
   notOwnBp(admin, tie.bp, 'a bank line tied to its money', 'untie');
+  // 2.85.1: the tie a removed copy left. Refused while its proposal can be put back; after that, the approver reads which copy it was.
+  const copy = B.copyTieUntie(tie, await copyProp(sid, tie), Date.now());
+  if (copy.stop) fail(copy.stop);
   return askFix(sid, admin, { kind: UNTIE_KIND, data: { key: k, entry: tie.entry }, key: k, bp: tie.bp, reason,
-    summary: `Untie bank line ${short(k)} (${line.d}, ${rand(line.in)}) from ${tie.bp}'s ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop ? ` (${tie.prop})` : ''}. No money moves; the line is free again` });
+    summary: `Untie bank line ${short(k)} (${line.d}, ${rand(line.in)}) from ${tie.bp}'s ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop ? ` (${tie.prop})` : ''}.${copy.warn ? ` ${copy.warn}.` : ''} No money moves; the line is free again` });
 });
+
+/** The removeCopy proposal whose removed copy left this tie (handTie.copy), or null. tx: read in that save. */
+async function copyProp(sid, tie, tx = null) {
+  if (!tie || !tie.copy || !P.PROPOSAL_NO.test(String(tie.prop || ''))) return null;
+  const r = ref(sid, `proposals/${tie.prop}`);
+  return (await (tx ? tx.get(r) : r.get())).data() || null;
+}
 
 /** Approved (fixes.js): the tie is checked again and taken off in one save, once (fixOnce). */
 async function untieHand(sid, admin, society, d) {
@@ -379,13 +391,16 @@ async function untieHand(sid, admin, society, d) {
     if (!line) fail('That bank line was not found.');
     if (!handTied(line)) fail('That bank line is not tied to money added by hand any more.');
     if (d.entry && line.handTie.entry !== d.entry) fail('That bank line is tied to other money added by hand now. Turn this down and ask again.');
+    // 2.85.1: checked again in the save (a fix asked before 2.85.1 may wait in To do).
+    const copy = B.copyTieUntie(line.handTie, await copyProp(sid, line.handTie, tx), Date.now());
+    if (copy.stop) fail(copy.stop);
     fixOnce(tx, sid, admin);
     const at = new Date(), tie = line.handTie, ties = { ...((ht.data() || {}).ties || {}) };
     if (ties[tie.entry] && ties[tie.entry].key === key) delete ties[tie.entry];
     tx.update(ref(sid, `bankLines/${key}`), { handTie: null,
       handTiedBefore: (line.handTiedBefore || []).concat([{ ...tie, fix: admin.fix || '', backBy: admin.askedBy || admin.name, approvedBy: admin.approvedBy || '', backAt: at }]).slice(-5) });
     tx.set(handRef(sid), { ...(ht.data() || {}), ties });
-    log(sid, admin, 'Bank line untied from money added by hand', `${admin.fix || ''} bank line ${short(key)} ${line.d} ${rand(line.in)}: ${tie.bp} ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop ? ` (tied by ${tie.prop})` : ''}. The line is free again. No money moved`.trim(), tx);
+    log(sid, admin, 'Bank line untied from money added by hand', `${admin.fix || ''} bank line ${short(key)} ${line.d} ${rand(line.in)}: ${tie.bp} ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop ? ` (tied by ${tie.prop})` : ''}. The line is free again${tie.copy ? `; ${tie.copy}, a removed copy, stays withdrawn` : ''}. No money moved`.trim(), tx);
     return { ok: true, key, done: true };
   });
 }
