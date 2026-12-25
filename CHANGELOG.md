@@ -42,6 +42,22 @@ stay, and every check inside a save still reads its records itself.
   button while one waits), Bank vs app's likely ties, early help suggestions (no Mark while a mark waits), a death claim's first
   approval (no Approve for the admin who gave it), the fixes and cellphone changes an admin asked for, and a family payout an admin
   approved.
+- **The Doubles page and Claude's queue apply the top-up rule**: they now read each payment's top-up fields, so a top-up and its own
+  payment are no longer shown as a possible double (`rules.topUpPair`), and two top-ups from two bank lines neither.
+
+### Security review
+The review of #343, fixed before merging:
+- **Admin names and emails never reach Claude, emails never reach a page** (MEDIUM). "Payments smaller than their bank line" and a
+  payment's Top up facts sent who asked a waiting top-up, with their email, to every caller, Claude included. Now a person gets the name
+  and "asked by you" worked out on the server (`topup.openByFor`, `openByYou`); Claude gets neither, and the "already asked by" stop
+  in its preview says "an admin". Early help suggestions send "you" (true or false), never the asker's email.
+- **The log line and errors/ never keep a name** (LOW). Whatever follows "by" or "for" up to the next "(", ",", ":" or ")" is "an admin",
+  in any case or script, emails too, unless it is an amount, a record number, a date or a plain word such as "hand" (`approvals.noNames`);
+  then it is scrubbed as errors/ is (`errlog.scrub`).
+- **The stamp of kept reads names the documents** (LOW). `doc_stamp` also returns the sum of the paths' hashes and an XOR of each
+  path's hash with its version (migration `20261225120000_doc_stamp_paths.sql`), so a record deleted and another created can never leave
+  the same stamp. The old keys stay; the hold check runs in full once after the change.
+- A refusal is kept only on a row whose record exists, and the list of keys is capped before anything is read.
 
 ## [2.88.1] - 2026-12-25
 

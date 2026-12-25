@@ -12,6 +12,7 @@
 //   never   Claude (the robot) never accepts, confirms or turns anything down here; members never read any of it.
 import * as P from './proposals.js';
 import { rand as R } from './fmt.js';
+import { scrub } from './errlog.js'; // the security review of #343: what the log keeps is scrubbed as errors/ is
 
 const low = (e) => String(e || '').toLowerCase();
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -425,11 +426,35 @@ const WHY_LOG = 120;
  * "recorded by an admin"; Claude stays Claude). Record numbers, amounts and dates stay.
  */
 export function shortWhy(text) {
-  let s = String(text || '').replace(/\s+/g, ' ').trim();
-  s = s.replace(/\b(by|for) (?!Claude\b)[A-Z][a-z][\w'-]*(?: [A-Z][a-z][\w'-]*)*/g, '$1 an admin');
+  let s = noNames(String(text || '').replace(/\s+/g, ' ').trim()); // names first, so "T. Mokoena" never ends the sentence early
   const cut = s.search(/\.(\s|$)/);
-  if (cut > 0 && cut < WHY_LOG) s = s.slice(0, cut);
+  if (cut > 0) s = s.slice(0, cut);
+  s = scrub(s, 300);
   return s.length > WHY_LOG ? `${s.slice(0, WHY_LOG - 1)}…` : s;
+}
+/**
+ * The security review of #343: after "by" or "for", whatever follows up to the next "(", ",", ":" or ")" is "an admin", in any case or
+ * script, emails too, unless it starts with what is never a name: an amount (R5), a record number (P-0001, BP-0001, Q-0001, F-0001), a
+ * date or number, "hand", "you", "the", "a", "an", "this", "that", "it", "its" or Claude. Every email anywhere is "an admin" as well.
+ */
+const NOT_A_NAME = /^(?:R\d|(?:BP|[PQFAC])-\d|\d|L[0-9a-f]{6,}\b|(?:hand|you|your|the|a|an|this|that|it|its|claude|help|money|more|less|now|today|each|every|all)\b)/i;
+const EMAIL = /[^\s@(),:]+@[^\s@(),:]+\.[^\s@(),:]+/gu;
+export function noNames(text) {
+  const s = String(text || '').replace(EMAIL, 'an admin');
+  let out = '', i = 0;
+  const re = /(^|[^\p{L}\p{N}_])(by|for)\s+/giu;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    const at = m.index + m[0].length;
+    out += s.slice(i, at);
+    const rest = s.slice(at);
+    if (NOT_A_NAME.test(rest)) { i = at; re.lastIndex = at; continue; }
+    const end = rest.search(/[(),:]/);
+    const name = end < 0 ? rest : rest.slice(0, end);
+    out += name.endsWith(' ') ? 'an admin ' : 'an admin';
+    i = at + name.length;
+    re.lastIndex = i;
+  }
+  return out + s.slice(i);
 }
 /**
  * The "not" part of the Approvals log line: the rows not done, grouped by the same reason (record numbers aside), each group with its

@@ -333,6 +333,8 @@ async function keepInErrors(req, sid, step, bad) {
 async function keepRefusals(sid, admin, step, bad) {
   for (const r of bad) {
     try {
+      // The security review of #343: kept only for a row whose record exists (a made-up key never leaves a document behind).
+      if (!(await recordExists(sid, r.key))) continue;
       const v = AP.versionOf(r.key, await recordOf(sid, r.key));
       await db().runTransaction(async (tx) => {
         const cur = (await tx.get(openRef(sid, r.key))).data() || {};
@@ -342,6 +344,16 @@ async function keepRefusals(sid, admin, step, bad) {
       });
     } catch (e) { console.error('keepRefusals', r.key, e && e.message); }
   }
+}
+
+/**
+ * Does the record a row comes from exist now? A flag is never read here (only adminclaudeflags.js reads Claude's flags: a flag decides
+ * nothing), so a refusal on a flag row is not kept on the row; it is still in the log line and errors/.
+ */
+async function recordExists(sid, key) {
+  const kind = AP.kindOfKey(key), id = AP.idOfKey(key);
+  const path = { prop: 'proposals', tus: 'payments', tuw: 'payments', undo: 'payments', tie: 'bankLines', rep: 'bankRepairs', fix: 'fixes', ask: 'claudeAsks' }[kind];
+  return !!path && !!id && (await db().doc(`${S(sid)}/${path}/${id}`).get()).exists;
 }
 
 /** The record a row comes from, read now (for its version, approvals.js versionOf), or null. Flags are never confirmed: null. */
@@ -490,6 +502,8 @@ export const adminApprovalsDecide = onCall(async (req) => {
   if (!list.every((k) => AP.KEY_RE.test(k))) fail('Not found.');
   if (step === 'reject' && !(chip in AP.CHIPS)) fail('Choose why: Wrong record, Already fixed or Not sure.');
   if (step === 'reject' && AP.noteBlock(note)) fail(AP.noteBlock(note)); // 2.87.2: never a cellphone, ID or account number in a note
+  // The security review of #343: the list is capped before anything is read (bulkBlock checks the rows again with what they change).
+  if (list.length > Math.max(AP.STEP_MAX, AP.RECORDS_MAX)) fail(`At most ${Math.max(AP.STEP_MAX, AP.RECORDS_MAX)} at a time. Untick some and tap again for the rest.`);
   const rows = await rowFactsAll(sid, list); // 2.88.2: one read for all of them (was one read a row)
   const block = AP.bulkBlock(step, rows);
   if (block) fail(block);

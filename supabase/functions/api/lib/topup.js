@@ -48,8 +48,20 @@ export const cleanWhy = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice
 export const isTopUpOf = (x, no) => !!x && !!no && x.topUpOf === no;
 /** The top-ups of payment no among payments (any status). */
 export const topUpsOf = (no, payments) => (payments || []).filter((x) => isTopUpOf(x, no));
-/** 2.88.2: who asked the waiting top-up, for the row's "Done · waiting for a second admin" ({} when none). */
+/**
+ * 2.88.2: who asked the waiting top-up, for the row's "Done · waiting for a second admin" ({} when none). Server side only: a page gets
+ * it through openByFor, never the email.
+ */
 export const openBy = (open) => (open ? { openBy: (open.topUp && open.topUp.by) || '', openByEmail: (open.topUp && open.topUp.byEmail) || '' } : {});
+/**
+ * What a caller may see of who asked (the security review of #343): a person gets the name and openByYou (worked out here), never an
+ * email; Claude gets neither.
+ */
+export function openByFor(x, admin) {
+  const { openBy: by, openByEmail: em, ...rest } = x || {};
+  if (!rest.open || !admin || admin.robot) return rest;
+  return { ...rest, openBy: by || '', openByYou: !!em && String(em).toLowerCase() === String(admin.email || '').toLowerCase() };
+}
 /** The one top-up of no still waiting for a check, or null (one open top-up per payment). */
 export const openTopUp = (no, payments) => topUpsOf(no, payments).find((x) => x.status === 'to-check') || null;
 /** The top-ups of no that count or may count (waiting or confirmed). */
@@ -196,13 +208,14 @@ export function handCredit(p, diff, lines = [], reasonOf = () => '') {
  * Returns { stop } or { diff, now, total, basis: 'line' | 'chosen' | 'slip', line: rand or null, ties: [{ kind, id }], key, cash, fee, day }.
  * diff is what the top-up gives: the real amount less what p counts now, less the cash deposit fee (R5 once per cash line).
  */
-export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, chosen = null, chosenTie = null, chosenDeps = [], payers = [], why = '', copies = [], parked = [], loose = [] } = {}) {
+export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, chosen = null, chosenTie = null, chosenDeps = [], payers = [], why = '', copies = [], parked = [], loose = [], named = false } = {}) {
   if (!p) return { stop: 'Payment not found.' };
   if (p.topUpOf) return { stop: `${p.no} is a top-up of ${p.topUpOf}. Top up ${p.topUpOf} instead.` };
   if (p.status !== 'confirmed') return { stop: `Only a confirmed payment can be topped up. ${p.no} is ${String(p.status || 'not decided').replace(/-/g, ' ')}.` };
   const open = openTopUp(p.no, payments);
   // 2.88.2: who asked it, so a second tap (or a second admin) reads that it is already done and waiting, not a fault.
-  if (open) return { stop: `${open.no}, a top-up of ${p.no}, is waiting for a check: already asked by ${(open.topUp && open.topUp.by) || 'an admin'}, waiting for a second admin to confirm or reject it.` };
+  // named: only for a person's own call (the security review of #343: Claude, and anything it can read, gets "an admin").
+  if (open) return { stop: `${open.no}, a top-up of ${p.no}, is waiting for a check: already asked by ${(named && open.topUp && open.topUp.by) || 'an admin'}, waiting for a second admin to confirm or reject it.` };
   // 2.84.1: a bank record that is no saved line may be the same money as the line counted here, or as a line chosen for it.
   const lw = looseWhy(p.no, loose);
   if (lw) return { stop: lw };

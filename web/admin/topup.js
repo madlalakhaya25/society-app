@@ -7,14 +7,13 @@
 // R5 or less more on a cash or ATM deposit is the cash deposit fee, kept by the society (the owner, 24 Dec 2026): no top-up.
 import { esc, fmtWhen, R } from './format.js';
 import { run, toast } from './shell.js';
-import { S } from './state.js';
 import { askText, askSure } from './todoitems.js';
 
 /**
  * 2.88.2 (the owner, 25 Dec 2026: show what is already done and waiting, so nobody asks again): a payment with a top-up waiting for a
  * check has no Top up button; it says who asked and that a second admin confirms it.
  */
-export const openChip = (r) => (r.openByEmail && r.openByEmail === ((S.me || {}).email || '') ? `Done · ${r.open} asked by you, waiting for a second admin`
+export const openChip = (r) => (r.openByYou ? `Done · ${r.open} asked by you, waiting for a second admin`
   : `Done · ${r.open} asked${r.openBy ? ` by ${String(r.openBy).split(/\s+/)[0]}` : ''}, waiting for a second admin`);
 
 /** The Fix the money section: "Payments smaller than their bank line", each with Top up (and Dismiss for a suggestion by Claude). */
