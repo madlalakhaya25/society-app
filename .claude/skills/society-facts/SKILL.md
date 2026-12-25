@@ -85,6 +85,12 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   one tap; one reason turns several down. Every two-admin rule still holds for each line. Admins can tap "Ask Claude to fix this" on a
   payment or bank line; Claude answers with a proposal or says why it cannot. Undoing a copy through Approvals needs two admins (by hand,
   still one). Members see nothing new; never in a post.
+  Since 2.88.3 (**the owner's decision of 25 Dec 2026**, "yes build the first option"): Claude's proposals that move no money (set the
+  method, set the paid date, tie a bank line to money added by hand, take a payment off its second bank line) show their bank line, the
+  payment as it is and the change on the row; showing it counts as the second admin opening it, so they can tick all and confirm 25 at
+  once. A row whose payment has a slip, and every row that moves money (amounts, top-ups, removing a copy, moving to a line, undoing,
+  declining, booking a bank line, undo suggestions, repairs), is still opened one by one. Bulk accept sends the rest by itself when the
+  server stops for time.
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.
 - **An approved death request with a contribution stays approved** (2.55.6). A request that is not approved can be reported again.

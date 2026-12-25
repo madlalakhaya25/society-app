@@ -2,6 +2,39 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.3] - 2026-12-25
+
+**Bulk accept no longer runs out of time** (25 Dec 2026, 18:19 UTC: "Accept all" on 82 of Claude's "set the method" proposals; the
+server stopped with "CPU Time exceeded" after saving 23 of the first 25, and the page said "0 of 82 accepted"). No rule is weaker: every
+row is still checked by its own route, every check inside a save still reads its records itself, and the server's limits stay.
+
+### Fixed
+- **Each "set the method" accept costs about a seventh of what it did** (about 60 ms of the server's CPU a row, now about 8 ms, measured
+  with invented records the size of the live ones). Every row worked out the old deposit id of all 946 bank lines again (a SHA-256 each);
+  an id is now worked out once and kept (`banklines.depositId`).
+- **A bulk decide stops before its time runs out** (`lib/budget.js`). After each row it checks the CPU used (the runtime's count, never
+  more than the time passed) and the time passed, and stops at about 55% of the platform's 2 s of CPU (or 20 s), with room for the
+  costliest row so far. It answers what it did (`doneKeys`, `notDone`), `stoppedForTime` and the keys it did not reach (`remaining`);
+  the page sends those first in its next call, so one tap still sends every row. At least one row is always done.
+- **After a call that failed, the page says what really happened.** It reads the inbox again and counts what was saved: "23 of 82
+  accepted before the server stopped; 59 left. Tick them again and tap to send the rest." (or "before the connection was lost"). The
+  rows done show their new state. When the inbox cannot be read either, it says some may be done and to open Approvals again.
+- **A retry is harmless.** A proposal already accepted (or confirmed, or turned down) is skipped at once as "already done", shown neutral,
+  never kept as a refusal or in the problems list; the log line says "already done: Q-…".
+- Claude's proposals go 10 at a time from the page (the progress line moves more often on a phone); other rows keep 25.
+- Why rows were not done is read and kept in one go (2.88.2 read each record twice and saved each row on its own).
+
+### Changed
+- **Proposals that move no money show their evidence on the row** (**the owner's decision of 25 Dec 2026**, "2nd admin has to open every
+  single one? no bulk action?", then "yes build the first option"). For the second admin, rows of set the method, set the paid date, tie
+  a bank line to money added by hand and take a payment off its second bank line show the bank line (account numbers masked, amount,
+  date), the payment as it is now and the change. The server serves them (`adminApprovalOpen` op `inline`, at most 25 at a time) and keeps
+  each row it served as opened by that admin, on the proposal and with the row's version, exactly as Open does; so "Tick all" and Confirm
+  take 25 at once. Which kinds may is the stored proposal's kind (`approvals.INLINE_KINDS`), never the page's; an unknown kind counts as
+  money. A row whose payment has a slip, a row whose bank line is not saved, and every row that moves money (setAmount, topUp,
+  removeCopy, moveToLine, undoInsideCopy, declinePending, bookBankLine, put-backs, undo suggestions, repairs, top-ups, ties) keep Open,
+  one by one. A row that changed after it was shown says "changed since you opened it" at Confirm.
+
 ## [2.88.2] - 2026-12-25
 
 **Approvals: fixes from the owner's first use** (25 Dec 2026: "seems like a few issues", "so many errors", and "when something is
