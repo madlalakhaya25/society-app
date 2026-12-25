@@ -8,6 +8,7 @@
 // of their own, Other tools (otherToolsView, More > Super admin). The words are in fixtext.js (tested).
 // 2.71.0: the buttons of a money-out line sit side by side at their own width (were stretched), its note folded under "How this works".
 // 2.84.0: a line to Claude's proposals (proposals.js): Claude proposes, a full admin accepts, a different full admin confirms.
+// 2.84.2: Claude's flags (claudeflags.js), warnings only: a full admin dismisses each with why.
 import { esc, fmtWhen } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { view, backMore, loading, run, toast, twoStep, sentToSecond } from './shell.js';
@@ -20,15 +21,18 @@ import { reasonHtml, reasonEl } from './reasons.js';
 import { casesHtml, affected, affectedHtml } from './casetext.js';
 import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount } from './fixtext.js';
 import { topUpSection } from './topup.js';
+import { flagsInto } from './todomore.js';
 
 const tool = (id) => TOOLS.find((t) => t[0] === id);
 
 export function fixMoneyView() {
   // 2.83.0: Payments smaller than their bank line (topup.js), full admins only, under the list.
-  view(`<section>${backMore()}<h1>Fix the money</h1><div id="fm">${loading()}</div><div id="fm-tu"></div></section>`);
+  view(`<section>${backMore()}<h1>Fix the money</h1><div id="fm">${loading()}</div><div id="fm-tu"></div><div id="fm-cf"></div></section>`);
   S.cur = 'fixmoney';
   load();
   if (S.me && S.me.role === 'full') topUpSection($('fm-tu'));
+  // 2.84.2: every flag Claude left (open, and dismissed in the last 30 days), with Dismiss (claudeflags.js).
+  flagsInto($('fm-cf'), { dismissed: true });
 }
 
 async function load(openKey = '') {

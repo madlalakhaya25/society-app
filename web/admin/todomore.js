@@ -12,6 +12,7 @@
 // 2.34.0 (the owner's trim of 19 Dec 2026): extra days and who pays for whom are parts of To do > Confirm with one tap (todo.js).
 // Claude's warnings are no longer in To do: the member's page shows them, read only.
 // Claude only suggests; everything here is a person's decision, and the server checks each one again.
+// 2.84.2: flagsInto, Claude's flags (claudeflags.js draws them) on To do, the member page and Fix the money, with Dismiss (full admins).
 import { esc, R, fmtWhen, wa } from './format.js';
 import { S, $, full, sp } from './state.js';
 import { run, toast, loadExtras, callRemindMsg, empty, twoStep, pageCheck } from './shell.js';
@@ -21,6 +22,7 @@ import { reasonHtml } from './reasons.js';
 import { renderTodo } from './todo.js';
 import { payerItemCard, tidyCard, remindLine, extraCard, flagLine, flagSaidRead } from './flags.js';
 import { db, collection, query, where, getDocs } from './backend.js';
+import { flagsFor, flagsHtml } from './claudeflags.js';
 
 const more = () => (S.extra && S.extra.more) || { remind: [], extra: [], payerLinks: [], payerTidy: {} };
 /** The member as callRemindMsg wants them: { n, bp, hold } (on hold: the message says when support is back). */
@@ -86,6 +88,49 @@ export function moreWire(box, tab) {
   }, (e) => toast(e.message, 'err')));
 }
 
+/* ---------- 2.84.2: Claude's flags on the cards they are about (claudeflags.js draws them) ---------- */
+
+/** The open flags, kept for a minute (a dismiss asks again). */
+const KEEP_MS = 60e3;
+export async function loadFlags(force = false, dismissed = false) {
+  const k = dismissed ? 'cflagsAll' : 'cflags';
+  if (!force && S[k] && Date.now() - S[k].at < KEEP_MS) return S[k].list;
+  const r = await run('adminClaudeFlags', dismissed ? { dismissed: true } : {}, false);
+  S[k] = { at: Date.now(), list: (r && r.flags) || [] };
+  return S[k].list;
+}
+
+/**
+ * Show the flags for a place in el (added at its end; never replaces what is there), with their Dismiss buttons. Full admins only;
+ * a list that could not be read shows nothing (flags are warnings, never in the way of the work).
+ */
+export async function flagsInto(el, { place = '', bp = '', title, dismissed = false } = {}) {
+  if (!el || !full()) return;
+  let list;
+  try { list = await loadFlags(false, dismissed); } catch (e) { return; }
+  const shown = dismissed ? list.filter((f) => (!bp || f.bp === bp)) : flagsFor(list, { place, bp });
+  const html = flagsHtml(shown, title);
+  if (!html || !el.isConnected) return;
+  // Painted again (To do redraws its lists): the section from before goes first, so it is never shown twice.
+  el.querySelectorAll(':scope > .cfbox').forEach((x) => x.remove());
+  const box = document.createElement('div');
+  box.className = 'cfbox';
+  box.innerHTML = html;
+  el.appendChild(box);
+  box.querySelectorAll('[data-cfdismiss]').forEach((b) => { b.onclick = () => dismiss(b.dataset.cfdismiss, box); });
+}
+async function dismiss(id, box) {
+  const why = await askText(`Dismiss ${id}?`, { label: 'Why? (kept in the activity log)', ok: 'Dismiss', required: true });
+  if (why === null) return;
+  try {
+    await run('adminFlagDismiss', { id, why }, 'Saving…');
+    S.cflags = null; S.cflagsAll = null;
+    const card = box.querySelector(`[data-flag="${id}"]`);
+    if (card) card.outerHTML = `<p class="msg ok">${esc(id)} dismissed. It is kept in the activity log.</p>`;
+    toast(`${id} dismissed.`);
+  } catch (e) { toast(e.message, 'err'); }
+}
+
 /* ---------- the member page (full admins): Paid by, Claude's warnings, extra time ---------- */
 
 /** The member page's new parts: "Paid by" (the payer register), Claude's warnings about the member and extra time on an open contribution. */
@@ -113,6 +158,7 @@ export async function memberMore(bp, m, box) {
           ${reasonHtml('xt-r', 'extra', { attrs: 'maxlength="160" placeholder="e.g. Paid on Friday when she gets paid"' })}<button class="btn" type="button" id="xt-go">Give extra time</button>`
           : `<p class="muted">${m.onHold ? 'On hold: extra time is only before the due time.' : 'Nothing open to pay.'}</p>`}
     </details>`;
+  flagsInto(box, { bp }); // 2.84.2: every open flag Claude left about this member, with Dismiss
   const go = $('xt-go');
   // 2.56.1: the reason is checked here first (the server asks for a few words), with the words under the box.
   if (go) go.onclick = () => pageCheck([['xt-r', 'letters:5', 'Choose why, or type it in a few words.']]) && run('adminExtraTime', { op: 'ask', bp, callId: $('xt-c').value, days: Number($('xt-d').value), reason: $('xt-r').value }, 'Saving…')

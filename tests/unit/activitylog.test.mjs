@@ -23,6 +23,7 @@ const READS = [
   'adminSendList', 'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
   'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches', 'adminSeenPending',
   'adminProposals', // 2.84.0: Claude's proposals, the list
+  'adminClaudeFlags', // 2.84.2: Claude's flags and the month in numbers
   'adminTopUps', // 2.83.0: payments smaller than their bank line
 ];
 
@@ -45,6 +46,7 @@ const MUST_LOG = [
   'adminSetPayMethod', // 2.75.0: EFT or a cash deposit
   'adminStopCall', // 2.76.0: stop a wrongly approved request
   'adminTopUp', 'adminTopUpSuggest', 'adminTopUpDismiss', // 2.83.0: top up a payment (asked, Claude's suggestion, dismissed)
+  'adminFlagAdd', 'adminFlagDismiss', // 2.84.2: Claude leaves a flag, a full admin dismisses it
 ];
 
 test('every action of the api is sorted, and the lists name only actions that exist', () => {

@@ -5,7 +5,7 @@
 
 /** Server calls that only read. Any other call may change what To do shows, so an answer from before it is never used again. */
 const READS = new Set(['adminDoubles', 'adminTodoExtras', 'adminAlerts', 'adminDuplicates', 'adminTodoMore', 'adminMoneyCheck', 'adminRoster', 'adminPayHistory', 'adminFileLink',
-  'adminPayoutHeld', 'adminPayoutBanked', 'adminLine', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminDeposits', 'adminSeenPending']);
+  'adminPayoutHeld', 'adminPayoutBanked', 'adminLine', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminDeposits', 'adminSeenPending', 'adminClaudeFlags']); // 2.84.2: Claude's flags (a read)
 export const onlyReads = (name) => READS.has(name);
 
 /** The 60-second poll uses an answer up to 5 minutes old (2.63.1); opening a list straight after To do, up to 1 minute. */

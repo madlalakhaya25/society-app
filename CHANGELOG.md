@@ -2,6 +2,43 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.84.2] - 2026-12-25
+
+**Claude flags for admins** (the owner's decision of 24 December 2026: Claude only suggests and flags; people decide). Claude can now
+leave warnings for the admins on the cards they are about. A flag stops nothing, changes nothing and decides nothing. No rule, amount,
+hold or waiting period changes, and nothing changes for members: they never see Claude or a flag.
+
+### Added
+- **Flagged by Claude** (full admins). Each flag shows "Flagged by Claude", what it is about and a reason in numbers only (BP, P, L and C
+  numbers, dates and rands; never a name, a cellphone or an ID number). The server writes the reason from the records; Claude sends no
+  words. Where they show: To do > Support requests (death certificates, family additions, family payment proof), To do > Possible
+  doubles, the member's page (every open flag about that member), and Fix the money (every open flag, and those dismissed in the last 30
+  days).
+- **Five kinds**, each checked against the records before it is kept (a flag the records do not show is refused, with why):
+  - **Death certificate**: on a death report still being checked, the date of death Claude read is not the report's; the ID number read
+    is not the one on the member record or the family list; Claude could not read it well; or the same file is on another case. Names
+    that do not match are not a flag: they already put the request on a name hold.
+  - **May have paid**: a member on hold or owing, a line of a saved bank statement with their BP number alone, or a name that fits only
+    them (the owner's rule), and nothing recorded from it (no tie, no deposit, no payment waiting or for about the same amount near that day).
+  - **Family addition**: added 60 days or less before the death report about that person; the same ID number on another member's record
+    or list (compared by the stored hashes only); or listed as a parent or older relative but under 12 by the date of birth on the list.
+  - **Family payment proof**: a family payment, or a part, recorded as paid with no proof from the bank after 2 days.
+  - **Possible doubles**: a pair kept as "both real" while the bank shows one line for the two: a second look.
+- **Dismiss** (full admins, people only): with a reason, kept in the activity log. Never Claude, never a limited admin, never about the
+  admin's own membership. Claude never reads the reason.
+- **This week > Claude this month**: flags raised and dismissed (each kind), top-ups and undos of copies Claude suggested and how many
+  admins took up (with the rands), and Claude's proposals made, confirmed (rands), put back and turned down. Counts and rands only.
+- `node tools/money/robot.mjs flag flags.json` and `flags [YYYY-MM]` for Claude (skill step 6k).
+
+### Rules
+- **Caps**: at most 50 flags made by Claude in a South African day; never a second open flag for the same thing (both checked in the
+  save, `private/claudeFlags`). After a flag is dismissed the same thing can be flagged again.
+- **Who**: Claude may only add flags and read them (`adminFlagAdd`, `adminClaudeFlags`); a person cannot add one. A full admin dismisses.
+- **Never readable from a browser** (`claudeFlags/F-…`): only the server serves them, to full admins and Claude. Nothing else in the app
+  reads a flag (a unit test checks).
+- Every flag and every dismissal writes a line to the activity log; every Claude call is kept in robotCalls (kinds only).
+- Not built (the app keeps no read of a family payment's proof): a proof whose amount, date or account holder does not match the payment.
+
 ## [2.84.1] - 2026-12-24
 
 **Top-ups count each bank line once** (a money fix; found by the money check of 24 December 2026). No amount, hold rule or waiting

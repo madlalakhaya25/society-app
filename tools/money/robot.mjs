@@ -154,6 +154,25 @@
 //   node tools/money/robot.mjs proposals
 //       the list (numbers only): each proposal, its status and why it waits, and today's counts against the caps.
 //
+// Claude's flags (2.84.2; the rules are in supabase/functions/api/lib/claudeflags.js): warnings for the admins, never a decision.
+//   node tools/money/robot.mjs flag flags.json
+//       leaves flags, each shown "Flagged by Claude" on the card it is about, with a reason the server writes from the records
+//       (numbers only: you send no words). The server checks each against the records and refuses one they do not show:
+//       [{ "kind": "cert", "why": "date" | "id" | "unreadable" | "sameFile", "no": "C-0003" }]   a death report's certificate: the
+//          date of death you read is not the report's, the ID number is not the one on file, you could not read it (send your read
+//          with "low" first), or the same file is on another case. Names that do not match are a name hold already, not a flag.
+//        { "kind": "paid", "bp": "BP-0042", "lineKey": "L0123456789abcdef" }   may have paid: on hold or owing, a saved bank line with
+//          their BP number alone (or a name that fits only them), and nothing recorded from it
+//        { "kind": "family", "why": "soon", "bp": "BP-0042", "personId": "a1b2c3d4", "no": "C-0003" }   added 60 days or less before
+//          that death report; "why": "sameId" (the same ID number on another member) or "age" (listed as a parent or older relative,
+//          under 12 by the date of birth on the list)
+//        { "kind": "payout", "no": "C-0003", "part": 2 }   a family payment (part 0 or none: paid in one go) with no proof after 2 days
+//        { "kind": "doubles", "pair": "P-0101+P-0102" }   kept as "both real" while the bank shows one line for the two
+//       At most 50 flags a day, never a second open flag for the same thing. A full admin dismisses a flag with why; you never can.
+//   node tools/money/robot.mjs flags [YYYY-MM]
+//       the open flags (numbers only) and today's count against the cap; with a month, Claude's month in numbers (flags raised and
+//       dismissed, suggestions sent and taken up, proposals made, confirmed and put back: counts and rands only).
+//
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
 import path from 'path';
@@ -420,6 +439,26 @@ async function proposals() {
     list: (r.list || []).map((p) => ({ no: p.no, kind: p.kind, status: p.statusNow, payNo: (p.target || {}).payNo, from: (p.change || {}).from, to: (p.change || {}).to, ...(p.asked ? { topUpNo: p.asked.topUpNo } : {}), why: p.staleWhy || (p.rejected ? p.rejected.chip : '') })) }, null, 2));
 }
 
+async function flagAdd(file) {
+  const items = list(file, 'flag');
+  let made = 0;
+  for (let i = 0; i < items.length; i += 50) {
+    const part = items.slice(i, i + 50);
+    const r = await call('adminFlagAdd', { items: part });
+    made += (r.saved || []).length;
+    for (const x of r.saved || []) console.log(`${x.id} flagged (${x.kind}, ${x.why}): ${x.reason}`);
+    for (const x of r.refused || []) console.log(`NOT flagged (${JSON.stringify(part[x.i] || {})}): ${x.why}`);
+    if ((r.refused || []).length) process.exitCode = 2;
+  }
+  console.log(`${made} of ${items.length} flagged. A full admin looks at each and dismisses it; a flag stops nothing.`);
+}
+
+async function flagList(month) {
+  if (month) { console.log(JSON.stringify(await call('adminClaudeFlags', { op: 'month', month }), null, 2)); return; }
+  const r = await call('adminClaudeFlags', {});
+  console.log(JSON.stringify({ today: r.today, flags: (r.flags || []).map((f) => ({ id: f.id, kind: f.kind, why: f.why, bp: f.bp, target: f.target, reason: f.reason })) }, null, 2));
+}
+
 async function topups() {
   const r = await call('adminTopUps', {});
   console.log(JSON.stringify(r.rows, null, 2));
@@ -465,6 +504,6 @@ const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
   queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1),
   gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1),
-  propose: () => propose(a1), proposals: () => proposals() }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals');
+  propose: () => propose(a1), proposals: () => proposals(), flag: () => flagAdd(a1), flags: () => flagList(a1) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | flag flags.json | flags [YYYY-MM]');
 run().catch((e) => stop(e.message));
