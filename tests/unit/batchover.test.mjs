@@ -181,7 +181,7 @@ test('the reason goes with Confirm only, at most 25 at a time; a page cannot sen
   await adminProposalDecide(as('owner', { step: 'confirm', no: AP.idOfKey(keys[0]), override: { ...OV, batch: 'OV-abcdefg-1234' }, ovBatch: 'OV-abcdefg-1234' }));
   const o = prop(docs, keys[0]).confirmed.override;
   assert.deepStrictEqual([o.why, o.own, o.batch], [WHY, true, undefined]);
-  assert.strictEqual(P.BATCH_RE.test(P.newBatchId()), true);
+  assert.strictEqual(P.BATCH_RE.test(await P.newBatchId('x', 'demo', 'owner@test.local')), true);
 });
 
 test('Claude (the robot) can never send the reason', async () => {

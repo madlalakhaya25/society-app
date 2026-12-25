@@ -2,6 +2,21 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.7] - 2026-12-25
+
+**The override reason and the batch id, hardened** (the security review of #347, 2.88.6). Admins only; members see nothing new.
+
+### Fixed
+- A reason given as the super admin Claude works for may not hold a cellphone, ID or account number (9 or more digits) on any route
+  now: the proposal's own card and a top-up in To do refuse it too, with the same words as the Approvals batch ("The reason may not hold
+  a cellphone, ID or account number (9 or more digits)."). One check on the server (`proposals.js overrideBlock`, with `longNumber`
+  moved there; `approvals.js` uses the same one), and the page says it before anything is sent.
+- A batch's id that a page sends back with the rest of a batch is kept only when the server gave it to this admin, in this society,
+  less than 15 minutes ago (signed with the server's own signing key, nothing new to set up). A made-up, old or other admin's id gets a
+  new one, so a page can no longer put its rows in someone else's batch.
+- No rule changes: B is still never who accepted it, who recorded it, or about their own membership, and an admin who is not a super
+  admin has only the rows that need the override refused (new tests keep both).
+
 ## [2.88.6] - 2026-12-25
 
 **A super admin can confirm a batch with one reason** (the owner's decision of 25 Dec 2026, "yes build the batch confirm with one

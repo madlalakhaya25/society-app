@@ -611,7 +611,7 @@ export const adminApprovalsDecide = onCall(async (req) => {
   // 2.88.6 (the owner's decision of 25 Dec 2026, "yes build the batch confirm with one reason"): one reason and one tick for the rows a
   // super admin Claude works for can confirm only that way. Checked once here (proposals.js overrideBlock); a reason that is too short
   // or a missing tick refuses only the rows that need it, and the others go through. The page sends back the batch's id with the rest.
-  const ov = overrideOf(step, ovSent, admin, list.length);
+  const ov = await overrideOf(sid, step, ovSent, admin, list.length);
   // 2.88.3: started before anything is read. env.timeBudget: the unit tests give a budget with their own clock.
   const budget = (typeof env.timeBudget === 'function' ? env.timeBudget : timeBudget)();
   const { rows, recs } = await rowFactsAll(sid, list); // 2.88.2: one read for all of them (was one read a row)
@@ -652,18 +652,27 @@ export const adminApprovalsDecide = onCall(async (req) => {
 const BOSS_RULE = /^Claude works for you, so you can accept its proposals but never confirm them\./;
 /**
  * 2.88.6: the batch's reason as sent: null (none sent), { ok: true, why, own, batch } (overrideBlock passed once, for the whole call) or
- * { ok: false, bad } (why it did not: only the rows that need it are refused). Confirm only; at most OVERRIDE_BATCH_MAX rows. The id the
- * page sends back with the rest is kept when it has the right shape (it is only a label); otherwise a new one.
+ * { ok: false, bad } (why it did not: only the rows that need it are refused). Confirm only; at most OVERRIDE_BATCH_MAX rows.
+ * 2.88.7 (the security review of #347): the id the page sends back with the rest is kept only when this server issued it to this admin
+ * in this society less than 15 minutes ago (proposals.js batchIssued, signed with the server's signing key); otherwise a new one.
  */
-function overrideOf(step, sent, admin, n) {
+async function overrideOf(sid, step, sent, admin, n) {
   if (sent == null) return null;
   if (step !== 'confirm') fail('A reason as the admin Claude works for goes with Confirm only.');
   if (n > P.OVERRIDE_BATCH_MAX) fail(`At most ${P.OVERRIDE_BATCH_MAX} at a time as the admin Claude works for. Untick some and tap again for the rest.`);
   const o = { why: String((sent && sent.why) || '').replace(/\s+/g, ' ').trim().slice(0, 160), own: !!sent && sent.own === true };
-  // As a turn-down note (2.87.2): the reason goes in the log on every row, so never a cellphone, ID or account number in it.
-  const bad = P.overrideBlock(admin, o) || (AP.longNumber(o.why) ? 'The reason may not hold a cellphone, ID or account number (9 or more digits).' : '');
+  // As a turn-down note (2.87.2): the reason goes in the log on every row, so never a cellphone, ID or account number in it (2.88.7:
+  // overrideBlock checks that itself, the same on every route).
+  const bad = P.overrideBlock(admin, o);
   if (bad) return { ok: false, bad };
-  return { ok: true, ...o, batch: P.BATCH_RE.test(String((sent && sent.batch) || '')) ? String(sent.batch) : P.newBatchId() };
+  const key = await batchKey();
+  const kept = await P.batchIssued(sent && sent.batch, key, sid, admin.email);
+  return { ok: true, ...o, batch: kept ? String(sent.batch) : await P.newBatchId(key, sid, admin.email) };
+}
+/** The server's signing key (the vault's member_session_key, which also signs sessions; the batch's own "ovbatch|" text keeps the two
+ * apart). Without it no sent id is kept: each call gets a new one. */
+async function batchKey() {
+  try { return String((env.secret && (await env.secret('member_session_key'))) || ''); } catch { return ''; }
 }
 
 /* ---------------- "Ask Claude to fix this" ---------------- */

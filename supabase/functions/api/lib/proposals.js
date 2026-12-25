@@ -273,13 +273,23 @@ export const OVERRIDE_MIN = 10;
 export const OVERRIDE_TICK = 'I confirm this myself and am responsible for it';
 /** The activity log's action for such a confirm. */
 export const overrideAction = (name) => `Confirmed by super admin ${name} as second admin (held responsible)`;
-/** Why this admin may not confirm as the super admin Claude works for, or ''. ov: { why, own } as sent; the reason in plain letters. */
+/** 9 or more digits in a row, also with spaces, dots, commas or dashes between them: a cellphone, ID or account number. 2.88.7: kept
+ * here (approvals.js uses this one) so every reason given as the admin Claude works for is held to it in overrideBlock. */
+export const longNumber = (s) => /\d{9,}/.test(String(s == null ? '' : s).replace(/(\d)[\s.,-]+(?=\d)/g, '$1'));
+/** 2.88.7: the words when a reason holds one (the same on the page, propwait.js). */
+export const OVERRIDE_LONG = 'The reason may not hold a cellphone, ID or account number (9 or more digits).';
+/**
+ * Why this admin may not confirm as the super admin Claude works for, or ''. ov: { why, own } as sent; the reason in plain letters.
+ * 2.88.7 (the security review of #347): the reason goes in the log and on the record, so it never holds a cellphone, ID or account
+ * number, on every route (a proposal's card, Approvals' batch, a top-up in To do); before, only the batch checked it.
+ */
 export function overrideBlock(admin, ov) {
   if (!admin || admin.robot) return ROBOT_NO;
   if (!admin.super) return 'Only a super admin can confirm as the admin Claude works for.';
   const why = String((ov && ov.why) || '').replace(/\s+/g, ' ').trim();
   if ((why.match(/[A-Za-z]/g) || []).length < OVERRIDE_MIN) return `Say why you confirm it yourself, in at least ${OVERRIDE_MIN} letters (it is kept in the log).`;
   if (!(ov && ov.own === true)) return `Tick "${OVERRIDE_TICK}".`;
+  if (longNumber(why)) return OVERRIDE_LONG;
   return '';
 }
 /**
@@ -290,9 +300,40 @@ export function overrideBlock(admin, ov) {
  * one call (the inbox's 25 in all, approvals.js RECORDS_MAX); there is no daily limit beyond the caps (the R500, the R2,000 a day).
  */
 export const OVERRIDE_BATCH_MAX = 25;
-/** A batch's id ("OV-" with the time and 4 random letters): only a label that ties the rows of one confirm together. */
-export const BATCH_RE = /^OV-[0-9a-z]{6,12}-[0-9a-f]{4}$/;
-export const newBatchId = (now = Date.now()) => `OV-${now.toString(36)}-${Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')}`;
+/**
+ * A batch's id: "OV-", the time, 4 random letters and a signature. It ties the rows of one confirm together, across the calls of one run.
+ * 2.88.7 (the security review of #347): before, any id of the right shape sent back by a page was kept, so a page could put its rows in
+ * another admin's batch or make one up. Now the server signs what it issues (HMAC-SHA256 with the server's signing key, over the
+ * society, the admin's email, the time and the random letters) and keeps a sent id only when it is its own signature for this admin and
+ * at most BATCH_TTL old; anything else gets a new id.
+ */
+export const BATCH_RE = /^OV-([0-9a-z]{6,12})-([0-9a-f]{4})-([0-9a-f]{16})$/;
+/** How long an issued id may be sent back: one run of batches (stops for time included) takes a few minutes. */
+export const BATCH_TTL = 15 * 60e3;
+const te = new TextEncoder();
+/** The signature: 16 hex of HMAC-SHA256(key, "ovbatch|society|email|time|random"). The "ovbatch|" start keeps it apart from any other use of the key. */
+async function batchSig(key, sid, email, t36, rnd) {
+  const k = await crypto.subtle.importKey('raw', te.encode(String(key)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', k, te.encode(`ovbatch|${sid}|${low(email)}|${t36}|${rnd}`)));
+  return Array.from(sig.slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+const randHex = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, '0')).join('');
+/** A new batch id for this admin (key: the server's signing key; without one, a throwaway key, so the id is never kept). */
+export async function newBatchId(key, sid, email, now = Date.now()) {
+  const t36 = Math.floor(now).toString(36), rnd = randHex(2);
+  return `OV-${t36}-${rnd}-${await batchSig(key || randHex(32), sid, email, t36, rnd)}`;
+}
+/** Did the server issue this id to this admin in this society, less than BATCH_TTL ago? Never without a key. */
+export async function batchIssued(id, key, sid, email, now = Date.now()) {
+  const m = BATCH_RE.exec(String(id || ''));
+  if (!m || !key || !low(email)) return false;
+  const age = now - parseInt(m[1], 36);
+  if (!(age >= -60e3 && age < BATCH_TTL)) return false; // a minute's leeway between the server's machines
+  const want = await batchSig(key, sid, email, m[1], m[2]);
+  let d = want.length ^ m[3].length;
+  for (let i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ m[3].charCodeAt(i); // the same time whatever is wrong
+  return d === 0;
+}
 /** The log line for the whole batch (Q numbers only, never a name, a BP number or the reason, which each row's own line keeps). */
 export const batchLogText = (batch, nos) => `${batch}: ${nos.length} confirmed with one reason as the admin Claude works for: ${nos.join(', ')}`;
 /** May this admin confirm only because Claude works for them, as a super admin with a reason? The list shows the reason box then. */

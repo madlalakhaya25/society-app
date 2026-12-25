@@ -307,6 +307,7 @@ async function confirmOver(keys, k, b) {
   const q = overrideAsk(k, keys.length);
   const why = await askText(`${q.title} ${q.text}`, { label: `Why you confirm them yourself, at least ${OVERRIDE_MIN} letters (it goes in the log)`, ok: 'Confirm', tick: OVERRIDE_TICK });
   if (why == null) return;
+  // 2.88.7: also refused here, before anything is sent, when the reason holds a cellphone, ID or account number (the server's words).
   const bad = overrideProblem(why, true); if (bad) return toast(bad, 'err');
   send('confirm', keys, b, { ov: { why: why.trim(), own: true } }, { asked: true });
 }
