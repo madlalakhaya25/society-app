@@ -136,15 +136,24 @@ export function withCorrections(entries) {
 }
 
 /**
+ * Is this credit line money in an admin added by hand, which has its own ledger entry (creditEntryId, crd-…)? Our own corrections,
+ * credit that points at a payment and credit changes confirmed by a second admin are not (2.85.3: banktools.takenOffBlock uses it so a
+ * separate hand entry is never taken for a put-back).
+ */
+export function isCreditMoneyIn(e) {
+  const amt = cents(e && e.amount), by = String((e && e.by) || ''), why = String((e && e.reason) || ''), ref = String((e && e.ref) || '');
+  if (!(amt > 0) || by === 'The app' || !rules.toMs(e.at)) return false;
+  return !(/^P-?\d+$/i.test(ref) || /^Paid \d contributions? in advance \(P-/.test(why) || /^Correction/i.test(why) || /, confirmed by /.test(by));
+}
+/**
  * Credit an admin added by hand for money a member paid, with no payment behind it (before 1.48.4 "Add credit" allowed that).
  * Money paid ahead and money paid more than recorded. Our own corrections and credit that points at a payment are not money in.
  */
 export function creditMoneyIn(m) {
   const out = [];
   for (const e of m.creditLog || []) {
+    if (!isCreditMoneyIn(e)) continue;
     const amt = cents(e.amount), by = String(e.by || ''), why = String(e.reason || ''), ref = String(e.ref || '');
-    if (!(amt > 0) || by === 'The app' || !rules.toMs(e.at)) continue;
-    if (/^P-?\d+$/i.test(ref) || /^Paid \d contributions? in advance \(P-/.test(why) || /^Correction/i.test(why) || /, confirmed by /.test(by)) continue;
     out.push({ id: creditEntryId(m.bp, rules.toMs(e.at)), bp: m.bp, member: `${m.name || ''} ${m.surname || ''}`.trim(), amount: amt, day: day(e.at), at: e.at,
       by, reason: why, ref, kind: /advance/i.test(why) ? 'ahead' : 'extra' });
   }
