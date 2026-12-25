@@ -419,14 +419,31 @@ function payActions(x, i) {
   const blocked = confirmBlocked(x);
   if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`
     + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '') + withdrawBtn(x);
-  return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
+  return reject + swipe('pay', i, 'confirmed', 'Slide to confirm') + withdrawBtn(x);
 }
 /**
  * 2.82.0: "Withdraw my recording" on a payment this admin recorded (or Claude recorded for them) that still waits for its first check
  * (claim.js withdrawBlock, the server's own rule). It is never on anyone else's payment.
  */
 export const canWithdraw = (x) => full() && !!(S.me && S.me.email) && !withdrawBlock(S.me.email, x);
-export const withdrawBtn = (x) => (canWithdraw(x) ? `<button class="btn alt" type="button" data-withdraw="${esc(x.no)}">Withdraw my recording</button>` : '');
+// 2.87.0: with "Ask Claude to fix this" first; withdrawing it yourself is folded under "Do it by hand instead".
+export const withdrawBtn = (x) => askClaudeBtn('payment', x.no) + (canWithdraw(x) ? `<details class="acc byhand"><summary><span>Do it by hand instead</span></summary><button class="btn alt" type="button" data-withdraw="${esc(x.no)}">Withdraw my recording</button></details>` : '');
+/**
+ * 2.87.0: "Ask Claude to fix this" on a payment or a bank line (full admins): kept for Claude's next run (lib/adminapprovals.js
+ * adminClaudeAsk). Claude answers with a proposal in Approvals, or says there why it cannot. what: 'payment' (ref P-…) or 'line' (L…).
+ */
+export const askClaudeBtn = (what, ref) => (full() && ref ? `<button class="btn alt sm" type="button" data-askclaude="${esc(what)}" data-ref="${esc(ref)}">Ask Claude to fix this</button>` : '');
+export async function askClaude(t) {
+  const what = t.dataset.askclaude, ref = t.dataset.ref;
+  const note = await askText(`Ask Claude to fix ${what === 'line' ? 'this bank line' : ref}? Claude reads it at its next run and answers in Approvals: a proposal two admins approve, or why it cannot.`,
+    { label: 'What looks wrong? (optional, no phone or ID numbers)', ok: 'Ask Claude', required: false });
+  if (note == null) return;
+  try {
+    const r = await run('adminClaudeAsk', what === 'line' ? { what, key: ref, note } : { what, no: ref, note }, 'Asking…');
+    t.disabled = true; t.textContent = `Asked (${r.no})`;
+    toast(`Asked (${r.no}). Claude answers in Approvals after its next run.`, 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
 /**
  * Ask before withdrawing (2.82.0): what it does, and why (at least WITHDRAW_MIN letters, kept in the log). Resolves to the reason, or
  * null when the admin cancelled or wrote too little.

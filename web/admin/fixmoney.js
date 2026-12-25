@@ -56,7 +56,8 @@ function paint(o, openKey) {
     ${fine ? `<details class="acc grp" id="fm-fine"><summary><span>${icon('check')} ${fine} ${fine === 1 ? 'check is' : 'checks are'} fine</span></summary>${[...(o.clear || []), ...(o.clearNotes || [])].map((t) => `<p>${esc(t)}</p>`).join('')}${c && c.passed ? `<p>${c.passed} of the nightly checks</p>` : ''}</details>` : ''}
     ${c && c.unchecked ? `<p class="msg warn">${c.unchecked} nightly ${c.unchecked === 1 ? 'check' : 'checks'} could not run.</p>` : ''}
     <button class="btn alt" type="button" data-go="nightcheck">Open the nightly check</button>
-    <button type="button" class="othert" data-go="proposals"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Claude's proposals<small>Claude proposes a fix; a full admin accepts, a different one confirms</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`; // 2.84.0
+    <button type="button" class="othert" data-go="inbox"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>Everything Claude suggests or proposes, in one place: accept, then a different full admin confirms</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
+    <button type="button" class="othert" data-go="proposals"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Claude's proposals<small>One card each, the switch, and the ones decided</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`; // 2.84.0; 2.87.0: Approvals first
   $('fm').querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
 }
 

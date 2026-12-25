@@ -50,6 +50,7 @@ export async function canRead(token, path, data, cache = {}) {
     // 2.31.0: fixes waiting for a second full admin (fixes.js).
     case 'errors': case 'codeRequests': case 'creditChanges': case 'robotCalls': case 'cellChanges': case 'fixes': return full;
     // 2.84.2: Claude's flags (claudeFlags) are never read from a browser, by anyone: adminClaudeFlags serves them to full admins.
+    // 2.87.0: nor the asks for Claude (claudeAsks) or who opened a row of the approvals inbox (approvalOpens): adminapprovals.js serves them.
     default: return false;
   }
 }

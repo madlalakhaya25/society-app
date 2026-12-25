@@ -791,7 +791,7 @@ const ADMIN = {
     await d.say('Was real money undone as a double? A super admin can ask to restore it.', 3000);
     await d.tap('#botnav [data-nav="find"]'); await d.type('#fq', '103'); await d.wait(900); await d.say('Find the member, and open their page.', 2200); await d.tap('#app [data-bp="BP-0103"], #app button:has-text("BP-0103")'); await d.wait(900);
     await d.tap('#su-fold > summary'); await d.see('#su-fold'); await d.say('At the end of the page, open Super admin.', 2400);
-    await d.see('label[for="su-p"]'); await d.pg.selectOption('#su-p', 'P-0461'); await d.pick('#su-r-w', 'other'); await d.type('#su-r', 'Bank shows R75 twice'); await d.say('Choose the undone payment, and say why.', 2400);
+    await d.see('label[for="su-p"]'); await d.pg.selectOption('#su-p', 'P-0461'); await d.tap('#su-fold details.byhand > summary'); await d.pick('#su-r-w', 'other'); await d.type('#su-r', 'Bank shows R75 twice'); await d.say('Choose the undone payment, and say why.', 2400);
     await d.scroll('#su-restore'); await d.say('The bank line or the slip must show both amounts.', 2600);
     await d.tap('#su-restore'); await d.pg.waitForSelector('#ask-ok'); await d.say('Check what it pays. Then tap Send for approval.', 2600);
     await d.tap('#ask-ok'); await d.wait(700);

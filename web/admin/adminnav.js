@@ -42,13 +42,13 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
   // 2.41.0: Repair tools is Fix the money now; the old name (links, Back) opens it.
   if (v === 'tools') v = 'fixmoney';
-  if (['quick', 'reconcile', 'bankgap', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['fixmoney', 'proposals', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too)
+  if (['quick', 'reconcile', 'bankgap', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'inbox', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['fixmoney', 'proposals', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do)
   return { v };
 }
 
 /** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. 2.32.0: Families to pay (topay) is in Money. */
 export const NAV_GROUP = {
-  todo: 'todo', nightcheck: 'todo', find: 'find', add: 'find', member: 'find',
+  todo: 'todo', nightcheck: 'todo', inbox: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', reconcile: 'calls', bankgap: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
   more: 'more', othertasks: 'more', how: 'more', log: 'more', problems: 'more', storage: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more', proposals: 'more',
 };

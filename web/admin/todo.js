@@ -99,7 +99,7 @@ async function rowsView() {
   // still never asked at the same moment (2.63.1: on 23 Dec 2026 the database stopped the heaviest reads, statement timeout).
   const mine = S.wave = {};
   await inWaves({
-    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls], last: () => loadExtras(),
+    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadApprovals], last: () => loadExtras(),
     latest: () => S.wave === mine, shown: () => busy(false), failed: (e) => toast(e.message, 'err'),
     paint: (waiting) => { S.restWait = waiting; paintRows(); },
   });
@@ -117,6 +117,22 @@ async function loadOpenCalls() {
     const fig = (await roster('calls', { open: true })).calls || {};
     S.openCalls = { at: Date.now(), list: Object.keys(fig).sort().map((id) => ({ id, amount: fig[id].amount, owe: fig[id].oweN })) };
   } catch (e) { S.openCalls = { at: Date.now(), list: [] }; }
+}
+/**
+ * 2.87.0: Approvals (approvals.js, the screen 'inbox'), full admins: how many things Claude left for a person, kept for 2 minutes like
+ * the contributions. A failed read leaves the line out. The page itself is loaded only when it is opened.
+ */
+async function loadApprovals() {
+  if (!full()) return;
+  if (S.approvals && Date.now() - S.approvals.at < CALLS_MS) return;
+  try { S.approvals = { at: Date.now(), counts: (await run('adminApprovals', { op: 'count' }, false)).counts || {} }; } catch (e) { S.approvals = { at: Date.now(), counts: null }; }
+}
+/** The line at the top of To do: "Approvals · 6 waiting · 4 for you" (calm when nothing waits). */
+function approvalsLine() {
+  const c = full() && S.approvals && S.approvals.counts;
+  if (!c) return '';
+  const n = Number(c.n || 0), mine = Number(c.mine || 0);
+  return `<button type="button" data-go="inbox"${n ? '' : ' class="is-zero"'}><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>${n ? `Claude's suggestions and proposals${mine ? `: ${mine} for you` : ''}` : 'Nothing from Claude is waiting'}</small></span><span class="badge">${n}</span></button>`;
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
 function callLines() {
@@ -158,6 +174,7 @@ function paintRows() {
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
     ${superAdmin() && backupLineHtml(a) ? `<div class="today tdtop">${backupLineHtml(a)}</div>` : ''}
+    ${approvalsLine() ? `<div class="today tdtop">${approvalsLine()}</div>` : ''}
     ${appr && appr.n && appr !== r0 ? `<div class="today tdtop">${rowHtml(appr)}</div>` : ''}
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}

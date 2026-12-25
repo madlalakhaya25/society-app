@@ -8,6 +8,9 @@ description: Check a Capitec bank statement against the app's payments - who pai
 The statement is the truth about money in. The app is the truth about who it was for. Most gaps are not missing money but the
 two sides written differently. Read this whole page before starting; the pitfalls are the job. All examples below are invented.
 
+**First, every run (robot key only, 2.87.0): the ask queue.** Admins tap "Ask Claude to fix this" on a payment or a bank line. Run
+`node tools/money/robot.mjs asks` before anything else and answer every open ask in the same run (section 6m).
+
 ## 1. Get both sides into files (never into chat)
 1. `pdftotext -layout statement.pdf st.txt` (in the scratchpad). Note the first and last date and the page count. If the owner
    shares the **CSV file from the Capitec app** instead (2.59.0), read it the way the app does, so the balances are checked:
@@ -378,6 +381,20 @@ a confirmed one can be put back within 30 days. Members see nothing new.
    its line to that money (the line is used). A wrong hand tie is taken off by two admins ("Untie from money added by hand" in Bank vs
    app, a super admin asks): never by Claude.
 4. Tell the owner: "N bank-line proposals are in Fix the money > Claude's proposals" and which kinds are still switched off.
+
+## 6m. "Ask Claude to fix this": the ask queue (robot key only, 2.87.0)
+Admins ask from a payment card in To do, a member's page (super admins) or a line in Bank vs app. Each ask is a payment (P-…) or a
+saved bank line (L…) with an optional short note. Check the queue at the START of every run, and answer each ask in the same run:
+1. `node tools/money/robot.mjs asks` lists the open ones (numbers and the note; never who asked).
+2. Look at the records as for any other check (owed, gap, proposals candidates, the slip). Then answer, one of:
+   - a proposal (6j or 6l) when one of the kinds you may propose fixes it and the rules allow it: `propose fixes.json`, then
+     `answer A-0001 proposal Q-0012`. The server checks the proposal is yours, made after the ask, about the same payment or line.
+   - a flag (6k) when a flag kind fits: `flag flags.json`, then `answer A-0001 flag F-0007` (the same checks).
+   - why you cannot: `answer A-0001 cannot <why>`, with hand (an admin fixes it by hand), nothing (the records are right), never (a
+     kind you may never propose), cap (over R500, or too many waiting), unclear (the slip, the line and the records do not show
+     enough) or waiting (a proposal or fix for it already waits). The admins read fixed words for each in Approvals.
+3. Answering only marks the ask answered. You never accept, confirm or turn anything down: two people decide in Approvals (To do).
+   Tell the owner: "N asks answered: X proposals, Y flags, Z could not be fixed by Claude (in Approvals)".
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
