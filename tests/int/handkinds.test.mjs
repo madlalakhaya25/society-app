@@ -25,6 +25,8 @@ test.before(async () => {
     [`${S}/admins/${E.rec}`]: { email: E.rec, name: 'Admin Rec', role: 'full' },
     [`${S}/stats/roster`]: { list: [{ bp: 'BP-0001', n: 'Made', s: 'Up' }] },
     [`${S}/stats/statements`]: { list: [{ from: '2026-11-01', to: '2026-12-20' }] },
+    // The statement with its lines saved (Bank vs app): the security review of #340 counts only these.
+    [`${S}/bankStatements/2026-11-01_2026-12-20`]: { id: '2026-11-01_2026-12-20', from: '2026-11-01', to: '2026-12-20', count: 2, keys: [KI, KT] },
     [`${S}/members/BP-0001`]: { bp: 'BP-0001', name: 'Made', surname: 'Up', status: 'active', regFee: { status: 'paid' }, calls: {}, credit: 0 },
     [`${S}/payments/P-0401`]: { no: 'P-0401', bp: 'BP-0001', amount: 2, status: 'to-check', method: 'EFT', source: 'statement', items: [], paidOn: '2026-12-03', recordedBy: E.rec, receivedAt: new Date('2026-12-03T10:00:00Z') },
     [`${S}/bankLines/${KT}`]: { key: KT, d: '2026-12-03', desc: 'BP0001 PAYMENT RECEIVED', in: 2, out: 0, fee: 0, bal: 1002 },
@@ -78,4 +80,6 @@ test('bank interest: booked as other money in, tied to its line, counted in the 
   const [o1, line] = await Promise.all([readDoc(`${S}/others/${no}`), readDoc(`${S}/statementLines/${KI}`)]);
   const back = await readDoc(`${S}/others/${o1.reversedBy}`);
   assert.deepStrictEqual([back.dir, back.amount, back.reverses, line], ['out', 18.65, no, null]);
+  // The security review of #340: the put-back is dated the day it is made (South African day).
+  assert.strictEqual(back.day, new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10));
 });

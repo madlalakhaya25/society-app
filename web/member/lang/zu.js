@@ -789,8 +789,8 @@ export default {
   "The amount is not the same as the money we received. Please check it and send it again.": "Inani alifani nemali esiyitholile. Sicela ulihlole bese uthumela futhi.",
   "This money was already counted in another payment.": "Le mali isivele ibaliwe kwenye inkokhelo.",
   "This money belongs to someone else.": "Le mali ngeyomunye umuntu.",
-  // 2.88.0: a bank test (draft: first-language review wanted)
-  "This small amount was a bank test, so it does not count as a payment.": "Le mali encane bekuwukuhlolwa kwebhange, ngakho ayibalwa njengenkokhelo.",
+  // 2.88.0: a bank test
+  "This small amount was a bank test, so it does not count as a payment.": "Le mali encane ibithunyelwe ukuhlola i-akhawunti yasebhange kuphela, ngakho ayibalwa njengenkokhelo.",
   "An admin will contact you.": "Umphathi uzoxhumana nawe.",
   "This payment was not accepted.": "Le nkokhelo ayamukelwanga.",
   "This payment was undone. It no longer counts.": "Le nkokhelo ihoxisiwe. Ayisabalwa.",

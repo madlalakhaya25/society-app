@@ -192,6 +192,8 @@ async function evidence(req, sid, key) {
         const st = r.statement || {};
         const amt = c2((prop.change || {}).amount), same = (st.lines || []).filter((l) => c2(l.in) === amt).length;
         out.facts.push(['Bank statement', `${st.from} to ${st.to}: ${(st.lines || []).length} money-in lines, ${same} of ${rand(amt)}`]);
+        // The security review of #340: which saved statements hold those days, and how many lines each has.
+        out.facts.push(['Saved statements', (st.saved || []).map((x) => `${x.from} to ${x.to} (${x.count} lines)`).join('; ') || 'none']);
         for (const l of st.lines || []) out.lines.push(l);
       } catch (e) { out.facts.push(['Bank statement', errText(e)]); }
     }
