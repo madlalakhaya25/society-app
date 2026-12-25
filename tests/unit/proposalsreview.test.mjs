@@ -106,17 +106,17 @@ test('topUp: only from the bank line, over R500 never, the hand-credit warning s
   assert.strictEqual(of('payments').filter((p) => p.topUpOf).length, 0);
 });
 
-test('a decided proposal is never marked out of date or expired; the 30 waiting and one a payment hold in the save', async () => {
+test('a decided proposal is never marked out of date or expired; the 100 waiting and one a payment hold in the save', async () => {
   world();
-  // 30 waiting (kept in private/proposalsOpen): the 31st is refused; a decided one listed there does not count.
+  // 100 waiting (kept in private/proposalsOpen): the 101st is refused; a decided one listed there does not count.
   const open = {};
-  for (let i = 1; i <= 30; i += 1) {
+  for (let i = 1; i <= 100; i += 1) {
     const no = `Q-${String(100 + i).padStart(4, '0')}`;
     docs[`${S}/proposals/${no}`] = { no, kind: 'setAmount', status: 'proposed', payNo: `P-0${500 + i}`, target: { payNo: `P-0${500 + i}` }, createdAt: new Date() };
     open[no] = { payNo: `P-0${500 + i}`, kind: 'setAmount' };
   }
   docs[`${S}/private/proposalsOpen`] = { open };
-  assert.match(await err(proposeTopUp()), /30 proposals are already waiting/);
+  assert.match(await err(proposeTopUp()), /100 proposals are already waiting/);
   docs[`${S}/proposals/Q-0101`].status = 'rejected';
   const r = await proposeTopUp();
   assert.ok(docs[`${S}/private/proposalsOpen`].open[r.no], 'the new one is listed');

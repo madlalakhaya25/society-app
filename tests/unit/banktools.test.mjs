@@ -345,10 +345,21 @@ test('setMethod: two admins; method set with who, when and what it was; put back
   await adminProposalOpen(as('two', { no: pb.no, what: 'line' }));
   await adminProposalDecide(as('two', { step: 'confirm', no: pb.no }));
   assert.strictEqual(pay('P-0003').method, 'Cash to an admin');
-  // The R500 a proposal holds for the money a proposal is about.
+  // 2.85.5 (the owner, 25 Dec 2026): a method change moves no money, so neither the R500 a proposal nor the R2,000 a day holds it:
+  // a R600 payment is proposed and confirmed on a day with R2,000 already confirmed, and the day's count does not grow.
   world();
   pay('P-0003').amount = 600; pay('P-0003').applied = applied(600); docs[`${S}/bankLines/${K4}`].in = 600; docs[`${S}/statementLines/${K4}`].amount = 600;
-  assert.match(await err(proposeMethod()), /more than R500/);
+  const big = await proposeMethod();
+  docs[`${S}/private/proposalDays`] = { day: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), made: 1, confirmed: 2000 };
+  await adminProposalDecide(as('one', { step: 'accept', no: big.no }));
+  await adminProposalOpen(as('two', { no: big.no, what: 'line' }));
+  assert.strictEqual((await adminProposalDecide(as('two', { step: 'confirm', no: big.no }))).results[0].status, 'confirmed');
+  assert.deepStrictEqual([pay('P-0003').method, docs[`${S}/private/proposalDays`].confirmed], ['Cash deposit', 2000], 'not counted in the R2,000 a day');
+  assert.deepStrictEqual([P.kindOf('setMethod').capAmount({ amount: 600 }), P.kindOf('setMethod').dayAmount({ change: { amount: 600 } }), P.kindOf('setMethod').noDayCap], [0, 0, true]);
+  // The kinds that move or hide money still count the money they are about.
+  for (const k of ['removeCopy', 'tieHandMoney']) {
+    assert.deepStrictEqual([P.kindOf(k).capAmount({ amount: 600 }), P.kindOf(k).dayAmount({ change: { amount: 600 } }), !!P.kindOf(k).noDayCap], [600, 600, false], k);
+  }
   // A super admin switches one kind off: waiting ones are frozen.
   world();
   const q = await proposeMethod();
