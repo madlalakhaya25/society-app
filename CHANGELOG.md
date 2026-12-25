@@ -2,6 +2,41 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.0] - 2026-12-25
+
+**Claude proposes the by-hand fixes** (the owner's decision of 25 Dec 2026: Claude proposes every by-hand money fix, admins only approve).
+Two more kinds of Claude's proposals. Each is off until a super admin switches that kind on; a full admin accepts (A) and a different full
+admin opens the evidence and confirms (B: never A, never the admin Claude works for except with the 2.85.2 reason and tick, never who
+recorded the payment, never their own membership); the save checks everything again; one proposal waits per payment or bank line; it can
+be put back within 30 days. No rule is weaker.
+
+### Added
+- **Turn down a payment waiting for its check** (`declinePending`; asked for as "rejectWaiting", but "reject" and "waiting" are words
+  Claude may never use in a kind's name, and that list stays closed). Claude sends one fixed code: `test` (a bank test under R5),
+  `copy` (the same bank line or slip as a confirmed payment of the same member), `bank` (no money in the bank: saved statements include
+  3 days before to 7 days after it, and no money-in line of its amount or naming the member) or `someone` (its bank line names one
+  other member alone). Confirming rejects it as Payments does; the member reads the fixed reason from the list, translated. Refused for
+  a top-up, a payment that gives help to a family, one decided before, a slip less than 3 days old (unless `copy` or `test`), and
+  whenever it could put the member on hold or make a mourning family owe more. B opens the bank line, the slip, and for `bank` the
+  bank statement of those days (new "Open the bank statement" button). Counts as records: no rand limit. Put back: it waits for a check
+  again, unless its bank line is another payment's now.
+- **Book a bank line that is no member's money** (`bookBankLine`): bank interest (money in, the line must say interest) or bank charges
+  (money out with its fee, the line must say fee or charge), booked as other money for exactly the line's amount, confirmed, with its
+  ledger entry, and the line tied to it in the same save (Bank vs app shows them together). Refused when the line names a member, is
+  tied, recorded, suggested, parked, booked with book-out, may be money sent to a family, or other money or a payment with no bank line of
+  the same amount is 3 days or less away. Counts in the R500 and the R2,000 a day. Put back: the same money the other way (its own
+  record and entry), and Claude's note on the line as it was.
+- A new reason the member can read: "This small amount was a bank test, so it does not count as a payment." (zu, xh, st, tn drafts:
+  first-language review wanted). Admins can choose it when they reject a payment too.
+- `tools/money/robot.mjs candidates declines|bookings` (numbers only) and `propose` with `code` and `reasonCode`. This week counts
+  waiting payments turned down and bank lines booked. Approvals groups them as "turn down a waiting payment" and "book a bank line".
+- Skill bank-statement-check step 6o.
+
+### Not in this release (2.88.1)
+- The money check's other by-hand fixes: undoing a payment whose money is inside a bigger payment on the same line or slip
+  (P-0316 in P-0318), taking a payment off the second of two bank lines (P-0602), a cash deposit fee of up to R5 on a move (P-0777), and
+  setting a paid date to its bank line's date.
+
 ## [2.87.2] - 2026-12-25
 
 **Approvals inbox: review follow-ups** (the security review of 2.87.0). Admin site and server only; nothing changes for members, and no

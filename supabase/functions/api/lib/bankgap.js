@@ -170,6 +170,14 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       if (items.has(id)) U.join(l.key, id); else far(l.key, apart(l.handTie.day, l.d));
     } else if (items.has(id)) far(id, apart((items.get(id).e || {}).day, l.d), false, l.d);
   }
+  // 2.88.0 (bookBankLine, adminhandkinds.js): other money two admins booked from a bank line carries that line: the line and its entry
+  // belong together. Put back, the entry that reverses it belongs with it instead (R0 together), and the line is free again.
+  const reversed = new Map(all.filter((e) => e.kind === 'other' && e.reverses).map((e) => [e.reverses, e.id]));
+  for (const e of all) {
+    if (e.kind !== 'other' || !items.has(e.id)) continue;
+    if (e.reverses) { if (items.has(e.reverses)) U.join(e.reverses, e.id); continue; }
+    if (e.line && !reversed.has(e.id) && lineBy.has(e.line)) U.join(e.line, e.id);
+  }
   // A credit added by hand that a line proves (the admin split one deposit in two, before members could pay ahead).
   if (members.length) {
     const { proved } = lineRest({ lines: (ties || []).filter((t) => /^L/.test(String(t.key || ''))), payments, members });

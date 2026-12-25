@@ -192,6 +192,26 @@
 //          (proposals), no tieHandMoney step. Otherwise it says "held": the old line cannot be recorded for 30 days; tell the owner.
 //       This is not repair-suggest's "move" (that gives a line to a payment with NO line; this one takes a payment OFF its wrong line).
 //
+// The by-hand fixes (2.88.0, the owner's decision of 25 Dec 2026; the rules are in supabase/functions/api/lib/handkinds.js). Each kind is
+// OFF until a super admin switches it on; two different admins (B opens the evidence); put back within 30 days.
+//   node tools/money/robot.mjs candidates declines|bookings
+//       declines: waiting payments under R5 (code test), and waiting payments with no bank record whose days are all on saved statements
+//                 with no money-in line of their amount or naming them (code bank, with the days: from, to)
+//       bookings: free bank lines that say interest (money in) or a fee or charge (money out) and name nobody
+//   node tools/money/robot.mjs propose fixes.json   with
+//       { "kind": "declinePending", "payNo": "P-0110", "code": "test" | "copy" | "bank" | "someone", "lineKey": "L…" (the bank line it is
+//          on: needed for someone, never for bank), "copyOf": "P-0101" (copy only), "reason": "…" }
+//          a payment WAITING for its first check, turned down with the member's fixed reason (test: a bank test; copy: counted twice;
+//          bank: not in the bank; someone: belongs to someone else). Refused for a top-up, a payment that gives help to a family, one
+//          decided before, one whose slip is less than 3 days old (unless copy or test), and when it could put the member on hold.
+//          copy: the confirmed payment of the same member on the same bank line, or with the same slip. bank: saved statements must
+//          include 3 days before to 7 days after it, with no money-in line of its amount or naming the member. Counts as records.
+//       { "kind": "bookBankLine", "lineKey": "L…", "reasonCode": "interest" | "bank-charges", "reason": "…" }
+//          a saved line that is no member's money, booked in the ledger as other money for exactly the line's amount (money out
+//          with its fee), the line tied to it in the same save. Refused when the line names a member, is tied, recorded, suggested,
+//          parked, booked with book-out, may be money sent to a family, or other money or a payment with no bank line of the same
+//          amount is 3 days or less away. Counts in the R500 and the R2,000 a day.
+//
 // Claude's flags (2.84.2; the rules are in supabase/functions/api/lib/claudeflags.js): warnings for the admins, never a decision.
 //   node tools/money/robot.mjs flag flags.json
 //       leaves flags, each shown "Flagged by Claude" on the card it is about, with a reason the server writes from the records
@@ -479,7 +499,8 @@ async function propose(file) {
       // 2.85.0: the bank-line tools send bp, entry, copyOf or method instead of an amount.
       const r = await call('adminProposalAdd', { kind: f.kind || 'setAmount', payNo: f.payNo, to: f.to, read: f.read, lineKey: f.lineKey, reason: f.reason,
         ...(f.bp ? { bp: f.bp } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.copyOf ? { copyOf: f.copyOf } : {}), ...(f.method ? { method: f.method } : {}),
-        ...(f.fromKey ? { fromKey: f.fromKey } : {}) }); // 2.86.0: moveToLine
+        ...(f.fromKey ? { fromKey: f.fromKey } : {}), // 2.86.0: moveToLine
+        ...(f.code ? { code: f.code } : {}), ...(f.reasonCode ? { reasonCode: f.reasonCode } : {}) }); // 2.88.0: declinePending, bookBankLine
       made += 1;
       console.log(`${r.no} proposed: ${r.words}. A full admin accepts it and a different full admin confirms it.`);
     } catch (e) { console.log(`NOT proposed (${f.payNo || f.bp || '?'}): ${e.message}`); process.exitCode = 2; }
@@ -496,7 +517,7 @@ async function proposals() {
 
 /** 2.85.0: the records that look like a bank-line tool's kind (read only; check each before proposing it). */
 async function candidates(what) {
-  if (!['copies', 'ties', 'methods', 'moves'].includes(what)) stop('usage: node tools/money/robot.mjs candidates copies|ties|methods|moves');
+  if (!['copies', 'ties', 'methods', 'moves', 'declines', 'bookings'].includes(what)) stop('usage: node tools/money/robot.mjs candidates copies|ties|methods|moves|declines|bookings');
   const r = await call('adminProposals', { op: 'candidates', what });
   console.log(JSON.stringify({ what: r.what, list: r.list || [], ...(r.several ? { several: r.several } : {}) }, null, 2));
 }
@@ -580,5 +601,5 @@ const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof
   gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1),
   propose: () => propose(a1), proposals: () => proposals(), candidates: () => candidates(a1), flag: () => flagAdd(a1), flags: () => flagList(a1),
   asks: () => asks(), answer: () => answer(a1, a2, rest[0]) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves | flag flags.json | flags [YYYY-MM] | asks | answer A-0001 proposal Q-0012|flag F-0007|cannot why');
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves|declines|bookings | flag flags.json | flags [YYYY-MM] | asks | answer A-0001 proposal Q-0012|flag F-0007|cannot why');
 run().catch((e) => stop(e.message));

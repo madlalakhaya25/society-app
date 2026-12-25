@@ -57,6 +57,13 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   added by hand, and setting a "Cash to an admin" payment's method to what its bank line shows (EFT or Cash deposit). No money moves;
   two different admins each time; put back within 30 days; members see nothing new. A removed copy and a hand tie count the money they
   are about in the R500 and the R2,000 a day; a method change does not (2.85.5).
+  **The by-hand fixes** (2.88.0, **the owner's decision of 25 Dec 2026**: "build the missing kinds", Claude proposes every by-hand
+  money fix, admins only approve; each kind off until a super admin switches it on, two different admins, put back within 30 days):
+  Claude may also propose turning down a payment waiting for its check with one fixed reason (a bank test under R5, counted twice,
+  not in the bank, or belongs to someone else; the member reads that reason from the list, translated: "This small amount was a bank
+  test, so it does not count as a payment." is the new one), and booking bank interest or bank charges from a saved statement line
+  into the money ledger (counted in the R500 and the R2,000 a day). Never for a top-up, help to a family, or when it could put a member
+  on hold. Admins only; never in a post.
   **A super admin may be the second admin** (2.85.2, **the owner's decision of 25 Dec 2026**, a third admin off sick): the admin Claude
   works for may confirm (be B) only if they are a super admin, type why (10+ letters) and tick "I confirm this myself and am responsible
   for it"; they are held responsible (name and reason kept, logged, counted in This week). The same for a top-up Claude suggested for

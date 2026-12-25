@@ -108,7 +108,7 @@ export function cleanSetMethod(x) {
 
 const hand = (why) => ({ state: 'hand', why }), stale = (why) => ({ state: 'stale', why });
 /** Was this payment ever decided (confirmed, rejected, undone, re-opened, restored)? As claim.js withdrawBlock. */
-const everDecided = (p) => !!(p.reopened || p.decidedAt || p.undoneAt || p.restored || Number(p.round) > 1 || (Array.isArray(p.earlier) && p.earlier.length));
+export const everDecided = (p) => !!(p.reopened || p.decidedAt || p.undoneAt || p.restored || Number(p.round) > 1 || (Array.isArray(p.earlier) && p.earlier.length));
 
 /**
  * Would taking this waiting payment away put the member on hold for days already past, or make them owe more? (pure). A payment that

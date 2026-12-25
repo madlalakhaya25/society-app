@@ -184,7 +184,17 @@ async function evidence(req, sid, key) {
       if (!r || !(r.url || r.drive)) fail(SLIP_FAILED(pay.no));
       out.slips.push({ payNo: pay.no, ...(r.url ? { url: r.url } : { drive: r.drive }) });
     }
-    try { const r = await A.adminProposalOpen(sub(req, { no, what: 'line' })); if (r.line) out.lines.push(r.line); } catch (e) { out.facts.push(['Bank line', errText(e)]); }
+    if (prop.needLine !== false) { try { const r = await A.adminProposalOpen(sub(req, { no, what: 'line' })); if (r.line) out.lines.push(r.line); } catch (e) { out.facts.push(['Bank line', errText(e)]); } }
+    // 2.88.0 (declinePending, "no money in the bank"): the saved statement's money-in lines of those days, opened as on its card.
+    if (prop.needStatement) {
+      try {
+        const r = await A.adminProposalOpen(sub(req, { no, what: 'statement' }));
+        const st = r.statement || {};
+        const amt = c2((prop.change || {}).amount), same = (st.lines || []).filter((l) => c2(l.in) === amt).length;
+        out.facts.push(['Bank statement', `${st.from} to ${st.to}: ${(st.lines || []).length} money-in lines, ${same} of ${rand(amt)}`]);
+        for (const l of st.lines || []) out.lines.push(l);
+      } catch (e) { out.facts.push(['Bank statement', errText(e)]); }
+    }
     // 2.86.0 (moveToLine): the line it is on now is opened too, as on its card (B's Confirm needs both).
     if ((prop.change || {}).fromKey) {
       try { const r = await A.adminProposalOpen(sub(req, { no, what: 'from' })); if (r.line) { out.lines.push(r.line); out.facts.push(['Now on bank line', `${r.line.d} ${rand(r.line.in)}`]); } } catch (e) { out.facts.push(['Bank line it is on now', errText(e)]); }
