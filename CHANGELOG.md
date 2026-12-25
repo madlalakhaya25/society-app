@@ -36,7 +36,7 @@ everything just needs to go through an approval system"). Admin site and server 
 ### Changed
 - Fix the money: "Approvals" first, then "Claude's proposals" (one card each, the switch, decided ones). On a payment card and a member's
   page, withdrawing or fixing by hand is folded under "Do it by hand instead"; nothing was taken away.
-- The bank-statement-check skill and the money-checker agent check the ask queue first on every run (step 6m). How-to: Approvals.
+- The bank-statement-check skill and the money-checker agent check the ask queue first on every run (step 6n). How-to: Approvals.
 - 2.86.0's moves to a payment's own bank line show as "Proposals: move to its own line"; opening one in Approvals opens both bank
   lines (the one it is on and its own), as on its card, so B's Confirm works there too. The robot's ask steps are skill section 6n.
 
