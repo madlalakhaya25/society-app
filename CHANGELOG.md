@@ -2,6 +2,14 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.4] - 2026-12-25
+
+### Fixed
+- **"Tick to confirm with others" lay over the Confirm button** on a proposal (More, Claude's proposals; the owner's screenshot of 25 Dec).
+  The label shared its style name (`tick`) with the big green tick, so it was squeezed into a 56 px box. It now uses the app's usual tick
+  box row, with the words on one line. The same mistake is fixed on the override tick and in the pop-up that asks before an action. How
+  it looks only: no rule changed.
+
 ## [2.88.3] - 2026-12-25
 
 **Bulk accept no longer runs out of time** (25 Dec 2026, 18:19 UTC: "Accept all" on 82 of Claude's "set the method" proposals; the
