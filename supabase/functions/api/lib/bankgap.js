@@ -149,6 +149,9 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
         tieTo(t.key, nos, t.how === 'app' ? 'app' : t.robot ? 'robot' : 'admin', t.d || '');
         // 2.72.0: which rule the app used (t0, t1, or a cash batch), shown on its row.
         if (t.how === 'app' && (t.rule || t.batch) && lineBy.has(t.key)) flag(t.key, { rule: t.batch ? `cash batch ${t.batch}` : t.rule });
+        // 2.88.1: a payment moved to a cash deposit line up to R10 more than it (linemove.MOVE_CASH_EXTRA, the owner's decision of 25 Dec
+        // relayed for his confirmation): the extra is the deposit fee the society keeps, as two admins saw on the line.
+        if (Number(t.keptFee) > 0 && lineBy.has(t.key)) flag(t.key, { kept: cents(t.keptFee) });
       } else if (lineBy.has(t.key)) flag(t.key, { note: true });
     } else if (/^pay-P-/.test(t.key)) {
       for (const e of byRef.get(t.key.slice(4)) || []) if (items.has(e.id)) flag(e.id, { note: true });
@@ -275,7 +278,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       if (b.f.wait && net > 0) { add('waiting', b, net, { ...rowOf(b, 'Recorded from this bank line; the rest waits for a different admin to confirm it'), refs: b.f.wait }); continue; }
       if (b.f.undone && net > 0) { add('undone', b, net, rowOf(b, `${b.f.undone} was undone, but this bank line is its money`)); continue; }
       if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `The other side is in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
-      if (net > 0 && net <= SPARE_CENTS * lineCount) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
+      if (net > 0 && net <= SPARE_CENTS * lineCount + (b.f.kept || 0)) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
       if (net < 0 && -net <= feeAll) { add('fees', b, net, rowOf(b, `The bank took a ${rands(-net)} fee`)); continue; }
       add('differs', b, net, rowOf(b, `The bank line is ${rands(bank)}, the app has ${rands(app)}`));
       continue;

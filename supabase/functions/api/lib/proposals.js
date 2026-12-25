@@ -148,7 +148,9 @@ export const REASON_WORDS = new Set([...EVIDENCE_WORDS, 'real', 'new', 'set', 'c
   // 2.86.0, moving a payment to its own bank line.
   'sits', 'belongs', 'really', 'old', 'onto', 'off', 'within',
   // 2.88.0, the by-hand fixes: turning down a waiting payment, booking a bank line.
-  'test', 'interest', 'charges', 'charge', 'fees', 'fits', 'window', 'nobody', 'someone', 'else', 'names']);
+  'test', 'interest', 'charges', 'charge', 'fees', 'fits', 'window', 'nobody', 'someone', 'else', 'names',
+  // 2.88.1, more by-hand fixes: money inside another payment, a second bank line, the paid date.
+  'inside', 'untie', 'untied', 'holds', 'room', 'whole', 'dated']);
 /**
  * Claude's reason, cleaned (up to 160 characters), or { error }. Numbers, amounts, dates, P-, BP-, L-, C-, K-, F-, Q- numbers, line keys
  * and REASON_WORDS only: never a name. The refusal never repeats what was sent (a robot call's error is kept in robotCalls).
@@ -535,6 +537,10 @@ export function propWords(prop) {
   // 2.88.0: the by-hand fixes.
   if (prop.kind === 'declinePending') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} waiting, turned down: ${{ test: 'a bank test', copy: `a copy of ${ch.copyOf}`, bank: 'no money in the bank', someone: "another member's money" }[ch.code] || ch.code}${ch.lineKey ? ` (${line})` : ''}`;
   if (prop.kind === 'bookBankLine') return `${line}${ch.d ? ` (${ch.d})` : ''}: ${rand(ch.amount)} ${ch.dir === 'out' ? 'out' : 'in'} booked as ${ch.reasonCode === 'interest' ? 'bank interest' : 'bank charges'}`;
+  // 2.88.1: more by-hand fixes.
+  if (prop.kind === 'undoInsideCopy') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} undone, its money is inside ${ch.copyOf} (${rand(ch.qAmount)} on ${line}${ch.d ? `, ${ch.d}` : ''})`;
+  if (prop.kind === 'untieSecondLine') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} taken off bank line ${String(ch.fromKey || '').slice(0, 7)}${ch.fromD ? ` (${ch.fromD})` : ''}, kept on ${line}${ch.toD ? ` (${ch.toD})` : ''}`;
+  if (prop.kind === 'setPaidDate') return `${t.payNo} ${t.bp}: paid date ${ch.was || 'none'} to ${ch.date} (${ch.lineKey ? line : 'its slip'})`;
   if (prop.kind === 'putBack' && prop.ofKind) return `put back ${prop.of}: ${prop.ofKind} ${t.payNo || t.bp || ''}`.trim();
   return `${prop.kind} ${t.payNo || t.bp || ''}`.trim();
 }

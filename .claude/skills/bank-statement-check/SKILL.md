@@ -409,7 +409,7 @@ old line, the new line and the slip); put back within 30 days.
    `{ "kind": "moveToLine", "payNo": "P-0101", "fromKey": "L… (the line it is on)", "lineKey": "L… (its own free line)",
    "reason": "P-0101 sits on bank line 29 Nov R150, money added by hand; its own line 3 Dec R150 is free, slip read R150" }`.
 4. The server refuses with why: a payment on more than one line, sharing its line, in a cash batch, a top-up or with one; an old line
-   that is a split, a cash batch's, held for a top-up, or a deposit added by hand; a new line of another amount, more than 3 days from
+   that is a split, a cash batch's, held for a top-up, or a deposit added by hand; a new line of another amount (2.88.1: a cash or ATM line may be up to R10 more, 6p), more than 3 days from
    the paid and slip dates, naming nobody or someone else, or not free (recorded, tied, parked, noted, hand-tied, suggested for another
    payment, held by a deposit or a waiting payment); another payment of that money with no bank line (it may be the new line's).
 5. Once confirmed, `node tools/money/robot.mjs proposals` shows on it what happened to the old line. `tied`: it fitted money that
@@ -454,6 +454,29 @@ confirms. Rules: supabase/functions/api/lib/handkinds.js. Numbers and plain word
    money sent to a family, or other money or a payment with no bank line of the same amount is 3 days or less away. Counts in the
    R500 and the R2,000 a day. Lines you settle (6e) still book nothing: propose them here.
 4. Tell the owner: "N proposed (declinePending X, bookBankLine Y), waiting in Approvals". Never accept or confirm.
+
+## 6p. More by-hand fixes: money inside another payment, a second bank line, the paid date, a cash fee on a move (robot key only, 2.88.1)
+The same decision of 25 Dec 2026 and the same machinery as 6o: each kind OFF until a super admin switches it on, A accepts, a
+different B opens the evidence and confirms, put back within 30 days. Rules: supabase/functions/api/lib/morekinds.js (and
+linemove.js for the move). Numbers and plain words in every reason, never a name.
+1. `node tools/money/robot.mjs candidates insides`, `candidates unties` and `candidates dates` (hints; check the slip and the
+   statement yourself first).
+2. `undoInsideCopy` (asked for as "undoPartCopy"; "part" may never be in a kind's name): { payNo P, copyOf Q, lineKey Q's line }.
+   P and Q are the same member's CONFIRMED payments, different amounts; P is on Q's bank line and no other, or has Q's slip and no bank
+   record; Q is on that line alone and the line is exactly Q's amount (so there is no room for P): the R75 whose slip is another
+   payment's R300 on the same line. B opens the line (and P's slip). Undone with the normal undo (the member reads "counted twice");
+   refused for a top-up, help to a family, a member on hold, or anything it paid that is past its due time. Counts in the R500 and
+   the R2,000 a day. Put back: P waits for a check again.
+3. `untieSecondLine` (asked for as "untieExtraLine"; "extra" is never allowed): { payNo, fromKey (the line to free), lineKey (the line
+   it keeps) }. The payment is on exactly these two lines; the kept one is its amount and its alone. B opens both lines. The freed
+   line is never tied back by the app (noAuto). Records only.
+4. `setPaidDate`: { payNo, date, lineKey } (its one bank line, tied to it alone), or { payNo, date } for its slip's date when it has no
+   bank line and every read of the slip agrees. 7 days or less; refused across a month or the day a contribution opened or was due
+   (that is for a super admin by hand, Fix the money: it could change what was late). An R0 correction entry in the ledger. Records only.
+5. `moveToLine` (6m) onto a CASH or ATM deposit line may now be up to R10 more than the payment (the owner, 25 Dec, relayed; to be
+   confirmed on the pull request): the extra is the cash deposit fee, kept by the society. Say so in the reason ("R10 fee"). An EFT
+   line must still be the payment's amount; top-ups stay at R5 (6i).
+6. Tell the owner: "N proposed (undoInsideCopy X, untieSecondLine Y, setPaidDate Z), waiting in Approvals". Never accept or confirm.
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest

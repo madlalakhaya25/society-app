@@ -200,3 +200,14 @@ test('the nightly statement check uses the same function: its items are the grou
   const g = bankGap({ statement: st, lines, entries: data.ledger, payments: data.payments, ties: data.statementLines });
   assert.strictEqual(g.apart, 17500);
 });
+
+test('2.88.1: a payment moved to a cash deposit line up to R10 more: Bank vs app reads the R10 as the deposit fee kept, never a difference', () => {
+  const { lines, statement } = build([['2026-12-08', 160, 0, 0, 'CASH DEPOSIT BP0001']]);
+  const p = pay('P-0001', 'BP-0001', 150, '2026-12-08', 'confirmed', { method: 'Cash deposit' });
+  const tie = { key: lines[0].key, payNos: ['P-0001'], how: 'moved', d: '2026-12-08' };
+  const groupOfLine = (g) => g.groups.find((x) => x.rows.some((r) => (r.refs || []).includes('P-0001') || r.ref === 'P-0001' || JSON.stringify(r).includes('P-0001')));
+  const kept = bankGap({ statement, lines, entries: [ent(p)], payments: [p], ties: [{ ...tie, keptFee: 10 }] });
+  assert.strictEqual(groupOfLine(kept).id, 'spare');
+  const plain = bankGap({ statement, lines, entries: [ent(p)], payments: [p], ties: [tie] });
+  assert.strictEqual(groupOfLine(plain).id, 'differs', 'without the move\'s kept fee, R10 more is still a difference');
+});

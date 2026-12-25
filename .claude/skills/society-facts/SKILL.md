@@ -26,6 +26,11 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   bank's charge (R80 for R75, R70 for R65). Those R5 are the cash deposit fee, kept by the society: never money paid ahead, never
   given back, no top-up. When a cash or ATM line holds more than R5 extra, R5 is still taken off once per cash line (R155 in cash
   captured as R75: the top-up is R75, not R80). Say "the cash deposit fee (R5, kept by the society)", not "the bank's fee".
+  **Moves to a cash line: up to R10** (2.88.1, **the owner's decision of 25 Dec 2026**, "allow R10 on moves to cash lines", relayed
+  through the coordinating session and to be confirmed by the owner on the pull request before it is merged): when Claude's proposal
+  moves a payment to its own CASH or ATM deposit line (moveToLine), that line may be up to R10 more than the payment (R150 on a R160
+  cash line); the extra is the cash deposit fee, kept by the society. Moves only: a top-up still waits for R5 more (R5 above), and an
+  EFT line ("Payment Received") must be the payment's amount.
 - **Extra on a bank transfer** (the owner's decision of 25 Dec 2026): a transfer ("Payment Received", no bank fee) for more than
   the payment, such as R80 for R75, is the member's own money. It is topped up and goes to what they owe, then money paid ahead.
   The R5 rule above is for cash and ATM deposits only.
@@ -64,6 +69,11 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   test, so it does not count as a payment." is the new one), and booking bank interest or bank charges from a saved statement line
   into the money ledger (counted in the R500 and the R2,000 a day). Never for a top-up, help to a family, or when it could put a member
   on hold. Admins only; never in a post.
+  **More by-hand fixes** (2.88.1, the same decision): Claude may also propose undoing a confirmed payment whose money is already inside
+  another payment of the same member on the same bank line or slip (the member reads "counted twice"; counted in the R500 and the
+  R2,000 a day; put back, it waits for a check again), taking a payment off the second of its two bank lines (records only), and
+  setting a paid date to its bank line's or slip's date (records only; never across a month or a contribution's opening or due day).
+  Never for a top-up, help to a family, or when it could put a member on hold. Admins only; never in a post.
   **A super admin may be the second admin** (2.85.2, **the owner's decision of 25 Dec 2026**, a third admin off sick): the admin Claude
   works for may confirm (be B) only if they are a super admin, type why (10+ letters) and tick "I confirm this myself and am responsible
   for it"; they are held responsible (name and reason kept, logged, counted in This week). The same for a top-up Claude suggested for

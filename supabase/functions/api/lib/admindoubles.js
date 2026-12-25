@@ -314,9 +314,10 @@ function setUndone(m, u) {
  * since 2.31.0 the admin who asked, "approved by" the second admin). proof: a screenshot already saved when it was asked.
  * check(tx, p): an extra check made in the same transaction before anything is written (2.22.0: the payment a copy copies is
  * still confirmed); it fails to stop the undo. memberWhy (2.55.6): the reason the member reads (payreasons.js); without one, a double
- * is "counted twice". calls: the contributions, read once for a batch.
+ * is "counted twice". calls: the contributions, read once for a batch. guard(m, u, p, live) (2.88.1, Claude's undoInsideCopy): a last
+ * check on what the undo would do (rules.undoPlan's answer), in the same transaction before anything is written; it throws to stop it.
  */
-export async function undoPayment(sid, admin, society, { no, reason, pair, file, again, proof: saved, memberWhy } = {}, { check = null, calls = null, once = false } = {}) {
+export async function undoPayment(sid, admin, society, { no, reason, pair, file, again, proof: saved, memberWhy } = {}, { check = null, calls = null, once = false, guard = null } = {}) {
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   const { pRef, p0, calls: allCalls, others } = await undoFacts(sid, no, calls);
   if (why.length < 3) fail('Say why, for example "same slip as P-0490".');
@@ -359,6 +360,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     if (u.error) fail(p.status === 'undone' ? 'Another admin already undid this payment.' : u.error);
     const blocked = undoBlock(no, u.unpay, given);
     if (blocked) fail(blocked);
+    if (guard) guard(m, u, p, live); // 2.88.1: never a hold (morekinds.undoHoldBlock), checked on the member as this save reads them
     const at = new Date();
     setUndone(m, u);
     // 2.23.0: a hold that ended because this money paid a contribution did not really end: it is on again from when it began, and
