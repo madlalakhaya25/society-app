@@ -37,10 +37,11 @@ const inSentence = (why) => String(why || '').trim().replace(/^(You|Only|Open|Pr
  * The line for an accepted card this admin cannot confirm, in place of the grey reason: who confirms it and how, then why not them
  * (the server's own reason). needSlip: the card has a slip to open as well as the bank line.
  */
-export function cantConfirmText(why, needSlip, needFrom = false) {
-  // 2.86.0: a move (moveToLine) has two bank lines, the old one and its own.
-  const lines = needFrom ? 'both bank lines' : 'the bank line';
-  const opens = needSlip ? `the slip and ${lines}` : lines;
+export function cantConfirmText(why, needSlip, needFrom = false, needLine = true, needStatement = false) {
+  // 2.86.0: a move (moveToLine) has two bank lines, the old one and its own. 2.88.0: a turned-down payment may have no bank line, and
+  // "no money in the bank" opens the bank statement of those days.
+  const lines = needFrom ? 'both bank lines' : needLine ? 'the bank line' : '';
+  const opens = [needSlip ? 'the slip' : '', lines, needStatement ? 'the bank statement' : ''].filter(Boolean).join(' and ');
   const reason = inSentence(why);
   return `Waiting for a second admin: another full admin opens ${opens} on their own phone and taps Confirm.${reason ? ` You can't confirm this one because ${reason}` : ''}`;
 }

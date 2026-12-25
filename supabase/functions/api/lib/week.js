@@ -154,7 +154,7 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
     putBack: proposals.filter((p) => p && p.kind === 'putBack' && p.status === 'confirmed' && inWeek(ms((p.confirmed || {}).at))).length, expired: claude.filter(lapsed).length };
   // 2.85.0: the bank-line tools confirmed this week (counts only): copies removed, bank lines tied to money added by hand, methods set.
   const tool = (k) => conf.filter((p) => p.kind === k).length;
-  const bankTools = { copies: tool('removeCopy'), ties: tool('tieHandMoney'), methods: tool('setMethod'), moves: tool('moveToLine') }; // 2.86.0: moves
+  const bankTools = { copies: tool('removeCopy'), ties: tool('tieHandMoney'), methods: tool('setMethod'), moves: tool('moveToLine'), declines: tool('declinePending'), bookings: tool('bookBankLine') }; // 2.86.0: moves; 2.88.0: declines, bookings
   // 2.85.2 (the owner, 25 Dec 2026): confirmed by a super admin as second admin although Claude works for them (held responsible): a
   // proposal or put-back (confirmed.override) and a top-up Claude suggested (override on the payment). A count only.
   const overrides = proposals.filter((p) => p && p.status === 'confirmed' && (p.confirmed || {}).override && inWeek(ms(p.confirmed.override.at))).length
@@ -220,7 +220,7 @@ export function weekText(w, societyName = 'Busizwe Phuthuma') {
   const q = w.proposals; // 2.84.0: counts and rands only
   if (q && (q.made || q.confirmed || q.asked || q.rejected || q.putBack || q.expired)) lines.push(`Claude's proposals: ${q.made} made, ${q.confirmed} confirmed (${rand(q.amount)}), ${q.rejected} turned down, ${q.putBack} put back${q.asked ? `, ${q.asked} asked as top-ups` : ''}${q.expired ? `, ${q.expired} expired` : ''}.`);
   const t = w.bankTools; // 2.85.0: counts only
-  if (t && (t.copies || t.ties || t.methods || t.moves)) lines.push(`Bank-line tools: ${plural(t.copies, 'copy', 'copies')} removed, ${plural(t.ties, 'bank line', 'bank lines')} tied to money added by hand, ${plural(t.methods, 'method', 'methods')} set${t.moves ? `, ${plural(t.moves, 'payment moved to its own bank line', 'payments moved to their own bank lines')}` : ''}.`);
+  if (t && (t.copies || t.ties || t.methods || t.moves || t.declines || t.bookings)) lines.push(`Bank-line tools: ${plural(t.copies, 'copy', 'copies')} removed, ${plural(t.ties, 'bank line', 'bank lines')} tied to money added by hand, ${plural(t.methods, 'method', 'methods')} set${t.moves ? `, ${plural(t.moves, 'payment moved to its own bank line', 'payments moved to their own bank lines')}` : ''}${t.declines ? `, ${plural(t.declines, 'waiting payment turned down', 'waiting payments turned down')}` : ''}${t.bookings ? `, ${plural(t.bookings, 'bank line booked', 'bank lines booked')}` : ''}.`);
   if (w.overrides) lines.push(`Confirmed by a super admin as second admin (held responsible): ${w.overrides}.`); // 2.85.2: a count only
   lines.push('', 'Izandla Ziyagezana.');
   return lines.join('\n');

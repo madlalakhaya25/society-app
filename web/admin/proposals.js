@@ -49,6 +49,9 @@ const what = (p) => {
   if (kind === 'removeCopy') return `${who}: ${esc(R(c.amount))} waiting is a copy of ${/^P-/.test(String(c.copyOf || '')) ? `${esc(c.copyOf)} (already counted)` : `money paid ahead added by hand${c.day ? ` on ${esc(c.day)}` : ''}`}. ${p.kind === 'putBack' ? 'Putting it back: it waits for a check again.' : 'Confirming withdraws it quietly: nothing is counted and the member does not see it.'}`;
   if (kind === 'tieHandMoney') return `${who}: ${esc(R(c.amount))} paid ahead, added by hand${c.day ? ` on ${esc(c.day)}` : ''}, is this bank line. ${p.kind === 'putBack' ? 'Putting it back unties them.' : 'Confirming ties them, so Bank vs app shows them as one. No money moves.'}`;
   if (kind === 'moveToLine') return `${who}: ${esc(R(c.amount))} is on the bank line of ${esc(c.fromD || '')}; its own bank line is ${esc(c.toD || '')}. ${p.kind === 'putBack' ? 'Putting it back moves it to the first line again.' : 'Confirming moves it there and frees the old line. No money moves.'}`;
+  // 2.88.0: the by-hand fixes. The member reads the reason from the list, translated (never Claude's words).
+  if (kind === 'declinePending') return `${who}: ${esc(R(c.amount))} waiting is ${esc({ test: 'a bank test (under R5)', copy: `a copy of ${c.copyOf || ''}`, bank: `not in the bank (${(c.window || {}).from || ''} to ${(c.window || {}).to || ''})`, someone: "another member's money (its bank line names them)" }[c.code] || '')}. ${p.kind === 'putBack' ? 'Putting it back: it waits for a check again.' : 'Confirming rejects it; the member reads the reason from the list.'}`;
+  if (kind === 'bookBankLine') return `Bank line ${esc(c.d || '')}: ${esc(R(c.amount))} ${c.dir === 'out' ? 'out' : 'in'}, ${c.reasonCode === 'interest' ? 'interest paid by the bank' : 'bank charges'}. ${p.kind === 'putBack' ? 'Putting it back books the same money the other way and frees the line.' : 'Confirming books it in the ledger as other money and ties the line to it.'}`;
   if (kind === 'setMethod') return `${who}: "${esc(c.was || 'Cash to an admin')}" to "${esc(c.method || '')}", as its bank line shows. ${p.kind === 'putBack' ? 'Putting it back sets it as it was.' : 'The amount does not change.'}`;
   return `${who}: ${esc(R(c.from))} to ${esc(R(c.to))}`;
 };
@@ -102,7 +105,7 @@ function cardHtml(p) {
   const facts = [
     `<p><b>${esc(p.no)}</b> ${status}${p.kind === 'putBack' ? ` <small class="muted">puts back ${esc(p.of || '')}</small>` : ''}</p>`,
     `<p>${what(p)}</p>`,
-    `<p class="muted">${esc(p.label || '')}${p.ofKind ? ` (${esc(p.ofKind === 'removeCopy' ? 'a removed copy' : p.ofKind === 'tieHandMoney' ? 'a bank line tied to money added by hand' : p.ofKind === 'moveToLine' ? 'a payment moved' : 'a method set')})` : ''}.${ev.from ? ` Old bank line ${esc(ev.from.d || '')} ${esc(R(ev.from.in))} ·` : ''} ${ev.from ? 'New bank' : 'Bank'} line ${esc(line.d || '')} ${esc(R(line.in))}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
+    `<p class="muted">${esc(p.label || '')}${p.ofKind ? ` (${esc(p.ofKind === 'removeCopy' ? 'a removed copy' : p.ofKind === 'tieHandMoney' ? 'a bank line tied to money added by hand' : p.ofKind === 'moveToLine' ? 'a payment moved' : p.ofKind === 'declinePending' ? 'a payment turned down' : p.ofKind === 'bookBankLine' ? 'a bank line booked' : 'a method set')})` : ''}.${ev.from ? ` Old bank line ${esc(ev.from.d || '')} ${esc(R(ev.from.in))} ·` : ''} ${ev.line ? `${ev.from ? 'New bank' : 'Bank'} line ${esc(line.d || '')} ${esc(R(line.out ? line.out + (line.fee || 0) : line.in))}` : 'No bank line'}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
     `<p class="muted">Why: ${esc(p.reason || '')}</p>`,
     p.accepted ? `<p class="muted">Accepted by ${esc(p.accepted.by || '')}${p.accepted.at ? `, ${esc(fmtWhen(p.accepted.at))}` : ''}</p>` : '',
     p.confirmed ? `<p class="muted">Confirmed by ${esc(p.confirmed.by || '')}${p.confirmed.at ? `, ${esc(fmtWhen(p.confirmed.at))}` : ''}</p>` : '',
@@ -117,12 +120,13 @@ function cardHtml(p) {
   let acts = '', top = '';
   if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">${p.kind === 'topUp' ? 'Accept: ask for the top-up' : 'Accept'}</button>` : why(p.mayAccept);
   // 2.85.2: no Open buttons for an admin who could not confirm it after opening both: why, plainly, at the top of the card.
-  if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip, p.needFrom))}</p>`;
+  if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip, p.needFrom, p.needLine !== false, !!p.needStatement))}</p>`;
   else if (p.statusNow === 'accepted') {
-    const opened = !!mine.line && (!p.needSlip || !!mine.slip) && (!p.needFrom || !!mine.from);
+    const opened = (p.needLine === false || !!mine.line) && (!p.needSlip || !!mine.slip) && (!p.needFrom || !!mine.from) && (!p.needStatement || !!mine.statement);
     acts = `${p.needSlip ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="slip">Open the slip${mine.slip ? ' ✓' : ''}</button>` : ''}
       ${p.needFrom ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="from">Open the old bank line${mine.from ? ' ✓' : ''}</button>` : ''}
-      <button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line">Open the ${p.needFrom ? 'new ' : ''}bank line${mine.line ? ' ✓' : ''}</button><div class="qpline" id="qpl-${esc(p.no)}"></div>
+      ${p.needLine === false ? '' : `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line">Open the ${p.needFrom ? 'new ' : ''}bank line${mine.line ? ' ✓' : ''}</button>`}
+      ${p.needStatement ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="statement">Open the bank statement${mine.statement ? ' ✓' : ''}</button>` : ''}<div class="qpline" id="qpl-${esc(p.no)}"></div>
       ${p.mayOverride ? overrideHtml(p, opened) : `<label class="tick"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}> Tick to confirm with others</label>
         <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>`}`;
   }
@@ -160,6 +164,7 @@ function wire(o) {
   box.querySelectorAll('[data-qpopen]').forEach((b) => {
     b.onclick = () => run('adminProposalOpen', { no: b.dataset.qpopen, what: b.dataset.what }, 'Opening…').then((r) => {
       if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener'); // a slip moved to Google Drive opens there
+      if (r && r.statement) { const el = $(`qpl-${b.dataset.qpopen}`), st = r.statement; if (el) el.insertAdjacentHTML('beforeend', `<p class="muted">Bank statement ${esc(st.from)} to ${esc(st.to)}: ${(st.lines || []).length ? st.lines.map((l) => `${esc(l.d)} ${esc(R(l.in))} ${esc(l.desc)}`).join(' · ') : 'no money in on those days'}.</p>`); }
       if (r && r.line) { const el = $(`qpl-${b.dataset.qpopen}`); if (el) el.insertAdjacentHTML('beforeend', `<p class="muted">${r.old ? 'Old bank line' : 'Bank line'} ${esc(r.line.d)}: ${esc(R(r.line.in))} in, balance ${esc(R(r.line.bal))}. ${esc(r.line.desc)}</p>`); }
       const card = b.closest('.qpcard'); b.textContent = b.textContent.replace(/ ✓$/, '') + ' ✓'; b.dataset.done = '1';
       const all = [...card.querySelectorAll('[data-qpopen]')].every((x) => x.dataset.done || / ✓$/.test(x.textContent));

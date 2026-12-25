@@ -146,7 +146,9 @@ export const REASON_WORDS = new Set([...EVIDENCE_WORDS, 'real', 'new', 'set', 'c
   // 2.85.0, the bank-line tools.
   'atm', 'method', 'counted', 'waiting', 'remove', 'removed', 'withdraw', 'withdrawn', 'given', 'free', 'names', 'bp', 'its', 'own',
   // 2.86.0, moving a payment to its own bank line.
-  'sits', 'belongs', 'really', 'old', 'onto', 'off', 'within']);
+  'sits', 'belongs', 'really', 'old', 'onto', 'off', 'within',
+  // 2.88.0, the by-hand fixes: turning down a waiting payment, booking a bank line.
+  'test', 'interest', 'charges', 'charge', 'fees', 'fits', 'window', 'nobody', 'someone', 'else', 'names']);
 /**
  * Claude's reason, cleaned (up to 160 characters), or { error }. Numbers, amounts, dates, P-, BP-, L-, C-, K-, F-, Q- numbers, line keys
  * and REASON_WORDS only: never a name. The refusal never repeats what was sent (a robot call's error is kept in robotCalls).
@@ -303,13 +305,18 @@ export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorde
   const o = openedBy(prop, me);
   // 2.86.0 (moveToLine): a move has two bank lines, the one it is on (change.fromKey) and its own: B opens both.
   const from = needFrom || !!((prop.change || {}).fromKey);
-  if (!o.line || (needSlip && !o.slip) || (from && !o.from)) return `Open ${[needSlip ? 'the slip' : '', from ? 'both bank lines' : 'the bank line'].filter(Boolean).join(' and ')} on the card first.`;
+  // 2.88.0 (declinePending): a proposal may have no bank line (needLine false, kept on it) and may need the bank statement of its days
+  // opened (needStatement: "no money in the bank"). Every other proposal has its line, as before.
+  const line = prop.needLine !== false, stmt = !!prop.needStatement;
+  if ((line && !o.line) || (needSlip && !o.slip) || (from && !o.from) || (stmt && !o.statement)) {
+    return `Open ${[needSlip ? 'the slip' : '', from ? 'both bank lines' : line ? 'the bank line' : '', stmt ? 'the bank statement' : ''].filter(Boolean).join(' and ')} on the card first.`;
+  }
   return '';
 }
-/** What this admin opened on the card: { slip, line, from } (true once each was opened, server's record; from: a move's old bank line). */
+/** What this admin opened on the card: { slip, line, from, statement } (true once each was opened, server's record; from: a move's old bank line; statement: 2.88.0). */
 export function openedBy(prop, email) {
   const o = ((prop && prop.opened) || []).find((x) => x && low(x.email) === low(email)) || {};
-  return { slip: !!o.slip, line: !!o.line, from: !!o.from };
+  return { slip: !!o.slip, line: !!o.line, from: !!o.from, statement: !!o.statement };
 }
 
 /* ---------------- the switch ---------------- */
@@ -521,6 +528,9 @@ export function propWords(prop) {
   if (prop.kind === 'setMethod') return `${t.payNo} ${t.bp}: ${ch.was || 'Cash to an admin'} to ${ch.method} (${line})`;
   // 2.86.0: a payment moved from the bank line it is on to its own.
   if (prop.kind === 'moveToLine') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} moved from bank line ${String(ch.fromKey || '').slice(0, 7)}${ch.fromD ? ` (${ch.fromD})` : ''} to ${line}${ch.toD ? ` (${ch.toD})` : ''}`;
+  // 2.88.0: the by-hand fixes.
+  if (prop.kind === 'declinePending') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} waiting, turned down: ${{ test: 'a bank test', copy: `a copy of ${ch.copyOf}`, bank: 'no money in the bank', someone: "another member's money" }[ch.code] || ch.code}${ch.lineKey ? ` (${line})` : ''}`;
+  if (prop.kind === 'bookBankLine') return `${line}${ch.d ? ` (${ch.d})` : ''}: ${rand(ch.amount)} ${ch.dir === 'out' ? 'out' : 'in'} booked as ${ch.reasonCode === 'interest' ? 'bank interest' : 'bank charges'}`;
   if (prop.kind === 'putBack' && prop.ofKind) return `put back ${prop.of}: ${prop.ofKind} ${t.payNo || t.bp || ''}`.trim();
   return `${prop.kind} ${t.payNo || t.bp || ''}`.trim();
 }

@@ -789,6 +789,8 @@ export default {
   "The amount is not the same as the money we received. Please check it and send it again.": "Palo ha e tšoane le chelete eo re e amohetseng. Ka kopo e hlahlobe 'me u e romele hape.",
   "This money was already counted in another payment.": "Chelete ena e se e baliloe tefong e 'ngoe.",
   "This money belongs to someone else.": "Chelete ena ke ea motho e mong.",
+  // 2.88.0: a bank test (draft: first-language review wanted)
+  "This small amount was a bank test, so it does not count as a payment.": "Chelete ena e nyane e ne e le teko ya banka, ka hona ha e balwe e le tefo.",
   "An admin will contact you.": "Motsamaisi o tla ikopanya le uena.",
   "This payment was not accepted.": "Tefo ena ha ea amoheloa.",
   "This payment was undone. It no longer counts.": "Tefo ena e hlakotsoe. Ha e sa baloa.",

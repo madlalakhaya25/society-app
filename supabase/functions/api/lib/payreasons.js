@@ -12,6 +12,8 @@ export const PAY_REASONS = Object.freeze([
   ['double', 'Counted twice', 'This money was already counted in another payment.'],
   ['someone', 'Belongs to someone else', 'This money belongs to someone else.'],
   ['other', 'Other: an admin will contact them', 'An admin will contact you.'],
+  // 2.88.0: a few rand sent to see that the account number is right (Claude's proposals, declinePending "test").
+  ['test', 'Bank test (under R5)', 'This small amount was a bank test, so it does not count as a payment.'],
 ]);
 /** Payments from before 2.55.6, or with no reason chosen. */
 export const NO_REASON = 'Please speak to an admin.';

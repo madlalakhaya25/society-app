@@ -227,7 +227,7 @@ export function othersAfterFixes(others, fixes) {
     .filter((o) => !(o && fixes.has(o.no) && !(c2(o.amount) > 0)));
 }
 /** 2.58.0: the other money out a correction matched to this bank line (its key), or null. */
-export const pinnedOther = (key, others) => (others || []).find((o) => o && o.line && o.line === key && o.status === 'confirmed' && o.dir === 'out') || null;
+export const pinnedOther = (key, others) => (others || []).find((o) => o && o.line && o.line === key && o.status === 'confirmed' && o.dir === 'out' && !o.reversedBy) || null; // 2.88.0: not one put back
 
 /**
  * Credit given back to members who left (ledger entries of kind refund), as otherFor reads other money, so its bank line is known and

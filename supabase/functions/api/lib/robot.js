@@ -106,8 +106,8 @@ export function robotWhat(fn, data) {
   if (fn === 'adminBankRepairSuggest') return `${Array.isArray(d.rows) ? d.rows.length : 0} rows`;
   // 2.85.0: the bank-line tools name a BP number, a bank line (its first 7) or a method instead of an amount. Never the reason's words.
   if (fn === 'adminProposalAdd') return [d.kind, /^P-\d{4,6}$/.test(String(d.payNo || '')) ? d.payNo : /^BP-\d{3,6}$/i.test(String(d.bp || '')) ? String(d.bp).toUpperCase() : '', d.to != null ? rand(Number(d.to)) : '',
-    /^L[0-9a-f]{16}$/.test(String(d.lineKey || '')) && d.to == null ? String(d.lineKey).slice(0, 7) : '', ['EFT', 'Cash deposit'].includes(d.method) ? d.method : ''].filter(Boolean).map(String).join(' ').slice(0, 80);
-  if (fn === 'adminProposals' && d.op === 'candidates') return `candidates ${['copies', 'ties', 'methods', 'moves'].includes(d.what) ? d.what : ''}`.trim();
+    /^L[0-9a-f]{16}$/.test(String(d.lineKey || '')) && d.to == null ? String(d.lineKey).slice(0, 7) : '', ['EFT', 'Cash deposit'].includes(d.method) ? d.method : '', ['test', 'copy', 'bank', 'someone'].includes(d.code) ? d.code : '', ['interest', 'bank-charges'].includes(d.reasonCode) ? d.reasonCode : ''].filter(Boolean).map(String).join(' ').slice(0, 80);
+  if (fn === 'adminProposals' && d.op === 'candidates') return `candidates ${['copies', 'ties', 'methods', 'moves', 'declines', 'bookings'].includes(d.what) ? d.what : ''}`.trim();
   if (fn === 'adminFlagAdd') { const l = Array.isArray(d.items) ? d.items : [d]; return `${l.length} ${l.length === 1 ? 'flag' : 'flags'}: ${[...new Set(l.map((x) => (x && x.kind) || '?'))].join(', ')}`.slice(0, 80); } // kinds only
   if (fn === 'adminRobotDoubleNote') return [Array.isArray(d.pair) ? d.pair.join('+') : d.pair, d.verdict].filter(Boolean).map(String).join(' ').slice(0, 80);
   return [d.op, d.bp, d.no, d.amount != null ? `${rand(Number(d.amount))}` : '', d.date].filter((x) => x != null && x !== '').map(String).join(' ').slice(0, 80);

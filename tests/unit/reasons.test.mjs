@@ -98,7 +98,7 @@ test('typing only where the typed words are the check', () => {
 });
 
 test('the reason the member reads stays its own fixed list, first in the question, and says so', () => {
-  assert.deepStrictEqual(PAY_REASONS.map(([k]) => k), ['slip', 'bank', 'amount', 'double', 'someone', 'other']);
+  assert.deepStrictEqual(PAY_REASONS.map(([k]) => k), ['slip', 'bank', 'amount', 'double', 'someone', 'other', 'test']); // 2.88.0: test (a bank test under R5)
   const items = read('todoitems.js'), undo = items.slice(items.indexOf('export function askUndo'), items.indexOf('export function dblProof'));
   assert.ok(undo.indexOf('whyPick(') < undo.indexOf("reasonHtml('ask-i', 'undo'"));
   assert.match(undo, /Note for the admins \(the member does not see it\)/);

@@ -432,6 +432,29 @@ saved bank line (L…) with an optional short note. Check the queue at the START
 3. Answering only marks the ask answered. You never accept, confirm or turn anything down: two people decide in Approvals (To do).
    Tell the owner: "N asks answered: X proposals, Y flags, Z could not be fixed by Claude (in Approvals)".
 
+## 6o. The by-hand fixes: turn down a waiting payment, book a bank line (robot key only, 2.88.0)
+The owner's decision of 25 Dec 2026: Claude proposes every by-hand money fix; admins only approve. Each kind is OFF until a super
+admin switches it on (Claude's proposals in Fix the money); a full admin accepts and a different full admin opens the evidence and
+confirms. Rules: supabase/functions/api/lib/handkinds.js. Numbers and plain words in every reason, never a name.
+1. `node tools/money/robot.mjs candidates declines` and `candidates bookings` (hints from the records; check the statement and
+   the slip yourself first).
+2. Turn down a payment waiting for its check (`declinePending`, one code each; the member reads the fixed reason, translated):
+   - `test`: less than R5 (a bank test); send its bank line as `lineKey` when it has one.
+   - `copy`: the same bank line (`lineKey`) or the same slip as a CONFIRMED payment of the same member (`copyOf`). A copy on the same
+     line that the member should never see is still removeCopy (6l, withdrawn quietly); use `copy` when the member should read
+     "counted twice".
+   - `bank`: no bank record, every day from 3 days before to 7 days after it on saved statements (Bank vs app), and no money-in line
+     of its amount or naming the member. Never with a slip less than 3 days old.
+   - `someone`: its bank line names one other member alone. Never with a slip less than 3 days old.
+   Never for a top-up, help to a family, a payment decided before, or when it could put the member on hold (the server refuses those:
+   answer the ask with `hand`). Records only: no rand limit.
+3. Book a bank line that is no member's money (`bookBankLine`): `reasonCode` `interest` (money in, the line says interest: the
+   R18.65 kind) or `bank-charges` (money out, the line says fee or charge; book-out, 6g, still books costs and payment fees). The
+   amount is the line's exactly. Refused when the line names a member, is tied, recorded, suggested, parked or booked already, may be
+   money sent to a family, or other money or a payment with no bank line of the same amount is 3 days or less away. Counts in the
+   R500 and the R2,000 a day. Lines you settle (6e) still book nothing: propose them here.
+4. Tell the owner: "N proposed (declinePending X, bookBankLine Y), waiting in Approvals". Never accept or confirm.
+
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
   answer to "is slow paying because of missing captures" (usually: only a little of it).
