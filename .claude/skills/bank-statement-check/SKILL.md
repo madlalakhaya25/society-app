@@ -465,13 +465,15 @@ linemove.js for the move). Numbers and plain words in every reason, never a name
    P and Q are the same member's CONFIRMED payments, different amounts; P is on Q's bank line and no other, or has Q's slip and no bank
    record; Q is on that line alone and the line is exactly Q's amount (so there is no room for P): the R75 whose slip is another
    payment's R300 on the same line. B opens the line (and P's slip). Undone with the normal undo (the member reads "counted twice");
-   refused for a top-up, help to a family, a member on hold, or anything it paid that is past its due time. Counts in the R500 and
-   the R2,000 a day. Put back: P waits for a check again.
+   refused for a top-up, help to a family, a member on hold, or anything it paid that is past its due time; and when P may be real
+   money of its own: its own slip read at its amount, a free line that fits it within 3 days, or (by slip) a paid date more than 3
+   days from the line. Who recorded P or Q is never B. Counts in the R500 and the R2,000 a day. Put back: P waits for a check again.
 3. `untieSecondLine` (asked for as "untieExtraLine"; "extra" is never allowed): { payNo, fromKey (the line to free), lineKey (the line
-   it keeps) }. The payment is on exactly these two lines; the kept one is its amount and its alone. B opens both lines. The freed
-   line is never tied back by the app (noAuto). Records only.
+   it keeps) }. The payment is on exactly these two lines; the kept one is its amount and its alone, and the freed one is NOT its
+   amount (both lines of its amount: a person decides). B opens both lines. The freed line is never tied back by the app (noAuto) and
+   cannot be recorded or booked for 30 days. Records only.
 4. `setPaidDate`: { payNo, date, lineKey } (its one bank line, tied to it alone), or { payNo, date } for its slip's date when it has no
-   bank line and every read of the slip agrees. 7 days or less; refused across a month or the day a contribution opened or was due
+   bank line and the phone's read of the slip shows one date (Claude's read, if any, agrees; Claude's read alone is not enough). 7 days or less; refused across a month or the day a contribution opened or was due
    (that is for a super admin by hand, Fix the money: it could change what was late). An R0 correction entry in the ledger. Records only.
 5. `moveToLine` (6m) onto a CASH or ATM deposit line may now be up to R10 more than the payment (the owner, 25 Dec, relayed; to be
    confirmed on the pull request): the extra is the cash deposit fee, kept by the society. Say so in the reason ("R10 fee"). An EFT

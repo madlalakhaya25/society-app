@@ -23,8 +23,8 @@
 import * as rules from './rules.js';
 import { cleanReason, paySnapshot, snapshotDiff, oweMoreBlock } from './proposals.js';
 import { payDays } from './banktools.js';
-import { fromBlock } from './linemove.js';
-import { hasSlip } from './topup.js';
+import { fromBlock, moveExtra, MOVE_DAYS } from './linemove.js';
+import { hasSlip, slipAmounts } from './topup.js';
 import { handTied } from './banklines.js';
 import { rand } from './fmt.js';
 
@@ -90,12 +90,13 @@ export function undoHoldBlock(member, u, { calls = [], waiting = [], requests = 
 
 /**
  * undoInsideCopy, checked (pure). facts: { p, q (copyOf), member, pTies, pLoose, qTies, qLoose (topup.bankTies of each), line (Q's saved bank
- * line), calls, others (the member's payments), waiting, requests, callRequests, society, boss, now }.
+ * line), free (saved money-in lines no record holds), calls, others (the member's payments), waiting, requests, callRequests, society,
+ * boss, now }.
  * Returns { state: 'ok', diff, amount, took, unpay, how: 'line' | 'slip' } or { state: 'stale' | 'hand', why }.
  */
 export function insidePlan(prop, f = {}) {
   const t = (prop && prop.target) || {}, ch = (prop && prop.change) || {};
-  const { p, q = null, member, pTies = [], pLoose = [], qTies = [], qLoose = [], line = null, calls = [], others = null, society = {}, boss = '', now = Date.now() } = f;
+  const { p, q = null, member, pTies = [], pLoose = [], qTies = [], qLoose = [], line = null, free = [], calls = [], others = null, society = {}, boss = '', now = Date.now() } = f;
   if (!p) return stale(`${t.payNo} was not found`);
   if (prop.before) { const moved = snapshotDiff(prop.before, p); if (moved) return stale(`${p.no} changed since Claude proposed this: ${moved}`); }
   if (p.status !== 'confirmed') return stale(`${p.no} is ${String(p.status || 'not confirmed').replace(/-/g, ' ')} now`);
@@ -129,14 +130,31 @@ export function insidePlan(prop, f = {}) {
     if (mine.length !== 1) return hand(`${p.no} is on ${mine.length} bank lines: one of them may be its own money`);
     how = 'line';
   } else if (!mine.length && p.fileHash && q.fileHash && p.fileHash === q.fileHash) {
+    // The security review of #341: the same slip proves the same money only near the line's day.
+    if (apart(isDay(p.paidOn), line.d) > MOVE_DAYS) return hand(`${p.no} is paid ${p.paidOn || 'on no date'}, bank line ${short(ch.lineKey)} is ${line.d}: more than ${MOVE_DAYS} days apart`);
     how = 'slip';
   } else return hand(mine.length ? `${p.no} has its own bank line (${mine.map((x) => short(x.key)).join(', ')}): it may be real money` : `${p.no} is not on bank line ${short(ch.lineKey)} and does not have ${q.no}'s slip`);
+  // The security review of #341: signs P is real money of its own. A person decides.
+  const own = realMoneyWhy(p, q, free, ch.lineKey);
+  if (own) return hand(own);
   // What the normal undo would do (rules.undoPlan), and never a hold.
   const u = rules.undoPlan(member || {}, p, calls, Number(society.levy || 0), others);
   if (u.error) return hand(bare(u.error).replace(/\.?\s*Undo it by hand$/, ''));
   const hold = undoHoldBlock(member, u, { ...f, calls, society, no: p.no, now });
   if (hold) return hand(hold);
   return { state: 'ok', diff: -c2(p.amount), amount: c2(p.amount), took: u.took, unpay: u.unpay, how };
+}
+
+/**
+ * Is P perhaps real money of its own (pure)? Its own slip (not Q's) that a read shows at P's amount, or a free saved line that fits P
+ * (its amount, or a cash line up to R10 more) within MOVE_DAYS of its paid or slip date. Why, or ''.
+ */
+export function realMoneyWhy(p, q, free = [], lineKey = '') {
+  const sameSlip = !!(p.fileHash && q && q.fileHash && p.fileHash === q.fileHash);
+  if (hasSlip(p) && !sameSlip && slipAmounts(p).some((v) => Math.abs(v - c2(p.amount)) <= CENT)) return `${p.no} has its own slip, read as ${rand(p.amount)}: it may be real money`;
+  const days = payDays(p);
+  const fit = (free || []).find((l) => l && l.key !== lineKey && moveExtra(l, p.amount) >= 0 && days.some((x) => apart(x, l.d) <= MOVE_DAYS));
+  return fit ? `free bank line ${short(fit.key)} (${fit.d}, ${rand(fit.in)}) fits ${p.no}: it may be its own money` : '';
 }
 
 /** The reason the normal undo keeps on the payment (numbers only); the proposal's number in it marks the undo as this proposal's. */
@@ -199,7 +217,9 @@ export function untiePlan(prop, f = {}) {
   if (fb) return hand(fb);
   if (!fromTies.length && !fromDeps.length) return hand(`bank line ${short(ch.fromKey)} has no record of ${p.no} the app can take off`);
   const fits = (l) => Math.abs(c2(l.in) - c2(p.amount)) <= CENT && !(c2(l.out) > 0);
-  if (!fits(keep)) return hand(fits(from) ? `bank line ${short(ch.fromKey)} is the only one of ${rand(p.amount)}: it is the one ${p.no} keeps` : `bank line ${short(ch.lineKey)} is ${rand(keep.in)}, not ${rand(p.amount)}: neither line is ${p.no}'s amount alone`);
+  // The security review of #341: the line freed is never one of the payment's amount (both lines of its amount: a person decides which).
+  if (fits(from)) return hand(fits(keep) ? `both bank lines are ${rand(p.amount)}: a person decides which is ${p.no}'s money` : `bank line ${short(ch.fromKey)} is the only one of ${rand(p.amount)}: it is the one ${p.no} keeps`);
+  if (!fits(keep)) return hand(`bank line ${short(ch.lineKey)} is ${rand(keep.in)}, not ${rand(p.amount)}: neither line is ${p.no}'s amount alone`);
   // The line it keeps must be backed by this payment alone (the other's records stay as they are).
   const kt = ties.find((x) => x.key === ch.lineKey);
   const share = (kt.nos || []).filter((n) => n !== p.no);
@@ -244,14 +264,17 @@ export function cleanPaidDate(x) {
   return { payNo, date, ...(lineKey ? { lineKey } : {}), reason: why.reason };
 }
 
-/** The dates a slip was read as, when every read agrees on one (Claude's read when it was sure, and the phone's), or ''. */
+/**
+ * The date a slip was read as: the phone's read shows one date, and Claude's read, when it has one, agrees (or ''). The security review of
+ * #341: Claude's read alone is never enough.
+ */
 export function slipDate(p) {
   if (!hasSlip(p)) return '';
-  const rr = p.robotRead, robot = rr && ['high', 'medium'].includes(rr.confidence) ? isDay(rr.date) : '';
+  const rr = p.robotRead, robot = rr && rr.confidence !== 'low' ? isDay(rr.date) : '';
   const phone = [...new Set(((p.proofRead || {}).dates || []).map(isDay).filter(Boolean))];
-  if (robot && phone.length && !phone.includes(robot)) return '';
-  if (robot) return robot;
-  return phone.length === 1 ? phone[0] : '';
+  if (phone.length !== 1) return '';
+  if (robot && robot !== phone[0]) return '';
+  return phone[0];
 }
 
 /**
@@ -263,10 +286,11 @@ export function boundaryBetween(a, b, calls = []) {
   const [lo, hi] = a < b ? [a, b] : [b, a];
   if (lo.slice(0, 7) !== hi.slice(0, 7)) return `${lo} and ${hi} are in different months`;
   for (const c of calls || []) {
-    for (const [what, ms] of [['opened', rules.toMs(c.openedAt)], ['was due', rules.callDue(c)]]) {
-      const d = ms ? rules.saDay(ms) : '';
-      if (d && d > lo && d <= hi) return `${c.id} ${what} on ${d}, between ${lo} and ${hi}`;
-    }
+    const opened = rules.toMs(c.openedAt), due = rules.callDue(c);
+    const o = opened ? rules.saDay(opened) : '', d = due ? rules.saDay(due) : '';
+    // Paid on the day it opened counts for it; paid on the day it was due is before the due time (the security review of #341).
+    if (o && o > lo && o <= hi) return `${c.id} opened on ${o}, between ${lo} and ${hi}`;
+    if (d && d >= lo && d < hi) return `${c.id} was due on ${d}, between ${lo} and ${hi}`;
   }
   return '';
 }
@@ -335,7 +359,7 @@ export function paidDateBackPlan(orig, { p, payEntry = null } = {}) {
  * Confirmed payments whose money looks inside another confirmed payment of the same member (a hint: check the slip and the line first).
  * pays: confirmed payments; tiesOf(no) -> { ties, loose }; lineOf(key) -> saved line. Returns [{ kind, payNo, bp, amount, copyOf, lineKey, how }].
  */
-export function insideHints({ pays = [], tiesOf = () => ({ ties: [], loose: [] }), lineOf = () => null } = {}) {
+export function insideHints({ pays = [], tiesOf = () => ({ ties: [], loose: [] }), lineOf = () => null, free = [] } = {}) {
   const out = [], seen = new Set();
   const live = (pays || []).filter((p) => p && p.status === 'confirmed' && !topUpWhy(p));
   const byBp = new Map();
@@ -350,8 +374,8 @@ export function insideHints({ pays = [], tiesOf = () => ({ ties: [], loose: [] }
       const pt = tiesOf(p.no);
       if (pt.loose.length) continue;
       const how = pt.ties.length === 1 && pt.ties[0].key === T.key && T.nos.every((n) => n === p.no || n === q.no) ? 'line'
-        : !pt.ties.length && p.fileHash && p.fileHash === q.fileHash ? 'slip' : '';
-      if (!how) continue;
+        : !pt.ties.length && p.fileHash && p.fileHash === q.fileHash && apart(isDay(p.paidOn), line.d) <= MOVE_DAYS ? 'slip' : '';
+      if (!how || realMoneyWhy(p, q, free, T.key)) continue;
       seen.add(p.no);
       out.push({ kind: 'undoInsideCopy', payNo: p.no, bp: p.bp, amount: c2(p.amount), copyOf: q.no, copyAmount: c2(q.amount), lineKey: T.key, d: line.d || '', how });
     }

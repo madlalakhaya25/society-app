@@ -211,8 +211,11 @@ in the caps; the member reads "counted twice"; put back, it waits for a check ag
 "extra" is on the list): for P-0602 on two lines (records; B opens both lines). `setPaidDate` (records; refused across a month or a
 contribution's opening or due day: a super admin fixes those by hand). `moveToLine` onto a cash or ATM line up to R10 more: for P-0777
 R150 to the 8 Dec R160 line. **The R10 is the owner's decision of 25 Dec ("allow R10 on moves to cash lines") as relayed by the
-coordinating session: the owner confirms it on the PR before merging.** Top-ups stay at R5 (`topup.CASH_FEE`). After merging: switch
-each kind on, then Claude proposes these four (bank-statement-check 6p).
+coordinating session: the owner confirms it on the PR before merging.** Top-ups stay at R5 (`topup.CASH_FEE`), and a top-up never takes a
+move's kept fee again. The review of #341 (7 items, CHANGELOG "Security review") is fixed in the same PR: undoInsideCopy refused when P
+may be real money (own slip at its amount, a free line that fits), untieSecondLine never frees a line of its amount and the freed line is
+held 30 days (`untiedFrom`), slip dates need the phone's read, the hold reads are complete and inside the save, Q's recorder is never B.
+After merging: switch each kind on, then Claude proposes these four (bank-statement-check 6p).
 
 **Live robot runs, 25 Dec (numbers only):** proposals Q-0001 to Q-0116 made. Q-0001 turned down "unsure"; P-0642 re-proposed as Q-0101;
 Q-0102 moves P-0254; Q-0004 to Q-0100 and Q-0103 to Q-0116 are setMethod. F-0001 is open. P-1011 is BP-0118's second 8 Dec R75, recorded

@@ -230,7 +230,7 @@ export function bookPlan(prop, f = {}) {
   if ((deps || []).length) return hand(`bank line ${k} was recorded as a deposit`);
   if (handTied(line)) return hand(`bank line ${k} is tied to money added by hand`);
   if (line.suggest && (line.suggest.payNos || []).length) return hand(`bank line ${k} is suggested for ${line.suggest.payNos.join(', ')}`);
-  if (line.park || line.movedOff) return hand(`bank line ${k} is set aside or held`);
+  if (line.park || line.movedOff || line.untiedFrom) return hand(`bank line ${k} is set aside or held`); // 2.88.1: or a payment was untied from it
   if (outLine && outLine.booked && (outLine.booked.out || outLine.booked.fee)) return hand(`bank line ${k} is booked with book-out already`);
   if (payout) return hand(`bank line ${k} may be the money sent to a family (${payout.no})`);
   // Money of the same amount already recorded by hand, or a payment with no bank line, 3 days or less away: it may be this line.

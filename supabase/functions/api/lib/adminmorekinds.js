@@ -24,7 +24,7 @@ import * as ledger from './ledger.js';
 import * as P from './proposals.js';
 import * as K from './morekinds.js';
 import { robotFor } from './robot.js';
-import { bankTies, hasSlip } from './topup.js';
+import { bankTies, bankRecords, hasSlip } from './topup.js';
 import { depositId } from './banklines.js';
 import { fromStatement } from './linemove.js';
 import { undoPayment } from './admindoubles.js';
@@ -48,10 +48,28 @@ const allCalls = (sid) => db().collection(`${S(sid)}/calls`).get().then((x) => x
 const recsOf = (bf, key) => ({ ties: bf.lines.filter((l) => (l.id || l.key) === key), deps: bf.deposits.filter((d) => (d.lineKey || bf.bank.depKey.get(d.id)) === key) });
 /** Deposits added by hand with no line key, of this line's day and money (as adminlinemove.fitOf): a put-back reads them again. */
 const fitOf = (bf, line) => (line ? bf.deposits.filter((d) => d && !d.lineKey && !fromStatement(d.id) && !bf.bank.depKey.has(d.id) && d.date === line.d && c2(d.amount) === c2(line.in)) : []);
-/** The requests of the open contributions (was a family already paid from one an undo would make owed again?). */
-async function openCallRequests(sid, calls) {
-  const open = calls.filter((c) => c.open).map((c) => c.id);
-  return open.length ? (await Promise.all(open.map((id) => db().collection(`${S(sid)}/requests`).where('callId', '==', id).limit(5).get()))).flatMap((x) => x.docs.map((d) => d.data())) : [];
+/**
+ * What the hold rule of undoInsideCopy reads (morekinds.undoHoldBlock): the member's payments waiting for a check, the member's requests,
+ * and every request of the open contributions (was a family already paid from one an undo would make owed again?). All of them, never a
+ * first few (the security review of #341). With tx, each one found is read again in that save, so a change to it makes the save run again.
+ */
+async function holdReads(sid, bp, calls, tx = null) {
+  const all = (q) => q.limit(ledger.LEDGER_MAX).get().then((x) => x.docs.map((d) => d.id));
+  const open = (calls || []).filter((c) => c.open).map((c) => c.id);
+  const [w, r, ...cr] = await Promise.all([all(db().collection(`${S(sid)}/payments`).where('bp', '==', bp).where('status', '==', 'to-check')),
+    all(db().collection(`${S(sid)}/requests`).where('bp', '==', bp)), ...open.map((id) => all(db().collection(`${S(sid)}/requests`).where('callId', '==', id)))]);
+  const paths = [...new Set([...w.map((id) => `payments/${id}`), ...r.map((id) => `requests/${id}`), ...cr.flat().map((id) => `requests/${id}`)])];
+  const snaps = !paths.length ? [] : tx ? await tx.getAll(...paths.map((x) => ref(sid, x))) : await db().getAll(...paths.map((x) => ref(sid, x)));
+  const at = new Map(paths.map((x, i) => [x, snaps[i] && snaps[i].exists ? snaps[i].data() : null]));
+  const get = (col, ids) => ids.map((id) => at.get(`${col}/${id}`)).filter(Boolean);
+  return { waiting: get('payments', w).filter((x) => x.status === 'to-check'), requests: get('requests', r).filter((x) => x.bp === bp),
+    callRequests: get('requests', [...new Set(cr.flat())]).filter((x) => open.includes(x.callId)) };
+}
+/** Saved money-in lines no record holds (as adminlinemove.moveCandidates): one that fits a payment may be its own money. */
+function freeLines(bf) {
+  const { byKey } = bankRecords(bf.deposits, bf.lines, bf.bank);
+  const busy = new Set([...bf.lines.map((l) => l.id || l.key), ...bf.deposits.map((d) => d.lineKey || bf.bank.depKey.get(d.id)).filter(Boolean), ...byKey.keys()]);
+  return bf.bank.lines.filter((l) => l && Number(l.in) > 0 && !Number(l.out) && !busy.has(l.key) && !(l.handTie && l.handTie.entry));
 }
 
 /* ---------------- undoInsideCopy ---------------- */
@@ -61,10 +79,10 @@ async function insideFacts(sid, society, prop) {
   const t = prop.target || {}, ch = prop.change || {};
   const p = await data(ref(sid, `payments/${t.payNo}`));
   if (!p) return { p: null };
-  const [member, q, bf, line, calls, mine, requests, boss] = await Promise.all([data(ref(sid, `members/${p.bp}`)), data(ref(sid, `payments/${ch.copyOf}`)), bankFacts(sid),
-    savedLine(sid, ch.lineKey), allCalls(sid), memberPays(sid, p.bp), db().collection(`${S(sid)}/requests`).where('bp', '==', p.bp).limit(50).get().then((x) => x.docs.map((d) => d.data())), robotFor(sid)]);
+  const [member, q, bf, line, calls, mine, boss] = await Promise.all([data(ref(sid, `members/${p.bp}`)), data(ref(sid, `payments/${ch.copyOf}`)), bankFacts(sid),
+    savedLine(sid, ch.lineKey), allCalls(sid), memberPays(sid, p.bp), robotFor(sid)]);
   const pt = bankTies(p.no, bf.deposits, bf.lines, bf.bank), qt = q ? bankTies(q.no, bf.deposits, bf.lines, bf.bank) : { ties: [], loose: [] };
-  return { p, q, member, bf, line, calls, others: mine, waiting: mine.filter((x) => x.status === 'to-check'), requests, callRequests: await openCallRequests(sid, calls),
+  return { p, q, member, bf, line, calls, others: mine, ...(await holdReads(sid, p.bp, calls)), free: freeLines(bf),
     pTies: pt.ties, pLoose: pt.loose, qTies: qt.ties, qLoose: qt.loose, society, boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '', now: Date.now() };
 }
 
@@ -73,18 +91,21 @@ async function applyInside(sid, actor, society, prop) {
   const no = prop.target.payNo, Q = prop.change.copyOf, key = prop.change.lineKey;
   const f = await insideFacts(sid, society, prop);
   if (!f.p) fail(`${no} was not found.`);
-  const waitNos = f.waiting.map((x) => x.no);
-  // Read again in the undo's save, before anything is written: the other payment, the bank line, both payments' bank records, the waiting ones.
+  // Read again in the undo's save, before anything is written: the other payment, the bank line, both payments' bank records, and what the
+  // hold rule reads (the waiting payments, the member's requests, the open contributions' requests: all of them, the review of #341).
+  let held = null;
   const check = async (tx, p) => {
     if (K.undoneBy(p, prop.no)) fail(P.MADE);
-    const [qs, ls, ms, ...ws] = await tx.getAll(ref(sid, `payments/${Q}`), ref(sid, `bankLines/${key}`), ref(sid, `members/${f.p.bp}`), ...waitNos.map((n) => ref(sid, `payments/${n}`)));
+    const [qs, ls, ms] = await tx.getAll(ref(sid, `payments/${Q}`), ref(sid, `bankLines/${key}`), ref(sid, `members/${f.p.bp}`));
     const [pt, qt] = [await tiesAgain(tx, sid, no, f.pTies, f.pLoose, f.bf.bank), await tiesAgain(tx, sid, Q, f.qTies, f.qLoose, f.bf.bank)];
-    const plan = K.insidePlan(prop, { ...f, p, q: qs.exists ? qs.data() : null, line: ls.exists ? { ...ls.data(), key } : null, member: ms.data() || null,
-      pTies: pt.ties, pLoose: pt.loose, qTies: qt.ties, qLoose: qt.loose, waiting: ws.map((s) => s.data()).filter((x) => x && x.status === 'to-check'), now: Date.now() });
+    held = await holdReads(sid, f.p.bp, f.calls, tx);
+    const plan = K.insidePlan(prop, { ...f, ...held, p, q: qs.exists ? qs.data() : null, line: ls.exists ? { ...ls.data(), key } : null, member: ms.data() || null,
+      pTies: pt.ties, pLoose: pt.loose, qTies: qt.ties, qLoose: qt.loose, now: Date.now() });
     if (plan.state !== 'ok') planErr(plan);
   };
   const guard = (m, u, p, live) => {
-    const why = K.undoHoldBlock(m, u, { calls: live, waiting: f.waiting, requests: f.requests, callRequests: f.callRequests, society, no, now: Date.now() });
+    const h = held || f;
+    const why = K.undoHoldBlock(m, u, { calls: live, waiting: h.waiting, requests: h.requests, callRequests: h.callRequests, society, no, now: Date.now() });
     if (why) planErr({ state: 'hand', why });
   };
   const r = await undoPayment(sid, actor, society, { no, reason: K.insideWhy(prop), memberWhy: 'double' }, { check, guard });
@@ -138,7 +159,8 @@ P.registerKind('undoInsideCopy', {
   evidence: (f, x) => ({ lineKey: x.lineKey, copyOf: x.copyOf, ...(f.line ? { line: { d: f.line.d || '', in: c2(f.line.in), bal: c2(f.line.bal) } } : {}), ...(f.q ? { copyAmount: c2(f.q.amount) } : {}),
     ...(f.p && f.p.robotRead && Number(f.p.robotRead.amount) > 0 ? { slipRead: c2(f.p.robotRead.amount) } : {}) }),
   // B opens P's slip (when there is one) and the bank line.
-  needSlip: (f) => hasSlip(f.p), needLine: () => true, recorders: (f) => recordersOf(f.p), recorderNames: () => [],
+  // Never B: who recorded or added P, or Q (the security review of #341: Q's evidence is half the proof).
+  needSlip: (f) => hasSlip(f.p), needLine: () => true, recorders: (f) => [...new Set([...recordersOf(f.p), ...recordersOf(f.q)])], recorderNames: () => [],
   doneRef: insideBack.doneRef, isDone: (d, prop) => K.undoneBy(d, prop.no), back: { ...insideBack, ask: askInsideBack },
 });
 
@@ -334,7 +356,7 @@ export async function moreCandidates(sid, what) {
   const pays = await ledger.allData(ledger.only(db().collection(`${S(sid)}/payments`).where('status', '==', 'confirmed'), PAY_FIELDS), 'no', 'payments');
   const lines = new Map(bf.bank.lines.map((l) => [l.key, l]));
   const tiesOf = (no) => bankTies(no, bf.deposits, bf.lines, bf.bank), lineOf = (k) => lines.get(k) || null;
-  if (what === 'insides') return { what, list: K.insideHints({ pays, tiesOf, lineOf }) };
+  if (what === 'insides') return { what, list: K.insideHints({ pays, tiesOf, lineOf, free: freeLines(bf) }) };
   if (what === 'unties') return { what, list: K.untieHints({ pays, tiesOf, lineOf, recsOf: (k) => recsOf(bf, k) }) };
   return { what: 'dates', list: K.dateHints({ pays, tiesOf, lineOf, calls: await allCalls(sid) }) };
 }

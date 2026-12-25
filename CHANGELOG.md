@@ -41,6 +41,22 @@ log carries numbers only; it can be put back within 30 days. No rule is weaker.
   difference. An EFT line must still be the payment's amount, and top-ups still wait for R5 more (`topup.CASH_FEE` unchanged).
 - `admindoubles.undoPayment` takes a `guard` that checks what the undo would do in its own save (used by undoInsideCopy only).
 
+### Security review
+The review of #341 (fixed in the same pull request; each has a test):
+1. **undoInsideCopy** is refused when P may be real money of its own: it has its own slip (not Q's) that a read shows at P's amount; a
+   free saved line fits P (its amount, or a cash line up to R10 more) within 3 days of its paid or slip date; or, linked by Q's slip, P's
+   paid date is more than 3 days from the line. Claude's hints skip the same.
+2. **untieSecondLine** never frees a line of the payment's amount: when both lines are its amount a person decides. A freed line is held
+   like a line a payment was moved off (`untiedFrom`, as `movedOff`): it cannot be recorded as new money or booked while the untie can
+   be put back (30 days), and after that the admin who checks a payment recorded from it is told.
+3. **Top-ups** on a line a move kept a fee on (`keptFee`) take that fee (at least R5) off, so the R10 is never topped up again
+   (`topup.lineFee`, in `topUpPlan` and in "Payments smaller than their bank line").
+4. **setPaidDate** from a slip needs the phone's read of one date; Claude's read alone is not enough (when it has one, it must agree).
+5. A paid date moved to **the day a contribution was due** counts as crossing it (that day up to the later date, not after).
+6. The hold rule of **undoInsideCopy** reads every waiting payment, every request of the member and every request of the open
+   contributions again inside the undo's save (there was a limit of 5 a contribution).
+7. Who recorded or added **the other payment (Q)** is never B either.
+
 ## [2.88.0] - 2026-12-25
 
 **Claude proposes the by-hand fixes** (the owner's decision of 25 Dec 2026: Claude proposes every by-hand money fix, admins only approve).

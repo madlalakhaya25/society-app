@@ -225,13 +225,16 @@
 //          a CONFIRMED payment whose money is already inside another confirmed payment of the same member: it is on that payment's bank
 //          line (and no other) or has its slip, the amounts differ, and the line holds exactly the other payment. Undone with the normal
 //          undo (the member reads "counted twice"). Refused for a top-up, a payment that gives help to a family, a member on hold, and when
-//          anything it paid is past its due time (it would put the member on hold). Counts in the R500 and the R2,000 a day. Put back: it
+//          anything it paid is past its due time (it would put the member on hold), and when it may be real money of its own (its own
+//          slip read at its amount, a free line that fits it within 3 days). Counts in the R500 and the R2,000 a day. Put back: it
 //          waits for a check again. (Asked for as "undoPartCopy": "part" is never allowed in a kind's name.)
 //       { "kind": "untieSecondLine", "payNo": "P-0101", "fromKey": "L… (the line to free)", "lineKey": "L… (the line it keeps)", "reason": "…" }
-//          a CONFIRMED payment tied to exactly two bank lines, taken off one; the kept line must be its amount and its alone; the freed
+//          a CONFIRMED payment tied to exactly two bank lines, taken off one; the kept line must be its amount and its alone, the freed
+//          one not its amount (both of its amount: a person decides); the freed
 //          line is never tied back by itself (noAuto). Records only. (Asked for as "untieExtraLine": "extra" is never allowed.)
 //       { "kind": "setPaidDate", "payNo": "P-0101", "date": "YYYY-MM-DD", "lineKey": "L… (its one bank line; leave out for its slip's date)", "reason": "…" }
-//          a CONFIRMED payment's paid date set to its bank line's date (or its slip's, when it has no line and every read agrees), 7 days
+//          a CONFIRMED payment's paid date set to its bank line's date (or its slip's, when it has no line and the phone's read shows one
+//          date that Claude's read, if any, agrees with), 7 days
 //          or less away. Refused across a month, or across the day a contribution opened or was due (a person looks), for a top-up, help
 //          to a family, or a payment with no time it reached the app. An R0 correction entry in the ledger. Records only.
 //       moveToLine (2.88.1): the new line may be up to R10 more than the payment when it is a CASH DEPOSIT line (its words say cash or
