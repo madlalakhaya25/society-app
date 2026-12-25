@@ -12,6 +12,9 @@
 // their own membership) reads why at the top of the card, with no Open buttons (propwait.js); To do counts what waits for each admin.
 // The owner's decision of 25 Dec 2026: a super admin Claude works for may confirm as B (mayOverride), with a reason and the tick, held
 // responsible; the card says so, and a confirmed one shows who did it and why.
+// 2.86.0: a confirmed payment moved from the bank line it is on to its own free line (off until switched on; no money moves). The card
+// has both lines: B opens the old one and the new one (and the slip), then confirms. When the old line fits money added by hand, the
+// done card says so (Claude proposes tying them next).
 import { esc, fmtWhen, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js';
@@ -43,6 +46,7 @@ const what = (p) => {
   // 2.85.0: the bank-line tools, in plain words (what confirming does, and that no money moves).
   if (kind === 'removeCopy') return `${who}: ${esc(R(c.amount))} waiting is a copy of ${/^P-/.test(String(c.copyOf || '')) ? `${esc(c.copyOf)} (already counted)` : `money paid ahead added by hand${c.day ? ` on ${esc(c.day)}` : ''}`}. ${p.kind === 'putBack' ? 'Putting it back: it waits for a check again.' : 'Confirming withdraws it quietly: nothing is counted and the member does not see it.'}`;
   if (kind === 'tieHandMoney') return `${who}: ${esc(R(c.amount))} paid ahead, added by hand${c.day ? ` on ${esc(c.day)}` : ''}, is this bank line. ${p.kind === 'putBack' ? 'Putting it back unties them.' : 'Confirming ties them, so Bank vs app shows them as one. No money moves.'}`;
+  if (kind === 'moveToLine') return `${who}: ${esc(R(c.amount))} is on the bank line of ${esc(c.fromD || '')}; its own bank line is ${esc(c.toD || '')}. ${p.kind === 'putBack' ? 'Putting it back moves it to the first line again.' : 'Confirming moves it there and frees the old line. No money moves.'}`;
   if (kind === 'setMethod') return `${who}: "${esc(c.was || 'Cash to an admin')}" to "${esc(c.method || '')}", as its bank line shows. ${p.kind === 'putBack' ? 'Putting it back sets it as it was.' : 'The amount does not change.'}`;
   return `${who}: ${esc(R(c.from))} to ${esc(R(c.to))}`;
 };
@@ -78,7 +82,7 @@ function cardHtml(p) {
   const facts = [
     `<p><b>${esc(p.no)}</b> ${status}${p.kind === 'putBack' ? ` <small class="muted">puts back ${esc(p.of || '')}</small>` : ''}</p>`,
     `<p>${what(p)}</p>`,
-    `<p class="muted">${esc(p.label || '')}${p.ofKind ? ` (${esc(p.ofKind === 'removeCopy' ? 'a removed copy' : p.ofKind === 'tieHandMoney' ? 'a bank line tied to money added by hand' : 'a method set')})` : ''}. Bank line ${esc(line.d || '')} ${esc(R(line.in))}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
+    `<p class="muted">${esc(p.label || '')}${p.ofKind ? ` (${esc(p.ofKind === 'removeCopy' ? 'a removed copy' : p.ofKind === 'tieHandMoney' ? 'a bank line tied to money added by hand' : p.ofKind === 'moveToLine' ? 'a payment moved' : 'a method set')})` : ''}.${ev.from ? ` Old bank line ${esc(ev.from.d || '')} ${esc(R(ev.from.in))} ·` : ''} ${ev.from ? 'New bank' : 'Bank'} line ${esc(line.d || '')} ${esc(R(line.in))}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
     `<p class="muted">Why: ${esc(p.reason || '')}</p>`,
     p.accepted ? `<p class="muted">Accepted by ${esc(p.accepted.by || '')}${p.accepted.at ? `, ${esc(fmtWhen(p.accepted.at))}` : ''}</p>` : '',
     p.confirmed ? `<p class="muted">Confirmed by ${esc(p.confirmed.by || '')}${p.confirmed.at ? `, ${esc(fmtWhen(p.confirmed.at))}` : ''}</p>` : '',
@@ -86,16 +90,19 @@ function cardHtml(p) {
     p.rejected ? `<p class="muted">Turned down by ${esc(p.rejected.by || '')}: ${esc((CHIPS.find((c) => c[0] === p.rejected.chip) || [])[1] || '')}${p.rejected.note ? `. ${esc(p.rejected.note)}` : ''}</p>` : '',
     p.staleWhy ? `<p class="muted">${esc(p.staleWhy)}</p>` : '',
     p.putBack ? `<p class="muted">Put back (${esc(p.putBack)}).</p>` : '',
+    p.result && p.result.tied ? `<p class="muted">The old bank line was tied to ${esc(R(p.result.tied.amount))} added by hand on ${esc(p.result.tied.day || '')} in the same step. Nothing else to do for it.</p>` : '',
+    p.result && p.result.held ? `<p class="muted">The old bank line cannot be recorded for ${esc(String(p.result.held.days || 30))} days: tie it to the right money (two admins), or put this back.</p>` : '',
     p.asked ? `<p class="muted">Top-up ${esc(p.asked.topUpNo || '')} asked by ${esc(p.asked.by || '')}. A different full admin confirms it in To do (never the admin Claude works for).</p>` : '',
   ].join('');
   let acts = '', top = '';
   if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">${p.kind === 'topUp' ? 'Accept: ask for the top-up' : 'Accept'}</button>` : why(p.mayAccept);
   // 2.85.2: no Open buttons for an admin who could not confirm it after opening both: why, plainly, at the top of the card.
-  if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip))}</p>`;
+  if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip, p.needFrom))}</p>`;
   else if (p.statusNow === 'accepted') {
-    const opened = !!mine.line && (!p.needSlip || !!mine.slip);
+    const opened = !!mine.line && (!p.needSlip || !!mine.slip) && (!p.needFrom || !!mine.from);
     acts = `${p.needSlip ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="slip">Open the slip${mine.slip ? ' ✓' : ''}</button>` : ''}
-      <button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line">Open the bank line${mine.line ? ' ✓' : ''}</button><div class="qpline" id="qpl-${esc(p.no)}"></div>
+      ${p.needFrom ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="from">Open the old bank line${mine.from ? ' ✓' : ''}</button>` : ''}
+      <button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line">Open the ${p.needFrom ? 'new ' : ''}bank line${mine.line ? ' ✓' : ''}</button><div class="qpline" id="qpl-${esc(p.no)}"></div>
       ${p.mayOverride ? overrideHtml(p, opened) : `<label class="tick"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}> Tick to confirm with others</label>
         <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>`}`;
   }
@@ -133,7 +140,7 @@ function wire(o) {
   box.querySelectorAll('[data-qpopen]').forEach((b) => {
     b.onclick = () => run('adminProposalOpen', { no: b.dataset.qpopen, what: b.dataset.what }, 'Opening…').then((r) => {
       if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener'); // a slip moved to Google Drive opens there
-      if (r && r.line) { const el = $(`qpl-${b.dataset.qpopen}`); if (el) el.innerHTML = `<p class="muted">Bank line ${esc(r.line.d)}: ${esc(R(r.line.in))} in, balance ${esc(R(r.line.bal))}. ${esc(r.line.desc)}</p>`; }
+      if (r && r.line) { const el = $(`qpl-${b.dataset.qpopen}`); if (el) el.insertAdjacentHTML('beforeend', `<p class="muted">${r.old ? 'Old bank line' : 'Bank line'} ${esc(r.line.d)}: ${esc(R(r.line.in))} in, balance ${esc(R(r.line.bal))}. ${esc(r.line.desc)}</p>`); }
       const card = b.closest('.qpcard'); b.textContent = b.textContent.replace(/ ✓$/, '') + ' ✓'; b.dataset.done = '1';
       const all = [...card.querySelectorAll('[data-qpopen]')].every((x) => x.dataset.done || / ✓$/.test(x.textContent));
       if (all) card.querySelectorAll('[data-qpconfirm], [data-qptick], [data-qpover]').forEach((x) => { x.disabled = false; });

@@ -33,6 +33,8 @@
 // of money already counted, withdrawn quietly), tieHandMoney (a free bank line tied to money paid ahead an admin added by hand) and
 // setMethod ("Cash to an admin" set to what its bank line shows). Each needs two admins, starts switched off (defaultOff: a super admin
 // switches each one on), and can be put back. The one-a-payment rule became one-a-thing (slots: a payment, a bank line, a hand entry).
+// 2.86.0, "Move a payment to its own bank line" (linemove.js, adminlinemove.js): moveToLine, a confirmed payment moved from the bank line
+// it is on to its own free line; records only, two admins, off until switched on, put back within 30 days. B opens both bank lines.
 import * as rules from './rules.js';
 import { EVIDENCE_WORDS } from './bankrepair.js';
 import { mourning } from './pledge.js';
@@ -119,7 +121,9 @@ export const approversOf = (prop) => { const k = kindOf(prop && prop.kind); retu
 export const REASON_WORDS = new Set([...EVIDENCE_WORDS, 'real', 'new', 'set', 'correct', 'corrected', 'should', 'be', 'came', 'into', 'all', 'three',
   'agree', 'agrees', 'read', 'claude', 'captured', 'lower', 'higher', 'difference', 'put', 'back', 'out', 'too', 'much', 'little', 'ahead',
   // 2.85.0, the bank-line tools.
-  'atm', 'method', 'counted', 'waiting', 'remove', 'removed', 'withdraw', 'withdrawn', 'given', 'free', 'names', 'bp', 'its', 'own']);
+  'atm', 'method', 'counted', 'waiting', 'remove', 'removed', 'withdraw', 'withdrawn', 'given', 'free', 'names', 'bp', 'its', 'own',
+  // 2.86.0, moving a payment to its own bank line.
+  'sits', 'belongs', 'really', 'old', 'onto', 'off', 'within']);
 /**
  * Claude's reason, cleaned (up to 160 characters), or { error }. Numbers, amounts, dates, P-, BP-, L-, C-, K-, F-, Q- numbers, line keys
  * and REASON_WORDS only: never a name. The refusal never repeats what was sent (a robot call's error is kept in robotCalls).
@@ -215,7 +219,7 @@ export const mayOverride = (prop, admin, ctx = {}) => !!admin && !!admin.super &
  * added by hand, 2.85.0), needSlip: the slip must be opened too, override: a super admin Claude works for confirms with a reason
  * (2.85.2, overrideBlock checked it) }.
  */
-export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorderNames = [], needSlip = false, override = false } = {}) {
+export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorderNames = [], needSlip = false, needFrom = false, override = false } = {}) {
   if (!admin || admin.robot) return ROBOT_NO;
   if (admin.role !== 'full') return 'Only full admins can do this.';
   if (!prop) return 'Proposal not found.';
@@ -230,13 +234,15 @@ export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorde
   if (recorders.map(low).includes(me) || (myName && recorderNames.map((n) => low(n).trim()).includes(myName))) return `You recorded or added what ${prop.no} corrects. A different full admin must confirm it.`;
   if (admin.bp && touchesBps(prop).includes(String(admin.bp).toUpperCase())) return `${prop.no} is about your own membership. A different admin must confirm it.`;
   const o = openedBy(prop, me);
-  if (!o.line || (needSlip && !o.slip)) return `Open ${needSlip ? 'the slip and the bank line' : 'the bank line'} on the card first.`;
+  // 2.86.0 (moveToLine): a move has two bank lines, the one it is on (change.fromKey) and its own: B opens both.
+  const from = needFrom || !!((prop.change || {}).fromKey);
+  if (!o.line || (needSlip && !o.slip) || (from && !o.from)) return `Open ${[needSlip ? 'the slip' : '', from ? 'both bank lines' : 'the bank line'].filter(Boolean).join(' and ')} on the card first.`;
   return '';
 }
-/** What this admin opened on the card: { slip, line } (true once each was opened, server's record). */
+/** What this admin opened on the card: { slip, line, from } (true once each was opened, server's record; from: a move's old bank line). */
 export function openedBy(prop, email) {
   const o = ((prop && prop.opened) || []).find((x) => x && low(x.email) === low(email)) || {};
-  return { slip: !!o.slip, line: !!o.line };
+  return { slip: !!o.slip, line: !!o.line, from: !!o.from };
 }
 
 /* ---------------- the switch ---------------- */
@@ -446,6 +452,8 @@ export function propWords(prop) {
   if (prop.kind === 'removeCopy') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} waiting, a copy of ${/^P-/.test(String(ch.copyOf || '')) ? ch.copyOf : `money added by hand on ${ch.day || ''}`.trim()} (${line})`;
   if (prop.kind === 'tieHandMoney') return `${t.bp}: ${rand(ch.amount)} added by hand on ${ch.day || ''} tied to ${line}`;
   if (prop.kind === 'setMethod') return `${t.payNo} ${t.bp}: ${ch.was || 'Cash to an admin'} to ${ch.method} (${line})`;
+  // 2.86.0: a payment moved from the bank line it is on to its own.
+  if (prop.kind === 'moveToLine') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} moved from bank line ${String(ch.fromKey || '').slice(0, 7)}${ch.fromD ? ` (${ch.fromD})` : ''} to ${line}${ch.toD ? ` (${ch.toD})` : ''}`;
   if (prop.kind === 'putBack' && prop.ofKind) return `put back ${prop.of}: ${prop.ofKind} ${t.payNo || t.bp || ''}`.trim();
   return `${prop.kind} ${t.payNo || t.bp || ''}`.trim();
 }
