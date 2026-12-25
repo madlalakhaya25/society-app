@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.86.1, "Method fixes don't fill the proposal limits" (the owner's decisions of 25 Dec 2026): setMethod, which moves no money, is no
+// 2.87.1, "Method fixes don't fill the proposal limits" (the owner's decisions of 25 Dec 2026): setMethod, which moves no money, is no
 // longer counted in the 100 waiting and 100 made a day; it has its own 300 and 300. The money and records kinds keep 100 and 100. And
 // the clean-up limits: a super admin switches them on for at most 30 days (300 and 300 for the others, 500 and 500 for setMethod); they
 // end by themselves; Claude never switches them. The R500 a proposal and the R2,000 a day never change. Every name, number and amount
@@ -10,6 +10,7 @@ import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import * as P from '../../supabase/functions/api/lib/proposals.js';
 import { adminProposalAdd, adminProposals, adminProposalSwitch } from '../../supabase/functions/api/lib/adminproposals.js';
+import { adminApprovals, adminApprovalOpen, adminApprovalsDecide } from '../../supabase/functions/api/lib/adminapprovals.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 
@@ -235,4 +236,24 @@ test('only a super admin switches the clean-up limits: Claude and a full admin a
   assert.strictEqual(sw().cleanup, undefined);
   assert.ok(!of('log').some((x) => x.action === "Claude's proposals: clean-up limits"));
   assert.match(await err(adminProposalSwitch(as('boss', { cleanup: 'yes' }))), /Say whether the clean-up limits are on/);
+});
+
+/* ---------------- the approvals inbox (2.87.0) ---------------- */
+
+test('the inbox: accepted and confirmed several at once, each by its own route; the counts by kind are kept; it lists past 200 waiting', async () => {
+  world();
+  waiting('setMethod', 250, 5000);
+  docs[`${S}/private/proposalDays`] = { day: TODAY, made: 7, madeBy: { setMethod: 250 }, confirmed: 0 };
+  const m = await proposeMethod(), v = await proposeMove();
+  const keys = [`prop:${m.no}`, `prop:${v.no}`];
+  const inbox = await adminApprovals(as('one', {}));
+  assert.ok(['Q-5000', m.no, v.no].every((q) => JSON.stringify(inbox).includes(`"prop:${q}"`)), 'the oldest of 252 waiting is listed too');
+  const acc = await adminApprovalsDecide(as('one', { step: 'accept', keys }));
+  assert.deepStrictEqual(acc.results.map((r) => r.ok), [true, true]);
+  for (const key of keys) await adminApprovalOpen(as('two', { key }));
+  const conf = await adminApprovalsDecide(as('two', { step: 'confirm', keys }));
+  assert.deepStrictEqual(conf.results.map((r) => [r.ok, r.status]), [[true, 'confirmed'], [true, 'confirmed']], JSON.stringify(conf.results));
+  assert.strictEqual(docs[`${S}/payments/P-0003`].method, 'Cash deposit');
+  // A confirm never loses the counts by kind; the method change adds nothing to the R2,000 a day (the move counts its R150, as before).
+  assert.deepStrictEqual([counts().made, counts().madeBy, counts().confirmed], [8, { setMethod: 251 }, 150]);
 });

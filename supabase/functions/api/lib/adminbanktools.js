@@ -505,7 +505,7 @@ P.registerKind('tieHandMoney', {
 
 // 2.85.5 (the owner's decision of 25 Dec 2026): a method change moves no money and hides none (the payment was already confirmed and
 // counted), so it is not counted in the R500 a proposal or the R2,000 a day. removeCopy and tieHandMoney still count.
-// 2.86.1 (the owner, 25 Dec 2026): nor in the 100 waiting and 100 made a day: its own 300 and 300 (500 and 500 with the clean-up limits
+// 2.87.1 (the owner, 25 Dec 2026): nor in the 100 waiting and 100 made a day: its own 300 and 300 (500 and 500 with the clean-up limits
 // on). It still holds its payment, so there is still one proposal a payment.
 P.registerKind('setMethod', {
   ...common, label: 'Set how a cash payment came, from its bank line', noDayCap: true, dayAmount: () => 0, capAmount: () => 0,

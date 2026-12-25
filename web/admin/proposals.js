@@ -15,7 +15,7 @@
 // 2.86.0: a confirmed payment moved from the bank line it is on to its own free line (off until switched on; no money moves). The card
 // has both lines: B opens the old one and the new one (and the slip), then confirms. When the old line fits money added by hand, the
 // done card says so (Claude proposes tying them next).
-// 2.86.1: setting a method has its own limits (300 waiting, 300 made a day), shown on their own line. Super admins can switch on the
+// 2.87.1: setting a method has its own limits (300 waiting, 300 made a day), shown on their own line. Super admins can switch on the
 // clean-up limits next to the switch (higher limits for at most 30 days; they end by themselves).
 import { esc, fmtWhen, fmtDate, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
@@ -66,13 +66,13 @@ function paint(o) {
   wire(o);
 }
 
-/** 2.86.1: the kinds with their own limits (setting a method), counted apart from the others. */
+/** 2.87.1: the kinds with their own limits (setting a method), counted apart from the others. */
 function ownCapsText(o) {
   const own = (o.caps || {}).own || {}, by = (o.today || {}).madeBy || {}, label = (k) => (k === 'setMethod' ? 'Setting a method' : ((o.kinds || []).find((x) => x.kind === k) || {}).label || k);
   return Object.entries(own).map(([k, c]) => ` ${esc(label(k))}, counted on its own: ${Number(by[k] || 0)} of ${Number(c.made || 0)} made today, at most ${Number(c.waiting || 0)} waiting.`).join('');
 }
 
-/** 2.86.1: the clean-up limits, next to the switch (super admins switch them; they end by themselves). */
+/** 2.87.1: the clean-up limits, next to the switch (super admins switch them; they end by themselves). */
 function cleanupHtml(o) {
   const c = o.cleanup || {};
   const state = c.on ? `<p><span class="chip info">Clean-up limits on until ${esc(fmtDate(c.until))}</span>${c.by ? ` <small class="muted">by ${esc(c.by)}${c.at ? `, ${esc(fmtWhen(c.at))}` : ''}</small>` : ''}</p>`

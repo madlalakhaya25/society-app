@@ -9,7 +9,7 @@
 //         needs one admin (the owner, 24 Dec); a kind that changes money or member records always needs two (registerKind refuses
 //         otherwise).
 //   caps  R500 a proposal, R2,000 a South African day of confirmed changes, at most 100 waiting at once and 100 made a day (30 and
-//         50 until 2.85.5); since 2.86.1 setMethod has its own 300 and 300, and a super admin can switch on higher clean-up limits for at
+//         50 until 2.85.5); since 2.87.1 setMethod has its own 300 and 300, and a super admin can switch on higher clean-up limits for at
 //         most 30 days. Over a cap it is refused with a plain message; admins can still fix it by hand.
 //   never a hard-coded list of things Claude may never propose (NEVER_WORDS): payouts, deaths, name holds, holds, family lists,
 //         leaving, refunds, next of kin, cellphones, codes, sign-in, pay links, buddies, roles, settings, switches, Help to finish, the
@@ -49,7 +49,7 @@ export const CAP_DAY = 2000;
 // 2.85.5, "Higher caps for Claude's proposals" (the owner's decision of 25 Dec 2026, "we can increase"): 100 waiting and 100 made a
 // day (were 30 and 50). The R500 a proposal and the R2,000 a day stay for kinds that move or hide money; setMethod, which moves
 // none, is not counted in either (adminbanktools.js).
-// 2.86.1, "Method fixes don't fill the proposal limits" (the owner's decision of 25 Dec 2026: the 100 waiting were full, mostly with
+// 2.87.1, "Method fixes don't fill the proposal limits" (the owner's decision of 25 Dec 2026: the 100 waiting were full, mostly with
 // method fixes): a kind may have its own limits (ownCaps: { waiting, made }). It is counted only in them, and the 100s never count it.
 // setMethod, which moves no money, has 300 waiting and 300 made a day; the money and records kinds keep 100 and 100. It still holds its
 // payment (slots), so there is still one proposal a payment.
@@ -57,7 +57,7 @@ export const CAP_WAITING = 100;
 export const CAP_MADE = 100;
 export const METHOD_WAITING = 300;
 export const METHOD_MADE = 300;
-// 2.86.1, "Clean-up limits" (the owner, 25 Dec 2026: "the increase should be high now because of the fixes and balancing. When done,
+// 2.87.1, "Clean-up limits" (the owner, 25 Dec 2026: "the increase should be high now because of the fixes and balancing. When done,
 // we can put it back to normal"): a super admin switches them on for at most 30 days (private/proposals cleanup: { on, until, by, at });
 // they end by themselves at until. While on: 300 waiting and 300 made a day for the kinds counted together, 500 and 500 for setMethod.
 // The R500 a proposal and the R2,000 a day never change. Claude never switches them, and no code switches them on.
@@ -124,7 +124,7 @@ export function registerKind(kind, def) {
   if (!['money', 'records', 'notes'].includes(d.changes)) throw new Error(`${kind}: say what it changes (money, records or notes).`);
   if (![1, 2].includes(d.approvers)) throw new Error(`${kind}: approvers must be 1 or 2.`);
   if (d.approvers === 1 && d.changes !== 'notes') throw new Error(`${kind}: a kind that changes money or member records needs two admins.`);
-  // 2.86.1: own limits only for a kind that moves no money, whole numbers from 1 to 1,000 (and the same for its clean-up limits).
+  // 2.87.1: own limits only for a kind that moves no money, whole numbers from 1 to 1,000 (and the same for its clean-up limits).
   if (d.ownCaps) {
     if (d.changes === 'money') throw new Error(`${kind}: a kind that changes money is counted in the shared limits.`);
     const whole = (n) => Number.isInteger(n) && n >= 1 && n <= 1000;
@@ -168,7 +168,7 @@ export function cleanReason(v) {
 /* ---------------- caps ---------------- */
 
 /**
- * 2.86.1: are the clean-up limits on now? sw: private/proposals. Only while switched on and before until, and never more than
+ * 2.87.1: are the clean-up limits on now? sw: private/proposals. Only while switched on and before until, and never more than
  * CLEANUP_DAYS after they were switched on, whatever until says.
  */
 export function cleanupOn(sw, now = Date.now()) {

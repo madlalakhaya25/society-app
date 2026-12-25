@@ -109,6 +109,8 @@ function rowHtml(gid, x, i) {
   if ((gid === 'app' || gid === 'differs') && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="link inl" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
   btns.push(...rowFixButtons(gid, x, i, { super: superAdmin() }));
   if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="link inl" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
+  // 2.87.0: Ask Claude to fix this (a saved bank line, full admins): Claude answers in Approvals with a proposal, or why it cannot.
+  if (full() && x.keys.length === 1 && /^L[0-9a-f]{16}$/.test(String(x.keys[0])) && !['out', 'app'].includes(gid)) btns.push(`<button class="link inl" type="button" data-askclaude="line" data-ref="${esc(x.keys[0])}">Ask Claude to fix this</button>`);
   const note = rowNote(gid, x, { super: superAdmin() }), tick = tickHtml(gid, x, i);
   return `<div class="bgrow mrow${tick ? '' : ' nt'}" data-bgrow="${gid}:${i}">${tick}<div class="mbody"><p class="mhead"><span>${nw(day(x.d))}${who ? ` · ${who}` : ''}${x.cash ? ` ${CASH_CHIP}` : ''}</span><b class="amt">${x.amount < 0 ? '−' : ''}${rc(x.amount)}</b></p>
     ${x.desc ? `<p class="muted mdesc">${esc(x.desc)}</p>` : ''}<p class="mwhy">${esc(x.why)}</p>${note ? `<p class="muted">${esc(note)}</p>` : ''}${btns.length ? `<div class="mcact mlinks">${btns.join('')}</div>` : ''}</div></div>`;

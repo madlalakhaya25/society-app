@@ -15,7 +15,7 @@ import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, page
 import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView, seenDecide } from './nightcheck.js';
-import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, bossConfirm, withdrawNow, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind } from './todoitems.js';
+import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, bossConfirm, withdrawNow, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
 import { takeShared, quickView, findView, memberView, endQueue } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { storageView } from './storage.js'; // 2.66.0: Storage and backups
@@ -38,6 +38,7 @@ const weekView = later('./week.js', 'weekView');
 const problemsView = later('./problems.js', 'problemsView'); // 2.64.0: Errors and slow calls (super admins and the owner)
 const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'), otherToolsView = later('./fixmoney.js', 'otherToolsView');
 const proposalsView = later('./proposals.js', 'proposalsView'); // 2.84.0: Claude's proposals (Fix the money)
+const approvalsView = later('./approvals.js', 'approvalsView'); // 2.87.0: Approvals ('inbox': 'approvals' is To do's Family changes), at the top of To do (full admins)
 const [helpCellView, lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['helpCellView', 'lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
@@ -198,6 +199,7 @@ function navTo(name, tabIn) {
     if (v === 'fixmoney') return fixMoneyView(); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this)
     if (v === 'othertools') return otherToolsView(); // 2.47.0
     if (v === 'proposals') return proposalsView(); // 2.84.0: Claude proposes, two admins approve (full admins; adminnav.js moved)
+    if (v === 'inbox') return approvalsView(); // 2.87.0: everything Claude left for a person, in one place (full admins)
     if (v === 'ledger') return ledgerView(undefined, to.mode);
     if (v === 'reconcile') return reconcileView(to.at);
     if (v === 'bankgap') return bankGapView(to.at); // 2.56.0
@@ -251,6 +253,7 @@ document.addEventListener('click', (ev) => {
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.innerHTML = `${icon('check')}Reminded`; t.classList.add('done'); }, () => {}); return; }
   if (d.bp) { endQueue(); S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.qtopen) return openForTopUp(t); // 2.84.0: a top-up Claude proposed, opened before it is confirmed
+  if (d.askclaude) return askClaude(t); // 2.87.0: Ask Claude to fix this (a payment or a bank line)
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
   if (d.credit != null) return decideCredit(Number(d.credit), d.ok === '1');
   if (d.cell != null) return decideCell(Number(d.cell), d.ok === '1');

@@ -25,6 +25,7 @@ const READS = [
   'adminProposals', // 2.84.0: Claude's proposals, the list
   'adminClaudeFlags', // 2.84.2: Claude's flags and the month in numbers
   'adminTopUps', // 2.83.0: payments smaller than their bank line
+  'adminApprovals', // 2.87.0: the approvals inbox, the list
 ];
 
 /** The money and member-changing actions the owner named (2.64.0): each must be an action, sorted as a change, and log. */

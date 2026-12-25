@@ -24,6 +24,9 @@ export function superHtml(m, pays) {
     ${askedHtml(m)}
     ${list.length ? `<h3 class="ch">Fix a payment</h3>
     <label for="su-p">Payment</label><select id="su-p">${opts}</select>
+    <button class="btn alt" type="button" id="su-ask" data-askclaude="payment" data-ref="${esc(list[0].no)}">Ask Claude to fix this</button>
+    <p class="muted">Claude reads it at its next run and answers in Approvals (To do): a proposal two admins approve, or why it cannot.</p>
+    <details class="acc byhand"><summary><span>Do it by hand instead</span></summary>
     ${reasonHtml('su-r', 'superFix', { label: 'Why (kept in the log)', attrs: 'placeholder="e.g. The bank statement shows 30 Nov"' })}
     <label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the paid date</button>
     <label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button>
@@ -34,7 +37,7 @@ export function superHtml(m, pays) {
     <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button>
     <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box, choose Other under Why and write the slip's amount there.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
-    <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button>` : '<p class="muted">No payments to fix.</p>'}
+    <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button></details>` : '<p class="muted">No payments to fix.</p>'}
   </details>`;
 }
 
@@ -100,7 +103,7 @@ export function superWire(bp, pays, again, m = null) {
   const why = () => $('su-r').value.trim();
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); reasonEl('su-r').focus(); return false; };
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
-  const paint = () => { const p = sel(); $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
+  const paint = () => { const p = sel(); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to fix this'; } $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
     const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can; };
   $('su-p').onchange = paint; paint();
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);

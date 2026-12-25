@@ -211,6 +211,19 @@
 //       the open flags (numbers only) and today's count against the cap; with a month, Claude's month in numbers (flags raised and
 //       dismissed, suggestions sent and taken up, proposals made, confirmed and put back: counts and rands only).
 //
+// What admins asked you to fix (2.87.0, "Ask Claude to fix this" on a payment or a bank line; supabase/functions/api/lib/adminapprovals.js).
+// Read them at the START of every run, before anything else, and answer each one in the same run.
+//   node tools/money/robot.mjs asks
+//       the open asks: [{ no: "A-0001", what: "payment" | "line", ref: "P-0101" | "L…", bp, note }] (never who asked)
+//   node tools/money/robot.mjs answer A-0001 proposal Q-0012     the proposal you made for it (propose first): made after the ask,
+//                                                               about the same payment or bank line; the server checks both
+//   node tools/money/robot.mjs answer A-0001 flag F-0007         the flag you left for it, the same way
+//   node tools/money/robot.mjs answer A-0001 cannot hand|nothing|never|cap|unclear|waiting
+//       why you cannot (fixed words the admins read in Approvals): hand (an admin fixes it by hand: not a kind you may propose),
+//       nothing (nothing wrong in the records), never (a kind you may never propose), cap (over R500 or too many waiting), unclear
+//       (the slip, the line and the records do not show enough), waiting (a proposal or fix for it already waits).
+//       Answering only marks the ask answered: it accepts, confirms or changes nothing.
+//
 // Other settings (optional): BP_API (default the live api), BP_SID (default busizwe-phuthuma).
 import fs from 'fs';
 import path from 'path';
@@ -508,6 +521,18 @@ async function flagList(month) {
   console.log(JSON.stringify({ today: r.today, flags: (r.flags || []).map((f) => ({ id: f.id, kind: f.kind, why: f.why, bp: f.bp, target: f.target, reason: f.reason })) }, null, 2));
 }
 
+/** 2.87.0: what admins asked Claude to fix, and its answer to one. */
+async function asks() {
+  const r = await call('adminClaudeAsks', {});
+  console.log(JSON.stringify((r.asks || []).filter((a) => a.status === 'open'), null, 2));
+  console.error(`${(r.asks || []).filter((a) => a.status === 'open').length} ask(s) waiting. Answer each: a proposal, a flag, or why you cannot.`);
+}
+async function answer(no, by, refOrWhy) {
+  if (!/^A-\d{4,6}$/.test(String(no || '')) || !['proposal', 'flag', 'cannot'].includes(by) || !refOrWhy) stop('usage: node tools/money/robot.mjs answer A-0001 proposal Q-0012 | flag F-0007 | cannot hand|nothing|never|cap|unclear|waiting');
+  const r = await call('adminClaudeAsks', { op: 'answer', no, by, ...(by === 'cannot' ? { why: refOrWhy } : { ref: refOrWhy }) });
+  console.log(`${r.no}: ${r.status}.`);
+}
+
 async function topups() {
   const r = await call('adminTopUps', {});
   console.log(JSON.stringify(r.rows, null, 2));
@@ -553,6 +578,7 @@ const rest = args.filter((x) => !x.startsWith('--')).slice(3);
 const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
   queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1),
   gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1),
-  propose: () => propose(a1), proposals: () => proposals(), candidates: () => candidates(a1), flag: () => flagAdd(a1), flags: () => flagList(a1) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves | flag flags.json | flags [YYYY-MM]');
+  propose: () => propose(a1), proposals: () => proposals(), candidates: () => candidates(a1), flag: () => flagAdd(a1), flags: () => flagList(a1),
+  asks: () => asks(), answer: () => answer(a1, a2, rest[0]) }[cmd];
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves | flag flags.json | flags [YYYY-MM] | asks | answer A-0001 proposal Q-0012|flag F-0007|cannot why');
 run().catch((e) => stop(e.message));

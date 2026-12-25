@@ -120,7 +120,8 @@ test('the robot is refused every action it may never do, before the action runs'
 test('the robot may read, record from the statement, add a proof, look up what is owed, run the money check and leave suggestions; nothing else', () => {
   // 2.84.0: propose a fix and read the list of proposals (adminproposals.js); a full admin accepts and a different one confirms.
   // 2.84.2: leave a flag and read the flags (adminclaudeflags.js); a full admin (a person) dismisses one.
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankGap', 'adminBankRepairSuggest', 'adminBookOutSuggest', 'adminClaudeFlags', 'adminDeposits', 'adminEarlySuggest', 'adminFlagAdd', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminProposalAdd', 'adminProposals', 'adminRecordFromStatement',
+  // 2.87.0: read the asks ("Ask Claude to fix this") and mark one answered (adminapprovals.js); never the approvals inbox itself.
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankGap', 'adminBankRepairSuggest', 'adminBookOutSuggest', 'adminClaudeAsks', 'adminClaudeFlags', 'adminDeposits', 'adminEarlySuggest', 'adminFlagAdd', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminProposalAdd', 'adminProposals', 'adminRecordFromStatement',
     'adminRobotBankQueue', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSaveOutLines', 'adminSettleLines', 'adminTieAsk', 'adminTopUpSuggest', 'adminTopUps']);
   assert.ok(robot.robotMay('read'));
 });

@@ -8,6 +8,9 @@ description: Check a Capitec bank statement against the app's payments - who pai
 The statement is the truth about money in. The app is the truth about who it was for. Most gaps are not missing money but the
 two sides written differently. Read this whole page before starting; the pitfalls are the job. All examples below are invented.
 
+**First, every run (robot key only, 2.87.0): the ask queue.** Admins tap "Ask Claude to fix this" on a payment or a bank line. Run
+`node tools/money/robot.mjs asks` before anything else and answer every open ask in the same run (section 6n).
+
 ## 1. Get both sides into files (never into chat)
 1. `pdftotext -layout statement.pdf st.txt` (in the scratchpad). Note the first and last date and the page count. If the owner
    shares the **CSV file from the Capitec app** instead (2.59.0), read it the way the app does, so the balances are checked:
@@ -311,7 +314,7 @@ bank line and confirms it (never the admin you work for, never the admin who rec
    free line of the member when it has none; never from a slip alone. Accepting it asks the top-up (2.83.0, all its checks); a different
    admin confirms it in To do. Use it instead of `topup-suggest` when proposals are on.
 3. The server refuses (and says why): more than R500 a proposal, 100 waiting, 100 made today (2.85.5, the owner's decision of 25 Dec
-   2026; it was 30 and 50; setMethod is not counted in these since 2.86.1, see 6l; with the clean-up limits on, 300 and 300, for at
+   2026; it was 30 and 50; setMethod is not counted in these since 2.87.1, see 6l; with the clean-up limits on, 300 and 300, for at
    most 30 days: `robot.mjs proposals` shows `cleanup` and `caps`; never ask to switch them, a super admin decides); a payment captured for LESS (that is a
    top-up, its own payment); a difference bigger than what the payment added as money paid ahead; a payment that gave help to finish
    or early help; the membership of the admin you work for; and anything that would make the member owe a contribution that is
@@ -376,7 +379,7 @@ a confirmed one can be put back within 30 days. Members see nothing new.
    the same money with no bank line (it may be that line's money); a method the line does not show, or a line that is not the
    payment's amount (up to R5 more on a cash deposit). Caps: for a copy and a hand tie the money each is about counts (R500 a
    proposal, R2,000 a day); a method change moves no money and counts in neither (2.85.5, the owner's decision of 25 Dec 2026), and
-   since 2.86.1 (the owner, 25 Dec 2026) not in the 100 waiting and 100 made a day either: setMethod has its own 300 waiting and 300
+   since 2.87.1 (the owner, 25 Dec 2026) not in the 100 waiting and 100 made a day either: setMethod has its own 300 waiting and 300
    made a day (500 and 500 while a super admin has the clean-up limits on), so method fixes never fill the room the money fixes need.
    Copies, hand ties and moves keep the 100s (300 with the clean-up limits on). Still one proposal a payment.
    Since the security review of #331 also: a copy whose paid date or slip date is more than 3 days from its line, or after the newest
@@ -414,6 +417,20 @@ old line, the new line and the slip); put back within 30 days.
    `held`: it was not tied (the reason is in `why`), and it cannot be recorded for 30 days: work out whose money it is and tell the
    owner, so two admins tie it to the right money, or the move is put back. Tell the owner: "N moves are in Fix the money > Claude's
    proposals" and whether the kind is switched on.
+
+## 6n. "Ask Claude to fix this": the ask queue (robot key only, 2.87.0)
+Admins ask from a payment card in To do, a member's page (super admins) or a line in Bank vs app. Each ask is a payment (P-…) or a
+saved bank line (L…) with an optional short note. Check the queue at the START of every run, and answer each ask in the same run:
+1. `node tools/money/robot.mjs asks` lists the open ones (numbers and the note; never who asked).
+2. Look at the records as for any other check (owed, gap, proposals candidates, the slip). Then answer, one of:
+   - a proposal (6j or 6l) when one of the kinds you may propose fixes it and the rules allow it: `propose fixes.json`, then
+     `answer A-0001 proposal Q-0012`. The server checks the proposal is yours, made after the ask, about the same payment or line.
+   - a flag (6k) when a flag kind fits: `flag flags.json`, then `answer A-0001 flag F-0007` (the same checks).
+   - why you cannot: `answer A-0001 cannot <why>`, with hand (an admin fixes it by hand), nothing (the records are right), never (a
+     kind you may never propose), cap (over R500, or too many waiting), unclear (the slip, the line and the records do not show
+     enough) or waiting (a proposal or fix for it already waits). The admins read fixed words for each in Approvals.
+3. Answering only marks the ask answered. You never accept, confirm or turn anything down: two people decide in Approvals (To do).
+   Tell the owner: "N asks answered: X proposals, Y flags, Z could not be fixed by Claude (in Approvals)".
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
