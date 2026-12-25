@@ -55,7 +55,10 @@ export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentP
   'adminProposalAdd', 'adminProposals',
   // 2.84.2: leave a flag for the admins (adminclaudeflags.js: checked against the records, at most 50 a day, never two open for one
   // thing) and read the flags and the month. A full admin (a person) dismisses a flag; Claude never does, and a flag decides nothing.
-  'adminFlagAdd', 'adminClaudeFlags']);
+  'adminFlagAdd', 'adminClaudeFlags',
+  // 2.87.0: read what admins asked it to fix ("Ask Claude to fix this") and mark one answered with the proposal or flag it made, or why it
+  // cannot. Never the inbox itself (adminApprovals, adminApprovalOpen, adminApprovalsDecide): never accept, confirm or turn down.
+  'adminClaudeAsks']);
 export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
 /** At most this many robot calls an hour for one society, so a runaway script stops. */
 export const ROBOT_PER_HOUR = 300;

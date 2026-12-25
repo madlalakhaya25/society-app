@@ -35,6 +35,7 @@ import { clientIp } from './throttle.js';
 import { adminFixDecide } from './fixes.js';
 import { memberRefTip, adminRefTips } from './adminreftip.js';
 import { adminMoneyCheck } from './nightcheck.js';
+import { adminApprovals, adminApprovalOpen, adminApprovalsDecide, adminClaudeAsk, adminClaudeAsks } from './adminapprovals.js';
 import { recordIssue, levelOf, newRid, cleanCtx, SLOW_MS, adminProblems } from './errlog.js';
 
 const ACTIONS = {
@@ -107,6 +108,9 @@ const ACTIONS = {
   adminUntieHand: admin.adminUntieHand, // 2.85.0: untie a bank line from money added by hand (a super admin asks, a second admin approves)
   // 2.84.2: Claude leaves flags for the admins (the robot only), full admins and Claude read them, a full admin (a person) dismisses one.
   adminFlagAdd: admin.adminFlagAdd, adminClaudeFlags: admin.adminClaudeFlags, adminFlagDismiss: admin.adminFlagDismiss,
+  // 2.87.0: one approvals inbox (adminapprovals.js): the list, expanding a row (its slip and bank line, logged), several decided at once
+  // (each through its own route), and "Ask Claude to fix this" (admins ask; Claude reads the asks and marks one answered, nothing more).
+  adminApprovals, adminApprovalOpen, adminApprovalsDecide, adminClaudeAsk, adminClaudeAsks,
   memberRefTip, adminRefTips, // 2.70.0: the BP number as the bank reference: Home's card and the admins' reminder list (reftip.js)
 };
 /** 2.64.0: every action's name, for the unit test that checks each one is sorted into reads and changes (oplog.js). */

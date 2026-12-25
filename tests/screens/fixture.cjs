@@ -214,6 +214,27 @@ const actions = {
         evidence: { lineKey: 'L4', line: { d: '2026-11-23', in: 75, bal: 1425 } }, reason: 'bank line 23 Nov R75; P-0104 captured as R80', accepted: { by: 'Sipho', at: { $date: '2026-11-24T10:00:00Z' } },
         mayAccept: '', mayConfirm: 'yes', mayOverride: true, mine: { slip: false, line: false }, needSlip: false },
     ] },
+  // 2.87.0: Approvals (lib/adminapprovals.js), made up: a proposal to accept, one to confirm (opened), an undo suggestion, a top-up
+  // suggestion, a tie and a flag; op 'count' is To do's line.
+  adminApprovals: (d) => {
+    const rows = [
+      { key: 'prop:Q-0002', group: 'prop', kind: 'setAmount', changes: 'money', no: 'Q-0002', bps: ['BP-0104'], payNo: 'P-0102', amount: 75, what: 'Q-0002 P-0102 BP-0104 from R150 to R75', why: 'bank line 21 Nov R75 and slip read R75 agree; P-0102 captured as R150', next: 'accept', mayAccept: 'yes', mayConfirm: '', slip: true, opened: false },
+      { key: 'prop:Q-0001', group: 'prop', kind: 'setAmount', changes: 'money', no: 'Q-0001', bps: ['BP-0101'], payNo: 'P-0101', amount: 25, what: 'Q-0001 P-0101 BP-0101 from R100 to R75', why: 'bank line 20 Nov R75; P-0101 captured as R100', next: 'confirm', mayAccept: '', mayConfirm: 'yes', slip: false, opened: true },
+      { key: 'prop:Q-0004', group: 'prop', kind: 'setAmount', changes: 'money', no: 'Q-0004', bps: ['BP-0103'], payNo: 'P-0104', amount: 5, what: 'Q-0004 P-0104 BP-0103 from R80 to R75', why: 'bank line 23 Nov R75; P-0104 captured as R80', next: 'confirm', mayAccept: '', mayConfirm: 'Claude works for you, so you can accept its proposals but never confirm them.', mayOverride: true, slip: false, opened: false },
+      { key: 'tus:P-0430', group: 'tus', changes: 'money', no: 'P-0430', bps: ['BP-0105'], payNo: 'P-0430', amount: 25, what: 'P-0430 BP-0105: top-up of R25 to R75', why: 'its bank line shows R75', next: 'accept', mayAccept: 'yes', mayConfirm: '', slip: true, opened: false },
+      { key: 'tie:L00000000000000aa', group: 'tie', changes: 'records', no: 'L000000', bps: ['BP-0106'], amount: 75, what: 'Bank line 2026-11-26 R75 to P-0441', why: 'same day and amount as P-0441', next: 'accept', mayAccept: 'yes', mayConfirm: '', slip: false, opened: false },
+      { key: 'undo:P-0421', group: 'undo', changes: 'money', no: 'P-0421', bps: ['BP-0106'], payNo: 'P-0421', amount: 75, what: 'Undo P-0421 BP-0106 R75: a copy of P-0420, accepted by Sipho', why: 'Same bank line as P-0420 (28 Nov R75)', next: 'confirm', mayAccept: '', mayConfirm: 'yes', slip: true, opened: false },
+      { key: 'flag:F-0001', group: 'flag', changes: 'notes', no: 'F-0001', bps: ['BP-0107'], amount: 0, what: 'F-0001 May have paid BP-0107', why: 'bank line 27 Nov R75 shows BP-0107 and nothing was recorded from it', next: 'dismiss', mayAccept: '', mayConfirm: '', slip: false, opened: false },
+    ];
+    const counts = { n: rows.length, mine: 6, toAccept: 3, toConfirm: 2 };
+    if (d && d.op === 'count') return { ok: true, counts };
+    const g = (key, label, changes, list) => ({ key, label, changes, n: list.length, toAccept: list.filter((r) => r.next === 'accept').length, toConfirm: list.filter((r) => r.next === 'confirm').length, toDismiss: list.filter((r) => r.next === 'dismiss').length });
+    const of = (k) => rows.filter((r) => (r.group === 'prop' ? `prop:${r.kind}` : r.group) === k);
+    return { ok: true, rows, counts, super: true, chips: { wrong: 'Wrong record', fixed: 'Already fixed', unsure: 'Not sure' }, limits: { money: 10, records: 25, step: 25, openHours: 12 },
+      groups: [g('prop:setAmount', 'Proposals: set to the bank amount', 'money', of('prop:setAmount')), g('tus', 'Top-ups Claude suggests', 'money', of('tus')),
+        g('tie', 'Bank line ties', 'records', of('tie')), g('undo', 'Recorded twice: undo', 'money', of('undo')), g('flag', "Claude's flags", 'notes', of('flag'))] };
+  },
+  adminApprovalOpen: { ok: true, key: 'undo:P-0421', slips: [{ payNo: 'P-0421', url: 'about:blank' }], lines: [{ key: 'L00000000000000bb', d: '2026-11-28', in: 75, bal: 1500, desc: 'MADE UP LINE BP-0106' }], facts: [['Copy of', 'P-0420']] },
   adminFixMoney: { ok: true, super: true,
     tools: [{ id: 'moneyOut', group: 'out', title: 'Money out not in the ledger', fn: 'adminBookOut', count: 4, ready: 3, line: '4 money-out bank lines are not in the ledger (R1,192.90): 3 ready to send, 1 waiting for a payout to be marked paid.' },
       { id: 'usedLine', group: 'credit', title: 'Credit used, but no "Used for" line', fn: 'adminUsedLineRepair', count: 1, ready: 1, bps: ['BP-0102'], line: '1 member\'s credit history is missing a "Used for" line (the credit stays the same).' }],

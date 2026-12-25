@@ -142,9 +142,11 @@ function audit() {
   const ap = await a.evaluate(() => ({ approve: document.querySelectorAll('#todolist [data-fix][data-ok="1"]').length, mine: !!document.getElementById('part-mine') }));
   if (ap.approve !== 1 || !ap.mine) { payBad = true; console.log('NEEDS YOUR APPROVAL (2.47.0): expected one fix to approve and my own under Waiting for another admin; got ' + JSON.stringify(ap)); }
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'othertools', 'reconcile', 'bankgap', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap (Bank vs app); 2.64.0: problems (Errors and slow calls)
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap (Bank vs app); 2.64.0: problems (Errors and slow calls)
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
+  // 2.87.0: Approvals with one line opened (its slip and bank line shown in place) and two ticked.
+  await go(a, 'inbox'); await a.waitForTimeout(700); await a.click('#ap [data-apopen="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptick="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptick="prop:Q-0001"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-inbox-open');
   // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.
   await go(a, 'thisweek'); await a.waitForTimeout(700);
   const wk = await a.evaluate(() => ({ share: ((document.getElementById('wk-wa') || {}).href || '').startsWith('https://wa.me/'), copy: !!document.getElementById('wk-copy'), more: !!document.getElementById('wk-more'), top: (document.querySelector('#wk .card pre.week') || {}).textContent || '' }));

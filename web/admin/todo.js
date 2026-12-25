@@ -4,7 +4,7 @@
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin } from './state.js';
 import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, kv, waitCard } from './shell.js';
-import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection } from './todoitems.js';
+import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
@@ -27,7 +27,6 @@ import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, payoutsForMe } 
 import { approvers, moneyNow } from './payouts.js';
 import { inWaves } from './todowaves.js';
 import { waitingMine } from './waitfor.js';
-import { proposalsWaiting, proposalsLine } from './propwait.js'; // 2.85.2: Claude's proposals in To do
 
 /* ---------- to do ---------- */
 // 2.80.0: each row of work has its bead icon (beads.js); a support request is the muted candle.
@@ -100,7 +99,7 @@ async function rowsView() {
   // still never asked at the same moment (2.63.1: on 23 Dec 2026 the database stopped the heaviest reads, statement timeout).
   const mine = S.wave = {};
   await inWaves({
-    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadPropWait], last: () => loadExtras(),
+    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadApprovals], last: () => loadExtras(),
     latest: () => S.wave === mine, shown: () => busy(false), failed: (e) => toast(e.message, 'err'),
     paint: (waiting) => { S.restWait = waiting; paintRows(); },
   });
@@ -120,21 +119,24 @@ async function loadOpenCalls() {
   } catch (e) { S.openCalls = { at: Date.now(), list: [] }; }
 }
 /**
- * 2.85.2: Claude's proposals that wait for this admin (full admins; adminProposals op 'waiting', counts only), kept for 2 minutes like the
- * contributions; opening the proposals page clears it, so coming back asks again. A failed read only leaves the line out.
+ * 2.87.0: Approvals (approvals.js, the screen 'inbox'), full admins: how many things Claude left for a person, kept for 2 minutes like
+ * the contributions. A failed read leaves the line out. The page itself is loaded only when it is opened.
  */
-async function loadPropWait() {
+async function loadApprovals() {
   if (!full()) return;
-  if (S.propWait && Date.now() - S.propWait.at < CALLS_MS) return;
-  try { S.propWait = { at: Date.now(), w: proposalsWaiting((await run('adminProposals', { op: 'waiting' }, false)).list) }; } catch (e) { S.propWait = { at: Date.now(), w: null }; }
+  if (S.approvals && Date.now() - S.approvals.at < CALLS_MS) return;
+  try { S.approvals = { at: Date.now(), counts: (await run('adminApprovals', { op: 'count' }, false)).counts || {} }; } catch (e) { S.approvals = { at: Date.now(), counts: null }; }
 }
 /**
- * "Claude's proposals: 2 wait for you" (1 to accept · 1 to confirm), opening the proposals page, drawn as a To do row with its count in
- * the badge (the whole sentence is what a screen reader says; at 320 px the sentence did not fit on two lines). Nothing when none waits.
+ * The line at the top of To do (2.87.0; it replaces 2.85.2's "Claude's proposals" line, whose proposals it counts): "Approvals", what
+ * this admin may do ("2 to accept · 1 to confirm") and how many wait in all. Nothing when nothing waits.
  */
-function propLine() {
-  const l = proposalsLine(S.propWait && S.propWait.w, !!full());
-  return l ? `<button type="button" data-go="proposals" aria-label="${esc(`${l.label}: ${l.sub}`)}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Claude's proposals<small>${esc(l.sub)}</small></span><span class="badge">${l.n}</span></button>` : '';
+function approvalsLine() {
+  const c = full() && S.approvals && S.approvals.counts;
+  if (!c || !Number(c.n || 0)) return '';
+  const n = Number(c.n), acc = Number(c.toAccept || 0), conf = Number(c.toConfirm || 0);
+  const sub = [acc ? `${acc} to accept` : '', conf ? `${conf} to confirm` : ''].filter(Boolean).join(' · ') || `${n} waiting for another admin`;
+  return `<button type="button" data-go="inbox" aria-label="${esc(`Approvals: ${n} waiting. ${sub}`)}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>${esc(sub)}</small></span><span class="badge">${n}</span></button>`;
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
 function callLines() {
@@ -176,8 +178,8 @@ function paintRows() {
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
     ${superAdmin() && backupLineHtml(a) ? `<div class="today tdtop">${backupLineHtml(a)}</div>` : ''}
+    ${approvalsLine() ? `<div class="today tdtop">${approvalsLine()}</div>` : ''}
     ${appr && appr.n && appr !== r0 ? `<div class="today tdtop">${rowHtml(appr)}</div>` : ''}
-    ${propLine() ? `<div class="today tdtop">${propLine()}</div>` : ''}
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
     ${S.restWait && r0 ? '<p class="muted" role="status">Checking what else is waiting…</p>' : ''}
@@ -254,7 +256,7 @@ export function renderTodo() {
  */
 function payFold(x, i) {
   const k = 'p:' + x.no;
-  return `<details class="acc payf" data-fold="${esc(k)}" data-pi="${i}"${isOpen(k, i === 0) ? ' open' : ''}>${foldSummary(x, payBadges(x))}${payCard(x, i)}${histSection(x, i)}</details>`;
+  return `<details class="acc payf" data-fold="${esc(k)}" data-pi="${i}"${isOpen(k, i === 0) ? ' open' : ''}>${foldSummary(x, payBadges(x))}${payCard(x, i)}${histSection(x, i)}${full() ? `<div class="mlinks">${askClaudeBtn('payment', x.no)}</div>` : ''}</details>`; // 2.87.0: under the card, so the card stays short
 }
 /** The badges on a closed payment, from what the card would show inside. */
 function payBadges(x) {

@@ -56,7 +56,13 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   works for may confirm (be B) only if they are a super admin, type why (10+ letters) and tick "I confirm this myself and am responsible
   for it"; they are held responsible (name and reason kept, logged, counted in This week). The same for a top-up Claude suggested for
   them. Nothing else changes: B is still never A, never who recorded or proved what it corrects, never about their own membership, and
-  still opens the slip and the bank line first. To do shows full admins "Claude's proposals: N wait for you". Admins only; never in a post.
+  still opens the slip and the bank line first. Admins only; never in a post.
+- **Approvals** (2.87.0, admins only, **the owner's decision of 25 Dec 2026**: "everything just needs to go through an approval system"):
+  To do > Approvals has everything Claude suggested or proposed in one place (proposals, top-ups, ties, repairs, payments recorded twice,
+  flags). A full admin accepts; a different full admin opens each line (slip and bank line) and confirms, up to 10 that change money in
+  one tap; one reason turns several down. Every two-admin rule still holds for each line. Admins can tap "Ask Claude to fix this" on a
+  payment or bank line; Claude answers with a proposal or says why it cannot. Undoing a copy through Approvals needs two admins (by hand,
+  still one). Members see nothing new; never in a post.
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.
 - **An approved death request with a contribution stays approved** (2.55.6). A request that is not approved can be reported again.
