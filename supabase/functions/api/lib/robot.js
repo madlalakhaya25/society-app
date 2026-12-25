@@ -84,9 +84,12 @@ export async function robotFromKey(key) {
 
 /** The super admin the robot works for in this society (the first by email when there are several), or null: then it can do nothing. */
 export async function robotFor(sid) {
-  const list = (await db().collection(`societies/${sid}/admins`).get()).docs.map((d) => d.data());
-  return list.filter((a) => a.role === 'full' && a.super === true && a.email).sort((a, b) => (a.email < b.email ? -1 : 1))[0] || null;
+  return bossOf(await adminsOf(sid));
 }
+/** 2.88.5: the society's admin records, read once (a caller that needs the list too reads it here and picks the boss with bossOf). */
+export const adminsOf = async (sid) => (await db().collection(`societies/${sid}/admins`).get()).docs.map((d) => d.data());
+/** The super admin the robot works for, from the admin records (robotFor without a read). */
+export const bossOf = (list) => (list || []).filter((a) => a && a.role === 'full' && a.super === true && a.email).sort((a, b) => (a.email < b.email ? -1 : 1))[0] || null;
 /** "Claude for Khaya": the name in payments and the log. */
 export const robotName = (forName) => `Claude for ${String(forName || '').trim().split(/\s+/)[0] || 'the owner'}`;
 

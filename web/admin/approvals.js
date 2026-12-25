@@ -21,10 +21,15 @@
 // the rows", 25 a tap; nothing is kept as opened when the page loads), and (the owner, 25 Dec 2026:
 // "show slips inline too") the payment's slip as a small picture that opens full size; the server keeps each row it served as opened,
 // so "Tick all" and Confirm take 25 at once. Rows that move money keep Open, one by one.
+// 2.88.5 (the owner's decision of 25 Dec 2026, "yes build the warning"): a proposal this admin can accept says when only one other admin,
+// or nobody, could confirm it once they accept it (red when nobody, amber when only a super admin's override or one admin); one already
+// accepted that only one admin or nobody can confirm says so, with the way out (turn it down as Not sure). When a bulk Accept holds any
+// such row, the question says how many and offers to leave them out (apwarn.js). Numbers only, never who.
 import { esc, R } from './format.js';
 import { S, $ } from './state.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
 import { sendInBatches, summaryText, afterStopText } from './apbatch.js';
+import { acceptWarn, stuckNote, warnedOf, bulkWarnText } from './apwarn.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
 /** Where a row's own page is, to do it by hand or see more. */
@@ -121,11 +126,14 @@ function rowHtml(r) {
     : r.state === 'blocked' ? `You cannot accept it: ${r.whyNot}` : r.state === 'waiting' && r.whyNot ? r.whyNot : '';
   const tick = tickable(r) ? `<label class="bgtick"><input type="checkbox" data-aptick="${esc(r.key)}" aria-label="Tick ${esc(r.no || r.key)}"${ticked.has(r.key) ? ' checked' : ''}></label>` : '<span class="bgtick" aria-hidden="true"></span>';
   const dismiss = r.dismiss && !doneNow.has(r.key) ? `<button class="link inl" type="button" data-apdismiss="${esc(r.key)}">Dismiss</button>` : '';
+  // 2.88.5: who could still confirm it (a number from the server, never who).
+  const warn = doneNow.has(r.key) ? null : acceptWarn(r), stuck = doneNow.has(r.key) ? '' : stuckNote(r);
   return `<div class="bgrow mrow" data-aprow="${esc(r.key)}">${tick}
     <div class="mbody"><p class="mhead"><span>${esc(r.what)}</span>${r.amount ? `<b class="amt">${esc(R(r.amount))}</b>` : ''}</p>
     ${r.why ? `<p class="mwhy">Why: ${esc(r.why)}</p>` : ''}
     <p class="apst">${chipHtml(r)}</p>
     ${step ? `<p class="${r.state === 'refused' && !r.calm ? 'msg err' : 'muted'} mdesc">${esc(step)}</p>` : ''}
+    ${warn ? `<p class="msg ${warn.level === 'err' ? 'err' : 'warn'} dbl apwarn">${esc(warn.text)}</p>` : ''}${stuck ? `<p class="muted mdesc apstuck">${esc(stuck)}</p>` : ''}
     <div class="mcact mlinks"><button class="link inl" type="button" data-apopen="${esc(r.key)}" aria-expanded="false">${isOpen ? 'Opened ✓' : 'Open'}</button>${over}${dismiss}</div>
     <div class="apev" id="ape-${esc(r.key.replace(':', '_'))}" hidden></div></div></div>`;
 }
@@ -211,12 +219,32 @@ const batchWords = (word, good, bad, already = 0) => `${good} ${word}${already ?
  * 2.88.2: sends the rows in batches of the server's limits, one after another, saying how far it is; each row done says Done at once.
  * A batch that does not reach the server (or is refused as a whole) stops it: the page says what was done. Then the inbox is read again.
  */
-function send(step, keys, b, extra = {}) {
+function send(step, keys, b, extra = {}, { asked = false } = {}) {
   if (!keys.length) return toast('Tick at least one.');
   const word = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down' }[step];
   const byKey = new Map((last.rows || []).map((r) => [r.key, r]));
   const rows = keys.map((k) => byKey.get(k) || { key: k, changes: 'money' });
-  twoStep(b, async () => {
+  // 2.88.5: an Accept holding rows that only one other admin (or nobody) could confirm asks first, instead of "Tap again".
+  if (step === 'accept' && !asked) {
+    const warned = warnedOf(rows);
+    if (warned.length) {
+      askWarned(warned.length, rows.length).then((ans) => {
+        if (ans === 'all') send(step, keys, b, extra, { asked: true });
+        else if (ans === 'leave') {
+          const out = new Set(warned.map((r) => r.key));
+          out.forEach((k) => ticked.delete(k));
+          const box = $('ap');
+          if (box) box.querySelectorAll('[data-aptick]').forEach((c) => { c.checked = ticked.has(c.dataset.aptick); });
+          count();
+          const rest = keys.filter((k) => !out.has(k));
+          if (rest.length) send(step, rest, b, extra, { asked: true });
+          else toast(`Left out ${out.size}. Nothing was accepted.`);
+        }
+      });
+      return;
+    }
+  }
+  const go = async () => {
     const out = await sendInBatches(step, rows, last.limits, (batch, text) => run('adminApprovalsDecide', { step, keys: batch, ...extra }, text), ({ results }) => {
       for (const x of results || []) if (x && x.ok) { doneNow.add(x.key); ticked.delete(x.key); const el = document.querySelector(`[data-aprow="${CSS.escape(x.key)}"] .apst`); if (el) el.innerHTML = '<span class="apchip done">Done</span>'; }
     });
@@ -225,6 +253,31 @@ function send(step, keys, b, extra = {}) {
     doneNow.clear();
     // 2.88.3: a call that failed may have saved some rows before it stopped: say what the inbox shows now, never "0 of 82".
     said(out, word, out.stopped ? afterStopText(step, out, fresh ? (last && last.rows) || [] : null).text : '');
+  };
+  if (asked) go(); else twoStep(b, go); // the question was the second step
+}
+
+/**
+ * 2.88.5: the bulk Accept's question when k of the n rows could be confirmed by only one other admin or nobody: 'all' (accept them
+ * anyway), 'leave' (untick those and accept the rest) or null (cancelled).
+ */
+function askWarned(k, n) {
+  return new Promise((resolve) => {
+    const old = $('ask'); if (old) old.remove();
+    const w = bulkWarnText(k, n);
+    const d = document.createElement('div'); d.id = 'ask';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${esc(w.title)}</h2>
+      <p class="muted">${esc(w.leaveNote)}</p>
+      <button type="button" class="btn alt" id="ask-all">${esc(w.anyway)}</button><button type="button" class="btn" id="ask-leave">${esc(w.leave)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+    document.body.appendChild(d);
+    const done = (v) => { document.removeEventListener('keydown', key, true); d.remove(); resolve(v); };
+    const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    document.addEventListener('keydown', key, true);
+    d.querySelector('#ask-all').onclick = () => done('all');
+    d.querySelector('#ask-leave').onclick = () => done('leave');
+    d.querySelector('#ask-no').onclick = () => done(null);
+    d.onclick = (e) => { if (e.target === d) done(null); };
+    d.querySelector('#ask-leave').focus();
   });
 }
 

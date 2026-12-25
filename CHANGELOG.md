@@ -2,6 +2,31 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.5] - 2026-12-25
+
+**Approvals says who can still confirm, before you accept** (the owner's decision of 25 Dec 2026, "yes build the warning"). The owner
+accepted 17 of Claude's proposals about payments the second admin had recorded. The admin who accepts, the admin Claude works for and who
+recorded what a proposal corrects can never confirm it, so only the third admin could, and nothing said so before he accepted. No rule
+changed: every row is still checked by its own route.
+
+### Added
+- **A warning on each of Claude's proposals you can accept** (To do > Approvals), from the server's count of the other full admins who
+  could confirm it if you accept it now (the same rules as Confirm: never who accepted it, never the admin Claude works for except a
+  super admin with a reason, never who recorded or added what it corrects, never about their own membership):
+  nobody: red, "Nobody else can confirm this if you accept it. Let another admin accept it instead."; only a super admin's override:
+  amber, "Only a super admin can confirm this, one at a time with a reason, if you accept it. Better: let another admin accept it.";
+  one admin: amber, "Only one other admin can confirm this if you accept it."; two or more: no warning.
+- **A note on one already accepted** that only one admin or nobody can confirm (not shown to the admin who can): "Stuck? Only one admin
+  can confirm this. If they cannot, turn it down as Not sure, so Claude can propose it again for another admin to accept." "Not sure"
+  never counts against Claude (only "Wrong record" can switch a kind off).
+- **Bulk Accept asks first** when any row it sends has a warning: "3 of these can be confirmed by only one admin (or nobody). Accept
+  them anyway?", with "Accept all 10 anyway", "Leave those out" (unticks them and accepts the rest) and Cancel. Accept all asks too.
+- The count goes to the page as a number and a flag only (`confirmers`, `onlyOverride`), never a name or an email. Claude reads the
+  count only for proposals already accepted, so it can see one that is stuck. An admin record marked `active: false` does not count;
+  there is no away or sick mark, so an admin who is away still counts.
+- Cheap: the admin records are read once a call (they were already read to find the admin Claude works for) and the recorder facts the
+  list already worked out for each row are reused.
+
 ## [2.88.4] - 2026-12-25
 
 ### Fixed

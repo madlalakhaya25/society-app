@@ -35,7 +35,7 @@ import { asAdmin, log, withMember, nextNo } from './adminauth.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as P from './proposals.js';
-import { robotFor } from './robot.js';
+import { robotFor, adminsOf, bossOf } from './robot.js';
 import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
 import { callsInTx } from './admindoubles.js';
 import { bankTies, topUpPlan, hasSlip } from './topup.js';
@@ -438,14 +438,16 @@ const asOpened = (p, admin) => ({ ...p, opened: [{ email: admin.email, slip: tru
  * What this admin may do with one proposal now: { statusNow, needSlip, mayAccept, mayConfirm } ('yes', or why not; '' when the step is not
  * the one waiting). pay: the payment it is about (or null), boss: the admin Claude works for. The list and To do's line (2.85.2) use it.
  */
-function mayOf(p, pay, admin, boss, now) {
+function mayOf(p, pay, admin, boss, now, admins = null) {
   const needSlip = !!(pay && pay.file) || !!p.needSlip;
   // 2.85.0: a bank-line tool keeps who recorded or added what it corrects when it is proposed (a hand entry has no payment).
   const ctx = { bosses: [p.forEmail, boss && boss.email].filter(Boolean), recorders: [...recordersOf(pay), ...(p.recorders || [])], recorderNames: p.recorderNames || [], needSlip };
   const statusNow = P.statusNow(p, now);
   // 2.85.2: a super admin Claude works for may confirm with a reason, held responsible (mayOverride: the page asks for the reason and the tick).
   const mayOverride = statusNow === 'accepted' && P.mayOverride(asOpened(p, admin), admin, ctx);
-  return { statusNow, needSlip, mayOverride,
+  // 2.88.5: how many other full admins could confirm it: if this admin accepts it now (waiting), or as it was accepted. Numbers only.
+  const who = admins && ['proposed', 'accepted'].includes(statusNow) ? P.confirmersOf(p, admins, statusNow === 'proposed' ? admin.email : (p.accepted || {}).byEmail, ctx) : null;
+  return { statusNow, needSlip, mayOverride, who,
     mayAccept: statusNow === 'proposed' ? P.acceptBlock(p, admin) || 'yes' : '', mayConfirm: statusNow === 'accepted' ? (mayOverride ? 'yes' : P.confirmBlock(asOpened(p, admin), admin, ctx) || 'yes') : '' }; // 'yes' once this admin opens them (the page asks)
 }
 
@@ -477,19 +479,23 @@ export const adminProposals = onCall(async (req) => {
   if (op === 'candidates') return { ok: true, ...(w === 'moves' ? await moveCandidates(sid) : ['declines', 'bookings'].includes(w) ? await handCandidates(sid, w) : ['insides', 'unties', 'dates'].includes(w) ? await moreCandidates(sid, w) : await proposalCandidates(sid, w)) }; // 2.86.0: moves; 2.88.0: declines, bookings; 2.88.1: insides, unties, dates
   if (op === 'waiting') return { ok: true, ...(await waitingForMe(sid, admin)) }; // 2.85.2: To do's line
   const now = Date.now();
-  const [sw, count, list, boss] = await Promise.all([switchOf(sid), countRef(sid).get().then((d) => d.data()), recentProposals(sid, now), robotFor(sid)]);
+  // 2.88.5: the admin records are read once: the admin Claude works for, and who could confirm each waiting proposal (mayOf).
+  const [sw, count, list, admins] = await Promise.all([switchOf(sid), countRef(sid).get().then((d) => d.data()), recentProposals(sid, now), adminsOf(sid)]);
+  const boss = bossOf(admins);
   const recent = [];
   // 2.87.1: every waiting one is shown (more than 200 can wait now), and the 200 newest of the rest.
   for (const [i, p] of list.entries()) if (i < 200 || P.WAITING.includes(p.status) || p.status === 'running') recent.push(stuck(p) ? await recoverStuck(sid, admin, p) : p);
   const payNos = [...new Set(recent.map((p) => (p.target || {}).payNo).filter(Boolean))];
   const pays = new Map((payNos.length ? await db().getAll(...payNos.map((no) => payRef(sid, no))) : []).map((d, i) => [payNos[i], d.data() || null]));
   const rows = recent.map((p) => {
-    const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride } = mayOf(p, pay, admin, boss, now);
+    const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride, who } = mayOf(p, pay, admin, boss, now, admins);
+    // 2.88.5: a count and a flag, never who. Claude (which never accepts) gets it only for accepted ones, so it sees one that is stuck.
+    const confirmers = who && (!admin.robot || statusNow === 'accepted') ? { confirmers: who.confirmers, ...(who.onlyOverride ? { onlyOverride: true } : {}) } : {};
     // Claude reads numbers and statuses: never who opened, accepted or decided (no admin's email or name).
     // A put-back's reason is a person's own words: never sent to Claude (the review of #327).
     const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' ? { reason: p.reason } : {}), status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}), ...(p.result && p.result.tied ? { tied: p.result.tied } : {}), ...(p.result && p.result.held ? { held: p.result.held } : {}) } : p; // 2.86.0: what a move did with the old line
     return { ...shown, statusNow, needSlip, ...((p.change || {}).fromKey ? { needFrom: true } : {}), ...(p.needLine === false ? { needLine: false } : {}), ...(p.needStatement ? { needStatement: true } : {}), words: P.propWords(p), mine: P.openedBy(p, admin.email),
-      mayAccept, mayConfirm, ...(mayOverride ? { mayOverride: true } : {}), // mayOf: 'yes' once this admin opens them (the page asks)
+      mayAccept, mayConfirm, ...(mayOverride ? { mayOverride: true } : {}), ...confirmers, // mayOf: 'yes' once this admin opens them (the page asks)
       mayPutBack: p.status === 'confirmed' && (P.kindOf(p.kind) || {}).putBack ? P.putBackBlock(p, now) || 'yes' : '' };
   });
   return { ok: true, on: P.switchedOn(sw), sw: admin.robot ? { on: sw.on === true, kinds: Object.fromEntries(Object.entries(sw.kinds || {}).map(([k, v]) => [k, { on: v.on, auto: !!v.auto }])) } : { on: sw.on === true, by: sw.by || '', at: sw.at || null, why: sw.why || '', kinds: sw.kinds || {} }, kinds: P.kinds().filter((k) => !P.kindOf(k).person).map((k) => ({ kind: k, label: P.kindOf(k).label, on: P.switchedOn(sw, k), changes: P.kindOf(k).changes, ...(P.kindOf(k).defaultOff ? { defaultOff: true } : {}) })),
