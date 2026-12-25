@@ -49,19 +49,19 @@ const handRef = (sid) => ref(sid, 'private/handTies');
 const batchRef = (sid) => ref(sid, 'private/cashBatchPays');
 
 /** Every deposit and statement line record, and the saved bank lines with which line each deposit is (2.84.1, admintopup.bankOf). */
-async function bankFacts(sid) {
+export async function bankFacts(sid) {
   const [deposits, lines] = await Promise.all([withId(sid, 'deposits', 'id'), withId(sid, 'statementLines', 'key')]);
   return { deposits, lines, bank: await bankOf(sid, deposits) };
 }
 /** { [no]: { bp, status, amount, topUpOf } } for these payments. */
-async function ownersOf(sid, nos) {
+export async function ownersOf(sid, nos) {
   const list = [...new Set((nos || []).filter(Boolean))];
   if (!list.length) return {};
   const snaps = await db().getAll(...list.map((n) => ref(sid, `payments/${n}`)));
   return Object.fromEntries(snaps.map((s, i) => [list[i], s.exists ? pick(s.data()) : null]).filter(([, v]) => v));
 }
 /** The member's whole credit history (the documents and the lines on the member, each once), each with its ledger entry id. */
-async function creditsOf(sid, member) {
+export async function creditsOf(sid, member) {
   const kept = (await creditsCol(sid).where('bp', '==', member.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const seen = new Set(), out = [];
   for (const e of [...kept, ...(member.creditLog || [])]) {
@@ -73,16 +73,16 @@ async function creditsOf(sid, member) {
   return out;
 }
 /** The hand entries another bank line already holds (bankexplain.lineRest: a line split into a payment and credit added by hand). */
-function provedOf(member, credits, stLines, pays) {
+export function provedOf(member, credits, stLines, pays) {
   const live = (pays || []).filter((p) => p && ['confirmed', 'to-check'].includes(p.status)), nos = new Set(live.map((p) => p.no));
   const mine = (stLines || []).map((l) => ({ ...l, key: l.key || l.id })).filter((l) => /^L/.test(String(l.key)) && (l.payNos || []).some((n) => nos.has(n)));
   const { hand } = lineRest({ lines: mine, payments: live, members: [{ ...member, creditLog: credits }] });
   return new Set([...hand].map((e) => e.entry || B.entryOf(member.bp, e)));
 }
 /** The member's credit changes (creditChanges: credit taken off by two admins, takeCredit, and the ones asked before 2.34.0). */
-const changesOf = (sid, bp) => db().collection(`${S(sid)}/creditChanges`).where('bp', '==', bp).limit(500).get().then((x) => x.docs.map((d) => d.data()));
+export const changesOf = (sid, bp) => db().collection(`${S(sid)}/creditChanges`).where('bp', '==', bp).limit(500).get().then((x) => x.docs.map((d) => d.data()));
 /** The roster as whoOf reads it (the name rule). */
-const peopleOf = (roster) => ((roster && roster.list) || []).map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' }));
+export const peopleOf = (roster) => ((roster && roster.list) || []).map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' }));
 /** The last day of the newest saved statement (stats/statements), or ''. */
 const statementEnd = (st) => ((st && st.list) || []).map((x) => String((x && x.to) || '')).filter(Boolean).sort().pop() || '';
 /** Other money-in lines within NEAR_DAYS of the copy's line (banktools.copyPlan: a free one could be the copy's own money). */
@@ -96,10 +96,10 @@ function nearLinesOf(bf, near, owners) {
   return near.map((l) => ({ key: l.key, d: l.d, in: Number(l.in), free: !noted.has(l.key) && !depBusy.has(l.key) && !l.park && !B.handTied(l) && !(byKey.get(l.key) || { nos: [] }).nos.some(live) }));
 }
 const nearNos = (bf, near) => { const { byKey } = bankRecords(bf.deposits, bf.lines, bf.bank); return near.flatMap((l) => (byKey.get(l.key) || { nos: [] }).nos); };
-const savedLine = (sid, key) => (key ? data(ref(sid, `bankLines/${key}`)).then((l) => (l ? { ...l, key } : null)) : null);
-const memberPays = (sid, bp) => db().collection(`${S(sid)}/payments`).where('bp', '==', bp).limit(500).get().then((x) => x.docs.map((d) => d.data()));
+export const savedLine = (sid, key) => (key ? data(ref(sid, `bankLines/${key}`)).then((l) => (l ? { ...l, key } : null)) : null);
+export const memberPays = (sid, bp) => db().collection(`${S(sid)}/payments`).where('bp', '==', bp).limit(500).get().then((x) => x.docs.map((d) => d.data()));
 /** The bank records of this payment's lines, read again in a save (as adminproposals.applySetAmount), so a tie changed meanwhile is caught. */
-async function tiesAgain(tx, sid, no, ties, loose, bank) {
+export async function tiesAgain(tx, sid, no, ties, loose, bank) {
   const recs = [...ties.flatMap((t) => t.recs || [{ kind: t.kind, id: t.id }]), ...(loose || [])];
   const snaps = recs.length ? await tx.getAll(...recs.map((x) => ref(sid, `${x.kind === 'line' ? 'statementLines' : 'deposits'}/${x.id}`))) : [];
   const read = (line) => snaps.filter((x, i) => x.exists && (recs[i].kind === 'line') === line).map((x) => ({ ...x.data(), id: x.id }));
@@ -287,7 +287,7 @@ async function handFacts(sid, society, prop) {
  * deposits added by hand with no line key of the line's day and money (the security review of #331: Bank vs app may not have matched
  * them to it, when two lines fit).
  */
-function looseOf(bf, mine, line) {
+export function looseOf(bf, mine, line) {
   const tied = new Set([...bankRecords(bf.deposits, bf.lines, bf.bank).byKey.values()].flatMap((x) => x.nos));
   const loosePays = mine.filter((p) => ['to-check', 'confirmed'].includes(p.status) && !tied.has(p.no) && !p.topUpOf);
   const fitDeps = line ? bf.deposits.filter((d) => d && !d.lineKey && !fromStatement(d.id) && d.date === line.d && c2(d.amount) === c2(line.in)) : [];

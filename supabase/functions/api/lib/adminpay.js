@@ -19,6 +19,7 @@ import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
 import { handTied, HAND_TIED } from './banklines.js'; // 2.85.0
+import { movedOffStop, movedOffNote } from './linemove.js'; // 2.86.0: a line a payment was moved off (moveToLine)
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
@@ -679,6 +680,15 @@ export const adminDeposits = onCall(async (req) => {
 });
 
 /**
+ * 2.86.0 (the review of #335): a line tied to money added by hand, or a line a payment was moved off while that move can be put back
+ * (linemove.movedOffStop), is never added or linked as a deposit. Throws the refusal.
+ */
+function notHeldLine(line) {
+  if (handTied(line)) fail(HAND_TIED);
+  const moved = movedOffStop(line);
+  if (moved) fail(moved);
+}
+/**
  * 2.85.0 (the security review of #331): the one saved money-in bank line of this date and amount, or null when none or more than one
  * fits. A deposit added or linked by hand that is a line tied to money added by hand (banklines.handTied) would count that money twice,
  * so it is refused. tx: read the line again in that save.
@@ -701,7 +711,7 @@ export const adminDepositAdd = onCall(async (req) => {
   if (d.length < 3) fail('Copy the description from the bank statement.');
   if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
   if (!rules.validPastDate(String(date || ''), 2020)) fail('Please check the date.');
-  if (handTied(await oneLineOf(sid, date, amt))) fail(HAND_TIED); // 2.85.0
+  notHeldLine(await oneLineOf(sid, date, amt)); // 2.85.0, 2.86.0
   const second = await secondLine(sid, admin, 'add', { date, amount: amt }, secondWhy);
   const ref = db().collection(`societies/${sid}/deposits`).doc();
   await ref.create({ id: ref.id, date, desc: d, amount: amt, status: 'open', addedBy: admin.name || 'Admin', at: new Date(), ...(second ? { second } : {}) });
@@ -736,11 +746,11 @@ export const adminDepositAssign = onCall(async (req) => {
     await log(sid, admin, 'Set aside a deposit', `${rand(d.amount)} ${d.desc}`);
     return { ok: true };
   }
-  if (handTied(await oneLineOf(sid, d.date, d.amount))) fail(HAND_TIED); // 2.85.0, and again in the save
+  notHeldLine(await oneLineOf(sid, d.date, d.amount)); // 2.85.0 and 2.86.0, and again in the save
   const second = await secondLine(sid, admin, 'link', { date: d.date, amount: Number(d.amount), id: ref.id }, secondWhy, d.second || null);
   const r = await filePayment(sid, admin, society, { bp, items, amount: d.amount, paidOn: d.date, method: 'Bank deposit', from: `Bank statement: ${d.desc}`.slice(0, 120), source: 'deposit',
     note: secondNote(second), allowDup: allowDup === true,
-    claim: { refs: [ref], check: async ([snap], tx) => { const x = await stillOpen(snap, tx); if (handTied(await oneLineOf(sid, x.date, x.amount, tx))) fail(HAND_TIED); return x; },
+    claim: { refs: [ref], check: async ([snap], tx) => { const x = await stillOpen(snap, tx); notHeldLine(await oneLineOf(sid, x.date, x.amount, tx)); return x; },
       write: (tx, no, mbp, [snap]) => {
         const x = snap.data(), was = (x.before || []).concat(x.payNo || []); // the payments it was on before
         tx.update(ref, { status: 'assigned', bp: mbp, payNo: no, by: admin.name || 'Admin', decidedAt: new Date(), ...(was.length ? { before: [...new Set(was)] } : {}), ...(second ? { second } : {}) });
@@ -772,6 +782,8 @@ async function lineHolder(sid, d, tx) {
 export function lineHeld(d, p, line = null) {
   const no = String(d.payNo || '');
   if (!p || !['rejected', 'undone', 'withdrawn'].includes(p.status)) return `This statement line was already recorded as ${no}.`; // 2.82.0: withdrawn frees it too
+  const moved = movedOffStop(line); // 2.86.0: a line a payment was moved off, while that move can be put back
+  if (moved) return moved;
   const copy = line && line.handTie && line.handTie.copy;
   if (copy) return `This bank line holds ${copy}, a copy two admins removed${line.handTie.prop ? ` (${line.handTie.prop})` : ''}: its money is counted already.`;
   const same = d.sameAs || p.undonePair || (/^Same money as (P-\d{4,6}|hand credit [^(]+?)(?: \(|$)/.exec(p.undoneReason || '') || [])[1] || '';
@@ -813,6 +825,10 @@ export const adminRecordFromStatement = onCall(async (req) => {
   const used = async (all, tx = null) => {
     const snaps = all.slice(0, deps.length), sl = slRef ? all[deps.length] : null, bl = blRef ? all[deps.length + 1] : null;
     if (bl && bl.exists && handTied(bl.data())) fail(HAND_TIED);
+    // 2.86.0 (the review of #335): a line a payment was moved off is not recorded while that move can be put back. With no key, the one
+    // saved line of this date and amount.
+    const moved = movedOffStop(bl ? (bl.exists ? bl.data() : null) : await oneLineOf(sid, paidOn, amt, tx));
+    if (moved) fail(moved);
     if (sl && sl.exists) {
       const nos = (sl.data().payNos || []);
       // 2.72.2 (a hands-on test: the money check's "Record all" recorded lines just marked "Dealt with"): a line with a note and no
@@ -828,12 +844,14 @@ export const adminRecordFromStatement = onCall(async (req) => {
   };
   await used(await Promise.all(refs.map((r) => r.get())));
   const second = await secondLine(sid, admin, 'record', { date: paidOn, amount: amt, id }, secondWhy);
+  // 2.86.0: after the put-back time, a line a payment was moved off only warns the admin who checks it.
+  const movedWarn = movedOffNote(blRef ? (await blRef.get()).data() : await oneLineOf(sid, paidOn, amt));
   // How the member was found on the line, for the confirming admin: their BP number, or only their name (the money check).
   const num = Number(codes.normBp(bp).replace(/\D/g, ''));
   const byBp = num > 0 && new RegExp(`(?:bp[\\s\\-.:no]*|\\b)0*${num}(?!\\d)`, 'i').test(text.replace(/\d{1,3}(?:[ ,]\d{3})*[.,]\d{2}/g, ' '));
   // No items: what they owe (oldest first, extra kept as credit), or with nothing owed, paid ahead.
   const r = await filePayment(sid, admin, society, { bp, items, amount: amt, paidOn, method: 'Bank deposit', from: `Bank statement: ${text}`.slice(0, 120), source: 'statement',
-    note: `Recorded by ${admin.name} from the bank statement (${byBp ? 'BP number' : 'the member\'s name, no BP number'} in the reference).${second ? ` ${secondNote(second)}` : ''}`, allowDup: allowDup === true,
+    note: `Recorded by ${admin.name} from the bank statement (${byBp ? 'BP number' : 'the member\'s name, no BP number'} in the reference).${second ? ` ${secondNote(second)}` : ''}${movedWarn}`, allowDup: allowDup === true,
     claim: { refs, check: used, write: (tx, no, mbp, snaps) => {
         const was = snaps.slice(0, deps.length).filter((s) => s.exists).flatMap((s) => (s.data().before || []).concat(s.data().payNo || [])); // the payments it was on before
         const row = { id, date: paidOn, desc: text, amount: amt, status: 'assigned', bp: mbp, payNo: no, by: admin.name, at: new Date(), decidedAt: new Date(), ...(was.length ? { before: [...new Set(was)] } : {}), ...(second ? { second } : {}), ...(lk ? { lineKey: lk } : {}) };

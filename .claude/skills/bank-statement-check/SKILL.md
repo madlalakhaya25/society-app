@@ -9,7 +9,7 @@ The statement is the truth about money in. The app is the truth about who it was
 two sides written differently. Read this whole page before starting; the pitfalls are the job. All examples below are invented.
 
 **First, every run (robot key only, 2.87.0): the ask queue.** Admins tap "Ask Claude to fix this" on a payment or a bank line. Run
-`node tools/money/robot.mjs asks` before anything else and answer every open ask in the same run (section 6m).
+`node tools/money/robot.mjs asks` before anything else and answer every open ask in the same run (section 6n).
 
 ## 1. Get both sides into files (never into chat)
 1. `pdftotext -layout statement.pdf st.txt` (in the scratchpad). Note the first and last date and the page count. If the owner
@@ -248,6 +248,7 @@ as credit an admin added by hand (many were added as credit by hand before the p
    Check there (each row OK, by hand with why, or gone), sends all OK rows for approval with one reason, and a **different** full
    admin approves (To do > Needs your approval). If the records changed meanwhile, approving
    changes nothing. You can never apply, approve, move, undo or drop a row.
+   A payment that HAS a line, but the wrong one, while its own line is free, is not a repair row: see 6m (2.86.0).
 
 ## 6g. Money out not in the ledger: book it (robot key only, 2.41.0)
 When the nightly check "The ledger matches the last bank statement" is apart, list the statement's money-out lines and what each is:
@@ -388,7 +389,33 @@ a confirmed one can be put back within 30 days. Members see nothing new.
    app, a super admin asks): never by Claude.
 4. Tell the owner: "N bank-line proposals are in Fix the money > Claude's proposals" and which kinds are still switched off.
 
-## 6m. "Ask Claude to fix this": the ask queue (robot key only, 2.87.0)
+## 6m. A payment on the wrong bank line: move it to its own (robot key only, 2.86.0)
+The shape of 24 Dec: a confirmed payment tied to a bank line that is not its money (P-0533 on the 29 Nov R150 line, which is really money
+an admin added by hand that day, while its own 3 Dec R150 line is free; P-0254 the same with 24 Nov and 28 Nov). The repair of 6f moves a
+line to a payment with NO line; this moves a payment OFF its wrong line onto the free line that is its money. One of Claude's proposals
+(kind `moveToLine`), **off until a super admin switches that kind on**; records only, no money moves; two different admins (B opens the
+old line, the new line and the slip); put back within 30 days.
+1. `node tools/money/robot.mjs candidates moves` lists hints (numbers only): payments on one line alone, more than 3 days from their own
+   dates, with exactly one free line of their money naming them within 3 days. Check each against the statement and the slip: the new
+   line's reference (BP number, or a name that fits only that member), its date against the slip's date, and what the old line is
+   (money added by hand that day? another payment?).
+2. The new line must be free. When a waiting copy holds it (as P-1008 holds P-0533's 3 Dec line), the copy goes first: tell the owner
+   which admins should reject it in To do (`removeCopy` does not fit it: its line backs no confirmed payment while the real payment sits
+   on the other line). Propose the move only after that; the server refuses it until then and names the copy.
+3. Add to fixes.json and run `node tools/money/robot.mjs propose fixes.json`:
+   `{ "kind": "moveToLine", "payNo": "P-0101", "fromKey": "L… (the line it is on)", "lineKey": "L… (its own free line)",
+   "reason": "P-0101 sits on bank line 29 Nov R150, money added by hand; its own line 3 Dec R150 is free, slip read R150" }`.
+4. The server refuses with why: a payment on more than one line, sharing its line, in a cash batch, a top-up or with one; an old line
+   that is a split, a cash batch's, held for a top-up, or a deposit added by hand; a new line of another amount, more than 3 days from
+   the paid and slip dates, naming nobody or someone else, or not free (recorded, tied, parked, noted, hand-tied, suggested for another
+   payment, held by a deposit or a waiting payment); another payment of that money with no bank line (it may be the new line's).
+5. Once confirmed, `node tools/money/robot.mjs proposals` shows on it what happened to the old line. `tied`: it fitted money that
+   member's admin added by hand (tieHandMoney's rule, checked in the same save) and is tied to it already; propose nothing more for it.
+   `held`: it was not tied (the reason is in `why`), and it cannot be recorded for 30 days: work out whose money it is and tell the
+   owner, so two admins tie it to the right money, or the move is put back. Tell the owner: "N moves are in Fix the money > Claude's
+   proposals" and whether the kind is switched on.
+
+## 6n. "Ask Claude to fix this": the ask queue (robot key only, 2.87.0)
 Admins ask from a payment card in To do, a member's page (super admins) or a line in Bank vs app. Each ask is a payment (P-…) or a
 saved bank line (L…) with an optional short note. Check the queue at the START of every run, and answer each ask in the same run:
 1. `node tools/money/robot.mjs asks` lists the open ones (numbers and the note; never who asked).

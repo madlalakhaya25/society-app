@@ -2,7 +2,6 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
-<<<<<<< HEAD
 ## [2.87.0] - 2026-12-25
 
 **One approvals inbox** (the owner, 25 Dec 2026: "I'm just trying to minimize the manual stuff. Seems like Claude can handle most of it ...
@@ -38,7 +37,59 @@ everything just needs to go through an approval system"). Admin site and server 
 - Fix the money: "Approvals" first, then "Claude's proposals" (one card each, the switch, decided ones). On a payment card and a member's
   page, withdrawing or fixing by hand is folded under "Do it by hand instead"; nothing was taken away.
 - The bank-statement-check skill and the money-checker agent check the ask queue first on every run (step 6m). How-to: Approvals.
-=======
+- 2.86.0's moves to a payment's own bank line show as "Proposals: move to its own line"; opening one in Approvals opens both bank
+  lines (the one it is on and its own), as on its card, so B's Confirm works there too. The robot's ask steps are skill section 6n.
+
+## [2.86.0] - 2026-12-25
+
+**Move a payment to its own bank line** (the owner, 25 December 2026: "build the move repair"). The money check of 24 December found
+confirmed payments tied to the wrong bank line while their own line sat free (one on a line that was really money an admin added by
+hand that day, its own line four days later free). The bank line repair of 2.40.0 only gives a line to a payment that has none; nothing
+moved a payment off its wrong line. No rule, amount, hold or waiting period changes; no money moves; members see nothing new.
+
+### Added
+- **A fourth bank-line tool, "Move a payment to its own bank line"** (`moveToLine`, Fix the money > Claude's proposals). Claude proposes
+  moving a confirmed payment from the bank line it is on to a free bank line that is its real money. It changes records only, so two
+  different full admins approve: A accepts; B opens **both bank lines** (the old one and the new one) and the slip when there is one,
+  then confirms. Never Claude, never who recorded the payment, never anyone about their own membership; the admin Claude works for
+  only as a super admin with a reason, held responsible (2.85.4). It shows in To do with the other proposals. **Off until a super admin switches it on.** It can be put back within 30 days by the same two steps (the new line's
+  record goes, the old line's records come back as they were). Allowed only when:
+  - the payment is on that one bank line alone (its only bank record), tied to it or recorded from it; never a split line, a cash
+    batch, a deposit added by hand, a line held for a top-up, a top-up or a payment with one;
+  - the new line is the same member's and exactly the payment's amount, names that member alone (their BP number and no other, or a
+    name that fits only them), and is within 3 days of the payment's paid date or a date read on its slip;
+  - the new line is free: nothing recorded, tied, parked, noted, tied to money added by hand, suggested for another payment, or held by
+    a deposit or a payment waiting for a check. A waiting copy on it is named: "remove or reject P-… first" (admins reject the copy
+    first; the move is refused until then);
+  - no other payment of that member and money without a bank line could be the new line's money.
+  Everything is checked again when A accepts, and again inside the save when B confirms. After the move the old line holds nothing of
+  the payment (never counted twice) and the app never ties it to that payment by itself again. When the old line fits money that member's
+  admin added by hand, the same save ties it to that money (see "Security review"); otherwise it cannot be recorded for 30 days.
+- **Candidates** for Claude (read only, numbers only): `node tools/money/robot.mjs candidates moves`, and `propose` takes
+  `{ "kind": "moveToLine", "payNo", "fromKey", "lineKey", "reason" }` (bank-statement-check step 6m).
+- **This week**: "N payments moved to their own bank lines" with the other bank-line tools (counts only).
+
+### Rules
+- The caps hold with the payment's amount (R500 a proposal, R2,000 confirmed a day with the other kinds, 100 waiting, 100 made a day). One
+  waits at a time for the payment, the new line and the old line.
+- Why a proposal and not a bank line repair row: the proposals already have the put-back, a switch per kind, the caps, the R2,000 a day
+  and "B opens the lines"; a repair row has none of those and needs a super admin to ask for every row.
+
+### Security review
+The review of the pull request (#335) asked for these before it is merged; each attack has a unit test.
+- **A put-back could count the old line twice** (high): if the old line was recorded (from the statement, or as a deposit added or
+  linked by hand) or tied after the move, putting the move back brought the payment's old records back beside the new ones. The put-back
+  now reads, in its save, the old line's statement record and every deposit that may be it (the ones the move took off, the deposit a
+  recording from the line gets, and those Bank vs app reads as it by line key or by date and amount), and is refused when any is recorded,
+  open or set aside, or the line is tied: "bank line … was recorded or tied since the move (…): put that back first". A tie to money
+  added by hand that the move itself made is taken off by the put-back.
+- **The old line was freed while it was still money added by hand** (medium): when it fits money that member's admin added by hand and
+  the rule of "Tie a bank line to money paid ahead added by hand" holds (checked in the same save: the ledger entry, take-offs, other
+  lines and payments that could be that money), the move ties it there in the same save; no separate proposal is needed, and the done card
+  says so. Otherwise the line keeps a mark, and for 30 days (while the move can be put back) recording it from the statement, or adding or
+  linking a deposit of it, is refused: "This line had P-… moved off it (Q-…): tie it to the right money, or put the move back." Two
+  admins can still tie it to the right money. After the 30 days the mark only warns the admin who checks a payment recorded from it.
+
 ## [2.85.5] - 2026-12-25
 
 **Higher caps for Claude's proposals** (the owner's decision of 25 Dec 2026, "we can increase"), so Claude can propose more of the
@@ -51,7 +102,6 @@ money fixes in one pass and the admins do fewer by hand. Nothing changes for mem
 - **Setting how a cash payment came** (setMethod) is no longer counted in the R500 a proposal or the R2,000 a day: it changes only the
   method on a payment already confirmed and moves no money. It still counts in the 100 waiting and 100 made a day, and still needs two
   different admins.
->>>>>>> origin/main
 
 ## [2.85.4] - 2026-12-25
 
@@ -364,6 +414,7 @@ period changes, and nothing changes for members.
 - A look with no internet address shares one daily count instead of having none, and a link for a society that does not exist writes nothing.
 - After the re-review: a link stays claimed for 7 minutes (longer than a save can ever run), and a saved proof always uses its link up, so one link never gives two payments. Many pay links from one admin no longer push out another admin's sign-in or cellphone block: the same admin doing the same thing again replaces their earlier entry, and every entry of the last 30 days is kept.
 - The page is given only the four bank details (bank, account name, account number, branch code). Expired pay and buddy link records are deleted every night.
+
 ## [2.80.0] - 2026-12-24
 
 **Bead icons everywhere and seven more bead screens** (the owner's choice B and yes on 24 December 2026). No rule, amount, hold or waiting period changes.
@@ -514,6 +565,7 @@ members on hold, so someone can help before a hold starts.
   members on hold), never once the member asked to leave; once in 6 months. On hold, nothing changes: the link asks for what is
   late, under "I need help".
 - New member text in isiZulu, isiXhosa, Sesotho and Setswana (drafts for first-language review).
+
 ## [2.72.3] - 2026-12-24
 
 **Claude's "seen in the bank" marks wait for a person** (the owner's decision of 24 Dec 2026). No rule for members changes.
@@ -603,6 +655,7 @@ A tie is only a note that a bank line is a payment's money: it never confirms a 
 - **Money check, Save this check:** the matches it found are no longer tied with one tap. A certain one is tied by the app;
   every other one waits in Bank vs app's likely list, marked "From the money check", for two admins (one asks, a different
   full admin approves). "Yes, this is it" works the same way.
+
 ## [2.71.0] - 2026-12-24
 
 **Cleaner money screens, and ticking many at once.** The owner asked for "cleaner ui on the buttons and money fixes" and "bulk select
@@ -651,6 +704,7 @@ or support changes.
   WhatsApp button each and "Remind N members one after another" (members whose last payment already had it are left out of that).
   The message is warm and short and names only the member's own BP number.
 - Pay is unchanged: it already shows the reference first in the bank details, large, with Copy.
+
 ## [2.68.0] - 2026-12-24
 
 **Sending a slip keeps working as the payments grow.** Each slip a member sent made the server read every payment waiting for a
@@ -671,6 +725,7 @@ from about August 2027 (about 500 payments a month) every slip would have failed
 - The database read (`doc_query`, migration `20261224160000_doc_query_fields.sql`) can return only some fields and go on after a
   given row. The old call still works the same, so the server and the database can be released in either order: a server newer
   than the database reads the old way until the database catches up.
+
 ## [2.67.0] - 2026-12-24
 
 **The app uses less data and opens faster on slow phones.** Nothing members or admins do changes, and no rule changes.
@@ -3143,6 +3198,7 @@ The new look. Nothing changes in how payments, family lists or support requests 
 - Death reports from a member who is not on the main list (for example on the waiting list) now show a warning for the admin.
 - Members on hold were told "You are fully active. Your family is supported." at the top of their account; it now says their family's support is on hold.
 - Monthly report (admins): "Paid out" counted the R15 000 limit for every paid claim instead of what the family was actually paid, so paid out and the balance were wrong.
+
 ## [1.48.0] - 2026-11-30
 
 ### Added

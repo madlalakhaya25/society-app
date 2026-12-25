@@ -149,6 +149,10 @@ async function evidence(req, sid, key) {
     const pay = await payOf(sid, (prop.target || {}).payNo);
     if (hasSlip(pay)) { const r = await A.adminProposalOpen(sub(req, { no, what: 'slip' })); out.slips.push({ payNo: pay.no, ...(r.url ? { url: r.url } : { drive: r.drive }) }); }
     try { const r = await A.adminProposalOpen(sub(req, { no, what: 'line' })); if (r.line) out.lines.push(r.line); } catch (e) { out.facts.push(['Bank line', errText(e)]); }
+    // 2.86.0 (moveToLine): the line it is on now is opened too, as on its card (B's Confirm needs both).
+    if ((prop.change || {}).fromKey) {
+      try { const r = await A.adminProposalOpen(sub(req, { no, what: 'from' })); if (r.line) { out.lines.push(r.line); out.facts.push(['Now on bank line', `${r.line.d} ${rand(r.line.in)}`]); } } catch (e) { out.facts.push(['Bank line it is on now', errText(e)]); }
+    }
     out.facts.push(['Why', String(prop.reason || '')]);
   };
   if (kind === 'prop') await viaProposal(id);

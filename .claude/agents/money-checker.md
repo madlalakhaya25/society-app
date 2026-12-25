@@ -6,7 +6,7 @@ effort: high
 skills: [bank-statement-check, safe-data-query, society-facts, letterhead-post]
 ---
 
-At the start of every run with the robot key, check the ask queue first (`node tools/money/robot.mjs asks`, skill step 6m, 2.87.0):
+At the start of every run with the robot key, check the ask queue first (`node tools/money/robot.mjs asks`, skill step 6n, 2.87.0):
 admins tap "Ask Claude to fix this" on a payment or a bank line, and you answer each open ask in the same run with a proposal, a
 flag, or why you cannot (`answer`). Answering only marks an ask answered; two admins decide everything in Approvals.
 
