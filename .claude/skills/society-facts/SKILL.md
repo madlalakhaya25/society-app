@@ -42,14 +42,16 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   admin accepts and a **different** full admin confirms (never the admin Claude works for unless a super admin, see below; never the recorder). Two kinds: set a payment
   captured for MORE than its bank line to the bank's amount, and a top-up (accepting it asks the top-up, confirmed in To do as above; there
   B opens the bank line and the slip first, is never who recorded the first payment, and cannot confirm while proposals are off).
-  At most R500 a proposal, R2,000 a day, 30 waiting, 50 made a day. A payment is set only when its one bank line, tied to it alone,
+  At most R500 a proposal, R2,000 a day, 100 waiting, 100 made a day (2.85.5, **the owner's decision of 25 Dec 2026**, "we can increase";
+  it was 30 waiting and 50 made). A method change (setMethod, below) moves no money: it is not counted in the R500 or the R2,000. A payment is set only when its one bank line, tied to it alone,
   shows exactly the new amount (never one of two lines); the slip read must agree, and a phone read too when there is one (Claude's
   own read is never the only check). A change can be put back within 30 days by two admins, also while Claude's proposals are switched
   off: off stops new changes, never undoing one. Members never see Claude or a proposal, only "The amount was corrected to match the bank."
   **Bank-line tools** (2.85.0, admins only, each kind off until a super admin switches it on): Claude may also propose removing a
   waiting copy of money already counted (withdrawn quietly, as "Withdraw my recording"), tying a bank line to money paid ahead an admin
   added by hand, and setting a "Cash to an admin" payment's method to what its bank line shows (EFT or Cash deposit). No money moves;
-  two different admins each time; put back within 30 days; members see nothing new.
+  two different admins each time; put back within 30 days; members see nothing new. A removed copy and a hand tie count the money they
+  are about in the R500 and the R2,000 a day; a method change does not (2.85.5).
   **A super admin may be the second admin** (2.85.2, **the owner's decision of 25 Dec 2026**, a third admin off sick): the admin Claude
   works for may confirm (be B) only if they are a super admin, type why (10+ letters) and tick "I confirm this myself and am responsible
   for it"; they are held responsible (name and reason kept, logged, counted in This week). The same for a top-up Claude suggested for

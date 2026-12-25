@@ -56,14 +56,14 @@ const propose = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', payN
 
 /* ---------------- the rules, one by one (pure) ---------------- */
 
-test('the caps: R500 a proposal, 30 waiting, 50 made a day, R2,000 confirmed a day; 10 confirmed at once; 7 days as a fix', () => {
-  assert.deepStrictEqual([P.CAP_EACH, P.CAP_DAY, P.CAP_WAITING, P.CAP_MADE, P.CONFIRM_MAX, P.PUT_BACK_DAYS], [500, 2000, 30, 50, 10, 30]);
+test('the caps: R500 a proposal, 100 waiting, 100 made a day, R2,000 confirmed a day; 10 confirmed at once; 7 days as a fix', () => {
+  assert.deepStrictEqual([P.CAP_EACH, P.CAP_DAY, P.CAP_WAITING, P.CAP_MADE, P.CONFIRM_MAX, P.PUT_BACK_DAYS], [500, 2000, 100, 100, 10, 30]);
   assert.strictEqual(P.EXPIRE_DAYS, FIX_DAYS);
-  assert.strictEqual(P.capBlock({ amount: 500, waiting: 29, made: 49 }), '');
+  assert.strictEqual(P.capBlock({ amount: 500, waiting: 99, made: 99 }), '');
   assert.match(P.capBlock({ amount: 500.01 }), /more than R500, the most one proposal may change\. An admin fixes it by hand\./);
   assert.match(P.capBlock({ amount: -600 }), /R600 is more than R500/, 'a change down counts the same');
-  assert.match(P.capBlock({ amount: 75, waiting: 30 }), /30 proposals are already waiting/);
-  assert.match(P.capBlock({ amount: 75, made: 50 }), /already made 50 proposals today/);
+  assert.match(P.capBlock({ amount: 75, waiting: 100 }), /100 proposals are already waiting/);
+  assert.match(P.capBlock({ amount: 75, made: 100 }), /already made 100 proposals today/);
   assert.strictEqual(P.dayCapBlock(75, 1925), '');
   assert.match(P.dayCapBlock(75.01, 1925), /R1,925 of changes were already confirmed today; R75\.01 more is over R2,000 a day/);
 });
@@ -360,7 +360,7 @@ test('switched off, waiting ones are frozen; expired after 7 days; out of date w
   await assert.rejects(propose(), /switched off by themselves/);
 });
 
-test('caps on the store: R500 a proposal, R2,000 confirmed a day, 50 made a day; the membership of the owner is never touched', async () => {
+test('caps on the store: R500 a proposal, R2,000 confirmed a day, 100 made a day; the membership of the owner is never touched', async () => {
   world();
   docs[`${S}/payments/P-0101`].amount = 650;
   docs[`${S}/payments/P-0101`].applied.credit = 575;
@@ -371,8 +371,8 @@ test('caps on the store: R500 a proposal, R2,000 confirmed a day, 50 made a day;
   await assert.rejects(propose(), (e) => /^Not proposed: .*[^.]\.$/.test(e.message), 'one full stop at the end');
   docs[`${S}/members/BP-0001`].credit = 575;
   docs[`${S}/payments/P-0101`].amount = 150; docs[`${S}/payments/P-0101`].applied.credit = 75; docs[`${S}/members/BP-0001`].credit = 75;
-  docs[`${S}/private/proposalDays`] = { day: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), made: 50, confirmed: 0 };
-  await assert.rejects(propose(), /already made 50 proposals today/);
+  docs[`${S}/private/proposalDays`] = { day: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), made: 100, confirmed: 0 };
+  await assert.rejects(propose(), /already made 100 proposals today/);
   docs[`${S}/private/proposalDays`].made = 0;
   await propose();
   await adminProposalDecide(as('a', { step: 'accept', no: 'Q-0001' }));
