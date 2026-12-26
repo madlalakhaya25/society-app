@@ -102,8 +102,10 @@ test('old names and links open the right group: the old sections, the old check,
 
 test('every row keeps its buttons: they follow the row\'s group, never its section', () => {
   const page = src('web/admin/bankgap.js') + src('web/admin/bankfix.js') + src('web/admin/bankacts.js');
-  // Record (and Split, its choice for one line and several members), Park, Note, Restore, Reject, Correct, Use bank date, Untie, Put back, Ask Claude.
-  for (const b of ['data-bgrec', 'value="split"', 'data-bgpark', 'data-bgnote', 'data-bgrestore', 'data-bgreject', 'data-bgcorrect', 'data-bgdate', 'data-bguntie', 'data-bgback', 'data-askclaude="line"', 'data-bgunpark', 'data-bgunnote']) assert.ok(page.includes(b), b);
+  // Record (and Split, its choice for one line and several members), Park, Note, Restore, Correct, Use bank date, Untie, Put back, Ask Claude.
+  // 2.92.6: money out's Reject (recorded twice) is gone (the owner's decision): "Undo it in the ledger" opens the ledger instead.
+  assert.ok(!page.includes('data-bgreject') && page.includes('data-go="ledger">Undo it in the ledger'));
+  for (const b of ['data-bgrec', 'value="split"', 'data-bgpark', 'data-bgnote', 'data-bgrestore', 'data-bgcorrect', 'data-bgdate', 'data-bguntie', 'data-bgback', 'data-askclaude="line"', 'data-bgunpark', 'data-bgunnote']) assert.ok(page.includes(b), b);
   assert.doesNotMatch(src('web/admin/bankgap.js'), /sec\.id === '(confirm|who|match|right|out)'[^\n]*data-bg/, 'no button keyed on a section');
   // Two to four lines that make one payment (the server's tiematch, exact sums) say so in Match, as the old check's finder did.
   assert.match(src('web/admin/bankgap.js'), /t\.keys\.length > 1 \? chip\(`\$\{t\.keys\.length\} lines, one payment`\)/);

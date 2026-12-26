@@ -73,7 +73,9 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   const row = (e) => moneyRow({ title: what(e), amount: sign(e), cls: sign(e).startsWith('+') ? 'ok' : '', acts: undoBtn(e) ? `<div class="row">${undoBtn(e)}</div>` : '',
     sub: [codes(e), `${fmtDate(e.day)}${e.dayWas ? ` (corrected, was ${fmtDate(e.dayWas)})` : ''}`, e.note, e.by && (e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by)].filter(Boolean).join(' · ') });
   const wait = (o) => moneyRow({ title: `${o.dir === 'in' ? 'Money in' : 'Money out'}: ${o.reason}`, amount: R(o.amount), sub: `${o.no} · ${fmtDate(o.day)} · ref ${o.bankRef} · recorded by ${o.recordedBy}${o.own ? '. You confirm this one alone; it is kept in the log as confirmed alone by a super admin' : ''}`,
-    acts: o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<div class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Reject</button></div>` });
+    // 2.92.6, checks made simple: Approvals is the one place for a yes. Confirm and Reject are on its row there (the same rules: a
+    // different full admin, or a super admin alone; Reject with a reason); the ledger lists them, with one link.
+    acts: o.mine ? '<span class="chip warn">Another admin confirms</span>' : '' });
   const checkHtml = c.ok
     ? '<p class="msg ok">Every confirmed payment, payout to a family, other money and refund is in the ledger.</p>'
     : `<div class="card"><p class="msg err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
@@ -84,7 +86,8 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
       <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>${r.early > 0 ? `<div class="wk"><div class="wkl">Kept for Help to finish (members' early help)</div><div class="wkv">${R(r.early)}</div></div>` : ''}
       <div class="wk"><div class="wkl">Money in</div><div class="wkv">${R(t.in)}</div></div><div class="wk"><div class="wkl">Money out</div><div class="wkv">${R(t.out)}</div></div></div>
     ${checkHtml}${pot ? potCard(pot) : ''}${boost && boost.list.length ? boostCard(boost) : ''}
-    ${r.waiting.length ? `<h2 class="sec">${aloneNow() ? 'Waiting to be confirmed' : 'Waiting for a second admin'} <small>${r.waiting.length}</small></h2><div class="card aplist">${r.waiting.map(wait).join('')}</div>` : ''}
+    ${r.waiting.length ? `<h2 class="sec">${aloneNow() ? 'Waiting to be confirmed' : 'Waiting for a second admin'} <small>${r.waiting.length}</small></h2><div class="card aplist">${r.waiting.map(wait).join('')}
+      <button class="link inl" type="button" data-go="inbox" data-tab="othermoney">Confirm or reject in Approvals</button></div>` : ''}
     <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
     <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>
     <div id="lg-entries"${m === 'entries' ? '' : ' class="hide"'}>
@@ -98,7 +101,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
       <label>In or out<select id="lg-dir"><option value="out">Money out</option><option value="in">Money in</option></select></label>
       <label>Amount (R, with cents if any, for example 12.50)<input id="lg-amt" inputmode="decimal"></label><label>Date (as on the bank statement)<input id="lg-day" type="date"></label>
       <label>What was it for?<input id="lg-why" maxlength="120" placeholder="e.g. Admin costs"></label><label>Reference on the bank statement<input id="lg-ref" maxlength="60"></label>
-      <button class="btn" type="button" id="lg-add">${aloneNow() ? 'Save: then confirm it above' : 'Save: a different admin confirms'}</button></details>
+      <button class="btn" type="button" id="lg-add">${aloneNow() ? 'Save: then confirm it in Approvals' : 'Save: a different admin confirms'}</button></details>
     ${r.entries.length ? '<button class="btn alt" type="button" id="lg-csv">Download for Excel</button>' : ''}</section>`);
   const again = () => ledgerView(shown);
   $('app').querySelectorAll('[data-lv]').forEach((b) => { b.onclick = () => {
@@ -107,12 +110,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     $('lg-month').classList.toggle('hide', S.ledgerMode !== 'month'); $('lg-entries').classList.toggle('hide', S.ledgerMode === 'month');
   }; });
   $('lg-add').onclick = () => run('adminOtherAdd', { dir: $('lg-dir').value, amount: Number($('lg-amt').value), day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
-    .then((x) => { toast(`${x.no} saved. ${aloneNow() ? 'Confirm it under Waiting to be confirmed.' : 'A different admin confirms it.'}`); again(); }, (e) => toast(e.message, 'err'));
-  $('app').querySelectorAll('[data-oc]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminOtherDecide', { no: b.dataset.oc, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); again(); }, (e) => toast(e.message, 'err'))); });
-  $('app').querySelectorAll('[data-or]').forEach((b) => { b.onclick = async () => {
-    const note = await askText('Reject this?', { label: 'Why? (the admin who recorded it sees this)', reasons: 'notOther', ok: 'Reject', danger: true }); if (!note) return;
-    run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Rejected'); again(); }, (e) => toast(e.message, 'err'));
-  }; });
+    .then((x) => { S.waitMoney = null; toast(`${x.no} saved. ${aloneNow() ? 'Confirm it in Approvals.' : 'A different admin confirms it in Approvals.'}`); again(); }, (e) => toast(e.message, 'err'));
   wireOtherUndo($('app'), again);
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],

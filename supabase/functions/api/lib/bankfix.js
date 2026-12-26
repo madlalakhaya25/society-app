@@ -122,16 +122,20 @@ export function twoLines(a, b, deposits = [], lines = []) {
 
 /**
  * A correction of other money out (pure): { how, was, now, change (cents), n, line (key or '') } or { error }. o: the others record;
- * fx: what earlier corrections made it (ledger.otherFixes, or none). how: 'reject' (recorded twice: taken back out in full) or
- * 'correct' (the wrong amount: changed to amount, which must be line's money out exactly). The two-admin steps are in adminbankfix.js.
+ * fx: what earlier corrections made it (ledger.otherFixes, or none). how: 'correct' (the wrong amount: changed to amount, which must be
+ * line's money out exactly). 'reject' (recorded twice) was removed in 2.92.6. The two-admin steps are in adminbankfix.js.
  */
+/** 2.92.6: what an old "Reject (recorded twice)" ask is told now. */
+export const OTHER_REJECT_GONE = 'Reject (recorded twice) is no longer here. To take this money back, use Undo on its row in the money ledger (a different full admin approves it).';
 export function otherFixPlan(o, fx, { how, amount, line } = {}) {
   if (!o || o.status !== 'confirmed') return { error: 'Only other money that was confirmed is corrected here.' };
   if (o.dir !== 'out') return { error: 'Only money out is corrected here.' };
   const was = fx ? cents(fx.now) : cents(o.amount), n = (fx ? Number(fx.n || 0) : 0) + 1;
   if (!(was > 0)) return { error: `${o.no} was already taken back out.` };
-  if (how === 'reject') return { how, was, now: 0, change: -was, n, line: '' };
-  if (how !== 'correct') return { error: 'Choose Reject or Correct.' };
+  // 2.92.6 (the owner's decision of 26 Dec 2026): "Reject (recorded twice)" is gone. Undo M-… on the money ledger (undoOther, two admins)
+  // is the one way to take other money back. Old corrections made this way still read (ledger.otherFixes); a waiting one is refused here.
+  if (how === 'reject') return { error: OTHER_REJECT_GONE };
+  if (how !== 'correct') return { error: 'Choose Correct: the bank line with the right amount.' };
   const now = typedCents(amount);
   if (!(now > 0)) return { error: 'Type the amount the bank line shows.' };
   if (now === was) return { error: `${o.no} is already ${rands(was)}.` };

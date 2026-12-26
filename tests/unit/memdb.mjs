@@ -13,10 +13,12 @@ export function memDb(docs) {
   const n = (x) => (x instanceof Date ? x.getTime() : x);
   const cmp = (a, v, f) => a != null && (a instanceof Date || v instanceof Date ? f(n(a), n(v)) : f(String(a), String(v)));
   const ops = { in: (a, v) => v.includes(a), '>': (a, v) => cmp(a, v, (x, y) => x > y), '<': (a, v) => cmp(a, v, (x, y) => x < y), '>=': (a, v) => cmp(a, v, (x, y) => x >= y), '==': (a, v) => a === v };
+  // 2.92.6: a dotted field ("seenOnStatement.robot") is read inside the document, as the real store's doc_query does.
+  const field = (d, f) => (f in d ? d[f] : String(f).split('.').reduce((x, k) => (x == null ? undefined : x[k]), d));
   const query = (path, filters = [], n = Infinity, order = null) => {
     const rows = () => {
       const out = Object.keys(docs).filter((p) => p.startsWith(path + '/') && p.split('/').length === path.split('/').length + 1)
-        .filter((p) => filters.every(([f, op, v]) => (ops[op] || ops['=='])(docs[p][f], v)));
+        .filter((p) => filters.every(([f, op, v]) => (ops[op] || ops['=='])(field(docs[p], f), v)));
       return order ? out.sort((a, b) => (docs[a][order] == null) - (docs[b][order] == null) || (String(docs[a][order]) < String(docs[b][order]) ? -1 : 1)) : out;
     };
     return {

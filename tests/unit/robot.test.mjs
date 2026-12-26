@@ -103,7 +103,7 @@ const FORBIDDEN = [
   'adminSetAdmin', 'adminConfirmChange', 'adminStopChange', 'adminNewPin', 'adminChangePin', 'adminActivate', 'adminAcceptPopia', 'adminSetCertMonths',
   'adminSetNotice', 'adminSetHelpCell', 'adminSetLook', 'adminSetLoader', 'adminFileLink',
   // 2.72.3: deciding Claude's own "seen in the bank" marks, and their list
-  'adminSeenDecide', 'adminSeenPending',
+  'adminSeenDecide', 'adminSeenPending', 'adminWaitingMoney',
   // super admin, and everything a member does
   'adminViewAs', 'adminFixPaidDate', 'adminMoveBankLine', 'adminFixProof', 'adminReopenPayment',
   'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId', 'memberHold', 'memberChoose', 'memberBuddy',

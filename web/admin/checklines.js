@@ -1,0 +1,227 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.92.6, checks made simple (the owner, 26 Dec 2026: the check drop-downs are "too information centric... the way it's displayed is
+// tedious"). The 14 nightly money checks (supabase/functions/api/lib/nightcheck.js CHECKS, unchanged) shown as 6 lines on Checks on all
+// records, the one page for them (the Nightly check page is folded into it). Pure words and shapes, tested with made-up data
+// (tests/unit/checklines.test.mjs); fixmoney.js draws them, nightcheck.js uses them for To do's and Money's one line.
+//   A line that failed, closed: what is wrong in 8 words or fewer, the count, the amount, one button.
+//   Opened: one line per thing found, each with its own button that lands on it, and its facts behind a small "Facts" tap; under them at
+//   most one grey line of 15 words or fewer.
+//   Lines that passed: one closed line, "11 of 14 fine". The five quiet checks show only when they fail.
+// Only record numbers, dates and amounts are shown, never names (as casetext.js).
+import { R, fmtDate } from './format.js';
+import { caseView, nice } from './casetext.js';
+
+/** The six lines and the checks in each, in the order they show. Two lines group checks that say one thing. */
+export const LINES = Object.freeze([
+  ['ledger', ['ledger']],
+  ['credit', ['credit']],
+  ['paidMarks', ['calls', 'fee', 'collected']], // "paid marks have money"
+  ['family', ['paidOut', 'parts']], // "family payments add up"
+  ['statement', ['statement']],
+  ['bank', ['bank']],
+]);
+/** The quiet checks: they keep running every night and show only when they fail (finance review, 26 Dec 2026: 0 failures in 24 runs). */
+export const QUIET = Object.freeze(['twoOpen', 'stopped', 'boost', 'early', 'robotLines']);
+/** The line each check shows under (a quiet check is a line of its own when it fails). */
+export const LINE_OF = Object.freeze(Object.fromEntries([...LINES.flatMap(([line, ids]) => ids.map((id) => [id, line])), ...QUIET.map((id) => [id, id])]));
+/** A row key on the page for a check or a line ("c-calls" opens "c-paidMarks"), so old links land on the line. */
+export const lineKey = (id) => `c-${LINE_OF[id] || id}`;
+
+/** What is wrong, first, in 8 words or fewer (a unit test counts them). */
+export const VERDICT = Object.freeze({
+  ledger: 'Ledger and records differ',
+  credit: 'Credit differs from its history',
+  paidMarks: 'Paid marks with no money behind them',
+  family: 'Family payments do not add up',
+  statement: 'Bank and ledger apart',
+  bank: 'Confirmed, but no bank line',
+  twoOpen: 'Two contributions open for one request',
+  stopped: 'Stopped contribution not finished',
+  boost: 'Help to finish does not add up',
+  early: 'Early help does not add up',
+  robotLines: 'Bank lines Claude set aside',
+});
+/** A line that passed, in the "fine" fold. */
+export const FINE = Object.freeze({
+  ledger: 'The ledger matches the records', credit: 'Credit adds up', paidMarks: 'Paid marks have money', family: 'Family payments add up',
+  statement: 'Bank and ledger agree', bank: 'Confirmed payments are in the bank',
+});
+/** The quiet checks in a few words, for the "fine" fold. */
+export const QUIET_WORDS = Object.freeze({ twoOpen: 'one contribution per request', stopped: 'stopped contributions', boost: 'Help to finish', early: 'Early help', robotLines: 'bank lines Claude set aside' });
+/**
+ * The one grey line under a line's things, only where it changes what an admin does: 11 words or fewer, so with "N more not shown." it
+ * stays within 15. parts: said when only the part payments check failed (the recount is in Other tools on this page).
+ */
+export const NOTE = Object.freeze({
+  ledger: 'Entries are never changed: a developer adds a correcting entry.',
+  credit: 'A credit change with a reason puts it right.',
+  paidMarks: 'Payment undone or never confirmed? The contribution is owed again.',
+  family: 'The family keeps what they received. Ask a developer first.',
+  parts: 'A super admin counts them again in Other tools, below.',
+  statement: '',
+  bank: 'Not in the bank? Undoing it needs a second admin.',
+  twoOpen: 'Close the extra contribution, or ask a developer.',
+  stopped: 'The app tries again by itself. Do not pay the family.',
+  boost: 'Only the app changes it: ask a developer, never by hand.',
+  early: 'Only the app changes it: ask a developer, never by hand.',
+  robotLines: 'Look at each on the statement; save it yourself if right.',
+});
+/**
+ * What an admin does about each check, in full (was nightcheck.js WHAT_TO_DO, on the Nightly check page): behind "What to do, in full"
+ * at the end of an opened line, so nothing it said is lost. 2.92.6: the places are today's (Approvals, Other tools on this page).
+ */
+export const WHAT_TO_DO = Object.freeze({
+  ledger: 'Open Money, Ledger: its check lists the same numbers. Entries are never changed; a developer puts a mistake right with a new entry.',
+  credit: 'Open the member (Find) and look at the credit history: a credit change (with a reason) puts it right.',
+  calls: 'Open the member and the payment. If the payment was undone or never confirmed, the contribution is owed again. Ask a developer if it is not clear.',
+  fee: 'Open the member: a joining fee marked paid should have a confirmed payment.',
+  collected: 'Compare who paid the contribution (Money) with its confirmed payments. Ask a developer if the numbers do not add up.',
+  // 2.55.13: a family paid more than its contribution collected now (usually a payment undone after the family was paid).
+  paidOut: 'Open the support request and the contribution (Money): which payment was undone after the family was paid? The family keeps what they received. Tell the owner: the gap is covered by the fund or by members who still owe that contribution. Ask a developer before changing anything.',
+  parts: 'A super admin: Other tools (super admin), at the end of this page, Part payments: type the member number and tap Check part payments. It counts them again from the confirmed payments and saves only after you look. A payment undone by hand: ask a developer.',
+  statement: 'Open the statement in Money, Bank and fixes: it shows what makes up the gap, line by line, by what you must do. If its lines are not saved, upload the statement there.',
+  bank: 'On the statement they are under Confirm, Match or Put right, or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": find it on the bank statement, then tap Yes, seen in the bank or Not seen on its row in Approvals.',
+  twoOpen: 'Close the extra contribution, or ask a developer.',
+  stopped: 'The app tries again by itself. If it is still here tomorrow, open the members named, and ask a developer. Do not pay the family.',
+  robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
+  boost: 'Open the support request (Help to finish) and the member\'s credit history. Gifts and money given back are only made by the app: ask a developer, and do not change credit by hand for it.',
+  early: 'Open the member: Kept for Help to finish and the credit history. Early help is only kept, used and given back by the app: ask a developer, and do not change credit by hand for it.',
+});
+/** At most this many things a line lists (the server keeps 50 a check). */
+export const MAX_SHOWN = 20;
+/** Checks about one member's records: a thing found with a BP number opens that member. */
+const MEMBER = ['credit', 'calls', 'fee', 'parts', 'boost', 'early', 'stopped'];
+const words = (t) => String(t || '').trim().split(/\s+/).filter(Boolean).length;
+export const wordCount = words;
+
+/** The amount of a "bank" thing found ("P-0440 R150 paid 2026-11-22: …"), in rand, or 0. */
+const payAmount = (text) => { const m = /^P-\d{4,6} R([\d,]+(?:\.\d+)?)/.exec(String(text || '')); return m ? Number(m[1].replace(/,/g, '')) : 0; };
+
+/**
+ * Where one thing found lands (pure): { label, bp } (the member), { label, go, tab? } (a page, at its part), { label, to } (a row on this
+ * page), or null (its facts only). id: the check that found it; c: the thing (moneycases.js { text, bps, facts }).
+ */
+export function itemGo(id, c) {
+  const text = String((c && c.text) || ''), bps = caseView(c).bps;
+  if (id === 'statement') return /money-out bank line/.test(text) ? { label: 'Write them down', to: 't-moneyOut' } : { label: 'Open the statement', go: 'bankgap' };
+  if (id === 'bank') return /probably on bank line/i.test(text) || !bps.length ? { label: 'Open the statement', go: 'bankgap', tab: 'find' } : { label: `Open ${bps[0]}`, bp: bps[0] };
+  if (id === 'ledger') return { label: 'Open the ledger', go: 'ledger' };
+  if (id === 'robotLines') return { label: 'Open Totals and Excel', go: 'reconcile' };
+  if (bps.length === 1 && (MEMBER.includes(id) || id === 'collected')) return { label: `Open ${bps[0]}`, bp: bps[0] };
+  if (id === 'paidOut') return { label: 'Open Families to pay', go: 'topay' };
+  if (['collected', 'twoOpen', 'stopped', 'boost'].includes(id)) return { label: 'Open Money', go: 'calls' };
+  return bps.length ? { label: `Open ${bps[0]}`, bp: bps[0] } : null;
+}
+
+/**
+ * One thing found, as one line (pure): { id (the check), head (BP and what it is), sub (the first sentence of what is odd), facts
+ * ([[label, value]], with what was found in full when the line is cut), go }.
+ */
+export function itemOf(id, c) {
+  const raw = String((c && c.text) || ''), v = caseView(c), bps = v.bps;
+  // "BP-0102 L-0007: marked paid, but…": the BP number is said once, in front; what it is about, then what is odd.
+  const at = raw.search(/: /), before = at > 0 && at < 60 ? raw.slice(0, at) : '', about = bps.reduce((t, b) => t.replace(b, ''), before).trim();
+  const top = nice(about || (before ? raw.slice(at + 2) : raw)), rest = about ? nice(raw.slice(at + 2)) : '';
+  const who = bps.length > 2 ? `${bps.length} members` : bps.join(', ');
+  const head = cut(top.replace(/^./, (x) => (about ? x : x.toUpperCase())), 60);
+  // A direction to another page ("Checks on all records, Money out…") is never a line: the button lands there.
+  const first = (/^.*?[.!?](?=\s|$)/.exec(rest) || [rest])[0], sub = DIRECTION.test(first) ? '' : cut(first, 90).replace(/^./, (x) => x.toUpperCase());
+  const whole = head !== top || first !== rest || sub.endsWith('…');
+  return { id, head: [who, head].filter(Boolean).join(' · '), sub, facts: [...(v.facts || []), ...(whole ? [['Found', nice(raw)]] : [])], go: itemGo(id, c) };
+}
+/** The start of a direction in words to a page (the server's old case texts, put right by casetext.js newNames). */
+const DIRECTION = /^(?:Checks on all records|Bank and fixes|Approvals|Open (?:Money|the))\b/;
+/** Cut at a word, with "…", when longer than n letters. */
+const cut = (t, n) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '')}…`);
+
+/** The things a check found, with the members they are about ({ text } for a check saved before 2.49.0). */
+const found = (c) => c.cases || (c.items || []).map((text) => ({ text }));
+
+/**
+ * One line from its checks (pure): { id, ids, status ('fail' | 'unchecked' | 'ok'), count, amount (rand, 0: none), said (the amount
+ * is in the verdict), items (shown, at most
+ * MAX_SHOWN), more (not shown), verdict, note, go (the closed row's one button), checks }.
+ */
+export function lineOf(id, checks) {
+  const bad = checks.filter((c) => c.status === 'fail'), status = bad.length ? 'fail' : checks.some((c) => c.status === 'unchecked') ? 'unchecked' : 'ok';
+  const all = bad.flatMap((c) => found(c).map((x) => itemOf(c.id, x)));
+  const count = bad.reduce((t, c) => t + Number(c.count || 0), 0), items = all.slice(0, MAX_SHOWN), more = Math.max(0, count - items.length);
+  const st = bad.find((c) => c.id === 'statement');
+  const amount = id === 'bank' ? bad.flatMap((c) => found(c)).reduce((t, x) => t + payAmount(x.text), 0) : st && Number.isFinite(Number(st.gap)) ? Math.abs(Number(st.gap)) / 100 : 0;
+  const note = id === 'family' && !bad.some((c) => c.id === 'paidOut') && bad.some((c) => c.id === 'parts') ? NOTE.parts : NOTE[id] || '';
+  // Example B of the review: "Bank and ledger R1,192.90 apart", the amount in the verdict (said once).
+  const said = id === 'statement' && amount > 0, verdict = said ? `Bank and ledger ${R(amount)} apart` : VERDICT[id] || (checks[0] && checks[0].title) || id;
+  return { id, ids: checks.map((c) => c.id), status, count, amount, said, items, more, verdict, note: status === 'fail' ? greyLine(note, more) : '', go: lineGo(id, items, count), checks };
+}
+/** The grey line: "N more not shown." first when the list is cut (15 words at most). */
+export const greyLine = (note, more) => [more ? `${more} more not shown.` : '', note].filter(Boolean).join(' ');
+
+/**
+ * The closed row's one button (pure): one thing found: its own button; else the page that has them all, or "See the N" (opens the row).
+ */
+export function lineGo(id, items, count) {
+  if (items.length === 1 && count <= 1 && items[0].go) return items[0].go;
+  if (id === 'bank') return { label: 'Find them', go: 'bankgap', tab: 'find' };
+  if (id === 'statement') return { label: 'Open the statement', go: 'bankgap' };
+  if (id === 'robotLines') return { label: 'Open Totals and Excel', go: 'reconcile' };
+  if (id === 'ledger') return { label: 'Open the ledger', go: 'ledger' };
+  return { label: `See the ${count}`, open: true };
+}
+
+/**
+ * The 14 checks as lines (pure). check: the last nightly check (adminMoneyCheck's check) or null. Returns { lines (every line that has a
+ * check, quiet ones only when they did not pass), bad (failed), unchecked (could not run: their titles), fine (lines that passed), passed,
+ * total (checks), quietFine (quiet checks that passed) }.
+ */
+export function checkLines(check) {
+  const all = ((check && check.checks) || []).filter((c) => c && c.id), by = new Map(all.map((c) => [c.id, c]));
+  const lines = [];
+  for (const [id, ids] of LINES) { const cs = ids.map((i) => by.get(i)).filter(Boolean); if (cs.length) lines.push(lineOf(id, cs)); }
+  for (const id of QUIET) { const c = by.get(id); if (c && c.status !== 'ok') lines.push(lineOf(id, [c])); }
+  // A check added to the server later than this page: a line of its own, never hidden.
+  for (const c of all) if (!LINE_OF[c.id] && c.status !== 'ok') lines.push(lineOf(c.id, [c]));
+  return { lines, bad: lines.filter((l) => l.status === 'fail'), unchecked: all.filter((c) => c.status === 'unchecked').map((c) => c.title),
+    fine: lines.filter((l) => l.status === 'ok'), passed: all.filter((c) => c.status === 'ok').length, total: all.length,
+    quietFine: QUIET.filter((id) => by.get(id) && by.get(id).status === 'ok') };
+}
+
+/** "11 of 14 fine" (pure). */
+export const fineWords = (k) => `${k.passed} of ${k.total} fine`;
+/** The lines that passed, in a few words each (pure): "Paid marks have money (3 checks)", then the quiet ones in one line. */
+export function fineList(k) {
+  const out = k.fine.map((l) => `${FINE[l.id] || l.verdict}${l.ids.length > 1 ? ` (${l.ids.length} checks)` : ''}`);
+  if (k.quietFine.length) out.push(`${k.quietFine.length} quiet ${k.quietFine.length === 1 ? 'check' : 'checks'}: ${k.quietFine.map((id) => QUIET_WORDS[id]).join(', ')}`);
+  return out;
+}
+
+/** "Confirmed, but no bank line · R215.00", for To do's and Money's one line (pure). */
+export const lineText = (l) => [l.verdict, l.amount && !l.said ? R(l.amount) : ''].filter(Boolean).join(' · ');
+
+/* ---------- To do's line and Money's Checks row (were in nightcheck.js) ---------- */
+
+/**
+ * 2.56.0 (the owner, 23 Dec 2026: "the red money check banner is a bit in your face"): the checks that are serious enough for a small
+ * red badge: a family paid more than was collected, the ledger or a member's credit not adding up. Everything else is a calm row.
+ */
+export const SERIOUS = Object.freeze(['paidOut', 'ledger', 'credit']);
+/** Cents as "R1,344.30". */
+const rands = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
+/**
+ * The line on the first screen (pure): { text, red, serious, go, tab, count, gap?, gapTo? } from the last check (adminMoneyCheck; null
+ * when it has never run). red: something to look at (a line failed or a check could not run); serious: one of SERIOUS found something.
+ * 2.92.6: it always opens Checks on all records ('fixmoney'), at the failing line when only one failed (tab: its row key); count is the
+ * number of lines that failed (as Checks shows them), and of checks that could not run.
+ */
+export function moneyLine(c) {
+  if (!c) return { text: 'Not run yet. It runs every night.', red: false, serious: false, go: 'fixmoney', tab: '', count: 0 };
+  const when = c.day ? ` (${fmtDate(c.day) || c.day})` : ''; // 2.56.1: "Mon, 21 Dec", never 2026-12-21
+  const k = checkLines(c), bad = (c.checks || []).filter((x) => x.status === 'fail'), count = k.bad.length + k.unchecked.length;
+  // 2.90.0: gap, the last statement's gap in rand, for the Money tab. The quick wins: and which statement it is about (its last day).
+  const st = bad.find((x) => x.id === 'statement'), to = st && (/^\d{4}-\d\d-\d\d to (\d{4}-\d\d-\d\d)/.exec(String((st.items || [])[0] || '')) || [])[1];
+  const gap = st && Number.isFinite(Number(st.gap)) ? { gap: rands(st.gap), ...(to ? { gapTo: fmtDate(to) || to } : {}) } : {};
+  if (count) {
+    const serious = bad.some((x) => SERIOUS.includes(x.id)), one = k.bad.length === 1 && !k.unchecked.length ? k.bad[0] : null;
+    return { text: `${one ? lineText(one) : `${count} ${count === 1 ? 'thing' : 'things'} to look at`}${when}`, red: true, serious, go: 'fixmoney', tab: one ? lineKey(one.id) : '', count, ...gap };
+  }
+  return { text: `${k.passed} of ${k.total} fine${when}`, red: false, serious: false, go: 'fixmoney', tab: '', count: 0 };
+}

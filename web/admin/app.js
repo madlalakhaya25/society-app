@@ -14,7 +14,7 @@ import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, pageCheck } from './shell.js';
 import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
-import { moneyCheckView, seenDecide } from './nightcheck.js';
+import { seenDecide } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, bossConfirm, withdrawNow, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
 import { takeShared, quickView, findView, memberView, endQueue } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
@@ -36,7 +36,7 @@ const cashView = later('./cashbatch.js', 'cashView'); // 2.90.0: Cash paid in to
 const refTipView = later('./reftip.js', 'refTipView'); // 2.70.0, Reference reminders
 const weekView = later('./week.js', 'weekView');
 const healthView = later('./health.js', 'healthView'); // 2.91.2: App health (Errors and slow calls, Storage and backups, the owner's numbers)
-const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'), otherToolsView = later('./fixmoney.js', 'otherToolsView');
+const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'); // 2.92.6: also the nightly checks and Other tools (adminnav.js moved)
 const proposalsView = later('./proposals.js', 'proposalsView'); // 2.84.0: Claude's proposals (Fix the money)
 const approvalsView = later('./approvals.js', 'approvalsView'); // 2.87.0: Approvals ('inbox': 'approvals' is To do's Family changes), at the top of To do (full admins)
 const [lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
@@ -153,7 +153,8 @@ const MORE = [
   // change it before), so every admin opens it; This week has its four numbers.
   ['Society', [['society', 'Society settings', 'all'], ['thisweek', 'This week', 'fin']]],
   // 2.91.2: App health is Errors and slow calls, Storage and backups, and the owner's numbers that were on This week.
-  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['othertools', 'Other tools', 'super'], ['health', 'App health', 'superOrOwner']]],
+  // 2.92.6: Other tools is a fold at the end of Checks on all records (Money); the old name opens it there.
+  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['health', 'App health', 'superOrOwner']]],
 ];
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin()) || (who === 'superOrOwner' && (superAdmin() || S.me.owner));
 export function moreView() {
@@ -203,7 +204,6 @@ function navTo(name, tabIn) {
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'fixmoney') return fixMoneyView(to.at || tab); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this); tab: the row to open
-    if (v === 'othertools') return otherToolsView(); // 2.47.0
     if (v === 'proposals') return proposalsView(); // 2.84.0: Claude proposes, two admins approve (full admins; adminnav.js moved)
     if (v === 'inbox') return approvalsView(); // 2.87.0: everything Claude left for a person, in one place (full admins)
     if (v === 'ledger') return ledgerView(undefined, to.mode);
@@ -220,7 +220,6 @@ function navTo(name, tabIn) {
     if (v === 'look') return lookView();
     if (v === 'thisweek') return weekView(); // 2.32.0: with Insights (old names week, errors, usage)
     if (v === 'payers') return payersView();
-    if (v === 'nightcheck') return moneyCheckView(); // 2.31.0
 }
 window.addEventListener('popstate', (e) => {
   if (!S.me) return;
@@ -254,8 +253,8 @@ document.addEventListener('click', (ev) => {
     pushNav({ v: d.go, tab: d.tab });
     return navTo(d.go, d.tab);
   }
-  // 2.38.0: "Run the money check now" after a repair: open the Money check page and run it once (not again on Back).
-  if (d.mcnow) { S.mcRunNow = true; pushNav({ v: 'nightcheck' }); return navTo('nightcheck'); }
+  // 2.38.0: "Run the money check now" after a repair: open the checks and run it once (not again on Back). 2.92.6: Checks on all records.
+  if (d.mcnow) { S.mcRunNow = true; pushNav({ v: 'fixmoney' }); return navTo('fixmoney'); }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.innerHTML = `${icon('check')}Reminded`; t.classList.add('done'); }, () => {}); return; }
   if (d.bp) { endQueue(); S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
   if (d.qtopen) return openForTopUp(t); // 2.84.0: a top-up Claude proposed, opened before it is confirmed
@@ -309,8 +308,9 @@ document.addEventListener('click', (ev) => {
     if (amt === Number(x.amount)) return toast(`It is already ${R(amt)}.`);
     return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`); return loadTodo().then(() => todoView('payments')); }, (e) => toast(e.message, 'err')));
   }
-  // 2.72.3: one of Claude's "seen in the bank" marks, decided by a person (Money check page, or the payment's card in To do).
-  if (d.seenyes || d.seenno) return seenDecide(d.seenyes || d.seenno, !!d.seenyes).then((ok) => ok && S.cur !== 'nightcheck' && loadTodo().then(() => todoView('payments')));
+  // 2.72.3: one of Claude's "seen in the bank" marks, decided by a person on the payment's card in To do (2.92.6: or its row in Approvals,
+  // which has its own buttons, approvals.js).
+  if (d.seenyes || d.seenno) return seenDecide(d.seenyes || d.seenno, !!d.seenyes).then((ok) => ok && loadTodo().then(() => todoView('payments')));
   if (d.addproof != null) {
     const i = Number(d.addproof), x = S.todo.payments[i], f = $('apf' + i) && $('apf' + i).files[0];
     if (!x) return; if (!f) return toast('Choose the photo or PDF first.');

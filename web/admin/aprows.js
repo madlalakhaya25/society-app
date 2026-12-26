@@ -14,19 +14,20 @@ export const TABS = Object.freeze([['me', 'For me'], ['others', 'With others'], 
 export const SECTIONS = Object.freeze([['family', 'Families: open to approve'], ['money', 'Moves money: open each one first'], ['records', 'No money moves'], ['one', 'One admin is enough']]);
 /** Where an old To do list, or an old link, opens on this page: [tab, section]. */
 const PLACE = { second: ['me', ''], fixes: ['me', ''], cells: ['me', 'records'], payouts: ['me', 'family'], mine: ['others', ''], others: ['others', ''], done: ['done', ''],
-  confirm: ['me', 'one'], payerlinks: ['me', 'one'], oldfixes: ['me', 'one'], credits: ['me', 'one'], extra: ['me', 'one'] };
+  confirm: ['me', 'one'], payerlinks: ['me', 'one'], oldfixes: ['me', 'one'], credits: ['me', 'one'], extra: ['me', 'one'],
+  seen: ['me', 'records'], othermoney: ['me', 'money'] }; // 2.92.6: Claude's seen marks (were on the Nightly check page), other money (the ledger)
 export const placeOf = (name) => PLACE[name] || ['me', ''];
 
 /* ---------------- titles: what is wrong first, in plain words ---------------- */
 
 // 2.91.7: topUp, undoInsideCopy and untieSecondLine are retired (none was made); their titles stay so an old row reads.
 const PROP = { setAmount: 'Wrong amount', topUp: 'Paid more than recorded', putBack: 'Put a change back', removeCopy: 'Recorded twice: remove one', tieHandMoney: 'Join to bank line',
-  setMethod: 'Wrong way of paying', moveToLine: 'On the wrong bank line', declinePending: 'Turn down a payment', bookBankLine: 'Not in the books yet',
+  setMethod: 'Wrong way of paying', moveToLine: 'On the wrong bank line', declinePending: 'Turn down a payment', bookBankLine: 'Not in the ledger yet',
   undoInsideCopy: 'Recorded twice: undo one', untieSecondLine: 'On two bank lines', setPaidDate: 'Wrong paid date' };
 const GROUP = { tus: 'Paid more than recorded', tuw: 'Paid more than recorded', tie: 'Join to bank line', undo: 'Recorded twice: undo one' };
 const FIX = { undoPayment: 'Undo a payment', undoClosedPayment: 'Undo a payment', undoCopies: 'Recorded twice: undo', moveLine: 'On the wrong bank line', askedDay: 'Wrong day a person was asked for',
   waitFrom: 'Start of the waiting period', restorePayment: 'Undone by mistake: put it back', usedLine: 'Missing "Used for" line', holdChain: 'Support holds to correct', bankRepair: 'Bank lines to put right',
-  bookOut: 'Money out not in the books', takeCredit: 'Take credit off', earlyHelp: 'Keep early help', earlyBack: 'Give early help back', tieLines: 'Join to bank line', tieBatch: 'Join cash to its batch',
+  bookOut: 'Money out not in the ledger', takeCredit: 'Take credit off', earlyHelp: 'Keep early help', earlyBack: 'Give early help back', tieLines: 'Join to bank line', tieBatch: 'Join cash to its batch',
   kinTakeover: 'The next of kin takes over', kinUndo: 'Put a takeover back', leftUndo: 'Marked as left by mistake', otherCorrect: 'Money out to correct', stopCall: 'Stop a wrong request',
   untieHand: 'Take a bank line off', overBanked: 'Pay more than the bank shows', paidDate: 'Wrong paid date', fixProof: 'Proof to add', memberLeft: 'Mark a member as left', closeRemove: 'Close a contribution',
   undoOther: 'Undo other money' }; // 2.91.1: under Moves money (not a RECORD_FIX)
@@ -82,7 +83,8 @@ export function familyFixes(rows, fixes) {
 /**
  * Everything on the page, each record once: [{ key, src, tab, sec, title, who, more, code, amount, … }].
  * rows: the inbox (adminApprovals). p: To do's lists (todo.js approvalParts): fixes [{ x, i, mine }], old [{ x, i }], cells
- * [{ x, i, mine }], credits [{ x, i }], extra [{ x, i }], payers (how many). A fix that is in the inbox and in To do shows once, as its
+ * [{ x, i, mine }], credits [{ x, i }], extra [{ x, i }], payers (how many), and (2.92.6, adminWaitingMoney) seen [{ x, i }] and
+ * others [{ x, i, mine }]. A fix that is in the inbox and in To do shows once, as its
  * inbox row, with To do's card (all its evidence and buttons) in it. A decided one stays where it was, marked done, until the page is
  * opened again.
  */
@@ -102,6 +104,11 @@ export function allItems(rows, p) {
   for (const f of t.old || []) out.push({ key: `fix:${f.x.no}`, src: 'fix', f, tab: 'me', sec: 'one', title: fixTitle(f.x), who: f.x.bp || '', more: 0, code: f.x.no, amount: 0, done: !!f.x.done });
   for (const c of t.credits || []) out.push({ key: `credit:${c.x.no}`, src: 'credit', c, tab: 'me', sec: 'one', title: Number(c.x.amount) < 0 ? 'Take money paid ahead off' : 'Add money paid ahead', who: c.x.bp || '', name: c.x.member || '', more: 0, code: c.x.no || '', amount: Math.abs(Number(c.x.amount || 0)) });
   for (const a of t.extra || []) out.push({ key: `extra:${a.x.id}`, src: 'extra', a, tab: 'me', sec: 'one', title: `${a.x.days} extra ${Number(a.x.days) === 1 ? 'day' : 'days'} to pay`, who: a.x.bp || '', more: 0, code: a.x.callId || '', amount: 0 });
+  // 2.92.6, checks made simple: Claude's "seen in the bank" marks (one full admin says yes or no) and other money waiting for a
+  // different full admin (Confirm, or Reject with a reason), which were on the Nightly check page and the money ledger.
+  // 2.92.6 (the owner, 26 Dec 2026: Claude's seen marks need a second admin): in a two-admin section, never in One admin is enough.
+  for (const s of t.seen || []) out.push({ key: `seen:${s.x.no}`, src: 'seen', s, tab: s.mine ? 'others' : 'me', sec: 'records', title: 'Claude saw it in the bank', who: s.x.bp || '', more: 0, code: s.x.no || '', amount: Number(s.x.amount || 0), done: !!s.x.done });
+  for (const m of t.others || []) out.push({ key: `other:${m.x.no}`, src: 'other', m, tab: m.mine ? 'others' : 'me', sec: 'money', title: m.x.dir === 'in' ? 'Money in to confirm' : 'Money out to confirm', who: '', more: 0, code: [m.x.no, m.x.reason].filter(Boolean).join(' · '), amount: Number(m.x.amount || 0), done: !!m.x.done });
   if (t.payers) out.push({ key: 'payers:all', src: 'payers', n: t.payers, tab: 'me', sec: 'one', title: 'Who pays for whom', who: '', more: 0, code: `${t.payers} to check`, amount: 0 });
   return out;
 }

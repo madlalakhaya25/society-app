@@ -78,9 +78,16 @@ test('the final part is refused while the family would get more than the money s
   await seed({ [`${S}/payments/P-0003`]: { seenOnStatement: { at: new Date(), from: '2026-12-01', to: '2026-12-05', by: 'Claude for Admin A', robot: true } } }, true);
   assert.deepStrictEqual([(await C.call('adminPayoutBanked', PAY)).banked, (await C.call('adminPayoutBanked', PAY)).unseen], [2000, ['P-0003', 'P-0004']]);
   assert.deepStrictEqual((await C.call('adminSeenPending', { sid: SID })).list.map((x) => x.no), ['P-0003']);
-  const ok = await B.call('adminSeenDecide', { sid: SID, no: 'P-0003', seen: true });
-  assert.deepStrictEqual([ok.ok, ok.seen], [true, true]);
-  assert.strictEqual((await readDoc(`${S}/payments/P-0003`)).seenOnStatement.ok.by, 'Admin B');
+  // 2.92.6 (the owner, 26 Dec 2026: Claude's seen marks need a second admin): one full admin accepts, a different one confirms.
+  assert.match(await errOf(B.call('adminSeenDecide', { sid: SID, no: 'P-0003', seen: true })), /accepts Claude's mark first, then a different full admin confirms it/);
+  const acc = await B.call('adminSeenDecide', { sid: SID, no: 'P-0003', seen: true, step: 'accept' });
+  assert.deepStrictEqual([acc.ok, acc.step, acc.counts], [true, 'accepted', false]);
+  assert.strictEqual((await C.call('adminPayoutBanked', PAY)).banked, 2000, 'accepted only: it does not count yet');
+  assert.match(await errOf(B.call('adminSeenDecide', { sid: SID, no: 'P-0003', seen: true, step: 'confirm' })), /You accepted Claude's mark on P-0003/);
+  const ok = await C.call('adminSeenDecide', { sid: SID, no: 'P-0003', seen: true, step: 'confirm' });
+  assert.deepStrictEqual([ok.ok, ok.seen, ok.step, ok.counts], [true, true, 'confirmed', true]);
+  const mk = (await readDoc(`${S}/payments/P-0003`)).seenOnStatement;
+  assert.deepStrictEqual([mk.accepted.by, mk.ok.by], ['Admin B', 'Admin C']);
   assert.strictEqual((await C.call('adminPayoutBanked', PAY)).banked, 3000, 'confirmed by a person: it counts');
   assert.deepStrictEqual((await C.call('adminSeenPending', { sid: SID })).list, []);
   // P-0003's bank line is linked too: R3,000 seen, still less than R3,500.

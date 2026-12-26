@@ -44,7 +44,9 @@ export function moved(v, who = {}, tab = '') {
   // the loading picture and the society's rules. The old Member notice and Help number open it at that part.
   if (v === 'society') return { v: 'society' };
   if (v === 'notice' || v === 'helpcell') return { v: 'society', at: v === 'helpcell' && full ? 'help' : 'notice' };
-  if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
+  // 2.31.0: the nightly money check is for full admins. 2.92.6: its page is folded into Checks on all records, which the old name opens
+  // (at the failing check when a link names it: its tab).
+  if (v === 'nightcheck') return full ? { v: 'fixmoney' } : { v: 'todo' };
   // 2.64.0: Errors and slow calls (super admins and the owner); 2.66.0: Storage and backups (super admins); 2.91.2: both are parts of
   // App health, which super admins and the owner open.
   if (v === 'health') return { v: who.super || who.owner ? 'health' : 'more' };
@@ -52,7 +54,9 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'storage') return who.super ? { v: 'health', at: 'storage' } : { v: 'more' };
   // 2.47.0: Other tasks is only Confirm with one tap now (Needs your approval is on To do), so the old page opens that list.
   if (v === 'othertasks') return full ? { v: 'todo', tab: 'confirm' } : { v: 'more' };
-  if (v === 'othertools') return { v: who.super ? 'othertools' : 'more' }; // 2.47.0: was at the end of Fix the money
+  // 2.47.0: Other tools was a page in More (super admins). 2.92.6: it is the fold "Other tools (super admin)" at the end of Checks on all
+  // records; the old name opens the page there.
+  if (v === 'othertools') return who.super ? { v: 'fixmoney', at: 'tools' } : { v: 'more' };
   // 2.56.1: Admins and PINs, and Privacy and rules, are the owner's (More shows them only to the owner; the server refuses the rest).
   if ((v === 'admins' || v === 'popiastats') && !who.owner) return { v: 'more' };
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
@@ -64,9 +68,9 @@ export function moved(v, who = {}, tab = '') {
 
 /** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. 2.32.0: Families to pay (topay) is in Money. 2.90.0: so are the fixes, Claude's proposals and Payers. */
 export const NAV_GROUP = {
-  todo: 'todo', nightcheck: 'todo', inbox: 'todo', find: 'find', add: 'find', member: 'find',
+  todo: 'todo', nightcheck: 'calls', inbox: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', bankgap: 'calls', fixmoney: 'calls', cash: 'calls', proposals: 'calls', payers: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', othertasks: 'more', how: 'more', log: 'more', health: 'more', thisweek: 'more', pin: 'more', look: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more',
+  more: 'more', othertasks: 'more', how: 'more', log: 'more', health: 'more', thisweek: 'more', pin: 'more', look: 'more', society: 'more', othertools: 'calls', admins: 'more', popiastats: 'more',
 };
 
 /**

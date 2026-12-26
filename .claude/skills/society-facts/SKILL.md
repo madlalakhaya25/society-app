@@ -96,6 +96,12 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   one tap; one reason turns several down. Every two-admin rule still holds for each line. Admins can tap "Ask Claude to fix this" on a
   payment or bank line; Claude answers with a proposal or says why it cannot. Undoing a payment recorded twice needs two admins, in
   Approvals and (since 2.89.0) on To do. Members see nothing new; never in a post.
+- **Claude's "seen in the bank" marks need a second admin** (2.92.6, admins only, **the owner's decision of 26 Dec 2026**): when Claude
+  says a confirmed payment is on the bank statement, it counts (for paying a family too) only after one full admin finds it on the
+  statement and accepts it, and a **different** full admin confirms it, in Approvals (never the admin who accepted, never the admin
+  Claude works for, never about their own membership; a super admin alone while "Super admin confirms alone" is on). "Not seen" takes
+  the mark off with one admin. A mark on a payment still waiting for its check needs one admin, because the payment itself still needs
+  a second admin. Marks confirmed before 2.92.6 still count. Never in a post.
 - **Super admin confirms alone** (2.89.0, admins only, **the owner's decision of 26 Dec 2026**: "super admin can do it alone.. or two normal
   admins... for now"): a switch under More > Society settings, **off** until a super admin switches it on, and to be switched off again when
   all is clean. While on, a super admin alone confirms payments, top-ups, Claude's proposals, Approvals, fixes, cellphone changes,

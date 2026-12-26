@@ -7,12 +7,12 @@ import assert from 'node:assert';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { bankedFor, seenIn, seenCounts, seenPending } from '../../supabase/functions/api/lib/banked.js';
 import { notSeenInBank } from '../../supabase/functions/api/lib/nightcheck.js';
-import { adminMarkSeen, adminSeenDecide, adminSeenPending } from '../../supabase/functions/api/lib/money.js';
+import { adminMarkSeen, adminSeenDecide, adminSeenPending, adminWaitingMoney } from '../../supabase/functions/api/lib/money.js';
 import { ROBOT_ACTIONS } from '../../supabase/functions/api/lib/robot.js';
 import { memDb } from './memdb.mjs';
 
 const SID = 'demo', S = `societies/${SID}`;
-const A = 'a@test.local', B = 'b@test.local', L = 'l@test.local';
+const A = 'a@test.local', B = 'b@test.local', C = 'c@test.local', L = 'l@test.local';
 const ROBOT_MARK = { at: new Date('2026-12-06T08:00:00Z'), from: '2026-12-01', to: '2026-12-05', by: 'Claude for Owner Person', robot: true };
 const PERSON_MARK = { at: new Date('2026-12-06T08:00:00Z'), from: '2026-12-01', to: '2026-12-05', by: 'Admin B' };
 const pay = (no, bp, more) => ({ no, bp, amount: 75, status: 'confirmed', paidOn: '2026-12-02', method: 'EFT', items: ['L-0005'], applied: { paid: ['L-0005'] }, ...more });
@@ -57,6 +57,7 @@ function world() {
     [S]: { name: 'Demo', levy: 75, regFee: 65, popiaVersion: '2' },
     [`${S}/admins/${A}`]: { email: A, name: 'Owner Person', role: 'full', super: true, popia: { version: '2' } },
     [`${S}/admins/${B}`]: { email: B, name: 'Admin B', role: 'full', popia: { version: '2' } },
+    [`${S}/admins/${C}`]: { email: C, name: 'Admin C', role: 'full', bp: 'BP-0405', popia: { version: '2' } },
     [`${S}/admins/${L}`]: { email: L, name: 'Limited L', role: 'limited', popia: { version: '2' } },
     [`${S}/payments/P-0051`]: pay('P-0051', 'BP-0401', { seenOnStatement: ROBOT_MARK }),
     [`${S}/payments/P-0052`]: pay('P-0052', 'BP-0402', { status: 'to-check', seenOnStatement: ROBOT_MARK }),
@@ -87,25 +88,91 @@ test("the list of Claude's marks waiting for a person: numbers only, oldest firs
   assert.deepStrictEqual(Object.keys(r.list[0]).sort(), ['amount', 'bp', 'from', 'method', 'no', 'paidOn', 'status', 'to']);
 });
 
-test('"Yes, seen in the bank": any full admin; the mark then counts and the confirmation is logged', async () => {
-  const r = await adminSeenDecide(as(B, { no: 'P-0051', seen: true }));
-  assert.deepStrictEqual([r.ok, r.seen, r.from, r.to], [true, true, '2026-12-01', '2026-12-05']);
-  const m = P('P-0051').seenOnStatement;
-  assert.deepStrictEqual([m.robot, m.by, m.from, m.ok.by, m.ok.email], [true, 'Claude for Owner Person', '2026-12-01', 'Admin B', B], "Claude's mark is kept, with who confirmed it");
+test('"Yes, seen in the bank" on a waiting payment: one full admin (the payment still needs its own check); decided once', async () => {
+  const r = await adminSeenDecide(as(A, { no: 'P-0052', seen: true }));
+  assert.deepStrictEqual([r.ok, r.seen, r.step, r.counts, r.from, r.to], [true, true, 'confirmed', true, '2026-12-01', '2026-12-05']);
+  const m = P('P-0052').seenOnStatement;
+  assert.deepStrictEqual([m.robot, m.by, m.from, m.ok.by, m.ok.email], [true, 'Claude for Owner Person', '2026-12-01', 'Owner Person', A], "Claude's mark is kept, with who said yes");
   assert.ok(seenCounts(m));
-  // The owner Claude works for may confirm too: Claude is not an admin, so any full admin decides.
-  await adminSeenDecide(as(A, { no: 'P-0052', seen: true }));
-  assert.ok(seenCounts(P('P-0052').seenOnStatement));
-  assert.deepStrictEqual(logs().map((l) => [l.action, l.details, l.admin]), [
-    ["Confirmed Claude's mark: seen in the bank", 'P-0051, statement 2026-12-01 to 2026-12-05', 'Admin B'],
-    ["Confirmed Claude's mark: seen in the bank", 'P-0052, statement 2026-12-01 to 2026-12-05', 'Owner Person']]);
+  assert.deepStrictEqual(logs().map((l) => [l.action, l.details, l.admin]), [["Confirmed Claude's mark: seen in the bank", 'P-0052, statement 2026-12-01 to 2026-12-05', 'Owner Person']]);
   // Decided once: again, or on a person's own mark, or with no mark, is refused.
-  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0051', seen: false })), /no mark from Claude waiting for a person/);
-  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0053', seen: true })), /no mark from Claude waiting for a person/);
-  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0054', seen: true })), /no mark from Claude waiting for a person/);
+  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0052', seen: false })), /no mark from Claude waiting for a person/);
+  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0053', seen: true, step: 'accept' })), /no mark from Claude waiting for a person/);
+  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0054', seen: true, step: 'accept' })), /no mark from Claude waiting for a person/);
   await assert.rejects(adminSeenDecide(as(A, { no: 'P-0051' })), /Say whether it is in the bank/);
   await assert.rejects(adminSeenDecide(as(A, { no: 'nonsense', seen: true })), /Unknown payment/);
-  assert.deepStrictEqual((await adminSeenPending(as(B, {}))).list, []);
+});
+
+/* ---------- 2.92.6: the owner's decision of 26 Dec 2026, "Claude's seen marks need a second admin" ---------- */
+
+test("a confirmed payment: one full admin accepts Claude's mark, a different full admin confirms it; only the confirm makes it count", async () => {
+  // A Yes without the step, or the wrong step, is refused and changes nothing.
+  await assert.rejects(adminSeenDecide(as(B, { no: 'P-0051', seen: true })), /accepts Claude's mark first, then a different full admin confirms it/);
+  await assert.rejects(adminSeenDecide(as(B, { no: 'P-0051', seen: true, step: 'confirm' })), /accepts Claude's mark first/);
+  assert.ok(!P('P-0051').seenOnStatement.accepted && !P('P-0051').seenOnStatement.ok);
+  // The admin Claude works for may accept (like Claude's proposals).
+  const r1 = await adminSeenDecide(as(A, { no: 'P-0051', seen: true, step: 'accept' }));
+  assert.deepStrictEqual([r1.step, r1.counts], ['accepted', false]);
+  let m = P('P-0051').seenOnStatement;
+  assert.deepStrictEqual([m.accepted.by, m.accepted.email, !!m.ok], ['Owner Person', A, false]);
+  assert.ok(seenPending(m) && !seenCounts(m), 'accepted is not seen: it does not count yet');
+  assert.deepStrictEqual(notSeenInBank({ payments: [P('P-0051')], deposits: [], statementLines: [], statements: [{ from: '2026-12-01', to: '2026-12-05' }] }, Date.parse('2026-12-20T08:00:00Z')).payments.map((p) => p.no), ['P-0051']);
+  await assert.rejects(adminSeenDecide(as(B, { no: 'P-0051', seen: true, step: 'accept' })), /already accepted Claude's mark/);
+  // Who accepted cannot confirm; nor can the admin Claude works for (here the same person).
+  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0051', seen: true, step: 'confirm' })), /You accepted Claude's mark on P-0051. A different full admin must confirm it/);
+  assert.ok(!P('P-0051').seenOnStatement.ok);
+  const r2 = await adminSeenDecide(as(B, { no: 'P-0051', seen: true, step: 'confirm' }));
+  assert.deepStrictEqual([r2.step, r2.counts], ['confirmed', true]);
+  m = P('P-0051').seenOnStatement;
+  assert.deepStrictEqual([m.accepted.email, m.ok.email, !!m.ok.alone], [A, B, false]);
+  assert.ok(seenCounts(m));
+  assert.deepStrictEqual(logs().map((l) => [l.action, l.details, l.admin]), [
+    ["Accepted Claude's mark: seen in the bank", 'P-0051, statement 2026-12-01 to 2026-12-05. A different full admin confirms it', 'Owner Person'],
+    ["Confirmed Claude's mark: seen in the bank", 'P-0051, statement 2026-12-01 to 2026-12-05, accepted by Owner Person', 'Admin B']]);
+});
+
+test("the admin Claude works for never confirms; never your own membership; Claude and limited admins never; Not seen is one admin", async () => {
+  await adminSeenDecide(as(B, { no: 'P-0051', seen: true, step: 'accept' }));
+  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0051', seen: true, step: 'confirm' })), /Claude works for you, so you can accept its marks but never confirm them/);
+  await assert.rejects(adminSeenDecide(robot({ no: 'P-0051', seen: true, step: 'confirm' })), { code: 'permission-denied' });
+  await assert.rejects(adminSeenDecide(as(L, { no: 'P-0051', seen: true, step: 'confirm' })), { code: 'permission-denied' });
+  assert.ok(!P('P-0051').seenOnStatement.ok);
+  // Admin C's own membership is BP-0405: neither step.
+  docs[`${S}/payments/P-0055`] = pay('P-0055', 'BP-0405', { seenOnStatement: ROBOT_MARK });
+  await assert.rejects(adminSeenDecide(as(C, { no: 'P-0055', seen: true, step: 'accept' })), /about your own membership/);
+  await adminSeenDecide(as(B, { no: 'P-0055', seen: true, step: 'accept' }));
+  await assert.rejects(adminSeenDecide(as(C, { no: 'P-0055', seen: true, step: 'confirm' })), /about your own membership/);
+  // A different full admin confirms P-0051.
+  await adminSeenDecide(as(C, { no: 'P-0051', seen: true, step: 'confirm' }));
+  assert.ok(seenCounts(P('P-0051').seenOnStatement));
+  // Not seen: one full admin, also after an accept.
+  await adminSeenDecide(as(B, { no: 'P-0055', seen: false }));
+  assert.deepStrictEqual([P('P-0055').seenOnStatement, P('P-0055').seenNot.by], [null, 'Admin B']);
+});
+
+test('"Super admin confirms alone" (on): the super admin accepts and confirms, still two steps, kept as alone; never their own membership', async () => {
+  docs[S].superAlone = { on: true, by: 'Owner Person', at: new Date() };
+  docs[`${S}/admins/${A}`].bp = 'BP-0499';
+  await adminSeenDecide(as(A, { no: 'P-0051', seen: true, step: 'accept' }));
+  assert.match(logs()[0].details, /A super admin, or a different full admin, confirms it/);
+  await adminSeenDecide(as(A, { no: 'P-0051', seen: true, step: 'confirm' }));
+  const m = P('P-0051').seenOnStatement;
+  assert.ok(seenCounts(m) && m.ok.alone && m.ok.alone.byEmail === A);
+  assert.match(logs()[1].details, /confirmed alone by a super admin/);
+  // Admin B is not a super admin: the setting changes nothing for them.
+  docs[`${S}/payments/P-0056`] = pay('P-0056', 'BP-0406', { seenOnStatement: ROBOT_MARK });
+  await adminSeenDecide(as(B, { no: 'P-0056', seen: true, step: 'accept' }));
+  await assert.rejects(adminSeenDecide(as(B, { no: 'P-0056', seen: true, step: 'confirm' })), /You accepted Claude's mark/);
+  docs[`${S}/payments/P-0057`] = pay('P-0057', 'BP-0499', { seenOnStatement: ROBOT_MARK });
+  await assert.rejects(adminSeenDecide(as(A, { no: 'P-0057', seen: true, step: 'accept' })), /about your own membership/);
+});
+
+test("a person cannot mark it seen instead (refused since 2.92.4); marks confirmed before this release still count", async () => {
+  const before = structuredClone(P('P-0051').seenOnStatement);
+  await assert.rejects(adminMarkSeen(as(B, { nos: ['P-0051'], from: '2026-12-01', to: '2026-12-05' })), /taken away with "Save this check"/);
+  assert.deepStrictEqual(P('P-0051').seenOnStatement, before);
+  assert.ok(!seenCounts(P('P-0051').seenOnStatement));
+  assert.ok(seenCounts({ ...ROBOT_MARK, ok: { by: 'Admin B', email: B, at: new Date('2026-12-10T08:00:00Z') } }), 'ok.by counts, as before');
 });
 
 test('"Not seen" takes the mark off, is logged, and Claude does not mark that payment again (a person cannot mark it either, since 2.92.4)', async () => {
@@ -120,4 +187,32 @@ test('"Not seen" takes the mark off, is logged, and Claude does not mark that pa
   await assert.rejects(adminMarkSeen(as(B, { nos: ['P-0051', 'P-0054'], from: '2026-12-01', to: '2026-12-05' })), /taken away with "Save this check"/);
   assert.strictEqual(P('P-0051').seenOnStatement, null);
   assert.ok(seenPending(P('P-0054').seenOnStatement), "Claude's mark still waits for a person's Yes");
+});
+
+/* ---------- 2.92.6: what waits for a yes outside the inbox, for Approvals' rows ---------- */
+
+test("Approvals' rows: Claude's seen marks and other money waiting, read for full admins only; who recorded it cannot confirm it", async () => {
+  const other = (no, by, more) => ({ no, dir: 'out', amount: 40, day: '2026-12-03', reason: 'Bank charges', bankRef: 'FEE', status: 'to-check', recordedBy: by === A ? 'Owner Person' : 'Admin B', recordedByEmail: by, ...more });
+  docs[`${S}/others/M-0003`] = other('M-0003', B);
+  docs[`${S}/others/M-0004`] = other('M-0004', A, { dir: 'in', amount: 120, reason: 'Printing paid back' });
+  docs[`${S}/others/M-0002`] = other('M-0002', B, { status: 'confirmed' });
+  assert.ok(!ROBOT_ACTIONS.has('adminWaitingMoney'));
+  await assert.rejects(adminWaitingMoney(robot({})), { code: 'permission-denied' });
+  await assert.rejects(adminWaitingMoney(as(L, {})), { code: 'permission-denied' });
+  const r = await adminWaitingMoney(as(B, {}));
+  assert.deepStrictEqual(r.seen.map(({ step, acceptedBy, block, mine, ...x }) => x), (await adminSeenPending(as(B, {}))).list, 'the same marks as the old list, read with one filtered query');
+  assert.deepStrictEqual(r.others.map((o) => [o.no, o.dir, o.amount, !!o.mine]), [['M-0003', 'out', 40, true], ['M-0004', 'in', 120, false]], 'only money still waiting');
+  assert.deepStrictEqual(r.counts, { seen: 2, others: 1, mine: 1 });
+  // Nothing is changed by reading, and no log line is written.
+  assert.strictEqual(logs().length, 0);
+  assert.strictEqual(docs[`${S}/others/M-0003`].status, 'to-check');
+  // Each mark says its step; who cannot take it says why (2.92.6). Once decided, a mark is no longer listed.
+  assert.deepStrictEqual(r.seen.map((x) => [x.no, x.step, !!x.mine]), [['P-0051', 'accept', false], ['P-0052', 'one', false]]);
+  await adminSeenDecide(as(B, { no: 'P-0051', seen: true, step: 'accept' }));
+  const w = await adminWaitingMoney(as(B, {}));
+  assert.deepStrictEqual([w.seen[0].step, w.seen[0].acceptedBy, w.seen[0].mine, w.seen[0].block], ['confirm', 'Admin B', true, "You accepted Claude's mark on P-0051. A different full admin must confirm it."]);
+  assert.deepStrictEqual(w.counts, { seen: 1, others: 1, mine: 2 });
+  assert.ok(!(await adminWaitingMoney(as(C, {}))).seen[0].mine, 'a different full admin confirms it');
+  await adminSeenDecide(as(C, { no: 'P-0051', seen: true, step: 'confirm' }));
+  assert.deepStrictEqual((await adminWaitingMoney(as(A, {}))).seen.map((x) => x.no), ['P-0052']);
 });

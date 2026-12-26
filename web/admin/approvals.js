@@ -52,14 +52,15 @@
 // A row is what is wrong in plain words with the amount on the right, then who and the code small and grey. Tapped, it opens in place (one
 // at a time) with its slip, bank line and buttons. The bar at the bottom shows only when something is ticked. No rule, limit or server
 // call changed.
-import { esc, R, nameCase } from './format.js';
+import { esc, R, nameCase, fmtDate } from './format.js';
 import { S, $ } from './state.js';
 import { icon } from './ui.js';
 import { view, loading, run, toast, twoStep, loadTodo, loadExtras, roster } from './shell.js';
 import { sendInBatches, summaryText, afterStopText } from './apbatch.js';
 import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, skipNote, DROP_WHY, dropProblem, dropRows, dropAsk, mineOf, UNACCEPT_STEP } from './apwarn.js';
 import { askText, fixCard, cellCard, creditCard } from './todoitems.js';
-import { approvalParts, paintNext } from './todo.js';
+import { approvalParts, paintNext, loadWaitMoney } from './todo.js';
+import { seenDecide } from './nightcheck.js';
 import { moreHtml, moreWire } from './todomore.js';
 import { extraCard } from './flags.js';
 import { approvers } from './payouts.js';
@@ -98,6 +99,8 @@ async function readAll(still) {
   await Promise.all([load(), loadTodo().catch((e) => toast(e.message, 'err'))]);
   if (!still()) return;
   paint(last || {});
+  await loadWaitMoney(true); // 2.92.6: Claude's seen marks and other money waiting (two small reads, after the heavy ones)
+  if (!still()) return;
   await loadExtras().catch((e) => toast(e.message, 'err'));
   if (!still()) return;
   reading = false; paint(last || {});
@@ -214,6 +217,8 @@ function panelHtml(it, warn) {
   if (it.src === 'extra') return extraCard(it.a.x, it.a.i);
   if (it.src === 'payers') return moreHtml('payerlinks');
   if (it.src === 'fix') return fixCard(it.f.x, it.f.i);
+  if (it.src === 'seen') return seenPanel(it.s.x);
+  if (it.src === 'other') return otherPanel(it.m.x, it.m.mine);
   const r = it.r, page = PAGE[r.group], step = stepOf(r);
   const facts = `<div class="fix">${evs.get(r.key) || inlineOf(r.key)}<p>${esc(r.what)}</p>${r.why ? `<p class="mwhy">Why: ${esc(r.why)}</p>` : ''}</div>`;
   return `${facts}
@@ -221,6 +226,45 @@ function panelHtml(it, warn) {
     ${step ? `<p class="${r.state === 'refused' && !r.calm ? 'msg err' : 'muted'} mdesc">${esc(step)}</p>` : ''}
     ${it.f ? fixCard(it.f.x, it.f.i) : actsHtml(r)}
     <div class="mlinks">${page ? `<button class="link inl" type="button" data-go="${esc(page[0])}">By hand: ${esc(page[1])}</button>` : ''}</div>`;
+}
+/**
+ * 2.92.6, checks made simple: one of Claude's "seen in the bank" marks (was the card "Claude saw these in the bank" on the Nightly check
+ * page). The owner, 26 Dec 2026: Claude's seen marks need a second admin. On a confirmed payment one full admin accepts it and a different
+ * full admin confirms it (x.step accept, then confirm); on a payment still waiting for a check one admin says yes (x.step one: the payment
+ * still needs its own second admin). Not seen: one admin. x.block: why this admin cannot take the next step (the server checks the same,
+ * adminSeenDecide). Claude cannot. Numbers only, never members' names.
+ */
+const SEEN_YES = { accept: 'Accept: seen in the bank', confirm: 'Confirm: seen in the bank', one: 'Yes, seen in the bank' };
+function seenPanel(x) {
+  const no = esc(x.no), step = x.step || 'one';
+  const yes = x.block ? `<p class="muted">${esc(x.block)}</p>` : `<button class="btn" type="button" data-apseen="${no}" data-yes="1" data-step="${esc(step)}">${SEEN_YES[step] || SEEN_YES.one}</button>`;
+  const done = x.done ? '<p class="msg ok">Done.</p>' : `<div class="row">${yes}<button class="btn alt" type="button" data-apseen="${no}">Not seen</button></div>`;
+  const how = step === 'one' ? 'It does not count until a full admin finds it on the statement and taps Yes. The payment still needs its own check.'
+    : step === 'confirm' ? `Accepted by ${x.acceptedBy || 'an admin'}. It counts, for paying a family too, once a different full admin finds it on the statement and confirms it.`
+      : 'Two admins: one finds it on the statement and accepts it, a different full admin confirms it. Only then does it count.';
+  return `<div class="fix"><p><b>${no} · ${esc(R(x.amount))}</b> · ${esc(x.bp)} · paid ${esc(fmtDate(x.paidOn) || x.paidOn)}${x.status === 'to-check' ? ' · still waiting for a check' : ''}</p>
+    <p>Claude: on the statement ${esc(fmtDate(x.from) || x.from)} to ${esc(fmtDate(x.to) || x.to)}.</p>
+    <p class="muted">${esc(how)} Not seen takes Claude's mark off.</p></div>
+    ${done}<div class="mlinks"><button class="link inl" type="button" data-go="bankgap">Open the statement</button>${x.bp ? `<button class="link inl" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>` : ''}</div>`;
+}
+/**
+ * 2.92.6: other money waiting for a second admin (was under "Waiting for a second admin" on the money ledger, which still lists it). A
+ * different full admin confirms it, or a super admin alone when that is on; Reject needs a reason (adminOtherDecide checks both).
+ */
+function otherPanel(x, mine) {
+  const no = esc(x.no);
+  const acts = x.done ? '<p class="msg ok">Done.</p>' : mine ? '<p class="muted">Another admin confirms this one.</p>'
+    : `<div class="row"><button class="btn" type="button" data-apother="${no}" data-step="confirm">Confirm</button><button class="btn bad" type="button" data-apother="${no}" data-step="reject">Reject</button></div><p class="muted">Confirming puts it in the ledger now.</p>`;
+  return `<div class="fix"><p><b>${x.dir === 'in' ? 'Money in' : 'Money out'}: ${esc(x.reason)}</b> · ${esc(R(x.amount))}</p>
+    <p class="muted mdesc">${esc([x.no, fmtDate(x.day) || x.day, x.bankRef ? `ref ${x.bankRef}` : '', x.recordedBy ? `recorded by ${x.recordedBy}` : ''].filter(Boolean).join(' · '))}${x.own ? '. You confirm this one alone; it is kept in the log as confirmed alone by a super admin' : ''}</p></div>
+    ${acts}<div class="mlinks"><button class="link inl" type="button" data-go="ledger">Open the money ledger</button></div>`;
+}
+/** A seen mark or other money decided here: it stays on the page marked Done, and is in Done (apdone.js). */
+function decidedHere(it, how) {
+  const x = it.src === 'seen' ? it.s.x : it.m.x;
+  x.done = true; S.approvals = null;
+  noteDone({ key: it.key, title: it.title, amount: it.amount, who: it.who, code: it.code, how });
+  openKey = ''; paint(last || {});
 }
 /** The buttons of an opened row: the same steps as the bar at the bottom, for this row only. */
 function actsHtml(r) {
@@ -533,6 +577,23 @@ function wireRows(box, o) {
     };
   });
   moreWire(box, 'confirm'); // To do's cards: extra days and who pays for whom
+  // 2.92.6: Claude's seen marks and other money waiting, decided on their row.
+  box.querySelectorAll('[data-apseen]').forEach((b) => {
+    b.onclick = () => twoStep(b, async () => {
+      const it = items.find((x) => x.key === `seen:${b.dataset.apseen}`), yes = !!b.dataset.yes;
+      const did = it ? await seenDecide(b.dataset.apseen, yes, yes ? b.dataset.step : '') : '';
+      if (did) decidedHere(it, did === 'accepted' ? 'Accepted: a different admin confirms it' : did === 'confirmed' ? 'Seen in the bank' : 'Mark taken off');
+    });
+  });
+  box.querySelectorAll('[data-apother]').forEach((b) => {
+    const no = b.dataset.apother, it = () => items.find((x) => x.key === `other:${no}`);
+    b.onclick = b.dataset.step === 'confirm'
+      ? () => twoStep(b, () => run('adminOtherDecide', { no, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); if (it()) decidedHere(it(), 'Confirmed'); }, (e) => toast(e.message, 'err')))
+      : async () => {
+        const note = await askText('Reject this?', { label: 'Why? (the admin who recorded it sees this)', reasons: 'notOther', ok: 'Reject', danger: true }); if (!note) return;
+        run('adminOtherDecide', { no, decision: 'rejected', note }, 'Saving…').then(() => { toast('Rejected'); if (it()) decidedHere(it(), 'Rejected'); }, (e) => toast(e.message, 'err'));
+      };
+  });
 }
 
 function wire(o) {

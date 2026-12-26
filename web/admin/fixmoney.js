@@ -10,17 +10,25 @@
 // 2.84.0: a line to Claude's proposals (proposals.js): Claude proposes, a full admin accepts, a different full admin confirms.
 // 2.84.2: Claude's flags (claudeflags.js), warnings only: a full admin dismisses each with why.
 // 2.90.0: it is part 2 of Money > Bank and fixes, "Checks on all records"; every row, step and call is the same.
-import { esc, fmtWhen } from './format.js';
+// 2.92.6, checks made simple (the owner, 26 Dec 2026: the check drop-downs are "too information centric... the way it's displayed is
+// tedious"): the one page for the checks. Its head says when the nightly check last ran, with Run it now (the Nightly check page is
+// folded in here; its old name opens this page). The 14 nightly checks show as 6 lines (checklines.js): closed, what is wrong, the
+// count, the amount and one button; opened, one line per thing found, each with its own button, and its facts behind "Facts". The
+// checks that passed are one line, "11 of 14 fine"; the five quiet checks show only when they fail. The usedLine and holdChain repairs
+// did their work: their rows are hidden here (the server keeps them, and anything of theirs waiting is in Approvals). Other tools (More,
+// Super admin) are a fold at the end, "Other tools (super admin)", with the bank line keys and the old one-tap ties.
+import { esc, fmtWhen, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
-import { view, backMore, loading, run, toast, twoStep, sentToSecond, waitSlot } from './shell.js';
+import { view, loading, run, toast, twoStep, sentToSecond, waitSlot } from './shell.js';
 import { icon } from './ui.js';
 import { recountText } from './robotread.js';
-import { WHAT_TO_DO } from './nightcheck.js';
+import { loadMoneyCheck, runMoneyCheckNow } from './nightcheck.js';
 import { runCheckBtn } from './usedline.js';
 import { askText } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
-import { casesHtml, affected, affectedHtml, goButton } from './casetext.js';
-import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount, checkGo } from './fixtext.js';
+import { casesHtml, affectedHtml } from './casetext.js';
+import { TOOLS, DROP, PLACEHOLDER, ABOUT, HIDDEN_TOOLS, checkText, hintRows, problemRows, toFix } from './fixtext.js';
+import { checkLines, lineKey, fineWords, fineList, WHAT_TO_DO } from './checklines.js';
 import { topUpSection } from './topup.js';
 import { flagsInto } from './todomore.js';
 import { bankHead } from './bankplaces.js'; // 2.90.0
@@ -32,26 +40,31 @@ import { wireKeys } from './bankacts.js';
 
 const tool = (id) => TOOLS.find((t) => t[0] === id);
 /** The quick wins (26 Dec 2026): what each row's old "What happens" and "About this fix" said, once, at the bottom of the page (80 words at most). */
-export const HOW = 'Each row is something the nightly check or a repair found, over every record. Tap a row: what is wrong, one button to where it is fixed, and the members it is about. A repair has three steps: Check (nothing is saved), Send for approval with a reason, and a different full admin approves it in Approvals. Nothing changes before that. A row goes away once the next nightly check finds it right.';
+export const HOW = 'Each line is a nightly check that found something, or a repair. Tap a line: one line per thing found, each with its own button, and its facts behind Facts. A repair has three steps: Check (nothing is saved), Send for approval with a reason, and a different full admin approves it in Approvals. Nothing changes before that. A line goes away once the next nightly check finds it right.';
 
 /**
  * 2.90.0: part 2 of Bank and fixes, "Checks on all records" (it was More > Fix the money): everything that looks at every record and not
  * at one statement, so its numbers are never added to the statement's. Read only when it is opened, and one after another, never all at
- * once (heavy reads together timed out on 23 December 2026): the checks and repairs, payments smaller than their bank line, Claude's
- * flags, then money not linked to a member. Old ties and the bank line keys are read when their fold is opened.
- * at: a row to open ('t-moneyOut'), or 'deposits' (the old Bank deposits): that box first.
+ * once (heavy reads together timed out on 23 December 2026): the repairs, the last nightly check (kept for 2 minutes, often read
+ * already), payments smaller than their bank line, Claude's flags, then money not linked to a member. Old ties and the bank line keys
+ * are read when their fold is opened.
+ * at: a line or row to open ('c-bank', 't-moneyOut'; an old check name, 'c-calls', opens its line), 'deposits' (the old Bank deposits):
+ * that box first, or 'tools' (the old Other tools page): its fold, open.
  */
 export async function fixMoneyView(at = '') {
   view(`<section>${bankHead('fixmoney')}${waitSlot()}<p class="muted lead0">About every record, not only this statement. Not part of the statement's total.</p>
     <div id="fm">${loading()}</div><div id="fm-tu"></div><div id="fm-cf"></div><div id="dep"></div>
-    ${superAdmin() ? `<h2 class="sec">Once in a while</h2>${lookHtml()}${keysHtml()}` : ''}
-    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('nightcheck', 'Nightly check', 'Every check, and run it now')}${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('proposals', "Claude's proposals", 'One card each, the switch, and the ones decided')}</div>
-    <details class="card fold"><summary><h2>How this works</h2></summary><p>${esc(HOW)}</p></details></section>`);
+    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('proposals', "Claude's proposals", 'One card each, the switch, and the ones decided')}</div>
+    <details class="card fold"><summary><h2>How this works</h2></summary><p>${esc(HOW)}</p></details>
+    ${superAdmin() ? toolsHtml(at === 'tools') : ''}</section>`);
   S.cur = 'fixmoney';
   const here = $('fm'), again = () => fixMoneyView(), left = () => !here.isConnected;
-  wireLook(again); wireKeys(again);
+  if (superAdmin()) { wireLook(again); wireKeys(again); wireOther(); }
+  if (at === 'tools' && $('fm-tools')) $('fm-tools').scrollIntoView({ block: 'start' });
   if (at === 'deposits') { await depositsBox(); if (left()) return; $('dep').scrollIntoView({ block: 'start' }); }
-  await load(at); if (left()) return;
+  // 2.38.0: "Run the money check now" after a repair opens this page and runs it once (not again on Back).
+  if (S.mcRunNow) { S.mcRunNow = false; await runMoneyCheckNow(); if (left()) return; }
+  await load(/^c-/.test(at) ? lineKey(at.slice(2)) : at === 'tools' ? '' : at); if (left()) return;
   await topUpSection($('fm-tu')); if (left()) return;
   // 2.84.2: every flag Claude left (open, and dismissed in the last 30 days), with Dismiss (claudeflags.js).
   await flagsInto($('fm-cf'), { dismissed: true }); if (left()) return;
@@ -59,48 +72,86 @@ export async function fixMoneyView(at = '') {
   else $('dep').scrollIntoView({ block: 'start' });
 }
 
+/** The repairs (adminFixMoney), then the last nightly check (one after the other, never at the same moment). */
 async function load(openKey = '') {
   const box = $('fm'); if (!box) return;
   let o;
   try { o = await run('adminFixMoney', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
   if (!box.isConnected) return;
-  paint(o || {}, openKey);
+  const mc = await loadMoneyCheck();
+  if (!box.isConnected) return;
+  paint(o || {}, mc, openKey);
   const row = openKey && [...box.querySelectorAll('[data-fmrow]')].find((r) => r.dataset.fmrow === openKey);
   if (row) row.scrollIntoView({ block: 'start' });
 }
 
 /**
- * The page (2.47.0, the owner: "too long and unclear"): how many things to fix, one line for each (tap to open it), what
- * waits for approval as one line to To do > Needs your approval, then the checks that are fine, closed.
+ * The last nightly check for the lines: the full record (every check, passed or not) when it could be read, else what adminFixMoney
+ * says (the failed checks, and how many passed).
  */
-function paint(o, openKey) {
-  // 2.42.1: clearNotes, lines also clear (bank lines already in the ledger as one other money entry), shown with the fine checks.
-  const rows = problemRows(o), fine = fineCount(o), waiting = o.waiting || [], forMe = waiting.filter((w) => !w.mine).length, c = o.check;
-  const when = c && c.at ? `Checked ${fmtWhen(c.at)}` : 'The nightly check has not run yet';
-  $('fm').innerHTML = `<p class="muted lead0"><b>${esc(toFix(rows.length))}</b> · ${esc(when)}</p>
-    ${rows.length ? `<div class="fmlist">${rows.map((r) => rowHtml(r, r.key === openKey)).join('')}</div>` : ''}
-    ${waiting.length ? `<button type="button" class="othert" data-go="todo" data-tab="second"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${forMe ? `Approvals: ${forMe} for you` : `Approvals: ${waiting.length} with another admin`}<small>Fixes already sent</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
-    ${fine ? `<details class="acc grp" id="fm-fine"><summary><span>${icon('check')} ${fine} ${fine === 1 ? 'check is' : 'checks are'} fine</span></summary>${[...(o.clear || []), ...(o.clearNotes || [])].map((t) => `<p>${esc(t)}</p>`).join('')}${c && c.passed ? `<p>${c.passed} of the nightly checks</p>` : ''}</details>` : ''}
-    ${c && c.unchecked ? `<p class="msg warn">${c.unchecked} nightly ${c.unchecked === 1 ? 'check' : 'checks'} could not run.</p>` : ''}`;
-  $('fm').querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
-}
-
-/** One problem: a line (what it is, how many), and inside it what is wrong, its one button, then what was found. */
-function rowHtml(r, open) {
-  const chip = r.waiting ? '<small class="chip info">Sent</small>' : r.count ? `<small class="chip warn">${r.count}</small>` : '';
-  return `<details class="acc fmrow" data-fmrow="${esc(r.key)}"${open ? ' open' : ''}><summary><span class="fmt">${esc(r.title)}</span>${chip}</summary><div class="fmbody">${r.kind === 'check' ? checkBody(r.item) : toolBody(r.item)}</div></details>`;
-}
+const nightly = (o, mc) => (mc && Array.isArray(mc.checks) ? mc
+  : o.check ? { at: o.check.at, checks: [...(o.checks || []).map((c) => ({ ...c, status: 'fail' })), ...Array.from({ length: Number(o.check.passed || 0) }, (_, i) => ({ id: `passed${i}`, status: 'ok' }))] } : null);
 
 /**
- * Inside a nightly check that found something: what is wrong in one line, the one button (it lands on the thing: fixtext.js checkGo),
- * the members it affects, each thing found as a line that opens to its facts (2.49.0), and what to do in one grey paragraph. The quick
- * wins (26 Dec 2026): no headings, no "What happens" (said once at the bottom of the page), the button above the things found.
+ * The page: its head (when the nightly check last ran, Run it now), how many things to fix, one line for each (a nightly check line
+ * that failed, or a repair with something to do; tap to open it), what waits for approval as one line to Approvals, then one closed
+ * line for everything that is fine.
  */
-function checkBody(c) {
-  const [, wrong] = CHECK_ROW[c.id] || ['', c.title], found = c.cases || (c.items || []).map((text) => ({ text })), more = c.count - found.length, bps = affected(found);
-  return `<p>${esc(wrong)}</p>${goButton(checkGo(c.id, bps))}${affectedHtml(bps, more > 0 ? more : 0)}
-    ${found.length ? `${casesHtml(found)}${more > 0 ? `<p class="muted">The first ${found.length} of ${c.count}. The nightly check has more.</p>` : ''}` : ''}
-    <p class="muted fmdo"><b>What to do:</b> ${esc(WHAT_TO_DO[c.id] || 'Ask a developer.')}</p>`;
+function paint(o, mc, openKey) {
+  const c = nightly(o, mc), k = checkLines(c), hidden = HIDDEN_TOOLS.map((id) => tool(id)[2]);
+  const tools = problemRows(o).filter((r) => r.kind === 'tool' && !HIDDEN_TOOLS.includes(r.item.id));
+  const waiting = o.waiting || [], forMe = waiting.filter((w) => !w.mine).length;
+  const clear = [...(o.clear || []).filter((t) => !hidden.includes(t)), ...(o.clearNotes || [])];
+  const when = c && c.at ? `Last run ${fmtWhen(c.at)}${c.by ? `, by ${c.by}` : ''}` : 'The nightly check has not run yet';
+  const n = k.bad.length + tools.length;
+  $('fm').innerHTML = `<div class="ckhead"><p class="muted">${esc(when)}</p><button class="mini alt" type="button" id="fm-run">Run it now</button></div>
+    <p class="lead0"><b>${esc(toFix(n))}</b></p>
+    ${n ? `<div class="fmlist">${k.bad.map((l) => lineHtml(l, lineKey(l.id) === openKey)).join('')}${tools.map((r) => rowHtml(r, r.key === openKey)).join('')}</div>` : ''}
+    ${waiting.length ? `<button type="button" class="othert" data-go="todo" data-tab="second"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${forMe ? `Approvals: ${forMe} for you` : `Approvals: ${waiting.length} with another admin`}<small>Fixes already sent</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
+    ${k.unchecked.length ? `<p class="msg warn">${k.unchecked.length} nightly ${k.unchecked.length === 1 ? 'check' : 'checks'} could not run: ${esc(k.unchecked.join(', '))}. Tap Run it now.</p>` : ''}
+    ${k.total || clear.length ? `<details class="acc grp" id="fm-fine"><summary><span>${icon('check')} ${esc(k.total ? fineWords(k) : `${clear.length} fine`)}</span></summary>${[...(mc ? fineList(k) : []), ...clear].map((t) => `<p>${esc(t)}</p>`).join('')}</details>` : ''}`;
+  $('fm-run').onclick = (ev) => twoStep(ev.target, async () => { if (await runMoneyCheckNow()) load(); });
+  $('fm').querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
+  $('fm').querySelectorAll('[data-ckopen]').forEach((b) => { b.onclick = () => { const d = b.closest('.ckline').querySelector('details'); d.open = true; d.scrollIntoView({ block: 'start' }); }; });
+  // Example C of the review: a repair's answer is there when its row is opened (the same dry run as Check; nothing is saved).
+  $('fm').querySelectorAll('details.fmrow[data-fmrow^="t-"]').forEach((d) => d.addEventListener('toggle', () => {
+    const id = d.dataset.fmrow.slice(2);
+    if (d.open && !d.dataset.ran && superAdmin() && d.querySelector('[data-fmcheck]')) { d.dataset.ran = '1'; check(id); }
+  }));
+}
+
+/** A line's amount ("R215"), when it has one not said in the verdict, next to its one button (the verdict stays two lines at 320 px). */
+const amountWords = (l) => (l.amount && !l.said ? R(l.amount) : '');
+/**
+ * One nightly check line that failed (example A of the review). Closed: what is wrong, the count and the amount, and its one button
+ * (it lands on the thing, or "See the N" opens the line). Opened: one line per thing found, each with its own button and its facts
+ * behind "Facts"; at most one grey line under them; and what to do in full, folded.
+ */
+function lineHtml(l, open) {
+  const key = lineKey(l.id), g = l.go;
+  const one = g && g.open ? `<button class="mini alt" type="button" data-ckopen="${esc(key)}">${esc(g.label)}</button>` : goMini(g, 'mini');
+  const full = [...new Set(l.checks.filter((c) => c.status === 'fail').map((c) => WHAT_TO_DO[c.id]).filter(Boolean))];
+  return `<div class="ckline" data-fmrow="${esc(key)}"><details class="acc fmrow"${open ? ' open' : ''}><summary><span class="fmt">${esc(l.verdict)}</span><small class="chip warn">${l.count}</small></summary>
+    <div class="fmbody"><div class="cklist">${l.items.map(itemHtml).join('')}</div>${l.note ? `<p class="muted ckgrey">${esc(l.note)}</p>` : ''}
+    ${full.length ? `<details class="mhow"><summary>What to do, in full</summary>${full.map((t) => `<p>${esc(t)}</p>`).join('')}</details>` : ''}</div></details>
+    ${one || amountWords(l) ? `<div class="ckgo">${amountWords(l) ? `<b class="ckamt">${esc(amountWords(l))}</b>` : ''}${one}</div>` : ''}</div>`;
+}
+/** A button that lands on a thing: a member (data-bp), a row of this page (data-ckto), or a page at its part (data-go, data-tab). */
+function goMini(g, cls = 'mini alt') {
+  if (!g) return '';
+  const to = g.bp ? `data-bp="${esc(g.bp)}"` : g.to ? `data-go="fixmoney" data-tab="${esc(g.to)}"` : `data-go="${esc(g.go)}"${g.tab ? ` data-tab="${esc(g.tab)}"` : ''}`;
+  return `<button class="${cls}" type="button" ${to}>${esc(g.label)}</button>`;
+}
+/** One thing found: what it is (and what is odd), its own button, and its facts behind a small "Facts" tap. */
+function itemHtml(x) {
+  return `<div class="ckitem"><p><b>${esc(x.head)}</b>${x.sub ? `<br><span class="muted">${esc(x.sub)}</span>` : ''}</p><div class="mcact">${goMini(x.go)}</div>
+    ${x.facts.length ? `<details class="ckfacts"><summary>Facts</summary><dl class="cfacts">${x.facts.map(([f, v]) => `<div><dt>${esc(f)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></details>` : ''}</div>`;
+}
+
+/** One repair with something to do: a line (what it is, how many), and inside it its one button and the check's answer. */
+function rowHtml(r, open) {
+  const chip = r.waiting ? '<small class="chip info">Sent</small>' : r.count ? `<small class="chip warn">${r.count}</small>` : '';
+  return `<details class="acc fmrow" data-fmrow="${esc(r.key)}"${open ? ' open' : ''}><summary><span class="fmt">${esc(r.title)}</span>${chip}</summary><div class="fmbody">${toolBody(r.item)}</div></details>`;
 }
 
 /** Inside a fix: its line, its one button (Check, for super admins), the members, and the check's answer under it. */
@@ -111,7 +162,6 @@ function toolBody(t) {
   return `<div id="fm-${esc(t.id)}"><p>${esc(t.line || ABOUT[t.id] || '')}</p>${t.error ? `<p class="msg err">${esc(t.error)}</p>` : ''}${act}${(t.bps || []).length ? affectedHtml(t.bps) : ''}
     <div id="fmr-${esc(t.id)}"></div></div>`;
 }
-
 /* ---------- The shared steps: Check (the list), then Send for approval ---------- */
 
 /** Check: the fix's own call with dryRun; nothing is saved. */
@@ -180,18 +230,18 @@ function wireHints(hints) {
   }; });
 }
 
-/* ---------- Other tools (once in a while; 2.47.0: a page of their own in More, Super admin; were at the end of this page) ---------- */
+/* ---------- Other tools (2.47.0: a page of their own in More, Super admin; 2.92.6: a fold at the end of this page) ---------- */
 
-export function otherToolsView() {
-  view(`<section>${backMore()}<h1>Other tools</h1><p class="muted">For super admins, once in a while. Nothing here is needed for daily work.</p>
+/** The fold "Other tools (super admin)": the one-off tools, the bank line keys and the old one-tap ties. open: from the old page's name. */
+function toolsHtml(open) {
+  return `<details class="card fold" id="fm-tools"${open ? ' open' : ''}><summary><span class="fold-t"><h2>Other tools (super admin)</h2><small class="muted">Once in a while. Not needed for daily work.</small></span></summary>
     <div class="card"><h2 style="margin-top:0">Member list</h2><p>Rebuild the member list used by the admin screens from the member records.</p><button class="btn alt" type="button" id="t-ro">Rebuild member list</button></div>
     <div class="card"><h2 style="margin-top:0">Unpaid contributions</h2><p>Check unpaid contributions now (members have 5 days to pay) instead of waiting for the next automatic check.</p><button class="btn alt" type="button" id="t-hold">Check unpaid now</button></div>
     <div class="card"><h2 style="margin-top:0">Part payments</h2><p>Count a member's part payments again from their confirmed payments, for example after an undo lost money an earlier payment put towards a contribution. Only part payments change; you see what changes first.</p>
     <label for="t-bp">Member number</label><input id="t-bp" placeholder="BP-0101" autocomplete="off"><button class="btn alt" type="button" id="t-pc">Check part payments</button><div id="t-pr"></div></div>
     <div class="card"><h2 style="margin-top:0">Credit history</h2><p>Keep every member's full credit history (money paid ahead, and what it paid). Nobody's credit changes. Check first (nothing is saved), then save. It can be run again: nothing is added twice.</p>
-    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div></div></section>`);
-  S.cur = 'othertools';
-  wireOther();
+    <button class="btn alt" type="button" id="t-cc">Check credit history</button><div id="t-cr"></div></div>
+    ${lookHtml()}${keysHtml()}</details>`;
 }
 
 function wireOther() {

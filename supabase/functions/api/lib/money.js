@@ -10,8 +10,9 @@ import { readCredits, withFullCredit } from './credits.js';
 import { earlyLeft } from './earlyrules.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 import { routeChecked } from './adminbankgap.js';
-import { seenCounts, seenPending } from './banked.js';
+import { seenCounts, seenPending, seenStep, seenStepBlock } from './banked.js';
 import { pureNote, NOT_A_NOTE } from './banklines.js';
+import { robotFor } from './robot.js'; // 2.92.6: the admin Claude works for never confirms its seen marks
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { undoOtherBlock } from './otherundo.js'; // 2.91.1: which confirmed other money can be undone (Undo M-… on its row)
 
@@ -125,30 +126,86 @@ export const adminSeenPending = onCall(async (req) => {
 });
 
 /**
+ * 2.92.6, checks made simple (the owner, 26 Dec 2026: Approvals is the one place for a yes): what waits for a yes outside the approvals
+ * inbox, for Approvals' rows and the one number on To do and Money (full admins; read only; Claude is refused).
+ *   seen: Claude's "seen in the bank" marks no person has decided (as adminSeenPending), read with one filtered query of a few fields.
+ *   others: other money waiting for a check (as the ledger's "waiting"), read with one filtered query; mine: this admin recorded it, so a
+ *   different admin confirms it (2.89.0: own, when they confirm it alone).
+ * Cheap reads: only the records waiting are read (never every payment or the ledger). The rules stay with each decision
+ * (adminSeenDecide, adminOtherDecide). Numbers only for the marks, never a name.
+ */
+export const adminWaitingMoney = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  const S = `societies/${sid}`, alone = isAlone(admin);
+  const [marked, waiting, boss] = await Promise.all([
+    ledger.allData(ledger.only(db().collection(`${S}/payments`).where('seenOnStatement.robot', '==', true), SEEN_FIELDS), 'no', 'payments'),
+    ledger.allData(db().collection(`${S}/others`).where('status', '==', 'to-check'), 'no', 'other money'),
+    robotFor(sid),
+  ]);
+  // 2.92.6: each mark's step (banked.js seenStep: accept, confirm, or one for a payment still waiting for a check), who accepted it
+  // (an admin's name), and why this admin cannot take that step (block: they accepted it, Claude works for them, or their own membership).
+  const bosses = [String((boss && boss.email) || '')].filter(Boolean);
+  const seen = marked.filter((p) => p && ['confirmed', 'to-check'].includes(p.status) && seenPending(p.seenOnStatement))
+    .map((p) => {
+      const step = seenStep(p), block = seenStepBlock(p, admin, step, { bosses }), acc = p.seenOnStatement.accepted;
+      return { no: p.no, bp: p.bp || '', amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), method: p.method || '', status: p.status,
+        from: String(p.seenOnStatement.from || ''), to: String(p.seenOnStatement.to || ''), step, ...(acc ? { acceptedBy: String(acc.by || '') } : {}),
+        ...(block ? { block, mine: true } : {}) };
+    })
+    .sort((a, b) => (a.no < b.no ? -1 : 1));
+  const others = waiting.filter((o) => o && o.status === 'to-check')
+    .map((o) => { const own = rules.sameAdmin(admin.email, o.recordedByEmail); return { ...otherRow(o), mine: own && !alone, ...(own && alone ? { own: true } : {}) }; })
+    .sort((a, b) => (a.no < b.no ? -1 : 1));
+  return { ok: true, seen, others, counts: { seen: seen.filter((x) => !x.mine).length, others: others.filter((o) => !o.mine).length, mine: others.filter((o) => o.mine).length + seen.filter((x) => x.mine).length } };
+});
+
+/**
  * 2.72.3: a full admin decides one of Claude's "seen in the bank" marks, after looking at the bank statement. seen: true = "Yes,
  * seen in the bank" (the mark keeps Claude's dates and gets ok: { by, email, at }; from then on it counts, for the payout cap too);
  * false = "Not seen" (the mark is taken off and seenNot kept, so Claude does not mark it again; a person still can). Any full admin
  * (Claude is not an admin); Claude itself is refused (asAdmin without robot). Logged either way. Nothing about the money changes.
+ * 2.92.6 (the owner's decision of 26 Dec 2026: "Claude's seen marks need a second admin"): on a CONFIRMED payment, Yes is two steps,
+ * like Claude's proposals: { seen: true, step: 'accept' } by one full admin (mark.accepted), then { seen: true, step: 'confirm' } by a
+ * different full admin (mark.ok; only this makes it count). The rules are banked.js seenStepBlock: never their own membership; who
+ * accepted, and the admin Claude works for, never confirm (a super admin alone passes those two while the setting is on: kept as
+ * ok.alone and in the log). "Not seen" and a mark on a payment still waiting for a check (to-check): one full admin, as before.
  */
 export const adminSeenDecide = onCall(async (req) => {
-  const { sid, no, seen } = req.data || {};
+  const { sid, no, seen, step } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Unknown payment.');
   if (typeof seen !== 'boolean') fail('Say whether it is in the bank.');
+  // 2.92.6: on a confirmed payment, Yes is two steps (step 'accept', then 'confirm' by a different full admin; banked.js seenStepBlock).
+  const want = !seen ? 'no' : step === 'confirm' ? 'confirm' : step === 'accept' ? 'accept' : '';
   const ref = db().doc(`societies/${sid}/payments/${no}`);
-  const mark = await db().runTransaction(async (tx) => {
+  const bosses = seen ? [String(((await robotFor(sid)) || {}).email || '')].filter(Boolean) : [];
+  const res = await db().runTransaction(async (tx) => {
     const cur = await tx.get(ref);
     const p = cur.exists ? cur.data() : null;
     if (!p || !['confirmed', 'to-check'].includes(p.status)) fail(`${no} is not waiting or confirmed now.`);
-    if (!seenPending(p.seenOnStatement)) fail(`${no} has no mark from Claude waiting for a person. Someone may have decided it already: open the list again.`);
-    const m = p.seenOnStatement, at = new Date();
-    if (seen) tx.update(ref, { seenOnStatement: { ...m, ok: { by: admin.name, email: admin.email, at } } });
-    else tx.update(ref, { seenOnStatement: null, seenNot: { by: admin.name, email: admin.email, at, from: m.from || '', to: m.to || '' } });
-    await log(sid, admin, seen ? "Confirmed Claude's mark: seen in the bank" : "Claude's mark taken off: not seen in the bank",
-      `${no}, statement ${m.from || '?'} to ${m.to || '?'}`, tx);
-    return m;
+    const now = seenStep({ ...p, no });
+    const bad = seenStepBlock({ ...p, no }, admin, want || (now === 'one' ? 'one' : now === 'confirm' ? 'confirm-missing' : 'accept-missing'), { bosses });
+    if (bad) fail(bad);
+    const m = p.seenOnStatement, at = new Date(), who = { by: admin.name, email: admin.email, at };
+    const where = `${no}, statement ${m.from || '?'} to ${m.to || '?'}`;
+    if (!seen) {
+      tx.update(ref, { seenOnStatement: null, seenNot: { ...who, from: m.from || '', to: m.to || '' } });
+      await log(sid, admin, "Claude's mark taken off: not seen in the bank", where, tx);
+      return { m, did: 'no' };
+    }
+    if (now === 'accept') {
+      tx.update(ref, { seenOnStatement: { ...m, accepted: who } });
+      await log(sid, admin, "Accepted Claude's mark: seen in the bank", `${where}. ${isAlone(admin) ? 'A super admin, or a different full admin,' : 'A different full admin'} confirms it`, tx);
+      return { m, did: 'accepted' };
+    }
+    // Confirmed (two admins), or one admin on a payment still waiting for a check. A super admin alone: kept on the mark and in the log.
+    const lifted = now === 'confirm' && isAlone(admin) && !!seenStepBlock({ ...p, no }, { ...admin, alone: false }, 'confirm', { bosses });
+    tx.update(ref, { seenOnStatement: { ...m, ok: { ...who, ...(lifted ? { alone: aloneMark(admin, at) } : {}) } } });
+    await log(sid, admin, "Confirmed Claude's mark: seen in the bank", `${where}${now === 'confirm' ? `, accepted by ${m.accepted.by || 'an admin'}` : ''}${lifted ? ` · ${ALONE_WORDS}` : ''}`, tx);
+    return { m, did: 'confirmed' };
   });
-  return { ok: true, no, seen, from: mark.from || '', to: mark.to || '' };
+  return { ok: true, no, seen, step: res.did, counts: res.did === 'confirmed', from: res.m.from || '', to: res.m.to || '' };
 });
 
 /**

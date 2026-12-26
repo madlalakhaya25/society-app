@@ -129,6 +129,17 @@ export async function loadApprovals() {
   if (!full()) return;
   if (S.approvals && Date.now() - S.approvals.at < CALLS_MS) return;
   try { const o = await run('adminApprovals', {}, false); S.approvals = { at: Date.now(), counts: o.counts || {}, rows: o.rows || [] }; } catch (e) { S.approvals = { at: Date.now(), counts: null, rows: null }; }
+  await loadWaitMoney(); // after the inbox, never at the same moment
+}
+/**
+ * 2.92.6, checks made simple: Claude's "seen in the bank" marks and other money waiting for a second admin, rows in Approvals (they were
+ * on the Nightly check page and the money ledger). Two small reads on the server (adminWaitingMoney); kept as long as the inbox.
+ * force: read again (Approvals, when it opens). A failed read leaves them out (the ledger still lists other money waiting).
+ */
+export async function loadWaitMoney(force = false) {
+  if (!full()) return;
+  if (!force && S.waitMoney && Date.now() - S.waitMoney.at < CALLS_MS) return;
+  try { const o = await run('adminWaitingMoney', {}, false); S.waitMoney = { at: Date.now(), seen: o.seen || [], others: o.others || [] }; } catch (e) { S.waitMoney = { at: Date.now(), seen: [], others: [], failed: e.message }; }
 }
 /** The Approvals page's own tab counts, { me, others } (aprows.js pageCounts), or null until the inbox and To do's lists are read. */
 export function approvalTabs() {
@@ -307,9 +318,12 @@ function paintCopies(post) {
 export function approvalParts() {
   // 2.89.0: asksOther (adminnav.js): what this admin asked for waits for another admin, unless they confirm it alone now (state.js aloneNow).
   const t = S.todo, me = String(S.me.email || '').toLowerCase(), mine = (x, k) => asksOther(x, me, aloneNow(), k === 'fixes');
-  const m = (S.extra && S.extra.more) || {}, all = (list) => (list || []).map((x, i) => ({ x, i }));
+  const m = (S.extra && S.extra.more) || {}, w = S.waitMoney || {}, all = (list) => (list || []).map((x, i) => ({ x, i }));
   return { fixes: all(t.fixes).filter(({ x }) => fixTwo(x)).map((f) => ({ ...f, mine: mine(f.x, 'fixes') })), old: all(t.fixes).filter(({ x }) => !fixTwo(x)),
-    cells: all(t.cells).map((c) => ({ ...c, mine: mine(c.x, 'cells') })), credits: all(t.credits), extra: all(m.extra), payers: payerWaiting(m) };
+    cells: all(t.cells).map((c) => ({ ...c, mine: mine(c.x, 'cells') })), credits: all(t.credits), extra: all(m.extra), payers: payerWaiting(m),
+    // 2.92.6: Claude's seen marks (two full admins on a confirmed payment; mine: this admin cannot take the next step, block says why)
+    // and other money waiting (a different full admin; mine: this admin recorded it).
+    seen: all(w.seen).map((s) => ({ ...s, mine: !!s.x.mine })), others: all(w.others).map((o) => ({ ...o, mine: !!o.x.mine })) };
 }
 /* ---------- Support requests in folds (2.20.2) ---------- */
 /**

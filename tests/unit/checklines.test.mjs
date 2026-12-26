@@ -1,0 +1,140 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.92.6, checks made simple: the 14 nightly checks as 6 lines on Checks on all records (web/admin/checklines.js), the one line on To do
+// and Money (nightcheck.js moneyLine), Claude's seen marks and other money as rows in Approvals (aprows.js), and "Reject (recorded
+// twice)" gone. The checks themselves are unchanged. All data is invented.
+import test from 'node:test';
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
+import { LINES, QUIET, LINE_OF, lineKey, VERDICT, NOTE, WHAT_TO_DO, MAX_SHOWN, checkLines, fineWords, fineList, itemOf, lineText, wordCount } from '../../web/admin/checklines.js';
+import { moneyLine } from '../../web/admin/checklines.js';
+import { allItems, placeOf, pageCounts } from '../../web/admin/aprows.js';
+import { TOOLS, HIDDEN_TOOLS } from '../../web/admin/fixtext.js';
+
+const src = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
+const ok = (id) => ({ id, title: id, status: 'ok', count: 0, items: [] });
+const bad = (id, more) => ({ id, title: id, status: 'fail', count: 1, items: ['x'], ...more });
+const BANK = [{ text: 'P-0440 R150 paid 2026-11-22: probably on bank line L1a2b3c (R300, 2026-11-23): R150 of it is not used by P-0441. Look at the slips, then use Bank lines', bps: ['BP-0101'], facts: [['Payment', 'P-0440 · R150']] },
+  { text: 'P-0401 R65 paid 2026-11-02: confirmed but not seen in the bank', bps: ['BP-0103'], facts: [['Payment', 'P-0401 · R65']] }];
+const night = (fails = {}) => ({ day: '2026-12-21', at: '2026-12-21T02:00:00Z', by: 'System', checks: CHECKS.map((c) => (fails[c.id] ? { ...bad(c.id), ...fails[c.id] } : ok(c.id))) });
+
+test('every one of the 14 checks shows under exactly one line; 6 lines, 5 quiet checks', () => {
+  assert.strictEqual(CHECKS.length, 14);
+  assert.strictEqual(LINES.length, 6);
+  assert.deepStrictEqual([...QUIET].sort(), ['boost', 'early', 'robotLines', 'stopped', 'twoOpen']);
+  const shown = [...LINES.flatMap(([, ids]) => ids), ...QUIET];
+  assert.deepStrictEqual([...shown].sort(), CHECKS.map((c) => c.id).sort(), 'each check once');
+  assert.deepStrictEqual(LINES.find(([id]) => id === 'paidMarks')[1], ['calls', 'fee', 'collected']);
+  assert.deepStrictEqual(LINES.find(([id]) => id === 'family')[1], ['paidOut', 'parts']);
+  assert.strictEqual(lineKey('calls'), 'c-paidMarks', 'an old link to a check opens its line');
+  assert.strictEqual(lineKey('twoOpen'), 'c-twoOpen');
+  for (const c of CHECKS) assert.ok(LINE_OF[c.id], c.id);
+});
+
+test('the words: a verdict of 8 words or fewer; one grey line of 15 words or fewer; what to do in full for every check', () => {
+  for (const [id, v] of Object.entries(VERDICT)) assert.ok(wordCount(v) <= 8, `${id}: ${v}`);
+  for (const [id, n] of Object.entries(NOTE)) assert.ok(wordCount(n) <= 11, `${id}: ${n} (11, so "N more not shown." keeps it within 15)`);
+  for (const c of CHECKS) assert.ok(WHAT_TO_DO[c.id], c.id);
+  const avoid = /\bbooks\b|Nightly check page|More, Super admin|at the top of this page/i;
+  for (const t of [...Object.values(VERDICT), ...Object.values(NOTE), ...Object.values(WHAT_TO_DO)]) assert.doesNotMatch(t, avoid, t);
+  const k = checkLines(night({ bank: { count: 60, cases: Array.from({ length: 50 }, () => BANK[1]) } }));
+  assert.strictEqual(k.bad[0].items.length, MAX_SHOWN);
+  assert.strictEqual(k.bad[0].note, '40 more not shown. Not in the bank? Undoing it needs a second admin.');
+  assert.ok(wordCount(k.bad[0].note) <= 15);
+});
+
+test('all fine: no line to fix, one closed line "14 of 14 fine", the quiet checks named there', () => {
+  const k = checkLines(night());
+  assert.deepStrictEqual([k.bad.length, k.passed, k.total, fineWords(k)], [0, 14, 14, '14 of 14 fine']);
+  assert.strictEqual(k.lines.length, 6, 'the quiet checks are not lines when they pass');
+  assert.deepStrictEqual(fineList(k).slice(2, 4), ['Paid marks have money (3 checks)', 'Family payments add up (2 checks)']);
+  assert.match(fineList(k).at(-1), /^5 quiet checks: /);
+  const l = moneyLine(night());
+  assert.deepStrictEqual([l.red, l.text, l.go, l.count], [false, '14 of 14 fine (Mon, 21 Dec)', 'fixmoney', 0]);
+});
+
+test('example A: confirmed payments with no bank line, R215; each thing its own button, facts behind Facts; "Find them" opens the statement', () => {
+  const k = checkLines(night({ bank: { count: 2, items: BANK.map((c) => c.text), cases: BANK } }));
+  const l = k.bad[0];
+  assert.deepStrictEqual([l.id, l.verdict, l.count, l.amount, l.go], ['bank', 'Confirmed, but no bank line', 2, 215, { label: 'Find them', go: 'bankgap', tab: 'find' }]);
+  assert.deepStrictEqual(l.items.map((x) => [x.head, x.go.label]), [['BP-0101 · P-0440 R150 paid Sun, 22 Nov', 'Open the statement'], ['BP-0103 · P-0401 R65 paid Mon, 2 Nov', 'Open BP-0103']]);
+  assert.deepStrictEqual(l.items[1].facts, [['Payment', 'P-0401 · R65']]);
+  assert.ok(l.items[0].facts.some(([f]) => f === 'Found'), 'the whole text is kept, behind Facts, when the line is cut');
+  assert.strictEqual(lineText(l), 'Confirmed, but no bank line · R215');
+  const m = moneyLine(night({ bank: { count: 2, cases: BANK } }));
+  assert.deepStrictEqual([m.red, m.go, m.tab, m.count, m.serious], [true, 'fixmoney', 'c-bank', 1, false], "To do's line opens Checks at the failing line");
+});
+
+test('example B: "Bank and ledger R1,192.90 apart"; the money-out line lands on Write them down', () => {
+  const st = { count: 2, gap: 119290, items: ['2026-11-03 to 2026-12-20: the bank went up R3500, the ledger up R4692.90: R1192.90 apart', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'] };
+  const l = checkLines(night({ statement: st })).bad[0];
+  assert.deepStrictEqual([l.verdict, l.said, l.go.label], ['Bank and ledger R1,192.90 apart', true, 'Open the statement']);
+  assert.ok(wordCount(l.verdict) <= 8);
+  assert.deepStrictEqual(l.items.map((x) => x.go.label), ['Open the statement', 'Write them down']);
+  assert.deepStrictEqual(l.items[1].go, { label: 'Write them down', to: 't-moneyOut' });
+  assert.strictEqual(l.items[1].sub, '', 'a direction in words is never a line: the button lands there');
+  const m = moneyLine(night({ statement: st }));
+  assert.deepStrictEqual([m.text, m.gap, m.gapTo], ['Bank and ledger R1,192.90 apart (Mon, 21 Dec)', 'R1,192.90', 'Sun, 20 Dec']);
+});
+
+test('example D and the groups: one member opens that member; paid marks and family payments group their checks; quiet checks only when they fail', () => {
+  const credit = { cases: [{ text: 'BP-0102: credit R150, its credit history adds up to R75', bps: ['BP-0102'], facts: [['Credit now', 'R150']] }] };
+  const k = checkLines(night({ credit, fee: {}, collected: { count: 2 }, parts: {}, early: {} }));
+  assert.deepStrictEqual(k.bad.map((l) => [l.id, l.count]), [['credit', 1], ['paidMarks', 3], ['family', 1], ['early', 1]]);
+  assert.deepStrictEqual(k.bad[0].go, { label: 'Open BP-0102', bp: 'BP-0102' });
+  assert.strictEqual(k.bad[0].items[0].head, 'BP-0102 · Credit R150, its credit history adds up to R75');
+  assert.deepStrictEqual(k.bad[1].go, { label: 'See the 3', open: true }, 'several things: the button opens the line');
+  assert.strictEqual(k.bad[2].note, NOTE.parts, 'only part payments failed: the recount in Other tools');
+  assert.deepStrictEqual([k.passed, k.total, fineWords(k)], [9, 14, '9 of 14 fine']);
+  const m = moneyLine(night({ credit }));
+  assert.ok(m.serious, 'credit stays a serious check (red badge)');
+  assert.strictEqual(moneyLine(night({ credit, early: {} })).text, '2 things to look at (Mon, 21 Dec)');
+  const un = checkLines({ checks: [ok('ledger'), { id: 'bank', title: 'Confirmed payments seen in the bank', status: 'unchecked', count: 0, items: [] }] });
+  assert.deepStrictEqual([un.unchecked, un.bad.length], [['Confirmed payments seen in the bank'], 0]);
+  assert.strictEqual(moneyLine({ checks: un.lines.flatMap((l) => l.checks) }).red, true, 'a check that could not run is said');
+  assert.deepStrictEqual(itemOf('robotLines', { text: 'Lab12: R75 · reason' }).go, { label: 'Open Totals and Excel', go: 'reconcile' });
+});
+
+test('the page: usedLine and holdChain rows hidden (the server keeps them); the Nightly check page and Other tools folded in; old names kept', () => {
+  assert.deepStrictEqual([...HIDDEN_TOOLS], ['usedLine', 'holdChain']);
+  for (const id of HIDDEN_TOOLS) assert.ok(TOOLS.some((t) => t[0] === id), `${id} stays a fix the server knows`);
+  const app = src('supabase/functions/api/lib/app.js');
+  for (const fnName of ['adminUsedLineRepair', 'adminHoldChainRepair', 'adminMoneyCheck', 'adminRebuildRoster', 'adminRunHoldCheck', 'adminRecountParts', 'adminCreditHistory']) assert.match(app, new RegExp(`\\b${fnName}\\b`), fnName);
+  const fm = src('web/admin/fixmoney.js');
+  for (const call of ['adminRebuildRoster', 'adminRunHoldCheck', 'adminRecountParts', 'adminCreditHistory']) assert.ok(fm.includes(`'${call}'`), call);
+  assert.match(src('web/admin/sw.js'), /'checklines\.js'/);
+});
+
+test("Approvals: Claude's seen marks (two admins) and other money waiting (a different admin) are rows; counted with the rest", () => {
+  const seen = [{ x: { no: 'P-0452', bp: 'BP-0108', amount: 75, step: 'accept' }, i: 0 }];
+  const others = [{ x: { no: 'M-0003', dir: 'out', amount: 40, reason: 'Bank charges' }, i: 0, mine: false }, { x: { no: 'M-0004', dir: 'in', amount: 120, reason: 'Printing' }, i: 1, mine: true }];
+  const items = allItems([], { seen, others });
+  assert.deepStrictEqual(items.map((x) => [x.key, x.src, x.tab, x.sec, x.title, x.amount]), [
+    ['seen:P-0452', 'seen', 'me', 'records', 'Claude saw it in the bank', 75],
+    ['other:M-0003', 'other', 'me', 'money', 'Money out to confirm', 40],
+    ['other:M-0004', 'other', 'others', 'money', 'Money in to confirm', 120]]);
+  assert.strictEqual(items[1].code, 'M-0003 · Bank charges');
+  assert.deepStrictEqual(pageCounts([], { seen, others }, [], [], { email: 'a@x' }), { me: 2, others: 1 }, "To do's and Money's one number count them");
+  seen[0].x.done = true;
+  assert.deepStrictEqual(pageCounts([], { seen, others }, [], [], { email: 'a@x' }), { me: 1, others: 1 }, 'decided: not counted');
+  assert.deepStrictEqual([placeOf('seen'), placeOf('othermoney')], [['me', 'records'], ['me', 'money']]);
+  // 2.92.6 (the owner, 26 Dec 2026: Claude's seen marks need a second admin): never in One admin is enough; who cannot take the next step
+  // finds it under With others.
+  assert.deepStrictEqual(allItems([], { seen: [{ x: { no: 'P-0453', amount: 75, step: 'confirm', mine: true }, i: 0, mine: true }] }).map((x) => [x.tab, x.sec]), [['others', 'records']]);
+  // The ledger keeps a link; its Confirm and Reject moved (the rules are the server's, unchanged).
+  const more = src('web/admin/more.js'), ap = src('web/admin/approvals.js');
+  assert.doesNotMatch(more, /data-oc=|data-or=/);
+  assert.match(more, /data-go="inbox" data-tab="othermoney">Confirm or reject in Approvals</);
+  assert.match(ap, /run\('adminOtherDecide', \{ no, decision: 'confirmed' \}/);
+  assert.match(ap, /reasons: 'notOther', ok: 'Reject', danger: true/);
+  assert.match(ap, /seenDecide\(b\.dataset\.apseen, yes, yes \? b\.dataset\.step : ''\)/);
+  assert.match(ap, /accept: 'Accept: seen in the bank', confirm: 'Confirm: seen in the bank'/);
+});
+
+test('Reject (recorded twice) is gone from the page: Correct and Undo in the ledger stay', () => {
+  const bf = src('web/admin/bankfix.js'), acts = src('web/admin/bankacts.js');
+  assert.doesNotMatch(bf + acts, /data-bgreject/);
+  assert.match(bf, /data-bgcorrect="\$\{code\}">Correct</);
+  assert.match(bf, /data-go="ledger">Undo it in the ledger</);
+  assert.doesNotMatch(src('web/admin/reasons.js'), /otherCorrect:/);
+});

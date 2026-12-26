@@ -142,6 +142,11 @@ test('the robot runs the money check: marks payments seen and saves lines, never
   assert.deepStrictEqual([sa.robot, sa.by], [true, 'Claude for Sipho']);
   assert.deepStrictEqual([sb.robot, sb.by], [undefined, 'Admin Y']);
   assert.strictEqual((await doc(`payments/${a.payNo}`)).status, 'to-check', 'a note only: nothing else changed');
+  // 2.92.6: Approvals reads Claude's marks waiting for a person with one filtered query (a dotted field in the store's where); Claude may not.
+  const w = await Y.call('adminWaitingMoney', { sid: SID });
+  assert.ok(w.seen.some((x) => x.no === a.payNo) && !w.seen.some((x) => x.no === b.payNo), JSON.stringify(w.seen));
+  assert.strictEqual(w.counts.seen, w.seen.filter((x) => !x.mine).length);
+  assert.match(await errOf(R.call('adminWaitingMoney', { sid: SID })), /Claude \(the robot\) cannot do this/);
   // Lines: the robot saves new ones, skips one a person saved, and can never take a line back off the list.
   const K1 = 'L00000000000000a1', K2 = 'L00000000000000a2';
   await Y.call('adminSettleLines', { sid: SID, lines: [{ key: K2, note: 'Kept by the fund (Admin Y)' }] });

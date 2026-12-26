@@ -9,8 +9,9 @@
 //                     lines tied to a payment already confirmed (payNo), which a different full admin approves (fix kind tieLines).
 //   adminBankPark     a payer not known yet: the line is parked with a note (bankLines.park, admins only), shown as explained.
 //   adminBankUnpark   the line goes back to "payer not known" (the note is kept in its history).
-//   adminOtherCorrect other money out with no bank line: recorded twice (Reject) or the wrong amount (Correct to what a bank line
-//                     shows). Asked by one full admin, made only when a different full admin approves it (fix kind otherCorrect,
+//   adminOtherCorrect other money out with no bank line: the wrong amount (Correct to what a bank line shows). 2.92.6 (the owner's
+//                     decision of 26 Dec 2026): recorded twice (Reject) is refused; Undo M-… (otherundo.js) is the one way to take
+//                     it back, and a reject still waiting is refused when approved (bankfix.js otherFixPlan). Asked by one full admin, made only when a different full admin approves it (fix kind otherCorrect,
 //                     made once: fixOnce): a new ledger entry for the difference (ledger.otherFixEntry). The first entry stays.
 // A tie or a park never moves money. Restore, a paid date and the bank line keys are the existing calls, opened from the groups
 // (adminrestore.js, adminsuper.js adminFixPaidDate, adminbankgap.js adminBankKeys), with their own rules.
