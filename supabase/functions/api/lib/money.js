@@ -132,7 +132,8 @@ export const adminSeenPending = onCall(async (req) => {
  *   others: other money waiting for a check (as the ledger's "waiting"), read with one filtered query; mine: this admin recorded it, so a
  *   different admin confirms it (2.89.0: own, when they confirm it alone).
  * Cheap reads: only the records waiting are read (never every payment or the ledger). The rules stay with each decision
- * (adminSeenDecide, adminOtherDecide). Numbers only for the marks, never a name.
+ * (adminSeenDecide, adminOtherDecide). Never a member's name: a mark carries numbers (payment, BP number, amount, dates) and, once
+ * accepted, the name of the admin who accepted it (acceptedBy); other money carries the name of the admin who recorded it, as the ledger.
  */
 export const adminWaitingMoney = onCall(async (req) => {
   const { sid } = req.data || {};
@@ -168,8 +169,10 @@ export const adminWaitingMoney = onCall(async (req) => {
  * 2.92.6 (the owner's decision of 26 Dec 2026: "Claude's seen marks need a second admin"): on a CONFIRMED payment, Yes is two steps,
  * like Claude's proposals: { seen: true, step: 'accept' } by one full admin (mark.accepted), then { seen: true, step: 'confirm' } by a
  * different full admin (mark.ok; only this makes it count). The rules are banked.js seenStepBlock: never their own membership; who
- * accepted, and the admin Claude works for, never confirm (a super admin alone passes those two while the setting is on: kept as
- * ok.alone and in the log). "Not seen" and a mark on a payment still waiting for a check (to-check): one full admin, as before.
+ * accepted, and the admin Claude works for, never confirm. "Not seen" and a mark on a payment still waiting for a check (to-check): one
+ * full admin, as before.
+ * 2.92.9 (the owner's decision of 26 Dec 2026: "seen marks always need a second admin"): "Super admin confirms alone" never lifts those
+ * rules (alone.js ALONE_NOT), so a mark is never confirmed alone. Marks a super admin confirmed alone in 2.92.6 keep ok.alone and count.
  */
 export const adminSeenDecide = onCall(async (req) => {
   const { sid, no, seen, step } = req.data || {};
@@ -196,13 +199,13 @@ export const adminSeenDecide = onCall(async (req) => {
     }
     if (now === 'accept') {
       tx.update(ref, { seenOnStatement: { ...m, accepted: who } });
-      await log(sid, admin, "Accepted Claude's mark: seen in the bank", `${where}. ${isAlone(admin) ? 'A super admin, or a different full admin,' : 'A different full admin'} confirms it`, tx);
+      await log(sid, admin, "Accepted Claude's mark: seen in the bank", `${where}. A different full admin confirms it`, tx);
       return { m, did: 'accepted' };
     }
-    // Confirmed (two admins), or one admin on a payment still waiting for a check. A super admin alone: kept on the mark and in the log.
-    const lifted = now === 'confirm' && isAlone(admin) && !!seenStepBlock({ ...p, no }, { ...admin, alone: false }, 'confirm', { bosses });
-    tx.update(ref, { seenOnStatement: { ...m, ok: { ...who, ...(lifted ? { alone: aloneMark(admin, at) } : {}) } } });
-    await log(sid, admin, "Confirmed Claude's mark: seen in the bank", `${where}${now === 'confirm' ? `, accepted by ${m.accepted.by || 'an admin'}` : ''}${lifted ? ` · ${ALONE_WORDS}` : ''}`, tx);
+    // Confirmed (two admins), or one admin on a payment still waiting for a check. 2.92.9: never alone (banked.js seenStepBlock).
+    tx.update(ref, { seenOnStatement: { ...m, ok: who } });
+    const acc = m.accepted && m.accepted.email ? `, accepted by ${m.accepted.by || 'an admin'}` : '';
+    await log(sid, admin, "Confirmed Claude's mark: seen in the bank", `${where}${acc}`, tx);
     return { m, did: 'confirmed' };
   });
   return { ok: true, no, seen, step: res.did, counts: res.did === 'confirmed', from: res.m.from || '', to: res.m.to || '' };

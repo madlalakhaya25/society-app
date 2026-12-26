@@ -99,15 +99,17 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - **Claude's "seen in the bank" marks need a second admin** (2.92.6, admins only, **the owner's decision of 26 Dec 2026**): when Claude
   says a confirmed payment is on the bank statement, it counts (for paying a family too) only after one full admin finds it on the
   statement and accepts it, and a **different** full admin confirms it, in Approvals (never the admin who accepted, never the admin
-  Claude works for, never about their own membership; a super admin alone while "Super admin confirms alone" is on). "Not seen" takes
-  the mark off with one admin. A mark on a payment still waiting for its check needs one admin, because the payment itself still needs
-  a second admin. Marks confirmed before 2.92.6 still count. Never in a post.
+  Claude works for, never about their own membership). Since 2.92.9 (**the owner's decision of 26 Dec 2026**, "seen marks always need
+  a second admin") this holds **even while "Super admin confirms alone" is on**: a super admin never confirms a mark alone. "Not seen"
+  takes the mark off with one admin. A mark on a payment still waiting for its check needs one admin, because the payment itself still
+  needs a second admin, but never about their own membership, and never the admin who accepted it (or the admin Claude works for) when it
+  was accepted before the payment was re-opened. Marks confirmed before 2.92.6 still count. Never in a post.
 - **Super admin confirms alone** (2.89.0, admins only, **the owner's decision of 26 Dec 2026**: "super admin can do it alone.. or two normal
   admins... for now"): a switch under More > Society settings, **off** until a super admin switches it on, and to be switched off again when
   all is clean. While on, a super admin alone confirms payments, top-ups, Claude's proposals, Approvals, fixes, cellphone changes,
   other money in or out and refunds of credit, in two steps (accept or ask, then confirm); each is logged as "confirmed alone by a super admin". Everyone else still needs two different
   full admins. **Always two people, on or off:** approving and paying a family, death reports and name holds, family lists, the next of kin
-  taking over, stopping an approved request, who is an admin. Never about their own membership: it needs the super admin's own BP number,
+  taking over, stopping an approved request, who is an admin, Claude's "seen in the bank" marks (2.92.9). Never about their own membership: it needs the super admin's own BP number,
   or their logged statement that they are not a member. Never in a post.
   Since 2.88.3 (**the owner's decision of 25 Dec 2026**, "yes build the first option"): Claude's proposals that move no money (set the
   method, set the paid date, take a payment off its second bank line) show their bank line, the payment as it is and the change on the

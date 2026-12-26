@@ -112,6 +112,11 @@ export function allItems(rows, p) {
   if (t.payers) out.push({ key: 'payers:all', src: 'payers', n: t.payers, tab: 'me', sec: 'one', title: 'Who pays for whom', who: '', more: 0, code: `${t.payers} to check`, amount: 0 });
   return out;
 }
+/**
+ * 2.92.9 (the review of #364): why a row without an inbox record waits with others. A seen mark says the panel's own reason (the server's
+ * block: you accepted it, Claude works for you, or your own membership); other money you recorded waits for a different admin.
+ */
+export const othersChip = (it) => (it && it.src === 'seen' && it.s && it.s.x && it.s.x.block ? it.s.x.block : 'Asked by you · waiting for a second admin');
 
 /**
  * The same row on the money ledger and Record a payment: what it is in bold, the amount at the right, the rest small and grey, then

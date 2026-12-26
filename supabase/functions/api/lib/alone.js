@@ -47,6 +47,8 @@ export const isAlone = (admin) => !!admin && admin.alone === true && admin.super
  * What always needs two people, also while the setting is on. The owner's decision of 26 Dec 2026 is "for all money and app related", and he
  * then agreed the same day that a family's money stays with two people; so do deaths, family lists and who is an admin. Other money in and
  * out (money.js) and paying back the credit of a member who left (refunds.js) are not here: the setting covers them.
+ * Claude's "seen in the bank" marks are here (2.92.9, the owner, 26 Dec 2026): the one who accepted a mark, and the admin Claude works for,
+ * never confirm it.
  *   fixes   kinds of fixes.js: paying a family more than the bank has shown, stopping an approved request, the next of kin taking over a
  *           membership and putting that back
  *   areas   the files whose own two-person rules are not touched, and what they are about
@@ -60,6 +62,8 @@ export const ALONE_NOT = Object.freeze({
     'kin.js': 'the next of kin taking over a membership',
     'callstop.js': 'stopping an approved request',
     'guard.js': 'who is an admin, and who approves family payments',
+    // 2.92.9 (the owner's decision of 26 Dec 2026: "seen marks always need a second admin"): seenStepBlock, used by money.js adminSeenDecide.
+    'banked.js': 'Claude\'s "seen in the bank" marks on a confirmed payment',
   }),
 });
 /** May a fix of this kind be approved by the super admin who asked for it, while the setting is on? A fix with no kind never. */
