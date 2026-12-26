@@ -24,18 +24,27 @@ Last updated: **26 Dec 2026**. Live: **2.93.3** (PR #371, seen marks in bulk), m
 | 2.91.2 | #359 | Tidier admin screens part A: member page folds, More 11, App health |
 
 **Pending owner actions:**
-- Claude's 16 seen marks, checked against the statement to 26 Dec 2026 (read only; slips not opened, saved reads used). **Do not
-  "Accept all".** Accept: P-0381, P-0382. Not seen: P-0003 (accepted already: the second admin must not confirm), P-0273, P-0289, P-0316,
+- Claude's 16 seen marks, checked against the statement to 26 Dec 2026 (slips not opened, saved reads used). **Do not
+  "Accept all".** Accept: P-0381, P-0382. Not seen: P-0003 (accepted already: the second admin must not confirm), P-0273, P-0316,
   P-0446. Look at the slip first: P-0076, P-0091, P-0166, P-0266, P-0270, P-0422, P-0440, P-0447, P-0459 (for the last six the likely line
   is tied to another payment). The confirm is by a different full admin, never the owner.
-- The statement printed 26 Dec is uploaded. P-1044 (R300, 26 Dec) is recorded and waits: a different full admin confirms it (it pays L-0004, R225 ahead).
-- Likely counted twice, look before undoing: P-0289 with P-0997, P-0316 with P-0318, P-0283 with P-0998 (each pair confirmed; one line).
-- Delete PR body footers on #362–#367 by hand.
+- **The gap, statement to 26 Dec (R535.37, explained to the cent; P-1044 is confirmed).** Money out: the app has R558.72 more than the bank; money
+  in: R23.35 more. The right fixes first make the gap **bigger**, because money counted twice was hiding deposits not in the app.
+  - Suggested by Claude, waiting for two admins: bank fees R7.28 (Money out); undo P-0998 and P-0997 (Payments recorded twice); top-ups P-0490 R70
+    and P-0456 R20; Q-0168 (move P-0533); Q-0169 to Q-0171 (hand credit ties, BP-0330, BP-0007, BP-0186).
+  - Only **after** those two undos: tie each 29 Nov line to P-0283 / P-0289, then top up R15 / R75. Leave P-0289's seen mark until then.
+  - By hand: P-0634's date to 4 Dec 2026 (typed as 2024); undo M-0006, M-0007 and M-0009; undo M-0003, record R380 and give BP-0267 R75
+    credit back. M-0008: keep, but no refund to BP-0007 (its reason names BP-0139's line).
+  - By hand, too much in the app: P-0904 R150 (same slip as P-0916's line, marked "both real"), P-0316 R75, P-0273 R75, P-0345 R75 (BP-0151, the bank
+    shows R75), P-0446 R75 (paid to another account; the owner decides). Look: P-0875 R75, P-0951 R150. P-0438 is BP-0139's line: undoing it
+    makes BP-0007 owe L-0004, so the owner decides.
+  - The owner decides: 25 Dec deposits not in the app, R620 (R40 each BP-0360, 0288, 0115, 0194, 0300, 0301, 0302, 0303; R300 BP-0078). Nobody owes.
+  - Admins only can close: 17 bank lines with no known owner (R1,705) and 21 "cash to an admin" payments with no bank line (R1,460).
+- Delete PR body footers on #362 and later by hand.
 - Close the 38 old deposits (Old deposits screen).
 - Delete Supabase secrets: FIRST_MIGRATORS, MIGRATE_ON, MIGRATE_CLIENT_IDS.
 - Reject 9 duplicate copies (Reject several).
-- P-1031: undo P-0738's R5 fee. M-0003: reject, record R380. Undo M-0006. Reject M-0007; check M-0008 and M-0009.
-- Approve Claude's proposal for the P-0533 move. **Not** the P-0289 and P-0283 top-ups (26 Dec: P-0997 and P-0998 already count those lines).
+- P-1031: undo P-0738's R5 fee.
 - Switch off "Super admin confirms alone" once 2 clean statements in a row.
 
 **Coming:**
