@@ -68,8 +68,8 @@ Bank vs app has **18 groups, not 11** (`lib/bankgap.js:36-55`).
 3. Top-ups to confirm: Payments to check, `lib/adminapprovals.js:95`.
 4. Likely ties: `lib/adminbankgap.js:273`, `lib/adminapprovals.js:101`.
 5. Bank line repairs: `fixtext.js:21`, `lib/adminapprovals.js:109`.
-6. Fixes sent from Approvals: `todo.js:292`, `lib/adminapprovals.js:111`. **Counted twice on To do** (`adminnav.js:193`).
-7. Money recorded twice: `todo.js:275`, `lib/adminapprovals.js:110`. **Different rules:** one admin can undo from To do (`lib/admindoubles.js:422`); Approvals needs two.
+6. Fixes sent from Approvals: `todo.js:292`, `lib/adminapprovals.js:111`. **Was counted twice on To do** (fixed in 2.89.0).
+7. Money recorded twice: `todo.js:275`, `lib/adminapprovals.js:110`. Was one admin on To do and two in Approvals; two in both since 2.89.0.
 8. Money out: `lib/bankgap.js:44`, `fixtext.js:22`.
 9. Statement upload: `bankgap.js:84`, `moneycheck.js:163`.
 10. Flags: four pages (`claudeflags.js:4-8`) plus Approvals.
@@ -97,9 +97,11 @@ Bank vs app has **18 groups, not 11** (`lib/bankgap.js:36-55`).
 
 **Done list:** no single server list exists. Start with links to the activity log and Claude's history.
 
-**Owner decision:** should undoing a double always need two admins (duplicate 7)? I advise yes.
+**Decided 26 Dec 2026:** undoing a double needs two admins, or a super admin alone while the switch is on (2.89.0).
 
 ## 4. Build order
+
+The order is now three pull requests: see `README.md`. The table is kept for what each part touches.
 
 | # | Release | Touches | Server | Tests |
 |---|---|---|---|---|

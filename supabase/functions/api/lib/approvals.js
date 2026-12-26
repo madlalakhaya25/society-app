@@ -102,11 +102,18 @@ export function groupRows(rows) {
   const rank = (k) => { const i = order.indexOf(k); return i < 0 ? order.length : i; };
   return [...out.values()].sort((a, b) => rank(a.key) - rank(b.key));
 }
-/** The inbox's total and what waits for this admin (rows they may act on now), for To do's line. */
+/**
+ * The inbox's total and what waits for this admin (rows they may act on now), for To do's line. 2.89.0: below: the same numbers of only
+ * the rows To do counts itself in the lists under that line, so each waiting thing is counted once there (the page takes them off the
+ * line, adminnav.js approvalsLeft): a fix sent from Approvals (Needs your approval, or With another admin), a top-up to confirm
+ * (Payments to check), and a payment recorded twice this admin may press on (Payments recorded twice; one that waits for another admin
+ * is not counted there). The kept count holds both from the same moment.
+ */
 export function countsOf(rows) {
   const list = rows || [];
-  const mine = list.filter((r) => (r.next === 'accept' && r.mayAccept === 'yes') || (r.next === 'confirm' && r.mayConfirm === 'yes') || r.next === 'dismiss');
-  return { n: list.length, mine: mine.length, toAccept: mine.filter((r) => r.next === 'accept').length, toConfirm: mine.filter((r) => r.next === 'confirm').length };
+  const may = (r) => (r.next === 'accept' && r.mayAccept === 'yes') || (r.next === 'confirm' && r.mayConfirm === 'yes') || r.next === 'dismiss';
+  const four = (l) => { const mine = l.filter(may); return { n: l.length, mine: mine.length, toAccept: mine.filter((r) => r.next === 'accept').length, toConfirm: mine.filter((r) => r.next === 'confirm').length }; };
+  return { ...four(list), below: four(list.filter((r) => ['fix', 'tuw'].includes(r.group) || (r.group === 'undo' && may(r)))) };
 }
 
 /**

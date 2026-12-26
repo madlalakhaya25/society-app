@@ -25,6 +25,13 @@ now", "for all money and app related"; "once done and everything is clean.. two 
   and undoes nothing; a different full admin's press undoes. Each card and the button say what the press will do, and an accept in one place
   shows in the other. A super admin undoes at once while the new setting is on. The server checks it for every way in.
 - The warnings about who can still confirm, and the counts of what waits for you, follow the setting.
+- **To do counts each waiting thing once** (step 1 of the money pages plan). A fix sent from Approvals, a top-up to confirm and a payment
+  recorded twice were counted on the Approvals line and again in the lists below it; the line now leaves them out and says how many are
+  counted below. A pair Claude says is recorded twice is no longer counted in Possible doubles too (its card stays there), and a main member
+  who passed away is not counted again once the next of kin's takeover waits for approval. The number on the To do button follows.
+- **Doors on To do** to approvals that were only on their own page, for full admins, only while something waits: a family's payments to stop,
+  restart or finish (opens the request on Families to pay), and credit to pay back to a member who left (opens the member's page). They
+  only open the page; nothing is approved from them and they are not counted.
 
 ## [2.88.10] - 2026-12-26
 

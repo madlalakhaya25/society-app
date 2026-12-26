@@ -117,7 +117,7 @@ test('the groups and their counts: proposals by kind first, in a fixed order, an
   assert.deepStrictEqual(props, [['prop:removeCopy', 1, 0, 1, 0], ['prop:setAmount', 2, 1, 1, 0]]);
   assert.deepStrictEqual(g.slice(2).map((x) => [x.key, x.n, x.toAccept, x.toConfirm, x.toDismiss]), [['tus', 1, 1, 0, 0], ['undo', 1, 1, 0, 0], ['flag', 1, 0, 0, 1]]);
   assert.match(g.find((x) => x.key === 'prop:setAmount').label, /^Proposals: set to the bank amount$/);
-  assert.deepStrictEqual(AP.countsOf(rows), { n: 6, mine: 5, toAccept: 3, toConfirm: 1 }, 'Q-0002 waits for a different admin, not this one');
+  assert.deepStrictEqual(AP.countsOf(rows), { n: 6, mine: 5, toAccept: 3, toConfirm: 1, below: { n: 1, mine: 1, toAccept: 1, toConfirm: 0 } }, 'Q-0002 waits for a different admin, not this one');
 });
 
 test('opened counts for 12 hours, for this admin only (any capitals)', () => {
@@ -188,7 +188,7 @@ test('the inbox lists everything Claude left, grouped with counts; the money che
   assert.match(row(r, 'tus:P-0301').what, /P-0301 BP-0050: top-up of R25 to R75/);
   assert.match(row(r, 'undo:P-0202').what, /Undo P-0202 BP-0042 R75: a copy of P-0201/);
   assert.deepStrictEqual(r.limits, { money: 10, records: 25, step: 25, openHours: 12 });
-  assert.deepStrictEqual((await adminApprovals(as('a', { op: 'count' }))).counts, { n: 5, mine: 5, toAccept: 4, toConfirm: 0 });
+  assert.deepStrictEqual((await adminApprovals(as('a', { op: 'count' }))).counts, { n: 5, mine: 5, toAccept: 4, toConfirm: 0, below: { n: 1, mine: 1, toAccept: 1, toConfirm: 0 } });
   // c is BP-0042's own admin: the undo suggestion is not theirs to accept.
   assert.match(row(await rowsOf('c'), 'undo:P-0202').mayAccept, /your own membership/);
 });
@@ -495,7 +495,7 @@ test("2.87.2 To do's count is kept 2 minutes for each admin, read again at once 
   assert.ok(!AP.countFresh(null, null, now) && !AP.countFresh({ from: c.from }, null, now));
   world();
   const first = (await adminApprovals(as('a', { op: 'count' }))).counts;
-  assert.deepStrictEqual(first, { n: 4, mine: 4, toAccept: 3, toConfirm: 0 });
+  assert.deepStrictEqual(first, { n: 4, mine: 4, toAccept: 3, toConfirm: 0, below: { n: 1, mine: 1, toAccept: 1, toConfirm: 0 } });
   assert.deepStrictEqual(docs[`${S}/approvalCounts/a@test.local`].counts, first);
   // Something new waits: the kept count is used (no whole inbox read) until 2 minutes have passed or something is decided here.
   docs[`${S}/claudeFlags/F-0002`] = { ...docs[`${S}/claudeFlags/F-0001`], id: 'F-0002', key: 'paid:BP-0050:other', createdAt: t('2026-12-11') };
