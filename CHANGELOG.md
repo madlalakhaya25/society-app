@@ -2,6 +2,21 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.10] - 2026-12-26
+
+**Take back your accept, hardened** (the security review of #350, 2.88.9; under the owner's standing "build and merge all strong
+improvements that are necessary"). Admins only; members see nothing new. No money rule changed: every two-admin rule still holds.
+
+### Fixed
+- Since an accept can be taken back, one of Claude's proposals can stay "accepted" while its accept changes (taken back and accepted
+  again, by the same admin or another). Confirming now uses the accept read in its own save (who asked for the change, and the log line
+  "Accepted by …"), and when it is not the accept the confirm checked (who may confirm, the super admin's override), nothing is made:
+  "Q-… changed since you opened it: its accept was taken back or it was decided. Nothing changed. Open it again."
+- Opening the slip, a bank line or the bank statement of a proposal is checked again in its save: it must still wait (or still be the
+  top-up it asked, in To do), and an opening made while it was accepted is kept only for that same accept. An opening that would land
+  after a take-back (which clears every opening) is not kept, and says it changed.
+- The test of 2.88.9's take-back end to end also checks that the row's openings in Approvals are cleared.
+
 ## [2.88.9] - 2026-12-26
 
 **Take back your accept, and mark an admin away** (under the owner's standing "build and merge all strong improvements that are

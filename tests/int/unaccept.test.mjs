@@ -61,9 +61,14 @@ test('the accepter takes the accept back; nobody else but a super admin with a r
   assert.ok(!('mayUnaccept' in (await row(A))));
   assert.match(await errOf(R.call('adminProposalDecide', { sid: SID, step: 'unaccept', no: 'Q-0001' })), /Claude \(the robot\) cannot do this/);
   assert.match(await errOf(A.call('adminProposalDecide', { sid: SID, step: 'unaccept', no: 'Q-0001' })), /Only the admin who accepted Q-0001/);
+  // 2.88.10 (the security review of #350): A opens it in Approvals first; the take-back clears that opening too.
+  await A.call('adminApprovalOpen', { sid: SID, key: 'prop:Q-0001' });
+  assert.ok((await readDoc(`${S}/approvalOpens/prop_Q-0001`)).opened.some((o) => o.email === E.a));
+  assert.ok(((await readDoc(`${S}/proposals/Q-0001`)).opened || []).some((o) => o.email === E.a && o.line));
   await SU.call('adminProposalDecide', { sid: SID, step: 'unaccept', no: 'Q-0001' });
   const p = await readDoc(`${S}/proposals/Q-0001`);
   assert.deepStrictEqual([p.status, p.accepted, (p.opened || []).length, p.unaccepted.length], ['proposed', null, 0, 1]);
+  assert.deepStrictEqual((await readDoc(`${S}/approvalOpens/prop_Q-0001`)).opened, [], "the row's openings in Approvals are cleared too");
   const seen = await row(A);
   assert.ok(!('unaccepted' in seen) && seen.unacceptedN === 1, 'a count only, never who');
   // A accepts it now; the super admin takes A's accept back, with a reason.

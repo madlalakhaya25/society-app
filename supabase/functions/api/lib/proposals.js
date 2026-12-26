@@ -475,6 +475,34 @@ export function unacceptBlock(prop, admin, why = '') {
 /** What the proposal keeps of a take-back (when, and who by email; never sent to a page or to Claude: the page gets a count). */
 export const unacceptedNext = (prop, admin, at) => [...(Array.isArray(prop && prop.unaccepted) ? prop.unaccepted : []), { at, byEmail: low(admin && admin.email) }].slice(-UNACCEPT_KEEP);
 
+/* ---------------- 2.88.10: the security review of #350 (2.88.9) ---------------- */
+// Since a take-back exists, a proposal can stay "accepted" while its accept changes: taken back and accepted again, by the same admin or
+// another. A confirm or an opening that read the proposal before its save must not use the accept it read then: in the save it checks
+// that the accept is still the same one (same admin, same time), or it changes nothing and says so.
+
+/** The words when a proposal's accept (or its status) changed between what an admin read and the save. */
+export const changedSince = (no) => `${no} changed since you opened it: its accept was taken back or it was decided. Nothing changed. Open it again.`;
+/** When this proposal was accepted (ms), or 0. A take-back clears it and a new accept sets a new time. */
+export const acceptedAtOf = (prop) => rules.toMs(((prop && prop.accepted) || {}).at) || 0;
+/** Is the accept of `now` (read in the save) the same one as `before` (read earlier): the same admin at the same time? */
+export function sameAccept(before, now) {
+  const a = (before && before.accepted) || {}, b = (now && now.accepted) || {};
+  return acceptedAtOf(before) === acceptedAtOf(now) && low(a.byEmail) === low(b.byEmail);
+}
+/**
+ * May an opening (adminProposalOpen) of the proposal read as `before` be kept on the record as it is in the save (`now`)? '' or why.
+ * It must still wait (WAITING; or still be the top-up it asked, 'asked', which B opens in To do). An opening made while it was accepted
+ * is for B: it is kept only for that same accept (a take-back clears the openings; one in flight must not land after it).
+ */
+export function openKeepBlock(before, now, at = Date.now()) {
+  if (!now) return 'Proposal not found.';
+  const no = (before && before.no) || now.no, was = String((before && before.status) || ''), is = statusNow(now, at);
+  if (was === 'asked') return is === 'asked' ? '' : changedSince(no);
+  if (!WAITING.includes(is)) return changedSince(no);
+  if (was === 'accepted' && (is !== 'accepted' || !sameAccept(before, now))) return changedSince(no);
+  return '';
+}
+
 /* ---------------- the switch ---------------- */
 
 /**
