@@ -148,8 +148,8 @@ export async function memberMore(bp, m, box) {
   const given = Object.entries(m.extra || {});
   box.innerHTML = `<h2 class="sec">Paid by</h2><div class="card">${paidBy.length ? paidBy.map((p) => `<div class="urow"><span><b>${esc(p.id)}</b> · ${esc(p.label)}<br><span class="muted">Pays for ${esc(p.pays.join(', '))}${p.recent.length ? ` · last: ${esc(p.recent.map((x) => `${x.no} ${R(x.amount)}`).join(', '))}` : ''}</span></span></div>`).join('') : '<p class="muted">No payer in the register yet.</p>'}
       ${waitingLinks.length ? `<p class="muted">${waitingLinks.length} ${waitingLinks.length === 1 ? 'payer waits' : 'payers wait'} to be checked in More, Confirm with one tap ( Who pays for whom).</p>` : ''}<button class="btn alt" type="button" data-go="payers">Payers</button></div>
-    ${fl.length ? `<h2 class="sec">Warnings from Claude (${fl.length})</h2><div class="card">${fl.map((f) => `<p>${esc(flagLine(f, bp))}${flagSaidRead(f) ? `<br><span class="muted">${esc(flagSaidRead(f))}</span>` : ''}</p>`).join('')}<p class="muted">For admins only, to read. A warning stops nothing and decides nothing.</p></div>` : ''}
-    <details class="card fold"><summary><h2>Extra time${given.length ? ` <span class="muted">· ${given.length}</span>` : ''}</h2></summary>
+    ${fl.length ? `<h2 class="sec">Warnings from Claude (${fl.length})</h2><div class="card">${fl.map((f) => `<p>${esc(flagLine(f, bp))}${flagSaidRead(f) ? `<br><span class="muted">${esc(flagSaidRead(f))}</span>` : ''}</p>`).join('')}<p class="muted">For admins only, to read. A warning stops nothing and decides nothing.</p></div>` : ''}`;
+  const extra = `<details class="card fold"><summary><h2>Extra time${given.length ? ` <span class="muted">· ${given.length}</span>` : ''}</h2></summary>
       ${given.map(([id, x]) => `<p class="msg ok">${esc(id)}: no hold until ${esc(fmtWhen(x.until))} (${x.days} ${x.days === 1 ? 'day' : 'days'}, ${esc(x.reason || '')}; asked by ${esc(x.askedBy || '')}, given by ${esc(x.givenBy || '')}).</p>`).join('')}
       ${mine.filter((a) => a.status === 'asked').map((a) => `<p class="msg warn">${esc(a.callId)}: ${a.days} extra ${a.days === 1 ? 'day' : 'days'} asked by ${esc(a.askedBy)} before this update, waiting in More, Confirm with one tap (Confirm with one tap).</p>`).join('')}
       ${!set.on ? '<p class="muted">Extra time is switched off (a super admin can switch it on in More, Society settings).</p>'
@@ -159,6 +159,9 @@ export async function memberMore(bp, m, box) {
           ${reasonHtml('xt-r', 'extra', { attrs: 'maxlength="160" placeholder="e.g. Paid on Friday when she gets paid"' })}<button class="btn" type="button" id="xt-go">Give extra time</button>`
           : `<p class="muted">${m.onHold ? 'On hold: extra time is only before the due time.' : 'Nothing open to pay.'}</p>`}
     </details>`;
+  // 2.91.2: extra time is in "More for this member" (members.js #m-extra); without that box it stays here, as before.
+  const xb = $('m-extra');
+  if (xb) xb.innerHTML = extra; else box.insertAdjacentHTML('beforeend', extra);
   flagsInto(box, { bp }); // 2.84.2: every open flag Claude left about this member, with Dismiss
   const go = $('xt-go');
   // 2.56.1: the reason is checked here first (the server asks for a few words), with the words under the box.

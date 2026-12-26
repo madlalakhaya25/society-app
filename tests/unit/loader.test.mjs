@@ -71,7 +71,7 @@ test('both sites have the same loader pieces inside .ldlogo, and the class is pu
   assert.match(ui, /LS\.set\('loader-soc'/);
   assert.match(web('member/app.js'), /setSocietyLoader\(SOC\.loader\)/);
   assert.match(web('admin/app.js'), /setSocietyLoader\(S\.soc\.loader\)/);
-  assert.match(web('admin/pictures.js'), /superAdmin\(\) \? `<div class="card"><h2>Loading picture<\/h2>/);
+  assert.match(web('admin/formembers.js'), /superAdmin\(\) && \['loader', 'Loading picture'/); // 2.91.2: in Society settings, still super admins only
 });
 
 test('theme.css (the same on both sites) draws every loader, with its movements, and stands still for less motion', () => {

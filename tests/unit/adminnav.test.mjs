@@ -22,12 +22,16 @@ test('old screen names open their new place', () => {
   assert.deepStrictEqual(moved('send', FULL), { v: 'find' });
   assert.deepStrictEqual(moved('bank', FULL), { v: 'bankgap', at: 'compare' });
   assert.deepStrictEqual(moved('reconcile', FULL), { v: 'bankgap', at: 'compare' }, '2.90.0: the bank statement check is in Bank and fixes');
-  // 2.32.0: This week and Insights are one page, for every full admin; old names open it.
+  // 2.32.0: This week and Insights are one page, for every full admin; old names open it. 2.91.2: the problems list (errors) and
+  // the owner's numbers (usage) are in App health for super admins and the owner.
   for (const v of ['week', 'errors', 'usage', 'thisweek']) {
-    assert.deepStrictEqual(moved(v, OWNER), { v: 'thisweek' }, v);
     assert.deepStrictEqual(moved(v, FULL), { v: 'thisweek' }, v);
     assert.deepStrictEqual(moved(v, LIMITED), { v: 'more' }, v);
   }
+  assert.deepStrictEqual(['week', 'thisweek'].map((v) => moved(v, OWNER)), [{ v: 'thisweek' }, { v: 'thisweek' }]);
+  assert.deepStrictEqual(moved('errors', OWNER), { v: 'health', at: 'problems' });
+  assert.deepStrictEqual(moved('usage', OWNER), { v: 'health', at: 'numbers' });
+  assert.deepStrictEqual(moved('usage', { full: true, super: true }), { v: 'health', at: 'problems' }, 'the numbers are the owner\'s');
   // 2.32.0: Waiting period is part of Society settings (super admins).
   assert.deepStrictEqual(moved('waiting', OWNER), { v: 'society' });
   assert.deepStrictEqual(moved('society', OWNER), { v: 'society' });
@@ -354,4 +358,68 @@ test('2.91.0: an undo of Claude\'s copies is counted with the two-admin fixes, a
   assert.strictEqual(r('second').parts.fixes, 1, 'the one another admin asked waits for me');
   assert.strictEqual(r('confirm').parts.oldfixes, 1, 'only the paid date is for one admin');
   assert.strictEqual(waitingForOther({ fixes: all }, 'me@example.test'), 1, 'the one I asked waits for another admin');
+});
+
+/* ---------- 2.91.2: tidier screens (More 14 items to 11, Society settings for every admin, App health, This week's four numbers) ---------- */
+const read = (f) => readFileSync(new URL('../../web/admin/' + f, import.meta.url), 'utf8');
+test('2.91.2: Member notice and Help number open Society settings at their part, for the admins who could open them before', () => {
+  for (const who of [OWNER, FULL, LIMITED]) assert.deepStrictEqual(moved('society', who), { v: 'society' }, 'every admin opens Society settings');
+  assert.deepStrictEqual(moved('notice', LIMITED), { v: 'society', at: 'notice' });
+  assert.deepStrictEqual(moved('notice', FULL), { v: 'society', at: 'notice' });
+  assert.deepStrictEqual(moved('helpcell', FULL), { v: 'society', at: 'help' });
+  assert.deepStrictEqual(moved('helpcell', LIMITED), { v: 'society', at: 'notice' }, 'a limited admin never had the help number');
+  assert.strictEqual(NAV_GROUP.notice, undefined); assert.strictEqual(NAV_GROUP.helpcell, undefined);
+  const app = read('app.js');
+  assert.match(app, /\['society', 'Society settings', 'all'\]/);
+  assert.doesNotMatch(app, /\['notice', 'Member notice'|\['helpcell', 'Help number'/, 'no longer items of their own in More');
+  // Who may change each part is as before: the notice every admin, the help number full admins, the loading picture super admins.
+  const fm = read('formembers.js');
+  assert.match(fm, /\['notice', 'Member notice'/); assert.match(fm, /full\(\) && \['help', 'Help number'/); assert.match(fm, /superAdmin\(\) && \['loader', 'Loading picture'/);
+  assert.doesNotMatch(read('pictures.js'), /Loading picture|helpCellView/, 'gone from Colours and writing and the old Help number page');
+  assert.match(read('super.js'), /<h1>Society settings<\/h1>\$\{forMembersHtml\(\)\}/);
+});
+
+test('2.91.2: Errors and slow calls and Storage and backups are one App health page, with the owner\'s numbers from This week', () => {
+  const SUPER = { full: true, super: true };
+  assert.deepStrictEqual(moved('health', SUPER), { v: 'health' });
+  assert.deepStrictEqual(moved('health', { full: true, owner: true }), { v: 'health' });
+  assert.deepStrictEqual(moved('health', FULL), { v: 'more' });
+  assert.deepStrictEqual(moved('problems', { full: true, owner: true }), { v: 'health', at: 'problems' });
+  assert.deepStrictEqual(moved('storage', SUPER), { v: 'health', at: 'storage' });
+  assert.deepStrictEqual(moved('storage', { full: true, owner: true }), { v: 'more' }, 'storage stays for super admins');
+  assert.strictEqual(NAV_GROUP.health, 'more');
+  const app = read('app.js'), h = read('health.js');
+  assert.match(app, /\['health', 'App health', 'superOrOwner'\]/);
+  assert.match(app, /if \(v === 'health'\) return healthView\(to\.at \|\| tab\);/);
+  assert.match(h, /\(sup \|\| owner\) && \['problems'/); assert.match(h, /sup && \['storage'/); assert.match(h, /owner && \['numbers'/);
+  // More has 11 items now (14 before): count the MORE list.
+  const more = app.slice(app.indexOf('const MORE = ['), app.indexOf('const mayOpen'));
+  assert.strictEqual([...more.matchAll(/\['\w+', '[^']+', '\w+'\]/g)].length, 11);
+});
+
+test('2.91.2: This week keeps four numbers at the top; the owner\'s numbers are in App health', async () => {
+  const { signInTrouble, weekTiles } = await import('../../web/admin/adminnav.js');
+  const wk = read('week.js');
+  assert.doesNotMatch(wk, /moreNumbersHtml|wk-more/, 'More numbers is not on This week');
+  assert.match(wk, /weekTiles\(w, trouble\)/);
+  {
+    assert.strictEqual(signInTrouble('x\nSign-in success this week: 92%\ny'), 8);
+    assert.strictEqual(signInTrouble('Sign-in success this week: no sign-ins yet'), null);
+    const t = weekTiles({ moneyIn: 150, moneyN: 2, waiting: { n: 1, oldestHours: 50 }, onHold: 3, newHolds: 1 }, 8);
+    assert.deepStrictEqual(t.map((x) => x[0]), ['Money in', 'Payments waiting', 'On hold', 'Sign-in problems']);
+    assert.deepStrictEqual(t[1].slice(1), ['1', 'oldest 2 days']);
+    assert.strictEqual(weekTiles({ moneyIn: 0, moneyN: 0, waiting: { n: 0 }, onHold: 0, newHolds: 0 }, null)[3][2], 'no sign-ins yet');
+    assert.deepStrictEqual(t[3].slice(1), ['8%', 'of sign-ins did not work']);
+  }
+});
+
+test('2.91.2: the member page keeps six folds in view and the rest in More for this member', () => {
+  const m = read('members.js'), page = m.slice(m.indexOf('export async function memberView'), m.indexOf('const again = () => memberView(bp);'));
+  const more = page.indexOf('id="m-fold"');
+  assert.ok(more > 0 && /More for this member/.test(page));
+  for (const h of ['Record a payment', 'Add people', 'Edit details', 'Help them sign in', 'Report a death']) assert.ok(page.indexOf(`<h2>${h}</h2>`) > 0 && page.indexOf(`<h2>${h}</h2>`) < more, `${h} is in view`);
+  assert.ok(page.indexOf('${holdsFold(m)}') < more, 'Support holds is in view');
+  for (const h of ['Credit (correct)', 'ID number', 'Their own pay link', 'Bring back', 'Mark as left', 'Removed from the list']) assert.ok(page.indexOf(`<h2>${h}`) > more, `${h} is under More for this member`);
+  assert.ok(page.indexOf('refundHtml(m)') > more && page.indexOf('id="m-extra"') > more, 'credit to give back and extra time too');
+  assert.match(read('todomore.js'), /const xb = \$\('m-extra'\);/);
 });

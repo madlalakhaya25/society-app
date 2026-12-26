@@ -18,8 +18,8 @@ import { moneyCheckView, seenDecide } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, bossConfirm, withdrawNow, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
 import { takeShared, quickView, findView, memberView, endQueue } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
-import { storageView } from './storage.js'; // 2.66.0: Storage and backups
-import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
+import { ledgerView, pinView, popiaStatsView, howView } from './more.js';
+import { forMembersView, openPart } from './formembers.js'; // 2.91.2: Society settings for every admin (the notice, the help number)
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
 import { moved, todoTab } from './adminnav.js';
 import { idChecks } from './deathform.js';
@@ -27,7 +27,7 @@ import { reasonEl } from './reasons.js';
 import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.56.1: Back closes an open bottom sheet
 import { payersView } from './payers.js';
 // 2.67.0: screens most admins open rarely load the first time they are opened, so there is less to download before the sign-in
-// page shows (Bank check and Bank vs app, Fix the money, the pictures, This week, Errors and slow calls). They are still kept for offline use (sw.js).
+// page shows (Bank check and Bank vs app, Fix the money, the pictures, This week, App health). They are still kept for offline use (sw.js).
 // A file that does not load is left as a problem of its own (Promise.reject), whatever the caller does with it (Back ignores
 // errors): backend.js shows the usual message and reports it to Errors and slow calls as a page file that did not load.
 const later = (file, name) => (...a) => import(file).then((m) => m[name](...a), (e) => { Promise.reject(e); });
@@ -35,11 +35,11 @@ const bankGapView = later('./bankgap.js', 'bankGapView'); // 2.56.0; 2.90.0: Ban
 const cashView = later('./cashbatch.js', 'cashView'); // 2.90.0: Cash paid in together
 const refTipView = later('./reftip.js', 'refTipView'); // 2.70.0, Reference reminders
 const weekView = later('./week.js', 'weekView');
-const problemsView = later('./problems.js', 'problemsView'); // 2.64.0: Errors and slow calls (super admins and the owner)
+const healthView = later('./health.js', 'healthView'); // 2.91.2: App health (Errors and slow calls, Storage and backups, the owner's numbers)
 const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'), otherToolsView = later('./fixmoney.js', 'otherToolsView');
 const proposalsView = later('./proposals.js', 'proposalsView'); // 2.84.0: Claude's proposals (Fix the money)
 const approvalsView = later('./approvals.js', 'approvalsView'); // 2.87.0: Approvals ('inbox': 'approvals' is To do's Family changes), at the top of To do (full admins)
-const [helpCellView, lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['helpCellView', 'lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
+const [lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
 
 // Bigger writing, if this phone chose it (More, Colours and writing; 2.14.0, as on the member site).
 bigWriting();
@@ -135,32 +135,35 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
 
 /* ---------- More: the screens that are needed, but not every day, in groups (a bottom-bar button since 2.9.0) ---------- */
 /**
- * Each item: [screen, label, who sees it]: 'all' admins, 'fin' full admins (money), 'super' super admins or 'owner' only. A group
+ * Each item: [screen, label, who sees it]: 'all' admins, 'fin' full admins (money), 'super' super admins, 'owner' only, or
+ * 'superOrOwner' (2.91.2: App health). A group
  * with nothing to show is left out. 2.10.0: Add a member is in Find, Listed twice in To do (Possible doubles), the Monthly report in
  * the Money ledger ("By month") and Bank deposits under the bank statement check in Money.
  * 2.32.0: This week (the summary, the admins' work and, for the owner, More numbers: was Insights) and Society settings (the
  * waiting period and extra time) are in Super admin; Payers is in To do > Confirm with one tap (2.34.0) and on each member's page.
  * 2.35.0: Confirm with one tap (off To do) first, with its count. 2.47.0: Needs your approval is on To do; the tools used once in
  * a while (they were at the end of Fix the money) are in Super admin.
+ * 2.91.2: 14 items became 11 (Member notice and Help number are in Society settings; App health is two pages and the owner's numbers).
  */
 const MORE = [
   ['Tasks', [['othertasks', 'Confirm with one tap', 'fin']]], // 2.90.0: Fix the money is in Money (Bank and fixes, Checks on all records)
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
-  ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
-  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['society', 'Society settings', 'super'], ['othertools', 'Other tools', 'super'], ['problems', 'Errors and slow calls', 'super'], ['storage', 'Storage and backups', 'super'], ['thisweek', 'This week', 'fin']]], // 2.64.0: Errors and slow calls
+  // 2.91.2 (tidier screens): Society settings holds Member notice, Help number and Loading picture (each for the admins who could
+  // change it before), so every admin opens it; This week has its four numbers.
+  ['Society', [['society', 'Society settings', 'all'], ['thisweek', 'This week', 'fin']]],
+  // 2.91.2: App health is Errors and slow calls, Storage and backups, and the owner's numbers that were on This week.
+  ['Super admin', [['admins', 'Admins and PINs', 'owner'], ['popiastats', 'Privacy and rules', 'owner'], ['othertools', 'Other tools', 'super'], ['health', 'App health', 'superOrOwner']]],
 ];
-const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin());
+const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin()) || (who === 'superOrOwner' && (superAdmin() || S.me.owner));
 export function moreView() {
   const other = otherCount();
   const item = ([go, label]) => (go === 'othertasks' ? `<button type="button" data-go="${go}"><span>${esc(label)} <span class="badge${other ? '' : ' zero'}">${other}</span></span> <span>›</span></button>`
-    : `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`);
+    : `<button type="button" data-go="${go}">${esc(label)}${go === 'society' && S.soc.notice ? ' <span class="badge">Notice on</span>' : ''} <span>›</span></button>`);
   const groups = MORE.map(([title, items]) => {
     const shown = items.filter(([, , who]) => mayOpen(who));
-    // A full admin who is not a super admin only has This week in the last group (2.90.0: Fix the money is in Money): call it what it is.
-    const name = title === 'Super admin' && !S.me.owner && !superAdmin() ? 'Weekly' : title;
     const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button><p class="hint hide" id="inst-help"></p>${samsungNet() ? `<a href="${esc(chromeLink())}">Open Admin in Chrome <span>›</span></a>` : ''}` : '';
-    return shown.length || extra ? `<h2 class="mg">${esc(name)}</h2><div class="menu">${shown.map(item).join('')}${extra}</div>` : '';
+    return shown.length || extra ? `<h2 class="mg">${esc(title)}</h2><div class="menu">${shown.map(item).join('')}${extra}</div>` : '';
   }).join('');
   view(`<section><h1>More</h1>${groups}<p class="muted ver">Version ${esc(VERSION)}</p><button class="btn alt" id="out" type="button">Sign out</button></section>`);
   S.cur = 'more';
@@ -196,8 +199,7 @@ function navTo(name, tabIn) {
     if (v === 'calls') return callsView();
     if (v === 'quick') return quickView();
     if (v === 'log') return logView();
-    if (v === 'problems') return problemsView(); // 2.64.0 (super admins and the owner)
-    if (v === 'storage') return storageView(); // 2.66.0: files, slips in Google Drive and backups (super admins)
+    if (v === 'health') return healthView(to.at || tab); // 2.91.2: errors, storage and backups, the owner's numbers (super admins and the owner)
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'fixmoney') return fixMoneyView(to.at || tab); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this); tab: the row to open
@@ -211,12 +213,11 @@ function navTo(name, tabIn) {
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
-    if (v === 'helpcell') return helpCellView();
-    if (v === 'society') return societyView(); // 2.32.0: the waiting period and extra time
+    // 2.32.0: the waiting period and extra time (super admins); 2.91.2: first, for every admin, what members see (formembers.js).
+    if (v === 'society') { if (superAdmin()) societyView(); else forMembersView(); return openPart(to.at || tab); }
     if (v === 'how') return howView();
     if (v === 'more') return moreView();
     if (v === 'look') return lookView();
-    if (v === 'notice') return noticeView();
     if (v === 'thisweek') return weekView(); // 2.32.0: with Insights (old names week, errors, usage)
     if (v === 'payers') return payersView();
     if (v === 'nightcheck') return moneyCheckView(); // 2.31.0

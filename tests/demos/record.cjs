@@ -545,11 +545,11 @@ const FOUR = {
   } },
   'a-left': { title: 'A member leaves or comes back', docs: LEFT_DOCS, actions: LEFT_ACTIONS, run: async (d) => {
     const fold = async (h) => { await d.tap('#m-fold > summary'); await d.tap(`#m-fold summary:has(h2:text-is("${h}"))`); await d.see(`#m-fold summary:has(h2:text-is("${h}"))`); };
-    await during(d, 'A member wants to leave? On their page: More, then Mark as left.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Mark as left'); });
+    await during(d, 'A member wants to leave? On their page: More for this member, then Mark as left.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Mark as left'); });
     await during(d, 'Choose why. Their whole family stops being supported.', 2800, () => d.pick('#lf-r-w', 'The member asked to leave')); await d.twice('#lf-go'); await d.wait(500);
     await d.see('h2:text-is("Give back credit")'); await d.say('Money paid ahead? Give it back on their page.', 2400);
     docs[LEFT_A] = { ...docs[LEFT_A], credit: 0, leftAt: at(-25) };
-    await during(d, 'Later they ask to come back? On their page: More, then Bring back.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Bring back'); });
+    await during(d, 'Later they ask to come back? On their page: More for this member, then Bring back.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Bring back'); });
     await d.say('They owe what they missed. Once everything late is paid and checked, support is back the day after the 72 hours end.', 5000);
     await d.say('The whole family also waits 30 days again. A death while they had left is never supported.', 3400);
     await d.pick('#bk-r-w', 'Asked to come back and will pay what was missed'); await d.twice('#bk-go'); await d.wait(900); await d.see('#famrows'); await d.wait(700);
@@ -779,7 +779,7 @@ const ADMIN = {
   'a-extra': { title: 'Give a member extra time', docs: () => { const m = `${P}/members/BP-0103`; return { ...LINE_DOCS(), [m]: { ...docs[m], calls: {}, onHold: null } }; }, actions: { adminExtraTime: (x) => (x.op === 'list' ? { settings: { on: true, maxDays: 3 }, asks: [] } : { until: Date.now() + 5 * 864e5 }), adminPayers: { payers: [], items: [] }, adminFlags: { flags: [] } }, run: async (d) => {
     await d.say('A member needs a few more days to pay? Do this before the due time. Tap Find.', 3400);
     await d.tap('#botnav [data-nav="find"]'); await d.type('#fq', '103'); await d.wait(900); await d.say('Find the member, and open their page.', 2200); await d.tap('#app [data-bp="BP-0103"], #app button:has-text("BP-0103")'); await d.wait(900);
-    await d.tap('#m-more details:has(#xt-go) > summary'); await d.see('#m-more details:has(#xt-go)'); await d.say('Go down their page, and open Extra time.', 2400);
+    await d.tap('#m-fold > summary'); await d.tap('#m-extra details:has(#xt-go) > summary'); await d.see('#m-extra details:has(#xt-go)'); await d.say('Go down their page: More for this member, then Extra time.', 2800); // 2.91.2
     await d.scroll('#xt-d'); await d.pg.selectOption('#xt-d', '2'); await d.say('Choose the contribution, and how many extra days. The most is 3.', 3000);
     await d.pick('#xt-r-w', 'Gets paid after the due date'); await d.scroll('#xt-go'); await d.say('Say why, then tap Give extra time. One full admin is enough.', 3000);
     await d.tap('#xt-go'); await d.low(true); await d.say('It is saved at once. They are not put on hold for this contribution before the new time.', 3800); await d.low(false);

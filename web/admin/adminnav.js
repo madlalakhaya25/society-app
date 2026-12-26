@@ -16,11 +16,15 @@ import { rand as R } from './fmt.js';
  *   deposits (2.90.0: in Bank and fixes, Checks on all records); report (the ledger's "By month" view); money (the Money button).
  *   2.32.0: week, errors, usage (Insights) and thisweek are one page, This week (full admins); waiting is Society settings (super
  *   admins); the old To do lists are parts of the 8 groups (todoTab), so an old list name opens its group at that part.
+ *   2.91.2 (tidier screens): notice and helpcell are parts of Society settings (every admin opens it and sees what they may change);
+ *   problems and storage are parts of App health (health), and so are errors and usage for super admins and the owner.
  */
 export function moved(v, who = {}, tab = '') {
   const full = !!who.full;
   if (v === 'home') return { v: 'todo' };
   if (v === 'send') return { v: 'find' };
+  // 2.91.2: the problems list (errors) and the owner's numbers (usage) are in App health, for those who may see them there.
+  if ((v === 'errors' || v === 'usage') && (who.super || who.owner)) return { v: 'health', at: v === 'usage' && who.owner ? 'numbers' : 'problems' };
   if (['week', 'errors', 'usage', 'thisweek'].includes(v)) return { v: full ? 'thisweek' : 'more' }; // 2.32.0: one page, This week
   if (v === 'ideas') return { v: 'more' };
   // 2.90.0: the statement is one page, Bank and fixes (bankgap): the old check opens it at its line by line check, and Bank deposits is
@@ -34,10 +38,17 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
   if (v === 'money') return { v: 'calls' };
   // 2.21.0: the start of the waiting period is for super admins; 2.32.0: with Extra time, on one page, Society settings.
-  if (v === 'waiting' || v === 'society') return { v: who.super ? 'society' : 'more' };
+  if (v === 'waiting') return { v: who.super ? 'society' : 'more' };
+  // 2.91.2: Society settings opens for every admin: the notice (every admin), the help number (full admins) and, for super admins,
+  // the loading picture and the society's rules. The old Member notice and Help number open it at that part.
+  if (v === 'society') return { v: 'society' };
+  if (v === 'notice' || v === 'helpcell') return { v: 'society', at: v === 'helpcell' && full ? 'help' : 'notice' };
   if (v === 'nightcheck' && !full) return { v: 'todo' }; // 2.31.0: the nightly money check is for full admins
-  if (v === 'problems' && !who.super && !who.owner) return { v: 'more' }; // 2.64.0: Errors and slow calls, super admins and the owner
-  if (v === 'storage' && !who.super) return { v: 'more' }; // 2.66.0: Storage and backups, super admins
+  // 2.64.0: Errors and slow calls (super admins and the owner); 2.66.0: Storage and backups (super admins); 2.91.2: both are parts of
+  // App health, which super admins and the owner open.
+  if (v === 'health') return { v: who.super || who.owner ? 'health' : 'more' };
+  if (v === 'problems') return who.super || who.owner ? { v: 'health', at: 'problems' } : { v: 'more' };
+  if (v === 'storage') return who.super ? { v: 'health', at: 'storage' } : { v: 'more' };
   // 2.47.0: Other tasks is only Confirm with one tap now (Needs your approval is on To do), so the old page opens that list.
   if (v === 'othertasks') return full ? { v: 'todo', tab: 'confirm' } : { v: 'more' };
   if (v === 'othertools') return { v: who.super ? 'othertools' : 'more' }; // 2.47.0: was at the end of Fix the money
@@ -46,7 +57,7 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
   // 2.41.0: Repair tools is Fix the money now; the old name (links, Back) opens it.
   if (v === 'tools') v = 'fixmoney';
-  if (['quick', 'bankgap', 'cash', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'inbox', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['proposals', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do; 2.90.0: Fix the money too, it is in Money now)
+  if (['quick', 'bankgap', 'cash', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'inbox', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['proposals', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do; 2.90.0: Fix the money too, it is in Money now)
   return { v };
 }
 
@@ -54,7 +65,7 @@ export function moved(v, who = {}, tab = '') {
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'todo', inbox: 'todo', find: 'find', add: 'find', member: 'find',
   calls: 'calls', quick: 'calls', bankgap: 'calls', fixmoney: 'calls', cash: 'calls', proposals: 'calls', payers: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', othertasks: 'more', how: 'more', log: 'more', problems: 'more', storage: 'more', thisweek: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more',
+  more: 'more', othertasks: 'more', how: 'more', log: 'more', health: 'more', thisweek: 'more', pin: 'more', look: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more',
 };
 
 /**
@@ -407,3 +418,24 @@ export function opLabel(op) {
 export const secs = (ms) => (Number(ms) > 0 ? `${Math.round(Number(ms) / 100) / 10} s` : '');
 /** Who called, in a word: member, admin, Claude or not signed in. */
 export const callerText = (c) => ({ member: 'a member', admin: 'an admin', robot: 'Claude', none: 'not signed in' }[c] || '');
+
+/* ---------------- 2.91.2: This week's four numbers (week.js) ---------------- */
+/**
+ * 2.91.2, This week: sign-in problems this week, from the weekly summary's "Sign-in success this week: 92%" line (adminWeekly, every admin): the share
+ * that did not work, or null when there were no sign-ins or the line is not there (pure).
+ */
+export function signInTrouble(text) {
+  const m = String(text || '').match(/^Sign-in success this week: (\d+)%$/m);
+  return m ? 100 - Number(m[1]) : null;
+}
+/** This week's four numbers at the top (week.js; pure): [label, number, small line under it]. */
+export function weekTiles(w, trouble) {
+  const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+  const hrs = (h) => (h >= 48 ? `${Math.floor(h / 24)} days` : `${h} ${h === 1 ? 'hour' : 'hours'}`);
+  return [
+    ['Money in', R(w.moneyIn), n(w.moneyN, 'payment', 'payments')],
+    ['Payments waiting', String(w.waiting.n), w.waiting.n && w.waiting.oldestHours != null ? `oldest ${hrs(w.waiting.oldestHours)}` : 'for a check'],
+    ['On hold', String(w.onHold), `${w.newHolds} new this week`],
+    ['Sign-in problems', trouble == null ? '–' : `${trouble}%`, trouble == null ? 'no sign-ins yet' : 'of sign-ins did not work'],
+  ];
+}

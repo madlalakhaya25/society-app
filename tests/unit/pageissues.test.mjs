@@ -80,11 +80,12 @@ test('Errors and slow calls: plain words, and only super admins and the owner op
   assert.strictEqual(opLabel('read'), 'Reading records'); assert.strictEqual(opLabel('night:holds'), 'Nightly job: holds');
   assert.strictEqual(opLabel('moneyCheck:payments'), 'Money check: reading payments'); assert.strictEqual(opLabel('adminTodoMore'), 'adminTodoMore');
   assert.strictEqual(secs(4210), '4.2 s'); assert.strictEqual(secs(null), '');
-  assert.deepStrictEqual(moved('problems', { full: true, super: true }), { v: 'problems' });
-  assert.deepStrictEqual(moved('problems', { full: true, owner: true }), { v: 'problems' });
+  // 2.91.2: a part of App health (health.js), which super admins and the owner open; the old name opens that part.
+  assert.deepStrictEqual(moved('problems', { full: true, super: true }), { v: 'health', at: 'problems' });
+  assert.deepStrictEqual(moved('problems', { full: true, owner: true }), { v: 'health', at: 'problems' });
   assert.deepStrictEqual(moved('problems', { full: true }), { v: 'more' });
-  assert.strictEqual(NAV_GROUP.problems, 'more');
+  assert.strictEqual(NAV_GROUP.health, 'more');
   const app = file('admin/app.js');
-  assert.match(app, /\['problems', 'Errors and slow calls', 'super'\]/);
-  assert.match(app, /if \(v === 'problems'\) return problemsView\(\);/);
+  assert.match(app, /\['health', 'App health', 'superOrOwner'\]/);
+  assert.match(file('admin/health.js'), /\['problems', 'Errors and slow calls', 'What went wrong in the last 7 days', problemsInto\]/);
 });
