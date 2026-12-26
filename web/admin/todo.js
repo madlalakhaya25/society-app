@@ -247,7 +247,7 @@ export function renderTodo() {
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
-  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in the bank statement check.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
+  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in Bank and fixes.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
   // 2.78.0: this admin's own payments wait for a different admin: one button to tell the others (waitfor.js).
   const waitBar = S.tab === 'payments' ? waitCard(waitingMine(list, S.me.email, aloneNow())) : '';
   if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + waitBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); loadHist(S.sel); loadPayWarns(); return; }

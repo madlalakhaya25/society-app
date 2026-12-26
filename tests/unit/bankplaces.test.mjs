@@ -1,0 +1,127 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.90.0: the Money tab in four parts, and Bank and fixes as one page: every group of the statement, every repair, every nightly check
+// and every tool there was before has exactly one place, and the statement's list adds up to its gap, to the cent. Invented data only.
+import test from 'node:test';
+import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
+import { GROUPS } from '../../supabase/functions/api/lib/bankgap.js';
+import { TOOLS, overview } from '../../supabase/functions/api/lib/fixmoney.js';
+import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
+import { ACTIONS, EXPLAINED, ROW_TITLE, sectionsOf, chipCounts, dressBtns, bankHead, todoWords } from '../../web/admin/bankplaces.js';
+import { problemRows } from '../../web/admin/fixtext.js';
+import { callRow, bankSub, foldTile } from '../../web/admin/moneytab.js';
+import { moved } from '../../web/admin/adminnav.js';
+
+const src = (f) => readFileSync(new URL(`../../web/admin/${f}`, import.meta.url), 'utf8');
+/** The source of one function of a page, from its name to the next closing brace at the start of a line. */
+const fn = (f, name) => { const s = src(f), i = s.search(new RegExp(`(async )?function ${name}\\(`)); assert.ok(i >= 0, `${f} ${name}`); return s.slice(i, s.indexOf('\n}', i)); };
+const times = (s, part) => s.split(part).length - 1;
+
+// The pages read the browser when they load: a stand-in that answers anything, so the page's own HTML can be made here (each test file
+// runs in a process of its own).
+const BROWSER = ['location', 'localStorage', 'sessionStorage', 'document', 'window', 'history', 'navigator', 'addEventListener', 'matchMedia', 'getComputedStyle', 'MutationObserver'];
+const timers = { setInterval: globalThis.setInterval, setTimeout: globalThis.setTimeout };
+for (const k of Object.keys(timers)) globalThis[k] = (...a) => { const t = timers[k](...a); if (t.unref) t.unref(); return t; }; // the app's own timers do not keep the test open
+const any = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPrimitive ? () => '' : k === Symbol.iterator ? [][Symbol.iterator] : k === 'then' ? undefined : any()), apply: () => any(), construct: () => any(), set: () => true });
+const store = { getItem: () => null, setItem() {}, removeItem() {} };
+const STAND_IN = { localStorage: store, sessionStorage: store, location: { hash: '', search: '', pathname: '/', hostname: 'localhost', href: 'http://localhost/', origin: 'http://localhost' } };
+for (const k of BROWSER) Object.defineProperty(globalThis, k, { value: STAND_IN[k] || any(), configurable: true, writable: true });
+
+/** A statement with something in every group (invented), each with an amount of its own so a lost one shows in the sum. */
+const statement = () => {
+  const groups = GROUPS.map(([id, title, fix, todo], i) => {
+    const net = [101, -2030, 7][i % 3] * (i + 1) + i;
+    const rows = ['L', 'M'].map((k, n) => ({ keys: [`${k}${id}`], refs: [`P-${i}${n}0`], d: '2026-12-01', desc: `INVENTED ${id}`, amount: 7500 + n, bp: `BP-0${100 + i}`, why: 'made up', line: { in: 75, bal: 0 } }));
+    return { id, title, fix, todo, count: 2, amount: net, net, rows };
+  });
+  const apart = groups.reduce((t, g) => t + g.net, 0);
+  const ties = ['certain', 'likely'].map((tier) => ({ tier, keys: [`L${tier}`], payNos: ['P-1'], bank: 7500, why: 'made up' }));
+  return { statements: [{ id: 's', from: '2026-12-01', to: '2026-12-20', lines: 9 }], suggest: [], gap: { id: 's', from: '2026-12-01', to: '2026-12-20', bank: apart, app: 0, apart, groups, ties, head: { ok: false, left: 'x' }, byApp: [] } };
+};
+
+test('part 1: every group of the statement is in exactly one section, and the sections add up to the gap to the cent', () => {
+  const placed = [...ACTIONS.flatMap((a) => a[3]), ...EXPLAINED], ids = GROUPS.map((g) => g[0]);
+  assert.strictEqual(ids.length, 18);
+  assert.deepStrictEqual([...placed].sort(), [...ids].sort(), 'each once, none left out');
+  for (const [id, , fix] of GROUPS) {
+    assert.ok(ROW_TITLE[id], `${id} has its words`);
+    if (fix) assert.ok(!EXPLAINED.includes(id), `${id} is something to do`);
+  }
+  const g = statement().gap, s = sectionsOf(g);
+  assert.deepStrictEqual([s.ok, s.all, s.fixNet + s.explained.net], [true, g.apart, g.apart]);
+  // A group from a newer server is shown, never lost, and still counted.
+  const more = { ...g, apart: g.apart + 555 + 44, groups: [...g.groups, { id: 'newOne', title: 'New', fix: true, count: 1, net: 555, rows: [] }, { id: 'newFine', title: 'Fine', fix: false, count: 1, net: 44, rows: [] }] };
+  const m = sectionsOf(more);
+  assert.deepStrictEqual([m.ok, m.sections.at(-1).title, m.explained.groups.at(-1).id], [true, 'Look at this', 'newFine']);
+  assert.strictEqual(sectionsOf({ ...g, apart: g.apart + 1 }).ok, false, 'one cent out is said');
+  const n = chipCounts(s.sections), both = s.sections.filter((x) => !x.dir).reduce((t, x) => t + x.n, 0);
+  assert.strictEqual(n.in + n.out - both, n.all);
+});
+
+test('part 1 as drawn: each group once, every line of it, its amounts, and nothing of part 2', async () => {
+  await import('../../web/admin/app.js'); // the entry, as in the browser: its pages import it back
+  const { listHtml, rc } = await import('../../web/admin/bankgap.js');
+  const r = statement(), html = listHtml(r);
+  for (const [id] of GROUPS) {
+    assert.strictEqual(times(html, `data-bggrp="${id}"`), 1, `${id} is drawn once`);
+    if (!['certain', 'likely'].includes(id)) assert.strictEqual(times(html, `data-bgrow="${id}:`), 2, `${id}: both lines`);
+  }
+  assert.strictEqual(times(html, 'data-bgtie='), 1, 'the likely tie, to tick');
+  const sum = html.slice(html.indexOf('id="bg-sum"'));
+  assert.ok(sum.includes(rc(r.gap.apart)));
+  assert.doesNotMatch(html, /does not add up/);
+  assert.match(listHtml({ ...r, gap: { ...r.gap, apart: r.gap.apart + 1 } }), /does not add up to the gap/);
+  assert.doesNotMatch(fn('bankgap.js', 'bankGapView'), /adminFixMoney|topUpSection|flagsInto|depositsBox/, 'part 2 is read on its own tab only');
+});
+
+test('part 2: every repair and every nightly check has one row, and each other tool one place', () => {
+  assert.strictEqual(TOOLS.length, 4);
+  assert.strictEqual(CHECKS.length, 14);
+  const dries = Object.fromEntries(TOOLS.map(([id]) => [id, { error: 'made up' }]));
+  const o = overview({ dries, check: { passed: 0, failed: CHECKS.length, checks: CHECKS.map((c) => ({ id: c.id, title: c.title, status: 'fail', count: 1, items: ['x'] })) }, fixes: [], me: 'a@x' });
+  const keys = problemRows(o).map((x) => x.key);
+  assert.deepStrictEqual([...keys].sort(), [...TOOLS.map((t) => `t-${t[0]}`), ...CHECKS.map((c) => `c-${c.id}`)].sort());
+  const page = fn('fixmoney.js', 'fixMoneyView');
+  for (const part of ['topUpSection(', 'flagsInto(', 'lookHtml()', 'keysHtml()', "listRow('nightcheck'", "listRow('inbox'", "listRow('proposals'"]) assert.strictEqual(times(page, part), 1, part);
+  assert.strictEqual(times(page, 'depositsBox()'), 2, 'first when the old Bank deposits is opened, last otherwise');
+  assert.doesNotMatch(page, /Promise\.all/, 'one after another: heavy reads together timed out');
+  // And nowhere else.
+  for (const f of ['bankgap.js', 'calls.js', 'more.js', 'cashbatch.js']) for (const part of ['topUpSection(', 'lookHtml(', 'keysHtml(', 'depositsBox(']) assert.strictEqual(times(src(f), part), 0, `${f}: ${part}`);
+});
+
+test('the line by line check keeps its groups, its save and its Excel list, behind the one upload', () => {
+  const mc = src('moneycheck.js');
+  assert.deepStrictEqual([...new Set([...mc.matchAll(/\['([A-Z])', '/g)].map((m) => m[1]))].sort(), ['A', 'B', 'C', 'D', 'E', 'S', 'W'], 'its seven groups');
+  for (const id of ['mc-seen', 'mc-csv', 'mc-recall', 'mc-outsave']) assert.ok(mc.includes(id), id);
+  const up = fn('bankgap.js', 'upload');
+  assert.ok(up.indexOf('await check(parsed)') < up.indexOf("'adminSaveBankLines'"), 'compared before the lines are kept, as it was');
+  assert.ok(up.indexOf("'adminSaveBankLines'") < up.indexOf('saveOutLines(parsed)'));
+  assert.match(fn('bankgap.js', 'check'), /roster\('reconcile'/);
+});
+
+test('Money: four parts, each tool once, every contribution opens its full card, and the old names still open their place', () => {
+  const page = fn('calls.js', 'callsView') + fn('calls.js', 'bankRows');
+  const parts = ['>Money in<', '>Families<', '>Bank and fixes<', '>Books<'].map((x) => page.indexOf(x));
+  assert.ok(parts.every((x, i) => x > 0 && (!i || x > parts[i - 1])), parts.join());
+  for (const x of ["tile('cash'", "tile('payers'", "tile('topay'", "tile('ledger'", "tile('report'", "listRow('bankgap'", "listRow('inbox'", "listRow('reftip'", 'data-go="quick"', 'data-tab="remind"']) assert.strictEqual(times(page, x), 1, x);
+  assert.match(page, /open\.map\(row\)/, 'all open contributions');
+  const c = { id: 'L-0001', person: 'made up', amount: 75, due: '2026-12-21' }, t = { done: 3, total: 8 };
+  assert.match(callRow(c, t, '<b>CARD</b>', true), /3 of 8 paid · R225 · due [\s\S]*<b>CARD<\/b><\/details>$/);
+  assert.doesNotMatch(callRow(c, t, '', false), /R225/, 'no amounts for a limited admin on the closed row');
+  assert.match(callRow({ ...c, stopped: true }, t, '', true), /Stopped: nobody owes it/);
+  assert.doesNotMatch(callRow({ ...c, person: '<img>' }, t, '', true), /<img>/i);
+  assert.match(foldTile('ahead', 'Paid ahead', 'R255', ''), /^<details class="mtile" id="ahead">/);
+  assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 2), 'R65.00 to explain · 2 not linked to a member');
+  assert.strictEqual(bankSub(null, 0), 'The statement, and every check on the money');
+  const full = { full: true };
+  assert.deepStrictEqual(['bank', 'reconcile', 'deposits', 'tools', 'fixmoney', 'bankgap', 'cash', 'payers'].map((v) => moved(v, full).v), ['bankgap', 'bankgap', 'fixmoney', 'fixmoney', 'fixmoney', 'bankgap', 'cash', 'payers']);
+});
+
+test('an opened row has one filled button, first; every other button stays, with the same data name', () => {
+  const b = (a) => `<button class="link inl" type="button" data-${a}="x">y</button>`;
+  const out = dressBtns([b('bgnote'), b('bgrec'), b('askclaude')], true);
+  assert.deepStrictEqual(out.map((x) => [x.match(/data-(\w+)/)[1], / alt/.test(x)]), [['bgrec', false], ['bgnote', true], ['askclaude', true]]);
+  assert.strictEqual(dressBtns([b('bgback')], false).filter((x) => !/ alt/.test(x)).length, 0, 'nothing filled where there is nothing to do');
+  assert.strictEqual(times(bankHead('fixmoney'), 'aria-current="page"'), 1);
+  for (const [, , , todo] of GROUPS) assert.doesNotMatch(todoWords(todo), /Fix the money|Bank vs app|Tie all/, 'the names of the pages as they are now');
+});

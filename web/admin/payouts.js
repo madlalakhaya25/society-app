@@ -163,7 +163,7 @@ function bankedHtml(x, i) {
   if (b.bypass) return `<p class="msg ok ppbank">${esc(line)} ${esc(b.bypass.approvedBy || 'A second admin')} allowed paying more than that${b.bypass.askedBy ? ` (asked by ${esc(b.bypass.askedBy)})` : ''}: ${esc(b.bypass.reason || '')}</p>`;
   const most = Number(b.most || 0), unseen = (b.unseen || []).slice(0, 12);
   return `<div class="msg warn ppbank"><p><b>Do not pay this at the bank yet.</b> ${esc(line)} This payment would make ${esc(R(Number(b.paidSoFar || 0) + Number(b.waiting || 0)))} in all, so it waits until more of the money is seen in the bank.${most > 0 ? ` Up to ${esc(R(most))} can be paid now.` : ''}</p>
-    <p class="muted">What to do: upload the newest bank statement in the bank statement check and link its lines.${esc(cash)}${unseen.length ? ` Not seen in the bank yet: ${esc(unseen.join(', '))}${(b.unseen || []).length > unseen.length ? ' and more' : ''}.` : ''}</p>
+    <p class="muted">What to do: upload the newest bank statement in Money, Bank and fixes, and link its lines.${esc(cash)}${unseen.length ? ` Not seen in the bank yet: ${esc(unseen.join(', '))}${(b.unseen || []).length > unseen.length ? ' and more' : ''}.` : ''}</p>
     <p class="muted">To pay it anyway, a different full admin must agree, with the reason.</p>
     <label for="pbr${i}">Why pay more than the bank has shown</label><input id="pbr${i}" maxlength="160"><button class="btn alt" type="button" data-pbank="${i}">Pay more than banked: ask a second admin</button></div>`;
 }

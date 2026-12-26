@@ -44,7 +44,7 @@ const MAIN = {
   waiting: ['Confirm it in To do', 'Confirm them in To do', 'go:todo:payments'],
   certain: ['', '', 'tienow'],
   outBank: ['Write it down', 'Write them down', 'go:fixmoney:t-moneyOut'],
-  outApp: ['Open the Money ledger', '', 'go:ledger'],
+  outApp: ['Open the ledger', '', 'go:ledger'],
   notSaved: ['Upload the statement', '', 'upload'],
 };
 /** How far along the admins are, 0 to 100: the groups explained against all groups. */
@@ -135,7 +135,7 @@ const facts = (list) => `<dl class="kv">${list.filter(([, v]) => v).map(([k, v])
 /** The buttons of an opened row, or nothing. */
 const actsHtml = (btns, fix) => (btns.length ? `<div class="mcact bxacts">${dressBtns(btns, fix).join('')}</div>` : '');
 /** A closed row: what is wrong first, the amount on the right, who, when and the bank's words small and grey; opens in place. */
-const lineHtml = (title, sub, chips, amount, body) => `<details class="bxd"><summary><span class="bxt">${title}<small>${sub}</small>${chips ? `<span class="bxchips">${chips}</span>` : ''}</span><b class="amt">${amount < 0 ? '−' : ''}${rc(amount)}</b></summary><div class="bxbody">${body}</div></details>`;
+const lineHtml = (title, sub, chips, amount, body) => `<details class="bxd"><summary><span class="bxt">${title}<small>${sub}</small>${chips ? `<small class="bxchips">${chips}</small>` : ''}</span><b class="amt">${amount < 0 ? '−' : ''}${rc(amount)}</b></summary><div class="bxbody">${body}</div></details>`;
 /**
  * One row of a group (2.71.0; 2.90.0: closed, one line of what is wrong): its tick (lines that can be recorded), and opened its facts,
  * then its buttons, one filled. What the group is about (x.todo from the server) is the last line.
@@ -199,7 +199,7 @@ function likelyHtml(r) {
   return `<div class="bgties">${tickBarHtml('likely', shown.filter((t) => !t.waiting).length, n)}<button class="btn sm" type="button" id="bg-tieall"${n ? '' : ' disabled'}>${tieLabel(n)}</button>
     ${shown.map((t, i) => { const first = rows.get(t.keys[0]) || {};
     return `<div class="bgtiebox bxr${t.waiting ? '' : ' tk'}">${t.waiting ? '' : `<label class="bgtick"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}><span class="sr-only">Tick this tie</span></label>`}
-    ${lineHtml(`${ROW_TITLE.likely} ${t.payNos.map(nw).join(' + ')}`, [short(first.d), ...(t.bps || [])].filter(Boolean).map(nw).concat(first.desc ? [esc(first.desc)] : []).join(' · '),
+    ${lineHtml(`${ROW_TITLE.likely} ${t.payNos.length > 1 ? `${t.payNos.length} payments` : t.payNos.map(nw).join('')}`, [short(first.d), ...(t.payNos.length > 1 ? t.payNos : []), ...(t.bps || [])].filter(Boolean).map(nw).concat(first.desc ? [esc(first.desc)] : []).join(' · '),
       `${t.cash ? CASH_CHIP : ''}${t.claude ? chip('Suggested by Claude') : ''}${t.check ? chip('From the money check') : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}`, t.bank,
       `<div class="fix">${facts([['Bank line', t.keys.map((k) => line(k, t.keys.length > 1)).join('<br>')], ['Payment', t.payNos.map(nw).join(', ')], ['Member', (t.bps || []).map(nw).join(', ')], ['Why', why(t)]])}</div>
       ${t.mem ? actsHtml([`<button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button>`], false) : ''}`)}</div>`; }).join('')}

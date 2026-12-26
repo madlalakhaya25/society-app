@@ -147,7 +147,7 @@ function todayLine(a) {
 function boostCard(b) {
   const short = b && (b.open || []).filter((c) => c.short > 0);
   if (!short || !short.length) return '';
-  return foldTile('boost', 'How much is short', '', `<p class="muted">What is short of ${R(b.limit)}, shared equally by the ${plural(b.asked, 'active member')} who ${b.asked === 1 ? 'is' : 'are'} not on hold. An estimate for admins only: members have not been asked for anything.</p>
+  return foldTile('boost', 'How much is short (estimate)', '', `<p class="muted">What is short of ${R(b.limit)}, shared equally by the ${plural(b.asked, 'active member')} who ${b.asked === 1 ? 'is' : 'are'} not on hold. An estimate for admins only: members have not been asked for anything.</p>
       ${short.map((c) => `<div class="urow"><span><b>${esc(c.id)}</b><br><span class="muted">${R(c.short)} short</span></span><span>${c.share == null ? 'Nobody to ask' : `${R(c.share)} each`}</span></div>`).join('')}`);
 }
 /** 2.50.0: approved deaths whose contribution waits its turn, first one first (one contribution at a time). */

@@ -9,7 +9,7 @@ export const listRow = (go, label, sub = '', n = 0, attrs = '') => `<button type
 /** A tile that opens a page. */
 export const tile = (go, label, n = 0, attrs = '') => `<button type="button" class="mtile" data-go="${go}"${attrs}><span class="tl">${esc(label)}</span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
 /** A tile that opens in place, over the whole width: its name, a number or an amount, and what is in it. */
-export const foldTile = (id, label, value, body) => `<details class="mtile" id="${id}"><summary><span class="tl">${esc(label)}</span>${value ? `<b>${esc(value)}</b>` : ''}</summary><div class="mtbody">${body}</div></details>`;
+export const foldTile = (id, label, value, body) => `<details class="mtile" id="${id}"><summary><span class="tl">${esc(label)}${value ? ` <b>${esc(value)}</b>` : ''}</span></summary><div class="mtbody">${body}</div></details>`;
 
 /**
  * One open contribution, closed: "For the late …", how many paid, the amount (full admins only) and when it is due, and the bar. Opened:

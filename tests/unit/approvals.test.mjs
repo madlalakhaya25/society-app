@@ -359,7 +359,8 @@ test('the admin site: Approvals at the top of To do, the page in the app shell, 
   assert.match(src('web/admin/todo.js'), /data-go="inbox"[^\n]*>Approvals<small>/);
   assert.match(src('web/admin/todo.js'), /\$\{approvalsLine\(\) \? `<div class="today tdtop">\$\{approvalsLine\(\)\}<\/div>` : ''\}\s*\$\{appr/, 'at the top of To do, above the next thing to do');
   assert.match(src('web/admin/adminnav.js'), /inbox: 'todo'/);
-  assert.match(src('web/admin/fixmoney.js'), /data-go="inbox"/);
+  assert.match(src('web/admin/fixmoney.js'), /listRow\('inbox'/);
+  assert.match(src('web/admin/calls.js'), /listRow\('inbox', 'Approvals for me'/, '2.90.0: also in Money');
   assert.match(src('web/admin/app.js'), /if \(v === 'inbox'\) return approvalsView\(\)/);
   assert.match(src('web/admin/todoitems.js'), /Do it by hand instead/);
   assert.match(src('web/admin/super.js'), /Do it by hand instead/);

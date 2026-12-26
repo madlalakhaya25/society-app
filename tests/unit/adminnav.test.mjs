@@ -15,12 +15,13 @@ test('old screen names open their new place', () => {
   assert.deepStrictEqual(moved('nofam', LIMITED), { v: 'find', filter: 'nofam' });
   assert.deepStrictEqual(moved('paused', FULL), { v: 'find', filter: 'paused' });
   assert.deepStrictEqual(moved('dups', LIMITED), { v: 'todo', tab: 'doubles' });
-  assert.deepStrictEqual(moved('deposits', FULL), { v: 'reconcile', at: 'deposits' });
+  assert.deepStrictEqual(moved('deposits', FULL), { v: 'fixmoney', at: 'deposits' }); // 2.90.0: Bank and fixes, Checks on all records
   assert.deepStrictEqual(moved('report', FULL), { v: 'ledger', mode: 'month' });
   assert.deepStrictEqual(moved('money', FULL), { v: 'calls' });
   // 2.9.0 names still work.
   assert.deepStrictEqual(moved('send', FULL), { v: 'find' });
-  assert.deepStrictEqual(moved('bank', FULL), { v: 'reconcile' });
+  assert.deepStrictEqual(moved('bank', FULL), { v: 'bankgap', at: 'compare' });
+  assert.deepStrictEqual(moved('reconcile', FULL), { v: 'bankgap', at: 'compare' }, '2.90.0: the bank statement check is in Bank and fixes');
   // 2.32.0: This week and Insights are one page, for every full admin; old names open it.
   for (const v of ['week', 'errors', 'usage', 'thisweek']) {
     assert.deepStrictEqual(moved(v, OWNER), { v: 'thisweek' }, v);
@@ -32,14 +33,14 @@ test('old screen names open their new place', () => {
   assert.deepStrictEqual(moved('society', OWNER), { v: 'society' });
   assert.deepStrictEqual(moved('waiting', FULL), { v: 'more' });
   // Screens that stay are left alone.
-  for (const v of ['todo', 'find', 'calls', 'quick', 'reconcile', 'ledger', 'add', 'more', 'log', 'pin']) assert.deepStrictEqual(moved(v, OWNER), { v });
+  for (const v of ['todo', 'find', 'calls', 'quick', 'bankgap', 'fixmoney', 'cash', 'payers', 'ledger', 'add', 'more', 'log', 'pin']) assert.deepStrictEqual(moved(v, OWNER), { v });
 });
 
 test('limited admins are never sent to a money screen by an old link', () => {
   assert.deepStrictEqual(moved('deposits', LIMITED), { v: 'todo' });
   assert.deepStrictEqual(moved('report', LIMITED), { v: 'todo' });
   assert.deepStrictEqual(moved('bank', LIMITED), { v: 'todo' });
-  for (const v of ['quick', 'reconcile', 'ledger']) assert.deepStrictEqual(moved(v, LIMITED), { v: 'todo' });
+  for (const v of ['quick', 'reconcile', 'bankgap', 'fixmoney', 'tools', 'cash', 'ledger']) assert.deepStrictEqual(moved(v, LIMITED), { v: 'todo' });
   assert.deepStrictEqual(moved('add', LIMITED), { v: 'find' });
   assert.deepStrictEqual(moved('payers', LIMITED), { v: 'more' });
   // 2.32.0: an old To do list name opens its group at that part; a money group is not opened for a limited admin.
@@ -302,7 +303,7 @@ test('2.47.0: the admin site draws Needs your approval above the next card, what
   assert.match(todoJs, /With another admin \(\$\{asked\}\)/);
   assert.match(shell, /const o = \$\('nb-more'\), k = full\(\) \? otherCount\(\) : 0;/);
   assert.match(html, /data-go="more" data-nav="more">[\s\S]*?<b class="badge nb zero" id="nb-more">0<\/b><\/button>/);
-  assert.match(app, /\['Tasks', \[\['othertasks', 'Confirm with one tap', 'fin'\], \['fixmoney', 'Fix the money', 'fin'\]\]\]/);
+  assert.match(app, /\['Tasks', \[\['othertasks', 'Confirm with one tap', 'fin'\]\]\]/); // 2.90.0: Fix the money is in Money
   assert.match(app, /\['othertools', 'Other tools', 'super'\]/);
   assert.doesNotMatch(fix, /adminFixDecide/, 'fixes are approved in To do, not in Fix the money');
   assert.doesNotMatch(read('week.js'), /Open contributions|Boost planning/, 'contributions are only on Money');
