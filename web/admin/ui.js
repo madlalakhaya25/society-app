@@ -153,6 +153,7 @@ const PATHS = {
   x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  mark: '<circle cx="12" cy="12" r="10"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/>',
   stop: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   celebrate: '<path d="M5.8 11.3 2 22l10.7-3.79"/><path d="M4 3h.01M22 8h.01M15 2h.01M22 20h.01"/><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"/><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"/>',
   up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
@@ -186,7 +187,7 @@ export function iconSay(name, label, cls = 'i') {
 }
 /** The same drawn icons for CSS (2.14.0): the message boxes and lists draw them with mask-image: var(--ic-info) and friends,
  *  in the box's own colour. Set once on <html>; html.ic tells theme.css they are there. */
-const MASKS = ['info', 'check', 'clock', 'warn', 'stop', 'lock', 'celebrate', 'arrow', 'x', 'open', 'plus', 'minus'];
+const MASKS = ['info', 'check', 'clock', 'warn', 'mark', 'stop', 'lock', 'celebrate', 'arrow', 'x', 'open', 'plus', 'minus'];
 export function iconMasks(root = typeof document !== 'undefined' ? document.documentElement : null) {
   if (!root) return;
   for (const n of MASKS) {

@@ -27,6 +27,11 @@ test('the member and admin sites have the same payreasons.js', () => {
   assert.strictEqual(read('web/member/payreasons.js'), read('web/admin/payreasons.js'), 'copy web/admin/payreasons.js to web/member/payreasons.js');
 });
 
+// The timeline of a support hold (2.94.0, holdline.js): the family and the admin see the same days.
+test('the member and admin sites have the same holdline.js', () => {
+  assert.strictEqual(read('web/member/holdline.js'), read('web/admin/holdline.js'), 'copy web/admin/holdline.js to web/member/holdline.js');
+});
+
 // The waiting period (2.21.0, waiting.js): the "Supported from" date a member or admin sees is the date the server checks.
 test('the member and admin sites have the same waiting.js', () => {
   assert.strictEqual(read('web/member/waiting.js'), read('web/admin/waiting.js'), 'copy web/admin/waiting.js to web/member/waiting.js');

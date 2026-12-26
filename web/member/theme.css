@@ -60,6 +60,8 @@
      the light on a bead, and the soft glow behind the candle */
   --bd-n:#002F57;--bd-b:#2B70A4;--bd-s:#A7D0ED;--bd-g:#EBB963;--bd-o:#CC842C;--bd-c:#FFF3D6;--bd-f:#F8DA98;--bd-k:#146C3C;--bd-w:#F4F8FC;
   --bd-hl:rgba(255,255,255,.45);--glow:rgba(255,214,140,.22);
+  /* 2.94.0: the timeline of a support hold (.hline): on hold, the 72-hour gap (softer for a family, stronger for the admins), support back */
+  --tl-hold:#A8660F;--tl-gap:#F0D3A0;--tl-gap2:#EBB963;--tl-back:#3E9A63;
   --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
   --hero-ink:#fff;--head-bg:#fff;--head-ink:var(--navy);--head-sub:var(--muted);
   /* 2.91.6, the warm look: the second button's outline (the warm looks make it lighter), the soft lift over the bottom menu, the
@@ -122,6 +124,7 @@
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
   --hero-ink:#fff;--head-bg:#0F1D2E;--head-ink:#F1ECE3;--head-sub:#B5C4D4;
   --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;--bd-k:#2F9E5F;
+  --tl-hold:#D29A4C;--tl-gap:#6E5A35;--tl-gap2:#8A7040;--tl-back:#4FAE78;
   --r-m:18px;--r-l:22px;
 }
 /* 2.91.6: Evening, a look to choose (never by itself): warm, dim paper for the hours after sunset, for eyes that find light words on
@@ -148,7 +151,7 @@
   --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232F2820' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   --hero:radial-gradient(circle,rgba(224,176,100,.35) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B4868,#22395A);
   --r-m:18px;--r-l:22px;
-  --bd-w:#F1EADD;
+  --bd-w:#F1EADD;--tl-hold:#8F5510;--tl-back:#2F8653;
 }
 :root[data-look="evening"] img{filter:brightness(.94) sepia(.06)}
 :root[data-look="indigo"]{
@@ -194,6 +197,7 @@
   --head-bg:radial-gradient(1px 1px at 14% 30%,#F3CE8A,transparent),radial-gradient(1px 1px at 52% 70%,#AEB8C4,transparent),radial-gradient(1px 1px at 78% 24%,#F3CE8A,transparent),#10161E;
   --head-ink:#F5F7FA;--head-sub:#AEB8C4;
   --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;--bd-k:#2F9E5F;
+  --tl-hold:#D29A4C;--tl-gap:#6E5A35;--tl-gap2:#8A7040;--tl-back:#4FAE78;
 }
 :root[data-look="clear"]{
   /* Big and clear (2.63.0), for older members and bright sunlight: black words on white, thick dark lines, bigger writing and taller
@@ -429,6 +433,35 @@ html.ic .msg.own::before{display:none}
 .msg.own>.i{width:22px;height:22px;margin-top:1px}
 .msg .muted{color:inherit;opacity:.9}
 .msg a,.msg .lnk,.msg .link{color:inherit}
+/* 2.94.0, a support request stopped by a hold (holdline.js draws the line): .hbox, a box with a coloured bar on top that says it once
+   (.bad on the admin page, red; plain on the member page, navy, never red), and .hline, the timeline: the death's words, the line in its
+   parts (on hold, the 72-hour gap, support back or on hold again), the dates, and what each colour is. The words move closer on a
+   small phone but never lie over each other (each sits between spacers that give way first; then a date goes on two lines). Nothing moves. */
+.hbox{margin:12px 0;border:1px solid var(--deep-line);border-radius:var(--r-s);background:var(--soft);color:var(--text);overflow:hidden}
+.hbox h3{display:flex;align-items:center;gap:var(--s3);margin:0;padding:var(--s3) var(--s4);background:var(--deep);color:var(--on-dark);font-size:var(--fs-big);font-weight:700;line-height:1.3}
+.hbox h3 .i{flex:none;width:24px;height:24px}
+.hbox.bad{border-color:var(--bad-line);background:var(--bad-bg)}
+.hbox.bad h3{background:var(--bad);color:var(--card)}
+.hbin{padding:var(--s3) var(--s4) var(--s4);font-size:var(--fs-body);line-height:1.45;overflow-wrap:break-word}
+.hbin p{margin:0 0 var(--s2)}.hbin>:last-child{margin-bottom:0}
+.hbin .muted{color:inherit}
+.hline{margin:var(--s3) 0 0;padding:var(--s3);border-radius:10px;background:var(--card);color:var(--text)}
+.hline+p{margin-top:var(--s3)}
+.hl-d,.hl-t{display:flex;line-height:1.4;font-size:var(--fs-small)}
+.hl-d i,.hl-t i{flex:0 99999 auto;min-width:0}
+.hl-d b,.hl-t span{flex:0 1 auto;text-align:center}
+.hl-d b{color:var(--navy)}.hl-t{gap:6px;color:var(--muted)}
+.hl-b{position:relative;display:flex;gap:2px;height:14px;margin:8px 0}
+.hl-b span{min-width:0;border-radius:2px}
+.hl-b span:first-child{border-radius:7px 2px 2px 7px}.hl-b span:nth-last-child(2){border-radius:2px 7px 7px 2px}.hl-b span:only-of-type{border-radius:7px}
+.hl-b>i{position:absolute;top:-6px;width:4px;height:26px;margin-left:-2px;border-radius:2px;background:var(--navy);box-shadow:0 0 0 2px var(--card)}
+.hl-hold,.hl-again{background:var(--tl-hold)}.hl-back{background:var(--tl-back)}
+.hl-gap{background:var(--tl-gap);box-shadow:inset 0 0 0 1px var(--tl-hold)}
+.bad .hl-hold,.bad .hl-again{background:var(--bad)}.bad .hl-gap{background:var(--tl-gap2)}
+.hline ul{list-style:none;margin:var(--s3) 0 0;padding:0}
+.hline li{display:flex;gap:var(--s3);margin:var(--s2) 0 0;line-height:1.35;font-size:var(--fs-body)}
+.hline li i{flex:none;width:14px;height:14px;margin-top:4px;border-radius:4px}
+.hline li span{min-width:0}.hline li b{display:block;color:var(--navy)}
 /* Small lines with a drawn icon in front: what a payment covers, checks passed (✓) and not passed (✗). */
 .il{list-style:none;margin:8px 0;padding:0}
 .il li,.il>p{position:relative;margin:4px 0;padding-left:28px}

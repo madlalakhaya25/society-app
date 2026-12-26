@@ -11,9 +11,9 @@ import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js'; // 2.67.0: photos over 250 KB made smaller
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
-import { holdsList, badLines } from './holds.js';
+import { holdsList, badLines, deathHold, deathHoldWords, deathHoldHtml } from './holds.js';
 import { PAY_REASONS, payReasonText } from './payreasons.js';
-import { reasonHtml, reasonPicked, reasonEl } from './reasons.js';
+import { REASONS, reasonHtml, reasonPicked, reasonEl } from './reasons.js';
 import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, cardBlock, stuckWith, overrideTopUp, amountStop, withdrawBlock, WITHDRAW_MIN } from './claim.js';
 import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js'; // 2.85.2
 import { nameWords } from './names.js';
@@ -914,23 +914,36 @@ function waitKv(x) {
 const HOLD_PILL = ' <span class="pill">Names do not match</span>';
 /** The red "Support was on hold" label (2.23.0; 2.32.0: was "Hold clash"): on hold on the date of death, or the hold ended less than 72 hours before it. */
 const CLASH_PILL = ' <span class="pill">Support was on hold</span>';
-/** The member's holds when the death was reported (2.23.0, kept on the request), compact, under the checks. */
-const holdsHtml = (x) => (Array.isArray(x.holds) && x.holds.length ? `<div class="holdsbox"><p class="muted"><b>Support holds</b> (the end is when the payment reached the app; a death up to 72 hours later is still stopped)</p>${holdsList(x.holds, esc)}</div>` : '');
+/** 2.94.0: on a request rejected because support was on hold (rejectedFor 'hold'): what the family can see now. */
+const HOLD_SEEN = 'The family can see the dates of the hold on their request (Report a death, Your requests).';
+/** The member's holds when the death was reported (2.23.0, kept on the request), compact, under the checks. 2.94.0: not the ones the red box says. */
+function holdsHtml(x) {
+  const d = deathHold(x), said = d ? [d.hold, ...d.also] : [], list = (Array.isArray(x.holds) ? x.holds : []).filter((h) => !said.includes(h));
+  return list.length ? `<div class="holdsbox"><p class="muted"><b>${d ? 'Other support holds' : 'Support holds'}</b> (the end is when the payment reached the app; a death up to 72 hours later is still stopped)</p>${holdsList(list, esc)}</div>` : '';
+}
 /**
- * The ✗ and ✓ lists on a request card. 2.18.0: problems first (the red box above the green one) on every card, and on a name hold
- * the hold is the first ✗, so it cannot be scrolled past.
+ * The ✗ and ✓ on a request card, problems first (2.18.0). 2.94.0 (the owner, 26 Dec 2026: "the timeline thing, with clear stop"):
+ *   1. one red bar "This cannot be approved" with everything that stops it (holds.js badLines, each stop said once); for a support hold
+ *      its dates as a timeline (deathHold), or the server's words when the request has no times;
+ *   2. "Please check" (gold): the other ✗. They do not stop it, but two different full admins must approve it;
+ *   3. the checks passed, folded ("6 checks are fine").
+ * On an approved request nothing stops it any more, so there is no red bar. 2.56.1: in plain words (checkWords).
  */
 function checksHtml(x) {
-  // 2.23.0: a hold stop is the first ✗, above the rest; 2.93.4: each stop once (holds.js badLines). 2.56.1: in plain words (checkWords).
-  const bad = badLines(x, x.waitBlock ? waitBlockText(x) : '');
-  return `${bad.length ? `<ul class="checks bad il">${bad.map((c) => `<li class="no${c.top ? ' top' : ''}">${esc(checkWords(c.t))}</li>`).join('')}</ul>` : ''}
-    ${x.passed ? `<ul class="checks ok il">${x.passed.split('; ').map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul>` : ''}`;
+  const all = badLines(x, x.waitBlock ? waitBlockText(x) : ''), open = ['pending', 'disputed'].includes(x.status), d = open && deathHold(x);
+  const stops = open ? all.filter((c) => c.kind) : [], see = all.filter((c) => !stops.includes(c)), p = (t) => `<p>${esc(checkWords(t))}</p>`;
+  const held = d ? deathHoldWords(d).map(p).join('') + deathHoldHtml(d, x.dateOfDeath, esc) : stops.filter((c) => c.kind === 'hold').map((c) => p(c.t)).join('');
+  const passed = x.passed ? x.passed.split(/; (?!undone on )/) : []; // "Was marked as left … by mistake; undone on …" is one check
+  return `${stops.length ? `<section class="hbox bad"><h3>${icon('stop')}<span>This cannot be approved</span></h3><div class="hbin">${held}${stops.filter((c) => c.kind !== 'hold').map((c) => p(c.t)).join('')}
+      ${stops.some((c) => c.kind === 'hard') ? '<p class="muted">As it was when the death was reported. The app checks again when you save.</p>' : ''}</div></section>` : ''}
+    ${see.length ? `<div class="msg warn pchk"><span class="mh">${open ? 'Please check' : 'To check when it was reported'}</span>${see.map((c) => p(c.t)).join('')}${open && !stops.length ? '<p class="muted">Two different full admins must approve this one.</p>' : ''}</div>` : ''}
+    ${passed.length ? `<details class="okchk"><summary>${icon('check')}<span>${passed.length === 1 ? '1 check is fine' : `${passed.length} checks are fine`}</span></summary><ul class="checks ok il">${passed.map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
 }
 /**
  * A death in the waiting period (2.21.0, waitBlock): marked by the server on an open request when the start date was set. A stop:
  * the request cannot be approved; the admins decide what to do with it (Disputed or Rejected, and phone the family).
  */
-const waitBlockText = (x) => `Waiting period: ${x.waitBlock.back ? 'the member came back on' : x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.back || x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that, so this cannot be approved`;
+const waitBlockText = (x) => `Waiting period: ${x.waitBlock.back ? 'the member came back on' : x.personId === 'main' ? 'the main member joined on' : 'added on'} ${fmtDate(x.waitBlock.back || x.waitBlock.listed)}, supported from ${fmtDate(x.waitBlock.from)}. The death is before that`;
 /** 2.50.0: approved, but members still have time to pay another contribution: this one waits its turn. */
 const lineText = (x) => { const at = (S.line || {})[x.no]; return `Waits its turn${at ? `, opens about ${fmtDate(at)}` : ''}`; };
 const lineBox = (x) => `<p class="msg ok">${esc(lineText(x))}. Members pay one contribution at a time, so it opens by itself when the one before it has had its 5 days. Then share it with the group from Money.</p>`;
@@ -963,7 +976,7 @@ export function reqCard(x, i) {
       ${stoppedNote(x)}${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
-      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. Support was on hold (see the red line above). The app checks again when you save.</p>' : ''}
+      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. Support was on hold (see the red box above). The app checks again when you save.</p>' : ''}
       ${st !== 'approved' && !x.nameHold && reportedByMe(x, S.me) ? '<p class="msg warn lock lockln">You reported this death, so a different full admin approves it.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family: use Approved by mistake? below.</p>` : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>
@@ -1003,7 +1016,7 @@ function reqButtons(x, i) {
   return `${x.status === 'disputed' ? '<p class="muted">Disputed: something needs more checks first. It stays open until a full admin approves or rejects it.</p>' : ''}
     ${b.approve && firstMine ? '<p><span class="apchip wait">Approved by you · waiting for a second admin</span></p>' : b.approve ? go('approved', '', 'Approve this request') : ''}${b.pending ? go('pending', 'alt', 'Back to pending') : ''}${b.dispute ? go('disputed', 'alt', 'Something is wrong (dispute)') : ''}
     ${b.reject ? `<button class="btn alt bad" type="button" data-reqrj="${i}" aria-expanded="false" aria-controls="rjb${i}">Reject</button>
-    <div id="rjb${i}" hidden>${reasonHtml('rj' + i, 'rejectRequest', { label: 'Why it is not approved (only admins see this)', attrs: 'maxlength="200"' })}<p class="muted">The family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p>
+    <div id="rjb${i}" hidden>${reasonHtml('rj' + i, 'rejectRequest', { label: 'Why it is not approved (only admins see this)', attrs: 'maxlength="200"' })}<p class="muted">${x.holdClash ? `If you choose "${esc(REASONS.rejectRequest[0])}", the family sees the dates of the hold on their request. For any other reason the` : 'The'} family reads "Not approved. An admin will contact you to explain." It then goes to Phone the family, and the death can be reported again.</p>
     ${go('rejected', 'bad', 'Reject this request')}</div>` : ''}`;
 }
 /**
@@ -1021,6 +1034,7 @@ export function doneReqCard(x) {
       ['Family received', paid && full() && Number(x.paidAmount) > 0 ? `${R(x.paidAmount)}${x.paidAt ? ' on ' + fmtDate(x.paidAt) : ''}` : ''],
       // 2.57.2: a snapshot, kept when the family was paid; members who paid later are not in it.
       ['Collected when the family was paid', paid && full() && Number(x.collected) > 0 ? R(x.collected) : '']])}
+    ${x.rejectedFor === 'hold' ? `<p class="muted">${HOLD_SEEN}</p>` : ''}
     ${notes.map((n) => `<p class="muted">Last note: ${esc(n)}</p>`).join('')}
     ${slipBtn(x, 'View death certificate')}
     <p class="muted">Finished: nothing to do here.${paid && x.callId ? ` The payment and its proof are under Money, ${esc(x.callId)}.` : ''}</p></div>`;
@@ -1259,7 +1273,7 @@ export function phoneCard(x, i) {
     const cert = certNamesOf(x), other = rej && x.rejectedFor !== 'name-mismatch' && x.rejectedReason;
     if (other) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
       ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Why', `Not approved: ${x.rejectedReason}`], ['Rejected by', x.rejectedBy], ['Reported by', reporter(x)]])}
-      <p class="muted">Say you are sorry for their loss, and explain kindly why it was not approved. If something can be put right, they can report the death again.</p>
+      <p class="muted">Say you are sorry for their loss, and explain kindly why it was not approved. If something can be put right, they can report the death again.${x.rejectedFor === 'hold' ? ' ' + HOLD_SEEN : ''}</p>
       ${phone}<button class="btn" type="button" data-phoned="${i}">Done: we spoke to the family</button></div>`;
     return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
       ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Why', rej ? 'Not accepted: the names are not the same (two admins)' : 'Names to check: not the same as the family list'], ['On the family list', nameCase(x.person)], ['On the certificate', cert], ['Reported by', nameCase(x.claimant) + ' · ' + x.claimantCell]])}

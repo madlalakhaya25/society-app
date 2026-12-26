@@ -33,7 +33,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      approved until then; also on calls/{callId}),
                                      payoutVersion, partsStop { stopped, ask, last, history }, finishAsk, bankLetter { file, hash, at, by, changedAt,
                                      robotRead, facts { holder, bank, last4 } } and bankLetterBefore (the family's bank confirmation letter, 2.20.0).
-                                     Rejected (2.55.6): rejectedBy, rejectedByEmails, rejectedAt, rejectedReason (admins only) and phoneOpen; the person's
+                                     Rejected (2.55.6): rejectedBy, rejectedByEmails, rejectedAt, rejectedReason (admins only), rejectedFor ('hold' since 2.94.0: the member sees the hold's dates) and phoneOpen; the person's
                                      requestNo is cleared and rejectedNo set (mainRejectedNo for the main member). A requestNo that points at a rejected
                                      request counts as free
   approvals/{id}                     Family changes waiting for an admin (kind add, fix, merge, replace, move, correct or putback)

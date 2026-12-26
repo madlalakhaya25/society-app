@@ -53,7 +53,8 @@ export const REASONS = Object.freeze({
   // Who pays for whom
   unlink: list('Linked by mistake', 'Does not pay for this member any more', 'A different person with the same name'),
   notPayer: list('A different person with the same name', 'Paid only once, as a favour', 'The payment was for someone else'),
-  // Support requests and paying a family
+  // Support requests and paying a family. The first reason of rejectRequest is also in rules.js (HOLD_REASON, 2.94.0): only then, and only
+  // when a hold stops the death, does the family see the dates of the hold. A unit test checks they are the same words.
   rejectRequest: list('On hold, or less than 72 hours after a hold', 'The death was in the waiting period', 'The death was before the person was listed', 'The family did not send a clear certificate', 'Reported twice', 'Reported by mistake'),
   namesDiffer: list('The family says it is the right certificate', 'The surname is not the same', 'No first name is the same', 'It is the certificate of someone else'),
   keepHold: list('Claude misread the certificate', 'The names do match', 'The family is sending a new certificate', 'We must speak to the family first'),

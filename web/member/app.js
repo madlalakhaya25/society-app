@@ -11,6 +11,7 @@ import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
 import { holdState, backAgain, paymentNews } from './holdtext.js';
+import { holdLine as holdDays, holdLineHtml } from './holdline.js';
 import { wayBack, firstPay } from './wayback.js';
 import { dueFor, countdown, daysLeft } from './streak.js';
 import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, beadIcon } from './beads.js';
@@ -675,8 +676,9 @@ function quietCard(r, ownPaid, many) {
     held: () => ['', t('We are checking this request. An admin will contact you.')],
     rejected: () => ['', t('Not approved. An admin will contact you to explain.')],
     'names-differ': () => ['', t('Request {no} could not be accepted because the name on the death certificate is not the same as the name on your family list.', { no: r.no })],
+    'hold-stop': () => [t('We could not approve this request'), holdWhy(r), t('An admin will contact you.')], // 2.94.0: the dates are on the request itself
   }[state]();
-  const see = ['name-hold', 'names-differ'].includes(state) ? `<button class="btn btn2" type="button" data-go="report">${esc(t('See my request'))}</button>` : '';
+  const see = ['name-hold', 'names-differ', 'hold-stop'].includes(state) ? `<button class="btn btn2" type="button" data-go="report">${esc(t('See my request'))}</button>` : '';
   // The request number at the top of its card, with the name when there is more than one (the "not accepted" words say it already).
   const who = many ? `${r.no} · ${t('for the late {name}', { name: nameCase(r.name) })}` : state === 'names-differ' ? '' : t('Request {no}', { no: r.no });
   return `<div class="qcard">${who ? `<p class="qwho">${esc(who)}</p>` : ''}
@@ -1998,6 +2000,10 @@ async function paintMyRequests() {
   for (const r of list.filter((x) => x.status === 'rejected' && x.why === 'name')) {
     waAdmin('rqwa-' + r.no, t('Sawubona, my request {no} was not accepted because of the names. Please check it with me.', { no: r.no })).then((ok) => { const n = $('rqnowa-' + r.no); if (n) n.classList.toggle('hide', ok); });
   }
+  // 2.94.0: not approved because support was on hold.
+  for (const r of list.filter((x) => x.status === 'rejected' && x.why === 'hold')) {
+    waAdmin('rqwa-' + r.no, t('Sawubona, my request {no} was not approved because of the hold. Please check the dates with me.', { no: r.no })).then((ok) => { const n = $('rqnowa-' + r.no); if (n) n.classList.toggle('hide', ok); });
+  }
   // 2.18.0: on a name hold too, with a ready first message.
   for (const r of list.filter((x) => x.status === 'pending' && x.why === 'name-hold')) {
     waAdmin('rqwa-' + r.no, t('Sawubona, the names on my request {no} are being checked. Please help me with it.', { no: r.no })).then((ok) => { const n = $('rqnowa-' + r.no); if (n) n.classList.toggle('hide', ok); });
@@ -2019,6 +2025,7 @@ function requestCard(r) {
   const head = `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad || r.why ? '' : `<ol class="steps">${steps}</ol>`}</div>`;
   if (r.why === 'name-hold') return heldCard(r, who);
   if (r.status === 'rejected' && r.why === 'name') return head + nameMismatchHtml(r);
+  if (quietState(r, Date.now(), msOf) === 'hold-stop') return head + holdStopHtml(r);
   return head + (hint ? `<p class="hint">${esc(hint)}</p>` : '') + sentHtml(r) + letterHtml(r);
 }
 /**
@@ -2097,6 +2104,36 @@ function nameMismatchHtml(r) {
     ${p(t('The name on your list cannot be changed for this request.'))}
     <a class="btn btn2 hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>
     <p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p></div>`;
+}
+/**
+ * 2.94.0, a request not approved because support was on hold on the day of the death, or in the 72-hour gap after (the owner,
+ * 26 Dec 2026: the family sees it only after the rejection, a clear notice and the dates). Navy, not red: a grieving family is not
+ * accused. The server sends the hold for this member's own request only, and only when it was the reason (rules.memberRequestView);
+ * the days are worked out here each time the page opens (holdline.js, the server's own rule), so "still on hold" is as of today.
+ */
+const holdOf = (r) => holdDays({ since: msOf(r.hold.since), until: msOf(r.hold.until), again: msOf(r.hold.again) }, r.died, Date.now());
+const holdWhy = (r) => ((holdOf(r) || {}).state === 'gap' ? t('The death was in the 72-hour gap after the hold. Your family’s support was not back yet.') : t('Your family’s support was on hold on the day of the death.'));
+function holdStopHtml(r) {
+  const l = holdOf(r), p = (x) => `<p>${esc(x)}</p>`;
+  const long = (v) => shortDay(v), day = (v) => long(v).replace(/^[^,]*, /, ''), short = (v) => day(v).replace(/ \d{4}$/, ''); // "Sun, 20 Dec", "20 Dec", and never a year on the line
+  let line = '';
+  if (l) {
+    const death = day(r.died), from = day(l.from), until = day(l.ended), rows = [{ kind: 'hold', name: t('Support on hold'), text: l.still ? t('since {date}, still on hold', { date: from }) : t('{from} to {until}', { from, until }) }];
+    if (!l.still) {
+      rows.push({ kind: 'gap', name: t('The 72-hour gap'), text: t('until the end of {date}', { date: day(l.last) }) });
+      // On hold again before support was back (rare): the same words as the first hold, with the day it began.
+      rows.push(l.next.kind === 'again' ? { kind: 'again', name: t('Support on hold'), text: t('from {date}', { date: long(l.next.day) }) } : { kind: 'back', name: t('Support back'), text: t('from {date}', { date: long(l.next.day) }) });
+    }
+    const label = l.still ? t('Timeline: the death on {death} was during the hold, which started on {from} and is still on.', { death, from })
+      : l.state === 'gap' && l.next.kind === 'back' ? t('Timeline: the death on {death} was in the 72-hour gap, after the hold ended on {until} and before support was back on {back}.', { death, until, back: day(l.next.day) })
+        : l.state === 'gap' ? holdWhy(r) : t('Timeline: the death on {death} was during the hold, which was from {from} to {until}.', { death, from, until });
+    line = holdLineHtml(l, { label, death: t('Death, {date}', { date: short(r.died) }), tick: short, rows }, esc);
+  }
+  return `<p class="hint">${esc(t('We are sorry for your loss.'))}</p>
+    <section class="hbox"><h3>${icon('mark')}<span>${esc(t('We could not approve this request'))}</span></h3><div class="hbin">${p(holdWhy(r))}${p(t('The hold started because a contribution was not paid in time.'))}${l && l.still ? p(t('Support is still on hold today.')) : ''}${line}</div></section>
+    <p class="hint"><b>${esc(t('What happens now?'))}</b> ${esc(t('An admin will contact you.'))} ${esc(t('If you think we made a mistake, WhatsApp an admin.'))}</p>
+    <a class="btn btn2 hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>
+    <p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p>`;
 }
 /** The chosen person as kept on the family list (for the waiting period), or null for the main member. */
 const repPerson = (w) => (!w ? null : w.value === 'main' ? { id: 'main', role: 'Main member', name: `${ME.name} ${ME.surname}` } : (ME.family || []).find((p) => p.id === w.value) || null);

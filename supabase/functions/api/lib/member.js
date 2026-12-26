@@ -501,7 +501,7 @@ export const memberRequests = onCall(async (req) => {
   const t = req.auth && req.auth.token;
   if (!t || t.role !== 'member' || !t.sid || !t.bp) throw new HttpsError('unauthenticated', 'Please sign in again.');
   const { sid, bp } = t;
-  await load(sid, bp, { needPopia: false });
+  const { member } = await load(sid, bp, { needPopia: false });
   const snap = await db().collection(`societies/${sid}/requests`).where('bp', '==', bp).limit(MAX_OWN_REQUESTS).get();
   const mine = snap.docs.map((d) => d.data()).filter((x) => x && x.bp === bp); // checked again: only this member's
   // The contribution of each approved request, only for the date members must pay by.
@@ -511,7 +511,7 @@ export const memberRequests = onCall(async (req) => {
   // 2.50.0: approved and waiting in line: the day members are expected to start paying (callline.js).
   const opens = mine.some((x) => x.status === 'approved' && x.inLine && !x.callId) ? await lineNow(sid) : {};
   const list = mine.sort((a, b) => rules.toMs(b.receivedAt) - rules.toMs(a.receivedAt))
-    .map((x) => rules.memberRequestView(x, callOf[String(x.callId || '')] || null, opens[x.no])).filter((x) => x.no);
+    .map((x) => rules.memberRequestView(x, callOf[String(x.callId || '')] || null, opens[x.no], member)).filter((x) => x.no);
   return { requests: list };
 });
 

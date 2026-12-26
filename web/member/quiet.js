@@ -53,7 +53,7 @@ export function quietNow(me, requests, now, msOf) {
 /** Which words a request gets on the quiet Home. */
 export function quietState(r, now, msOf) {
   if (r.status === 'paid') return 'paid';
-  if (r.status === 'rejected') return r.why === 'name' ? 'names-differ' : 'rejected';
+  if (r.status === 'rejected') return r.why === 'name' ? 'names-differ' : r.why === 'hold' && r.hold ? 'hold-stop' : 'rejected';
   if (r.status === 'disputed') return r.again ? 'again' : 'held';
   if (r.status !== 'approved') return r.why === 'name-hold' ? 'name-hold' : 'checking';
   if (r.sent > 0) return 'part';

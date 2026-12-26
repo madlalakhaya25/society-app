@@ -4,7 +4,7 @@ The owner chose these designs on 26 Dec 2026. All names and numbers in the pictu
 
 | Order | Release | What | Branch | Picture | State on 26 Dec |
 |---|---|---|---|---|---|
-| 1 | 2.94.0 | Clear stop and timeline of a support hold, admin and member | `claude/hold-timeline` | `1-hold-timeline.jpg` | being finished in the first profile |
+| 1 | 2.94.0 | Clear stop and timeline of a support hold, admin and member | `claude/hold-timeline` | `1-hold-timeline.jpg` | built, PR #378 |
 | 2 | 2.95.0 | Bead icons drawn as beads on a thread | `claude/thread-icons` | `2-thread-icons.jpg` (left side, B) | being built in the first profile |
 | 3 | 2.96.0 | Navy pop-ups at the bottom | `claude/popups` | `3-pop-ups.jpg` ("New · Navy") | being built in the first profile |
 | 4 | 2.97.0 | Seven pages with a clear stop | `claude/seven-pages` | `4-pages-*.jpg` | `4-seven-pages.md`, being built in the first profile |

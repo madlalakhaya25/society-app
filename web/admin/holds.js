@@ -3,8 +3,10 @@
 // 16 Dec 09:08 for L-0003" (the end is when the payment reached the app), "… (lifted by the app)" for a hold the app took off
 // itself (it never stops a death), and "On hold since 12 Dec 20:21 for L-0003 (still on hold)". South African time, as the server
 // writes it (rules.saShort). Plain functions, no page access, so the unit tests check them.
+// 2.94.0: and what stops a support request from being approved, with the timeline of the hold (holdline.js).
+import { holdLine, holdLineHtml, saDay } from './holdline.js';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 /** A stored time as ms: a Date, a stored timestamp ({ toMillis }, { $date }), an ISO text or ms. 0 when none. */
 export function msOf(v) {
   if (!v) return 0;
@@ -39,31 +41,77 @@ export function holdsList(list, esc, max = 8, now = Date.now()) {
   const more = lines.length > max ? `<li class="muted">and ${lines.length - max} earlier</li>` : '';
   return `<ul class="holds">${lines.slice(0, max).map(({ h, t }) => `<li${h.void ? ' class="muted"' : ''}>${esc(t)}</li>`).join('')}${more}</ul>`;
 }
-/** The red line on a request with a hold stop (holdClash, 2.23.0) when nothing on it says which hold (badLines says it when it does). */
-export const CLASH_TOP = 'Support was on hold on the date of death, or the hold ended less than 72 hours before the death. This cannot be approved.'; // 2.32.0: was "Hold clash"
-const NEVER = 'This cannot be approved.';
+/** What a request with a hold stop (holdClash, 2.23.0) says when nothing on it says which hold (badLines says it when it does). */
+export const CLASH_TOP = 'Support was on hold on the date of death, or the hold ended less than 72 hours before the death.'; // 2.32.0: was "Hold clash"
 /** The server's own lines (rules.js holdStops and waitReview), as they are kept in a request's checks. */
 const HOLD_LINE = /^SUPPORT WAS ON HOLD\b/, WAIT_LINE = /^Waiting period: /;
+/** The other checks no admin can approve past (rules.js requestReview, stop; a unit test compares). They have no mark of their own. */
+const HARD_LINE = /^(Date of death is (on or before the day (this person was listed|the main member joined) \(|before the group went live|while (the member had left|this person was off the family list))|Joining fee not paid$)/;
 /**
- * The red box on a support request: [{ t, top }] in the order shown, top in bold (2.93.4: each stop is said once). Page only.
- * - A hold stop (holdClash): one line per hold, with its contribution and dates, "This cannot be approved." after the last one. The
- *   lines the server marked it with (holdClash.lines) come first: they are written again when a hold is put back, the checks are not.
- *   Without the dates in either, CLASH_TOP.
+ * Every ✗ on a support request, each said once: [{ t, kind }] in the order shown. Page only. kind: what stops it from being approved
+ * ('hold', 'wait' the waiting period, 'names', 'hard' another check the server never lets through), or '' for one to look at (a second
+ * full admin approves it too). The stops go under one red bar, "This cannot be approved" (2.94.0), so the lines do not say it again.
+ * - A hold stop (holdClash): one line per hold, with its contribution and dates. The lines the server marked it with
+ *   (holdClash.lines) come first: they are written again when a hold is put back, the checks are not. Without the dates in either,
+ *   CLASH_TOP. (The card shows the timeline instead when the request has the hold's own times, deathHold.)
  * - A death in the waiting period (waitBlock): the line in the checks (it has the reasons too) when its day is still the one marked,
  *   else waitText, the page's own words from waitBlock.
- * - Names that do not match (nameHold), then every other check in the order it was kept. Without a mark the checks stay as they are.
+ * - Names that do not match (nameHold), then the other stops, then every other check, in the order they were kept. Without a mark a
+ *   hold or waiting period check is only one to look at, as is every check once the request was approved.
  */
 export function badLines(x, waitText = '') {
   const checks = x.checks ? x.checks.split('; ') : [], dated = (list) => [...new Set((list || []).filter((c) => HOLD_LINE.test(c) && /\(.+\)/.test(c)))];
   let holds = [];
   if (x.holdClash) {
     const own = dated(x.holdClash.lines), found = own.length ? own : dated(checks);
-    holds = found.length ? found.map((c, k) => c.replace(HOLD_LINE, 'Support was on hold') + (k === found.length - 1 ? `. ${NEVER}` : '')) : [CLASH_TOP];
+    holds = found.length ? found.map((c) => c.replace(HOLD_LINE, 'Support was on hold')) : [CLASH_TOP];
   }
   const kept = x.waitBlock && checks.find((c) => WAIT_LINE.test(c) && c.includes(`supported from ${x.waitBlock.from} `));
-  const wait = x.waitBlock ? [kept ? `${kept}. ${NEVER}` : waitText] : [];
+  const wait = x.waitBlock ? [kept || waitText] : [];
   const names = x.nameHold ? ['Names on the certificate do not match the family list (see below)'] : [];
   const rest = checks.filter((c) => !(x.holdClash && HOLD_LINE.test(c)) && !(x.waitBlock && WAIT_LINE.test(c)));
-  const stops = [...holds, ...wait, ...names];
-  return [...stops.map((t, k) => ({ t, top: !k || k < holds.length })), ...rest.map((t) => ({ t, top: false }))];
+  const fresh = !x.approvedAt && !x.callId, hard = (c) => fresh && HARD_LINE.test(c);
+  const as = (kind) => (t) => ({ t, kind });
+  return [...holds.map(as('hold')), ...wait.map(as('wait')), ...names.map(as('names')), ...rest.filter(hard).map(as('hard')), ...rest.filter((c) => !hard(c)).map(as(''))];
+}
+
+/**
+ * 2.94.0: the hold to draw for a request a hold stopped, from the times kept on the request (x.holds, written with holdClash), or null:
+ * then the words are shown. { line: holdLine, hold, also: [the other holds that stop it too] }. The hold that began last is drawn, as
+ * the server picks it for the family (rules.holdDates). A hold still on is drawn to the day the request was marked: the times on it
+ * are from then.
+ */
+export function deathHold(x, now = Date.now()) {
+  if (!x || !x.holdClash) return null;
+  const at = msOf(x.holdClash.at) || msOf(x.receivedAt) || now;
+  const list = (Array.isArray(x.holds) ? x.holds : []).filter((h) => h && !h.void && msOf(h.since) && (h.now || msOf(h.until)))
+    .map((h) => ({ h, since: msOf(h.since), until: h.now ? 0 : Math.max(msOf(h.until), msOf(h.since)) })).sort((a, b) => a.since - b.since);
+  const hit = list.map((o, i) => ({ ...o, line: holdLine({ ...o, again: (list[i + 1] || {}).since || 0 }, x.dateOfDeath, Math.max(at, o.since)) })).filter((o) => o.line);
+  if (!hit.length) return null;
+  const last = hit[hit.length - 1];
+  return { line: last.line, hold: last.h, at, also: hit.slice(0, -1).map((o) => o.h) };
+}
+/** "Support was on hold on the date of death (L-0003)." and, when an earlier hold stops it too, a line for that one. */
+export function deathHoldWords(d, now = Date.now()) {
+  const gap = d.line.state === 'gap';
+  return [gap ? `The death was in the 72-hour gap after a hold (${ids(d.hold)}).` : `Support was on hold on the date of death (${ids(d.hold)}).`,
+    ...d.also.map((h) => `Also stopped by the hold ${holdSpan(h, now)} (${ids(h)}).`)];
+}
+/** "12 Dec to 16 Dec, 09:08", or "12 Dec, 08:10 to 15:00" on one day. */
+function holdSpan(h, now) {
+  const s = msOf(h.since), u = Math.max(msOf(h.until), s), time = (t) => holdDay(t, true, now).slice(-5), from = holdDay(s, false, now), to = holdDay(u, false, now);
+  return from === to ? `${from}, ${time(s)} to ${time(u)}` : `${from} to ${to}, ${time(u)}`;
+}
+/** The timeline of that hold (holdline.js), in the admins' words. esc: for the page. */
+export function deathHoldHtml(d, died, esc, now = Date.now()) {
+  const l = d.line, noon = (day) => Date.parse(day + 'T12:00:00+02:00'), day = (v) => holdDay(noon(v), false, now), short = (v) => holdDay(noon(v), false, noon(v));
+  const long = (v) => `${WEEK[new Date(noon(v)).getUTCDay()]}, ${day(v)}`;
+  const span = l.still ? `since ${holdDay(msOf(d.hold.since), true, now).replace(/ (\d\d:\d\d)$/, ', $1')}, still on hold on ${day(saDay(d.at))}` : holdSpan(d.hold, now);
+  const rows = [{ kind: 'hold', name: 'On hold', text: span }];
+  if (!l.still) {
+    rows.push({ kind: 'gap', name: '72-hour gap', text: `to the end of ${day(l.last)}` });
+    rows.push(l.next.kind === 'again' ? { kind: 'again', name: 'On hold again', text: `from ${long(l.next.day)}` } : { kind: 'back', name: 'Support back', text: `from ${long(l.next.day)}` });
+  }
+  const label = `Timeline: on hold ${/^since/.test(span) ? span : 'from ' + span}. ${rows.slice(1).map((r) => `${r.name} ${r.text}. `).join('')}The death on ${day(died)} is in the ${l.state === 'gap' ? '72-hour gap' : 'hold'}.`;
+  return holdLineHtml(l, { label, death: `Death, ${short(died)}`, tick: short, rows }, esc);
 }

@@ -2,6 +2,33 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.94.0] - 2026-12-26
+
+**A request stopped by a hold: a clear stop, and the dates as a timeline** (the owner, 26 Dec 2026: "yes build both, family sees it only
+after rejection"). For the admins on the support request, and for the member once the request was rejected because of the hold. No rule
+changed: what can be approved, who must approve and the 72 hours are as before.
+
+### Added
+- **To do > Support requests:** one red bar, "This cannot be approved", with everything that stops it said once. For a support hold a
+  timeline shows on hold, the 72-hour gap and support back, a line on the day of the death, and each date in words. Two holds that both
+  stop it: the timeline of the last one and a line for the other. A request without the hold's times shows the words as before.
+- **The member's own request (Report a death > Your requests)**, only when it was rejected and the admin chose "On hold, or less than 72
+  hours after a hold" while a hold still stops that death: a calm navy notice, "We could not approve this request", why, the same timeline,
+  what happens now and WhatsApp an admin. The quiet Home says it in two sentences with "See my request". No contribution number, no
+  amount.
+- The Reject panel, the message after saving and the phone card say when the family can see the dates.
+
+### Changed
+- The other ✗ are in a gold box, "Please check"; when nothing stops the request it says two different full admins must approve. The
+  passed checks are folded: "6 checks are fine".
+- The other checks no admin can approve past (listed too late, before the group went live, joining fee not paid, had left) are in the red
+  box too; they stood between the ones two admins can approve.
+
+### Privacy
+- The hold's dates go only to the signed-in member, for their own request, after the rejection (`why`, `died`, `hold` in memberRequests).
+  Before it, for any other reason, for requests rejected before this release, and when the hold is void as our mistake: nothing new is
+  sent. "Check a request with its number" and the WhatsApp message to the family are as before and never say it was a hold.
+
 ## [2.93.4] - 2026-12-26
 
 **A support request says each stop once** (the owner, 26 Dec 2026: the red box showed the same hold twice). Admins only; members see

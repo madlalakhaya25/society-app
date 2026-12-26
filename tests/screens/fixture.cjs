@@ -64,6 +64,12 @@ put(`${P}/requests/C-0009`, { no: 'C-0009', bp: 'BP-0104', member: 'Jabu Nkosi',
   robotRead: { names: 'ZODWA FLORRA', surname: 'SAMPLE', certNo: 'A1234567', dateOfDeath: '2026-12-01', confidence: 'high' },
   nameCheck: { result: 'mismatch', text: 'Name does not match. List: Florence Sample. Certificate: SAMPLE, ZODWA FLORRA. The surname matches; no first name matches.', list: 'Florence Sample', surname: 'SAMPLE', names: 'ZODWA FLORRA', surnameMatches: true, firstMatches: 0, confidence: 'high', by: 'robot', flag: 'Name may not match — check the certificate' },
   nameHold: { list: 'Florence Sample', certSurname: 'SAMPLE', certNames: 'ZODWA FLORRA', result: 'mismatch', why: 'Name does not match. List: Florence Sample. Certificate: SAMPLE, ZODWA FLORRA. The surname matches; no first name matches.', diff: 'first', by: 'System (name check)', at: D('2026-12-02T07:45Z') } });
+// 2.94.0: a request stopped by a support hold, with a check to look at and passed checks (made-up people): the red box with the timeline.
+put(`${P}/requests/C-0013`, { no: 'C-0013', bp: 'BP-0105', member: 'Nandi Khumalo', person: 'Nomsa Example', relationship: 'Parent', dateOfDeath: '2026-11-30', claimant: 'Nandi Khumalo', claimantCell: '0723330001', status: 'pending', file: 'certs/x.jpg', receivedAt: D('2026-12-06T07:40Z'),
+  checks: 'Claimant cellphone differs from login cellphone; SUPPORT WAS ON HOLD on the date of death, or the hold ended less than 72 hours before the death (L-0006: on hold 28 Nov to 2 Dec 09:08)',
+  passed: 'On the family list since 2026-10-03; Died after the group went live (2026-10-01); Reported 6 days after the death; Name on the certificate matches',
+  holds: [{ callId: 'L-0006', since: D('2026-11-28T18:21Z'), until: D('2026-12-02T07:08Z') }],
+  holdClash: { lines: ['SUPPORT WAS ON HOLD on the date of death, or the hold ended less than 72 hours before the death (L-0006: on hold 28 Nov to 2 Dec 09:08)'], at: D('2026-12-06T07:40Z'), by: 'System' } });
 // 2.19.1: a request not accepted for the names, still in Phone the family (the second kind of card). The WhatsApp sent during
 // the hold is not shown on it (it was about the hold).
 put(`${P}/requests/C-0012`, { no: 'C-0012', bp: 'BP-0108', member: 'Sample Member', person: 'Thandiwe Sample', relationship: 'Parent', dateOfDeath: '2026-11-28', claimant: 'Nomsa Sample', claimantCell: '0722220000',
@@ -107,6 +113,8 @@ const actions = {
     // 2.18.0: a request on a name hold, with both names (made-up people).
     { no: 'C-0010', status: 'pending', person: 'Zodwa', received: '2026-12-08T07:40:00.000Z', checked: '', due: '', paid: '', amount: 0, why: 'name-hold', listName: 'Zodwa Sample', certName: 'ZANELE SAMPLE' },
     { no: 'C-0008', status: 'approved', person: 'Mavis', received: '2026-12-05T07:40:00.000Z', checked: '2026-12-06T09:00:00.000Z', due: '2099-12-31T10:00:00.000Z', paid: '', amount: 0 },
+    // 2.94.0: not approved because support was on hold on the day of the death: the dates as a timeline.
+    { no: 'C-0011', status: 'rejected', person: 'Nomsa', received: '2026-12-04T07:40:00.000Z', checked: '', due: '', paid: '', amount: 0, why: 'hold', died: '2026-11-30', hold: { since: '2026-11-28T18:21:00.000Z', until: '2026-12-02T07:08:00.000Z', again: '' } },
     { no: 'C-0004', status: 'paid', person: 'Thandi', received: '2026-11-02T07:40:00.000Z', checked: '2026-11-03T09:00:00.000Z', due: '2026-11-05T09:00:00.000Z', paid: '2026-11-12T10:00:00.000Z', amount: 15000 },
   ] },
   joinSociety: { bp: 'BP-0352', status: 'active', code: '4821' },

@@ -51,6 +51,14 @@ const go = (pg, v, extra = {}) => pg.evaluate(([v, extra]) => {
   document.body.appendChild(b); b.click(); b.remove();
 }, [v, extra]);
 
+// 2.94.0: what is wrong with the one timeline of a hold in `where` ('' when right): its words stay inside the box and never
+// over each other.
+const lineBad = (pg, where) => pg.evaluate((w) => {
+  const all = [...document.querySelectorAll(w + ' .hline')].filter((e) => e.offsetParent); if (all.length !== 1) return `${all.length} timelines`;
+  const box = all[0].getBoundingClientRect(), rows = [...all[0].querySelectorAll('.hl-d,.hl-t')].map((r) => [...r.querySelectorAll('b,span')].map((e) => e.getBoundingClientRect()));
+  if (rows.flat().some((r) => r.left < box.left || r.right > box.right || r.height > 60)) return 'words outside the box';
+  return rows.some((r) => r.some((x, i) => i && x.left < r[i - 1].right + 2)) ? 'words over each other' : '';
+}, where);
 // Runs inside the page: what breaks the mobile rules on this screen.
 function audit() {
   const w = innerWidth;
@@ -311,8 +319,8 @@ function audit() {
     rows: [...document.querySelectorAll('#todolist details.acc.req')].map((d) => `${d.open ? 'open' : 'closed'}:${d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()}`),
     chev: getComputedStyle(document.querySelector('#todolist details.acc.req>summary'), '::after').content }));
   const folds = await foldsOf();
-  const wantG = ['g:hold:open:Names do not match · 1', 'g:pending:open:Pending · 1'];
-  const wantR = ['closed:C-0009 · Florence Sample Names do not match BP-0104', 'closed:C-0007 · Sipho Zulu Pending BP-0103'];
+  const wantG = ['g:hold:open:Names do not match · 1', 'g:pending:open:Pending · 2'];
+  const wantR = ['closed:C-0009 · Florence Sample Names do not match BP-0104', 'closed:C-0007 · Sipho Zulu Pending BP-0103', 'closed:C-0013 · Nomsa Example Support was on hold Pending BP-0105'];
   if (folds.groups.join('|') !== wantG.join('|') || folds.rows.join('|') !== wantR.join('|') || folds.chev !== '""') { payBad = true; console.log('SUPPORT FOLDS (2.20.2): expected ' + JSON.stringify({ wantG, wantR, chev: '""' }) + ', got ' + JSON.stringify(folds)); }
   else console.log('ok: support requests in folds: groups in order with counts, work open, short rows');
   // 2.32.0: Phone the family comes first on Support requests, above the requests to check. 2.56.1: a request on a name hold that is
@@ -366,13 +374,20 @@ function audit() {
       pick: c.querySelectorAll('[data-rcopen]').length, rcFolded: c.querySelectorAll('details.rcfold:not([open])').length,
       rcBoxes: [...c.querySelectorAll('input[id^="rc"]')].filter((e) => !e.closest('details:not([open])')).length,
       // 2.18.0: the red "Name hold" label, the hold first in the red box above the green one, and each word marked.
-      pill: c.querySelectorAll('h2 .pill').length, first: ((c.querySelector('ul.checks') || {}).className || '') + '|' + ((c.querySelector('ul.checks li') || {}).textContent || ''),
+      pill: c.querySelectorAll('h2 .pill').length, first: ((c.querySelector('.hbox') || {}).className || '') + '|' + ((c.querySelector('.hbox .hbin p') || {}).textContent || ''), // 2.94.0: the red box
       red: c.querySelectorAll('.namehold .nw-no').length, green: c.querySelectorAll('.namehold .nw-ok').length };
   });
   console.log(`held request card: ${held ? held.h : '?'}px`);
-  if (!held || held.pill !== 1 || !/^checks bad il\|Names on the certificate do not match/.test(held.first) || held.red !== 3 || held.green !== 2) { payBad = true; console.log('NAME HOLD (2.18.0): expected the red label, the hold first in the red box, 3 red and 2 green words; got ' + JSON.stringify(held)); }
+  if (!held || held.pill !== 1 || !/^hbox bad\|Names on the certificate do not match/.test(held.first) || held.red !== 3 || held.green !== 2) { payBad = true; console.log('NAME HOLD (2.18.0): expected the red label, the names first in the red box (This cannot be approved), 3 red and 2 green words; got ' + JSON.stringify(held)); }
   if (!held || held.panels !== 1 || held.certTimes !== 1 || held.redName || held.flag || held.phones !== 1 || held.folded !== 2 || held.boxes || held.pick !== 1 || held.rcFolded !== 1 || held.rcBoxes) { payBad = true; console.log('NAME HOLD: expected one panel with the certificate names once, one Phone button, two folded choices, "The family sent a new certificate" and a closed "Replace the death certificate"; got ' + JSON.stringify(held)); }
   else console.log('ok: name hold: the names shown once, one Phone button, two folded choices, a third choice and the replace fold closed');
+  // 2.94.0: the request a support hold stopped (C-0013): one red box that says it once, its timeline, the other check in gold and the
+  // passed ones folded.
+  const hd = await a.evaluate(() => { const c = [...document.querySelectorAll('#todolist .card')].find((e) => /^C-0013/.test((e.querySelector('h2') || {}).textContent || '')); if (!c) return null;
+    c.id = 'c13'; return { bar: c.querySelectorAll('.hbox.bad h3').length, said: (c.innerText.match(/This cannot be approved/g) || []).length, look: c.querySelectorAll('.pchk p').length, fine: (c.querySelector('.okchk summary') || {}).textContent || '' }; });
+  const hdLine = await lineBad(a, '#c13');
+  if (!hd || hd.bar !== 1 || hd.said !== 1 || hd.look !== 1 || hd.fine !== '4 checks are fine' || hdLine) { payBad = true; console.log('HOLD (2.94.0): expected one red bar, one timeline that fits, one check to look at and "4 checks are fine"; got ' + JSON.stringify([hd, hdLine])); }
+  else console.log('ok: a request a hold stopped: said once, with its timeline');
   // The third choice opens the replace fold (file, the names as printed, why).
   await a.evaluate(() => { const b = [...document.querySelectorAll('[data-rcopen]')][0]; if (b) b.click(); }); await a.waitForTimeout(500);
   const rcOpen = await a.evaluate(() => { const d = document.querySelector('details.rcfold[open]'); return d ? d.querySelectorAll('input').length : 0; });
@@ -518,11 +533,14 @@ function audit() {
   await go(s, 'report'); await s.waitForTimeout(700);
   const reqs = await s.evaluate(() => ({ cards: document.querySelectorAll('#rep-mine .trk').length, steps: document.querySelectorAll('#rep-mine .trk .steps li').length, newh: !document.getElementById('rep-newh').classList.contains('hide'),
     another: !document.getElementById('rep-another').classList.contains('hide'), form: !document.getElementById('rep-form').classList.contains('hide') }));
-  if (reqs.cards !== 3 || reqs.steps !== 12 || !reqs.newh || !reqs.another || reqs.form) { famBad = true; console.log('YOUR REQUESTS: expected 3 requests with 4 steps each, "Report another death" and the form closed, got ' + JSON.stringify(reqs)); }
+  if (reqs.cards !== 4 || reqs.steps !== 12 || !reqs.newh || !reqs.another || reqs.form) { famBad = true; console.log('YOUR REQUESTS: expected 4 requests, 3 with 4 steps (none on the one not approved), "Report another death" and the form closed, got ' + JSON.stringify(reqs)); }
   // 2.18.0: the request on a name hold: a gold label, Checked held, the gold box, both names, and the WhatsApp button.
   const hq = await s.evaluate(() => ({ chip: !!document.querySelector('#rep-mine .trk .chip.warn'), held: document.querySelectorAll('#rep-mine .steps li.held').length, box: !!document.querySelector('#rep-mine .msg.warn.heldmsg'),
     names: document.querySelectorAll('#rep-mine .namecmp p').length, wa: !!document.getElementById('rqwa-C-0010') }));
   if (!hq.chip || hq.held !== 1 || !hq.box || hq.names !== 2 || !hq.wa) { famBad = true; console.log('NAME HOLD (member): expected the gold label, Checked held, the gold box, both names and WhatsApp, got ' + JSON.stringify(hq)); }
+  // 2.94.0: not approved because of a hold: the navy bar, the timeline with its dates inside the box, and the WhatsApp button.
+  const hs = await s.evaluate(() => { const b = document.querySelector('#rep-mine .hbox'); return { bar: b ? b.querySelector('h3').textContent.trim() : '', red: !!b && b.classList.contains('bad'), wa: !!document.getElementById('rqwa-C-0011') }; });
+  if (hs.bar !== 'We could not approve this request' || hs.red || !hs.wa || (await lineBad(s, '#rep-mine'))) { famBad = true; console.log('HOLD (member, 2.94.0): expected the navy bar, one timeline that fits and WhatsApp, got ' + JSON.stringify(hs)); }
   await shot(s, 'm-report-held');
   await go(s, 'pay'); await s.waitForTimeout(700);
   // 2.80.0: the newest payment (being checked here) is the bead screen with the hourglass.
