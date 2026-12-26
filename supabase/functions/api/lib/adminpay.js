@@ -20,6 +20,8 @@ import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
 import { handTied, HAND_TIED } from './banklines.js'; // 2.85.0
 import { movedOffStop, movedOffNote } from './linemove.js'; // 2.86.0: a line a payment was moved off (moveToLine)
+import { ON_LINE } from './olddeposits.js'; // 2.92.8: a deposit typed by hand, closed into its saved bank line
+import { asideBlock } from './adminolddeposits.js'; // 2.92.8: never set aside a deposit that is a free bank line
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
@@ -634,15 +636,16 @@ async function depositLines(sid, deps) {
 
 /**
  * What is already here for this date and amount: other deposits, and saved bank lines (statementLines) tied to a payment that is
- * confirmed or waiting. One bank line recorded in two places would be counted twice, for two members. how: 'add' (by hand) also looks
- * at deposits not linked yet and lines saved with a note; 'record' (from the statement) only at deposits added by hand, linked or
- * not, because many members pay the same amount on the same day and each statement line is already used once only; 'link' only at
- * what is a payment already. Returns [{ id, words, open }].
+ * confirmed or waiting. One bank line recorded in two places would be counted twice, for two members. how: 'record' (from the
+ * statement) only at deposits added by hand, linked or not, because many members pay the same amount on the same day and each
+ * statement line is already used once only; 'link' only at what is a payment already. Returns [{ id, words, open }].
+ * 2.92.8: "Add a deposit" ('add') is gone (every statement upload keeps every line), and a deposit typed by hand that an admin closed
+ * into its saved line (ON_LINE, olddeposits.js) is that line: it never stops the line being recorded.
  */
 async function sameMoney(sid, how, { date, amount, id = '', robot = false }) {
   const hit = (x) => Math.abs(Number(x) - amount) < 0.005;
   const get = async (c, f) => (await db().collection(`societies/${sid}/${c}`).where(f, '==', date).limit(ledger.LEDGER_MAX).get()).docs.map((s) => ({ ...s.data(), id: s.id })).filter((x) => hit(x.amount));
-  const deps = (await get('deposits', 'date')).filter((d) => d.id !== id && d.status !== 'set aside' && (how !== 'record' || d.status === 'open' || !fromStatement(d.id)));
+  const deps = (await get('deposits', 'date')).filter((d) => d.id !== id && d.status !== 'set aside' && d.status !== ON_LINE && (how !== 'record' || d.status === 'open' || !fromStatement(d.id)));
   const lines = how === 'record' ? [] : (await get('statementLines', 'd')).filter((l) => /^L/.test(l.id));
   const [pays, held] = await Promise.all([paysOf(sid, [...deps.map((d) => d.payNo), ...lines.flatMap((l) => l.payNos || [])]), depositLines(sid, deps)]);
   const live = (n) => pays[n] && !['rejected', 'undone', 'withdrawn'].includes(pays[n].status);
@@ -654,7 +657,7 @@ async function sameMoney(sid, how, { date, amount, id = '', robot = false }) {
   }
   for (const l of lines) {
     const nos = (l.payNos || []).filter(live);
-    if (nos.length ? nos.some((n) => !seen.has(n)) : how === 'add' && !(l.payNos || []).length) out.push({ id: l.id, words: nos.length ? `${nos.join(' and ')} for ${l.bp || pays[nos[0]].bp}` : `a bank line saved as${said(l.note)}` });
+    if (nos.length && nos.some((n) => !seen.has(n))) out.push({ id: l.id, words: nos.length ? `${nos.join(' and ')} for ${l.bp || pays[nos[0]].bp}` : `a bank line saved as${said(l.note)}` });
     nos.forEach((n) => seen.add(n));
   }
   return out;
@@ -676,23 +679,31 @@ async function secondLine(sid, admin, how, x, why, had = null) {
 /** The same, for the admin who checks the payment. */
 const secondNote = (s) => (s ? `Second bank line of the same date and amount, says ${s.by}: ${s.why}` : '');
 
+/**
+ * Every deposit, and the open ones by date. One whose payment was rejected or undone is money nobody has: it is open again (freeAgain),
+ * with the payment it was (was). rows: every deposit ({ id, ...data }), read when not given. 2.92.8: shared with adminolddeposits.js.
+ */
+export async function depositList(sid, rows = null) {
+  const deps = rows || (await ledger.readAll(db().collection(`societies/${sid}/deposits`), 'id', 'bank deposits')).map((d) => ({ id: d.id, ...d.data() }));
+  const linked = deps.filter((d) => d.status === 'assigned' && !fromStatement(d.id));
+  const [pays, held] = await Promise.all([paysOf(sid, linked.map((d) => d.payNo)), depositLines(sid, linked)]);
+  const all = deps.map((d) => (freeAgain(d, pays[d.payNo], held[d.lineKey]) ? { ...depPub(d), status: 'open', bp: '', payNo: '', was: d.payNo } : depPub(d)));
+  const open = all.filter((d) => d.status === 'open').sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return { all, open };
+}
+
 export const adminDeposits = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid, { robot: true });
-  const rows = (await ledger.readAll(db().collection(`societies/${sid}/deposits`), 'id', 'bank deposits')).map((d) => ({ id: d.id, ...d.data() }));
-  // One whose payment was rejected or undone is money nobody has: it is on the list again (freeAgain), with the payment it was (was).
-  const linked = rows.filter((d) => d.status === 'assigned' && !fromStatement(d.id));
-  const [pays, held] = await Promise.all([paysOf(sid, linked.map((d) => d.payNo)), depositLines(sid, linked)]);
-  const all = rows.map((d) => (freeAgain(d, pays[d.payNo], held[d.lineKey]) ? { ...depPub(d), status: 'open', bp: '', payNo: '', was: d.payNo } : depPub(d)));
-  const open = all.filter((d) => d.status === 'open').sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const { all, open } = await depositList(sid);
   return { open, done: all.length - open.length, total: open.reduce((t, d) => t + Number(d.amount || 0), 0) };
 });
 
 /**
  * 2.86.0 (the review of #335): a line tied to money added by hand, or a line a payment was moved off while that move can be put back
- * (linemove.movedOffStop), is never added or linked as a deposit. Throws the refusal.
+ * (linemove.movedOffStop), is never linked as a deposit. Throws the refusal. 2.92.8: also for a deposit closed into its line.
  */
-function notHeldLine(line) {
+export function notHeldLine(line) {
   if (handTied(line)) fail(HAND_TIED);
   const moved = movedOffStop(line);
   if (moved) fail(moved);
@@ -711,22 +722,6 @@ async function oneLineOf(sid, date, amount, tx = null) {
   const snap = await tx.get(db().doc(`societies/${sid}/bankLines/${fit[0].key}`));
   return snap.exists ? { ...snap.data(), key: fit[0].key } : null;
 }
-
-export const adminDepositAdd = onCall(async (req) => {
-  const { sid, date, desc, amount, secondWhy } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
-  const amt = Math.round(Number(amount) * 100) / 100; // to the cent (2.30.0)
-  const d = String(desc || '').replace(/\s+/g, ' ').trim().slice(0, 120);
-  if (d.length < 3) fail('Copy the description from the bank statement.');
-  if (!(amt > 0 && amt < 100000)) fail('Please check the amount.');
-  if (!rules.validPastDate(String(date || ''), 2020)) fail('Please check the date.');
-  notHeldLine(await oneLineOf(sid, date, amt)); // 2.85.0, 2.86.0
-  const second = await secondLine(sid, admin, 'add', { date, amount: amt }, secondWhy);
-  const ref = db().collection(`societies/${sid}/deposits`).doc();
-  await ref.create({ id: ref.id, date, desc: d, amount: amt, status: 'open', addedBy: admin.name || 'Admin', at: new Date(), ...(second ? { second } : {}) });
-  await log(sid, admin, 'Added unlinked deposit', `${rand(amt)} ${d}${second ? ` · ${secondNote(second)}` : ''}`);
-  return { ok: true, id: ref.id };
-});
 
 /** Link a deposit to a member: files a to-check payment (a different admin confirms), or sets the deposit aside. */
 export const adminDepositAssign = onCall(async (req) => {
@@ -748,6 +743,9 @@ export const adminDepositAssign = onCall(async (req) => {
   await stillOpen(cur);
   if (ignore) {
     if (String(reason || '').trim().length < 3) fail('Say why it is being set aside (for example "not a member payment").');
+    // 2.92.8 (the review of #365): never when it is the free line of its exact date and amount (This statement would hide that money).
+    const block = await asideBlock(sid, ref.id);
+    if (block) fail(block);
     await db().runTransaction(async (tx) => {
       await stillOpen(await tx.get(ref), tx);
       tx.update(ref, { status: 'set aside', note: String(reason).trim().slice(0, 120), by: admin.name || 'Admin', decidedAt: new Date() });
@@ -773,7 +771,7 @@ export const adminDepositAssign = onCall(async (req) => {
  * undone, and not because it was the same money as another payment (then the line is that payment's). Before, a line stayed used for
  * ever, so when a payment was rejected for the wrong member the right member's could not be recorded from it.
  */
-async function lineHolder(sid, d, tx) {
+export async function lineHolder(sid, d, tx) {
   const no = String(d.payNo || '');
   if (!/^P-\d{4,6}$/.test(no)) return 'This statement line was already recorded.';
   const ref = db().doc(`societies/${sid}/payments/${no}`);

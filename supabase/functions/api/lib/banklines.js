@@ -31,6 +31,11 @@ export const handTied = (line) => !!(line && line.handTie && line.handTie.entry)
 /** What a person reads when such a line is refused. */
 export const HAND_TIED = 'This bank line is tied to money paid ahead that an admin added by hand, so it is already counted. If that is wrong, put it back in Claude\'s proposals, or a super admin unties it in Bank vs app.';
 /** Whole cents, so a statement is added up exactly. */
+/**
+ * 2.92.8: the status of a deposit typed by hand (before every statement line was kept) that an admin closed into its saved bank line
+ * (olddeposits.js, adminolddeposits.js). Never a claim on the line: the line itself is recorded in Say who paid.
+ */
+export const ON_LINE = 'on statement';
 export const cents = (v) => Math.round(Number(v || 0) * 100);
 /** "R1,344.30": rands with a comma between thousands and always the cents (the headline of Bank vs app). */
 export const rands = (c) => { const x = Math.round(Number(c || 0)), a = Math.abs(x); return `${x < 0 ? '-' : ''}R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
@@ -143,6 +148,10 @@ export function depositKeys(deposits, lines, ids = new Map()) {
   const count = new Map();
   for (const k of want.values()) count.set(k, (count.get(k) || 0) + 1);
   for (const [id, k] of want) if (count.get(k) === 1) out.set(id, k);
+  // 2.92.8 (the review of #365): a deposit typed by hand that an admin closed into its saved line (ON_LINE) claims nothing: the line is
+  // what is recorded. It takes part above exactly as it did while open, so a link never changes another deposit's line (a set-aside or
+  // assigned deposit's line is a note or a tie on This statement); it is only left out of the answer.
+  for (const d of deposits || []) if (d && d.status === ON_LINE) out.delete(d.id);
   return out;
 }
 

@@ -99,16 +99,17 @@ test('part 2: every repair and every nightly check has one row, and each other t
   assert.strictEqual(times(page, "listRow('nightcheck'"), 0);
   const tools = fn('fixmoney.js', 'toolsHtml');
   for (const part of ['lookHtml()', 'keysHtml()', 'id="t-ro"', 'id="t-hold"', 'id="t-pc"', 'id="t-cc"', 'Other tools (super admin)']) assert.strictEqual(times(tools, part), 1, part);
-  assert.strictEqual(times(page, 'depositsBox()'), 2, 'first when the old Bank deposits is opened, last otherwise');
+  assert.strictEqual(times(page, 'oldDepsBox()'), 1, '2.92.8: the old deposits typed by hand, last');
   assert.doesNotMatch(page, /Promise\.all/, 'one after another: heavy reads together timed out');
   // And nowhere else.
-  for (const f of ['bankgap.js', 'calls.js', 'more.js', 'cashbatch.js']) for (const part of ['topUpSection(', 'lookHtml(', 'keysHtml(', 'depositsBox(']) assert.strictEqual(times(src(f), part), 0, `${f}: ${part}`);
+  for (const f of ['bankgap.js', 'calls.js', 'more.js', 'cashbatch.js']) for (const part of ['topUpSection(', 'lookHtml(', 'keysHtml(', 'oldDepsBox(', 'depositsBox(']) assert.strictEqual(times(src(f), part), 0, `${f}: ${part}`);
 });
 
 test('2.92.4: one statement, one list: the line by line check is only Totals and Excel (no groups, no save, no Record all)', () => {
   const mc = src('moneycheck.js').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, ''); // its code, not its comments
   for (const gone of ['renderMoney', 'mc-seen', 'mc-recall', 'mcRow', 'adminMarkSeen', 'Save this check', 'data-mcdealt']) assert.ok(!mc.includes(gone), gone);
-  for (const kept of ['export async function pdfRows', 'export const outLinesOf', 'export const statementOf', 'export async function saveOutLines', 'export function withSecond', 'export async function depositsBox']) assert.ok(mc.includes(kept), kept);
+  for (const kept of ['export async function pdfRows', 'export const outLinesOf', 'export const statementOf', 'export async function saveOutLines', 'export function withSecond']) assert.ok(mc.includes(kept), kept);
+  for (const gone of ['depositsBox', 'adminDepositAdd', 'dp-go']) assert.ok(!mc.includes(gone), `${gone} (2.92.8: the old deposits list is retired)`);
   const up = fn('bankgap.js', 'upload');
   assert.ok(up.indexOf("'adminSaveBankLines'") < up.indexOf('saveOutLines(parsed)'), 'kept first, then its money out');
   assert.ok(up.indexOf("'adminSaveBankLines'") < up.indexOf('fileTotals(parsed)'), 'a file that cannot be kept: its totals from the file');
@@ -129,7 +130,8 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   assert.match(callRow({ ...c, stopped: true }, t, '', true), /Stopped: nobody owes it/);
   assert.doesNotMatch(callRow({ ...c, person: '<img>' }, t, '', true), /<img>/i);
   assert.match(foldTile('ahead', 'Paid ahead', 'R255', ''), /^<details class="mtile" id="ahead">/);
-  assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 2), 'R65.00 to explain (last nightly check) · 2 not linked to a member');
+  assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 2), 'R65.00 to explain (last nightly check) · 2 old deposits to close');
+  assert.strictEqual(bankSub(null, 1), '1 old deposit to close');
   assert.strictEqual(bankSub({ gap: 'R65.00', gapTo: 'Sun, 20 Dec', red: true }, 0), 'R65.00 to explain (statement to Sun, 20 Dec, last nightly check)', 'it names the statement');
   // 2.92.6: what the nightly checks found is the Checks row's, the one entry for it on Money (as on To do), not Bank and fixes'.
   assert.strictEqual(bankSub({ gap: 'R65.00', red: true, count: 2 }, 0), 'R65.00 to explain (last nightly check)');
@@ -137,7 +139,7 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   assert.strictEqual(checksSub({ text: 'Bank and ledger R65.00 apart (Mon, 21 Dec)' }), 'Bank and ledger R65.00 apart (Mon, 21 Dec)');
   assert.strictEqual(checksSub(null), 'Every check on every record');
   const full = { full: true };
-  assert.deepStrictEqual(['bank', 'reconcile', 'deposits', 'tools', 'fixmoney', 'bankgap', 'cash', 'payers'].map((v) => moved(v, full).v), ['bankgap', 'bankgap', 'fixmoney', 'fixmoney', 'fixmoney', 'bankgap', 'cash', 'payers']);
+  assert.deepStrictEqual(['bank', 'reconcile', 'deposits', 'tools', 'fixmoney', 'bankgap', 'cash', 'payers'].map((v) => moved(v, full).v), ['bankgap', 'bankgap', 'bankgap', 'fixmoney', 'fixmoney', 'bankgap', 'cash', 'payers']);
 });
 
 test('an opened row has one filled button, first; every other button stays, with the same data name', () => {

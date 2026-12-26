@@ -2,6 +2,36 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.92.8] - 2026-12-26
+
+**The old deposits list: close and retire** (the owner, 26 Dec 2026). The 38 bank deposits typed in by hand from 15 to 23 Nov are the
+same money as lines of the saved statement, which Say who paid already shows: two lists of one money. Admin screens and server; no rule,
+limit or sum changed, no money moves. Members see nothing new.
+
+### Added
+- **Old deposits: find the bank line**, on This statement under Say who paid (only while some are open; its count and amount on the group).
+  One row per open deposit, with one thing to do: a **certain** line gets "Link to this line"; a few **possible** lines are ticked from a
+  short list (or "None of these: set it aside"); **none** gets "Set aside" with a reason. The app finds the lines by amount to the cent,
+  within 3 days, and the same BP number, name or day (`lib/olddeposits.js`, pure). A line already used (a payment, a note, a deposit, money
+  added by hand, a payment moved off it) is never suggested, and is shown on the row ("Used already: P-0123"). A deposit is never
+  "certain" when a used line fits it as well: it may be money recorded already.
+- **Linking closes the deposit and nothing else** (`adminOldDepositLink`): the deposit is "on statement" with the line it is, the line
+  stays in Say who paid, where it is recorded for the member and a different admin confirms it, as any line. No payment, no ledger entry;
+  Bank vs app adds up the same to the cent. Who may: one full admin, never Claude, as Link to member and Set aside on the old list.
+  Set aside is the old call, with one more refusal (below).
+- **Never set aside a deposit that is a free bank line** of its exact date and amount: This statement would count that line as dealt
+  with and its money would not be recorded. The row then says to record that line in Say who paid first; the server refuses it too
+  (`adminDepositAssign`), whatever the page shows.
+
+### Changed
+- An open deposit no longer stops recording its line from the statement once it is linked ("Same date and amount…").
+  A linked deposit never changes which line another deposit is (the matching by date and amount is the same as while it was open).
+- Checks on all records: the old Bank deposits box is a row ("Find their bank lines", the count, opening them on This statement) and a
+  Closed fold (what happened to each, by whom and when). Old links to Bank deposits open the new rows. Money's Bank and fixes row says
+  "3 old deposits to close".
+
+### Removed
+- **Add a deposit** (`adminDepositAdd`): every statement line is kept since 2.56.0, so nothing is typed by hand any more.
 ## [2.92.6] - 2026-12-26
 
 **Checks made simple** (release 3 of the owner's order of 26 Dec 2026; he found the check drop-downs "too information centric... the way

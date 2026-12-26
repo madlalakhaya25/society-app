@@ -15,7 +15,7 @@ import { adminBookOut, adminBookOutSuggest } from '../../supabase/functions/api/
 import { adminReopenPayment } from '../../supabase/functions/api/lib/adminsuper.js';
 import { handle } from '../../supabase/functions/api/lib/app.js';
 import { keyHash } from '../../supabase/functions/api/lib/robot.js';
-import { adminDecidePayment, adminDepositAdd, adminDepositAssign, adminDeposits, adminRecordFromStatement } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminDecidePayment, adminDepositAssign, adminDeposits, adminRecordFromStatement } from '../../supabase/functions/api/lib/adminpay.js';
 
 const S = 'societies/demo', t = (s) => new Date(s), DAY = '2026-12-03';
 let docs;
@@ -79,7 +79,9 @@ test('copyBlock and copyRows with a pair kept as two real payments', () => {
 
 /* ---------- BANK-7: an unlinked deposit whose payment was rejected or undone ---------- */
 
-const add = (more = {}, who = 'one') => adminDepositAdd(as({ date: DAY, amount: 75, desc: 'ATM CASH DEPOSIT X', ...more }, who));
+// 2.92.8: "Add a deposit" is gone; a deposit typed by hand before it (made up) is written as it was saved.
+let handNo = 0;
+const add = async (more = {}, who = 'one') => { const id = `hand${++handNo}`; docs[`${S}/deposits/${id}`] = { id, date: DAY, amount: 75, desc: 'ATM CASH DEPOSIT X', status: 'open', addedBy: `Admin ${who}`, at: t('2026-12-04'), ...more }; return { id }; };
 const link = (id, bp, more = {}, who = 'one') => adminDepositAssign(as({ id, bp, ...more }, who));
 const reject = (no, note = 'wrong member') => adminDecidePayment(as({ no, decision: 'rejected', note }, 'two'));
 
@@ -149,14 +151,15 @@ test('many members on the same day are still recorded from the statement, one li
   assert.strictEqual(Object.keys(docs).filter((k) => k.startsWith(`${S}/payments/`)).length, 3);
 });
 
-test('a line already recorded from the statement is not added by hand, nor linked, without a reason', async () => {
+test('a line already recorded from the statement is not linked again from a deposit typed by hand, without a reason', async () => {
   const r = await record('BP-0002');
-  await assert.rejects(add(), new RegExp(`already here as ${r.payNo} for BP-0002\\. If it is the same bank line, stop: it is counted already\\.`));
-  const { id } = await add({ secondWhy: WHY });
-  assert.deepStrictEqual([dep(id).second.why, dep(id).second.by], [WHY, 'Admin one']);
-  // Asked once: linking it does not ask again, and the admin who checks sees why.
+  // Asked when it was added: linking it does not ask again, and the admin who checks sees why.
+  const recorded = Object.keys(docs).filter((k) => k.startsWith(`${S}/deposits/line`)).map((k) => k.split('/').pop());
+  assert.strictEqual(recorded.length, 1);
+  const { id } = await add({ second: { why: WHY, of: recorded, by: 'Admin one', byEmail: 'one@test.local', at: t('2026-12-04') } });
   const a = await link(id, 'BP-0001');
   assert.match(pay(a.payNo).checks, /Second bank line of the same date and amount, says Admin one: /);
+  assert.ok(r.payNo);
   // A deposit from before (no reason kept) is asked when it is linked.
   docs[`${S}/deposits/old1`] = { id: 'old1', date: DAY, desc: 'CASH', amount: 75, status: 'open' };
   await assert.rejects(link('old1', 'BP-0003'), /Same date and amount: /);
@@ -164,13 +167,14 @@ test('a line already recorded from the statement is not added by hand, nor linke
   assert.strictEqual(dep('old1').second.why, WHY);
 });
 
-test('saved statement lines count too, but not one whose payment was rejected', async () => {
+test('saved statement lines count too when a deposit typed by hand is linked, but not one whose payment was rejected', async () => {
   docs[`${S}/payments/P-0100`] = { no: 'P-0100', bp: 'BP-0003', amount: 75, status: 'confirmed' };
   docs[`${S}/statementLines/L0123456789abcdef`] = { key: 'L0123456789abcdef', d: DAY, amount: 75, desc: 'X', payNos: ['P-0100'], bp: 'BP-0003' };
-  await assert.rejects(add(), /already here as P-0100 for BP-0003/);
-  await add({ amount: 80 }); await add({ date: '2026-12-02' });
+  const { id } = await add();
+  await assert.rejects(link(id, 'BP-0001'), /already here as P-0100 for BP-0003/);
+  assert.ok((await link((await add({ amount: 80 })).id, 'BP-0001')).payNo);
   docs[`${S}/payments/P-0100`].status = 'rejected';
-  assert.ok((await add()).id);
+  assert.ok((await link(id, 'BP-0001', { allowDup: true })).payNo);
 });
 
 test('Claude cannot say it is a second line', async () => {

@@ -40,6 +40,7 @@ export * from './adminholdchain.js';
 export * from './adminbankrepair.js';
 export * from './adminmoneyout.js';
 export * from './adminbankgap.js'; // 2.56.0, Bank vs app
+export * from './adminolddeposits.js'; // 2.92.8, the old deposits list: each open one linked to its saved bank line, then retired
 export * from './admincash.js'; // 2.72.0, cash batches
 export { adminStorage } from './adminstorage.js'; // 2.66.0, slip storage and backups (super admins)
 export * from './adminbankfix.js'; // 2.58.0, Bank vs app R2: fix buttons inside the groups

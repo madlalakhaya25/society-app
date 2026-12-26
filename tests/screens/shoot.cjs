@@ -223,15 +223,17 @@ function audit() {
   await go(a, 'bankgap'); await a.waitForTimeout(900);
   await a.evaluate(() => ['who', 'right'].forEach((x) => { document.querySelector(`[data-bxsec="${x}"]`).open = true; })); await a.waitForTimeout(200); // 2.92.4: Put right (was find)
   await a.click('[data-bgrow="unknown:0"] summary').catch(() => {}); await a.click('[data-bgrow="notSeen:0"] summary').catch(() => {}); await a.waitForTimeout(200);
-  const bx = await a.evaluate(() => { const o = [...document.querySelectorAll('.bxd[open]')]; return { sum: !!document.getElementById('bg-sum') && !document.querySelector('#bg-sum .msg.err'), open: o.length, filled: o[0] ? o[0].querySelectorAll('.bxacts .btn:not(.alt)').length : 0, secs: document.querySelectorAll('[data-bxsec]').length }; });
+  const bx = await a.evaluate(() => { const o = [...document.querySelectorAll('.bxd[open]')]; return { sum: !!document.getElementById('bg-sum') && !document.querySelector('#bg-sum .msg.err'), open: o.length, filled: o[0] ? o[0].querySelectorAll('.bxacts .btn:not(.alt)').length : 0, secs: document.querySelectorAll('[data-bxsec]:not([data-bxsec="olddeps"])').length }; });
   await shot(a, 'a-bankgap-row'); await a.click('[data-bxdir="out"]').catch(() => {});
   bx.out = await a.evaluate(() => [...document.querySelectorAll('[data-bxsec]')].filter((e) => !e.hidden).map((e) => e.dataset.dir).join('|'));
   // 2.92.4 (one statement, one list): 6 action groups: Confirm, Say who paid, Match, Put right, Money out (one, for both money-out
   // groups), then Explained, folded. Say who paid shows the old check's hints ("Paid twice?", "Odd amount"); Explained a note with Take the note off.
-  bx.names = await a.evaluate(() => [...document.querySelectorAll('[data-bxsec] > summary .bxt')].map((e) => e.firstChild.textContent.trim()).join('|'));
+  // 2.92.8: the old deposits typed by hand are their own group, right after Say who paid, while some are open (not one of the 6).
+  bx.names = await a.evaluate(() => [...document.querySelectorAll('[data-bxsec]:not([data-bxsec="olddeps"]) > summary .bxt')].map((e) => e.firstChild.textContent.trim()).join('|'));
+  bx.old = await a.evaluate(() => { const w = document.querySelector('[data-bxsec="who"]'); return !!(w && w.nextElementSibling && w.nextElementSibling.dataset.bxsec === 'olddeps'); });
   bx.hints = await a.evaluate(() => [...document.querySelectorAll('[data-bggrp="unrecorded"] .chip.warn')].map((e) => e.textContent).join('|'));
   bx.unnote = await a.evaluate(() => document.querySelectorAll('#bg-exp [data-bgunnote]').length);
-  if (!bx.sum || bx.open !== 1 || bx.filled !== 1 || bx.secs !== 5 || bx.out !== 'out' || bx.names !== 'Confirm|Say who paid|Match|Put right|Money out' || bx.hints !== 'Paid twice?|Odd amount' || bx.unnote !== 1) { payBad = true; console.log('BANK AND FIXES (2.92.4): expected a list that adds up in 5 action groups and Explained, one row open with one filled button, one Money out, the hints and a note to take off; got ' + JSON.stringify(bx)); }
+  if (!bx.sum || bx.open !== 1 || bx.filled !== 1 || bx.secs !== 5 || bx.out !== 'out' || bx.names !== 'Confirm|Say who paid|Match|Put right|Money out' || bx.hints !== 'Paid twice?|Odd amount' || bx.unnote !== 1 || !bx.old) { payBad = true; console.log('BANK AND FIXES (2.92.4, 2.92.8: old deposits after Say who paid): expected a list that adds up in 5 action groups and Explained, one row open with one filled button, one Money out, the hints and a note to take off; got ' + JSON.stringify(bx)); }
   await go(a, 'calls'); await a.waitForTimeout(900);
   const mt = await a.evaluate(() => { const d = document.querySelector('.mcall'), was = !!d && d.open; if (d) d.open = true; return { was, parts: [...document.querySelectorAll('#app h2.sec')].map((h) => h.textContent).filter((t) => /^(Money in|Families|Bank and fixes|Books)$/.test(t)).join('|'), cloth: !!(d && d.querySelector('.curcall .beadsvg.cloth')) }; });
   await shot(a, 'a-calls-open');
@@ -412,9 +414,9 @@ function audit() {
   // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.
   await a.evaluate(() => { const d = document.getElementById('rec-fold'); if (d) d.open = true; }); await a.waitForTimeout(500);
   await a.click('.qbtns .mini >> nth=1').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-member-record');
-  // An unlinked deposit (in Checks on all records since 2.90.0): type the BP number, see what they owe and where the money goes before saving.
-  await go(a, 'deposits'); await a.waitForTimeout(700); await a.click('#dep .dep summary').catch(() => {}); await a.click('[data-link]').catch(() => {}); await a.waitForTimeout(200);
-  await a.fill('.rec input', '104').catch(() => {}); await a.click('.rec .row .mini').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-deposit-link');
+  // 2.92.8: the old deposits typed by hand, on This statement under Say who paid: a certain line, a pick of possible lines, and none.
+  await go(a, 'deposits'); await a.waitForTimeout(900);
+  await a.click('[data-odrow="od2"] summary').catch(() => {}); await a.waitForTimeout(200); await a.evaluate(() => { const e = document.getElementById('od'); if (e) e.scrollIntoView(); }); await shot(a, 'a-old-deposits');
   // A member with 14 people: the family list shows rows (no buttons), collapsed to 5 until "Show all 14"; tapping a row opens the sheet.
   await go(a, 'todo'); await a.waitForTimeout(500);
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0102'; document.body.appendChild(b); b.click(); b.remove(); });

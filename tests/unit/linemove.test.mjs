@@ -16,7 +16,7 @@ import { adminProposalAdd, adminProposals, adminProposalOpen, adminProposalDecid
 import { ROBOT_EMAIL, robotWhat } from '../../supabase/functions/api/lib/robot.js';
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { bankTies } from '../../supabase/functions/api/lib/topup.js';
-import { adminRecordFromStatement, adminDepositAdd, lineHeld } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminRecordFromStatement, lineHeld } from '../../supabase/functions/api/lib/adminpay.js';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
 const KX = 'L00000000000000a1', KY = 'L00000000000000b2', KX2 = 'L00000000000000c3', KY2 = 'L00000000000000d4', KZ = 'L00000000000000e5';
@@ -337,7 +337,6 @@ test('review #335 (medium): an old line that is not tied to money added by hand 
   assert.deepStrictEqual([x.movedOff.payNo, x.movedOff.prop, x.handTie], ['P-0202', r.no, undefined]);
   const WHY = new RegExp(`This line had P-0202 moved off it \\(${r.no}\\): tie it to the right money, or put the move back`);
   assert.match(await err(adminRecordFromStatement(as('one', { bp: 'BP-0003', amount: 75, date: day(30), line: 'BP0002 PAYMENT RECEIVED', amounts: [75, 500] }))), WHY);
-  assert.match(await err(adminDepositAdd(as('one', { date: day(30), desc: 'BP0002 PAYMENT RECEIVED', amount: 75 }))), WHY);
   assert.match(lineHeld({ payNo: 'P-0299' }, { status: 'rejected' }, x), WHY);
   assert.strictEqual(of('deposits').length, 0, 'nothing recorded');
   // After the 30 days the mark only warns.

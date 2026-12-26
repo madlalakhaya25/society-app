@@ -21,13 +21,14 @@ export function callRow(c, t, card, money) {
   return `<details class="mcall" data-callrow="${esc(c.id)}"><summary><span class="tl">For the late ${esc(nameCase(c.person))}<small>${esc(sub)}</small>${c.stopped ? '' : `<span class="bar" aria-hidden="true"><i style="width:${pct}%"></i></span>`}</span></summary>${card}</details>`;
 }
 /**
- * The grey line of the Bank and fixes row (pure): the statement's gap and money not linked to a member. The page itself counts lines of
+ * The grey line of the Bank and fixes row (pure): the statement's gap and the old deposits typed by hand still open (2.92.8). The page itself counts lines of
  * the statement ("15 to look at in this statement"). 2.92.6: what the nightly checks found is the Checks row's (checksSub), not this.
  */
 export function bankSub(line, unlinked) {
   // The quick wins (26 Dec 2026): the gap is the last nightly check's, which can differ from the page (fixed since): it says so.
   const gap = line && line.gap ? `${line.gap} to explain (${line.gapTo ? `statement to ${line.gapTo}, ` : ''}last nightly check)` : '';
-  return [gap, unlinked ? `${unlinked} not linked to a member` : ''].filter(Boolean).join(' · ') || 'The statement: match, say who paid, write down';
+  // 2.92.8: the open deposits typed by hand (the old list) are closed on This statement, each against its bank line.
+  return [gap, unlinked ? `${unlinked} old ${unlinked === 1 ? 'deposit' : 'deposits'} to close` : ''].filter(Boolean).join(' · ') || 'The statement: match, say who paid, write down';
 }
 /** 2.92.6: the grey line of the Checks row (pure): the last nightly check in a few words (nightcheck.js moneyLine), as To do says it. */
 export const checksSub = (line) => (line ? line.text : 'Every check on every record');

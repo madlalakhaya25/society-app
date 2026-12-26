@@ -33,7 +33,7 @@ import { topUpSection } from './topup.js';
 import { flagsInto } from './todomore.js';
 import { bankHead } from './bankplaces.js'; // 2.90.0
 import { listRow } from './moneytab.js';
-import { depositsBox } from './moneycheck.js';
+import { oldDepsBox } from './olddeps.js'; // 2.92.8: the old deposits list is retired; its count and the closed ones
 import { lookHtml, wireLook } from './autoties.js';
 import { keysHtml } from './bankfix.js';
 import { wireKeys } from './bankacts.js';
@@ -46,10 +46,9 @@ export const HOW = 'Each line is a nightly check that found something, or a repa
  * 2.90.0: part 2 of Bank and fixes, "Checks on all records" (it was More > Fix the money): everything that looks at every record and not
  * at one statement, so its numbers are never added to the statement's. Read only when it is opened, and one after another, never all at
  * once (heavy reads together timed out on 23 December 2026): the repairs, the last nightly check (kept for 2 minutes, often read
- * already), payments smaller than their bank line, Claude's flags, then money not linked to a member. Old ties and the bank line keys
+ * already), payments smaller than their bank line, Claude's flags, then the old deposits typed by hand (2.92.8: a count that opens them on This statement, and the closed ones). Old ties and the bank line keys
  * are read when their fold is opened.
- * at: a line or row to open ('c-bank', 't-moneyOut'; an old check name, 'c-calls', opens its line), 'deposits' (the old Bank deposits):
- * that box first, or 'tools' (the old Other tools page): its fold, open.
+ * at: a line or row to open ('c-bank', 't-moneyOut'; an old check name, 'c-calls', opens its line), or 'tools' (the old Other tools page): its fold, open.
  */
 export async function fixMoneyView(at = '') {
   view(`<section>${bankHead('fixmoney')}${waitSlot()}<p class="muted lead0">About every record, not only this statement. Not part of the statement's total.</p>
@@ -61,15 +60,13 @@ export async function fixMoneyView(at = '') {
   const here = $('fm'), again = () => fixMoneyView(), left = () => !here.isConnected;
   if (superAdmin()) { wireLook(again); wireKeys(again); wireOther(); }
   if (at === 'tools' && $('fm-tools')) $('fm-tools').scrollIntoView({ block: 'start' });
-  if (at === 'deposits') { await depositsBox(); if (left()) return; $('dep').scrollIntoView({ block: 'start' }); }
   // 2.38.0: "Run the money check now" after a repair opens this page and runs it once (not again on Back).
   if (S.mcRunNow) { S.mcRunNow = false; await runMoneyCheckNow(); if (left()) return; }
   await load(/^c-/.test(at) ? lineKey(at.slice(2)) : at === 'tools' ? '' : at); if (left()) return;
   await topUpSection($('fm-tu')); if (left()) return;
   // 2.84.2: every flag Claude left (open, and dismissed in the last 30 days), with Dismiss (claudeflags.js).
   await flagsInto($('fm-cf'), { dismissed: true }); if (left()) return;
-  if (at !== 'deposits') await depositsBox();
-  else $('dep').scrollIntoView({ block: 'start' });
+  await oldDepsBox();
 }
 
 /** The repairs (adminFixMoney), then the last nightly check (one after the other, never at the same moment). */

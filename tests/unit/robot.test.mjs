@@ -86,7 +86,7 @@ const FORBIDDEN = [
   'adminOtherUndo', 'adminRejectPayments',
   // 2.40.0: it may suggest bank line repairs, never check, ask, drop or approve them, and never open a file by itself
   'adminBankRepair', 'adminBankRepairDrop', 'adminFixDecide',
-  'adminDepositAdd', 'adminOtherAdd', 'adminSaveProofFacts', 'adminSetPayMethod', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
+  'adminOldDepositLink', 'adminOtherAdd', 'adminSaveProofFacts', 'adminSetPayMethod', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',
   // 2.72.1 (the owner: "make claude suggest only"): every action that writes, asks for or takes off a bank line tie, or saves the
   // statement the app ties from. Claude only suggests (adminTieAsk, and adminSettleLines with payments, both kept on the line).
   'adminSaveBankLines', 'adminAutoTie', 'adminSetAutoTie', 'adminTiePutBack', 'adminBankKeys', 'adminBankGroup', 'adminBankSplit', 'adminBankPark',
