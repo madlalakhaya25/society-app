@@ -189,6 +189,12 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
   // 2.19.0: the next of kin listed again as a dependant on one list; a merge already waiting is counted in Family changes instead.
   const twice = ((x.dups && x.dups.twice) || []).filter((p) => !p.waiting).length;
   const open = list(t.requests).filter(openRequest), phone = list(t.phone);
+  // 2.89.0, each waiting thing once: a pair Claude says is a payment recorded twice counts there only, not in Possible doubles too (its
+  // card stays there; said "Not a copy", it counts there again); and a main member who passed away counts as the fix to approve once the
+  // next of kin's takeover was asked. A pair that stops a waiting payment always counts.
+  const copyPairs = new Set(list(t.copies).map((c) => [c.no, c.copyOf].sort().join('+')));
+  const pairs = list(t.doubles).filter((d) => len(d && d.stops) || !copyPairs.has(d && d.key)).length;
+  const asked = new Set(list(t.fixes).filter((f) => !f.done && f.kind === 'kinTakeover').map((f) => f.bp).filter(Boolean));
   const count = {
     payments: len(t.payments), approvals: len(t.approvals), requests: open.length, phone: phone.length,
     codes: list(t.codes).filter((c) => !c.sent).length, credits: isFull ? list(t.credits).filter((c) => !c.done).length : 0,
@@ -197,8 +203,8 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
     payouts: isFull && me ? payoutsForMe(t.requests, who.approvers, { email: me, bp: who.bp }).length : 0,
     fixes: isFull ? list(t.fixes).filter((f) => !f.done && needsSecond(f) && !asksOther(f, me, who.alone, true)).length : 0,
     oldfixes: isFull ? list(t.fixes).filter((f) => !f.done && !needsSecond(f)).length : 0,
-    doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
-    onward: len(a.onward), kin: isFull ? len(m.kin) : 0, copies: isFull ? list(t.copies).filter((c) => !c.notYou).length : 0, // 2.89.0: not the ones that wait for another admin (notYou)
+    doubles: (isFull ? pairs + len(a.same) : 0) + listed + twice,
+    onward: len(a.onward), kin: isFull ? list(m.kin).filter((k) => !asked.has(k && k.bp)).length : 0, copies: isFull ? list(t.copies).filter((c) => !c.notYou).length : 0, // 2.89.0: not the ones that wait for another admin (notYou)
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time still waiting (2.34.0: asked before 2.34.0, for
     // any full admin), payer links.
     remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.length : 0,
@@ -228,6 +234,42 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
 export function waitingForOther(todo, me = '', alone = false) { // 2.89.0: alone: what they confirm themselves is on the "Needs your approval" row
   const t = todo || {}, open = (x) => !!x && !x.done;
   return (t.fixes || []).filter((f) => open(f) && needsSecond(f) && asksOther(f, me, alone, true)).length + (t.cells || []).filter((c) => open(c) && asksOther(c, me, alone)).length;
+}
+/**
+ * 2.89.0: To do's Approvals line, with each waiting thing counted once: the server's counts (approvals.js countsOf) less the ones To do
+ * counts itself in the lists under it (below). { n: the number on the line, toAccept, toConfirm, below, sub: its words }, or null when
+ * nothing waits. All of them below: n is 0 and the line stays, with no number, as the way in.
+ */
+export function approvalsLeft(counts) {
+  const c = counts || {}, b = c.below || {}, left = (k) => Math.max(0, Number(c[k] || 0) - Number(b[k] || 0));
+  if (!Number(c.n || 0)) return null;
+  const n = left('n'), toAccept = left('toAccept'), toConfirm = left('toConfirm'), below = Number(c.n) - n;
+  const mine = [toAccept ? `${toAccept} to accept` : '', toConfirm ? `${toConfirm} to confirm` : ''].filter(Boolean).join(' · ') || (n ? `${n} waiting for another admin` : '');
+  return { n, toAccept, toConfirm, below, sub: [mine, below ? `${below} ${n ? 'more ' : ''}counted in the lists below` : ''].filter(Boolean).join(' · ') };
+}
+/** 2.89.0: the refunds of credit (members who left) that wait to be paid, from the members with a refund: numbers only, oldest first. */
+export const refundsWaiting = (members) => (members || []).filter((m) => m && m.bp && m.refund && !m.refund.paidAt)
+  .map((m) => ({ bp: m.bp, amount: Number(m.refund.amount || 0), by: m.refund.preparedBy || '', byEmail: String(m.refund.preparedByEmail || '').toLowerCase() })).sort((a, b) => (a.bp < b.bp ? -1 : 1));
+/**
+ * 2.89.0: doors on To do: plain links to approvals that are only on their own page, so nobody waits for an admin who does not know: a
+ * family's payments to stop, restart or finish (the request's card on Families to pay), and credit to pay back (the member's page). A
+ * door only opens that page: nothing is approved from it, and it is never counted. Only full admins (the caller asks full()). todo: To
+ * do's lists; refunds: refundsWaiting's list; me: this admin's email. Each: { label, sub, go, open } or { label, sub, bp }.
+ * Not here, as To do has no cheap way to know they wait: other money (M- numbers) and "Claude saw these in the bank".
+ */
+export function doorsOf(todo, refunds, me = '') {
+  const who = (email, name) => (me && String(email || '').toLowerCase() === String(me).toLowerCase() ? 'You asked. A different full admin confirms.' : `Asked by ${name || 'another admin'}. Open it to decide.`);
+  const out = [];
+  for (const x of ((todo && todo.requests) || []).filter((r) => r && r.status === 'approved')) {
+    const stop = x.partsStop && x.partsStop.ask, fin = x.finishAsk;
+    if (stop) out.push({ label: `${stop.op === 'restart' ? 'Restart' : 'Stop'} a family's payments · ${x.no}`, sub: who(stop.byEmail, stop.by), go: 'topay', open: x.no });
+    if (fin) out.push({ label: `Finish paying a family · ${x.no}`, sub: who(fin.byEmail, fin.by), go: 'topay', open: x.no });
+  }
+  for (const r of refunds || []) {
+    const mine = !!me && r.byEmail === String(me).toLowerCase();
+    out.push({ label: `Pay back credit · ${r.bp}`, sub: mine ? 'You filled it in. A different full admin pays it.' : `Filled in by ${r.by || 'another admin'}. Open it to pay.`, bp: r.bp });
+  }
+  return out;
 }
 /** Everything waiting in these rows: for the To do button and the tab title (mainRows), and the More button (otherRows, 2.35.0). */
 export const waitingCount = (rows) => rows.reduce((n, r) => n + r.n, 0);

@@ -9,7 +9,7 @@ import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, approvalsLeft, doorsOf, refundsWaiting } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -99,7 +99,7 @@ async function rowsView() {
   // still never asked at the same moment (2.63.1: on 23 Dec 2026 the database stopped the heaviest reads, statement timeout).
   const mine = S.wave = {};
   await inWaves({
-    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadApprovals], last: () => loadExtras(),
+    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadApprovals], last: async () => { await loadExtras(); await loadRefunds(); }, // 2.89.0: the refunds, one small read, after the big ones
     latest: () => S.wave === mine, shown: () => busy(false), failed: (e) => toast(e.message, 'err'),
     paint: (waiting) => { S.restWait = waiting; paintRows(); },
   });
@@ -128,15 +128,33 @@ async function loadApprovals() {
   try { S.approvals = { at: Date.now(), counts: (await run('adminApprovals', { op: 'count' }, false)).counts || {} }; } catch (e) { S.approvals = { at: Date.now(), counts: null }; }
 }
 /**
+ * 2.89.0: the members who left and whose credit an admin filled in to pay back, for the doors on To do (full admins): only the members
+ * with a refund are read (a handful), and only its numbers are kept, for 2 minutes or until this admin saves something. A failed read
+ * leaves those doors out.
+ */
+async function loadRefunds() {
+  if (!full()) return;
+  const changes = S.changes || 0;
+  if (S.refunds && S.refunds.changes === changes && Date.now() - S.refunds.at < CALLS_MS) return;
+  const r = await getDocs(query(collection(db, sp() + '/members'), where('refund.preparedByEmail', '>', ''))).catch(() => null);
+  S.refunds = { at: Date.now(), changes, list: r ? refundsWaiting(r.docs.map((d) => d.data())) : [] };
+}
+/** 2.89.0: the doors (adminnav.js doorsOf): links to approvals that are only on their own page. They open it, nothing more. */
+function doorsHtml() {
+  const list = full() ? doorsOf(S.todo, S.refunds && S.refunds.list, S.me.email) : [];
+  const to = (d) => (d.bp ? `data-bp="${esc(d.bp)}"` : `data-go="${esc(d.go)}" data-open="${esc(d.open)}"`);
+  return list.length ? `<h2 class="sec">On other pages</h2>${list.map((d) => `<button type="button" class="othert" ${to(d)}><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(d.label)}<small>${esc(d.sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`).join('')}` : '';
+}
+/**
  * The line at the top of To do (2.87.0; it replaces 2.85.2's "Claude's proposals" line, whose proposals it counts): "Approvals", what
- * this admin may do ("2 to accept · 1 to confirm") and how many wait in all. Nothing when nothing waits.
+ * this admin may do ("2 to accept · 1 to confirm") and how many wait in all. Nothing when nothing waits. 2.89.0: without the ones the
+ * lists under it count (adminnav.js approvalsLeft), so nothing is counted twice on the page.
  */
 function approvalsLine() {
-  const c = full() && S.approvals && S.approvals.counts;
-  if (!c || !Number(c.n || 0)) return '';
-  const n = Number(c.n), acc = Number(c.toAccept || 0), conf = Number(c.toConfirm || 0);
-  const sub = [acc ? `${acc} to accept` : '', conf ? `${conf} to confirm` : ''].filter(Boolean).join(' · ') || `${n} waiting for another admin`;
-  return `<button type="button" data-go="inbox" aria-label="${esc(`Approvals: ${n} waiting. ${sub}`)}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>${esc(sub)}</small></span><span class="badge">${n}</span></button>`;
+  const c = full() && S.approvals ? approvalsLeft(S.approvals.counts) : null;
+  if (!c) return '';
+  const { n, sub } = c;
+  return `<button type="button" data-go="inbox" aria-label="${esc(`Approvals${n ? `: ${n} waiting` : ''}. ${sub}`)}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>${esc(sub)}</small></span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
 function callLines() {
@@ -168,12 +186,12 @@ function paintRows() {
   const appr = main.find((r) => r.key === 'second'), asked = full() ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase(), aloneNow()) : 0;
   const quiet = (tab, ic, label, sub) => `<button type="button" class="othert" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ic}"/></svg></span><span class="tl">${esc(label)}<small>${esc(sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
   const a = (S.extra && S.extra.alerts) || null;
-  const pre = r0 ? nextPreview(r0.key) : '';
+  const pre = r0 ? nextPreview(r0.key) : '', more = approvalsLine() || doorsHtml(); // 2.89.0: "Nothing is waiting" only when that is so
   const nextCard = r0 ? `<div class="card nextup"><p class="nxk">Next thing to do</p><h2>${esc(r0.label)}</h2><p class="muted nxn">${pills(r0)}${esc(nextCount(r0))}</p>
       ${pre ? `<p class="nxp">${pre}</p>` : r0.sub ? `<p class="muted nxs">${esc(r0.sub)}</p>` : ''}
       <button class="btn nxgo" type="button" data-go="todo" data-tab="${r0.key}">Start with the next one ›</button></div>`
     : S.restWait ? `<div class="card">${loading('Checking what else is waiting…')}</div>`
-    : `<div class="card alldone">${markSvg()}<b>All done for today</b><p class="muted">Nothing is waiting. Thank you, ${esc(first(S.me.name))}.</p></div>`;
+    : `<div class="card alldone">${markSvg()}<b>${more ? 'Your lists are done' : 'All done for today'}</b><p class="muted">${more ? 'Only what is named on this page still waits.' : 'Nothing is waiting.'} Thank you, ${esc(first(S.me.name))}.</p></div>`;
   const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines();
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
@@ -184,6 +202,7 @@ function paintRows() {
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
     ${S.restWait && r0 ? '<p class="muted" role="status">Checking what else is waiting…</p>' : ''}
     ${asked ? quiet('second', 'i-check', `With another admin (${asked})`, 'You asked for these. A different full admin decides.') : ''}
+    ${doorsHtml()}
     ${full() ? certsNote(a) : ''}
     ${rejectedHtml()}`;
   wireGuard(rowsView);
