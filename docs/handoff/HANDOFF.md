@@ -5,11 +5,18 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **26 Dec 2026**. Live: **2.93.3** (PR #371, seen marks in bulk), merged 26 Dec 2026. Open: **2.93.4** (PR #376, one hold line on a support request).
+Last updated: **26 Dec 2026**, evening. Live: **2.93.4** (PR #376, a support request says each stop once), merged and deployed 26 Dec 2026.
+
+**In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
+- 2.94.0 hold timeline (`claude/hold-timeline`), 2.95.0 thread icons (`claude/thread-icons`), 2.96.0 navy pop-ups (`claude/popups`): being built in
+  the first profile, which also merges them, in that order. No pull requests yet.
+- 2.97.0 seven pages with a clear stop, then 2.98.0 laptop layouts: for the second profile, not started. 2.97.0 needs 2.94.0 merged.
+- The owner's standing yes: merge when all checks are green.
 
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
+| 2.93.4 | #376 | A support request says each stop once, with the dates of the hold |
 | 2.93.3 | #371 | Claude's seen marks: only those that need a decision, several at once |
 | 2.93.2 | #370 | "Not right" back on Claude's proposals page |
 | 2.93.1 | #369 | Claude's proposals page: settings and history only |
@@ -49,6 +56,7 @@ Last updated: **26 Dec 2026**. Live: **2.93.3** (PR #371, seen marks in bulk), m
 - Switch off "Super admin confirms alone" once 2 clean statements in a row.
 
 **Coming:**
+- The new look, 2.94.0 to 2.98.0 (above).
 - Tidier screens: remaining UX items (move once-only tools, reason chips, remove noticeView).
 - Release 7: remove clean-up screens after 2 clean statements.
 - 31 Jan decisions: on-hold choices, Extra time, buddy/pay link, boost pot.
@@ -82,7 +90,7 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
-| 2.93.4 | #376 (open) | **A support request says each stop once** (page only, admins only; no rule, stored check or server word changed). Pure `web/admin/holds.js` `badLines` builds the red box for `todoitems.js` `checksHtml`: one bold line per hold (from `holdClash.lines`, else the checks, else the general `CLASH_TOP`), the waiting period once (`waitBlock` and the same check were both shown), then the names, then the other checks in order. `.checks.il` in `style.css` puts back the padding `theme.css` took off. Test: `unit/badlines`. |
+| 2.93.4 | #376 | **A support request says each stop once** (page only, admins only; no rule, stored check or server word changed). Pure `web/admin/holds.js` `badLines` builds the red box for `todoitems.js` `checksHtml`: one bold line per hold (from `holdClash.lines`, else the checks, else the general `CLASH_TOP`), the waiting period once (`waitBlock` and the same check were both shown), then the names, then the other checks in order. `.checks.il` in `style.css` puts back the padding `theme.css` took off. Test: `unit/badlines`. |
 | 2.93.3 | #371 | **Claude's seen marks: fewer, and several at once.** `money.js pendingMarks` (used by `adminWaitingMoney` and `adminSeenPending`) leaves out a mark whose confirmed payment `banked.seenIn` already counts by a bank line (`bankLineNos`); list only, the mark stays, so an untied payment is listed again; to-check payments always listed; lines and deposits read by `keptData` with a few fields, not at all without a confirmed mark. `adminSeenDecide` takes `nos` (Yes only, step required, `SEEN_MANY` accept 25 / confirm 10, a to-check payment refused in a list), each through `decideMark` (the same save, `seenStepBlock` and log line as one). Page: `aprows.markRow` gives a mark this admin can take a step on an inbox-shaped `r` (key `seen:P-…`), so the tick box, Tick all, Accept all and the bar work as for the inbox (`approvals.tickRows`); `apbatch.batchesOf` never puts marks and inbox rows in one call, `nightcheck.seenMany` sends them; never in Turn down. Tests: `unit/seenbulk` (runs the page itself with a small stand-in for the browser). **Known, not changed:** a confirmed mark on cash handed to an admin still does not count for the payout cap (`isCash`; it needs its deposit linked), though the page says it counts |
 | 2.93.2 | #370 | **"Not right" restored on proposals page** for waiting proposals (2.93.1 removed it; owner asked for it back). |
 | 2.93.1 | #369 | **Claude's proposals page: settings and history only** (screens only, admins only). `web/admin/proposals.js` has no Accept, Confirm, Open, Not right or Take back; waiting cards show their status and a link to Approvals; Put back stays. What only the cards had is on the opened row in Approvals (`aprows.js cardActs`): a super admin's take back with a reason (`adminProposalDecide` unaccept) and Turn down when the admin has no other step (own put-back or amountDown ask). Test: `unit/proposalsread`. |

@@ -1,4 +1,6 @@
-# Taking over: the work the owner said yes to on 24 Dec 2026
+# Taking over open work
+**Newest: `new-look/README.md`** (26 Dec 2026: hold timeline, thread icons, pop-ups, seven pages, laptop). The table below is the work of 24 Dec 2026.
+
 Any model or profile can carry on from here. Read `../HANDOFF.md`, then `0-rules.md`, then the brief. Check the open pull requests for how far each one is.
 
 | Order | Release | Brief | Branch | Build with | Review with |
