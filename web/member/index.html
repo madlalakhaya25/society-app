@@ -16,12 +16,15 @@
 <script>try{var l=localStorage.getItem("look")||(matchMedia("(prefers-color-scheme: dark)").matches?"night":localStorage.getItem("look-soc"));if(l)document.documentElement.dataset.look=l}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="theme.css">
+<!-- 2.99.0: computers only (900px and wider); a phone never uses it -->
+<link rel="stylesheet" href="wide.css" media="(min-width:900px)">
 <!-- 2.67.0: the start modules, written when the site is published (tools/stamp.mjs), so they all load at once -->
 <!-- preload --><!-- /preload -->
 </head>
 <body>
 <!-- 2.91.6: the icons (one Lucide set) come from ui.js, which puts them on the page as soon as it runs. -->
-<header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div><button type="button" class="hsign hide" id="mebtn" data-go="me" aria-label="My details">My details</button></div></header>
+<header><div class="in"><img src="logo.jpg" alt="" id="logo"><div><div class="t" id="sname">Member services</div><div class="s">Bereavement support for members</div></div><!-- 2.99.0: the menu, on computers only (wide.css), for a signed-in member. Hidden until Home knows the family is not dealing with a death (app.js renderAcct). -->
+<nav class="topnav hide" id="topnav"><button type="button" data-go="home" aria-current="page">Home</button><button type="button" data-go="pay">Pay</button><button type="button" data-go="family">My family</button><button type="button" data-go="help">Help</button></nav><button type="button" class="hsign hide" id="mebtn" data-go="me" aria-label="My details">My details</button></div></header>
 <main class="wrap">
 <div class="viewas hide" id="viewas" role="status"><b id="viewas-t"></b><button type="button" class="btn alt" id="viewas-x">Stop viewing</button></div>
 <!-- 2.55.14: "Is this your own phone?", asked once after signing in without the box ticked (app.js ownPhoneAsk) -->
@@ -224,7 +227,8 @@
     <div id="pay-steps">
     <div class="stepper" id="pay-bar" aria-hidden="true"><i></i><i></i><i></i></div>
     <p class="prog" id="pay-step" aria-live="polite"></p>
-    <div id="pay-s1">
+    <!-- 2.99.0: .pay-owe, .pay-acct and .pay-send are the three cards side by side on a wide screen (wide.css); on a phone they change nothing -->
+    <div id="pay-s1"><div class="pay-owe">
       <div class="paybig hide" id="pay-big"></div>
       <div id="pay-owed"></div>
       <div id="pay-one" class="hide"></div>
@@ -233,6 +237,7 @@
       <label class="check hide" id="pay-boostbox"><input type="checkbox" id="pay-boost"><span><span id="pay-boostl"></span><br><small class="muted">Your choice. It helps the family reach R15,000. What late members pay goes to the family first. Once the family has R15,000, or has had its last payment, what late members pay is given back to you, up to what you gave.</small></span></label>
       <div id="pay-boostmore" class="hide"></div>
       <p class="msg ok hide" id="pay-potsay" role="status"></p>
+      </div><div class="pay-acct">
       <h2 class="step">Pay into this account</h2>
       <p class="hint">Open your bank app, then come back here.</p>
       <div class="bank" id="pay-bank" aria-label="Bank details"></div>
@@ -240,7 +245,9 @@
       <p class="hint hide" id="pay-copy-help" role="status" aria-live="polite"></p>
       <p class="msg warn bankwarn"><b>Our bank account never changes.</b> Never pay into any other account, even if someone sends you new details.</p>
       <button class="btn" type="button" id="pay-next1">I have paid. Next</button>
-    </div>
+    </div></div>
+    <div class="pay-send">
+    <h2 class="step on-side">Then send the proof here</h2>
     <div id="pay-s2" class="hide">
       <h2 class="step">How much did you pay?</h2>
       <div class="qbtns" id="pay-quick"></div>
@@ -265,9 +272,10 @@
       <h2 class="step" id="pay-l">Proof of payment</h2>
       <p class="hint">A photo of the slip or receipt, or the bank’s PDF.</p>
       <div class="field">
-        <div class="row">
+        <div class="row" id="pay-drop">
+          <b class="on-pc droph">Drop the slip here</b>
           <button type="button" class="filebtn" data-pick="pay-cam" aria-describedby="pay-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
-          <button type="button" class="filebtn" data-pick="pay-file" aria-describedby="pay-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+          <button type="button" class="filebtn" data-pick="pay-file" aria-describedby="pay-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span class="on-ph">Choose from phone</span><span class="on-pc">Choose a file</span></button>
         </div>
         <input id="pay-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
         <input id="pay-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
@@ -276,6 +284,7 @@
       <div class="msg err" id="e-pay" role="alert"></div>
       <div class="msg warn hide" id="pay-kindask" role="alert"></div>
       <button class="btn" type="button" id="b-pay">Send proof of payment</button>
+    </div>
     </div>
     </div>
     <div id="pay-mine"></div>
@@ -298,7 +307,7 @@
     <div class="field"><span class="lbl" id="bud-l">Proof of payment</span>
       <div class="row">
         <button type="button" class="filebtn" data-pick="bud-cam" aria-describedby="bud-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
-        <button type="button" class="filebtn" data-pick="bud-file" aria-describedby="bud-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+        <button type="button" class="filebtn" data-pick="bud-file" aria-describedby="bud-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span class="on-ph">Choose from phone</span><span class="on-pc">Choose a file</span></button>
       </div>
       <input id="bud-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
       <input id="bud-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
@@ -326,7 +335,7 @@
     <div class="field"><span class="lbl" id="pl-l">Proof of payment</span>
       <div class="row">
         <button type="button" class="filebtn" data-pick="pl-cam" aria-describedby="pl-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
-        <button type="button" class="filebtn" data-pick="pl-file" aria-describedby="pl-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+        <button type="button" class="filebtn" data-pick="pl-file" aria-describedby="pl-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span class="on-ph">Choose from phone</span><span class="on-pc">Choose a file</span></button>
       </div>
       <input id="pl-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
       <input id="pl-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
@@ -388,7 +397,7 @@
         <p class="hint">A clear photo of the whole certificate, or a PDF.</p>
         <div class="row">
           <button type="button" class="filebtn" data-pick="rep-cam" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
-          <button type="button" class="filebtn" data-pick="rep-file" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+          <button type="button" class="filebtn" data-pick="rep-file" aria-describedby="rep-l"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span class="on-ph">Choose from phone</span><span class="on-pc">Choose a file</span></button>
         </div>
         <input id="rep-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
         <input id="rep-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">
@@ -409,7 +418,7 @@
         <p class="hint" id="bank-h">A letter or stamped page from the bank that shows the name and account number the money should go to. It helps us pay the right account. You can also add it later.</p>
         <div class="row">
           <button type="button" class="filebtn" data-pick="bank-cam" aria-describedby="bank-l bank-h"><svg class="i" aria-hidden="true"><use href="#i-camera"/></svg>Take a photo</button>
-          <button type="button" class="filebtn" data-pick="bank-file" aria-describedby="bank-l bank-h"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Choose from phone</button>
+          <button type="button" class="filebtn" data-pick="bank-file" aria-describedby="bank-l bank-h"><svg class="i" aria-hidden="true"><use href="#i-image"/></svg><span class="on-ph">Choose from phone</span><span class="on-pc">Choose a file</span></button>
         </div>
         <input id="bank-cam" type="file" accept="image/*" capture="environment" class="sr" tabindex="-1" aria-hidden="true">
         <input id="bank-file" type="file" accept="image/*,application/pdf" class="sr" tabindex="-1" aria-hidden="true">

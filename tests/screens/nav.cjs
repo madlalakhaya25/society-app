@@ -281,6 +281,9 @@ async function laptopBack(make) {
   await go(mc, 'bankgap', { tab: 'noted' }); ok(await seen(mc, '#bg-exp[open]'), 'a group of Explained opens Explained');
   await mc.screenshot({ path: require('path').join(__dirname, 'out', 'nav-money-check.png'), fullPage: true });
 
+  // 2.99.0: the member site on a computer.
+  await require('./navwide.cjs')({ browser, handle, BASE, ok, seen, go, fails });
+
   await browser.close();
   if (fails.length) { console.log(`\n${fails.length} failed`); process.exit(1); }
   console.log('\nBack navigation: all ok');
