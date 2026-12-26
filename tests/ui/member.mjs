@@ -27,7 +27,7 @@ const PAY = '#owecard [data-go="pay"]:visible, #tile-pay:visible';
   const t0 = Date.now(), log = (s) => console.log(((Date.now() - t0) / 1000).toFixed(1) + 's ' + s);
   const goTo = (v) => p.evaluate((v) => { const b = document.createElement('button'); b.dataset.go = v; document.body.appendChild(b); b.click(); b.remove(); }, v);
   await p.goto('http://127.0.0.1:5005/'); await p.waitForTimeout(1500); await shot('1-home'); if (!(await p.isVisible('#front [data-go="join"]')) || !(await p.isVisible('#tile-find'))) throw new Error('Join and Find my BP number missing when signed out'); log('home');
-  await p.click('[data-go="family"]'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await p.check('#in-keep'); await shot('2-signin');
+  await p.click('[data-go="family"]:visible'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await p.check('#in-keep'); await shot('2-signin');
   await p.click('#b-signin'); await p.waitForSelector('#v-popia:not(.hide)'); log('signed in'); await shot('3-popia');
   await p.check('#popia-ok'); await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
   await goTo('home'); await p.waitForSelector('#acct:not(.hide) #owecard, #acct:not(.hide) #okcard, #acct:not(.hide) .st'); await p.click(PAY); await p.waitForSelector('#v-pay:not(.hide)'); await p.waitForTimeout(800); log('pay'); await shot('5-pay');
@@ -56,7 +56,7 @@ const PAY = '#owecard [data-go="pay"]:visible, #tile-pay:visible';
   await goTo('find'); await p.fill('#fd-cell', '0821234567'); await p.fill('#fd-sur', 'testmember'); await p.click('#b-find'); await p.waitForSelector('#fd-out:not(.hide)'); log('find: ' + await p.textContent('#fd-out')); await shot('9-find');
   await goTo('home'); await goTo('join'); await p.fill('#jn-n', 'Zodwa'); await p.fill('#jn-s', 'Testjoin'); await p.fill('#jn-c', '0839876543'); await p.check('#jn-ok');
   await p.click('#b-join'); await p.waitForSelector('#jn-done:not(.hide)'); if (!/^\d{6}$/.test(await p.textContent('#jn-code'))) throw new Error('no 6-digit secret code shown after joining'); /* 6 digits since 2.29.0 */ log('join: ' + (await p.textContent('#jn-hi')).slice(0, 60) + ' (code shown)'); await shot('10-join');
-  { const p2 = await p.context().newPage(); await p2.goto('http://127.0.0.1:5005/'); await p2.click('[data-go="family"]'); await p2.waitForSelector('#v-family:not(.hide)'); await p2.screenshot({ path: 'shots/13-stays-signed-in.png', fullPage: true }); log('stays signed in on this phone (own-phone tick)'); await p2.close(); }
+  { const p2 = await p.context().newPage(); await p2.goto('http://127.0.0.1:5005/'); await p2.click('[data-go="family"]:visible'); await p2.waitForSelector('#v-family:not(.hide)'); await p2.screenshot({ path: 'shots/13-stays-signed-in.png', fullPage: true }); log('stays signed in on this phone (own-phone tick)'); await p2.close(); }
   console.log('ERRORS', JSON.stringify(errs));
   await b.close(); site.close();
 })().catch((e) => { console.error('FAILED', e.message); process.exit(1); });

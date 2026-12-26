@@ -2,6 +2,30 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.99.0] - 2026-12-26
+
+**The member site on a computer** (the owner, 26 Dec 2026: "big screen or laptop looks not proper, like small screen just enlarged").
+Phones, and any window under 900px, look and work exactly as before. No rule, limit, amount or server call changed.
+
+### Changed
+- **A menu in the header** for a signed-in member: Home, Pay, My family, Help, beside the BP number. The open page is marked, also for
+  screen readers. A family dealing with a death gets no menu: their Home stays as quiet as it was.
+- **Home in two parts** from 1100px: what you owe (or All paid, a hold, a request) with the admins' notice on the left, the tiles on the
+  right. Signed out: who we are, Join and Sign in on the left, what you can do on the right, from 900px.
+- **Pay: the three steps side by side** from 1100px (from 1265px with Bigger writing): what you owe, our bank account, send the proof. What you
+  owe and the bank details stay in view while the proof is scrolled, when they fit in the window. The
+  order and the checks are the same: a step waits, greyed, until Next on the one before it. A change to the amount, the date, the way of
+  paying or what it is for after that closes the last step again until Next.
+- **The slip can be dropped on its box** on a computer with a mouse: the same checks as choosing it. A file dropped anywhere else on the
+  page does nothing. "Choose a file" there, and no "Take a photo".
+- **Every page:** buttons as wide as their words, amounts next to their names, forms at most 560px wide, lines at most about 75 letters;
+  My family's people in two columns. A payment kept on this phone, and the card of a page that could not load, have the width of the
+  money card.
+
+### Technical
+- New `web/member/wide.css` (loaded from 900px only) and `wide.js` (menu mark, side by side, drop). The Back check in CI also runs
+  `tests/screens/navwide.cjs`; the screens check at 1280px expects Pay side by side.
+
 ## [2.98.0] - 2026-12-26
 
 **The admin site has its own layout on a laptop** (the owner, 26 Dec 2026: "big screen or laptop looks not proper, like small screen just

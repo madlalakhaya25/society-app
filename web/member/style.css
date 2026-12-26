@@ -375,23 +375,9 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
   .steps4 .steps li i{left:0;margin-left:0}
   .steps4 .steps li::before{top:-10px;left:9px;right:auto;width:3px;height:10px}
     }
-/* Computers and bigger screens (phones are unchanged) */
-@media (min-width:900px){
-  header .in{max-width:1080px;padding:16px 32px}
-  .wrap{max-width:1080px;padding:0 32px 48px}
-  .card{max-width:720px;margin:0 auto}
-  #v-home{max-width:none;padding:32px 40px;background:none;border:0;box-shadow:none}
-  #v-home .tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-  #v-home .tiles:not(.other) .tile{flex-direction:column;align-items:flex-start;min-height:190px;padding:24px}
-  #v-home .tiles:not(.other) .tile .chev{display:none}
-  #v-home .tiles.other .tile{min-height:88px}
-  body.in #v-home .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
-  body.in #v-home .tiles:not(.other) .tile{min-height:120px}
-  body.in #v-home #tile-pay{grid-column:1/-1;flex-direction:row;align-items:center;min-height:96px}
-  .tile{transition:border-color .12s,box-shadow .12s}
-  .tile:hover{border-color:var(--gold);box-shadow:var(--shadow)}
-  .copy{max-width:720px;margin-left:auto;margin-right:auto}
-}
+/* Computers and bigger screens: wide.css (2.99.0). Here only what a phone must not show: the menu in the header, and the words that
+   are for a computer. */
+.topnav,.on-pc,.on-side{display:none}
 @media (prefers-reduced-motion:no-preference){
   .steps li.now i{animation:ldpulse 1.6s ease-in-out infinite}
   section.card:not(.hide){animation:vin var(--t-view) var(--ease)}

@@ -525,33 +525,36 @@ function audit() {
   if (hp.first !== 'help-wa' || hp.folds !== 7 || !hp.r15) { famBad = true; console.log('HELP (2.33.0): expected WhatsApp an admin first, 7 folded questions and "up to R15,000", got ' + JSON.stringify(hp)); }
   await s.evaluate(() => { const d = document.querySelector('#v-help .faq details'); if (d) d.open = true; }); await shot(s, 'm-help-question'); await go(s, 'home');
   // 2.35.0: Pay is one step per screen: 1 the amount and our bank details, 2 how much, how and when, 3 the proof and Send.
+  // 2.99.0: from 1100px the three are side by side, and a step not reached yet waits (inert): on() is "can the member use this step".
+  await s.evaluate(() => { window.on = (n) => { const e = document.getElementById('pay-s' + n); return !e.classList.contains('hide') && !e.inert; }; });
   await go(s, 'pay'); await s.waitForTimeout(700);
-  const ps1 = await s.evaluate(() => ({ step: (document.getElementById('pay-step') || {}).textContent || '', s2: !document.getElementById('pay-s2').classList.contains('hide'), warn: /Our bank account never changes/.test(document.getElementById('pay-s1').textContent) }));
+  const ps1 = await s.evaluate(() => ({ step: (document.getElementById('pay-step') || {}).textContent || '', s2: on(2), s3: on(3), side: ['.pay-acct', '#pay-s2', '#pay-s3'].every((q) => document.querySelector(q).getClientRects().length > 0), warn: /Our bank account never changes/.test(document.getElementById('pay-s1').textContent) }));
   await s.click('#pay-next1'); await s.waitForTimeout(300);
-  const ps2 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s1: !document.getElementById('pay-s1').classList.contains('hide'), s2: !document.getElementById('pay-s2').classList.contains('hide') }));
+  const ps2 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s1: on(1), s2: on(2), s3: on(3) }));
   await shot(s, 'm-pay-2');
   await s.evaluate(() => { const d = document.getElementById('pay-datebox'); if (d) d.open = true; }); await shot(s, 'm-pay-date');
   // 2.75.0: no way of paying is ticked; Next asks the member to choose (then EFT is chosen for the rest of the steps).
   const howNone = await s.evaluate(() => document.querySelectorAll('input[name="pay-how"]:checked').length);
   await s.click('#pay-next2'); await s.waitForTimeout(200); await shot(s, 'm-pay-choice');
-  const howSaid = await s.evaluate(() => ({ err: document.getElementById('e-pay2').textContent, s2: !document.getElementById('pay-s2').classList.contains('hide'), cash: /Cash deposit at the bank or ATM/.test(document.getElementById('pay-s2').textContent) }));
+  const howSaid = await s.evaluate(() => ({ err: document.getElementById('e-pay2').textContent, s2: on(2) && !on(3), cash: /Cash deposit at the bank or ATM/.test(document.getElementById('pay-s2').textContent) }));
   if (howNone !== 0 || !/choose how you paid/.test(howSaid.err) || !howSaid.s2 || !howSaid.cash) { payBad = true; console.log('PAY CHOICE (2.75.0): expected nothing ticked, "Please choose how you paid." on step 2 and "Cash deposit at the bank or ATM"; got ' + JSON.stringify({ howNone, howSaid })); }
   await s.click('#v-pay .choice:has(input[value="EFT"])');
   // 2.55.14: a very large amount is asked about once ("You typed R5,000. Is that right?"); the amount is put back after.
   const amt0 = await s.inputValue('#pay-amt');
   await s.fill('#pay-amt', '5000'); await s.click('#pay-next2'); await s.waitForTimeout(300); await shot(s, 'm-pay-bigask');
-  const bigask = await s.evaluate(() => ({ said: document.getElementById('pay-bigask').textContent, s2: !document.getElementById('pay-s2').classList.contains('hide') }));
+  const bigask = await s.evaluate(() => ({ said: document.getElementById('pay-bigask').textContent, s2: on(2) && !on(3) }));
   if (!/R5,000/.test(bigask.said) || !bigask.s2) { payBad = true; console.log('LARGE AMOUNT (2.55.14): expected the question on step 2, got ' + JSON.stringify(bigask)); }
   await s.fill('#pay-amt', amt0);
   await s.click('#pay-next2'); await s.waitForTimeout(300);
-  const ps3 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s3: !document.getElementById('pay-s3').classList.contains('hide'), send: !!document.querySelector('#pay-s3 #b-pay') }));
+  const ps3 = await s.evaluate(() => ({ step: document.getElementById('pay-step').textContent, s3: on(3), send: !!document.querySelector('#pay-s3 #b-pay') }));
   await shot(s, 'm-pay-3');
   // 2.75.0: EFT chosen, and a photo taken here: "Is this a cash deposit slip?" before anything is sent.
   await s.setInputFiles('#pay-cam', path.join(__dirname, 'slip.png')); await s.waitForTimeout(200);
   await s.click('#b-pay'); await s.waitForTimeout(300); await shot(s, 'm-pay-kindask');
   const ka = await s.evaluate(() => ({ shown: !document.getElementById('pay-kindask').classList.contains('hide'), text: document.getElementById('pay-kindask').textContent, yes: !!document.getElementById('pay-kindyes'), no: !!document.getElementById('pay-kindno'), s3: !document.getElementById('pay-s3').classList.contains('hide') }));
   if (!ka.shown || !/Is this a cash deposit slip\?/.test(ka.text) || !ka.yes || !ka.no || !ka.s3) { payBad = true; console.log('DEPOSIT SLIP QUESTION (2.75.0): expected "Is this a cash deposit slip?" with two answers on step 3; got ' + JSON.stringify(ka)); }
-  if (ps1.step !== 'Step 1 of 3' || ps1.s2 || !ps1.warn || ps2.step !== 'Step 2 of 3' || ps2.s1 || !ps2.s2 || ps3.step !== 'Step 3 of 3' || !ps3.s3 || !ps3.send) { famBad = true; console.log('PAY STEPS (2.35.0): expected Step 1 of 3 with the bank warning, then 2, then 3 with Send; got ' + JSON.stringify({ ps1, ps2, ps3 })); }
+  const wide = W >= 1100, stepSaid = (n) => (wide ? '' : `Step ${n} of 3`); // side by side each card has its number instead
+  if (ps1.step !== stepSaid(1) || ps1.side !== wide || ps1.s2 || ps1.s3 || !ps1.warn || ps2.step !== stepSaid(2) || ps2.s1 !== wide || !ps2.s2 || ps2.s3 || ps3.step !== stepSaid(3) || !ps3.s3 || !ps3.send) { famBad = true; console.log('PAY STEPS (2.35.0; 2.99.0 side by side from 1100px): expected step 1 with the bank warning, then 2, then 3 with Send, never a later step before Next; got ' + JSON.stringify({ ps1, ps2, ps3 })); }
   await go(s, 'home');
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in). 2.33.0: BP-0101 has requests, so the form opens
   // with "Report another death" under Your requests.

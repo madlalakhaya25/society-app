@@ -7,13 +7,13 @@ const web = new URL('../../web/', import.meta.url);
 const read = (p) => readFileSync(new URL(p, web), 'utf8');
 const CODE = /#[0-9A-Fa-f]{3,8}\b|rgba?\(/g;
 
-for (const site of ['member', 'admin']) {
-  test(`${site}/style.css has no colour codes (uses the names from theme.css)`, () => {
-    const css = read(`${site}/style.css`).replace(/\/\*[\s\S]*?\*\//g, '');
+for (const file of ['member/style.css', 'admin/style.css', 'member/wide.css']) { // 2.99.0: wide.css, the member site on a computer
+  test(`${file} has no colour codes (uses the names from theme.css)`, () => {
+    const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
     assert.deepEqual(css.match(CODE) || [], []);
   });
-  test(`${site}/style.css defines each rule once`, () => {
-    const css = read(`${site}/style.css`).replace(/\/\*[\s\S]*?\*\//g, '');
+  test(`${file} defines each rule once`, () => {
+    const css = read(file).replace(/\/\*[\s\S]*?\*\//g, '');
     // Only rules outside @media / @keyframes blocks: strip those blocks first.
     let top = '', depth = 0, inAt = false;
     for (let i = 0; i < css.length; i++) {

@@ -20,6 +20,7 @@ import { placeOf, putBack, stopPutBack } from './keepplace.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText, payNext } from './payreasons.js';
 import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
+import { markMenu, sideBySide, onWidth, payParts, keepInView, dropFile } from './wide.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
 import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews, waitBar } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
@@ -96,6 +97,7 @@ function show(v) {
   if (WAS && WAS.id === 'v-' + v) putBack($(WAS.id), WAS); else stopPutBack(); // 2.95.1: Back: as it was left (keepplace.js)
   WAS = null;
   if (v !== 'done') DONE_BACK = -1;
+  markMenu(v);
   backTop(v); histPush(v);
   if (v === 'home') renderAcct().then(outboxSend);
 }
@@ -192,9 +194,12 @@ document.querySelectorAll('[data-pick]').forEach((b) => { b.onclick = () => { if
 for (const pre of ['pay', 'rep', 'bank', 'bud', 'pl']) for (const id of [pre + '-cam', pre + '-file']) {
   $(id).onchange = () => {
     const f = $(id).files && $(id).files[0]; if (!f) return;
-    $(id).value = ''; if (pre === 'pay') { SHARED = null; kindReset(); } PICK_VIA[pre] = id.endsWith('-cam') ? 'cam' : 'file'; usePick(pre, f);
+    $(id).value = ''; takePick(pre, f, id.endsWith('-cam') ? 'cam' : 'file');
   };
 }
+/** A file the member chose, photographed or (2.99.0, Pay on a computer) dropped on the slip box: the same checks for all three. */
+function takePick(pre, f, via) { if (pre === 'pay') { SHARED = null; kindReset(); } PICK_VIA[pre] = via; usePick(pre, f); }
+dropFile($('pay-drop'), () => !$('v-pay').classList.contains('hide') && !$('pay-s3').classList.contains('hide') && !$('pay-s3').inert, (f) => takePick('pay', f, 'file'));
 /** 2.75.0: how each form's file came: 'cam' (Take a photo), 'file' (Choose from phone) or 'share' (shared from the banking app). */
 const PICK_VIA = {};
 /** 2.75.0: the Pay file "Is this a cash deposit slip?" was answered for (asked once per file). */
@@ -379,6 +384,7 @@ function homeTitle() {
 async function renderAcct() {
   const box = $('acct'), signed = !!member.token;
   document.body.classList.toggle('in', signed); // shows the signed-in tiles (.only-in) and hides Join, Help, Find my BP number and Check a request (.only-out)
+  if (!signed) $('topnav').classList.add('hide');
   $('front').classList.toggle('hide', signed); if (!signed) LANG_READY.then(paintFront);
   $('mebtn').classList.toggle('hide', !signed); mePill(signed && ME ? ME.bp : '');
   $('langrow').classList.toggle('hide', !LANGUAGE_PICKER || signed); // signed in, the language is under My details
@@ -396,6 +402,7 @@ async function renderAcct() {
   try { await loadAcct(); } catch (e) { payTile(true); if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box, e); else box.classList.add('hide'); return; }
   QUIET = await findQuiet(); // 2.79.0: before anything is drawn, so a grieving family never sees "All paid" first
   document.body.classList.toggle('quiet', !!QUIET);
+  $('topnav').classList.toggle('hide', !!QUIET); // 2.99.0: no menu for a family dealing with a death
   homeTitle();
   mePill(ME.bp);
   HOME_DAY = today();
@@ -1765,18 +1772,44 @@ async function renderPay() {
  * Going forward adds a step to the phone's history, so the Back button at the top (it goes back in history) and the phone's Back
  * button go to the step before, keeping what was typed (popstate). push false: drawing a step without adding to the history.
  */
-function payGo(n, push = true) {
-  [1, 2, 3].forEach((i) => $('pay-s' + i).classList.toggle('hide', i !== n));
+function payGo(n, push = true, still = false) {
+  const redraw = still && n === PAY_AT; // the window became wider or narrower: the same step, so what it says stays
+  PAY_AT = n; if (n === 3) PAY_SAID = paySaid();
+  const side = payDraw();
   $('pay-bar').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i < n));
-  $('pay-step').textContent = t('Step {n} of 3', { n });
-  $('pay-mine').classList.toggle('hide', n !== 1); // Your payments: under step 1 only
-  ['e-pay2', 'e-pay'].forEach((id) => { $(id).textContent = ''; });
+  $('pay-step').textContent = side ? '' : t('Step {n} of 3', { n }); // side by side, each card has its number
+  $('pay-mine').classList.toggle('hide', !side && n !== 1); // Your payments: under step 1 only
+  if (!redraw) ['e-pay2', 'e-pay'].forEach((id) => { $(id).textContent = ''; });
   if (n !== 3) kindReset(); // 2.75.0: Back to step 2 (the way of paying may change): the question is asked again on Send
+  if (side) push = false; // all three steps are one screen, so Back leaves Pay
   if (push && !POPPING) stepPush({ v: 'pay', ps: n });
-  if ($('v-pay').classList.contains('hide')) return;
+  if (still || $('v-pay').classList.contains('hide')) return;
   const h = n === 1 ? $('v-pay').querySelector('h1') : $('pay-s' + n).querySelector('h2');
   if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
-  window.scrollTo(0, 0);
+  if (!side || n === 1) window.scrollTo(0, 0);
+}
+/**
+ * 2.99.0, side by side on a wide screen (wide.js): the three steps are all on screen and a step not reached yet waits. The checks at
+ * each Next are the same. On a phone nothing can be changed once step 3 is open; here it can, so a change to the amount, the date,
+ * the way of paying or what it is for closes step 3 again until Next is pressed (with its questions, as on a phone).
+ */
+let PAY_AT = 1, PAY_SAID = '';
+const paySaid = () => JSON.stringify([$('pay-amt').value, $('pay-date').value, (document.querySelector('input[name="pay-how"]:checked') || {}).value || '', potAdd(), boostTicked().map((a) => a.no)]);
+/** Shows, hides or greys the steps for PAY_AT. True when they are side by side. */
+function payDraw() {
+  const side = sideBySide();
+  $('v-pay').classList.toggle('side', side); $('v-pay').dataset.at = PAY_AT;
+  payParts(PAY_AT, side).forEach((p, k) => { const s = $('pay-s' + (k + 1)); s.classList.toggle('hide', p.hide); s.classList.toggle('wait', p.wait); s.inert = p.wait; });
+  return side;
+}
+keepInView([...document.querySelectorAll('#v-pay .pay-owe, #v-pay .pay-acct')]);
+onWidth(() => { if (!$('v-pay').classList.contains('hide')) payGo(PAY_AT, false, true); });
+for (const ev of ['input', 'change', 'click']) {
+  $('pay-steps').addEventListener(ev, (e) => {
+    if (PAY_AT !== 3 || !sideBySide()) return;
+    if (e.target.closest('#pay-s3')) { PAY_SAID = paySaid(); return; } // "Is this a cash deposit slip?" sets the way of paying itself
+    if (paySaid() !== PAY_SAID) payGo(2, false, true);
+  });
 }
 /** Step 2's checks before step 3: the same as on Send (the amount, the date, how it was paid). '' when all is well. */
 function payStep2Problem() {
@@ -2543,6 +2576,8 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('[data-go]'); if (!t) return;
   const v = t.getAttribute('data-go');
+  // 2.99.0: the page already open, tapped in the menu: to its top, with what was typed kept.
+  if (t.closest('#topnav') && v !== 'home' && !$('v-' + v).classList.contains('hide')) { window.scrollTo(0, 0); return; }
   if (v === 'pay') PAY_FIRST = t.hasAttribute('data-first'); // Home's "Pay R75 first"
   if (t.hasAttribute('data-back') && DEPTH > 0) { history.back(); return; }
   ASKED += 1; POPPING = false; // 2.95.1: a screen still loading for Back is left for this one

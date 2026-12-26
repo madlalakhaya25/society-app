@@ -1,0 +1,157 @@
+/* 2.99.0: the member site on a computer (the owner, 26 Dec 2026: "big screen or laptop looks not proper, like small screen just
+   enlarged"). index.html uses this file from 900px only, so a phone never sees any of it. Colours: only the names in theme.css.
+   Rules for every page: buttons as wide as their words, amounts near their names, forms at most 560px, lines at most about 75 letters. */
+
+/* ---------- the page and the header ---------- */
+.wrap{max-width:1184px;padding:0 32px 48px}
+header .in{max-width:1184px;padding:12px 32px;gap:16px}
+header img{width:52px;height:52px}
+header .in>div{min-width:0}
+header .s{font-size:var(--fs-small)}
+/* The menu: Home, Pay, My family, Help. The open page is a pill and is read out as the current page (aria-current, wide.js). */
+.topnav{display:flex;gap:4px;margin-left:auto}
+.topnav:not(.hide)+.hsign{margin-left:0}
+.topnav button{min-height:var(--h-btn-s);padding:0 16px;border:0;border-radius:var(--r-btn);background:none;color:var(--head-ink);font:inherit;font-size:var(--fs-body);font-weight:var(--fw-btn);white-space:nowrap;cursor:pointer}
+.topnav button:hover{text-decoration:underline;text-underline-offset:4px}
+.topnav [aria-current]{background:color-mix(in srgb,var(--head-ink) 18%,transparent)}
+header button:focus-visible{outline-color:var(--head-ink)}
+/* 900 to 1099px, and longer languages: room for the menu */
+@media (max-width:1099px){header .in{gap:12px}header .in:has(.topnav:not(.hide)) .s{display:none}.topnav{gap:0}.topnav button{padding:0 12px}}
+
+/* ---------- every page ---------- */
+.on-ph{display:inline}
+h1{font-size:calc(var(--fs-h1) * 1.25)}
+.card{max-width:626px;margin:0 auto;padding:32px}
+:is(#v-help,#v-popia,#v-family,#v-history){max-width:720px}
+.copy{max-width:720px;margin-left:auto;margin-right:auto}
+/* Back and the page's name on one line */
+.backtop:has(+h1){float:left;margin:0 16px 0 0}
+.backtop+h1{display:flex;align-items:center;min-height:var(--h-btn-s);margin-bottom:16px}
+.backtop+h1+*{clear:left}
+main.wrap section .btn{width:fit-content;max-width:100%;min-width:140px;padding-inline:32px}
+main.wrap section .btn.alt,main.wrap section .btn2{padding-inline:24px}
+.link{width:fit-content;text-align:left;padding:0}
+.hint.why{text-align:left}
+.filebtn{flex:0 1 auto;padding:0 24px}
+.qbtns .mini{flex:0 1 auto;padding:0 20px}
+.field,fieldset,.frow,.namechk,.bank,.codebox{max-width:560px}
+.kv{display:grid;grid-template-columns:minmax(140px,auto) minmax(0,1fr)}
+.kv dt,.kv dd{padding:12px 0;border-bottom:1px solid var(--line)}
+.kv dt{padding-right:24px;font-size:var(--fs-body)}
+.kv dt:last-of-type{border-bottom:0}
+.ar b{flex:0 1 auto;margin-left:12px;text-align:left}
+.prow .pl{justify-content:flex-start;gap:4px 24px}
+/* The bank details: the name of each line, then what it is, side by side */
+.bank .bk{display:grid;grid-template-columns:170px minmax(0,1fr) auto;column-gap:16px}
+.bank .bk span{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.bank b,.bank .bk b{text-align:left;margin-left:0}
+.bank .hascpy b{white-space:nowrap} /* an account number is never split over two lines */
+legend{padding:0}
+#help-band{max-width:360px}
+.tile{transition:border-color .12s,box-shadow .12s}
+.tile:hover{border-color:var(--gold);box-shadow:var(--shadow)}
+#v-done{text-align:center}
+main.wrap #v-done>.btn{margin-left:auto;margin-right:auto}
+#v-done :is(.msg,.hbin){text-align:left}
+/* With a mouse there is no camera to open: one button, "Choose a file", and on Pay the slip can be dropped */
+@media (hover:hover) and (pointer:fine){
+  .on-pc{display:inline}.on-ph,.filebtn[data-pick$="-cam"]{display:none}
+  #pay-drop{flex-direction:column;align-items:center;justify-content:center;min-height:168px;padding:20px;border:2px dashed var(--alt-line);border-radius:var(--r-s);background:var(--page);text-align:center}
+  #pay-drop.over{border-style:solid;border-color:var(--focus);background:var(--focus-soft)}
+  .droph{display:block;font-size:var(--fs-big);color:var(--navy)}
+}
+
+/* ---------- Home ---------- */
+#v-home{max-width:760px;padding:16px 0 0;background:none;border:0;box-shadow:none}
+#v-home .tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:0}
+#v-home .tiles .tile{flex-direction:column;align-items:flex-start;padding:20px}
+#v-home .tiles .tile .chev{display:none}
+body.in #v-home .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+body.in #v-home .tiles .tile{min-height:148px}
+body.in #v-home #tile-pay{grid-column:1/-1;flex-direction:row;align-items:center;min-height:96px}
+#home-h{margin-bottom:16px}
+/* 2.97.0: a payment kept on this phone, and the card of a page that could not load: in the column of the money card, with room under them */
+#v-home :is(#kept .hbox,.failc){margin:0 0 16px}
+#acct{margin:0}
+#acct>.ar:last-child{margin-bottom:16px}
+#v-home .owecard,#v-home .okcard{margin-top:0}
+:is(.owecard,.okcard){padding:28px}
+.owecard .ln b{min-width:64px}
+.reftip .linkbtn{align-self:flex-start}
+.qsteps li span{flex:0 1 auto}
+.qsteps li small{margin-left:4px}
+
+/* Both grids: rows 1 to 8 are kept for what comes above (the greeting, a reason why the phone was signed out), however many show. */
+/* Signed out: who we are, Join and Sign in on the left; what you can do on the right */
+body:not(.in) #v-home{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:repeat(13,auto) 1fr;column-gap:32px;max-width:none;align-items:start}
+body:not(.in) #v-home>*{grid-column:1/-1}
+body:not(.in) #v-home>#front{grid-column:1;grid-row:10/span 5}
+body:not(.in) #v-home>.tiles{grid-column:2;grid-row:10;grid-template-columns:minmax(0,1fr);gap:12px}
+body:not(.in) #v-home>#inst{grid-column:2;grid-row:11}
+body:not(.in) #v-home>.linkrow{grid-column:2;grid-row:12;margin-top:12px}
+body:not(.in) #v-home>details{grid-column:2;grid-row:13;margin-top:0}
+body:not(.in) #v-home .tiles .tile{flex-direction:row;align-items:center;min-height:96px}
+body:not(.in) #v-home .tiles .tile .chev{display:block}
+#front .hero{padding:28px}
+main.wrap #front .front2{display:flex;gap:12px;margin-top:20px}
+main.wrap #front .front2 .btn{min-width:160px}
+
+/* Signed in, from 1100px: what you owe (or All paid, a hold, a request) with the admins' notice on the left, the tiles on the right */
+@media (min-width:1100px){
+  body.in:not(.quiet) #v-home{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);grid-template-rows:repeat(15,auto) 1fr;column-gap:24px;max-width:none;align-items:start}
+  body.in:not(.quiet) #v-home>*{grid-column:1/-1}
+  body.in:not(.quiet) #v-home>:is(#kept,#tilefail,#acct,#notice,#stopnote,#inst,#homeref){grid-column:1}
+  body.in:not(.quiet) #v-home>#tilefail{grid-row:9}
+  body.in:not(.quiet) #v-home>#kept{grid-row:10}
+  body.in:not(.quiet) #v-home>#acct{grid-row:11}
+  body.in:not(.quiet) #v-home>#notice{grid-row:12}
+  body.in:not(.quiet) #v-home>#stopnote{grid-row:13}
+  body.in:not(.quiet) #v-home>#homeref{grid-row:14}
+  body.in:not(.quiet) #v-home>#inst{grid-row:15}
+  body.in:not(.quiet) #v-home>.tiles{grid-column:2;grid-row:9/span 8}
+}
+/* The quiet Home (a family dealing with a death): one calm column, nothing added */
+body.in.quiet #v-home{max-width:626px}
+body.in.quiet #v-home .tiles .tile,body.in.quiet #v-home #tile-pay{min-height:56px}
+
+/* ---------- Pay, side by side (app.js payDraw adds .side when there is room for three cards) ---------- */
+#v-pay.side{max-width:none;padding:16px 0 0;background:none;border:0;box-shadow:none}
+#v-pay.side #pay-bar{display:none}
+#v-pay.side .failc{max-width:626px;margin:0 0 16px}
+#v-pay.side>#pay-hold,#v-pay.side #pay-uptodate{margin:0 0 16px}
+/* Each card as tall as what is in it. What you owe and the bank details stay in view while the proof is scrolled (wide.js keepInView). */
+#v-pay.side #pay-steps{display:flex;align-items:flex-start;gap:20px;counter-reset:pay}
+#v-pay.side #pay-s1{display:contents}
+#v-pay.side :is(.pay-owe,.pay-acct,.pay-send){flex:1 1 0;min-width:0;padding:24px;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow);counter-increment:pay}
+#v-pay.side .stay{position:sticky;top:16px}
+#v-pay.side .pay-owe{flex-grow:.8}
+#v-pay.side .pay-acct{flex-grow:1.15}
+/* Nothing is owed and nothing to choose: no empty first card */
+#v-pay.side .pay-owe:not(:has(>:not(.hide,:empty))){display:none}
+/* Each card's number, in front of its first words */
+#v-pay.side :is(.pay-owe,.pay-acct,.pay-send)::before{content:counter(pay);float:left;display:grid;place-items:center;width:32px;height:32px;margin-right:12px;border-radius:50%;background:var(--fill);color:var(--fill-ink);font-size:var(--fs-body);font-weight:800}
+#v-pay.side :is(.pay-acct,.pay-send)>.step:nth-child(1 of :not(.hide)){min-height:32px;margin:0 0 12px;line-height:1.25}
+#v-pay.side .on-side{display:flex}
+#v-pay.side .paybig .big{margin:0 0 12px;line-height:32px}
+#v-pay.side .paybig .big .amt{clear:left;padding-top:8px}
+#v-pay.side :is(#pay-s2,#pay-s3) .step{margin:0 0 8px;font-size:var(--fs-big)}
+#v-pay.side #pay-s3{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}
+#v-pay.side :is(#pay-s2,#pay-s3) .field{margin-top:12px}
+#v-pay.side #pay-mine{max-width:560px}
+/* Room in a card: thin lines instead of a box in a box */
+#v-pay.side .oneowe:not(.one){margin:0;padding:10px 0;border-width:1px 0 0;border-color:var(--card-line);border-radius:0;background:none}
+#v-pay.side #pay-order{margin-top:8px}
+#v-pay.side .bank{margin:0 0 12px;padding:0;border:0;background:none}
+#v-pay.side .bank .bk{grid-template-columns:116px minmax(0,1fr) auto;column-gap:12px;min-height:44px;padding:4px 0}
+#v-pay.side #pay-drop{min-height:148px}
+/* A step not reached yet: greyed, with nothing filled in, until the step before it is done. A done step's Next goes away. */
+#v-pay.side .wait{opacity:.45}
+#v-pay.side .wait .btn{background:var(--soft);color:var(--muted);border-color:var(--card-line)}
+#v-pay.side:not([data-at="1"]) #pay-next1,#v-pay.side[data-at="3"] #pay-next2{display:none}
+
+/* ---------- My family ---------- */
+@media (min-width:1100px){
+  #v-family{max-width:960px}
+  .people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .people li{margin:0}
+}

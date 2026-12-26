@@ -5,17 +5,19 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **26 Dec 2026**, evening. Live: **2.97.0** (PR #382, seven pages with a clear stop), merged 26 Dec 2026. Open: **2.98.0** (PR #383, laptop layout for the admin site).
+Last updated: **26 Dec 2026**, evening. Live: **2.98.0** (PR #383, laptop layout for the admin site), merged 26 Dec 2026. Open: **2.99.0** (PR #384, laptop layout for the member site).
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
   (`claude/popups`): merged, PR #381. The first profile merges the rest too, in order.
-- 2.98.0 laptop layout for the admin site (`claude/laptop-admin`): PR #383, open. The owner saw the pictures on 26 Dec and said yes
-  to merging when all tests are green. All in `web/admin/wide.css`, `wide.js` (rules, unit tested),
+- 2.98.0 laptop layout for the admin site (`claude/laptop-admin`): merged, PR #383. All in `web/admin/wide.css`, `wide.js` (rules, unit tested),
   `sidemenu.js` (left menu), `beside.js` (list with the opened one beside it) and `todowide.js` (To do in two columns). A row shown by itself
   is never opened: no claim, no slip, no server call, also after Back. A list that scrolls on its own needs `data-scrolls` (`keepplace.js`,
   the same file on both sites).
-- 2.99.0 for the member site (`claude/laptop-member`): also in the first profile (the owner, 26 Dec, evening).
+- 2.99.0 laptop layout for the member site (`claude/laptop-member`): PR #384. The owner saw the pictures on 26 Dec and said yes to merging
+  when all tests are green; the new words (Home, Choose a file, Drop the slip here) are checked. All in `web/member/wide.css` (from 900px
+  only) and `wide.js`; browser checks in `tests/screens/navwide.cjs`. A new member page needs nothing there unless it wants more than one
+  column. Side by side on Pay, a step waits (`inert`) until Next, and a change after Next closes step 3 again (`app.js payGo`, `paySaid`).
 - 2.97.0 seven pages with a clear stop (`claude/seven-pages`): merged, PR #382, with the zu, xh, st and tn words (drafts).
   The second profile builds none of the new look.
 - The owner's standing yes: merge when all checks are green.
@@ -23,6 +25,10 @@ Last updated: **26 Dec 2026**, evening. Live: **2.97.0** (PR #382, seven pages w
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
+| 2.99.0 | #384 | The member site on a computer: a menu, Home in two parts, Pay side by side (open) |
+| 2.98.0 | #383 | The admin site has its own layout on a laptop |
+| 2.97.0 | #382 | Seven pages say what is wrong, why, and what to do |
+| 2.96.0 | #381 | One pop-up message on the admin site |
 | 2.94.0 | #378 | A request stopped by a hold: a clear stop and the dates as a timeline |
 | 2.93.4 | #376 | A support request says each stop once, with the dates of the hold |
 | 2.93.3 | #371 | Claude's seen marks: only those that need a decision, several at once |
@@ -98,6 +104,7 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.99.0 | #384 | **The member site on a computer** (from 900px; looks only, no rule or server change; phones unchanged). A menu for a signed-in member, never for a grieving family; Home in two parts; Pay's three steps side by side from 1100px; a slip dropped on its box takes the same checks as a chosen one. Files and rules: "In progress: the new look", above. |
 | 2.98.0 | #383 | **The admin site has its own layout on a laptop** (from 900px; looks only, no rule or server change; phones unchanged). Left menu, wide or slim; lists with the opened one beside them; To do and Money in two columns. Files and rules: "In progress: the new look", above. |
 | 2.97.0 | #382 | **Seven pages say what is wrong, why, and what to do** (looks and words; no rule, sum or server check changed). `ui.js`: `clearStop` (one component with 2.94.0's `.hbox`, plus `warn`), `failKind`/`failCard`/`showFail` (no signal, weak, our side, signed out, the server's own words; `sure: true` adds "Nothing was changed.", only for a list never drawn again after a save). Admin: `readFailed` in `shell.js`, `moneystop.js` (bar of money seen, account changed), `dblTable` in `doubles.js`. Member: `payreasons.js` `PAY_NEXT` (heading, next step, button per reason; every one where a member could think of paying again says not to, and so does `#kept`; no "Nothing was changed." about payments; no "Sent" step on a payment an admin recorded or a top-up), `memberux.js` `waitBar`, `#kept` and Try now. Nothing twice (the owner): `payRow(p, boxed)` leaves out a reason the box says, `dblSide` what `dblTable` says, `checksHtml` the names stop that `nameHoldHtml` (now a `clearStop`) says, `.offbar` hides over a "no signal" card (`data-why`). Test: `unit/clearstop`. |
 | 2.96.0 | #381 | **One pop-up message on the admin site** (admins only; no rule or server word changed). `web/admin/popup.js`: `toast(words or error, kind, { again, stay, about })`, kinds done, sent, hint, problem; it replaces `#toast`, `#undo` and `#failnote` with cards in `#pops` (`stackWith`: a small message never removes an Undo or a problem; `shownOf`: only the newest problem in full, the others behind "2 more problems", none dropped; `roomOf`: `#poproom`, the extra height at the end of the page while a card is open, taken away only where nobody sees; `pressOn` and `steady`: for 0.6 s a press on a card that just came goes to the page under it, and one where a card with a button just was does nothing (`guarded`), except on a slider's grip (`.swk`: sliding again right after Undo); `sayOnly`: words for a screen reader with no card, used after Undo; `placeOf`: above the menu, bars, dialogs, keyboard). Give every new call its kind (`unit/popups` checks all of them) and pass a failed call's error whole: `toast(e)`; a page that did not load uses `notLoaded(here, e, again)` with `here = stillHere()` taken before the read (its card goes, and its Try again does nothing, once they are on another page). Try again (`again`) only for opening a list or page: admin calls have no repeat key on the server, so a save with no answer says "It may already be saved. Check before you try again." (`failWords`, `savesNothing`, `e.read`). The colours are `--pop-…` in `theme.css`, both copies. |
