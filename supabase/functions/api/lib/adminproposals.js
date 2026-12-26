@@ -554,6 +554,10 @@ export const adminProposalOpen = onCall(async (req) => {
   }
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(propRef(sid, no))).data();
+    // 2.88.10 (the security review of #350): checked again in the save. Still waiting, and an opening for B (it was accepted) only for
+    // the same accept: one taken back meanwhile cleared every opening, and this one must not land after it. Otherwise nothing is kept.
+    const moved = P.openKeepBlock(prop, cur);
+    if (moved) fail(moved);
     const list = Array.isArray(cur.opened) ? cur.opened.slice() : [];
     const i = list.findIndex((x) => x && String(x.email).toLowerCase() === admin.email);
     const row = { ...(i >= 0 ? list[i] : { email: admin.email, name: admin.name }), [what]: new Date() };
@@ -651,13 +655,18 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
   // A put-back undoes a change: it is not counted in the R2,000 a day (the review of #327).
   // 2.85.0: a kind that moves no money counts the money it is about (dayAmount), so the R2,000 a day still holds it.
   const amount = def.noDayCap ? 0 : def.dayAmount ? c2(def.dayAmount(prop)) : c2(Math.abs(Number((prop.change || {}).diff ?? ((prop.change || {}).to - (prop.change || {}).from)) || 0));
-  let counted = null;
+  let counted = null, acc = null;
   const rid = runId();
   await db().runTransaction(async (tx) => {
     const [cur, cs] = await Promise.all([tx.get(propRef(sid, prop.no)), tx.get(countRef(sid))]);
     const x = cur.data();
     const block = one ? P.acceptBlock(x, admin) : P.confirmBlock(asAccepted(x), admin, ctx);
     if (block) fail(block);
+    // 2.88.10 (the security review of #350): since a take-back exists, the accept can change while the status stays "accepted". The
+    // accept used (who asked, in the change and the log) is the one read here, in the save, and it must be the one this confirm checked
+    // (who may confirm, the override): taken back and accepted again meanwhile, nothing is made.
+    if (!one && !P.sameAccept(prop, x)) fail(P.changedSince(prop.no));
+    acc = x.accepted || {};
     const c = today(cs.data());
     if (amount) {
       const cap = P.dayCapBlock(amount, c.confirmed);
@@ -668,7 +677,7 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
     // What a stuck claim needs to be put right (recoverStuck): how it waited, and what was counted today.
     tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), runId: rid, runFrom: one ? 'proposed' : 'accepted', runDay: counted || '', runAmount: amount, runOverride: over || null, ...(one ? { accepted: { by: admin.name, byEmail: admin.email, at: new Date(), one: true } } : {}) });
   });
-  const a = one ? { by: admin.name } : prop.accepted || {};
+  const a = one ? { by: admin.name } : acc || {};
   const actor = { email: admin.email, name: one ? admin.name : `${a.by}, approved by ${admin.name}`.slice(0, 80), role: 'full', askedBy: a.by || admin.name, approvedBy: admin.name, approvedByEmail: admin.email };
   let result;
   try {
