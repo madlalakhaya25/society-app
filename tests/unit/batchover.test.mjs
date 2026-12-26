@@ -260,7 +260,7 @@ test('Accept and Confirm skip a stuck row; the robot cannot turn one down', asyn
   assert.strictEqual(skipNote(17), '17 stuck rows were left out: only Turn down takes them.');
   const page = src('web/admin/approvals.js');
   assert.match(page, /r\.key === k && r\.tick === 'accept'\)\), note = skipped\(\);/);
-  assert.match(page, /r\.key === k && r\.tick === 'confirm'\)\);\s*const notOpen = keys\.filter\(\(k\) => !opened\.has\(k\)\), note = skipped\(\);/);
+  assert.match(page, /r\.key === k && r\.tick === 'confirm'\)\);\s*const notOpen = keys\.filter\(unopened\), note = skipped\(\);/);
   assert.match(page, /data-aptickstuck/);
   assert.match(page, /Tick the stuck ones \(\$\{stuck\}\)/);
   // "Tick all" takes only rows that go now (skipAll false): never a stuck row.

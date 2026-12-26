@@ -103,7 +103,9 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   a second admin") this holds **even while "Super admin confirms alone" is on**: a super admin never confirms a mark alone. "Not seen"
   takes the mark off with one admin. A mark on a payment still waiting for its check needs one admin, because the payment itself still
   needs a second admin, but never about their own membership, and never the admin who accepted it (or the admin Claude works for) when it
-  was accepted before the payment was re-opened. Marks confirmed before 2.92.6 still count. Never in a post.
+  was accepted before the payment was re-opened. Marks confirmed before 2.92.6 still count. Since 2.93.3 Approvals leaves
+  out a mark on a confirmed payment that already has its bank line, and an admin can accept several (25 a call) or confirm several (10 a
+  call); every rule holds for each. Never in a post.
 - **Super admin confirms alone** (2.89.0, admins only, **the owner's decision of 26 Dec 2026**: "super admin can do it alone.. or two normal
   admins... for now"): a switch under More > Society settings, **off** until a super admin switches it on, and to be switched off again when
   all is clean. While on, a super admin alone confirms payments, top-ups, Claude's proposals, Approvals, fixes, cellphone changes,

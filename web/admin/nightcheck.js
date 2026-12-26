@@ -61,8 +61,22 @@ export async function seenDecide(no, seen, step) {
   } catch (e) { toast(e.message, 'err'); return ''; }
   const did = !seen ? 'no' : r && r.step === 'accepted' ? 'accepted' : 'confirmed';
   toast(did === 'accepted' ? `${no}: accepted. A different full admin confirms it; until then it does not count.` : did === 'confirmed' ? `${no}: seen in the bank. It counts now.` : `${no}: Claude's mark is taken off.`);
-  // Approvals' row stays, marked Done (approvals.js); To do's count leaves it out.
+  seenDone(no);
+  return did;
+}
+/** Approvals' row stays, marked Done (approvals.js); To do's count leaves it out. */
+function seenDone(no) {
   const row = S.waitMoney && Array.isArray(S.waitMoney.seen) ? S.waitMoney.seen.find((x) => x.no === no) : null;
   if (row) row.done = true;
-  return did;
+}
+/**
+ * 2.93.3: Yes on several of Claude's marks in one call (Approvals' bar and "Accept all"; step 'accept' or 'confirm', never both). keys:
+ * 'seen:P-…', at most apbatch.js SEEN_MANY. The answer in the inbox's shape: { results: [{ key, ok, error?, harmless? }] }. Throws when the
+ * call failed (apbatch.js sendInBatches stops there and says so).
+ */
+export async function seenMany(step, keys, text) {
+  const r = await run('adminSeenDecide', { nos: keys.map((k) => k.replace(/^seen:/, '')), seen: true, step }, text);
+  const results = ((r && r.results) || []).map(({ no, ...x }) => ({ ...x, key: `seen:${no}` }));
+  results.filter((x) => x.ok).forEach((x) => seenDone(x.key.replace(/^seen:/, '')));
+  return { results };
 }

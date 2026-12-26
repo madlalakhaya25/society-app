@@ -11,6 +11,8 @@
 // reads the inbox again and says what really happened (afterStopText): "23 of 82 accepted before the server stopped; 59 left".
 // 2.88.9: Take back my accept (step 'unaccept') goes in batches of 25, as Accept and Turn down; it reads no bank record, so Claude's
 // proposals are not held to 10 a batch for it.
+// 2.93.3: Claude's "seen in the bank" marks (keys 'seen:P-…') are ticked and sent with the inbox's rows, but decided by their own call
+// (nightcheck.js seenMany), so a batch never holds both kinds. Their limits are the server's (money.js SEEN_MANY).
 // Pure (no page access): the unit tests check it.
 
 /** The limits the server sends with the inbox (adminApprovals limits), or the same numbers when they are missing. */
@@ -18,24 +20,27 @@ const lims = (l = {}) => ({ step: Number(l.step) > 0 ? Number(l.step) : 25, mone
   heavy: Number(l.heavy) > 0 ? Number(l.heavy) : HEAVY });
 /** 2.88.3: a batch with any of Claude's proposals in it holds at most this many (each one reads every bank record to be checked again). */
 export const HEAVY = 10;
+/** 2.93.3: is this the key of one of Claude's seen marks? And the most of them in one call. */
+export const isMark = (key) => /^seen:/.test(String(key || ''));
+export const SEEN_MANY = Object.freeze({ accept: 25, confirm: 10 });
 const isHeavy = (r, step = '') => !!r && r.group === 'prop' && step !== 'unaccept';
 
 /**
  * The keys to send, in batches the server accepts: [[key, ...], ...]. rows: [{ key, changes: 'money' | 'records' | 'notes' }], in the
  * order they show. Accept and turn down: at most limits.step a batch. Confirm: at most limits.money that change money and at most
- * limits.records in all. A key ticked twice is sent once.
+ * limits.records in all. A key ticked twice is sent once. 2.93.3: seen marks are never in a batch with other rows (SEEN_MANY a batch).
  */
 export function batchesOf(step, rows, limits) {
   const l = lims(limits), out = [], seen = new Set();
-  let cur = [], money = 0, heavy = false;
+  let cur = [], money = 0, heavy = false, marks = false;
   for (const r of rows || []) {
     if (!r || !r.key || seen.has(r.key)) continue;
     seen.add(r.key);
-    const m = step === 'confirm' && r.changes === 'money' ? 1 : 0, h = heavy || isHeavy(r, step);
-    const most = Math.min(step === 'confirm' ? l.records : l.step, h ? l.heavy : Infinity);
-    const full = cur.length >= most || (step === 'confirm' && money + m > l.money);
+    const mk = isMark(r.key), m = step === 'confirm' && r.changes === 'money' ? 1 : 0, h = heavy || isHeavy(r, step);
+    const most = mk ? SEEN_MANY[step] || 1 : Math.min(step === 'confirm' ? l.records : l.step, h ? l.heavy : Infinity);
+    const full = mk !== marks || cur.length >= most || (step === 'confirm' && money + m > l.money);
     if (full && cur.length) { out.push(cur); cur = []; money = 0; heavy = false; }
-    cur.push(r.key); money += m; heavy = heavy || isHeavy(r, step);
+    cur.push(r.key); marks = mk; money += m; heavy = heavy || isHeavy(r, step);
   }
   if (cur.length) out.push(cur);
   return out;

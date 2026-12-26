@@ -2,7 +2,7 @@
 // Money check (full admins): the app's own money figures for comparing with the bank statement, and a marker on
 // payments that were seen on a statement. The statement's lines are compared in adminroster.js and never saved.
 import * as rules from './rules.js';
-import { onCall, fail, db, HttpsError } from './core.js';
+import { onCall, fail, db, env, HttpsError } from './core.js';
 import { asAdmin, log, nextNo } from './adminauth.js';
 import * as ledger from './ledger.js';
 import { advanceFigures, boostPlan, saToday } from './advance.js';
@@ -10,7 +10,9 @@ import { readCredits, withFullCredit } from './credits.js';
 import { earlyLeft } from './earlyrules.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 import { routeChecked } from './adminbankgap.js';
-import { seenCounts, seenPending, seenStep, seenStepBlock } from './banked.js';
+import { seenCounts, seenPending, seenStep, seenStepBlock, seenIn, bankLineNos } from './banked.js';
+import { harmless } from './approvals.js'; // 2.93.3: a refusal that is expected (someone decided it already) shows neutral
+import { timeBudget } from './budget.js';
 import { pureNote, NOT_A_NOTE } from './banklines.js';
 import { robotFor } from './robot.js'; // 2.92.6: the admin Claude works for never confirms its seen marks
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
@@ -112,14 +114,31 @@ export const adminMarkSeen = onCall(async (req) => {
 /** The fields the list of Claude's marks needs (2.68.0 field-only reads). */
 const SEEN_FIELDS = ['no', 'bp', 'amount', 'paidOn', 'method', 'source', 'status', 'seenOnStatement'];
 /**
+ * The payments with a mark of Claude's that waits for a person (adminSeenPending and adminWaitingMoney: the same list).
+ * 2.93.3 (26 Dec 2026: 81 of the 97 marks waiting were on payments that already had a bank line): a mark whose confirmed payment
+ * already has its bank line is left out. The payment counts by its line, whatever the mark says (banked.js seenIn), so there is nothing
+ * to decide. Only the list: the mark stays on the payment, so it is listed again if the line is taken off. A payment still waiting for a
+ * check stays listed, line or not: its Yes says to To do that a person found it on the statement. Cheap: a few fields of the lines and
+ * deposits, kept while nothing in them changed (ledger.keptData), and not read at all when no confirmed payment has a mark waiting.
+ */
+async function pendingMarks(sid) {
+  const S = `societies/${sid}`;
+  const marked = (await ledger.allData(ledger.only(db().collection(`${S}/payments`).where('seenOnStatement.robot', '==', true), SEEN_FIELDS), 'no', 'payments'))
+    .filter((p) => p && ['confirmed', 'to-check'].includes(p.status) && seenPending(p.seenOnStatement));
+  if (!marked.some((p) => p.status === 'confirmed')) return marked;
+  const few = (c, key, fields, what) => ledger.keptData(`${S}/${c}`, 'seen-marks', ledger.only(db().collection(`${S}/${c}`), fields), key, what);
+  const [deposits, lines] = await Promise.all([few('deposits', 'id', ['id', 'status', 'payNo', 'alsoPays'], 'bank deposits'), few('statementLines', 'key', ['key', 'payNos'], 'statement lines')]);
+  const inBank = seenIn(marked, bankLineNos(deposits, lines));
+  return marked.filter((p) => !inBank(p.no));
+}
+/**
  * 2.72.3: Claude's "seen in the bank" marks that no person has confirmed yet (full admins; read only). Each: { no, bp, amount,
  * paidOn, method, status, from, to } (the statement's dates Claude gave), oldest payment first. Numbers only, never a name.
  */
 export const adminSeenPending = onCall(async (req) => {
   const { sid } = req.data || {};
   await asAdmin(req, sid, { full: true });
-  const pays = await ledger.allData(ledger.only(db().collection(`societies/${sid}/payments`), SEEN_FIELDS), 'no', 'payments');
-  const list = pays.filter((p) => p && ['confirmed', 'to-check'].includes(p.status) && seenPending(p.seenOnStatement))
+  const list = (await pendingMarks(sid))
     .map((p) => ({ no: p.no, bp: p.bp || '', amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), method: p.method || '', status: p.status,
       from: String(p.seenOnStatement.from || ''), to: String(p.seenOnStatement.to || '') }))
     .sort((a, b) => (a.no < b.no ? -1 : 1));
@@ -129,10 +148,11 @@ export const adminSeenPending = onCall(async (req) => {
 /**
  * 2.92.6, checks made simple (the owner, 26 Dec 2026: Approvals is the one place for a yes): what waits for a yes outside the approvals
  * inbox, for Approvals' rows and the one number on To do and Money (full admins; read only; Claude is refused).
- *   seen: Claude's "seen in the bank" marks no person has decided (as adminSeenPending), read with one filtered query of a few fields.
+ *   seen: Claude's "seen in the bank" marks no person has decided (as adminSeenPending), read with one filtered query of a few fields;
+ *   2.93.3: not those on a confirmed payment that already has its bank line (pendingMarks).
  *   others: other money waiting for a check (as the ledger's "waiting"), read with one filtered query; mine: this admin recorded it, so a
  *   different admin confirms it (2.89.0: own, when they confirm it alone).
- * Cheap reads: only the records waiting are read (never every payment or the ledger). The rules stay with each decision
+ * Cheap reads: only the records waiting are read, and a few fields of the bank lines (never every payment or the ledger). The rules stay with each decision
  * (adminSeenDecide, adminOtherDecide). Never a member's name: a mark carries numbers (payment, BP number, amount, dates) and, once
  * accepted, the name of the admin who accepted it (acceptedBy); other money carries the name of the admin who recorded it, as the ledger.
  */
@@ -141,14 +161,14 @@ export const adminWaitingMoney = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   const S = `societies/${sid}`, alone = isAlone(admin);
   const [marked, waiting, boss] = await Promise.all([
-    ledger.allData(ledger.only(db().collection(`${S}/payments`).where('seenOnStatement.robot', '==', true), SEEN_FIELDS), 'no', 'payments'),
+    pendingMarks(sid),
     ledger.allData(db().collection(`${S}/others`).where('status', '==', 'to-check'), 'no', 'other money'),
     robotFor(sid),
   ]);
   // 2.92.6: each mark's step (banked.js seenStep: accept, confirm, or one for a payment still waiting for a check), who accepted it
   // (an admin's name), and why this admin cannot take that step (block: they accepted it, Claude works for them, or their own membership).
   const bosses = [String((boss && boss.email) || '')].filter(Boolean);
-  const seen = marked.filter((p) => p && ['confirmed', 'to-check'].includes(p.status) && seenPending(p.seenOnStatement))
+  const seen = marked
     .map((p) => {
       const step = seenStep(p), block = seenStepBlock(p, admin, step, { bosses }), acc = p.seenOnStatement.accepted;
       return { no: p.no, bp: p.bp || '', amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), method: p.method || '', status: p.status,
@@ -174,26 +194,71 @@ export const adminWaitingMoney = onCall(async (req) => {
  * full admin, as before.
  * 2.92.9 (the owner's decision of 26 Dec 2026: "seen marks always need a second admin"): "Super admin confirms alone" never lifts those
  * rules (alone.js ALONE_NOT), so a mark is never confirmed alone. Marks a super admin confirmed alone in 2.92.6 keep ok.alone and count.
+ * 2.93.3: Yes on several at once: { nos: [P numbers], seen: true, step: 'accept' | 'confirm' } -> { results: [{ no, ok, step } or { no, ok:
+ * false, error, harmless? }], done, stoppedForTime?, remaining? }. Each payment is its own save by the same rules (decideMark) with its own
+ * log line; one refused does not stop the others. At most SEEN_MANY a call. "Not seen", and a payment still waiting for a check: one at a time.
  */
 export const adminSeenDecide = onCall(async (req) => {
-  const { sid, no, seen, step } = req.data || {};
+  const { sid, no, nos, seen, step } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
-  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Unknown payment.');
+  if (nos != null) return decideMarks(sid, admin, { no, nos, seen, step });
+  if (!PAY_NO.test(String(no || ''))) fail('Unknown payment.');
   if (typeof seen !== 'boolean') fail('Say whether it is in the bank.');
   // 2.92.6: on a confirmed payment, Yes is two steps (step 'accept', then 'confirm' by a different full admin; banked.js seenStepBlock).
   const want = !seen ? 'no' : step === 'confirm' ? 'confirm' : step === 'accept' ? 'accept' : '';
+  const res = await decideMark(sid, admin, no, want, seen ? await bossesOf(sid) : []);
+  return { ok: true, no, seen, step: res.did, counts: res.did === 'confirmed', from: res.m.from || '', to: res.m.to || '' };
+});
+
+const PAY_NO = /^P-\d{4,6}$/;
+/** The admins Claude works for (emails): they never confirm its marks. */
+const bossesOf = async (sid) => [String(((await robotFor(sid)) || {}).email || '')].filter(Boolean);
+/**
+ * 2.93.3: the most marks one call decides. Confirm is 10, as Confirm of what changes money in Approvals: a confirmed mark makes the
+ * payment count as in the bank, so a family may be paid more (the payout cap, banked.js).
+ */
+export const SEEN_MANY = Object.freeze({ accept: 25, confirm: 10 });
+
+/** Several marks, one after another (adminSeenDecide with nos). */
+async function decideMarks(sid, admin, { no, nos, seen, step }) {
+  if (no != null) fail('Send one payment or a list, not both.');
+  if (seen !== true) fail('Not seen is one payment at a time: open its row.');
+  if (!Object.hasOwn(SEEN_MANY, String(step))) fail('Say which step: accept or confirm.');
+  const list = [...new Set((Array.isArray(nos) ? nos : []).map(String))];
+  if (!list.length) fail('Tick at least one payment.');
+  if (!list.every((n) => PAY_NO.test(n))) fail('Unknown payment.');
+  if (list.length > SEEN_MANY[step]) fail(`At most ${SEEN_MANY[step]} at a time. Untick some and tap again for the rest.`);
+  const budget = (typeof env.timeBudget === 'function' ? env.timeBudget : timeBudget)();
+  const bosses = await bossesOf(sid), results = [], remaining = [];
+  for (const n of list) {
+    if (!budget.more()) { remaining.push(n); continue; }
+    try { results.push({ no: n, ok: true, step: (await decideMark(sid, admin, n, step, bosses, { many: true })).did }); } catch (e) {
+      const error = String((e && e.message) || e).slice(0, 300);
+      results.push({ no: n, ok: false, error, ...(harmless(error) ? { harmless: true } : {}) });
+    }
+    budget.row();
+  }
+  return { ok: true, results, done: results.filter((r) => r.ok).length, ...(remaining.length ? { stoppedForTime: true, remaining } : {}) };
+}
+
+/**
+ * One mark, in one save with its log line. want: 'no', 'accept', 'confirm' or '' (Yes without a step: only a payment still waiting for a
+ * check). many: one of several, where a payment still waiting for a check is refused (its Yes is one step, and it is opened first).
+ * Returns { m: the mark as it was, did: 'no' | 'accepted' | 'confirmed' }, or throws why not.
+ */
+async function decideMark(sid, admin, no, want, bosses, { many = false } = {}) {
   const ref = db().doc(`societies/${sid}/payments/${no}`);
-  const bosses = seen ? [String(((await robotFor(sid)) || {}).email || '')].filter(Boolean) : [];
-  const res = await db().runTransaction(async (tx) => {
+  return db().runTransaction(async (tx) => {
     const cur = await tx.get(ref);
     const p = cur.exists ? cur.data() : null;
     if (!p || !['confirmed', 'to-check'].includes(p.status)) fail(`${no} is not waiting or confirmed now.`);
     const now = seenStep({ ...p, no });
+    if (many && now === 'one') fail(`${no} is still waiting for a check. Open its row to say Yes.`);
     const bad = seenStepBlock({ ...p, no }, admin, want || (now === 'one' ? 'one' : now === 'confirm' ? 'confirm-missing' : 'accept-missing'), { bosses });
     if (bad) fail(bad);
     const m = p.seenOnStatement, at = new Date(), who = { by: admin.name, email: admin.email, at };
     const where = `${no}, statement ${m.from || '?'} to ${m.to || '?'}`;
-    if (!seen) {
+    if (want === 'no') {
       tx.update(ref, { seenOnStatement: null, seenNot: { ...who, from: m.from || '', to: m.to || '' } });
       await log(sid, admin, "Claude's mark taken off: not seen in the bank", where, tx);
       return { m, did: 'no' };
@@ -209,8 +274,7 @@ export const adminSeenDecide = onCall(async (req) => {
     await log(sid, admin, "Confirmed Claude's mark: seen in the bank", `${where}${acc}`, tx);
     return { m, did: 'confirmed' };
   });
-  return { ok: true, no, seen, step: res.did, counts: res.did === 'confirmed', from: res.m.from || '', to: res.m.to || '' };
-});
+}
 
 /**
  * Save statement lines (or app payments, key "pay-P-…") as dealt with, so the money check does not show them again.

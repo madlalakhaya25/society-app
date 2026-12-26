@@ -5,7 +5,7 @@
 // (todo.js approvalParts) or from Families to pay (adminux.js payoutStage), and the server checks every tap again.
 // A family payment is a door only (familyDoors): it is approved on its own card in Families to pay, always by two people (the owner,
 // 26 Dec 2026). It never has a tick box, and no button here approves it.
-import { esc, R, nameCase } from './format.js';
+import { esc, R, nameCase, fmtDate } from './format.js';
 import { payoutStage, letterChanged, isFamilyFix } from './adminux.js';
 import * as parts from './parts.js';
 
@@ -24,7 +24,7 @@ export const placeOf = (name) => PLACE[name] || ['me', ''];
 const PROP = { setAmount: 'Wrong amount', amountDown: 'Put the amount right', topUp: 'Paid more than recorded', putBack: 'Put a change back', removeCopy: 'Recorded twice: remove one', tieHandMoney: 'Join to bank line',
   setMethod: 'Wrong way of paying', moveToLine: 'On the wrong bank line', declinePending: 'Turn down a payment', bookBankLine: 'Not in the ledger yet',
   undoInsideCopy: 'Recorded twice: undo one', untieSecondLine: 'On two bank lines', setPaidDate: 'Wrong paid date' };
-const GROUP = { tus: 'Paid more than recorded', tuw: 'Paid more than recorded', tie: 'Join to bank line', undo: 'Recorded twice: undo one' };
+const GROUP = { tus: 'Paid more than recorded', tuw: 'Paid more than recorded', tie: 'Join to bank line', undo: 'Recorded twice: undo one', seen: 'Claude saw it in the bank' };
 const FIX = { undoPayment: 'Undo a payment', undoClosedPayment: 'Undo a payment', undoCopies: 'Recorded twice: undo', moveLine: 'On the wrong bank line', askedDay: 'Wrong day a person was asked for',
   waitFrom: 'Start of the waiting period', restorePayment: 'Undone by mistake: put it back', usedLine: 'Missing "Used for" line', holdChain: 'Support holds to correct', bankRepair: 'Bank lines to put right',
   bookOut: 'Money out not in the ledger', takeCredit: 'Take credit off', earlyHelp: 'Keep early help', earlyBack: 'Give early help back', tieLines: 'Join to bank line', tieBatch: 'Join cash to its batch',
@@ -83,6 +83,19 @@ export function cardActs(r) {
   return { takeBack: prop && x.mayUnaccept === 'super', down: prop && !x.tick && !x.dismiss };
 }
 
+/**
+ * 2.93.3 (the owner, 26 Dec 2026: 96 seen marks and no way to do several at once): one of Claude's seen marks as a row that can be ticked,
+ * in the shape of an inbox row, or null when it is one at a time: this admin cannot take the step (block), it is done, or the payment
+ * still waits for a check. x: a mark of adminWaitingMoney. why: when it was paid and which statement Claude saw it on, to find it there.
+ */
+export function markRow(x) {
+  const m = x || {}, day = (d) => fmtDate(d) || d || '?';
+  if (m.block || m.done || !['accept', 'confirm'].includes(m.step)) return null;
+  return { key: `seen:${m.no}`, group: 'seen', no: m.no, payNo: m.no, bps: [m.bp].filter(Boolean), amount: Number(m.amount || 0), what: GROUP.seen, changes: 'records',
+    next: m.step, state: m.step, tick: m.step, chip: m.step === 'confirm' ? `Accepted by ${m.acceptedBy || 'an admin'}` : '',
+    why: `Paid ${day(m.paidOn)}. Statement ${day(m.from)} to ${day(m.to)}.` };
+}
+
 /** A row of the inbox that is about a family payment: never a row here, only a door (familyFixes, familyDoors). */
 const familyRow = (r) => !!r && r.group === 'fix' && isFamilyFix({ kind: r.fixKind });
 /** The requests to pay a family more than the bank shows, from To do's list and from the inbox, each once: [{ x, mine }]. */
@@ -118,7 +131,8 @@ export function allItems(rows, p) {
   // 2.92.6, checks made simple: Claude's "seen in the bank" marks (one full admin says yes or no) and other money waiting for a
   // different full admin (Confirm, or Reject with a reason), which were on the Nightly check page and the money ledger.
   // 2.92.6 (the owner, 26 Dec 2026: Claude's seen marks need a second admin): in a two-admin section, never in One admin is enough.
-  for (const s of t.seen || []) out.push({ key: `seen:${s.x.no}`, src: 'seen', s, tab: s.mine ? 'others' : 'me', sec: 'records', title: 'Claude saw it in the bank', who: s.x.bp || '', more: 0, code: s.x.no || '', amount: Number(s.x.amount || 0), done: !!s.x.done });
+  // 2.93.3: r (markRow) when this admin can tick it; without it the row is opened and decided by itself, as before.
+  for (const s of t.seen || []) { const r = s.mine ? null : markRow(s.x); out.push({ key: `seen:${s.x.no}`, src: 'seen', s, ...(r ? { r } : {}), tab: s.mine ? 'others' : 'me', sec: 'records', title: GROUP.seen, who: s.x.bp || '', more: 0, code: s.x.no || '', amount: Number(s.x.amount || 0), done: !!s.x.done }); }
   for (const m of t.others || []) out.push({ key: `other:${m.x.no}`, src: 'other', m, tab: m.mine ? 'others' : 'me', sec: 'money', title: m.x.dir === 'in' ? 'Money in to confirm' : 'Money out to confirm', who: '', more: 0, code: [m.x.no, m.x.reason].filter(Boolean).join(' · '), amount: Number(m.x.amount || 0), done: !!m.x.done });
   if (t.payers) out.push({ key: 'payers:all', src: 'payers', n: t.payers, tab: 'me', sec: 'one', title: 'Who pays for whom', who: '', more: 0, code: `${t.payers} to check`, amount: 0 });
   return out;

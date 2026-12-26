@@ -179,7 +179,7 @@ test('after a call that failed, the inbox read again says what really happened: 
   // The page uses it after reading the inbox again, and keeps the call's status on the error.
   const page = src('web/admin/approvals.js');
   assert.match(page, /const fresh = await load\(\);/);
-  assert.match(page, /afterStopText\(step, out, fresh \?/);
+  assert.match(page, /afterStopText\(step, out, fresh && marksRead \? tickRows\(\) : null\)/);
   assert.match(src('web/admin/shell.js'), /if \(e\.status\) x\.status = e\.status;/);
   assert.match(src('web/admin/backend.js'), /e\.network = true; e\.status = r\.status; throw e;/);
 });
