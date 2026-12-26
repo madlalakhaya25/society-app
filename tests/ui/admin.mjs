@@ -75,7 +75,7 @@ const SID = 'busizwe-phuthuma';
   // People listed twice are a section of Possible doubles in To do (2.10.0).
   await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows [data-tab="doubles"]', { timeout: 20000 }); await p.click('#todorows [data-tab="doubles"]');
   await p.waitForSelector('.dupact'); await shot('12-dups'); log('possible doubles: people on two lists ok');
-  await p.click('#botnav [data-go="calls"]'); await p.waitForSelector('.curcall .beadsvg.cloth'); await shot('13-calls'); log('money: open contribution with its bead cloth ok');
+  await p.click('#botnav [data-go="calls"]'); await p.click('.mcall > summary'); await p.waitForSelector('.curcall .beadsvg.cloth'); await shot('13-calls'); log('money: open contribution with its bead cloth ok');
   // The Monthly report is the money ledger "By month" (2.10.0).
   await p.click('#app [data-go="ledger"]'); await p.waitForSelector('[data-lv="month"]'); await p.click('[data-lv="month"]'); await p.waitForSelector('#lg-month .t, #lg-month .empty'); await shot('14-report'); log('ledger by month ok');
   await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="notice"]'); await p.fill('#nt-t', 'Members meeting on Sunday at 14:00.'); await p.click('#nt-go'); await p.waitForSelector('.ntc'); await shot('15-notice'); log('notice saved');

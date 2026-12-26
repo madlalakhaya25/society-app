@@ -271,6 +271,9 @@ const actions = {
   adminRobotAsk: (d) => ({ ok: true, no: d.no, robotAsk: { by: 'Owner', at: '2026-11-25T12:00:00Z' } }),
   adminIdeas: { items: [] },
   // 2.56.0, Bank vs app: a made-up statement (1 to 20 Dec 2026), worked out by the server's own code (lib/bankgap.js) so the groups add up.
+  adminPayers: { payers: [], items: [] }, // 2.90.0: Who pays for whom (nobody yet)
+  // 2.90.0: the statement is kept as it is chosen (Bank and fixes); the gap shown stays the made-up one below.
+  adminSaveBankLines: (d) => ({ ok: true, id: '', lines: ((d.statement || {}).lines || []).length, tied: 0, marked: 0, warnings: [] }),
   adminBankGap: async () => {
     const { bankGap } = await import('../../supabase/functions/api/lib/bankgap.js');
     const { forScreen } = await import('../../supabase/functions/api/lib/adminbankgap.js');
