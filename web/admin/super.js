@@ -4,7 +4,8 @@
 // or undone) or undo it (confirmed), including closed payments that can return to credit or re-open for correction, or restore one undone by mistake
 // as a copy of another (2.37.0, adminrestore.js: a different full admin approves it). The server checks all of it again
 // (adminsuper.js, admindoubles.js) and logs every change. Nobody confirms a payment they recorded or re-opened, super
-// admins included.
+// admins included. Tidier screens part 2 (26 Dec 2026, fixpick.js): "What is wrong with P-…?" first, then only that case's tool, the
+// reason box filled in with the case's words (editable, still required) and suggested reasons as chips; "Show all tools" shows them all.
 import { esc, R, sc, fmtDate, fmtWhen, itemText } from './format.js';
 import { $, S } from './state.js';
 import { run, toast, twoStep, view, backMore, sentToSecond } from './shell.js';
@@ -14,6 +15,7 @@ import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
 import { aloneOn, ownKnown } from './alone.js';
 import { offWhy } from './superwhy.js'; // the quick wins: why a fix is off
+import { pickHtml, pickWire, topUpWhy } from './fixpick.js'; // tidier screens part 2: what is wrong first, one tool
 import { autoTieHtml, autoTieWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically
 import { forMembersHtml, forMembersWire } from './formembers.js'; // 2.91.2: the member notice, help number and loading picture
 
@@ -27,20 +29,22 @@ export function superHtml(m, pays) {
     ${askedHtml(m)}
     ${list.length ? `<h3 class="ch">Fix a payment</h3>
     <label for="su-p">Payment</label><select id="su-p">${opts}</select>
-    <button class="btn alt" type="button" id="su-ask" data-askclaude="payment" data-ref="${esc(list[0].no)}">Ask Claude to fix this</button>
-    <p class="muted">Claude reads it at its next run and answers in Approvals: a proposal two admins approve, or why it cannot.</p>
-    <details class="acc byhand"><summary><span>Do it by hand instead</span></summary>
-    ${reasonHtml('su-r', 'superFix', { label: 'Why (kept in the log)', attrs: 'placeholder="e.g. The bank statement shows 30 Nov"' })}
-    <label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the paid date</button>
-    <label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button>
-    <label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button>
-    <button class="btn alt" type="button" id="su-reopen">Re-open: back to To do</button><p class="muted offwhy" id="su-reopen-why"></p>
-    <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button><p class="muted offwhy" id="su-undo-why"></p>
-    <p class="muted">If it paid a closed contribution, or the amount is wrong, re-open it for correction instead. You then set the right amount in To do, and the admin who approved this confirms it.</p>
-    <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button><p class="muted offwhy" id="su-reopen-closed-why"></p>
-    <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box, choose Other under Why and write the slip's amount there.</p>
+    ${pickHtml(list[0].no)}
+    <div data-fx="claude" hidden><button class="btn alt" type="button" id="su-ask" data-askclaude="payment" data-ref="${esc(list[0].no)}">Ask Claude to fix this</button>
+    <p class="muted">Claude reads it at its next run and answers in Approvals: a proposal two admins approve, or why it cannot.</p></div>
+    <div data-fx="date" hidden><label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the paid date</button></div>
+    <div data-fx="proof" hidden><label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button></div>
+    <div data-fx="move" hidden><label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button></div>
+    <div data-fx="reopen" hidden><button class="btn alt" type="button" id="su-reopen">Re-open: back to To do</button><p class="muted offwhy" id="su-reopen-why"></p></div>
+    <div data-fx="undo" hidden><button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button><p class="muted offwhy" id="su-undo-why"></p></div>
+    <div data-fx="reopenClosed" hidden><p class="muted">It goes back to Payments to check: you set the right amount there, and the admin who approves this confirms it.</p>
+    <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button><p class="muted offwhy" id="su-reopen-closed-why"></p></div>
+    <div data-fx="topup" hidden><p class="muted">Confirmed for less than the bank shows? Ask for a top-up of the difference.</p>
+    <button class="btn alt" type="button" id="su-topup">Top up this payment</button><p class="muted offwhy" id="su-topup-why"></p></div>
+    <div data-fx="restore" hidden><p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in the reason.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
-    <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button><p class="muted offwhy" id="su-restore-why"></p></details>` : '<p class="muted">No payments to fix.</p>'}
+    <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button><p class="muted offwhy" id="su-restore-why"></p></div>
+    <button class="link inl" type="button" id="su-all">Show all tools</button>` : '<p class="muted">No payments to fix.</p>'}
   </details>`;
 }
 
@@ -106,11 +110,14 @@ export function superWire(bp, pays, again, m = null) {
   const why = () => $('su-r').value.trim();
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); reasonEl('su-r').focus(); return false; };
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
-  const paint = () => { const p = sel(); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to fix this'; } $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
+  const named = pickWire($, $('su-fold')); // tidier screens part 2: the list shows only the chosen case's tool (fixpick.js)
+  const topBtn = () => document.querySelector(`[data-topup="${sel().no}"]`); // members.js's own Top up button, with its own rules
+  const paint = () => { const p = sel(); named(p.no); $('su-topup').disabled = !!topUpWhy(p, !!topBtn()); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to fix this'; } $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
     const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can;
     // The quick wins (26 Dec 2026): a greyed button says why, in one line under it (superwhy.js).
-    const off = offWhy(p); [['su-reopen', off.reopen], ['su-undo', off.undo], ['su-reopen-closed', off.reopenClosed], ['su-restore', off.restore]].forEach(([id, t]) => { const w = $(`${id}-why`); if (w) { w.textContent = $(id).disabled ? t : ''; w.hidden = !$(id).disabled; } }); };
+    const off = offWhy(p); [['su-reopen', off.reopen], ['su-undo', off.undo], ['su-reopen-closed', off.reopenClosed], ['su-restore', off.restore], ['su-topup', topUpWhy(p, !!topBtn())]].forEach(([id, t]) => { const w = $(`${id}-why`); if (w) { w.textContent = $(id).disabled ? t : ''; w.hidden = !$(id).disabled; } }); };
   $('su-p').onchange = paint; paint();
+  $('su-topup').onclick = () => { const b = topBtn(); if (b) b.click(); }; // the same ask as under the payment (topup.js): a different full admin confirms
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
   $('su-date').onclick = () => { if (!need()) return; const no = sel().no; run('adminFixPaidDate', { no, paidOn: $('su-d').value, reason: why() }, 'Saving…').then(done(`${no}: paid date corrected`), (e) => toast(e.message, 'err')); };
   $('su-proof').onclick = async () => {
