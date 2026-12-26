@@ -597,6 +597,19 @@ details.acc.fmrow[open]>summary{border-bottom:1px solid var(--line);border-radiu
 .fmbody h3{margin:var(--s4) 0 var(--s1)}
 .fmbody p{margin:0 0 var(--s2)}
 .fmbody .fmres{margin-top:var(--s4)}
+/* 2.92.6, checks made simple: a check line (closed: what is wrong, the count, the amount, one button), its things found (each with its
+   own button, facts behind "Facts"), and the page's head (when the nightly check ran, Run it now). */
+.ckhead{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);margin:0 0 var(--s2)}
+.ckhead p{margin:0;min-width:0}.ckhead .mini{flex:none}
+.ckline{background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.ckline details.acc.fmrow{border:0;box-shadow:none;background:transparent}
+.ckgo{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);padding:0 var(--s4) var(--s3)}
+.ckline details[open]+.ckgo{display:none}
+.ckamt{flex:none;min-width:0;font-weight:800;color:var(--navy);margin-right:var(--s2)}
+.ckitem{border-top:1px solid var(--line);padding:var(--s2) 0}.ckitem:first-child{border-top:0}
+.ckitem p{margin:0 0 var(--s1);overflow-wrap:anywhere}.ckitem .mcact{margin-top:0}
+.ckfacts>summary{min-height:44px;display:inline-flex;align-items:center;font-size:var(--fs-small);font-weight:700;color:var(--navy);cursor:pointer}
+.ckgrey{margin:var(--s2) 0 0}
 /* 2.49.0: a gap between a button and the box under it (WhatsApp and the details on a member's page). */
 .btn+.card{margin-top:var(--s4)}
 /* 2.49.0: the members a problem affects, and each thing found as a line that opens to its facts (casetext.js). */

@@ -203,7 +203,7 @@ test('items 7, 16, 18 and the money check row: amounts with a comma, readable da
   }
   assert.match(src('alerts.js'), /on \$\{esc\(fmtDate\(x\.paidAt\) \|\| x\.paidAt\)\}/);
   assert.ok(!/on \$\{esc\(x\.paidAt\)\}/.test(src('alerts.js')));
-  assert.match(src('nightcheck.js'), /when = c\.day \? ` \(\$\{fmtDate\(c\.day\) \|\| c\.day\}\)`/);
+  assert.match(src('checklines.js'), /when = c\.day \? ` \(\$\{fmtDate\(c\.day\) \|\| c\.day\}\)`/);
   const now = Date.parse('2026-12-19T10:00:00+02:00');
   assert.match(dueLine({ due: '2026-12-21' }, now), /^ Please pay by \w{3}, 21 Dec\.$/);
   assert.match(dueLine({ due: '2026-12-15' }, now), /^ It was due on \w{3}, 15 Dec: please pay as soon as you can\.$/);

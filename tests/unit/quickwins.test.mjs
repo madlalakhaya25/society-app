@@ -35,18 +35,21 @@ test('a check\'s one button lands on the thing: the statement at its section, th
   assert.strictEqual(goButton(null), '');
 });
 
-test('one title per check: the nightly page uses the same titles as Checks on all records', () => {
+test('one name for the checks: To do\'s line and Money\'s row say Checks and open Checks on all records (2.92.6)', () => {
   const night = src('web/admin/nightcheck.js');
-  assert.match(night, /const title = \(x\) => \(CHECK_ROW\[x\.id\] \|\| \[x\.title\]\)\[0\];/);
-  assert.match(night, /<h2 style="margin-top:0">\$\{esc\(title\(x\)\)\}<\/h2>/);
+  assert.match(night, /<span class="tl">Checks<small>/);
+  assert.match(src('web/admin/calls.js'), /listRow\('fixmoney', 'Checks', checksSub\(l\)/);
+  assert.doesNotMatch(code('web/admin/nightcheck.js'), /export function moneyCheckView|function paint\(/, 'the Nightly check page is folded into Checks on all records');
   assert.ok(CHECK_ROW.bank[0] === 'Payments not seen in the bank');
 });
 
-test('a check\'s fold: no "What happens", "About this fix" or "Tap a line"; the button above what it found; one How this works', () => {
+test('a check line (2.92.6): no "What happens", "About this fix" or "Tap a line"; one button closed, one per thing opened; facts behind Facts; one How this works', () => {
   const fm = src('web/admin/fixmoney.js');
   assert.doesNotMatch(code('web/admin/fixmoney.js'), /What happens|About this fix|Tap a line to see its facts/);
-  const body = fm.slice(fm.indexOf('function checkBody('), fm.indexOf('function toolBody('));
-  assert.ok(body.indexOf('goButton(') < body.indexOf('casesHtml(found)'), 'the button first');
+  const line = fm.slice(fm.indexOf('function lineHtml('), fm.indexOf('function goMini('));
+  assert.match(line, /<div class="ckgo">/, 'the one button of a closed line');
+  const item = fm.slice(fm.indexOf('function itemHtml('), fm.indexOf('function rowHtml('));
+  assert.ok(item.indexOf('goMini(x.go)') < item.indexOf('<summary>Facts</summary>'), 'each thing has its own button; its facts behind Facts');
   const how = (/export const HOW = '([^']+)'/.exec(fm) || [])[1];
   assert.ok(how && how.split(/\s+/).length <= 80, `How this works: ${how && how.split(/\s+/).length} words`);
 });
@@ -93,5 +96,6 @@ test('the screen counter counts every screen of today', () => {
   for (const v of ['bankgap', 'fixmoney', 'inbox', 'proposals', 'nightcheck', 'cash', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'othertools', 'health', 'how', 'look']) assert.ok(VIEW_SCREENS.a.includes(v), v);
   // Each new admin screen name here is one navTo opens (older names stay: a link to one opens another screen, which is counted).
   const app = src('web/admin/app.js');
-  for (const v of ['bankgap', 'fixmoney', 'inbox', 'proposals', 'nightcheck', 'cash', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'othertools', 'health', 'how', 'look']) assert.match(app, new RegExp(`v === '${v}'`), v);
+  // 2.92.6: nightcheck and othertools open Checks on all records (adminnav.js moved), which is counted.
+  for (const v of ['bankgap', 'fixmoney', 'inbox', 'proposals', 'cash', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'health', 'how', 'look']) assert.match(app, new RegExp(`v === '${v}'`), v);
 });

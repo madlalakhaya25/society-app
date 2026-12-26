@@ -5,7 +5,8 @@
 //   In the bank, not recorded (member known or not): tick lines, then one button: one line for one member (Record), one line for
 //   several members (Split), or 2 to 4 lines for one payment (one member paid in parts). Not known yet: Park it with a note.
 //   Parked: Unpark. Undone, but its money is in the bank: Restore (a super admin; a different full admin approves).
-//   Money out in the app, not in the bank: Reject (recorded twice) or Correct to the bank line (a different full admin approves).
+//   Money out in the app, not in the bank: Correct to the bank line (a different full admin approves); 2.92.6: to take it back, Undo M-…
+//   on its ledger row (Reject, recorded twice, is gone).
 //   Paid date far from the bank date: set it to the bank date (a super admin). And, for a super admin, the bank line keys once.
 // 2.71.0: a row's fixes are quiet links; the ticked lines' buttons carry the count and appear once a line is ticked, and "Record each
 // for its member" (each ticked line that shows a BP number, its own payment; wired in bankacts.js) sits beside them.
@@ -73,8 +74,9 @@ export function rowFixButtons(gid, x, i, me = {}) {
   if (x.how === 'hand' && x.keys.length === 1 && me.super) b.push(`<button class="link inl" type="button" data-bguntie="${esc(x.keys[0])}">Untie from money added by hand</button>`);
   if (gid === 'undone' && x.undone && me.super) b.push(`<button class="link inl" type="button" data-bgrestore="${esc(x.undone)}" aria-label="Restore ${esc(x.undone)}">Restore</button>`);
   if (gid === 'outApp' && otherNo(x)) {
-    b.push(`<button class="link inl bad" type="button" data-bgreject="${code}">Reject</button>`);
+    // 2.92.6 (the owner, 26 Dec 2026): no "Reject (recorded twice)" here: Undo M-… on its ledger row is the one way to take it back.
     b.push(`<button class="link inl" type="button" data-bgcorrect="${code}">Correct</button>`);
+    b.push(`<button class="link inl" type="button" data-go="ledger">Undo it in the ledger</button>`);
   }
   const pays = (x.refs || []).filter((r) => /^P-\d{4,6}$/.test(r));
   if (gid === 'dateFar' && me.super && pays.length === 1 && x.bankDay && x.bankDay !== x.paidOn) b.push(`<button class="link inl" type="button" data-bgdate="${code}" aria-label="Set the paid date to ${esc(day(x.bankDay))}">Use bank date</button>`);

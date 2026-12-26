@@ -146,13 +146,7 @@ async function park(x, again) {
   run('adminBankPark', { key: x.keys[0], ...got }, 'Saving…').then(() => { toast('Parked.'); again(); }, (e) => toast(e.message, 'err'));
 }
 
-/** Money out in the ledger, not in the bank: recorded twice (taken back out) or the wrong amount (to a bank line's amount). */
-async function reject(x, g, again) {
-  const no = otherNo(x);
-  const why = await askText(`Reject ${no}: recorded twice?`, { label: `${rr(Math.abs(x.amount))} of money out has no bank line. A new entry takes it off money out; the first entry stays. A different full admin approves it. Why?`, reasons: 'otherCorrect', ok: 'Send for approval', danger: true });
-  if (!why) return;
-  run('adminOtherCorrect', { no, how: 'reject', st: g.id, reason: why }, 'Sending…').then((r) => { if (!sentToSecond(r)) toast('Sent.'); again(); }, (e) => toast(e.message, 'err'));
-}
+/** Money out in the ledger, not in the bank: the wrong amount (to a bank line's amount). 2.92.6: Reject (recorded twice) is gone. */
 async function correct(x, g, again) {
   const no = otherNo(x), ls = outLines(g);
   if (!ls.length) return toast('No money-out bank line in this statement is free to match. Check the Money ledger.', 'err');
@@ -199,7 +193,6 @@ export function wireFixes(r, rowOf, again) {
   on('data-bgeach', () => recordEach(rowOf, again));
   on('data-bgpark', (b) => { const x = rowOf(b.dataset.bgpark); if (x) park(x, again); });
   on('data-bgunpark', async (b) => { if (!(await askSure('Unpark this bank line? It goes back to "payer not known". The note is kept.', 'Unpark'))) return; run('adminBankUnpark', { key: b.dataset.bgunpark }, 'Saving…').then(() => { toast('Unparked.'); again(); }, (e) => toast(e.message, 'err')); });
-  on('data-bgreject', (b) => { const x = rowOf(b.dataset.bgreject); if (x) reject(x, g, again); });
   on('data-bgcorrect', (b) => { const x = rowOf(b.dataset.bgcorrect); if (x) correct(x, g, again); });
   on('data-bgrestore', (b) => restore(b.dataset.bgrestore, again));
   on('data-bguntie', (b) => untie(b.dataset.bguntie, again));

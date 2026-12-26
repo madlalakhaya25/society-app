@@ -9,7 +9,7 @@ import { TOOLS, overview } from '../../supabase/functions/api/lib/fixmoney.js';
 import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
 import { ACTIONS, EXPLAINED, ROW_TITLE, sectionsOf, sectionOf, chipCounts, dressBtns, bankHead, todoWords } from '../../web/admin/bankplaces.js';
 import { problemRows } from '../../web/admin/fixtext.js';
-import { callRow, bankSub, foldTile } from '../../web/admin/moneytab.js';
+import { callRow, bankSub, checksSub, foldTile } from '../../web/admin/moneytab.js';
 import { moved } from '../../web/admin/adminnav.js';
 
 const src = (f) => readFileSync(new URL(`../../web/admin/${f}`, import.meta.url), 'utf8');
@@ -94,7 +94,11 @@ test('part 2: every repair and every nightly check has one row, and each other t
   const keys = problemRows(o).map((x) => x.key);
   assert.deepStrictEqual([...keys].sort(), [...TOOLS.map((t) => `t-${t[0]}`), ...CHECKS.map((c) => `c-${c.id}`)].sort());
   const page = fn('fixmoney.js', 'fixMoneyView');
-  for (const part of ['topUpSection(', 'flagsInto(', 'lookHtml()', 'keysHtml()', "listRow('nightcheck'", "listRow('inbox'", "listRow('proposals'"]) assert.strictEqual(times(page, part), 1, part);
+  for (const part of ['topUpSection(', 'flagsInto(', 'toolsHtml(', 'runMoneyCheckNow()', "listRow('inbox'", "listRow('proposals'"]) assert.strictEqual(times(page, part), 1, part);
+  // 2.92.6: the Nightly check page is folded in (no row to it); Other tools, the bank line keys and the old ties are one fold at the end.
+  assert.strictEqual(times(page, "listRow('nightcheck'"), 0);
+  const tools = fn('fixmoney.js', 'toolsHtml');
+  for (const part of ['lookHtml()', 'keysHtml()', 'id="t-ro"', 'id="t-hold"', 'id="t-pc"', 'id="t-cc"', 'Other tools (super admin)']) assert.strictEqual(times(tools, part), 1, part);
   assert.strictEqual(times(page, 'depositsBox()'), 2, 'first when the old Bank deposits is opened, last otherwise');
   assert.doesNotMatch(page, /Promise\.all/, 'one after another: heavy reads together timed out');
   // And nowhere else.
@@ -117,7 +121,7 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   const page = fn('calls.js', 'callsView') + fn('calls.js', 'bankRows');
   const parts = ['>Money in<', '>Families<', '>Bank and fixes<', '>Books<'].map((x) => page.indexOf(x));
   assert.ok(parts.every((x, i) => x > 0 && (!i || x > parts[i - 1])), parts.join());
-  for (const x of ["tile('cash'", "tile('payers'", "tile('topay'", "tile('ledger'", "tile('report'", "listRow('bankgap'", "listRow('inbox'", "listRow('reftip'", 'data-go="quick"', 'data-tab="remind"']) assert.strictEqual(times(page, x), 1, x);
+  for (const x of ["tile('cash'", "tile('payers'", "tile('topay'", "tile('ledger'", "tile('report'", "listRow('bankgap'", "listRow('fixmoney'", "listRow('inbox'", "listRow('reftip'", 'data-go="quick"', 'data-tab="remind"']) assert.strictEqual(times(page, x), 1, x);
   assert.match(page, /open\.map\(row\)/, 'all open contributions');
   const c = { id: 'L-0001', person: 'made up', amount: 75, due: '2026-12-21' }, t = { done: 3, total: 8 };
   assert.match(callRow(c, t, '<b>CARD</b>', true), /3 of 8 paid · R225 · due [\s\S]*<b>CARD<\/b><\/details>$/);
@@ -127,8 +131,11 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   assert.match(foldTile('ahead', 'Paid ahead', 'R255', ''), /^<details class="mtile" id="ahead">/);
   assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 2), 'R65.00 to explain (last nightly check) · 2 not linked to a member');
   assert.strictEqual(bankSub({ gap: 'R65.00', gapTo: 'Sun, 20 Dec', red: true }, 0), 'R65.00 to explain (statement to Sun, 20 Dec, last nightly check)', 'it names the statement');
-  assert.strictEqual(bankSub({ gap: 'R65.00', red: true, count: 2 }, 0), '2 nightly checks to look at · R65.00 to explain (last nightly check)', 'the badge says what it counts');
-  assert.strictEqual(bankSub(null, 0), 'The statement, and every check on the money');
+  // 2.92.6: what the nightly checks found is the Checks row's, the one entry for it on Money (as on To do), not Bank and fixes'.
+  assert.strictEqual(bankSub({ gap: 'R65.00', red: true, count: 2 }, 0), 'R65.00 to explain (last nightly check)');
+  assert.strictEqual(bankSub(null, 0), 'The statement: match, say who paid, write down');
+  assert.strictEqual(checksSub({ text: 'Bank and ledger R65.00 apart (Mon, 21 Dec)' }), 'Bank and ledger R65.00 apart (Mon, 21 Dec)');
+  assert.strictEqual(checksSub(null), 'Every check on every record');
   const full = { full: true };
   assert.deepStrictEqual(['bank', 'reconcile', 'deposits', 'tools', 'fixmoney', 'bankgap', 'cash', 'payers'].map((v) => moved(v, full).v), ['bankgap', 'bankgap', 'fixmoney', 'fixmoney', 'fixmoney', 'bankgap', 'cash', 'payers']);
 });

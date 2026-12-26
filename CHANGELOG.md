@@ -2,6 +2,52 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.92.6] - 2026-12-26
+
+**Checks made simple** (release 3 of the owner's order of 26 Dec 2026; he found the check drop-downs "too information centric... the way
+it's displayed is tedious"). The 14 nightly checks are unchanged; no rule, limit or money calculation changed, apart from one small read
+on the server, "Reject (recorded twice)" taken out, and Claude's seen marks needing a second admin (the owner's decisions). Members see
+nothing new.
+
+### Changed
+- **The checks as 6 lines.** Checks on all records shows the 14 nightly checks as 6 lines: the ledger, credit, paid marks have money
+  (contributions, joining fees and what a contribution collected), family payments add up (paid to families, part payments), bank and
+  ledger, and confirmed payments in the bank. The five quiet checks (one contribution per request, stopped contributions, Help to finish,
+  early help, bank lines Claude set aside) keep running every night and show only when they fail.
+- **A line that failed, closed:** what is wrong in 8 words or fewer ("Confirmed, but no bank line", "Bank and ledger R1,192.90
+  apart"), the count, the amount and one button that lands on the thing ("Find them" opens the statement at its group; one member opens
+  that member; several: "See the 3"). **Opened:** one line per thing found, each with its own button; its facts behind a small "Facts"
+  tap; at most one grey line of 15 words or fewer; what to do in full, folded. **Passed:** one closed line, "11 of 14 fine".
+- **The Nightly check page is folded into Checks on all records.** Its head says when it last ran, with Run it now (at most every 5
+  minutes, as before). To do's line and Money's row are one entry, "Checks", and open the page at the failing line. The old `nightcheck`
+  name, "Run the money check now" and old links open it.
+- **Approvals is the one place for a yes.** Claude's "seen in the bank" marks (in a two-admin section: Accept, then a different full admin
+  Confirms; Not seen) and other money waiting for a second admin (Confirm, or Reject with a reason; a different full admin, or a super admin alone when that is on)
+  are rows in Approvals and counted in its number. The money ledger still lists other money waiting, with a link to Approvals.
+- **Other tools** (rebuild the member list, check unpaid now, part payments, credit history), the bank line keys and the old one-tap ties
+  are a fold at the end of Checks on all records, "Other tools (super admin)". More no longer lists Other tools; the old name opens the fold.
+- The repairs "Credit used, but no Used for line" and "Support holds after a restore" did their work: their rows are hidden (the server
+  keeps them, and anything of theirs waiting stays in Approvals).
+- Approvals titles say "ledger", not "books".
+
+### Removed
+- **"Reject (recorded twice)"** on money out in the app but not in the bank (the owner's decision of 26 Dec 2026). Undo M-… on the money
+  ledger (a different full admin approves) is the one way to take other money back; "Undo it in the ledger" is there instead. Correct (to
+  a bank line's amount) stays. An old reject already made still reads in the ledger; one still waiting is refused when approved.
+
+### Changed (server): Claude's seen marks need a second admin
+- The owner's decision of 26 Dec 2026. Claude's "seen in the bank" mark on a **confirmed** payment now counts (for the payout cap, the
+  nightly bank list and the money check) only after one full admin accepts it and a **different** full admin confirms it, like Claude's
+  proposals: never the admin who accepted, never the admin Claude works for, never about their own membership; while "Super admin confirms
+  alone" is on, a super admin passes the first two (kept on the mark and in the log as confirmed alone). `adminSeenDecide` takes
+  `step: 'accept' | 'confirm'` and refuses a Yes without the right step. Not seen stays one admin. A mark on a payment still waiting for its
+  check stays one admin (the payment needs its own second admin). Marks confirmed before this release still count. A person
+  cannot mark a payment seen instead (refused since 2.92.4).
+
+### Added (server)
+- `adminWaitingMoney` (full admins; read only; Claude refused): Claude's seen marks waiting for a person (one filtered read) and other
+  money waiting, with counts, for Approvals' rows; each mark says its step, who accepted it, and why this admin cannot take the next step.
+
 ## [2.92.4] - 2026-12-26
 
 **One statement, one list** (release 4 of the owner's order of 26 Dec 2026). Admins only; members see nothing new. No rule, limit or

@@ -13,6 +13,7 @@
 //     is that payment and the credit to the rand: the admin split one deposit in two (bankexplain.js).
 // Earlier parts are never stopped by this. To pay more anyway, a different full admin must approve it, with a reason (fixes.js
 // kind overBanked, adminPayoutBankedAsk). This file only reads; nothing about the money changes.
+import { isAlone, isOwnBp } from './alone.js'; // 2.92.6: Claude's seen marks need a second admin
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { db } from './core.js';
@@ -31,6 +32,34 @@ export const isCash = (p) => !!p && (p.method === 'Cash to an admin' || p.source
 export const seenCounts = (mark) => !!mark && (!mark.robot || !!(mark.ok && mark.ok.by));
 /** Claude's mark, not confirmed by a person yet (shown to full admins with "Yes, seen in the bank" and "Not seen"). */
 export const seenPending = (mark) => !!mark && !!mark.robot && !seenCounts(mark);
+/**
+ * 2.92.6 (the owner's decision of 26 Dec 2026: "Claude's seen marks need a second admin"). Claude's mark on a CONFIRMED payment takes two
+ * full admins, like Claude's proposals: one accepts it (mark.accepted), a different full admin confirms it (mark.ok); only the confirm makes
+ * it count. Neither is about their own membership; the admin Claude works for may accept but not confirm; who accepted may not confirm.
+ * While "Super admin confirms alone" is on (alone.js isAlone) a super admin passes the two rules about who (accepted it, Claude works for
+ * them), never their own membership, and it is still two steps. "Not seen" needs one admin. A mark on a payment still waiting for a check
+ * (to-check) needs one admin, as before: the payment itself still needs a second admin to confirm it. Marks already confirmed still count.
+ *   seenStep(p)                        'accept' | 'confirm' | 'one' (to-check: one admin says yes) | '' (nothing of Claude's waiting)
+ *   seenStepBlock(p, admin, step, ctx) why this admin may not take this step now, or ''. ctx: { bosses: emails Claude works for }
+ */
+export const seenStep = (p) => (!p || !seenPending(p.seenOnStatement) ? '' : p.status === 'to-check' ? 'one' : p.status !== 'confirmed' ? ''
+  : p.seenOnStatement.accepted && p.seenOnStatement.accepted.email ? 'confirm' : 'accept');
+const low = (x) => String(x || '').trim().toLowerCase();
+export function seenStepBlock(p, admin, step, { bosses = [] } = {}) {
+  if (!admin || admin.robot || admin.via) return 'Claude (the robot) cannot do this. A person must do it in the app.';
+  if (admin.role !== 'full') return 'Only full admins can do this.';
+  const now = seenStep(p), no = (p && p.no) || 'This payment';
+  if (!now) return `${no} has no mark from Claude waiting for a person. Someone may have decided it already: open the list again.`;
+  if (step === 'no') return '';
+  if (now === 'one') return '';
+  if (step !== now) return now === 'confirm' ? `${no}: an admin already accepted Claude's mark. A different full admin confirms it.` : `${no}: a full admin accepts Claude's mark first, then a different full admin confirms it.`;
+  if (isOwnBp(admin, p.bp)) return `${no} is about your own membership. A different admin must deal with it.`;
+  if (step === 'accept') return '';
+  const me = low(admin.email), alone = isAlone(admin);
+  if (!alone && me === low(p.seenOnStatement.accepted.email)) return `You accepted Claude's mark on ${no}. A different full admin must confirm it.`;
+  if (!alone && bosses.map(low).includes(me)) return `Claude works for you, so you can accept its marks but never confirm them. A different full admin confirms ${no}.`;
+  return '';
+}
 /** The payment number a credit line is about (its ref, or "(P-…)" in its words). */
 const payOf = (e) => (e && e.payNo) || (/^P-\d+$/.test(String((e && e.ref) || '')) ? String(e.ref) : (/\((?:more than due on )?(P-\d+)\)/.exec(String((e && e.reason) || '')) || [])[1] || '');
 /** The contributions a confirmed payment paid in full (applied, since 2.22) or, for an older payment, the items it was for. */

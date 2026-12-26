@@ -12,7 +12,7 @@ import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, ru
 import { addMemberAsk, roleWord, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
 import { ring, rowsNow, loadApprovals, approvalTabs, approvalsSub } from './todo.js';
 import { loadMoneyCheck, moneyLine } from './nightcheck.js';
-import { listRow, tile, foldTile, callRow, bankSub } from './moneytab.js';
+import { listRow, tile, foldTile, callRow, bankSub, checksSub } from './moneytab.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
 import { icon } from './ui.js';
@@ -200,11 +200,15 @@ export async function callsView() {
     if (S.cur === 'calls' && $('mbank')) $('mbank').innerHTML = bankRows(check, dep);
   }
 }
-/** The rows of Bank and fixes: the page (what the last nightly check found), Approvals (how many this admin may do) and the reminders. */
+/**
+ * The rows of Bank and fixes: the statement page, Checks (2.92.6: the one entry for the last nightly check, as on To do; it opens Checks
+ * on all records at the failing line), Approvals (how many this admin may do) and the reminders.
+ */
 function bankRows(check, dep) {
   // The quick wins (26 Dec 2026): one name and one number for Approvals, the page's own For me count, as on To do (todo.js approvalTabs).
   const l = check ? moneyLine(check) : null, c = approvalTabs();
-  return listRow('bankgap', 'Bank and fixes', bankSub(l, dep && dep.open ? dep.open.length : 0), l ? l.count : 0) + listRow('inbox', 'Approvals', c ? approvalsSub(c) : '', c ? c.me : 0) + listRow('reftip', 'Reference reminders');
+  return listRow('bankgap', 'Bank and fixes', bankSub(l, dep && dep.open ? dep.open.length : 0)) + listRow('fixmoney', 'Checks', checksSub(l), l && l.red ? l.count : 0, l && l.tab ? ` data-tab="${l.tab}"` : '')
+    + listRow('inbox', 'Approvals', c ? approvalsSub(c) : '', c ? c.me : 0) + listRow('reftip', 'Reference reminders');
 }
 /**
  * The activity log (More > Activity log): the latest 400 lines, and 400 older at a time with "Show older". 2.64.0: filters by who

@@ -106,9 +106,11 @@ test('two payments with their own bank lines are two real payments; one line for
   assert.match(bf.twoLines(a, b, [{ status: 'assigned', payNo: 'P-0102', date: '2026-12-03', amount: 75, lineKey: G1.key }], [own[0]]), /two real payments/);
 });
 
-test('a correction of money out: reject takes it all back; correct must be one bank line\'s amount exactly', () => {
+test('a correction of money out: correct must be one bank line\'s amount exactly; reject (recorded twice) is gone (2.92.6)', () => {
   const o = { no: 'M-0003', dir: 'out', amount: 400, status: 'confirmed' };
-  assert.deepStrictEqual(bf.otherFixPlan(o, null, { how: 'reject' }), { how: 'reject', was: 40000, now: 0, change: -40000, n: 1, line: '' });
+  // 2.92.6 (the owner, 26 Dec 2026): Undo M-… on the money ledger is the one way to take other money back.
+  assert.deepStrictEqual(bf.otherFixPlan(o, null, { how: 'reject' }), { error: bf.OTHER_REJECT_GONE });
+  assert.match(bf.OTHER_REJECT_GONE, /Undo on its row in the money ledger/);
   assert.deepStrictEqual(bf.otherFixPlan(o, null, { how: 'correct', amount: 380, line: OUT }), { how: 'correct', was: 40000, now: 38000, change: -2000, n: 1, line: OUT.key });
   assert.match(bf.otherFixPlan(o, null, { how: 'correct', amount: 370, line: OUT }).error, /money out exactly: R380\.00/);
   assert.match(bf.otherFixPlan(o, null, { how: 'correct', amount: 400, line: OUT }).error, /already R400\.00/);
@@ -209,28 +211,16 @@ test('park: the line moves to Explained (parked) with its note for admins; no me
 
 /* ---------------- money out: reject and correct, two full admins ---------------- */
 
-test('money out recorded twice: rejected by two full admins with a new entry; the first stays; made once; the asker cannot approve', async () => {
+test('money out recorded twice: Reject is refused since 2.92.6 (Undo M-… on the ledger is the one way); nothing is asked or changed', async () => {
   const g0 = await gap();
   assert.deepStrictEqual(grp(g0, 'outApp').rows.flatMap((x) => x.refs).sort(), ['M-0003', 'M-0009']);
   assert.strictEqual((await asRobot('adminOtherCorrect', { no: 'M-0009', how: 'reject', st: ST, reason: 'Recorded twice' })).status, 403);
   await assert.rejects(adminOtherCorrect(as('two', { no: 'M-0009', how: 'reject', st: ST })), /Say why/);
-  const a = await adminOtherCorrect(as('two', { no: 'M-0009', how: 'reject', st: ST, reason: 'Recorded twice' }));
-  assert.ok(a.waiting);
-  assert.strictEqual(docs[`${S}/ledger/oth-M-0009-fix1`], undefined, 'nothing changes until approved');
-  await assert.rejects(adminFixDecide(as('two', { no: a.no, decision: 'confirmed' })), /You asked for this yourself/);
-  const ok = await adminFixDecide(as('three', { no: a.no, decision: 'confirmed' }));
-  assert.deepStrictEqual([ok.result.was, ok.result.now], [200, 0]);
-  const e = docs[`${S}/ledger/oth-M-0009-fix1`];
-  assert.deepStrictEqual([e.dir, e.kind, e.amount, e.fixes, e.day], ['out', 'otherFix', -200, 'oth-M-0009', '2026-12-10']);
-  assert.strictEqual(docs[`${S}/ledger/oth-M-0009`].amount, 200, 'the first entry is never changed');
-  assert.ok(docs[`${S}/fixRuns/${a.no}`], 'made once');
-  assert.strictEqual(docs[`${S}/others/M-0009`].status, 'confirmed');
-  const entries = pick('ledger');
-  assert.strictEqual(ledger.ledgerTotals(entries).out, 400, 'money out is R400 now, not R600');
-  assert.deepStrictEqual(ledger.ledgerCheck(entries, [], [], { others: pick('others') }), { ok: true, missing: [], wrong: [], extra: [] });
-  assert.ok(!grp(await gap(), 'outApp').rows.some((x) => x.refs.includes('M-0009')));
-  // Asked again: it is already R0.
-  await assert.rejects(adminOtherCorrect(as('two', { no: 'M-0009', how: 'reject', st: ST, reason: 'Again' })), /not in "Money out in the app, not in the bank"/);
+  const before = Object.keys(docs).filter((k) => k.startsWith(`${S}/fixes/`) || k.startsWith(`${S}/ledger/`)).length;
+  await assert.rejects(adminOtherCorrect(as('two', { no: 'M-0009', how: 'reject', st: ST, reason: 'Recorded twice' })), /Reject \(recorded twice\) is no longer here/);
+  assert.strictEqual(Object.keys(docs).filter((k) => k.startsWith(`${S}/fixes/`) || k.startsWith(`${S}/ledger/`)).length, before, 'nothing asked, nothing in the ledger');
+  assert.strictEqual(docs[`${S}/ledger/oth-M-0009-fix1`], undefined);
+  assert.ok(grp(await gap(), 'outApp').rows.some((x) => x.refs.includes('M-0009')), 'it stays for Undo on the ledger');
 });
 
 test('money out with the wrong amount: corrected to the bank line, and the line and the entry agree to the cent', async () => {
@@ -286,7 +276,7 @@ test('the page: ticks and one button in the groups to record from; each fix butt
   assert.match(b('undone', row({ undone: 'P-0101' }), { super: true }), /data-bgrestore="P-0101" aria-label="Restore P-0101">Restore</);
   assert.strictEqual(b('undone', row({ undone: 'P-0101' }), { super: false }), '', 'a super admin restores');
   assert.match(w.rowNote('undone', row({ undone: 'P-0101' }), {}), /A super admin restores it here/);
-  assert.match(b('outApp', row({ refs: ['M-0003'], amount: -40000 })), /data-bgreject="outApp:0">Reject<\/button>.*data-bgcorrect="outApp:0">Correct</);
+  assert.match(b('outApp', row({ refs: ['M-0003'], amount: -40000 })), /data-bgcorrect="outApp:0">Correct<\/button>.*data-go="ledger">Undo it in the ledger</);
   assert.strictEqual(b('outApp', row({ refs: ['C-0001'] })), '', 'a payout is fixed on its own page');
   assert.match(b('dateFar', row({ refs: ['P-0101'], paidOn: '2026-11-01', bankDay: '2026-12-06' }), { super: true }), /data-bgdate="dateFar:0" aria-label="Set the paid date to 6 Dec 2026">Use bank date</);
   assert.strictEqual(b('dateFar', row({ refs: ['P-0101', 'P-0102'], bankDay: '2026-12-06' }), { super: true }), '', 'one payment at a time');

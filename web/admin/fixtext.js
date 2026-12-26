@@ -23,6 +23,8 @@ export const TOOLS = Object.freeze([
   ['usedLine', 'credit', 'Credit used, but no "Used for" line', 'adminUsedLineRepair', 'usedLine'],
   ['holdChain', 'holds', 'Support holds after a restore', 'adminHoldChainRepair', 'holdChain'],
 ]);
+/** 2.92.6, checks made simple: the repairs whose rows are hidden on Checks on all records (their work is done; the server keeps them). */
+export const HIDDEN_TOOLS = Object.freeze(['usedLine', 'holdChain']);
 export const DROP = Object.freeze({ bankLines: 'adminBankRepairDrop', moneyOut: 'adminBookOutDrop' });
 export const PLACEHOLDER = Object.freeze({
   bankLines: 'Nightly bank check: lines tied to the wrong payment, copies',

@@ -289,8 +289,11 @@ test('2.47.0: Needs your approval is on To do; only Confirm with one tap is off 
   assert.deepStrictEqual(moved('todo', FULL, 'credits'), { v: 'todo', tab: 'confirm', at: 'credits' });
   assert.deepStrictEqual(moved('othertasks', FULL), { v: 'todo', tab: 'confirm' });
   assert.deepStrictEqual(moved('othertasks', LIMITED), { v: 'more' }, 'limited admins never see it');
-  assert.deepStrictEqual([OWNER, FULL, LIMITED].map((w) => moved('othertools', w).v), ['othertools', 'more', 'more'], 'Other tools is for super admins');
-  assert.strictEqual(NAV_GROUP.othertools, 'more');
+  // 2.92.6: Other tools is a fold at the end of Checks on all records (super admins); the old name opens it there.
+  assert.deepStrictEqual([OWNER, FULL, LIMITED].map((w) => moved('othertools', w)), [{ v: 'fixmoney', at: 'tools' }, { v: 'more' }, { v: 'more' }], 'Other tools is for super admins');
+  assert.strictEqual(NAV_GROUP.othertools, 'calls');
+  // 2.92.6: the Nightly check page is folded into Checks on all records; the old name opens it (full admins).
+  assert.deepStrictEqual([FULL, LIMITED].map((w) => moved('nightcheck', w)), [{ v: 'fixmoney' }, { v: 'todo' }]);
   // Who may approve what is the same: my own ask stays out of Needs your approval, and the two groups stay for full admins.
   assert.strictEqual(todoRows({ fixes }, null, true, 'b@example.test').find((r) => r.key === 'second').n, 0);
   assert.ok(FIN_LISTS.includes('second') && FIN_LISTS.includes('confirm'));
@@ -309,7 +312,8 @@ test('2.47.0: the admin site draws Needs your approval above the next card, what
   assert.match(shell, /const o = \$\('nb-more'\), k = full\(\) \? otherCount\(\) : 0;/);
   assert.match(html, /data-go="more" data-nav="more">[\s\S]*?<b class="badge nb zero" id="nb-more">0<\/b><\/button>/);
   assert.match(app, /\['Tasks', \[\['othertasks', 'Confirm with one tap', 'fin'\]\]\]/); // 2.90.0: Fix the money is in Money
-  assert.match(app, /\['othertools', 'Other tools', 'super'\]/);
+  assert.doesNotMatch(app, /\['othertools', 'Other tools', 'super'\]/, '2.92.6: Other tools is a fold on Checks on all records');
+  assert.match(fix, /Other tools \(super admin\)/);
   assert.doesNotMatch(fix, /adminFixDecide/, 'fixes are approved in To do, not in Fix the money');
   assert.doesNotMatch(read('week.js'), /Open contributions|Boost planning/, 'contributions are only on Money');
 });
@@ -393,9 +397,9 @@ test('2.91.2: Errors and slow calls and Storage and backups are one App health p
   assert.match(app, /\['health', 'App health', 'superOrOwner'\]/);
   assert.match(app, /if \(v === 'health'\) return healthView\(to\.at \|\| tab\);/);
   assert.match(h, /\(sup \|\| owner\) && \['problems'/); assert.match(h, /sup && \['storage'/); assert.match(h, /owner && \['numbers'/);
-  // More has 11 items now (14 before): count the MORE list.
+  // More has 10 items now (14 before; 2.92.6: Other tools is on Checks on all records): count the MORE list.
   const more = app.slice(app.indexOf('const MORE = ['), app.indexOf('const mayOpen'));
-  assert.strictEqual([...more.matchAll(/\['\w+', '[^']+', '\w+'\]/g)].length, 11);
+  assert.strictEqual([...more.matchAll(/\['\w+', '[^']+', '\w+'\]/g)].length, 10);
 });
 
 test('2.91.2: This week keeps four numbers at the top; the owner\'s numbers are in App health', async () => {

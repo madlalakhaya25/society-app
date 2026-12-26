@@ -147,7 +147,14 @@ function audit() {
   // 2.91.0: it is the one Approvals page. The family payment is a door only (no tick box, nothing to approve in it), and one fix opens
   // to its own card with Approve; what this admin asked for is under With others.
   const ap = await a.evaluate(() => ({ doors: document.querySelectorAll('#ap .apdoor[data-go="topay"]').length, tick: document.querySelectorAll('#apsec-family + .card [data-aptick], #apsec-family + .card input').length,
-    fixes: [...document.querySelectorAll('#ap [data-apopen^="fix:"]')].map((b) => b.dataset.apopen) }));
+    fixes: [...document.querySelectorAll('#ap [data-apopen^="fix:"]')].map((b) => b.dataset.apopen),
+    // 2.92.6: Claude's seen marks and other money waiting are rows here, not on other pages. A seen mark needs two admins (the owner,
+    // 26 Dec 2026), so it is never under One admin is enough.
+    seen: !!document.querySelector('#apsec-records + .card [data-apopen="seen:P-0452"]') && !document.querySelector('#apsec-one + .card [data-apopen^="seen:"]'), other: !!document.querySelector('#apsec-money + .card [data-apopen="other:M-0003"]') }));
+  if (!ap.seen || !ap.other) { payBad = true; console.log('APPROVALS (2.92.6): expected Claude\'s seen mark and other money waiting as rows; got ' + JSON.stringify(ap)); }
+  await a.click('#ap [data-apopen="other:M-0003"]').catch(() => {}); await a.waitForTimeout(200);
+  if (!(await a.$('#ap [data-apother="M-0003"][data-step="confirm"]')) || !(await a.$('#ap [data-apother="M-0003"][data-step="reject"]'))) { payBad = true; console.log('APPROVALS (2.92.6): other money opens with Confirm and Reject'); }
+  await shot(a, 'a-approval-othermoney'); await a.click('#ap [data-apopen="other:M-0003"]').catch(() => {});
   if (ap.fixes[0]) await a.click(`#ap [data-apopen="${ap.fixes[0]}"]`);
   ap.approve = await a.evaluate(() => document.querySelectorAll('#ap [data-fix][data-ok="1"]').length); await shot(a, 'a-approval-fix');
   await a.click('#ap [data-aptab="others"]'); ap.mine = await a.evaluate(() => !!document.getElementById('apsec-mine')); await shot(a, 'a-approval-others');
@@ -182,10 +189,16 @@ function audit() {
   const fmx = await a.evaluate(() => ({ rows: document.querySelectorAll('#fm details.fmrow').length, open: document.querySelectorAll('#fm details.fmrow[open]').length, waiting: document.querySelectorAll('#fm [data-go="todo"][data-tab="second"]').length, approve: document.querySelectorAll('#fm [data-fmok]').length }));
   if (!fmx.rows || fmx.open || fmx.waiting !== 1 || fmx.approve) { payBad = true; console.log('FIX THE MONEY (2.47.0): expected closed lines and one row to To do for what waits; got ' + JSON.stringify(fmx)); }
   else console.log('ok: Fix the money: ' + fmx.rows + ' lines');
-  // 2.49.0: a problem says which members it affects, and each thing found opens to its facts.
-  await a.click('#fm [data-fmrow="c-bank"] summary').catch(() => {}); await a.waitForTimeout(200); await a.click('#fm [data-fmrow="c-bank"] details.case summary').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-fixmoney-check');
-  const fc = await a.evaluate(() => ({ chips: document.querySelectorAll('#fm [data-fmrow="c-bank"] .bpchip').length, cases: document.querySelectorAll('#fm [data-fmrow="c-bank"] details.case').length, facts: document.querySelectorAll('#fm details.case[open] .cfacts > div').length }));
-  if (fc.chips !== 2 || fc.cases !== 2 || !fc.facts) { payBad = true; console.log('FIX THE MONEY (2.49.0): expected 2 members affected and 2 lines that open to their facts; got ' + JSON.stringify(fc)); }
+  // 2.92.6, checks made simple: the 14 nightly checks are 6 lines; a line that failed is closed with what is wrong, the count, the amount
+  // and one button; opened, one line per thing found, each with its own button, and its facts behind "Facts". What passed is one line.
+  const ck = await a.evaluate(() => ({ lines: [...document.querySelectorAll('#fm .ckline')].map((l) => l.dataset.fmrow).join('|'), go: document.querySelectorAll('#fm [data-fmrow="c-bank"] .ckgo button').length,
+    fine: ((document.querySelector('#fm-fine summary') || {}).textContent || '').trim(), run: !!document.getElementById('fm-run') }));
+  if (ck.lines !== 'c-credit|c-statement|c-bank' || ck.go !== 1 || !/^11 of 14 fine$/.test(ck.fine) || !ck.run) { payBad = true; console.log('CHECKS (2.92.6): expected 3 lines that failed (credit, statement, bank), one button on a closed line, "11 of 14 fine" and Run it now; got ' + JSON.stringify(ck)); }
+  await shot(a, 'a-checks-closed');
+  await a.click('#fm [data-fmrow="c-bank"] details.fmrow > summary').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-fixmoney-check');
+  await a.click('#fm [data-fmrow="c-bank"] .ckitem details.ckfacts > summary').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-checks-facts');
+  const fc = await a.evaluate(() => ({ items: document.querySelectorAll('#fm [data-fmrow="c-bank"] .ckitem').length, buttons: document.querySelectorAll('#fm [data-fmrow="c-bank"] .ckitem .mcact button').length, facts: document.querySelectorAll('#fm .ckfacts[open] .cfacts > div').length, grey: document.querySelectorAll('#fm [data-fmrow="c-bank"] .ckgrey').length }));
+  if (fc.items !== 2 || fc.buttons !== 2 || !fc.facts || fc.grey > 1) { payBad = true; console.log('CHECKS (2.92.6): expected 2 things found, each with its own button, facts behind Facts, and at most one grey line; got ' + JSON.stringify(fc)); }
   await a.click('#fm [data-fmrow="t-moneyOut"] summary').catch(() => {}); await a.click('#fm [data-fmcheck="moneyOut"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-fixmoney-moneyout');
   if (!(await a.$('#fmr-moneyOut #fms-moneyOut'))) { payBad = true; console.log('FIX THE MONEY (2.41.0): Check on Money out did not show the list and Send for approval'); }
   // 2.71.0: bulk ticking on the money fix screens. Bank vs app: Tick all above the likely ties with the count on the button; the "In

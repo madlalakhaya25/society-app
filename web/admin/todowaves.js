@@ -5,7 +5,7 @@
 
 /** Server calls that only read. Any other call may change what To do shows, so an answer from before it is never used again. */
 const READS = new Set(['adminDoubles', 'adminTodoExtras', 'adminAlerts', 'adminDuplicates', 'adminTodoMore', 'adminMoneyCheck', 'adminRoster', 'adminPayHistory', 'adminFileLink',
-  'adminPayoutHeld', 'adminPayoutBanked', 'adminLine', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminDeposits', 'adminSeenPending', 'adminClaudeFlags']); // 2.84.2: Claude's flags (a read)
+  'adminPayoutHeld', 'adminPayoutBanked', 'adminLine', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminDeposits', 'adminSeenPending', 'adminClaudeFlags', 'adminWaitingMoney']); // 2.84.2: Claude's flags (a read)
 // 2.85.2: adminProposals is a read when it only asks what waits (op 'waiting', To do's line); the page's own list may put right a stopped confirm.
 export const onlyReads = (name, data) => READS.has(name) || (name === 'adminProposals' && !!data && data.op === 'waiting');
 
