@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.99.1] - 2026-12-26
+
+**Two small faults, found while building the laptop layout.** No rule, limit, amount or server call changed.
+
+### Fixed
+- **Members: Pay that could not load** showed the card with Try again, and under it the empty steps with no bank details and a working "I
+  have paid. Next". Now there is only the card, and Back. Try again opens step 1 as usual. A member whose Pay has loaded before keeps the
+  steps when the signal is gone and can still save a payment on the phone, as before; Try again no longer clears a payment they have begun.
+  A slow answer that comes after a newer one changes nothing. The page for helping someone pay and the pay link were already right.
+- **Both sites: Back returned to a place 57 to 100px off** on a page with an opened row (Help, for example). The browser moved the page by itself
+  while it was put back; that is now off until the page is back or the person touches it.
+
+### Technical
+- `keepplace.js` sets `overflow-anchor: none` on the page, and on lists that scroll on their own, only while it puts the page back. The Back
+  check now allows 3px in place of 60px, with the browser as people have it.
+
 ## [2.99.0] - 2026-12-26
 
 **The member site on a computer** (the owner, 26 Dec 2026: "big screen or laptop looks not proper, like small screen just enlarged").

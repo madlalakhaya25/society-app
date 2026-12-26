@@ -91,10 +91,29 @@ module.exports = async ({ browser, handle, BASE, ok, seen, go, fails }) => {
   await b.evaluate(() => { document.querySelectorAll('#v-help details')[2].open = true; window.scrollTo(0, 300); });
   await b.click('#topnav [data-go="family"]').catch(() => {}); await seen(b, '#v-family:not(.hide)'); await b.evaluate(() => document.querySelector('#v-family .backtop').click());
   ok(await until(() => !document.getElementById('v-help').classList.contains('hide') && document.querySelectorAll('#v-help details')[2].open), 'wide: Back returns to Help with the row open');
-  // The place, to the pixel. Without the browser's own scroll anchoring: with it a page comes back up to 100px off, on a phone too
-  // (keepplace.js, not this layout; nav.cjs checks it within 60px on a phone).
-  await b.evaluate(() => { document.documentElement.style.overflowAnchor = 'none'; window.scrollTo(0, 300); }); await go(b, 'family'); await seen(b, '#v-family:not(.hide)'); await b.goBack();
+  // The place, to the pixel, with the browser's own scroll anchoring on, as people have it (2.99.1: keepplace.js switches it off only
+  // while it puts the page back). The wait: the browser has settled after the row opened, so 300 is where the page is left.
+  await b.waitForTimeout(300); await b.mouse.wheel(0, 1); await b.waitForTimeout(200); await b.evaluate(() => window.scrollTo(0, 300)); await b.waitForTimeout(150);
+  await go(b, 'family'); await seen(b, '#v-family:not(.hide)'); await b.goBack();
   ok(await until(() => !document.getElementById('v-help').classList.contains('hide') && Math.abs(scrollY - 300) < 3), 'wide: Back returns to the same place on the page');
+  ok(await b.evaluate(() => document.documentElement.style.overflowAnchor) === 'none', 'wide: no scroll anchoring while the page is put back');
+  await b.mouse.wheel(0, 1); ok(await until(() => document.documentElement.style.overflowAnchor === ''), 'wide: and it is on again when the person scrolls');
+
+  // 2.99.1: Pay that cannot load is only the card with Try again; once loaded, no signal never clears a payment begun.
+  const f = await open('BP-0108'); let off = true; await f.route('http://127.0.0.1:54321/**', (r) => (off ? r.abort() : r.fallback()));
+  const card = '#pay-fail [data-fail]', only = async () => await seen(f, card) && !(await f.isVisible('#pay-body')) && !(await f.isVisible('#pay-hold'));
+  const again = async () => { await f.click(card); await f.waitForSelector('#loader.hide', { state: 'attached', timeout: 9000 }); await f.waitForTimeout(200); };
+  await go(f, 'pay'); ok(await only(), 'wide: Pay that cannot load shows only the card');
+  await f.setViewportSize({ width: 1000, height: 900 }); await f.waitForTimeout(200); await f.setViewportSize({ width: 1280, height: 900 }); await f.waitForTimeout(200);
+  ok(await only() && !(await f.evaluate(() => document.getElementById('v-pay').classList.contains('side'))), 'wide: and still after the window changes');
+  await again(); ok(await only(), 'wide: Try again with no signal: the card again');
+  off = false; await again(); ok(!(await f.isVisible(card)) && await steps(f) === 'open waits waits' && await f.inputValue('#pay-amt') === '140', 'wide: Try again with signal opens Pay at its first step');
+  await go(f, 'home'); await seen(f, '#v-home:not(.hide)'); off = true; await go(f, 'pay'); await seen(f, card);
+  ok(await f.isVisible('#pay-bank') && await steps(f) === 'open waits waits', 'wide: Pay loaded before keeps its steps with no signal');
+  await next(f); await f.fill('#pay-amt', '75'); await f.click('#pay-next2'); await f.setInputFiles('#pay-file', path.join(__dirname, 'slip.png')); await seen(f, '#pay-prev:not(.hide)');
+  const typed = async () => await f.inputValue('#pay-amt') === '75' && await f.isVisible('#pay-prev') && await steps(f) === 'open open open';
+  await again(); ok(await f.isVisible(card) && await typed(), 'wide: Try again with no signal keeps the payment begun');
+  off = false; await again(); ok(!(await f.isVisible(card)) && await typed(), 'wide: and with signal only the card goes');
 
   // What is sent is what the page says, and "Is this a cash deposit slip?" (2.75.0, a photo taken here) changes the way of paying
   // without closing step 3.
@@ -109,5 +128,5 @@ module.exports = async ({ browser, handle, BASE, ok, seen, go, fails }) => {
   ok(await seen(sent, '#v-done:not(.hide)'), 'wide: the proof is sent and the thank-you page opens');
   await sent.goBack(); ok(await seen(sent, '#v-home:not(.hide)'), 'wide: Back on the thank-you page goes to the screen before Pay');
   ok(/"amount":140\b/.test(body) && /"method":"Cash deposit"/.test(body), 'wide: the amount and the way of paying sent are those on the page: ' + ((body.match(/"(amount|method)":[^,}]*/g)) || []).join(' '));
-  for (const pg of [out, quiet, p, link, b, sent]) await pg.context().close();
+  for (const pg of [out, quiet, p, link, b, f, sent]) await pg.context().close();
 };
