@@ -23,7 +23,7 @@ import { adminUntieHand } from '../../supabase/functions/api/lib/adminbanktools.
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 
-const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
+const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => rules.saDay(NOW - d * DAY); // the South African day, as the app counts it
 const K1 = 'L00000000000000a1', K2 = 'L00000000000000b2', K3 = 'L00000000000000c3', K4 = 'L00000000000000d4', K5 = 'L00000000000000e5';
 const HAND_AT = ago(20), ENTRY = `crd-BP-0002-${HAND_AT.getTime()}`;
 const adm = (n, more = {}) => ({ name: `Admin ${n}`, email: `${n}@test.local`, role: 'full', popia: { version: '1', acceptedAt: ago(30) }, ...more });

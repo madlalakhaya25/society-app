@@ -20,7 +20,7 @@ import { everDecided } from '../../supabase/functions/api/lib/banktools.js';
 import { payerText } from '../../supabase/functions/api/lib/payers.js';
 import { saDay } from '../../supabase/functions/api/lib/rules.js';
 
-const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
+const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => saDay(NOW - d * DAY); // the South African day, as the app counts it
 const KA = 'L00000000000000a1', KT = 'L00000000000000b2', KI = 'L00000000000000c3', KF = 'L00000000000000d4', KO = 'L00000000000000e5';
 const adm = (n, more = {}) => ({ name: `Admin ${n}`, email: `${n}@test.local`, role: 'full', popia: { version: '1', acceptedAt: ago(30) }, ...more });
 const as = (who, data) => ({ auth: { token: { email: `${who}@test.local`, email_verified: true } }, data: { sid: 'demo', ...data } });
