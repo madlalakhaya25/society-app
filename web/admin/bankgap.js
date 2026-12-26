@@ -32,7 +32,7 @@ import { tickBarHtml, tieLabel, wireTicks } from './ticks.js';
 import { wireFixes } from './bankacts.js';
 import { parseCsvStatement, isCsvFile } from './bankcsv.js';
 import { byAppHtml, wireByApp } from './autoties.js'; // 2.72.0: "N tied by the app"
-import { sectionsOf, chipCounts, bankHead, dressBtns, ROW_TITLE, todoWords } from './bankplaces.js';
+import { sectionsOf, chipCounts, bankHead, sectionOf, dressBtns, ROW_TITLE, todoWords } from './bankplaces.js';
 
 /** Cents as "R1,344.30", always with the cents (the server sends cents, so nothing is rounded twice; as lib/banklines.js rands). */
 export const rc = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
@@ -60,10 +60,15 @@ const span = (g) => `${day(g.from)} to ${day(g.to)}`;
  * page again after every fix: { who, box (its element, with its buttons), open }. null: none chosen yet (or by another admin).
  */
 let CMP = null;
+/** The sections an admin opened, so they are open again when the page is drawn after a fix. Emptied when another statement is chosen. */
+const OPEN = new Set();
 const lineCheck = `<details class="acc grp" id="mc-fold"><summary><span>Line by line check</span></summary><p class="muted accnote">The whole statement against the app: totals, paid twice, odd amounts, and the work list for Excel. "Save this check" is here too.</p>
     <div id="mc-out"><div class="card"><p>Choose a statement and it is checked line by line as well.</p><label for="bg-f" class="btn alt sm">Choose the statement</label></div></div></details>`;
 
-/** Bank and fixes, This statement. at 'compare': open at the line by line check (old links to Check the bank statement). */
+/**
+ * Bank and fixes, This statement. at 'compare': open at the line by line check (old links to Check the bank statement); a section or a
+ * group ('match', 'likely'): open there.
+ */
 export async function bankGapView(id, at = '') {
   if (!full()) return todoView();
   if (CMP && $('mc-fold')) CMP.open = $('mc-fold').open;
@@ -77,7 +82,11 @@ export async function bankGapView(id, at = '') {
   let r;
   try { r = await run('adminBankGap', id ? { id } : {}, false); } catch (e) { if (!$('bg-out')) return; $('bg-out').innerHTML = `<p class="msg err">${esc(e.message)}</p><button class="btn alt" type="button" id="bg-again">Try again</button>`; $('bg-again').onclick = () => bankGapView(id, at); return; }
   if (!$('bg-out')) return; // another page was opened while it was adding up
+  const sec = sectionOf(at);
+  if (sec) OPEN.add(sec);
   paint(r, id);
+  const el = sec && document.querySelector(`[data-bxsec="${sec}"]`);
+  if (el) el.scrollIntoView({ block: 'start' });
   if (at === 'compare') $('mc-fold').scrollIntoView({ block: 'start' });
 }
 
@@ -206,8 +215,8 @@ function likelyHtml(r) {
     <p class="muted">${esc(todoWords(g.todo))} A tie is a note that the bank line is this payment's money: no money moves.</p></div>`;
 }
 
-/** How many rows of a group are drawn: more than this and the group is a closed fold of its own, so the page stays short. */
-const FEW = 6, SHOWN = 20;
+/** How many rows of a group are drawn at first; the rest with Show all. */
+const SHOWN = 20;
 const tiesOf = (r, id) => r.gap.ties.filter((t) => t.tier === id).length;
 /** How many things a group is: 'certain' and 'likely' count ties (a tie is a bank line and a payment: two rows), the others rows. */
 const countOf = (r) => (x) => (x.id === 'likely' ? likelyTies(r).ties.length : x.id === 'certain' ? tiesOf(r, 'certain') || x.count : x.count);
@@ -226,18 +235,24 @@ function rowsHtml(r, x, how) {
     ${shown.map((row, i) => rowHtml(x.id, row, i, x)).join('')}
     ${x.id !== 'certain' && x.rows.length > shown.length ? `<button class="btn alt sm" type="button" data-bgall="${x.id}">Show all ${x.rows.length + (x.more || 0)}</button>` : ''}${how && words ? `<details class="mhow">${words}` : ''}`;
 }
-/** A group in its section: its rows, or (many, or parked) one closed line that opens to them. */
-function groupHtml(r, x, how) {
+/** A group in its section: its rows. Parked lines (nothing to do now) are one closed line of their own beside other groups. */
+function groupHtml(r, x, how, alone) {
   const n = countOf(r)(x), html = rowsHtml(r, x, how);
-  if (n <= FEW && x.id !== 'parked') return `<div class="bggrp" data-bggrp="${x.id}">${html}</div>`;
-  return `<details class="bggrp bxmany" data-bggrp="${x.id}"><summary><span class="bxt">${esc(ROW_TITLE[x.id] || x.title)}<small>${n} ${n === 1 ? 'line' : x.id === 'likely' || x.id === 'certain' ? 'ties' : 'lines'}</small></span><b class="amt">${net(x.net)}</b></summary>${html}</details>`;
+  if (x.id !== 'parked' || alone) return `<div class="bggrp" data-bggrp="${x.id}">${html}</div>`;
+  return `<details class="bggrp bxmany" data-bggrp="${x.id}"><summary><span class="bxt">${esc(ROW_TITLE[x.id] || x.title)}<small>${n} ${n === 1 ? 'line' : 'lines'}</small></span><b class="amt">${net(x.net)}</b></summary>${html}</details>`;
+}
+/** A section, closed: what to do, how many and the amount; one tap opens its rows. */
+function sectionHtml(r, x) {
+  const kept = x.groups.filter((y) => !y.fix).reduce((t, y) => t + y.count, 0), last = x.groups.filter((z) => TICK_GROUPS.includes(z.id)).pop();
+  return `<details class="card bxlist bxsec" data-bxsec="${x.id}" data-dir="${x.dir}"><summary><span class="bxt">${esc(x.title)}<small>${[x.n ? `${x.n} to look at` : '', kept ? `${kept} parked` : ''].filter(Boolean).join(' · ')}</small></span><b class="amt">${net(x.net)}</b></summary>
+    ${x.groups.map((y) => groupHtml(r, y, y === last, x.groups.length === 1)).join('')}</details>`;
 }
 /** The whole list of one statement (pure): the sections by what to do, Explained, and the sum that shows they are the whole gap. */
 export function listHtml(r) {
   const g = r.gap, s = sectionsOf(g, countOf(r)), n = chipCounts(s.sections), pct = shareExplained(g);
   const chip = (dir, label, k) => `<button type="button" class="chip2${dir ? '' : ' on'}" data-bxdir="${dir}" aria-pressed="${dir ? 'false' : 'true'}">${label}<b>${k}</b></button>`;
   return `${n.all ? `<div class="chips bxchipsbar">${chip('', 'All', n.all)}${chip('in', 'Money in', n.in)}${chip('out', 'Money out', n.out)}</div>` : '<p class="msg ok">Nothing to fix.</p>'}
-    ${s.sections.map((x) => `<div class="bxsec" data-bxsec="${x.id}" data-dir="${x.dir}"><h2 class="sec">${esc(x.title)} <small>${x.n ? `${x.n} · ` : ''}${net(x.net)}</small></h2><div class="card bxlist">${x.groups.map((y) => groupHtml(r, y, y === x.groups.filter((z) => TICK_GROUPS.includes(z.id)).pop())).join('')}</div></div>`).join('')}
+    ${s.sections.map((x) => sectionHtml(r, x)).join('')}
     ${s.explained.groups.length ? `<details class="acc grp" id="bg-exp"><summary><span>Explained <span class="accn">· ${s.explained.n} · ${net(s.explained.net)}</span></span></summary>
       ${s.explained.groups.map((x) => `<h3 class="bxh">${esc(x.title)} <small>${x.count} · ${net(x.net)}</small></h3><div class="card bxlist"><div class="bggrp" data-bggrp="${x.id}">${rowsHtml(r, x)}</div></div>`).join('')}</details>` : ''}
     <div class="card bxsum" id="bg-sum"><h2>What makes up the gap</h2>${facts([['To fix', net(s.fixNet)], ['Explained', net(s.explained.net)], ['Together', `<b>${net(s.all)}</b>`], ['Bank', rc(g.bank)], ['App', rc(g.app)], ['Apart', `<b>${net(g.apart)}</b>`]])}
@@ -252,10 +267,11 @@ function paint(r, id) {
     return;
   }
   const head = g.head, fixes = g.groups.filter((x) => x.fix).length;
+  const look = chipCounts(sectionsOf(g, countOf(r)).sections).all; // the same count as the All button and the sections
   box.innerHTML = `<div class="card bghead${head.ok && (g.apart || !fixes) ? ' ok' : ''}">
       ${r.statements.length > 1 ? `<label for="bg-st" class="sr-only">Statement</label><select id="bg-st">${r.statements.map((s) => `<option value="${esc(s.id)}"${s.id === g.id ? ' selected' : ''}>${esc(`${day(s.from)} to ${day(s.to)}`)}${s.lines ? '' : ' (lines not saved)'}</option>`).join('')}</select>` : `<p class="muted">Statement ${esc(span(g))}</p>`}
       ${g.apart ? `<p class="bgbig">${rc(g.apart)} ${head.ok ? 'apart, all explained' : 'to explain'}</p>` : zeroApartHtml(g, fixes, rc, fixes ? '' : markSvg())}
-      <label for="bg-f" class="btn sm">Upload a newer statement</label><p class="muted bxsmall">The PDF or the CSV file from Capitec. It is read on this phone.</p></div>
+      ${look ? `<p class="bxn"><b>${look} to look at</b> in this statement</p>` : ''}<label for="bg-f" class="btn sm">Upload a newer statement</label><p class="muted bxsmall">The PDF or the CSV file from Capitec. It is read on this phone.</p></div>
     ${listHtml(r)}
     <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. The list is in the order of what you must do; tap a line to see its facts and its buttons.</p><p>"Explained" lines are fine as they are (a date in another statement, a bank fee, a note an admin saved). To fix and Explained together are always the whole gap.</p><p>A tie says which payment a bank line is. It never moves money and never confirms a payment. The app ties a line itself only when it is certain: the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits; or the same member paid the same amount more than once and the lines and payments pair up in date order; or a cash batch's code and exact total are on the line. Put back takes a tie off; the app then leaves that line to you. A super admin can switch this off.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Cash deposits (marked "Cash deposit") are looked for on the slip's date, one day either side, at exactly the slip's amount. The app ties one itself only when the BP number or the reference typed on the slip is in the line and nothing else fits. The depositor's name, or the times on several slips of the same amount and day (the bank lists a day's lines in order), only suggest a tie: two admins decide.</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>`;
   wire(r, id);
@@ -264,13 +280,18 @@ function paint(r, id) {
 function wire(r, id) {
   const box = $('bg-out'), g = r.gap, again = () => bankGapView(g.id || id);
   const grp = (gid) => g.groups.find((x) => x.id === gid);
-  // Money in or money out: only which lines are shown. The sum under the list is always of all of them.
+  box.querySelectorAll('[data-bxsec]').forEach((d) => {
+    d.open = OPEN.has(d.dataset.bxsec);
+    d.addEventListener('toggle', () => (d.open ? OPEN.add(d.dataset.bxsec) : OPEN.delete(d.dataset.bxsec)));
+  });
+  // Money in or money out: only those sections, opened. Nothing is closed for the admin, so ticked rows stay in view. The sum under the
+  // list is always of all of them.
   box.querySelectorAll('[data-bxdir]').forEach((b) => { b.onclick = () => {
     box.querySelectorAll('[data-bxdir]').forEach((c) => { const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
-    box.querySelectorAll('[data-bxsec]').forEach((e) => { e.hidden = !!b.dataset.bxdir && !!e.dataset.dir && e.dataset.dir !== b.dataset.bxdir; });
+    box.querySelectorAll('[data-bxsec]').forEach((e) => { e.hidden = !!b.dataset.bxdir && !!e.dataset.dir && e.dataset.dir !== b.dataset.bxdir; if (b.dataset.bxdir && !e.hidden) e.open = true; });
   }; });
   oneOpen(box);
-  if ($('bg-st')) $('bg-st').onchange = () => bankGapView($('bg-st').value);
+  if ($('bg-st')) $('bg-st').onchange = () => { OPEN.clear(); bankGapView($('bg-st').value); };
   box.querySelectorAll('[data-bgmain]').forEach((b) => { b.onclick = async () => {
     const what = b.dataset.bgmain;
     if (what === 'upload') return $('bg-f').click();

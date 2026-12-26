@@ -685,22 +685,22 @@ const ADMIN = {
     await d.say('Tap Money, then Bank and fixes.'); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]');
     await d.see('.bghead'); await d.say('At the top: the money still to explain.', 3000);
     await d.see('label[for="bg-f"]'); await d.say('The statement can be the PDF, or the CSV file from the Capitec app.', 3400); // 2.59.0
-    await d.scroll('[data-bggrp="waiting"]'); await d.say('Below, the difference is split by what you must do. Tap a line to see its facts and its buttons.', 4200);
-    await d.scroll('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.say('Lines the app is sure about: tap Tie now. A tie is only a note. No money moves.', 4000);
+    await d.scroll('[data-bxsec="match"]'); await d.say('Below, the difference is split by what you must do. Tap one to open it, then a line to see its facts and its buttons.', 4200);
+    await d.tap('[data-bxsec="match"] > summary'); await d.scroll('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.say('Lines the app is sure about: tap Tie now. A tie is only a note. No money moves.', 4000);
     await d.tap('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.wait(1200);
     // 2.59.0 (R3): where the likely ties come from.
     await d.tap('.bgtiebox:has([data-bgforget]) summary'); await d.scroll('[data-bgforget]');
     await d.say('Likely ties can come from a member\'s cellphone number, a payer the app learned from your ties, or Claude. Wrong payer? Forget it.', 5200);
     await d.scroll('#bg-tieall'); await d.say('Check each tick against the statement. Then tap Tie the ticked ones.', 3600);
     await d.tap('#bg-tieall'); await d.pg.waitForSelector('#ask-ok'); await d.say('A different full admin approves them all in one tap.', 2800); await d.tap('#ask-ok'); await d.wait(900);
-    await d.tap('[data-bggrp="unrecorded"] .bxd > summary'); await d.scroll('[data-bggrp="unrecorded"] [data-bgrec]'); await d.say('Money a member paid that is not in the app: tap Record. A different admin confirms it.', 4200);
+    await d.tap('[data-bxsec="who"] > summary'); await d.tap('[data-bggrp="unrecorded"] .bxd > summary'); await d.scroll('[data-bggrp="unrecorded"] [data-bgrec]'); await d.say('Money a member paid that is not in the app: tap Record. A different admin confirms it.', 4200);
     // 2.58.0 (R2): the fixes inside the groups.
     await d.tap('[data-bggrp="unrecorded"] [data-bgtick]'); await d.tap('[data-bgticked="unrecorded"]'); await d.pg.waitForSelector('#ask');
     await d.say('Or tick lines, then Record the ticked lines. One line for several members? Split it. The amounts must add up to the bank line.', 5200);
     await d.tap('input[name="bg-one"][value="split"]'); await d.tap('#ask-ok'); await d.pg.waitForSelector('#bs-rows'); await d.say('Each member gets a payment for their share, for a different admin to confirm.', 3600); await d.tap('#ask-no');
     await d.tap('[data-bggrp="unknown"] .bxd > summary'); await d.scroll('[data-bggrp="unknown"] [data-bgpark]'); await d.say('Payer not known yet? Park it with a note: who it might be, and who you asked. No money moves.', 4800);
-    await d.tap('[data-bggrp="outApp"] .bxd > summary'); await d.scroll('[data-bggrp="outApp"] [data-bgcorrect]'); await d.say('Money out typed twice: Reject. The wrong amount: Correct it to the bank line. A different full admin approves.', 5200);
-    await d.tap('[data-bggrp="outBank"] .bxd > summary'); await d.scroll('[data-bggrp="outBank"] [data-go="fixmoney"]'); await d.say('Money out not in the ledger: tap Write it down.', 3000);
+    await d.tap('[data-bxsec="twice"] > summary'); await d.tap('[data-bggrp="outApp"] .bxd > summary'); await d.scroll('[data-bggrp="outApp"] [data-bgcorrect]'); await d.say('Money out typed twice: Reject. The wrong amount: Correct it to the bank line. A different full admin approves.', 5200);
+    await d.tap('[data-bxsec="out"] > summary'); await d.tap('[data-bggrp="outBank"] .bxd > summary'); await d.scroll('[data-bggrp="outBank"] [data-go="fixmoney"]'); await d.say('Money out not in the ledger: tap Write it down.', 3000);
     await d.tap('#bg-exp > summary'); await d.tap('[data-bggrp="app"] .bxd > summary'); await d.scroll('[data-bgback]'); await d.say('Tied by the app, but wrong? Tap Put back. The app then leaves that line to you.', 4000);
     await d.scroll('#bg-sum .bgbar'); await d.end('The bar fills up as each group is explained. Then the top turns green: Bank and app agree.');
   } },

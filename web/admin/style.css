@@ -709,7 +709,10 @@ button.mtile,.mtile>summary{display:flex;align-items:center;gap:var(--s2);width:
 .mcall .curcall .cch{font-size:var(--fs-small);font-weight:600;color:var(--muted)}
 .mbtns{margin-top:var(--s2)}.mbtns .btn{margin:0;padding:0 var(--s2)}.mbtns .btn:first-child{flex:1.6}
 /* Bank and fixes: one card of rows per job. A row is closed (what is wrong, the amount), and opens in place with a navy edge. */
-.bxsec[hidden]{display:none}.bxsec>.sec small{white-space:nowrap}
+.bxsec[hidden]{display:none}
+.bxsec{margin:var(--s2) 0 0}.bxsec>summary{min-height:56px;padding:var(--s2) 0;gap:var(--s2)}.bxsec[open]>summary{border-bottom:1px solid var(--line)}
+.bxsec .bxd>summary .bxt,.bxsec .bxmany>summary .bxt{font-weight:600}
+.bxn{margin:0 0 var(--s2)}
 .bxchipsbar{flex-wrap:nowrap;gap:6px;margin:var(--s3) 0 0}.bxchipsbar .chip2{padding:0 var(--s3);white-space:nowrap}.bxchipsbar .chip2 b{margin-left:6px}
 .bxsmall{font-size:var(--fs-small);margin:var(--s2) 0 0}
 .bxlist{padding:0 var(--s3)}
@@ -720,6 +723,7 @@ button.mtile,.mtile>summary{display:flex;align-items:center;gap:var(--s2);width:
 .bgrow.bxr,.bgtiebox.bxr{margin:0;padding:0;border-top:1px solid var(--line)}
 .bggrp>.bxr:first-of-type{border-top:0}
 .bxr.tk{position:relative}.bxr.tk>.bgtick{position:absolute;left:0;top:4px}
+.bxr.tk .bxd[open]{margin-top:0} /* the row's edge stays clear of its tick */
 .bxr.tk .bxd>summary{margin-left:48px}.bxr.tk .bxd[open]>summary{margin-left:40px}
 .bxd>summary,.bxmany>summary{min-height:52px;padding:var(--s2) 0;gap:var(--s2)}
 .bxt{flex:1;min-width:0;font-weight:700;color:var(--navy);line-height:1.3;overflow-wrap:break-word}

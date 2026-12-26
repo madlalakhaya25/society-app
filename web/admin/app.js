@@ -201,7 +201,7 @@ function navTo(name, tabIn) {
     if (v === 'proposals') return proposalsView(); // 2.84.0: Claude proposes, two admins approve (full admins; adminnav.js moved)
     if (v === 'inbox') return approvalsView(); // 2.87.0: everything Claude left for a person, in one place (full admins)
     if (v === 'ledger') return ledgerView(undefined, to.mode);
-    if (v === 'bankgap') return bankGapView('', to.at); // 2.56.0
+    if (v === 'bankgap') return bankGapView('', to.at || tab); // 2.56.0; tab: the section to open
     if (v === 'cash') return cashView(); // 2.90.0
     if (v === 'reftip') return refTipView(); // 2.70.0
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
