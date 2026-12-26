@@ -5,7 +5,7 @@
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, fmtMonth, R, wa, first } from './format.js';
 import { $, S, sp, superAdmin, full, aloneNow } from './state.js';
-import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, stillHere, notLoaded } from './shell.js';
+import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, stillHere, readFailed } from './shell.js';
 import { ring, barsSvg } from './todo.js';
 import { doneTo } from './app.js';
 import { askText } from './todoitems.js';
@@ -55,16 +55,16 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   const m = S.ledgerMode === 'month' ? 'month' : 'entries';
   const here = stillHere();
   busy(true);
-  let r, err = '';
+  let r, bad = null;
   // 2.54.0: the boost pot, only once it was switched on.
   const potP = S.soc.pot ? run('adminPot', { op: 'see' }, false).catch(() => null) : null;
   // 2.55.0: help to finish, once it was switched on (full admins).
   const boostP = S.soc.boost && full() ? run('adminBoost', { op: 'see' }, false).catch(() => null) : null;
   let pot = null, boost = null;
-  try { r = await run('adminLedger', {}, false); pot = await potP; boost = await boostP; } catch (e) { err = e.message || ''; notLoaded(here, e, () => ledgerView(shown, mode)); } finally { busy(false); }
+  try { r = await run('adminLedger', {}, false); pot = await potP; boost = await boostP; } catch (e) { bad = e; } finally { busy(false); }
   if (!here()) return;
   // 2.30.0: when not every entry could be read, the server says so and shows no totals (never a wrong total): say why here.
-  if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">${esc(/no total is wrong/.test(err) ? err : 'Could not load. Please try again.')}</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
+  if (!r) { view(`<section>${backMoney()}<h1>Money ledger</h1><div id="lg-fail"></div></section>`); return readFailed($('lg-fail'), bad, () => ledgerView(shown, mode)); }
   const t = r.totals, c = r.check;
   // 2.31.0: a correction entry (R0) puts a mistake right without changing the entry; the corrected entry shows the day it had before.
   // 2.58.0: a correction of money out (Bank vs app, otherFix) is money out for the difference: less went out shows as +.

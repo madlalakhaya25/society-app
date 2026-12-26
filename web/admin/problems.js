@@ -5,7 +5,7 @@
 // hidden until asked. No names, numbers or anything typed are ever kept here.
 import { esc, fmtWhen } from './format.js';
 import { $ } from './state.js';
-import { run, loading } from './shell.js';
+import { run, loading, readFailed } from './shell.js';
 import { causeText, opLabel, secs, callerText } from './adminnav.js';
 
 const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
@@ -51,7 +51,7 @@ export function problemsHtml(r, showRefusals = false) {
 export async function problemsInto(box) {
   box.innerHTML = loading();
   let r;
-  try { r = await run('adminProblems', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message || 'Could not load.')}</p>`; return; }
+  try { r = await run('adminProblems', {}, false); } catch (e) { readFailed(box, e, () => problemsInto(box), { sure: true }); return; }
   let open = false;
   const paint = () => { if (!box.isConnected) return; box.innerHTML = problemsHtml(r, open); $('pr-ref').onchange = () => { open = $('pr-ref').checked; paint(); }; };
   paint();

@@ -336,6 +336,16 @@ function audit() {
   if (pay.groups.join('|') !== wantPG.join('|') || pay.rows.join('|') !== wantPR.join('|')) { payBad = true; console.log('FAMILIES TO PAY (2.32.0): expected ' + JSON.stringify({ wantPG, wantPR }) + ', got ' + JSON.stringify(pay)); }
   else console.log('ok: Families to pay: approved first, paid and rejected closed');
   await shot(a, 'a-topay-folds');
+  // 2.97.0: the two clear stops on a payment that waits (made up): not enough seen in the bank, and the bank account changed: last 4
+  // digits only inside the stop, and one button to phone the family.
+  { const act = require('./fixture.cjs').actions; act.adminPayoutBanked = (d) => ({ ok: true, no: d.no, capped: true, banked: 150, collected: 225, notSeen: 75, paidSoFar: 0, waiting: 225, most: 150, over: true, bypass: null, unseen: [{ no: 'P-0431', bp: 'BP-0103', amount: 75, how: 'EFT', paidOn: '2026-11-29' }] });
+    await a.reload(); await a.waitForTimeout(1200); await go(a, 'topay'); await a.waitForTimeout(700);
+    await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); await a.waitForTimeout(200); await shot(a, 'a-topay-stops');
+    const ts = await a.evaluate(() => ({ bank: !!document.querySelector('.ppbank.warn .hline [role="img"]'), acct: (document.querySelector('.ppchg') || {}).textContent || '', tel: document.querySelectorAll('.ppchg a[href^="tel:"]').length }));
+    delete act.adminPayoutBanked; await a.reload(); await a.waitForTimeout(1200); await go(a, 'topay'); await a.waitForTimeout(600);
+    if (!ts.bank || !/1111/.test(ts.acct) || !/7890/.test(ts.acct) || /5550001111|1234567890/.test(ts.acct) || ts.tel !== 1) { payBad = true; console.log('FAMILIES TO PAY, CLEAR STOPS (2.97.0): expected the bar of the money seen in the bank, and the changed account by its last 4 digits with one phone button; got ' + JSON.stringify(ts)); }
+    else console.log('ok: Families to pay: not enough seen, and the account changed, each a clear stop');
+  }
   // Money: a closed contribution's fold has the same drawn chevron, not a typed arrow.
   await go(a, 'calls'); await a.waitForTimeout(800); await a.evaluate(() => { const d = document.getElementById('closedcalls'); if (d) d.open = true; });
   const mchev = await a.evaluate(() => { const s = [...document.querySelectorAll('details.card.fold>summary')].find((e) => /^L-0006/.test(e.textContent.trim())); return s ? getComputedStyle(s, '::after').content + '|' + getComputedStyle(s).listStyleType + '|' + s.textContent.replace(/\s+/g, ' ').trim() : ''; });
@@ -378,7 +388,7 @@ function audit() {
       red: c.querySelectorAll('.namehold .nw-no').length, green: c.querySelectorAll('.namehold .nw-ok').length };
   });
   console.log(`held request card: ${held ? held.h : '?'}px`);
-  if (!held || held.pill !== 1 || !/^hbox bad\|Names on the certificate do not match/.test(held.first) || held.red !== 3 || held.green !== 2) { payBad = true; console.log('NAME HOLD (2.18.0): expected the red label, the names first in the red box (This cannot be approved), 3 red and 2 green words; got ' + JSON.stringify(held)); }
+  if (!held || held.pill !== 1 || !/^hbox bad namehold\|It cannot be approved until this is sorted/.test(held.first) || held.red !== 3 || held.green !== 2) { payBad = true; console.log('NAME HOLD (2.18.0): expected the red label, the names box as the only red stop (2.97.0: not said in a bar above it too), 3 red and 2 green words; got ' + JSON.stringify(held)); }
   if (!held || held.panels !== 1 || held.certTimes !== 1 || held.redName || held.flag || held.phones !== 1 || held.folded !== 2 || held.boxes || held.pick !== 1 || held.rcFolded !== 1 || held.rcBoxes) { payBad = true; console.log('NAME HOLD: expected one panel with the certificate names once, one Phone button, two folded choices, "The family sent a new certificate" and a closed "Replace the death certificate"; got ' + JSON.stringify(held)); }
   else console.log('ok: name hold: the names shown once, one Phone button, two folded choices, a third choice and the replace fold closed');
   // 2.94.0: the request a support hold stopped (C-0013): one red box that says it once, its timeline, the other check in gold and the
@@ -636,6 +646,29 @@ function audit() {
   const bud = await oc.evaluate(() => { const d = document.querySelector('#homebud details'); if (d) d.open = true; return { sum: d ? d.querySelector('summary').textContent : '', text: d ? d.textContent : '', btn: !!document.getElementById('pk-budgo'), after: !!document.querySelector('#owecard + #homebud') }; });
   if (bud.sum !== 'Ask someone you trust to help' || !/what you owe/.test(bud.text) || /late/.test(bud.text) || !bud.btn || !bud.after) { famBad = true; console.log('BUDDY BEFORE A HOLD (2.74.0): expected the fold under the money card with "what you owe" and Make my link, got ' + JSON.stringify(bud)); }
   await oc.waitForTimeout(200); await shot(oc, 'm-home-owes-buddy');
+  // 2.97.0: what is wrong, why and what to do (made up; a page of its own, and the fixture is put back after). Your payments: a slip we
+  // could not read, with the steps and one button. My family: the bar of a wait. Then no signal: the calm card with Try again, never a
+  // red box, and on Home the payment kept on this phone with Try now.
+  { const fxs = require('./fixture.cjs'), D = (ms) => ({ $date: new Date(ms).toISOString() }), pn = `${fxs.P}/payments/P-0498`, mk = `${fxs.P}/members/BP-0102`, wasM = fxs.docs[mk], wasS = fxs.docs[fxs.P];
+    fxs.docs[pn] = { no: 'P-0498', bp: 'BP-0102', member: 'Sipho Dlamini', items: ['L-0007'], amount: 75, paidOn: '2026-11-28', method: 'EFT / app', from: 'Sipho Dlamini', recordedBy: '', file: 'slips/x.jpg', checks: '', status: 'rejected', memberWhy: 'slip', receivedAt: D(Date.now() - 36e5) };
+    fxs.docs[fxs.P] = { ...wasS, waitFrom: '2026-11-30' };
+    fxs.docs[mk] = { ...wasM, family: [wasM.family[0], { id: 'w1', name: 'Zanele Sample', role: 'dependent', relationship: 'Child', cell: '', addedAt: D(Date.now() - 10 * 864e5), keyedBy: 'Member' }] };
+    const cs = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokC);
+    await cs.goto(`${BASE}/member/index.html`); await cs.waitForTimeout(1200);
+    await go(cs, 'history'); await cs.waitForTimeout(600); await shot(cs, 'm-pay-notaccepted');
+    const na = await cs.evaluate(() => ({ stop: !!document.querySelector('#hist-new .hbox.warn'), steps: document.querySelectorAll('#hist-new .hsteps li').length, go: !!document.querySelector('#hist-new button[data-go="pay"]') }));
+    await go(cs, 'family'); await cs.waitForTimeout(600); await shot(cs, 'm-family-wait');
+    const wt = await cs.evaluate(() => ({ bars: document.querySelectorAll('#fam-list .hwait [role="img"]').length, said: document.querySelectorAll('#fam-list .hwait .hl-t span').length }));
+    await cs.route('http://127.0.0.1:54321/**', (r) => r.abort());
+    await go(cs, 'history'); await cs.waitForTimeout(800); await shot(cs, 'm-nosignal');
+    const ns = await cs.evaluate(() => ({ card: document.querySelectorAll('#hist-list .failc').length, btn: !!document.querySelector('#hist-list [data-fail="again"]'), red: document.querySelectorAll('#hist-list .msg.err').length }));
+    await cs.evaluate(() => localStorage.setItem('bp-outbox', JSON.stringify([{ bp: 'BP-0102', at: Date.now(), data: { rid: 'made-up-1', amount: 75, items: ['L-0007'], paidOn: '2026-11-28' } }])));
+    await cs.reload(); await cs.waitForTimeout(1000); await shot(cs, 'm-kept');
+    const kp = await cs.evaluate(() => ({ kept: !document.getElementById('kept').classList.contains('hide'), left: JSON.parse(localStorage.getItem('bp-outbox') || '[]').length, card: !!document.querySelector('#acct .failc') }));
+    delete fxs.docs[pn]; fxs.docs[mk] = wasM; fxs.docs[fxs.P] = wasS;
+    if (!na.stop || na.steps !== 3 || !na.go || wt.bars !== 1 || wt.said !== 2 || ns.card !== 1 || !ns.btn || ns.red || !kp.kept || kp.left !== 1 || !kp.card) { famBad = true; console.log('WHAT IS WRONG AND WHAT TO DO (2.97.0): expected the amber stop with 3 steps and Send the slip again, one bar of a wait, the calm card with Try again, and the kept payment; got ' + JSON.stringify({ na, wt, ns, kp })); }
+    else console.log('ok: not accepted, the wait, no signal and kept on this phone each say what is wrong and what to do');
+  }
   // 2.81.0: the member's own pay link (?pay=…): no sign-in, the link leaves the address bar, first name, amount, reference, the proof
   // and the two WhatsApp buttons; then the proof sent.
   const pl = await make(() => {});

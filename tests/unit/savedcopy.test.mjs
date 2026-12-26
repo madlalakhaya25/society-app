@@ -195,8 +195,11 @@ test('2.67.0: withPreload needs the marked line', () => {
 
 test('no confetti, and the hourglass only for a payment that reached us, never for a grieving family (2.80.0)', () => {
   const app = read('web/member/app.js'), calls = [...app.matchAll(/\bdone\(t\('([^']+)'\)[\s\S]*?, ('calm'|await grieving\(\) \? 'calm' : '(?:joy)?')\);\n/g)];
-  assert.deepStrictEqual(calls.map((m) => [m[1], m[2]]), [['Saved on this phone', "await grieving() ? 'calm' : ''"], ['Payment received', "await grieving() ? 'calm' : 'joy'"], ['We are sorry for your loss.', "'calm'"]]);
-  assert.match(app, /const joy = look === 'joy', calm = look === 'calm';/);
+  assert.deepStrictEqual(calls.map((m) => [m[1], m[2]]), [['Payment received', "await grieving() ? 'calm' : 'joy'"], ['We are sorry for your loss.', "'calm'"]]);
+  // 2.97.0: a payment only kept on this phone has a screen of its own: no tick, no hourglass and no candle.
+  assert.match(app, /return done\(t\(FAIL_WORDS\[failKind\(e\)\]\[1\]\), '', [^\n]+, '', 'kept'\);/);
+  assert.match(app, /\['ok-icon', 'ok-box', 'ok-next', 'ok-tip', 'ok-wa'\]\.forEach\(\(id\) => \$\(id\)\.classList\.toggle\('hide', kept\)\)/);
+  assert.match(app, /const joy = look === 'joy', calm = look === 'calm', kept = look === 'kept';/);
   const doneFn = app.slice(app.indexOf('function done('), app.indexOf('/* ---------- No sign-in needed'));
   assert.doesNotMatch(doneFn, /createElement\('i'\)/, 'a payment waiting for a check gets no confetti');
   assert.doesNotMatch(read('web/member/style.css'), /keyframes conf|\.okicon i[ .{]/);

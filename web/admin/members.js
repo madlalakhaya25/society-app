@@ -9,7 +9,7 @@ import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin, aloneNow } from './state.js';
 import { superHtml, superWire } from './super.js';
-import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck, waitSlot, notLoaded, stillHere } from './shell.js';
+import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck, waitSlot, notLoaded, stillHere, readFailed } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { moneyRow } from './aprows.js';
 import { askCorrectForm, canPutBack } from './famchange.js';
@@ -91,7 +91,7 @@ export function findView(q) {
     const s = $('fq').value.trim(), mine = ++seq;
     if (s.length < 2 && !f) { $('fres').innerHTML = '<p class="muted">Type at least 2 letters, or pick a filter.</p>'; return; }
     let r;
-    try { r = await roster('find', { q: s, filter: f }); } catch (e) { if (mine === seq) $('fres').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+    try { r = await roster('find', { q: s, filter: f }); } catch (e) { if (mine === seq) readFailed($('fres'), e, go, { sure: true }); return; }
     if (mine !== seq || !$('fres')) return; // a newer search is on its way
     if (f && s.length < 2) { const put = () => { if ($('fsum')) $('fsum').textContent = sumLine(sum, f, r.total); }; if (sum) put(); else summaryNow().then((x) => { sum = x; put(); }, () => {}); }
     const shown = r.list;
@@ -237,8 +237,8 @@ export async function memberView(bp) {
     waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
   } catch (e) { failed = e; loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
   if (loadErr && !m) {
-    view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="msg err">Could not load this member: ${esc(loadErr)}</p><button class="btn" type="button" id="again">Try again</button></section>`);
-    $('again').onclick = () => memberView(bp);
+    view(`<section>${backFind()}<h1>${esc(bp)}</h1><div id="mfail"></div></section>`);
+    readFailed($('mfail'), failed, () => memberView(bp));
     return;
   }
   if (!m) return view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="msg err">Member not found.</p></section>`);
@@ -497,7 +497,7 @@ export async function quickView() {
     const q = $('qk-q').value.trim(), mine = ++seq;
     if (norm(q).length < 2) { $('qk-list').innerHTML = ''; return; }
     let hits;
-    try { hits = (await roster('quick', { q })).list; } catch (e) { if (mine === seq) $('qk-list').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+    try { hits = (await roster('quick', { q })).list; } catch (e) { if (mine === seq) readFailed($('qk-list'), e, search); return; }
     if (mine !== seq || !$('qk-list')) return;
     hits.forEach((e) => { known[e.bp] = e; });
     $('qk-list').innerHTML = hits.length ? hits.map((e) => `<button class="item" type="button" data-qk="${esc(e.bp)}"><span class="nm">${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.bp)}</span></button>`).join('') : '<p class="muted">No member found.</p>';

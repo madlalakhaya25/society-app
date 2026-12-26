@@ -74,7 +74,7 @@ test('3 rows, 2 rejected and 1 refused on its own row with why; the member reads
   // The member's phone: the same reason, the same sentence as the single Reject.
   const phone = (await read({ role: 'member', sid: SID, bp: 'BP-0042' }, { path: `${S}/payments/P-0102` })).data;
   assert.deepStrictEqual([phone.status, phone.memberWhy], ['rejected', 'double']);
-  assert.strictEqual(payReasonText('double'), 'This money was already counted in another payment.');
+  assert.strictEqual(payReasonText('double'), 'This is the same money as another payment.');
   assert.ok(!/Seen on the statement/.test(JSON.stringify(phone)), 'the admins\' note never reaches the phone');
   assert.deepStrictEqual(logs('Payment rejected').map((l) => l.details).sort(), ['P-0102 BP-0042 R75: Seen on the statement once', 'P-0201 BP-0050 R75: Seen on the statement once']);
   assert.deepStrictEqual(logs('Payments rejected together').map((l) => l.details), ['2 of 3 rejected (the member reads: Counted twice): P-0102, P-0201 · not rejected: P-0301']);

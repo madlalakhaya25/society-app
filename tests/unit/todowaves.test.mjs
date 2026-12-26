@@ -60,7 +60,8 @@ test('two waves: a problem never leaves the page waiting, and an older opening n
 test('To do never says "All done" before the rest is in, and a late answer never replaces a newer list', () => {
   const todo = src('todo.js'), shell = src('shell.js');
   assert.ok(todo.indexOf(': S.restWait ?') > 0 && todo.indexOf(': S.restWait ?') < todo.indexOf('class="card alldone"'), 'checked first');
-  assert.match(todo, /paint: \(waiting\) => \{ S\.restWait = waiting; paintRows\(\); \}/);
+  assert.match(todo, /paint: \(waiting\) => \{ S\.restWait = waiting; if \(!bad\) paintRows\(\); else if \(here\(\)\) readFailed\(\$\('todorows'\), bad, rowsView\); \}/);
+  assert.match(todo, /first: \[\(\) => loadFirst\(\)\.catch\(\(e\) => \{ bad = e; throw e; \}\)/, '2.97.0: what waits could not be read: said, never "All done"');
   assert.match(shell, /if \(S\.todo !== was\) return;/); assert.match(shell, /if \(S\.todo !== t\) return;/);
   assert.match(todo, /\(\) => reloadSociety\(60e3\)/, 'signing in has just read the society');
 });

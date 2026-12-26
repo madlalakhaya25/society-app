@@ -6,7 +6,7 @@
 // then. Who sees each part is as before. The old names (problems, storage, errors, usage) open this page at their part (adminnav.js).
 import { esc } from './format.js';
 import { $, S, superAdmin } from './state.js';
-import { view, backMore, loading } from './shell.js';
+import { view, backMore, loading, readFailed } from './shell.js';
 import { problemsInto } from './problems.js';
 import { storageInto } from './storage.js';
 import { moreNumbersHtml } from './more.js';
@@ -17,9 +17,9 @@ function parts() {
   return [
     (sup || owner) && ['problems', 'Errors and slow calls', 'What went wrong in the last 7 days', problemsInto],
     sup && ['storage', 'Storage and backups', 'Files, slips kept in Google Drive, the nightly backup', storageInto],
-    owner && ['numbers', 'How the app is used', 'Sign-ins, funnels, most used screens, admin workload, busy hours, refusals', async (box) => {
+    owner && ['numbers', 'How the app is used', 'Sign-ins, funnels, most used screens, admin workload, busy hours, refusals', async function numbers(box) {
       box.innerHTML = loading();
-      try { box.innerHTML = await moreNumbersHtml(); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message || 'Could not load the numbers. Please try again.')}</p>`; box.dataset.got = ''; }
+      try { box.innerHTML = await moreNumbersHtml(); } catch (e) { readFailed(box, e, () => numbers(box), { sure: true }); box.dataset.got = ''; }
     }],
   ].filter(Boolean);
 }

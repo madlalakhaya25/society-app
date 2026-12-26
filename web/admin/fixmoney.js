@@ -19,7 +19,7 @@
 // Super admin) are a fold at the end, "Other tools (super admin)", with the bank line keys and the old one-tap ties.
 import { esc, fmtWhen, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
-import { view, loading, run, toast, twoStep, sentToSecond, waitSlot } from './shell.js';
+import { view, loading, run, toast, twoStep, sentToSecond, waitSlot, readFailed } from './shell.js';
 import { icon } from './ui.js';
 import { recountText } from './robotread.js';
 import { loadMoneyCheck, runMoneyCheckNow } from './nightcheck.js';
@@ -73,7 +73,7 @@ export async function fixMoneyView(at = '') {
 async function load(openKey = '') {
   const box = $('fm'); if (!box) return;
   let o;
-  try { o = await run('adminFixMoney', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  try { o = await run('adminFixMoney', {}, false); } catch (e) { readFailed(box, e, () => load(openKey)); return; }
   if (!box.isConnected) return;
   const mc = await loadMoneyCheck();
   if (!box.isConnected) return;

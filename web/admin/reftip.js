@@ -5,7 +5,7 @@
 // Never the words of a bank line. The words of the rows, the share line and the message are in remindmsg.js (tested there).
 import { esc, wa } from './format.js';
 import { S, $ } from './state.js';
-import { view, backMoney, run, empty } from './shell.js';
+import { view, backMoney, run, empty, readFailed } from './shell.js';
 import { remindQueue } from './members.js';
 import { refMsg, shareLine, shareCount, rowLine } from './remindmsg.js';
 
@@ -15,8 +15,8 @@ export async function refTipView() {
   S.cur = 'reftip';
   let r;
   try { r = await run('adminRefTips', {}, false); } catch (e) {
-    view(`<section>${backMoney()}<h1>Reference reminders</h1><p class="msg err">${esc(e.message)}</p><button class="btn" type="button" data-go="reftip">Try again</button></section>`);
-    S.cur = 'reftip'; return;
+    view(`<section>${backMoney()}<h1>Reference reminders</h1><div id="rt-out"></div></section>`);
+    S.cur = 'reftip'; readFailed(document.getElementById('rt-out'), e, refTipView, { sure: true }); return;
   }
   const rows = r.rows || [], due = rows.filter((x) => !x.lastHad && wa(x.c, ''));
   const row = (x) => `<div class="urow"><button class="item" type="button" data-bp="${esc(x.bp)}"><span class="nm">${esc(x.n)} ${esc(x.s)}</span><span class="sub">${esc(x.bp)} · ${esc(rowLine(x))}</span></button>${wa(x.c, '') ? `<a class="mini" href="${esc(wa(x.c, refMsg(S.soc, x)))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>`;

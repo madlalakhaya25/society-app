@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Plumbing every admin screen uses (loader, messages, server calls, showing a screen, the bottom bar),
 // and loading the roster and the To do lists.
-import { call, db, collection, query, where, getDocs } from './backend.js';
+import { call, admin, db, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { popiaView } from './app.js';
 import { $, S, sp, full, aloneNow } from './state.js';
 import { NAV_GROUP, toPayCount, waitsInLine } from './adminnav.js';
-import { emptyState, loadingState, fieldError } from './ui.js';
+import { emptyState, loadingState, fieldError, showFail } from './ui.js';
 import { flushUndo, todoCount, otherCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
 import { remindMsg } from './remindmsg.js';
@@ -85,6 +85,12 @@ export function sentToSecond(r) {
   toast(newNames(r.note) || 'Sent to a second admin. Nothing has changed yet.', 'sent'); // the quick wins: the server's notes say today's page names
   return true;
 }
+/**
+ * 2.97.0: a page, or a part of one, that could not be read: the calm card in box (ui.js failCard), which tells no signal from a fault on
+ * our side and from a sign-in that ended, with one button. Only where the call that failed reads. again: reads it once more. sure: the
+ * list is not one that is drawn again after a save, so "Nothing was changed." is true for certain.
+ */
+export const readFailed = (box, e, again, { sure = false } = {}) => showFail(box, e, { again, sure, signIn: () => admin.signOut() });
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
 export function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e); if (onFail) onFail(e); }); }
 /** After the slip's facts are saved: the same slip (same amount, date and minute) already on another payment, any member. */

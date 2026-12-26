@@ -11,7 +11,7 @@
 import { esc, fmtDate, R } from './format.js';
 import { oldDepsHtml, closedWords, rr, nw } from './olddepsrows.js';
 import { $ } from './state.js';
-import { toast, run } from './shell.js';
+import { toast, run, readFailed } from './shell.js';
 import { askSure, askText } from './todoitems.js';
 
 /** Set a deposit aside: the old call and its rule (one full admin, a reason kept in the log). */
@@ -57,17 +57,18 @@ export async function oldDepsInto(box, open, again) {
 export async function oldDepsBox() {
   const box = $('dep'); if (!box) return;
   let r;
-  try { r = await run('adminOldDeposits', {}, false); } catch (e) { box.innerHTML = '<p class="msg err">Old deposits could not load. Please try again.</p>'; return; }
+  try { r = await run('adminOldDeposits', {}, false); } catch (e) { readFailed(box, e, oldDepsBox); return; }
   if (!box.isConnected || !r || (!r.open.length && !r.closed)) return;
   box.innerHTML = `<h2 class="sec">Old deposits typed by hand</h2>
     ${r.open.length ? `<div class="card mlist"><button type="button" class="mrowgo" data-go="bankgap" data-tab="olddeps"><span class="tl">Find their bank lines<small>${r.open.length} open · ${esc(R(r.total))} · on This statement</small></span><span class="badge">${r.open.length}</span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button></div>` : ''}
     ${r.closed ? `<details class="acc grp" id="od-closed"><summary><span>Closed <span class="accn">· ${r.closed}</span></span></summary><div id="od-list"><p class="muted">Loading…</p></div></details>` : ''}`;
   const f = $('od-closed');
-  if (f) f.addEventListener('toggle', async () => {
+  const readClosed = async () => {
     if (!f.open || f.dataset.read) return;
     f.dataset.read = '1';
     let c;
-    try { c = await run('adminOldDeposits', { closed: true }, false); } catch (e) { $('od-list').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; f.dataset.read = ''; return; }
+    try { c = await run('adminOldDeposits', { closed: true }, false); } catch (e) { f.dataset.read = ''; readFailed($('od-list'), e, readClosed, { sure: true }); return; }
     $('od-list').innerHTML = `<div class="card bxlist">${(c.closedList || []).map((d) => `<div class="bxr"><p><b>${esc(rr(d.amount))}</b> · ${nw(fmtDate(d.date))} · ${esc(d.desc)}</p><p class="muted">${esc(closedWords(d))}${d.before && d.before.length ? ` · was on ${esc(d.before.join(', '))}` : ''}${d.by ? ` · ${esc(d.by)}` : ''}${d.at ? ` · ${esc(fmtDate(new Date(d.at).toISOString().slice(0, 10)))}` : ''}</p></div>`).join('')}</div>`;
-  });
+  };
+  if (f) f.addEventListener('toggle', readClosed);
 }

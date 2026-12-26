@@ -9,7 +9,7 @@
 import { esc } from './format.js';
 import { rr, day } from './bankfix.js';
 import { S, $ } from './state.js';
-import { run, toast, sentToSecond, view, backMoney, loading } from './shell.js';
+import { run, toast, sentToSecond, view, backMoney, loading, readFailed } from './shell.js';
 import { askSure, askText } from './todoitems.js';
 
 /** What the reference at the bank must be: the code without the dash ("CB1001"), which banks always accept. */
@@ -76,7 +76,7 @@ export async function paintCash(again) {
   const box = $('bg-cash');
   if (!box) return;
   let r;
-  try { r = await run('adminCashBatches', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">Cash batches: ${esc(e.message)}</p>`; return; }
+  try { r = await run('adminCashBatches', {}, false); } catch (e) { readFailed(box, e, () => paintCash(again)); return; }
   if (!$('bg-cash')) return;
   box.innerHTML = cashHtml(r);
   wireCash(r, again || (() => paintCash()));

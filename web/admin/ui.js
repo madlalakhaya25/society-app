@@ -2,6 +2,7 @@
 // Shared by both sites (identical copy in web/member and web/admin; CI checks they match): looks (themes), the loader, drawn icons, tick,
 // counting numbers.
 import { fillSvg } from './beads.js';
+import { isChunkError } from './issues.js';
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private window: the look just is not remembered */ } } };
 
 /* ---------- looks ---------- */
@@ -154,6 +155,7 @@ const PATHS = {
   arrow: '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>',
   warn: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
   mark: '<circle cx="12" cy="12" r="10"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/>',
+  bang: '<path d="M12 5v9"/><path d="M12 19h.01"/>',
   stop: '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>',
   celebrate: '<path d="M5.8 11.3 2 22l10.7-3.79"/><path d="M4 3h.01M22 8h.01M15 2h.01M22 20h.01"/><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"/><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"/>',
   up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
@@ -231,6 +233,56 @@ export function bigWriting(on) {
 /** One calm line with an icon in a soft circle: an empty list (a tick by default) or something loading (a turning ring). */
 export const emptyState = (text, name = 'check', cls = 'ok') => `<div class="empty"><span class="eic ${cls}">${icon(name)}</span><p>${text}</p></div>`;
 export const loadingState = (text) => `<div class="empty loading" role="status"><span class="eic" aria-hidden="true"></span><p>${text}</p></div>`;
+
+/* ---------- the clear stop, and a page that cannot load ---------- */
+const plain = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The box of 2.94.0 (theme.css .hbox), for every page since 2.97.0: a coloured bar that says it in a few words, then what is wrong, why
+// and what to do. The kind is never told by the colour alone: the bar has an icon and words.
+//   bad   red, this cannot go on     warn  amber, wait or check first     ''  navy, good to know (what a family reads is never red)
+const STOP_ICON = { bad: 'stop', warn: 'mark', '': 'mark' };
+/** title: plain words. inner: markup (the white panel is class hline). o.icon: another icon (clock: wait); o.cls: one more class. */
+export const clearStop = (kind, title, inner, o = {}) => `<section class="hbox${kind ? ' ' + kind : ''}${o.cls ? ' ' + o.cls : ''}"><h3>${icon(o.icon || STOP_ICON[kind] || 'mark')}<span>${plain(title)}</span></h3><div class="hbin">${inner}</div></section>`;
+
+/**
+ * Why a read failed (2.97.0), so the page does not say "no signal" about our own fault: 'offline' (the phone has no connection), 'weak'
+ * (it has one, but nothing came back), 'system' (our side answered with a fault), 'out' (the sign-in ended), or 'said' (the server's
+ * own sentence, shown as it is). A bug in the page itself (a TypeError and the like) is our side too: its raw words are never shown; but a
+ * page file that did not arrive is also a TypeError, and is the connection. e: the error backend.js made (network, status, code). online: navigator.onLine.
+ */
+export function failKind(e, online = typeof navigator === 'undefined' ? true : navigator.onLine !== false) {
+  const x = e && typeof e === 'object' ? e : {}, m = String(x.message || e || '');
+  if (x.code === 'unauthenticated') return 'out';
+  if (Number(x.status) >= 500 || x.code === 'internal' || !m || /^Something went wrong on our side/.test(m)) return 'system';
+  if (x.network || isChunkError(e)) return online ? 'weak' : 'offline';
+  if (x.name && x.name !== 'Error') return 'system';
+  return 'said';
+}
+/** [icon, bold line, what to do] for each. The member site needs them in every language (tests/unit/clearstop.test.mjs). */
+export const FAIL_WORDS = Object.freeze({
+  offline: ['nosignal', 'No signal right now', 'Check your data or Wi-Fi.'],
+  weak: ['nosignal', 'We could not reach the system', 'Check your data or Wi-Fi.'],
+  system: ['warn', 'Something is wrong on our side', 'It is not your phone or your data. Please try again in a moment.'],
+  out: ['lock', 'You are signed out', 'Please sign in again.'],
+  said: ['mark', 'This could not open', ''],
+});
+export const UNCHANGED = 'Nothing was changed.';
+/**
+ * The calm card for a page (or a part of one) that could not be read. Only for a read: after a failed save nobody knows what was saved.
+ * sure: nothing was saved just before either, so "Nothing was changed." is true (a list that is drawn again after a save: false).
+ * say: the words in the reader's language. The one button is Try again, or Sign in when the sign-in ended.
+ */
+export function failCard(e, { sure = false, say = (s) => s, online } = {}) {
+  const kind = failKind(e, online), [pic, title, todo] = FAIL_WORDS[kind];
+  const text = [sure && kind !== 'out' ? say(UNCHANGED) : '', kind === 'said' ? say(String(e.message || e)) : say(todo)].filter(Boolean).join(' ');
+  return `<div class="empty failc" role="alert" data-why="${kind}"><span class="eic">${icon(pic)}</span><p class="fct">${plain(say(title))}</p><p class="fcw">${plain(text)}</p><button class="btn" type="button" data-fail="${kind === 'out' ? 'in' : 'again'}">${plain(say(kind === 'out' ? 'Sign in' : 'Try again'))}</button></div>`;
+}
+/** Put the card in box and make its button work: again() reads once more, signIn() opens the sign-in. */
+export function showFail(box, e, { again, signIn, ...o } = {}) {
+  if (!box) return;
+  box.innerHTML = failCard(e, o);
+  const b = box.querySelector('[data-fail]');
+  b.onclick = () => (b.dataset.fail === 'in' && signIn ? signIn() : again && again());
+}
 
 /* ---------- small animations ---------- */
 const still = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;

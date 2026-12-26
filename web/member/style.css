@@ -259,6 +259,19 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .steps li.held::before{background:var(--ok)}
 .steps li.held i{background:var(--gold);color:var(--deep2);font-style:normal;font-size:var(--fs-small);font-weight:800;line-height:20px;text-align:center}
 .trk .th .chip{margin-left:4px;vertical-align:middle}
+/* 2.97.0: how far a payment that was not accepted got (app.js notCounted), in the clear stop's white panel: a tick, a "!", an empty ring */
+.trk .hbin>.hline:first-child{margin-top:0}
+.hsteps{display:flex;list-style:none;margin:0;padding:0}
+.hline .hsteps li{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:var(--s1);text-align:center;color:var(--muted);font-weight:700;font-size:var(--fs-small);line-height:1.3;margin:0}
+.hline .hsteps li i{display:flex;align-items:center;justify-content:center;width:30px;height:30px;margin:0;border-radius:50%;box-sizing:border-box;border:2px solid currentColor}
+.hline .hsteps li i .i{width:18px;height:18px;stroke-width:3;color:var(--card)}
+.hline .hsteps .ok{color:var(--ok)}.hline .hsteps .no{color:var(--warn)}
+.hsteps .ok i{background:var(--ok)}.hsteps .no i{background:var(--warn)}
+/* The zu, xh, st and tn words are too long for three beside each other on a phone ("Ayamukelwanga"): there the steps go under each other. */
+@media (max-width:479px){:root:not([lang="en"]) .hsteps{flex-direction:column;gap:var(--s2)}:root:not([lang="en"]) .hline .hsteps li{flex-direction:row;gap:var(--s3);text-align:left}}
+/* 2.97.0: the wait before support, under the person's name in My family */
+.hwait{margin-top:var(--s2)}.wsay{margin:var(--s2) 0 0;font-size:var(--fs-body)}
+#kept .btn,#ok-kept .btn{margin-top:var(--s2)}.kept-say{margin:var(--s2) 0 0}
 .msg.heldmsg{margin:8px 0}
 .namecmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
 .namecmp p{margin:0;padding:8px 12px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);overflow-wrap:anywhere}
@@ -309,7 +322,7 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .prow .pfor{margin-top:2px}
 .prow .pamt,.prow .pst{flex:none;white-space:nowrap}
 .prow .pl+.pfor,.prow .pfor+.pl{margin-top:4px}
-.prow .muted{font-size:var(--fs-small);white-space:nowrap}
+.prow .muted{font-size:var(--fs-small);white-space:nowrap}.prow>.muted{white-space:normal}
 
 /* Family and lists */
 .list{list-style:none;margin:8px 0 0;padding:0}

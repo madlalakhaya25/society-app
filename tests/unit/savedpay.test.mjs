@@ -34,14 +34,14 @@ test('only a final answer from the server takes it off the phone', () => {
 function phone(saved, answer) {
   const src = APP.slice(APP.indexOf("const OUTBOX = 'bp-outbox';"), APP.indexOf("window.addEventListener('online'"));
   const kept = { 'bp-outbox': saved }, calls = [], el = () => ({ textContent: '', hidden: false, classList: { toggle(_, on) { this.off = on; }, contains: () => false } }), els = {};
-  const p = { calls, full: false, me: { bp: 'BP-0001' }, member: { token: 'x', viewing: '' }, drawn: 0, kept, els };
+  const p = { calls, full: false, quiet: false, me: { bp: 'BP-0001' }, member: { token: 'x', viewing: '' }, drawn: 0, kept, els };
   const localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { if (p.full) throw new Error('full'); kept[k] = v; }, removeItem: (k) => { delete kept[k]; } };
   const $ = (id) => (els[id] = els[id] || el());
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
   const call = async (fn, d) => { calls.push(d.rid); return answer(d, p); };
-  const make = new Function('localStorage', '$', 't', 'call', 'p', 'member', 'navigator', 'savedPays', 'savedPayAdd', 'savedPayDrop', 'savedPayTrouble', 'renderAcct', 'endedLine',
+  const make = new Function('localStorage', '$', 't', 'call', 'p', 'member', 'navigator', 'savedPays', 'savedPayAdd', 'savedPayDrop', 'savedPayTrouble', 'renderAcct', 'endedLine', 'quietHere',
     `let ME = p.me; const dropSignIn = () => { ME = null; };\n${src}\nreturn { outboxSave, outboxSend };`);
-  return Object.assign(p, make(localStorage, $, t, call, p, p.member, { onLine: true }, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, () => { p.drawn += 1; }, () => {}));
+  return Object.assign(p, make(localStorage, $, t, call, p, p.member, { onLine: true }, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, () => { p.drawn += 1; }, () => {}, () => p.quiet));
 }
 const left = (p) => savedPays(p.kept['bp-outbox']).map((x) => x.data.rid);
 
@@ -55,7 +55,10 @@ test('all saved payments are sent, oldest first, each once; another member\'s st
 test('signal gone, or the sign-in ended: nothing is lost', async () => {
   const net = phone(JSON.stringify([pay('a', 75), pay('b', 80)]), () => { throw err('', '', { network: true }); });
   await net.outboxSend();
-  assert.deepStrictEqual([net.calls, left(net), net.els.outbox.textContent], [['a'], ['a', 'b'], '2 payments are saved on this phone and will be sent when you are back online.']);
+  assert.deepStrictEqual([net.calls, left(net), net.els['kept-n'].textContent, net.els.kept.classList.off, net.els.outbox.textContent], [['a'], ['a', 'b'], 'Open the app again with signal and your 2 payments will be sent. Sign in if asked. They count from when they reach us. Do not pay this money again.', false, '']);
+  // 2.97.0: a grieving family's quiet Home keeps the one line, not a box of its own.
+  net.quiet = true; await net.outboxSend();
+  assert.deepStrictEqual([net.els.kept.classList.off, net.els.outbox.textContent], [true, '2 payments are saved on this phone and will be sent when you are back online.']);
   const out = phone(JSON.stringify(pay('a', 75)), (d, p) => { p.member.token = null; throw err('unauthenticated'); });
   await out.outboxSend();
   assert.deepStrictEqual([left(out), out.els.outbox.textContent, out.drawn], [['a'], 'A payment is saved on this phone. Sign in to send it.', 1]);
@@ -65,7 +68,8 @@ test('one the server will not take is told and taken off; the others still go; o
   const p = phone(JSON.stringify([pay('a', 0), pay('b', 80), pay('c', 90)]), (d) => { if (d.rid === 'a') throw err('failed-precondition', 'Please check the amount.'); if (d.rid === 'b') throw err('resource-exhausted'); return { payNo: 'P-c' }; });
   await p.outboxSend();
   assert.deepStrictEqual(left(p), ['b']);
-  assert.strictEqual(p.els.outbox.textContent, 'Your saved payment was sent: P-c. Your saved payment could not be sent: Please check the amount. A payment is saved on this phone and will be sent when you are back online.');
+  assert.strictEqual(p.els.outbox.textContent, 'Your saved payment was sent: P-c. Your saved payment could not be sent: Please check the amount.');
+  assert.deepStrictEqual([p.els['kept-n'].textContent, p.els.kept.classList.off], ['Open the app again with signal and your payment will be sent. Sign in if asked. It counts from when it reaches us. Do not pay this money again.', false], 'the one that waits, in its own box (2.97.0)');
 });
 
 test('a full phone: the member is told it was not saved, and the earlier one stays', () => {

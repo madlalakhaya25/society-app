@@ -17,6 +17,7 @@ import { fileForUpload } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
 import { holderFits } from './names.js';
 import * as parts from './parts.js';
+import { seenStop, accountStop } from './moneystop.js';
 
 /** Paying the family: filled in by one admin, approved by 2 of the approvers (2.42.0), then recorded with the bank reference. */
 export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
@@ -131,17 +132,24 @@ function accountOnFileHtml(x) {
   return a ? `<p class="muted ppfile">Account on file: ${a.bank ? esc(a.bank) + ' ' : ''}••••${esc(a.last4)} (${a.from === 'letter' ? 'the bank letter' : 'part 1'}). Another account needs a phone call to the claimant before anyone can approve.</p>` : '';
 }
 
-/** A changed account (rule 8): the red flag every approver sees, and the phone call that unlocks approval. */
-function callHtml(x, i, p) {
-  if (!p.accountChange) return '';
-  const c = p.callCheck, iFilled = p.preparedByEmail === S.me.email;
-  const said = c ? `<p class="msg ${c.answer === 'confirmed' ? 'ok' : 'err'}">${esc(c.by)} phoned the claimant, ${esc(fmtWhen(c.at))}: <b>${esc(parts.CALL_ANSWERS[c.answer] || c.answer)}</b>${c.note ? `. "${esc(c.note)}"` : ''}</p>` : '';
-  const ask = c && c.answer === 'confirmed' ? '' : iFilled ? '<p class="muted">You filled this in, so a different admin phones the claimant.</p>'
-    : `<p>Phone the claimant on the number on file (<a href="tel:${esc(x.claimantCell)}">${esc(x.claimantCell)}</a>) and record what they said.</p>
-      <label for="pcr${i}">Call result</label><select id="pcr${i}"><option value="">Not yet recorded</option>${Object.entries(parts.CALL_ANSWERS).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
+/**
+ * A changed account: one red clear stop (moneystop.js, 2.97.0) for the account typed differently the time before (accountWas) and for
+ * an account that is not the one on file (rule 8: every approver sees it, and a recorded phone call unlocks approval).
+ */
+function accountHtml(x, i, p) {
+  const c = p.callCheck, iFilled = p.preparedByEmail === S.me.email, done = !!c && c.answer === 'confirmed';
+  let extra = '', say;
+  if (p.accountChange) {
+    // Said once (2.97.0): who phones and what to record, in place of the general line of the stop.
+    say = iFilled ? 'You filled this in, so a different admin phones the claimant.' : `Phone the claimant on the number on file${x.claimantCell ? ` (${x.claimantCell})` : ''} and record what they said.`;
+    const said = c ? `<p class="msg ${done ? 'ok' : 'err'}">${esc(c.by)} phoned the claimant, ${esc(fmtWhen(c.at))}: <b>${esc(parts.CALL_ANSWERS[c.answer] || c.answer)}</b>${c.note ? `. "${esc(c.note)}"` : ''}</p>` : '';
+    const ask = done || iFilled ? ''
+      : `<label for="pcr${i}">Call result</label><select id="pcr${i}"><option value="">Not yet recorded</option>${Object.entries(parts.CALL_ANSWERS).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}</select>
       <label for="pcn${i}">What they said (the bank and the last 4 digits they gave)</label><input id="pcn${i}" maxlength="200"><button class="btn alt" type="button" data-pcallrec="${i}">Save the call</button>`;
-  return `<div class="msg err ppchg"><p><b>! ${esc(p.accountChange)}</b>. Every approver sees this before approving.</p>${said}${ask}
-    ${parts.callLocked(p) ? '<p class="lockln"><b>Locked: approval is not possible until the call is recorded.</b></p>' : ''}</div>`;
+    extra = `${said}${ask}${parts.callLocked(p) ? '<p class="lockln"><b>Locked: approval is not possible until the call is recorded.</b></p>' : ''}`;
+  }
+  // The admin who filled in an account that is not the one on file does not phone (a different admin does): no phone button for them.
+  return accountStop(p, { onFile: parts.accountOnFile(x), cell: p.accountChange && iFilled ? '' : x.claimantCell || '', say, extra });
 }
 
 /**
@@ -161,11 +169,12 @@ function bankedHtml(x, i) {
   const cash = b.cash > 0 ? ` ${R(b.cash)} of that is cash given to an admin: cash counts once its bank deposit is linked.` : '';
   if (!b.over) return `<p class="muted ppbank">${esc(line)}${esc(cash)}</p>`;
   if (b.bypass) return `<p class="msg ok ppbank">${esc(line)} ${esc(b.bypass.approvedBy || 'A second admin')} allowed paying more than that${b.bypass.askedBy ? ` (asked by ${esc(b.bypass.askedBy)})` : ''}: ${esc(b.bypass.reason || '')}</p>`;
-  const most = Number(b.most || 0), unseen = (b.unseen || []).slice(0, 12);
-  return `<div class="msg warn ppbank"><p><b>Do not pay this at the bank yet.</b> ${esc(line)} This payment would make ${esc(R(Number(b.paidSoFar || 0) + Number(b.waiting || 0)))} in all, so it waits until more of the money is seen in the bank.${most > 0 ? ` Up to ${esc(R(most))} can be paid now.` : ''}</p>
-    <p class="muted">What to do: upload the newest bank statement in Money, Bank and fixes, and link its lines.${esc(cash)}${unseen.length ? ` Not seen in the bank yet: ${esc(unseen.join(', '))}${(b.unseen || []).length > unseen.length ? ' and more' : ''}.` : ''}</p>
-    <p class="muted">To pay it anyway, a different full admin must agree, with the reason.</p>
-    <label for="pbr${i}">Why pay more than the bank has shown</label><input id="pbr${i}" maxlength="160"><button class="btn alt" type="button" data-pbank="${i}">Pay more than banked: ask a second admin</button></div>`;
+  // 2.97.0: the amber clear stop with the bar (moneystop.js); the payments not seen yet are behind one line.
+  const unseen = b.unseen || [];
+  return seenStop(b, `<p>What to do: upload the newest bank statement in Money, Bank and fixes, and link its lines.${esc(cash)}</p>
+    ${unseen.length ? `<details class="fold ppunseen"><summary>Payments not seen yet</summary><p>${esc(unseen.join(', '))}${unseen.length >= 30 ? ' (the first 30)' : ''}.</p></details>` : ''}
+    <p>To pay it anyway, a different full admin must agree, with the reason.</p>
+    <label for="pbr${i}">Why pay more than the bank has shown</label><input id="pbr${i}" maxlength="160"><button class="btn alt" type="button" data-pbank="${i}">Ask to pay more than banked</button>`);
 }
 
 /** A payment waiting for approval or to be paid: the same steps as before, for each part. */
@@ -181,12 +190,11 @@ function waitingHtml(x, i, m, p) {
   const mine = amApprover() && !has({ email: S.me.email }) && !agreed && !locked && !changed && !(x.partsStop || {}).stopped;
   const viaTxt = p.via ? `${p.via.name}: the society pays ${R(p.amount + Number(p.fee || 0))} (${R(p.amount)} + ${R(p.fee || 0)} bank fees)` : 'Straight from the society\'s account';
   const iFilled = p.preparedByEmail === S.me.email;
-  const was = p.accountWas ? `<p class="msg err">The bank account was changed${p.accountChangedBy ? ` by ${esc(p.accountChangedBy)}` : ''}: it was ${esc(p.accountWas)}. Check the new account with the family before you approve.</p>` : '';
   const flags = (p.flags || []).filter((f) => f !== p.accountChange);
   const flagHtml = flags.length ? `<div class="msg warn">${flags.map((f) => esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
   const ask = p.ask && p.ask.file ? `The family asked ${p.ask.how === 'written' ? 'in writing' : 'on WhatsApp'} · <button class="lnk" type="button" data-file="${esc(p.ask.file)}">View</button>` : '';
   const bk = bankedFor(x);
-  const pay = agreed && bk && bk.stop ? `<p class="muted">${esc(okLine)} It is paid once the money is seen in the bank, or a second admin allows paying more (above).</p>`
+  const pay = agreed && bk && bk.stop ? `<p class="muted">${esc(okLine)} The step to pay it comes here once it may be paid.</p>`
     : agreed && iFilled ? `<p class="msg ok">${esc(okLine)}</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
     : agreed ? (p.via ? `<p class="msg ok">${esc(okLine)} Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
@@ -194,7 +202,7 @@ function waitingHtml(x, i, m, p) {
       <label for="br${i}">Bank payment reference</label><input id="br${i}" placeholder="e.g. BP ${esc(x.callId || x.no)} P${p.part || 1}"><button class="btn" type="button" data-ppd="${i}">I paid it at the bank</button>`)
       : `<p class="muted">Money is sent only after ${esc(who)} have approved (${got} so far).</p>`;
   return `<div class="card"><p class="pph"><b>${esc(kindOf(p))}</b> · ${esc(x.no)}</p>${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
-    ${ask ? `<p class="muted">${ask}</p>` : ''}${was}${bankedHtml(x, i)}${callHtml(x, i, p)}${flagHtml}
+    ${ask ? `<p class="muted">${ask}</p>` : ''}${bankedHtml(x, i)}${accountHtml(x, i, p)}${flagHtml}
     ${changed ? '<p class="msg err">The family\'s bank letter changed after this was filled in. Fill it in again so the approvers see it.</p>' : ''}
     <p class="muted ppneed">${esc(`${Who()} must approve this exact payment.`)}</p>
     ${list.map((a) => { const y = has(a), skip = !y && agreed; return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : skip ? ' (not needed)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : skip ? 'chip info' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : skip ? 'Not needed' : 'Waiting'}</span></div>`; }).join('')}</div>

@@ -27,7 +27,7 @@ import { esc } from './format.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
 import { S, full, $, superAdmin } from './state.js';
-import { busy, toast, view, run, roster, loading, waitSlot } from './shell.js';
+import { busy, toast, view, run, roster, loading, waitSlot, readFailed } from './shell.js';
 import { askSure, askText, recDeps } from './todoitems.js';
 import { pdfRows, saveOutLines, withSecond, statementOf } from './moneycheck.js';
 import { totalsHtml, gapWorklist, fileWorklist, WORK_HEAD, notKeptHtml } from './stmttotals.js';
@@ -91,7 +91,7 @@ export async function bankGapView(id, at = '') {
   if (TOT && TOT.who !== S.me.email) TOT = null;
   const sec = sectionOf(at);
   let r;
-  try { r = await run('adminBankGap', id ? { id } : {}, false); } catch (e) { if (!$('bg-out')) return; $('bg-out').innerHTML = `<p class="msg err">${esc(e.message)}</p><button class="btn alt" type="button" id="bg-again">Try again</button>`; $('bg-again').onclick = () => bankGapView(id, at); return; }
+  try { r = await run('adminBankGap', id ? { id } : {}, false); } catch (e) { if (!$('bg-out')) return; readFailed($('bg-out'), e, () => bankGapView(id, at)); return; }
   if (!$('bg-out')) return; // another page was opened while it was adding up
   if (sec && sec !== 'totals' && sec !== 'explained') OPEN.add(sec);
   paint(r, id);

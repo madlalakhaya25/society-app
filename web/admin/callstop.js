@@ -4,7 +4,7 @@
 // and the request needs more checks again. The server decides everything here again, and works out every amount.
 import { esc, fmtDate, R } from './format.js';
 import { $, S, full } from './state.js';
-import { run, toast, sentToSecond, pageCheck, twoStep, shareWa, kv } from './shell.js';
+import { run, toast, sentToSecond, pageCheck, twoStep, shareWa, kv, readFailed } from './shell.js';
 import { reasonHtml } from './reasons.js';
 
 const members = (n) => `${n} ${Number(n) === 1 ? 'member' : 'members'}`;
@@ -50,7 +50,7 @@ async function load(el, i, again) {
   const x = ((S.todo || {}).requests || [])[i], box = $(`cs${i}-st`); if (!x || !box) return;
   box.innerHTML = '<p class="muted">Loading…</p>';
   let r;
-  try { r = await run('adminStopCall', { no: x.no, op: 'see' }, false); } catch (e) { delete el.dataset.on; box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  try { r = await run('adminStopCall', { no: x.no, op: 'see' }, false); } catch (e) { delete el.dataset.on; readFailed(box, e, () => load(el, i, again), { sure: true }); return; }
   if (r.asked) { box.innerHTML = `<p class="msg ok">Already asked: ${esc(r.asked)}. A different full admin approves it in Approvals.</p>`; return; }
   if (r.block) { box.innerHTML = `<p class="msg warn">${esc(r.block)}</p>`; return; }
   box.innerHTML = `${kv(stopRows(r))}${reasonHtml(`cs${i}-r`, 'stopCall', { label: 'What went wrong? (only admins see this)' })}<button class="btn bad" type="button" id="cs${i}-go">Ask to stop ${esc(r.callId)}</button><p class="muted">Nothing changes until a different full admin approves it.</p>`;

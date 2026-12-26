@@ -113,6 +113,10 @@ test('the card uses it, the line above the buttons does not say the hold again, 
   assert.match(card, /badLines\(x, x\.waitBlock \? waitBlockText\(x\) : ''\)/);
   assert.match(card, /x\.holdClash && st !== 'approved' \? '<p class="msg err lock lockln">Locked: Approved is not possible\. Support was on hold \(see the red box above\)\. The app checks again when you save\.<\/p>'/);
   assert.strictEqual(card.split('<span>This cannot be approved</span>').length, 2, 'said in one place, the red bar');
+  // 2.97.0: names that do not match are said by their own box, there on every name hold, so the red bar leaves them out (and is not there when they are the only stop).
+  assert.match(card, /bar = stops\.filter\(\(c\) => c\.kind !== 'names'\)/); assert.match(card, /return `\$\{bar\.length \? `<section class="hbox bad">/);
+  assert.match(card, /\$\{rejectAskHtml\(x, i\)\}\$\{nameHoldHtml\(x, i\)\}/); assert.match(card, /return clearStop\('bad', 'Names do not match', `<p>It cannot be approved until this is sorted\.<\/p>/);
+  assert.match(card, /open && !stops\.length \? '<p class="muted">Two different/, 'with only the names as a stop, the page does not say two admins may approve it');
   assert.match(card, /Two different full admins must approve this one\./, 'a check to look at still needs two admins');
   assert.match(read('style.css'), /\n\.checks\.il\{padding:8px 12px\}/);
 });

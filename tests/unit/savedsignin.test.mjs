@@ -196,7 +196,8 @@ test('Home, My details and every signed-in tile load the member through meState,
   const home = fnBody('renderAcct');
   assert.match(home, /await meState\(\)/);
   assert.match(home, /st === 'out' && !member\.viewing\)\) return renderAcct\(\)/, 'Home is drawn again, signed out');
-  assert.match(home, /acctRetry\(box\)/, 'no connection: Try again');
+  assert.match(home, /acctRetry\(box, ME_ERR\)/, 'no connection: Try again');
+  assert.match(home, /acctRetry\(box, e\)/, 'the same when only the payments could not be read');
   assert.doesNotMatch(home, /await loadMe\(\)/);
   // My details (data-go="me"), Pay, My family, Report a death and Your payments all go through needMember.
   assert.match(read('web/member/index.html'), /id="mebtn" data-go="me"/);
@@ -204,7 +205,7 @@ test('Home, My details and every signed-in tile load the member through meState,
   assert.match(app, /else if \(MEMBER_ONLY\.includes\(v\)\) needMember\(v\)/);
   const need = fnBody('needMember');
   assert.match(need, /const st = await meState\(\);/);
-  assert.match(need, /if \(st === 'retry'\) throw new Error\(t\('Could not load your account\. Check your connection and try again\.'\)\)/);
+  assert.match(need, /if \(st === 'retry'\) throw ME_ERR;/, '2.97.0: why it failed goes to the card (alertBox), which tells no signal from our side');
   assert.match(need, /if \(!ME\) \{ if \(member\.viewing\) return viewEnded\(\); renderAcct\(\); return needMember\(v\); \}/, 'signed out: the sign-in, never "You do not have access to that"');
   assert.doesNotMatch(need, /await loadMe\(\)/);
 });

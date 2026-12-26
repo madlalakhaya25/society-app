@@ -2,6 +2,20 @@
 // 2.55.14 (the hands-on review of the member page, 23 Dec 2026): small rules the member page follows, as plain functions with no
 // page access, so the unit tests check them (tests/unit/memberux.test.mjs). app.js puts the words in the member's language.
 
+import { daysBetween, today } from './waiting.js';
+
+/**
+ * 2.97.0, My family: the bar of a waiting period. w: what waitFor says of the person (waiting.js, the server's own rule, so the dates are
+ * never worked out here). { start (the day the wait counts from), from, left (days to go), pct (how much of the wait has passed) }, or
+ * null when nobody waits. The day supported from is the first day with support, so on the day before it one day is left.
+ */
+export function waitBar(w, day = today()) {
+  if (!w || !w.waiting) return null;
+  const start = w.back || w.counted, all = daysBetween(start, w.from), left = daysBetween(day, w.from);
+  if (!(all > 0) || !(left > 0)) return null;
+  return { start, from: w.from, left, pct: Math.round(Math.min(Math.max((all - left) / all, 0), 1) * 1000) / 10 };
+}
+
 /** The kinds of file the server takes as a proof (member.js FILE_TYPES). */
 export const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
 /** Photos of these kinds are made smaller on the phone before they are sent (app.js readFile), so their size never matters. */

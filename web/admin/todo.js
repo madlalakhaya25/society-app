@@ -3,7 +3,7 @@
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin, aloneNow } from './state.js';
-import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard, notLoaded, stillHere } from './shell.js';
+import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard, notLoaded, stillHere, readFailed } from './shell.js';
 import { rejectBar, wireRejectBar } from './rejectmany.js'; // 2.91.1: Reject several (Payments to check, Possible doubles)
 import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn, withdrawSend } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
@@ -55,7 +55,9 @@ export async function todoView(tab, at) {
   const here = stillHere();
   const extras = ['doubles', 'requests', 'talk'].includes(S.tab);
   // 2.63.1: the lists first (with the possible doubles), then the extras: never both heavy reads at the same moment.
-  await loadTodo().catch((e) => notLoaded(here, e, () => todoView(tab, at))); // 2.96.0: opening a list only reads
+  // 2.97.0: a list that could not be read says so in its place; before, the page under the message could say that everything was checked.
+  const bad = await loadTodo().then(() => null, (e) => e);
+  if (bad) { if (here()) readFailed($('todolist'), bad, () => todoView(tab, at)); return; }
   if (extras) await loadExtras();
   renderTodo();
   showPart();
@@ -76,8 +78,8 @@ export async function toPayView() {
   view(`<section>${back('calls', 'Money')}<h1>Families to pay</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div></section>`);
   S.cur = 'todo'; S.tab = 'topay'; S.at = '';
-  const here = stillHere();
-  await Promise.all([loadTodo(), loadFinished()]).catch((e) => notLoaded(here, e, toPayView));
+  const here = stillHere(), bad = await Promise.all([loadTodo(), loadFinished()]).then(() => null, (e) => e);
+  if (bad) { if (here()) readFailed($('todolist'), bad, toPayView); return; }
   renderTodo();
 }
 /** Back to the list a request card is on after it was saved: Families to pay, or Support requests. */
@@ -103,10 +105,11 @@ async function rowsView() {
   // 2.78.0: two waves (todowaves.js): what waits is shown at once, then the rest is added. The possible doubles and the extras are
   // still never asked at the same moment (2.63.1: on 23 Dec 2026 the database stopped the heaviest reads, statement timeout).
   const mine = S.wave = {}, here = stillHere();
+  let bad = null; // 2.97.0: what waits could not be read: the page says so, never "All done for today"
   await inWaves({
-    first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadApprovals], last: () => loadExtras(),
-    latest: () => S.wave === mine, shown: () => busy(false), failed: (e) => notLoaded(here, e, rowsView),
-    paint: (waiting) => { S.restWait = waiting; paintRows(); },
+    first: [() => loadFirst().catch((e) => { bad = e; throw e; }), () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadApprovals], last: () => loadExtras(),
+    latest: () => S.wave === mine, shown: () => busy(false), failed: (e) => { if (!bad) notLoaded(here, e, rowsView); }, // the card on the page, or the pop-up: never both
+    paint: (waiting) => { S.restWait = waiting; if (!bad) paintRows(); else if (here()) readFailed($('todorows'), bad, rowsView); },
   });
 }
 /**

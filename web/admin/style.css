@@ -458,7 +458,23 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 .ro-fold summary .rb{white-space:nowrap} /* 2.71.0: "Slip: R75 · Wed, 25 Nov" wraps between its parts, never inside one */
 .ro-fold summary .ro-ok{color:var(--ok)}.ro-fold summary .ro-differs{color:var(--bad)}.ro-fold summary .ro-none{color:var(--muted)}
 /* Possible doubles: the two payments side by side (stacked on a phone) */
-.dbl h3{margin:0 0 2px}
+.dbl>h3{margin:0 0 2px}
+/* 2.97.0: the two compared (doubles.js dblTable), in the clear stop's white panel; the same on both is one marked cell with words */
+.dcmp{width:100%;border-collapse:collapse;table-layout:fixed;font-size:var(--fs-small);line-height:1.35}
+.dcmp th,.dcmp td{padding:var(--s2) var(--s1);text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.dcmp tr>:first-child{width:72px;padding-left:0;font-weight:400;color:var(--muted)}
+.dcmp thead th{font-size:var(--fs-body);color:var(--navy)}
+.dcmp tbody tr{border-top:1px solid var(--line)}
+.dcmp td{font-weight:700}.dcmp thead td{padding:0}
+.dcmp .same span{display:block;padding:4px 8px;border-radius:8px;background:var(--bad-bg);color:var(--bad-ink);text-align:center}
+.warn .dcmp .same span{background:var(--warn-bg);color:var(--warn)}
+/* 2.97.0: the old bank account and the new one (moneystop.js), last 4 digits only */
+.acpair{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+.acpair span{display:flex;flex-direction:column}.acpair span:last-child{text-align:right}
+.acpair small{color:var(--muted);font-size:var(--fs-small)}.acpair b{font-size:var(--fs-big);white-space:nowrap}
+.acpair .gone{color:var(--muted);text-decoration:line-through}.acpair>.i{flex:none;color:var(--bad)}
+.hbox .btn,.hbox label{margin-top:var(--s3)}.hbox .lockln{margin-top:var(--s3)}.hbox .btn{padding-left:var(--s2);padding-right:var(--s2)}.ppunseen summary{min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+@media (max-width:340px){.ppbank .hbin,.ppchg .hbin{padding-left:var(--s2);padding-right:var(--s2)}}
 .dpair{display:grid;grid-template-columns:1fr;gap:8px;margin:8px 0}
 .dside{border:1px solid var(--card-line);border-radius:var(--r-s);padding:12px 12px;background:var(--page)}
 .dside p{margin:0 0 8px}
@@ -536,7 +552,7 @@ details.rcfold{margin-top:8px;padding:0 12px;border:1px solid var(--card-line);b
 details.rcfold>summary{min-height:44px;display:flex;align-items:center;padding:0;color:var(--navy);font-weight:700;cursor:pointer}
 details.rcfold[open]{padding-bottom:12px}
 details.rcfold .btn{margin-top:8px}
-.nhpick{display:flex;align-items:center;width:100%;min-height:44px;margin-top:8px;padding:0 12px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);color:var(--navy);font:inherit;font-weight:700;text-align:left;cursor:pointer}
+.nhpick{display:flex;align-items:center;width:100%;min-height:44px;margin-top:8px;padding:8px 12px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);color:var(--navy);font:inherit;font-weight:700;text-align:left;cursor:pointer}
 .certhist{margin:4px 0}
 /* Support requests in folds (2.20.2): a group heading with its count, then one short row per request that opens to its card. The
    chevron and the easing are shared (theme.css). */

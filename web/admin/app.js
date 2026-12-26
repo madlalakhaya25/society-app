@@ -6,12 +6,12 @@
 // where each job lives, and the old screen names that open it, are in adminnav.js.
 import { call, admin, isLocal, VERSION, trackView, db, doc, getDoc } from './backend.js';
 import { SOCIETY_NAME } from './config.js';
-import { setSocietyLook, setSocietyLoader, icon, bigWriting, watchUpdate, fieldError } from './ui.js';
+import { setSocietyLook, setSocietyLoader, icon, bigWriting, watchUpdate, fieldError, failKind } from './ui.js';
 import { esc, fmtDate, R } from './format.js';
 import { bandSvg } from './beads.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
-import { view, busy, run, loadTodo, toast, stillHere, samsungNet, chromeLink, twoStep, pageCheck } from './shell.js';
+import { view, busy, run, loadTodo, toast, stillHere, samsungNet, chromeLink, twoStep, pageCheck, readFailed } from './shell.js';
 import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { seenDecide } from './nightcheck.js';
@@ -115,7 +115,18 @@ async function activate() {
       if (got || sharedNow) return openAs({ v: 'quick' });
     }
     start();
-  } catch (e) { loginView(e.message); } finally { busy(false); }
+  } catch (e) { startFailed(e); } finally { busy(false); }
+}
+/**
+ * 2.97.0: signed in, but the app could not start. No signal, or a fault on our side, is not the sign-in's fault: the calm card with Try
+ * again, and the sign-in still one tap away. A sign-in that ended, or one the server refuses, shows the sign-in with why, as before.
+ */
+function startFailed(e) {
+  if (['out', 'said'].includes(failKind(e))) return loginView(e.message);
+  S.nonav = true;
+  view('<section><h1>Welcome back</h1><div id="startfail"></div><button class="btn alt" type="button" id="startlogin">Sign in another way</button></section>');
+  readFailed($('startfail'), e, activate, { sure: true });
+  $('startlogin').onclick = () => loginView();
 }
 export function popiaView() {
   S.nonav = true;
