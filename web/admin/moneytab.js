@@ -20,8 +20,11 @@ export function callRow(c, t, card, money) {
   const sub = c.stopped ? 'Stopped: nobody owes it' : [`${t.done} of ${t.total} paid`, money ? R(t.done * c.amount) : '', c.due ? `due ${fmtDate(c.due)}` : ''].filter(Boolean).join(' · ');
   return `<details class="mcall" data-callrow="${esc(c.id)}"><summary><span class="tl">For the late ${esc(nameCase(c.person))}<small>${esc(sub)}</small>${c.stopped ? '' : `<span class="bar" aria-hidden="true"><i style="width:${pct}%"></i></span>`}</span></summary>${card}</details>`;
 }
-/** The grey line of the Bank and fixes row (pure): what the last nightly check says of the bank, and the money not linked to a member. */
+/**
+ * The grey line of the Bank and fixes row (pure). It says what each number counts: how many nightly checks found something (the badge),
+ * the statement's gap, and money not linked to a member. The page itself counts lines of the statement ("15 to look at in this statement").
+ */
 export function bankSub(line, unlinked) {
-  const gap = line && line.gap ? `${line.gap} to explain` : line && line.red ? 'The nightly check found something' : '';
-  return [gap, unlinked ? `${unlinked} not linked to a member` : ''].filter(Boolean).join(' · ') || 'The statement, and every check on the money';
+  const n = line && line.red ? line.count : 0, checks = n ? `${n} nightly ${n === 1 ? 'check' : 'checks'} to look at` : '', gap = line && line.gap ? `${line.gap} to explain` : '';
+  return [checks, gap, unlinked ? `${unlinked} not linked to a member` : ''].filter(Boolean).join(' · ') || 'The statement, and every check on the money';
 }

@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.90.0] - 2026-12-26
+
+**Money in four parts, and one page for the bank and the fixes.** Admins only; members see nothing new. No rule, limit or calculation
+changed, and nothing about who may confirm. Old links and the Back button still work.
+
+### Changed
+- **Money** has four parts: Money in, Families, Bank and fixes, Books. Each open contribution is one line (how many paid, the amount, the
+  day it is due); tap it for its full card, with the bead cloth and every button. "Who pays for whom" (was Payers) and "Cash paid in
+  together" (cash batches) have their own buttons there.
+- **Bank and fixes** is one page for what were Bank vs app, Check the bank statement and Fix the money (which was in More).
+  - **This statement**: what is in the bank and not in the app, by what you must do ("Say who paid", "Match to a payment"...). Each part
+    shows how many and how much; tap it for its lines, and a line for its facts and buttons. The parts always add up to the gap, to the cent.
+  - **Checks on all records**: the nightly checks, the repairs, payments smaller than their bank line, Claude's flags and money not linked
+    to a member. Never added to the statement's total.
+- **One upload** for the statement, the PDF or the CSV. It is checked line by line and its lines are kept at once. "Save this check" is
+  still a tap of its own.
+- The numbers say what they count: "2 nightly checks to look at" on Money, "15 to look at in this statement" on the page.
+
+### Fixed
+- Recording one ticked bank line opened its form but also said something went wrong.
+
 ## [2.89.1] - 2026-12-26
 
 Fixes from the independent review of 2.89.0. Admins only; members see nothing new.

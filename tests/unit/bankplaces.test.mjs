@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { GROUPS } from '../../supabase/functions/api/lib/bankgap.js';
 import { TOOLS, overview } from '../../supabase/functions/api/lib/fixmoney.js';
 import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
-import { ACTIONS, EXPLAINED, ROW_TITLE, sectionsOf, chipCounts, dressBtns, bankHead, todoWords } from '../../web/admin/bankplaces.js';
+import { ACTIONS, EXPLAINED, ROW_TITLE, sectionsOf, sectionOf, chipCounts, dressBtns, bankHead, todoWords } from '../../web/admin/bankplaces.js';
 import { problemRows } from '../../web/admin/fixtext.js';
 import { callRow, bankSub, foldTile } from '../../web/admin/moneytab.js';
 import { moved } from '../../web/admin/adminnav.js';
@@ -67,6 +67,13 @@ test('part 1 as drawn: each group once, every line of it, its amounts, and nothi
     if (!['certain', 'likely'].includes(id)) assert.strictEqual(times(html, `data-bgrow="${id}:`), 2, `${id}: both lines`);
   }
   assert.strictEqual(times(html, 'data-bgtie='), 1, 'the likely tie, to tick');
+  // Each section is closed at first, with its count and amount on it; the count on top is the sum of theirs.
+  const s = sectionsOf(r.gap, (x) => (['certain', 'likely'].includes(x.id) ? 1 : x.count));
+  assert.strictEqual(times(html, '<details class="card bxlist bxsec"'), s.sections.length);
+  assert.doesNotMatch(html, /bxsec"[^>]* open/);
+  for (const x of s.sections) assert.ok(html.includes(`${x.title}<small>${[x.n ? `${x.n} to look at` : '', x.id === 'who' ? '2 parked' : ''].filter(Boolean).join(' · ')}</small>`), x.id);
+  assert.ok(html.includes(`All<b>${chipCounts(s.sections).all}</b>`));
+  assert.deepStrictEqual(['match', 'likely', 'compare', ''].map(sectionOf), ['match', 'match', '', '']);
   const sum = html.slice(html.indexOf('id="bg-sum"'));
   assert.ok(sum.includes(rc(r.gap.apart)));
   assert.doesNotMatch(html, /does not add up/);
@@ -112,6 +119,7 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   assert.doesNotMatch(callRow({ ...c, person: '<img>' }, t, '', true), /<img>/i);
   assert.match(foldTile('ahead', 'Paid ahead', 'R255', ''), /^<details class="mtile" id="ahead">/);
   assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 2), 'R65.00 to explain · 2 not linked to a member');
+  assert.strictEqual(bankSub({ gap: 'R65.00', red: true, count: 2 }, 0), '2 nightly checks to look at · R65.00 to explain', 'the badge says what it counts');
   assert.strictEqual(bankSub(null, 0), 'The statement, and every check on the money');
   const full = { full: true };
   assert.deepStrictEqual(['bank', 'reconcile', 'deposits', 'tools', 'fixmoney', 'bankgap', 'cash', 'payers'].map((v) => moved(v, full).v), ['bankgap', 'bankgap', 'fixmoney', 'fixmoney', 'fixmoney', 'bankgap', 'cash', 'payers']);

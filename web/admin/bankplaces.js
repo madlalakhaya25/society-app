@@ -19,6 +19,8 @@ export const ACTIONS = Object.freeze([
   ['twice', 'Money out, not in the bank', 'out', ['outApp']],
   ['again', 'Upload this statement again', '', ['notSaved']],
 ]);
+/** The section a name opens: its own id or one of its groups ('likely' is in 'match'); '' for anything else. */
+export const sectionOf = (at) => (ACTIONS.find(([id, , , groups]) => at === id || groups.includes(at)) || [''])[0];
 /** Nothing to do: closed, under the list. */
 export const EXPLAINED = Object.freeze(['app', 'timing', 'spare', 'fees', 'noted']);
 

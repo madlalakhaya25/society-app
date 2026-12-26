@@ -170,7 +170,7 @@ function audit() {
   // the bank" lines' button appears once a line is ticked, with the count. The money check: "Dealt with N ticked…" in a group. Payments
   // recorded twice: Tick all and "Undo N ticked".
   await go(a, 'bankgap'); await a.waitForTimeout(900);
-  await a.evaluate(() => ['likely', 'unknown'].forEach((g) => { const d = document.querySelector(`[data-bggrp="${g}"]`); if (d) d.open = true; }));
+  await a.click('[data-bxsec="match"] > summary').catch(() => {}); await a.click('[data-bxsec="who"] > summary').catch(() => {}); await a.waitForTimeout(200); // 2.90.0: each section is closed at first
   const tie = async () => a.evaluate(() => ({ bar: (document.querySelector('[data-tickbar="likely"] .tbn') || {}).textContent || '', btn: (document.getElementById('bg-tieall') || {}).textContent || '', off: !!(document.getElementById('bg-tieall') || {}).disabled, boxes: document.querySelectorAll('[data-bgtie]').length }));
   const t0 = await tie();
   await a.click('[data-tickall="likely"]').catch(() => {}); await a.waitForTimeout(100);
@@ -186,6 +186,7 @@ function audit() {
   // 2.90.0: Bank and fixes. The list says it adds up to the gap; a row opens in place with one filled button, one row at a time; the
   // money in and money out buttons only hide lines. Money: a contribution is one closed row that opens to its card with the bead cloth.
   await go(a, 'bankgap'); await a.waitForTimeout(900);
+  await a.evaluate(() => ['who', 'find'].forEach((x) => { document.querySelector(`[data-bxsec="${x}"]`).open = true; })); await a.waitForTimeout(200);
   await a.click('[data-bgrow="unknown:0"] summary').catch(() => {}); await a.click('[data-bgrow="notSeen:0"] summary').catch(() => {}); await a.waitForTimeout(200);
   const bx = await a.evaluate(() => { const o = [...document.querySelectorAll('.bxd[open]')]; return { sum: !!document.getElementById('bg-sum') && !document.querySelector('#bg-sum .msg.err'), open: o.length, filled: o[0] ? o[0].querySelectorAll('.bxacts .btn:not(.alt)').length : 0, secs: document.querySelectorAll('[data-bxsec]').length }; });
   await shot(a, 'a-bankgap-row'); await a.click('[data-bxdir="out"]').catch(() => {});
