@@ -7,14 +7,14 @@ The owner chose these designs on 26 Dec 2026. All names and numbers in the pictu
 | 1 | 2.94.0 | Clear stop and timeline of a support hold, admin and member | `claude/hold-timeline` | `1-hold-timeline.jpg` | being finished in the first profile |
 | 2 | 2.95.0 | Bead icons drawn as beads on a thread | `claude/thread-icons` | `2-thread-icons.jpg` (left side, B) | being built in the first profile |
 | 3 | 2.96.0 | Navy pop-ups at the bottom | `claude/popups` | `3-pop-ups.jpg` ("New · Navy") | being built in the first profile |
-| 4 | 2.97.0 | Seven pages with a clear stop | none yet | `4-pages-*.jpg` | `4-seven-pages.md`, starts when 1 is merged |
+| 4 | 2.97.0 | Seven pages with a clear stop | `claude/seven-pages` | `4-pages-*.jpg` | `4-seven-pages.md`, being built in the first profile |
 | 5 | 2.98.0 | Laptop layout, admin site | `claude/laptop-admin` | `5-laptop-*.jpg` | `5-laptop.md`, being built in the first profile |
 | 6 | 2.99.0 | Laptop layout, member site | `claude/laptop-member` | `5-laptop-member-*.jpg` | `5-laptop.md`, being built in the first profile |
 
 ## Who does what
-- **Changed by the owner on 26 Dec, evening:** the first profile builds and merges 1, 2, 3, 5 and 6. The second profile takes only 4, the
-  seven pages; it does **not** build the laptop layouts, whatever an older prompt says. Do not work on a branch the other profile is
-  still pushing to: look at its last commit and the open pull requests first.
+- **Changed by the owner on 26 Dec, evening:** the first profile builds and merges all of it. The second profile builds **none** of these
+  releases, whatever an older prompt says. Do not work on a branch the other profile is still pushing to: look at its last commit and
+  the open pull requests first.
 - If the owner says "take over everything", start from the pushed branches, in the order above. The first profile must have stopped.
 - One release at a time, each merged and live before the next. Whoever is second takes the next free version number.
 
