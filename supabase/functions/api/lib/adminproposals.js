@@ -22,13 +22,13 @@
 // a kind only ever switches itself OFF; the list reads the waiting ones and the last 37 days, newest first; a put-back is not counted in
 // the R2,000 a day, is checked again for its 30 days when confirmed, and stays possible while Claude's proposals are switched off (off
 // freezes new changes, never undoing one).
-// 2.83.0 merged in: the kind topUp. When a full admin accepts it, the top-up is ASKED as that admin (admintopup.js askTopUp, with every
-// 2.83.0 guard: the held line, the slip read, R1,000 a payment in all, the R5 cash deposit fee) and marked suggested by Claude, so a
-// different full admin confirms it in To do, never the admin Claude works for.
+// 2.83.0 merged in the kind topUp (accepting it asked a top-up as that admin). 2.91.7 (the owner, 26 Dec 2026): retired with
+// undoInsideCopy and untieSecondLine, none ever made; declinePending and bookBankLine are no longer proposed (stopNew), and one already
+// made is decided and put back as before until proposals.js STOP_NEW_UNTIL. Claude's top-up suggestion (admintopup.js) stays.
 // 2.85.0, "Bank-line tools" (adminbanktools.js): kinds that change records, not money, plug in here with a few hooks on the kind:
 // draft/build (what Claude sends becomes the proposal's target and change), slots (one waiting a payment, a bank line or a hand entry),
 // capAmount/dayAmount (the money a proposal is about, for the R500 and the R2,000 a day), recorderNames, doneRef/isDone (a stopped
-// confirm is put right) and back (how a confirmed change is put back). setAmount, putBack and topUp work as before.
+// confirm is put right) and back (how a confirmed change is put back). setAmount and putBack work as before.
 // 2.86.0 (adminlinemove.js): moveToLine has two bank lines; B opens both (adminProposalOpen what 'from': the line it is on now).
 // 2.87.1: a kind with its own limits (setMethod) is counted only in them (private/proposalDays madeBy, by kind); a super admin switches
 // the clean-up limits on for at most 30 days (adminProposalSwitch cleanup); both are read in the save that makes a proposal.
@@ -40,14 +40,14 @@ import * as P from './proposals.js';
 import { robotFor, adminsOf, bossOf } from './robot.js';
 import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
 import { callsInTx } from './admindoubles.js';
-import { bankTies, topUpPlan, hasSlip } from './topup.js';
-import { topUpFacts, handWarn, askTopUp, bankOf } from './admintopup.js';
+import { bankTies, hasSlip } from './topup.js';
+import { bankOf } from './admintopup.js';
 import { rand } from './fmt.js';
 import { aloneOn, isAlone, isOwnBp, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { proposalCandidates } from './adminbanktools.js'; // registers removeCopy, tieHandMoney and setMethod
 import { moveCandidates } from './adminlinemove.js'; // 2.86.0: registers moveToLine
-import { handCandidates, statementsOf } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine
-import { moreCandidates } from './adminmorekinds.js'; // 2.88.1: registers undoInsideCopy, untieSecondLine and setPaidDate
+import { statementsOf } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine (2.91.7: no new ones)
+import { moreCandidates } from './adminmorekinds.js'; // 2.88.1: registers setPaidDate (2.91.7: undoInsideCopy and untieSecondLine retired)
 import { covered, statementsFor } from './handkinds.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -64,6 +64,10 @@ const MADE = 'already made';
 const bare = (x) => String(x || '').replace(/\.+$/, '');
 
 const openRef = (sid) => db().doc(`${S(sid)}/private/proposalsOpen`);
+/** 2.91.7: the candidate lists of kinds Claude no longer proposes (proposals.js RETIRED_KINDS and stopNew). */
+const RETIRED_LISTS = Object.freeze(['declines', 'bookings', 'insides', 'unties']);
+/** 2.91.7: the saved switches of the kinds Claude may still propose; one saved for a retired kind is never used, so never shown. */
+const liveKinds = (kinds) => Object.fromEntries(Object.entries(kinds || {}).filter(([k]) => P.mayPropose(k)));
 const DAY = 864e5;
 /** 2.87.1: the most waiting proposals read at once (300 shared and 500 setMethod with the clean-up limits on, and put-backs). */
 const WAIT_READ = 1000;
@@ -128,14 +132,13 @@ async function giveBackFailed(sid, admin, prop, err) {
 }
 /**
  * The re-review of #327: a proposal left "running" for more than 2 minutes (the server stopped between the claim and the change) is
- * put right in a save, on any read, open or decision. Made already: confirmed (a change on the payment), or asked (a top-up that names
- * it). Not made: back to how it waited (runFrom: proposed or accepted), with today's count given back. Returns the proposal as it is now.
+ * put right in a save, on any read, open or decision. Made already: confirmed (a change on the payment). Not made: back to how it waited
+ * (runFrom: proposed or accepted), with today's count given back. Returns the proposal as it is now. (2.91.7: a top-up proposal, which
+ * read "asked" when it had been made, is retired; none was ever made.)
  */
 async function recoverStuck(sid, admin, prop) {
   if (!stuck(prop)) return prop;
   const payNo = prop.payNo || (prop.target || {}).payNo;
-  // A top-up asked for it is found first (a list cannot be read in a save); a top-up never goes away (rejected, it stays).
-  const tops = prop.kind === 'topUp' && payNo ? (await db().collection(`${S(sid)}/payments`).where('topUpOf', '==', payNo).limit(50).get()).docs.map((d) => d.data()).filter((x) => x && x.topUp && x.topUp.proposal === prop.no) : [];
   // 2.85.0: a kind that says where its change is kept (doneRef) and how to see it was made (isDone).
   const def = defOf(prop), dRef = def && def.doneRef ? def.doneRef(sid, prop) : null;
   const out = await db().runTransaction(async (tx) => {
@@ -144,14 +147,11 @@ async function recoverStuck(sid, admin, prop) {
     if (!stuck(cur)) return { cur, what: '' };
     const pay = (pay0 && pay0.data()) || {}, cs = cs0.data() || {}, at = new Date(), by = { by: cur.runBy || '', byEmail: cur.runByEmail || '' };
     let fields, what;
-    if (tops.length) {
-      fields = { status: 'asked', accepted: { ...by, at }, asked: { topUpNo: tops[0].no, ...by, at, day: cur.runDay || '', amount: c2(cur.runAmount || 0), recovered: true } };
-      what = `top-up ${tops[0].no} had been asked: it reads asked`;
-    } else if (dRef ? def.isDone(done0.data() || null, cur) : (pay.amountSets || []).some((x) => x && x.prop === cur.no)) {
+    if (dRef ? def.isDone(done0.data() || null, cur) : (pay.amountSets || []).some((x) => x && x.prop === cur.no)) {
       fields = { status: 'confirmed', confirmed: { ...by, at, ...(cur.runOverride ? { override: cur.runOverride } : {}) }, ...(cur.runAlone ? { alone: cur.runAlone } : {}), result: { already: true } }; // 2.85.2, 2.89.0: kept
       what = `it had been made: it reads confirmed; nothing was made again${cur.runAlone ? `. It was ${ALONE_WORDS}` : ''}`;
     } else {
-      const back = cur.runFrom || (cur.kind === 'topUp' ? 'proposed' : 'accepted');
+      const back = cur.runFrom || 'accepted';
       if (cur.runDay && cs.day === cur.runDay && Number(cur.runAmount) > 0) tx.set(countRef(sid), { ...cs, confirmed: c2(Number(cs.confirmed || 0) - Number(cur.runAmount)) });
       fields = { status: back, lastTry: { by: by.by, at, error: 'the server stopped before it was made' } };
       what = `nothing had been made: it waits again (${back}), today's count given back`;
@@ -321,48 +321,6 @@ P.registerKind('putBack', {
   apply: applyPutBack, needSlip: (f) => hasSlip(f.p), recorders: (f) => recordersOf(f.p),
 });
 
-/* ---------------- topUp: more money is a top-up (2.83.0, merged in) ---------------- */
-
-/** What topUp reads: admintopup.js's own facts (the payment, every bank record naming it, a free line Claude chose), the hand-credit warning. */
-async function topUpKindFacts(sid, society, prop) {
-  const t = prop.target || {}, key = (prop.change || {}).lineKey || '';
-  let f;
-  try {
-    f = await topUpFacts(sid, t.payNo);
-    // A free bank line is chosen only for a payment with none (as the Top up form does).
-    if (!f.ties.length && key) f = await topUpFacts(sid, t.payNo, key);
-  } catch (e) { return { p: null, readError: bare(e.message) }; } // could not be read now: it waits, never out of date
-  const [boss, line] = await Promise.all([robotFor(sid), key ? db().doc(`${S(sid)}/bankLines/${key}`).get().then((d) => (d.exists ? { ...d.data(), key } : null)) : null]);
-  const plan = topUpPlan({ ...f, total: c2((prop.change || {}).to), why: prop.reason || '' });
-  const hand = plan.stop ? '' : await handWarn(sid, f.p, plan.diff);
-  return { ...f, line, hand, boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
-}
-/**
- * topUp, checked: 2.83.0's topUpPlan (every guard there) and, for a proposal, only from a bank line: the payment's one bank line, or a
- * free line of the member Claude chose (held when the top-up is asked); never a slip alone, and never when money paid ahead was added
- * by hand that day for the same difference (a person decides that).
- */
-function topUpKindPlan(prop, f) {
-  const t = prop.target || {}, ch = prop.change || {};
-  if (!f.p) return { state: 'wait', why: f.readError || `${t.payNo} could not be read` };
-  if (prop.before) { const moved = P.snapshotDiff(prop.before, f.p); if (moved) return { state: 'stale', why: `${f.p.no} changed since Claude proposed this: ${moved}` }; }
-  const plan = topUpPlan({ ...f, total: c2(ch.to), why: prop.reason || '' });
-  if (plan.stop) return { state: 'hand', why: plan.stop };
-  if (!['line', 'chosen'].includes(plan.basis)) return { state: 'hand', why: `${f.p.no} has no bank line: Claude proposes a top-up only from a bank line` };
-  if (plan.basis === 'line' && f.ties.length !== 1) return { state: 'hand', why: `${f.p.no} has ${f.ties.length} bank records, not one` };
-  if (plan.key !== ch.lineKey) return { state: 'hand', why: `the bank line of ${f.p.no} is not ${String(ch.lineKey || '').slice(0, 7)}` };
-  if (f.hand) return { state: 'hand', why: `${bare(f.hand)}: a person decides whether it is the same money` };
-  return { state: 'ok', diff: plan.diff, unpay: [], topUp: plan };
-}
-P.registerKind('topUp', {
-  label: 'Top up a confirmed payment to its bank line', changes: 'money', approvers: 2,
-  clean: P.cleanSetAmount, facts: topUpKindFacts, plan: topUpKindPlan, delta: (plan) => plan.diff, evidence: evidenceOf,
-  // Accepting it asks for the top-up as that admin; a different full admin confirms the top-up in To do (adminDecidePayment).
-  onAccept: true, needSlip: () => false, recorders: (f) => recordersOf(f.p),
-  // Never made by a confirm here (the re-review of #327): a stuck one is put right by recoverStuck, never "made".
-  apply: async () => fail('A top-up proposal is never confirmed here: accepting it asks for the top-up, and a different full admin confirms that in To do.'),
-});
-
 /* ---------------- Claude proposes ---------------- */
 
 /**
@@ -377,8 +335,9 @@ export const adminProposalAdd = onCall(async (req) => {
   const kind = String(data.kind || '');
   const never = P.neverKind(kind);
   if (never) fail(never);
+  // 2.91.7: never a retired kind or one that stops new ones (proposals.js RETIRED_KINDS), whatever its saved switch says.
+  if (!P.mayPropose(kind)) fail(P.notProposable(kind));
   const def = P.kindOf(kind);
-  if (!def || def.person) fail('Unknown kind of proposal.');
   const sw = await switchOf(sid);
   if (!P.switchedOn(sw, kind)) fail(P.offText(sw, kind));
   const x = def.clean(data);
@@ -461,12 +420,12 @@ function mayOf(p, pay, admin, boss, now, admins = null, society = null) {
  * 2.85.2 (the owner accepted Q-0001 and could not find where the second admin confirms it): To do's line "Claude's proposals: N wait for
  * you". Only the waiting ones are read (at most 800 wait, 2.87.1: the clean-up limits) and the payment of each accepted one; nothing is put right here (a
  * stopped confirm is put right when the page is opened). One whose kind is switched off is frozen, so it is left out (a put-back a person
- * asked for is never frozen). { list: [{ statusNow, mayAccept, mayConfirm }] }: no number, name or amount; the page counts them.
+ * asked for is never frozen; 2.91.7: a stopNew kind reads the main switch only, P.decideOn). { list: [{ statusNow, mayAccept, mayConfirm }] }: no number, name or amount; the page counts them.
  */
 async function waitingForMe(sid, admin) {
   const now = Date.now();
   const [sw, snap, boss] = await Promise.all([switchOf(sid), db().collection(`${S(sid)}/proposals`).where('status', 'in', [...P.WAITING]).limit(WAIT_READ).get(), robotFor(sid)]);
-  const live = snap.docs.map((d) => d.data()).filter((p) => { const def = p && defOf(p); return !!def && (P.switchedOn(sw, p.kind) || (!!def.person && p.status === 'accepted')); });
+  const live = snap.docs.map((d) => d.data()).filter((p) => { const def = p && defOf(p); return !!def && (P.decideOn(sw, p.kind) || (!!def.person && p.status === 'accepted')); });
   const list = await Promise.all(live.map(async (p) => {
     const payNo = p.status === 'accepted' ? (p.target || {}).payNo : '';
     const pay = payNo ? (await payRef(sid, payNo).get()).data() || null : null;
@@ -482,7 +441,9 @@ export const adminProposals = onCall(async (req) => {
   const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
   // 2.85.0: the records that look like a bank-line tool's kind (read only, numbers only), for Claude to check before it proposes.
   const w = String(what || '');
-  if (op === 'candidates') return { ok: true, ...(w === 'moves' ? await moveCandidates(sid) : ['declines', 'bookings'].includes(w) ? await handCandidates(sid, w) : ['insides', 'unties', 'dates'].includes(w) ? await moreCandidates(sid, w) : await proposalCandidates(sid, w)) }; // 2.86.0: moves; 2.88.0: declines, bookings; 2.88.1: insides, unties, dates
+  // 2.91.7: no candidates for the kinds Claude no longer proposes (declines, bookings, insides, unties).
+  if (op === 'candidates' && RETIRED_LISTS.includes(w)) fail("Claude no longer proposes these. The admins use the app's own tool for them.");
+  if (op === 'candidates') return { ok: true, ...(w === 'moves' ? await moveCandidates(sid) : w === 'dates' ? await moreCandidates(sid, w) : await proposalCandidates(sid, w)) }; // 2.86.0: moves; 2.88.1: dates
   if (op === 'waiting') return { ok: true, ...(await waitingForMe(sid, admin)) }; // 2.85.2: To do's line
   const now = Date.now();
   // 2.88.5: the admin records are read once: the admin Claude works for, and who could confirm each waiting proposal (mayOf).
@@ -506,7 +467,7 @@ export const adminProposals = onCall(async (req) => {
       mayAccept, mayConfirm, ...(mayOverride ? { mayOverride: true } : {}), ...(mayUnaccept ? { mayUnaccept } : {}), ...confirmers, // mayOf: 'yes' once this admin opens them (the page asks)
       mayPutBack: p.status === 'confirmed' && (P.kindOf(p.kind) || {}).putBack ? P.putBackBlock(p, now) || 'yes' : '' };
   });
-  return { ok: true, on: P.switchedOn(sw), sw: admin.robot ? { on: sw.on === true, kinds: Object.fromEntries(Object.entries(sw.kinds || {}).map(([k, v]) => [k, { on: v.on, auto: !!v.auto }])) } : { on: sw.on === true, by: sw.by || '', at: sw.at || null, why: sw.why || '', kinds: sw.kinds || {} }, kinds: P.kinds().filter((k) => !P.kindOf(k).person).map((k) => ({ kind: k, label: P.kindOf(k).label, on: P.switchedOn(sw, k), changes: P.kindOf(k).changes, ...(P.kindOf(k).defaultOff ? { defaultOff: true } : {}) })),
+  return { ok: true, on: P.switchedOn(sw), sw: admin.robot ? { on: sw.on === true, kinds: Object.fromEntries(Object.entries(liveKinds(sw.kinds)).map(([k, v]) => [k, { on: v.on, auto: !!v.auto }])) } : { on: sw.on === true, by: sw.by || '', at: sw.at || null, why: sw.why || '', kinds: liveKinds(sw.kinds) }, kinds: P.kinds().filter(P.mayPropose).map((k) => ({ kind: k, label: P.kindOf(k).label, on: P.switchedOn(sw, k), changes: P.kindOf(k).changes, ...(P.kindOf(k).defaultOff ? { defaultOff: true } : {}) })),
     today: today(count, now), caps: capsList(sw, now), cleanup: cleanupOf(sw, now, admin), super: !!admin.super, list: rows };
 });
 
@@ -597,14 +558,13 @@ async function acceptOne(sid, admin, society, no) {
   if (!def) fail('This proposal can no longer be made. Turn it down.');
   if (def.person) fail(`${no} was accepted by the admin who asked for it. A different full admin confirms it.`);
   const sw = await switchOf(sid);
-  if (!P.switchedOn(sw, prop.kind)) fail(P.offText(sw, prop.kind));
+  if (!P.decideOn(sw, prop.kind)) fail(P.offText(sw, P.kindFor(prop.kind))); // 2.91.7: a stopNew kind reads the main switch only
   const block = P.acceptBlock(prop, admin);
   if (block) fail(block);
   if (P.isExpired(prop)) await expire(sid, admin, prop);
-  const facts = await checkNow(sid, admin, society, prop, def);
+  await checkNow(sid, admin, society, prop, def);
   // A kind that only changes notes needs one admin (the owner, 24 Dec): accepting it makes it.
   if (P.approversOf(prop) === 1) return made(sid, admin, society, prop, def, { one: true });
-  if (def.onAccept) return askedOne(sid, admin, society, prop, facts);
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(propRef(sid, no))).data();
     const again = P.acceptBlock(cur, admin);
@@ -627,10 +587,10 @@ async function confirmOne(sid, admin, society, no, ov = null, batch = '') {
   if (prop.status === 'proposed') fail(`${no} must be accepted by a full admin first.`);
   if (prop.status === 'running') fail(`${no} is being confirmed now.`);
   if (prop.status !== 'accepted') fail(`${no} is ${prop.status} now.`);
-  if (def.onAccept) fail(`${no} is made by accepting it (it asks for the top-up).`);
   // Switched off: Claude's proposals wait (frozen). A put-back a person asked for is not Claude's, so it is never frozen.
   const sw = await switchOf(sid);
-  if (!def.person && !P.switchedOn(sw, prop.kind)) fail(P.offText(sw, prop.kind));
+  // 2.91.7, the review of #360: a stopNew kind (no switch of its own any more) reads the main switch only.
+  if (!def.person && !P.decideOn(sw, prop.kind)) fail(P.offText(sw, P.kindFor(prop.kind)));
   if (P.isExpired(prop)) await expire(sid, admin, prop);
   const facts = await checkNow(sid, admin, society, prop, def);
   const boss = await robotFor(sid);
@@ -713,51 +673,6 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
   return { no: prop.no, ok: true, status: 'confirmed', result, ...(over ? { override: true } : {}), ...(alone ? { alone: true } : {}) };
 }
 
-/**
- * A top-up proposal, accepted (2.83.0 merged in): the top-up is asked as this admin through admintopup.js (every 2.83.0 guard: the held
- * line, the slip read, R1,000 a payment in all, the R5 cash deposit fee), marked suggested by Claude for the admin Claude works for, so
- * the asker and that admin never confirm it. The R2,000 a day is counted now (when the money is asked for). A different full admin
- * confirms the top-up in To do; the proposal reads "asked".
- */
-async function askedOne(sid, admin, society, prop, facts) {
-  const amount = c2(Math.abs(Number((prop.change || {}).diff || 0)));
-  const rid = runId();
-  let counted = null;
-  await db().runTransaction(async (tx) => {
-    const [cur, cs] = await Promise.all([tx.get(propRef(sid, prop.no)), tx.get(countRef(sid))]);
-    const block = P.acceptBlock(cur.data(), admin);
-    if (block) fail(block);
-    const c = today(cs.data());
-    const cap = P.dayCapBlock(amount, c.confirmed);
-    if (cap) fail(cap);
-    counted = c.day;
-    tx.set(countRef(sid), { ...c, confirmed: c2(c.confirmed + amount) });
-    tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), runId: rid, runFrom: 'proposed', runDay: counted, runAmount: amount });
-  });
-  const ch = prop.change || {}, chosen = !(facts.ties || []).length;
-  let r;
-  try {
-    r = await askTopUp(sid, admin, society, { no: prop.target.payNo, total: ch.to, key: chosen ? ch.lineKey : '', why: `${prop.reason} (Claude, ${prop.no})`,
-      suggestion: { by: prop.by || 'Claude', byEmail: prop.forEmail || facts.bossEmail || '', total: ch.to, why: prop.reason, proposal: prop.no } });
-  } catch (e) {
-    await db().runTransaction(async (tx) => {
-      const [cs0, cur0] = await Promise.all([tx.get(countRef(sid)), tx.get(propRef(sid, prop.no))]);
-      const cs = cs0.data() || {}, cur = cur0.data() || {};
-      if (cur.status !== 'running' || cur.runId !== rid) return;
-      if (cs.day === counted) tx.set(countRef(sid), { ...cs, confirmed: c2(Number(cs.confirmed || 0) - amount) });
-      tx.update(propRef(sid, prop.no), { status: 'proposed', lastTry: { by: admin.name, at: new Date(), error: String((e && e.message) || e).slice(0, 200) } });
-    }).catch((x) => giveBackFailed(sid, admin, prop, x));
-    fail(`${prop.no} cannot be asked now: ${bare((e && e.message) || e)}. Fix it by hand, or turn it down.`);
-  }
-  await db().runTransaction(async (tx) => {
-    const cur = (await tx.get(propRef(sid, prop.no))).data() || {};
-    if (cur.status !== 'running' || cur.runId !== rid) return;
-    tx.update(propRef(sid, prop.no), { status: 'asked', accepted: { by: admin.name, byEmail: admin.email, at: new Date() }, asked: { topUpNo: r.payNo, by: admin.name, byEmail: admin.email, at: new Date(), day: counted, amount } });
-    log(sid, admin, "Accepted Claude's proposal", `${prop.no} ${P.propWords(prop)}: top-up ${r.payNo} asked. A different full admin confirms it in To do`, tx);
-  });
-  return { no: prop.no, ok: true, status: 'asked', topUpNo: r.payNo };
-}
-
 /** Turn down with a one-tap reason (Wrong record, Already fixed, Not sure) and an optional note. Any full admin (a person). */
 async function rejectOne(sid, admin, no, chip, note) {
   if (!(chip in P.CHIPS)) fail('Choose why: Wrong record, Already fixed or Not sure.');
@@ -811,7 +726,7 @@ async function unacceptOne(sid, admin, no, why) {
 
 /** A kind switches itself off when too many of its changes were put back or turned down as wrong (proposals.js autoOff). Logged. */
 async function autoSwitch(sid, admin, kind) {
-  if (!kind || kind === 'putBack') return;
+  if (!kind || kind === 'putBack' || !P.mayPropose(kind)) return; // 2.91.7: never a switch for a kind Claude no longer proposes
   const all = await recentProposals(sid);
   const mine = all.filter((p) => p.kind === kind), puts = all.filter((p) => p.kind === 'putBack' && mine.some((m) => m.no === p.of));
   const why = P.autoOff(mine, puts);
@@ -919,7 +834,7 @@ export const adminProposalSwitch = onCall(async (req) => {
   if (typeof on !== 'boolean') fail("Say whether Claude's proposals are on.");
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (!on && why.length < 3) fail('Say why (it is kept in the log).');
-  if (kind && (!P.kindOf(kind) || P.kindOf(kind).person)) fail('Unknown kind of proposal.');
+  if (kind && !P.mayPropose(kind)) fail(P.notProposable(kind)); // 2.91.7: never a switch for a kind Claude no longer proposes
   const stamp = { by: admin.name, at: new Date(), ...(why ? { why } : {}) };
   // In a save, changing only what was asked (the review of #327): one kind, or the main switch, never both.
   await db().runTransaction(async (tx) => {
@@ -950,6 +865,8 @@ async function cleanupSwitch(sid, admin, on, days) {
 }
 
 /* ---------------- a top-up Claude proposed, decided in To do (adminpay.js) ---------------- */
+// 2.91.7: Claude no longer proposes top-ups (the kind topUp is retired; none was ever asked from one). These two read only a top-up
+// that names a proposal (topUp.proposal), so they change nothing today; they go with the stopNew kinds after proposals.js STOP_NEW_UNTIL.
 
 /**
  * The context of claim.js proposalTopUpBlock for a top-up Claude proposed (the re-review of #327): whether top-up proposals are
@@ -960,7 +877,8 @@ export async function proposalTopUpCtx(sid, p) {
   const q = p && p.topUpOf && p.topUp && p.topUp.proposal;
   if (!q) return null;
   const [sw, prop] = await Promise.all([switchOf(sid), propRef(sid, q).get().then((d) => d.data() || {})]);
-  return { on: P.switchedOn(sw, 'topUp'), opened: Array.isArray(prop.opened) ? prop.opened : [], needSlip: !!p.topUp.needSlip };
+  // 2.91.7, the review of #360: topUp is retired and has no switch any more, so only the main switch counts (a saved kinds.topUp is never read).
+  return { on: P.switchedOn(sw), opened: Array.isArray(prop.opened) ? prop.opened : [], needSlip: !!p.topUp.needSlip };
 }
 
 /**

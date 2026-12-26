@@ -51,9 +51,9 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   counts or waits is never undone or re-opened on its own: its top-up is undone or rejected first.
   The member reads "R15 added to your money paid ahead (your R90 payment on 1 Dec 2026)." (or "paid what you owed").
 - **Claude's proposals** (2.84.0, admins only; not live until merged and switched on by a super admin): Claude only proposes; a full
-  admin accepts and a **different** full admin confirms (never the admin Claude works for unless a super admin, see below; never the recorder). Two kinds: set a payment
-  captured for MORE than its bank line to the bank's amount, and a top-up (accepting it asks the top-up, confirmed in To do as above; there
-  B opens the bank line and the slip first, is never who recorded the first payment, and cannot confirm while proposals are off).
+  admin accepts and a **different** full admin confirms (never the admin Claude works for unless a super admin, see below; never the recorder). The first kind: set a payment
+  captured for MORE than its bank line to the bank's amount. (A top-up proposal was the second kind; it was never used and was retired in
+  2.91.7: Claude suggests a top-up instead, as above.)
   At most R500 a proposal, R2,000 a day, 100 waiting, 100 made a day (2.85.5, **the owner's decision of 25 Dec 2026**, "we can increase";
   it was 30 waiting and 50 made). A method change (setMethod, below) moves no money: it is not counted in the R500 or the R2,000, and
   since 2.87.1 (**the owner, 25 Dec 2026**, the 100 waiting were full with method fixes) not in the 100s either: it has its own 300
@@ -69,18 +69,17 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   added by hand, and setting a "Cash to an admin" payment's method to what its bank line shows (EFT or Cash deposit). No money moves;
   two different admins each time; put back within 30 days; members see nothing new. A removed copy and a hand tie count the money they
   are about in the R500 and the R2,000 a day; a method change does not (2.85.5).
-  **The by-hand fixes** (2.88.0, **the owner's decision of 25 Dec 2026**: "build the missing kinds", Claude proposes every by-hand
-  money fix, admins only approve; each kind off until a super admin switches it on, two different admins, put back within 30 days):
-  Claude may also propose turning down a payment waiting for its check with one fixed reason (a bank test under R5, counted twice,
-  not in the bank, or belongs to someone else; the member reads that reason from the list, translated: "This small amount was a bank
-  test, so it does not count as a payment." is the new one), and booking bank interest or bank charges from a saved statement line
-  into the money ledger (counted in the R500 and the R2,000 a day). Never for a top-up, help to a family, or when it could put a member
-  on hold. Admins only; never in a post.
-  **More by-hand fixes** (2.88.1, the same decision): Claude may also propose undoing a confirmed payment whose money is already inside
-  another payment of the same member on the same bank line or slip (the member reads "counted twice"; counted in the R500 and the
-  R2,000 a day; put back, it waits for a check again), taking a payment off the second of its two bank lines (records only), and
-  setting a paid date to its bank line's or slip's date (records only; never across a month or a contribution's opening or due day).
-  Never for a top-up, help to a family, or when it could put a member on hold. Admins only; never in a post.
+  **A paid date** (2.88.1, **the owner's decision of 25 Dec 2026**, "build the missing kinds"; off until a super admin switches it on,
+  two different admins, put back within 30 days): Claude may also propose setting a paid date to its bank line's or slip's date
+  (records only; never across a month or a contribution's opening or due day; never for a top-up or help to a family). Admins only;
+  never in a post.
+  **One tool for each job** (2.91.7, **the owner, 26 Dec 2026**: "tools that do the same job? can't we confirm and if that's the case..
+  use one"): Claude no longer proposes turning down a payment waiting for its check (an admin rejects it in To do, with the same
+  fixed reasons the member reads, "This small amount was a bank test, so it does not count as a payment." among them), booking bank
+  interest or charges (Money out, or other money), undoing money counted inside another payment (the normal undo of a payment
+  recorded twice), or taking a payment off a second bank line (Put back on This statement). The few made before stay readable and can
+  be put back by two admins until 24 Jan 2027. So Claude proposes six kinds: set the amount, remove a waiting copy, tie money added
+  by hand, set the method, move a payment to its own bank line, set the paid date. Admins only; never in a post.
   **A super admin may be the second admin** (2.85.2, **the owner's decision of 25 Dec 2026**, a third admin off sick): the admin Claude
   works for may confirm (be B) only if they are a super admin, type why (10+ letters) and tick "I confirm this myself and am responsible
   for it"; they are held responsible (name and reason kept, logged, counted in This week). The same for a top-up Claude suggested for

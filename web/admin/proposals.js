@@ -20,6 +20,9 @@
 // 2.88.9 (26 Dec 2026: the owner accepted Q-0150 to Q-0167, and only the away third admin could confirm them): the admin who accepted one
 // can take the accept back ("Take back my accept"); a super admin can take back another admin's accept, with a reason. It waits to be
 // accepted again, by anyone. The server checks it again and logs it.
+// 2.91.7 (the owner, 26 Dec 2026, "tools that do the same job? ... use one"): the switch lists only the kinds Claude may still propose
+// (the server sends them). Retired: a top-up proposal, undoing money inside another payment and untying a second line (none was made;
+// their words stay). No new turning down of a waiting payment or booking of a bank line; one already made still shows here and can be put back.
 import { esc, fmtWhen, fmtDate, R } from './format.js';
 import { S, $, superAdmin, aloneNow } from './state.js';
 import { mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from './propwait.js';
@@ -55,7 +58,8 @@ const what = (p) => {
   // 2.88.0: the by-hand fixes. The member reads the reason from the list, translated (never Claude's words).
   if (kind === 'declinePending') return `${who}: ${esc(R(c.amount))} waiting is ${esc({ test: 'a bank test (under R5)', copy: `a copy of ${c.copyOf || ''}`, bank: `not in the bank (${(c.window || {}).from || ''} to ${(c.window || {}).to || ''})`, someone: "another member's money (its bank line names them)" }[c.code] || '')}. ${p.kind === 'putBack' ? 'Putting it back: it waits for a check again.' : 'Confirming rejects it; the member reads the reason from the list.'}`;
   if (kind === 'bookBankLine') return `Bank line ${esc(c.d || '')}: ${esc(R(c.amount))} ${c.dir === 'out' ? 'out' : 'in'}, ${c.reasonCode === 'interest' ? 'interest paid by the bank' : 'bank charges'}. ${p.kind === 'putBack' ? 'Putting it back books the same money the other way and frees the line.' : 'Confirming books it in the ledger as other money and ties the line to it.'}`;
-  // 2.88.1: more by-hand fixes.
+  // 2.88.1: more by-hand fixes. 2.91.7: undoInsideCopy and untieSecondLine are retired (none was made); their words stay so an old
+  // row would never read undefined amounts (the review of #360).
   if (kind === 'undoInsideCopy') return `${who}: ${esc(R(c.amount))} is money already inside ${esc(c.copyOf || '')} (${esc(R(c.qAmount))}, the whole bank line of ${esc(c.d || '')}). ${p.kind === 'putBack' ? 'Putting it back: it waits for a check again, and counts only when a different admin confirms it.' : 'Confirming undoes it as counted twice; anything it paid is owed again.'}`;
   if (kind === 'untieSecondLine') return `${who}: ${esc(R(c.amount))} is on two bank lines. ${p.kind === 'putBack' ? `Putting it back ties the line of ${esc(c.fromD || '')} to it again.` : `Confirming takes it off the line of ${esc(c.fromD || '')} and keeps it on the line of ${esc(c.toD || '')}. No money moves.`}`;
   if (kind === 'setPaidDate') return `${who}: paid date ${esc(c.was || 'none')} to ${esc(c.date || '')}, the date of its ${c.lineKey ? 'bank line' : 'slip'}. ${p.kind === 'putBack' ? `Putting it back sets ${esc(c.was || '')} again.` : 'No money moves.'}`;
@@ -126,7 +130,7 @@ function cardHtml(p) {
     p.asked ? `<p class="muted">Top-up ${esc(p.asked.topUpNo || '')} asked by ${esc(p.asked.by || '')}. A different full admin confirms it in To do (never the admin Claude works for).</p>` : '',
   ].join('');
   let acts = '', top = '';
-  if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">${p.kind === 'topUp' ? 'Accept: ask for the top-up' : 'Accept'}</button>` : why(p.mayAccept);
+  if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">Accept</button>` : why(p.mayAccept);
   // 2.85.2: no Open buttons for an admin who could not confirm it after opening both: why, plainly, at the top of the card.
   if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip, p.needFrom, p.needLine !== false, !!p.needStatement))}</p>`;
   else if (p.statusNow === 'accepted') {

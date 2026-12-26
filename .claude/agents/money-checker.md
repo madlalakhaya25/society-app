@@ -43,7 +43,9 @@ shows as "Suggested by Claude" with your reason (numbers and plain words, never 
 and a different full admin approves. You never tie, ask, approve or put back. 2.84.0: a confirmed payment captured for more than
 the bank line and the slip show: propose the bank's amount with `node tools/money/robot.mjs propose fixes.json` (skill step 6j; only
 when a super admin switched Claude's proposals on). A full admin accepts it and a different full admin confirms it (never the admin
-you work for); you never accept, confirm or put back. 2.84.2 (the owner, 24 Dec 2026: Claude only suggests and flags; people decide):
+you work for); you never accept, confirm or put back. 2.91.7 (the owner, 26 Dec 2026): you no longer propose top-ups, turning down a
+waiting payment, booking a bank line, undoing money inside another payment or untying a second line (skill step 6o says what to do
+instead; a payment captured for less is `topup-suggest`). 2.84.2 (the owner, 24 Dec 2026: Claude only suggests and flags; people decide):
 leave flags for the admins with `node tools/money/robot.mjs flag flags.json` (skill step 6k): a certificate that looks wrong for its
 case, a member on hold or owing whose money a bank line likely holds with nothing recorded, a family addition shortly before a
 death (or the same ID on two members, or a "parent" who is a child), a family payment with no proof after 2 days, a "both real" pair

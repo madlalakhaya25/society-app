@@ -25,8 +25,8 @@
 // The first kind (2.84.0) is setAmount: a confirmed payment set to its real amount, when the bank line tied to it, the slip read and
 // Claude's own read all agree on a lower amount (for example R150 recorded where R75 came in). It never rewrites history: the payment
 // keeps its first ledger entry and gets one for the difference (ledger.setEntry); the difference comes off the money paid ahead this
-// payment made. Raising an amount is a top-up, its own payment (2.83.0): the kind topUp (adminproposals.js) asks for one through
-// admintopup.js when a full admin accepts it, and a different full admin confirms that top-up in To do, with every 2.83.0 guard.
+// payment made. Raising an amount is a top-up, its own payment (2.83.0). Claude suggests one with admintopup.js adminTopUpSuggest
+// (2.91.7: the kind topUp, which did the same job and was never used, is retired; see RETIRED_KINDS).
 // The security review of #327 (24 Dec 2026): the bank line must be the payment's ONLY bank record (a payment over two lines is fixed
 // by hand); a phone read of the slip must agree too (Claude's own read is never enough alone); a decided proposal is never marked
 // out of date or expired; the caps and the one-per-payment rule are checked inside the save; a put-back is not counted in the R2,000.
@@ -115,12 +115,14 @@ const KINDS = new Map();
 /**
  * A kind of proposal: { label, changes: 'money' | 'records' | 'notes', approvers: 1 | 2, check, apply, ... } (the server module adds
  * what it needs). Refused (thrown, so a mistake in the code never ships quietly): a name with a never word, approvers other than 1 or
- * 2, and one admin for a kind that changes money or member records (the owner, 24 Dec: two admins for those, always).
+ * 2, one admin for a kind that changes money or member records (the owner, 24 Dec: two admins for those, always), and a retired kind
+ * (2.91.7, RETIRED_KINDS). stopNew: Claude may no longer propose it; one already made is still decided and put back (below).
  */
 export function registerKind(kind, def) {
   if (!/^[a-z][A-Za-z]{2,30}$/.test(String(kind || ''))) throw new Error(`Bad kind name: ${kind}`);
   const never = neverKind(kind);
   if (never) throw new Error(`${kind}: ${never}`);
+  if (RETIRED_KINDS[kind]) throw new Error(`${kind} is retired (2.91.7): ${RETIRED_KINDS[kind]}.`);
   const d = def || {};
   if (!['money', 'records', 'notes'].includes(d.changes)) throw new Error(`${kind}: say what it changes (money, records or notes).`);
   if (![1, 2].includes(d.approvers)) throw new Error(`${kind}: approvers must be 1 or 2.`);
@@ -136,6 +138,32 @@ export function registerKind(kind, def) {
 }
 export const kindOf = (kind) => KINDS.get(String(kind || '')) || null;
 export const kinds = () => [...KINDS.keys()];
+
+/*
+ * 2.91.7 (the owner, 26 Dec 2026: "tools that do the same job? ... use one"): kinds Claude no longer proposes.
+ * RETIRED_KINDS are gone from the app; none was ever made. Only their names stay, so a log line, a list row or a switch saved for one
+ * still reads (a saved switch for one is never used). The tool that does the same job:
+ *   topUp            Claude's top-up suggestion (admintopup.js adminTopUpSuggest), asked by one full admin, confirmed by another.
+ *   undoInsideCopy   the normal undo of a payment counted twice (admindoubles.js), with its pair, so it can be restored.
+ *   untieSecondLine  Put back on This statement (adminbankgap.js).
+ * A kind registered with stopNew (declinePending: Reject in To do; bookBankLine: Record other money, or Money out) is never proposed again, and its switch is
+ * not shown, but one already made still reads, can still be decided by two admins and can be put back. Its put-back looks up the kind
+ * (adminproposals.js adminProposalPutBack), so the kind stays registered until STOP_NEW_UNTIL: the last one was made on 25 Dec 2026 and
+ * a put-back is possible for PUT_BACK_DAYS after it is confirmed. After that day both kinds can be taken out of the app.
+ */
+export const RETIRED_KINDS = Object.freeze({
+  topUp: 'Top up a confirmed payment to its bank line',
+  undoInsideCopy: 'Undo a payment whose money is inside another payment',
+  untieSecondLine: 'Take a payment off its second bank line',
+});
+export const STOP_NEW_UNTIL = '2027-01-24';
+/** A kind's name in words: a kind of the app, or a retired one, or the name as it is. */
+export const labelOf = (kind) => (kindOf(kind) || {}).label || RETIRED_KINDS[String(kind || '')] || String(kind || '');
+/** May Claude propose this kind now? Never a person's kind (putBack), a retired one, or one that stops new ones. */
+export const mayPropose = (kind) => { const k = kindOf(kind); return !!k && !k.person && !k.stopNew; };
+/** Why Claude may not propose this kind: a retired one or one that stops new ones say so; anything else is unknown. */
+export const notProposable = (kind) => (RETIRED_KINDS[String(kind || '')] || (kindOf(kind) || {}).stopNew
+  ? `Claude no longer proposes this (${labelOf(kind)}). The admins use the app's own tool for it.` : 'Unknown kind of proposal.');
 /** Approvers a proposal needs: from its kind; never fewer than 2 when its kind is unknown. */
 export const approversOf = (prop) => { const k = kindOf(prop && prop.kind); return k && k.approvers === 1 && k.changes === 'notes' ? 1 : 2; };
 
@@ -522,6 +550,13 @@ export const switchedOn = (sw, kind = '') => {
   if (kind && (kindOf(kind) || {}).defaultOff) return !!(k && k.on === true);
   return !(k && k.on === false);
 };
+/**
+ * 2.91.7, the review of #360: may one already made be accepted or confirmed now? A stopNew kind (declinePending, bookBankLine) can no
+ * longer be switched, so its own switch is never read for one made before (an old one would be frozen for good otherwise): only the
+ * main switch counts. Every other kind: as switchedOn. kindFor: the kind for offText.
+ */
+export const decideOn = (sw, kind) => ((kindOf(kind) || {}).stopNew ? switchedOn(sw) : switchedOn(sw, kind));
+export const kindFor = (kind) => ((kindOf(kind) || {}).stopNew ? '' : kind);
 export const offText = (sw, kind = '') => (!(sw && sw.on === true) ? "Claude's proposals are switched off. Waiting ones stay as they are until a super admin switches them on."
   : `Claude's proposals of this kind are switched off${((sw.kinds || {})[kind] || {}).auto ? ' by themselves (too many put back or turned down as wrong)' : ''}. Waiting ones stay as they are.`);
 
@@ -715,6 +750,7 @@ export function propWords(prop) {
   const t = prop.target || {}, ch = prop.change || {};
   if (prop.kind === 'setAmount') return `${t.payNo} ${t.bp}: ${rand(ch.from)} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
   if (prop.kind === 'putBack' && !prop.ofKind) return `put back ${prop.of}: ${t.payNo} ${t.bp} ${rand(ch.from)} to ${rand(ch.to)}`;
+  // 2.91.7: topUp, undoInsideCopy and untieSecondLine are retired (none was made); their words stay so an old record would still read.
   if (prop.kind === 'topUp') return `${t.payNo} ${t.bp}: top-up of ${rand(Math.abs(Number(ch.diff || 0)))} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
   // 2.85.0, the bank-line tools: numbers only.
   const line = `bank line ${String(ch.lineKey || '').slice(0, 7)}`;

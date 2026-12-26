@@ -19,6 +19,7 @@ export const placeOf = (name) => PLACE[name] || ['me', ''];
 
 /* ---------------- titles: what is wrong first, in plain words ---------------- */
 
+// 2.91.7: topUp, undoInsideCopy and untieSecondLine are retired (none was made); their titles stay so an old row reads.
 const PROP = { setAmount: 'Wrong amount', topUp: 'Paid more than recorded', putBack: 'Put a change back', removeCopy: 'Recorded twice: remove one', tieHandMoney: 'Join to bank line',
   setMethod: 'Wrong way of paying', moveToLine: 'On the wrong bank line', declinePending: 'Turn down a payment', bookBankLine: 'Not in the books yet',
   undoInsideCopy: 'Recorded twice: undo one', untieSecondLine: 'On two bank lines', setPaidDate: 'Wrong paid date' };

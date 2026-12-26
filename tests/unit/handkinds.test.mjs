@@ -9,7 +9,8 @@ import { env } from '../../supabase/functions/api/lib/core.js';
 import * as P from '../../supabase/functions/api/lib/proposals.js';
 import * as H from '../../supabase/functions/api/lib/handkinds.js';
 import * as ledger from '../../supabase/functions/api/lib/ledger.js';
-import { adminProposalAdd, adminProposals, adminProposalOpen, adminProposalDecide, adminProposalPutBack } from '../../supabase/functions/api/lib/adminproposals.js';
+import { adminProposalAdd, adminProposals, adminProposalOpen, adminProposalDecide, adminProposalPutBack, adminProposalSwitch } from '../../supabase/functions/api/lib/adminproposals.js';
+import { madeBefore } from './oldprops.mjs';
 import { ROBOT_EMAIL, robotWhat } from '../../supabase/functions/api/lib/robot.js';
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { PAY_REASONS, payReasonText } from '../../web/member/payreasons.js';
@@ -77,6 +78,8 @@ test('both kinds are registered: off until switched on, two admins, put back pos
   const d = P.kindOf('declinePending'), b = P.kindOf('bookBankLine');
   assert.deepStrictEqual([d.changes, d.approvers, d.defaultOff, d.putBack, d.noDayCap], ['records', 2, true, true, true]);
   assert.deepStrictEqual([b.changes, b.approvers, b.defaultOff, b.putBack], ['money', 2, true, true]);
+  // 2.91.7: no new ones; kept for reading, deciding and putting back until 24 Jan 2027.
+  assert.deepStrictEqual([d.stopNew, b.stopNew, P.mayPropose('declinePending'), P.mayPropose('bookBankLine')], ['2027-01-24', '2027-01-24', false, false]);
   assert.match(P.neverKind('rejectWaiting'), /reject, waiting/);
   assert.strictEqual(P.switchedOn({ on: true }, 'declinePending'), false);
   assert.strictEqual(P.switchedOn({ on: true }, 'bookBankLine'), false);
@@ -151,15 +154,52 @@ test('the card text: no bank line, the statement to open', () => {
   assert.match(cantConfirmText('', true, false, true, false), /opens the slip and the bank line/);
 });
 
-/* ---------------- the whole way, on the small store ---------------- */
+test('2.91.7: Claude can no longer propose either kind, read their hints or have them switched on; the switches saved for them are not used', async () => {
+  world();
+  const add = (data) => err(adminProposalAdd(robot(data)));
+  assert.match(await add({ kind: 'declinePending', payNo: 'P-0103', code: 'test', lineKey: KT, reason: `bank line ${day(9)} R2 is a test` }), /Claude no longer proposes this \(Turn down a payment waiting for its check\)/);
+  assert.match(await add({ kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: `bank line ${day(5)} R18.65 interest` }), /Claude no longer proposes this/);
+  for (const what of ['declines', 'bookings']) assert.match(await err(adminProposals(robot({ op: 'candidates', what }))), /Claude no longer proposes these/);
+  assert.match(await err(adminProposalSwitch(as('boss', { on: true, kind: 'declinePending', reason: 'try' }))), /Claude no longer proposes this/);
+  const list = await adminProposals(as('one', {}));
+  assert.ok(!list.kinds.some((k) => ['declinePending', 'bookBankLine'].includes(k.kind)), 'not on the switch list');
+  assert.deepStrictEqual(Object.keys(list.sw.kinds), [], 'the saved switches of the two kinds are not shown');
+  assert.deepStrictEqual(Object.keys((await adminProposals(robot({}))).sw.kinds), []);
+  assert.deepStrictEqual(docs[`${S}/private/proposals`].kinds, { declinePending: { on: true }, bookBankLine: { on: true } }, 'the saved switches are not changed');
+  assert.ok(!of('proposals').length);
+});
+
+test('2.91.7, the review of #360: an old one is never frozen by its own switch (declinePending saved off, bookBankLine never saved); the main switch still freezes it', async () => {
+  world();
+  docs[`${S}/private/proposals`] = { on: true, kinds: { declinePending: { on: false } } };
+  const t = await madeBefore('demo', { kind: 'declinePending', payNo: 'P-0103', code: 'test', lineKey: KT, reason: `bank line ${day(9)} R2 is a test` });
+  const b = await madeBefore('demo', { kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: `bank line ${day(5)} R18.65 interest` });
+  // To do's line counts both for an admin who may accept them.
+  const waiting = async (who) => (await adminProposals(as(who, { op: 'waiting' }))).list;
+  assert.strictEqual((await waiting('one')).filter((x) => x.mayAccept === 'yes').length, 2, 'counted in To do');
+  // Accepted and confirmed although their own switches are off or were never saved.
+  for (const no of [t.no, b.no]) await twoAdmins(no, ['line']);
+  assert.deepStrictEqual([prop(t.no).status, prop(b.no).status, pay('P-0103').status, docs[`${S}/others/M-0001`].status], ['confirmed', 'confirmed', 'rejected', 'confirmed']);
+  assert.deepStrictEqual(docs[`${S}/private/proposals`].kinds, { declinePending: { on: false } }, 'the saved switches are not changed');
+  assert.strictEqual(P.decideOn(docs[`${S}/private/proposals`], 'declinePending'), true);
+  assert.strictEqual(P.switchedOn(docs[`${S}/private/proposals`], 'declinePending'), false, 'its own switch alone would have frozen it');
+  // The main switch off still freezes an old one (accept and confirm), and To do leaves it out.
+  world();
+  const c = await madeBefore('demo', { kind: 'declinePending', payNo: 'P-0103', code: 'test', lineKey: KT, reason: `bank line ${day(9)} R2 is a test` });
+  await adminProposalDecide(as('one', { step: 'accept', no: c.no }));
+  await adminProposalOpen(as('two', { no: c.no, what: 'line' }));
+  await adminProposalSwitch(as('boss', { on: false, reason: 'checking the books' }));
+  assert.match(await err(adminProposalDecide(as('two', { step: 'confirm', no: c.no }))), /Claude's proposals are switched off/);
+  assert.strictEqual((await waiting('two')).length, 0, 'frozen: left out of To do');
+  assert.strictEqual(pay('P-0103').status, 'to-check');
+});
+
+/* ---------------- the whole way, on the small store (one made before 2.91.7, oldprops.mjs) ---------------- */
 
 test('a copy on the same bank line: Claude proposes, A accepts, B opens the line and confirms; the member reads "counted twice"; put back', async () => {
   world();
-  docs[`${S}/private/proposals`] = { on: true };
-  assert.match(await err(adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0102', code: 'copy', copyOf: 'P-0101', lineKey: KA, reason: `same bank line ${day(12)} R75 as P-0101` }))), /off/i);
-  world();
   assert.match(await err(adminProposalAdd(robot({ kind: 'rejectWaiting', payNo: 'P-0102' }))), /may never propose/);
-  const r = await adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0102', code: 'copy', copyOf: 'P-0101', lineKey: KA, reason: `same bank line ${day(12)} R75 as P-0101` }));
+  const r = await madeBefore('demo', { kind: 'declinePending', payNo: 'P-0102', code: 'copy', copyOf: 'P-0101', lineKey: KA, reason: `same bank line ${day(12)} R75 as P-0101` });
   assert.match(r.words, /P-0102 BP-0001: R75 waiting, turned down: a copy of P-0101/);
   const q = prop(r.no);
   assert.deepStrictEqual([q.change.memberWhy, q.needLine, q.needStatement, q.recorders, q.slots], ['double', true, false, ['rec@test.local'], ['P-0102', `line:${KA}`]]);
@@ -184,18 +224,16 @@ test('a copy on the same bank line: Claude proposes, A accepts, B opens the line
   assert.deepStrictEqual([pay('P-0102').status, pay('P-0102').memberWhy, pay('P-0102').declined.back], ['to-check', '', pb.no]);
 });
 
-test('a bank test under R5 and "no money in the bank": B opens the statement of those days; the hints find both', async () => {
+test('a bank test under R5 and "no money in the bank": B opens the statement of those days', async () => {
   world();
-  const c = await adminProposals(robot({ op: 'candidates', what: 'declines' }));
-  assert.deepStrictEqual(c.list.map((x) => [x.payNo, x.code]), [['P-0103', 'test'], ['P-0104', 'bank']]);
-  const t = await adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0103', code: 'test', lineKey: KT, reason: `bank line ${day(9)} R2 is a test` }));
+  const t = await madeBefore('demo', { kind: 'declinePending', payNo: 'P-0103', code: 'test', lineKey: KT, reason: `bank line ${day(9)} R2 is a test` });
   await twoAdmins(t.no, ['line']);
   assert.deepStrictEqual([pay('P-0103').status, pay('P-0103').memberWhy], ['rejected', 'test']);
   // A line of R150 near it stops "no money in the bank".
   docs[`${S}/bankLines/L00000000000000f6`] = { key: 'L00000000000000f6', d: day(19), desc: 'PAYMENT RECEIVED', in: 150, out: 0, fee: 0, bal: 650 };
-  assert.match(await err(adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` }))), /may be this money/);
+  assert.match(await err(madeBefore('demo', { kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` })), /may be this money/);
   delete docs[`${S}/bankLines/L00000000000000f6`];
-  const b = await adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` }));
+  const b = await madeBefore('demo', { kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` });
   assert.deepStrictEqual([prop(b.no).needLine, prop(b.no).needStatement], [false, true]);
   await adminProposalDecide(as('one', { step: 'accept', no: b.no }));
   assert.match(await err(adminProposalOpen(as('two', { no: b.no, what: 'line' }))), /no bank line/);
@@ -208,12 +246,10 @@ test('a bank test under R5 and "no money in the bank": B opens the statement of 
 
 test('bank interest: booked as other money in for exactly the line, the line tied to it; counts in the caps; put back the other way', async () => {
   world();
-  const c = await adminProposals(robot({ op: 'candidates', what: 'bookings' }));
-  assert.deepStrictEqual(c.list.map((x) => [x.lineKey, x.reasonCode, x.amount]), [[KI, 'interest', 18.65], [KF, 'bank-charges', 7.5]]);
-  const r = await adminProposalAdd(robot({ kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: `bank line ${day(5)} R18.65 interest` }));
+  const r = await madeBefore('demo', { kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: `bank line ${day(5)} R18.65 interest` });
   assert.match(r.words, /bank line L000000 \(.*\): R18.65 in booked as bank interest/);
   assert.deepStrictEqual([prop(r.no).change.diff, prop(r.no).needLine, prop(r.no).slots], [18.65, true, [`line:${KI}`]]);
-  assert.match(await err(adminProposalAdd(robot({ kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: 'interest' }))), /already has a proposal waiting/);
+  assert.match(await err(madeBefore('demo', { kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: 'interest' })), /already has a proposal waiting/);
   await twoAdmins(r.no, ['line']);
   const o = docs[`${S}/others/M-0001`];
   assert.deepStrictEqual([o.dir, o.amount, o.day, o.status, o.line, o.prop, o.decidedBy], ['in', 18.65, day(5), 'confirmed', KI, r.no, 'Admin two']);
@@ -224,7 +260,6 @@ test('bank interest: booked as other money in for exactly the line, the line tie
   assert.strictEqual(docs[`${S}/private/proposalDays`].confirmed, 18.65, 'counted in the R2,000 a day');
   const chk = ledger.ledgerCheck(of('ledger'), [], [], { others: of('others') });
   assert.ok(!(chk.extra || []).length && !(chk.missing || []).some((x) => /M-0001/.test(JSON.stringify(x))), JSON.stringify(chk));
-  assert.deepStrictEqual((await adminProposals(robot({ op: 'candidates', what: 'bookings' }))).list.map((x) => x.lineKey), [KF]);
   // Put back: the same money out, and Claude's note on the line as it was.
   const pb = await adminProposalPutBack(as('one', { no: r.no, reason: 'it was not interest' }));
   await adminProposalOpen(as('two', { no: pb.no, what: 'line' }));
@@ -240,9 +275,9 @@ test('bank interest: booked as other money in for exactly the line, the line tie
 test('a monthly fee: booked as other money out (with its fee) when book-out has not booked it', async () => {
   world();
   docs[`${S}/bankOut/${KF}`] = { key: KF, booked: { out: 'bank-x' } };
-  assert.match(await err(adminProposalAdd(robot({ kind: 'bookBankLine', lineKey: KF, reasonCode: 'bank-charges', reason: `bank line ${day(4)} R7.50 fee` }))), /book-out/);
+  assert.match(await err(madeBefore('demo', { kind: 'bookBankLine', lineKey: KF, reasonCode: 'bank-charges', reason: `bank line ${day(4)} R7.50 fee` })), /book-out/);
   delete docs[`${S}/bankOut/${KF}`];
-  const r = await adminProposalAdd(robot({ kind: 'bookBankLine', lineKey: KF, reasonCode: 'bank-charges', reason: `bank line ${day(4)} R7.50 fee` }));
+  const r = await madeBefore('demo', { kind: 'bookBankLine', lineKey: KF, reasonCode: 'bank-charges', reason: `bank line ${day(4)} R7.50 fee` });
   await twoAdmins(r.no, ['line']);
   const o = docs[`${S}/others/M-0001`];
   assert.deepStrictEqual([o.dir, o.amount, o.reason, o.line], ['out', 7.5, 'Bank charges or fees', KF]);
@@ -256,11 +291,10 @@ test('review 1: statements whose lines were not saved never count; B sees each s
   // Dates saved without lines (adminSaveStatement): stats/statements lists them, but no bankStatements record has lines.
   delete docs[`${S}/bankStatements/${day(40)}_${day(15)}`];
   docs[`${S}/bankStatements/${day(14)}_${day(1)}`] = { ...docs[`${S}/bankStatements/${day(14)}_${day(1)}`], count: 0, keys: [] };
-  assert.match(await err(adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` }))),
+  assert.match(await err(madeBefore('demo', { kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` })),
     /do not hold every day/);
-  assert.deepStrictEqual((await adminProposals(robot({ op: 'candidates', what: 'declines' }))).list.map((x) => x.code), ['test'], 'no "bank" hint either');
   world();
-  const b = await adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` }));
+  const b = await madeBefore('demo', { kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` });
   assert.deepStrictEqual(prop(b.no).evidence.statements, [{ from: day(40), to: day(15), count: 2 }, { from: day(14), to: day(1), count: 3 }]);
   await adminProposalDecide(as('one', { step: 'accept', no: b.no }));
   const st = await adminProposalOpen(as('two', { no: b.no, what: 'statement' }));
@@ -300,7 +334,7 @@ test('review 3: "someone": the payer memory linking both members, or no payment 
   const KS = 'L00000000000000f7';
   docs[`${S}/bankLines/${KS}`] = { key: KS, d: day(20), desc: 'BP0003 THIRD PERSON', in: 150, out: 0, fee: 0, bal: 650 };
   docs[`${S}/statementLines/${KS}`] = { key: KS, d: day(20), desc: 'BP0003 THIRD PERSON', amount: 150, payNos: ['P-0104'], bp: 'BP-0002', how: 'admin' };
-  const add = () => adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0104', code: 'someone', lineKey: KS, reason: `bank line ${day(20)} R150 names BP-0003` }));
+  const add = () => madeBefore('demo', { kind: 'declinePending', payNo: 'P-0104', code: 'someone', lineKey: KS, reason: `bank line ${day(20)} R150 names BP-0003` });
   assert.match(await err(add()), /BP-0003 has no payment of R150/);
   docs[`${S}/payments/P-0105`] = { no: 'P-0105', bp: 'BP-0003', amount: 150, status: 'confirmed', method: 'EFT', paidOn: day(20), items: [], recordedBy: 'rec@test.local', receivedAt: ago(20) };
   const r = await add();
@@ -319,7 +353,7 @@ test('review 4: "no money in the bank" is out of date when the paid date or the 
   const plan = H.declinePlan(pr, { p: { ...p, paidOn: day(25) }, member: { bp: 'BP-0002', status: 'active', calls: {} }, people });
   assert.deepStrictEqual([plan.state, /dates changed/.test(plan.why)], ['stale', true]);
   world();
-  const b = await adminProposalAdd(robot({ kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` }));
+  const b = await madeBefore('demo', { kind: 'declinePending', payNo: 'P-0104', code: 'bank', reason: `no bank line of R150 from ${day(23)} to ${day(13)}` });
   await adminProposalDecide(as('one', { step: 'accept', no: b.no }));
   await adminProposalOpen(as('two', { no: b.no, what: 'statement' }));
   docs[`${S}/payments/P-0104`] = { ...pay('P-0104'), paidOn: day(30) };
@@ -327,16 +361,12 @@ test('review 4: "no money in the bank" is out of date when the paid date or the 
   assert.strictEqual(pay('P-0104').status, 'to-check');
 });
 
-test('review 5: a payment turned down and put back counts as decided before: no new proposal and no hint', () => {
+test('review 5: a payment turned down and put back counts as decided before', () => {
   const p = { no: 'P-0200', bp: 'BP-0002', amount: 2, status: 'to-check', paidOn: day(9), receivedAt: ago(9), declined: { prop: 'Q-0001', back: 'Q-0002' } };
   assert.strictEqual(everDecided(p), true);
   assert.strictEqual(everDecided({ ...p, declined: undefined }), false);
   const pr = { no: 'Q-0014', kind: 'declinePending', target: { payNo: p.no, bp: p.bp }, change: { code: 'test', lineKey: KT } };
   assert.match(H.declinePlan(pr, { p, member: { bp: 'BP-0002', status: 'active', calls: {} }, ties: [{ key: KT, nos: [p.no], amount: 2 }], loose: [], line: { key: KT, d: day(9), in: 2, out: 0 }, lineTie: { payNos: [p.no] }, people }).why, /decided before/);
-  const tiesOf = () => ({ ties: [{ key: KT, nos: [p.no], amount: 2 }], loose: [] });
-  const lines = [{ key: KT, d: day(9), in: 2, out: 0, desc: 'BP0002' }];
-  assert.strictEqual(H.declineHints({ waiting: [{ ...p, declined: undefined }], tiesOf, lines, people }).length, 1);
-  assert.strictEqual(H.declineHints({ waiting: [p], tiesOf, lines, people }).length, 0);
 });
 
 test('review 6: the bank\'s own wording only, interest up to R100, and money given back to members who left', async () => {
@@ -350,16 +380,15 @@ test('review 6: the bank\'s own wording only, interest up to R100, and money giv
   for (const d of ['MONTHLY ACCOUNT ADMIN FEE', 'SMS Notification Fee', 'Cash Deposit Fee', 'Service Charges']) assert.strictEqual(H.bookPlan(pr('bank-charges', KF, 7.5), { line: fee(d), people }).state, 'ok', d);
   for (const d of ['PAYMENT TO 0821234567 FEE', 'Transfer fees: Invented Person', 'GROCERIES']) assert.match(H.bookPlan(pr('bank-charges', KF, 7.5), { line: fee(d), people }).why, /bank's own fee or charge wording/, d);
   assert.match(H.bookPlan(pr('bank-charges', KF, 7.5), { line: fee('MONTHLY ACCOUNT ADMIN FEE'), people, refunds: [], others: [{ no: 'refund-x', status: 'confirmed', dir: 'out', amount: 7.5, day: day(3), refund: 'BP-0009' }] }).why, /refund-x .* may be this money/);
-  // The hints skip interest over R100 too; on the small store a refund near the fee stops it.
-  assert.deepStrictEqual(H.bookHints({ lines: [inl('INTEREST RECEIVED', 150)], ties: [], people }).length, 0);
+  // On the small store a refund near the fee stops it.
   world();
   docs[`${S}/ledger/refund-x`] = { id: 'refund-x', kind: 'refund', dir: 'out', amount: 7.5, day: day(3), bp: 'BP-0009' };
-  assert.match(await err(adminProposalAdd(robot({ kind: 'bookBankLine', lineKey: KF, reasonCode: 'bank-charges', reason: `bank line ${day(4)} R7.50 fee` }))), /refund-x .* may be this money/);
+  assert.match(await err(madeBefore('demo', { kind: 'bookBankLine', lineKey: KF, reasonCode: 'bank-charges', reason: `bank line ${day(4)} R7.50 fee` })), /refund-x .* may be this money/);
 });
 
 test('review 7: other money recorded while B confirms is read again inside the save', async () => {
   world();
-  const r = await adminProposalAdd(robot({ kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: `bank line ${day(5)} R18.65 interest` }));
+  const r = await madeBefore('demo', { kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: `bank line ${day(5)} R18.65 interest` });
   await adminProposalDecide(as('one', { step: 'accept', no: r.no }));
   await adminProposalOpen(as('two', { no: r.no, what: 'line' }));
   // Another admin records the same money by hand between B's facts and the save (as soon as the save reads the counter).

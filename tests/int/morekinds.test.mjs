@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.88.1, "More by-hand fixes as Claude's proposals", end to end through the real server: Claude (the robot key) proposes undoing a R75
-// whose money is inside a R300 on the same bank line (undoInsideCopy), taking a payment off its second bank line (untieSecondLine), and
-// setting a paid date to its bank line's (setPaidDate). Each kind is off until a super admin switches it on; Claude never accepts or
-// confirms; a different full admin opens the evidence and confirms; each is put back. Made-up data only.
+// 2.88.1, "More by-hand fixes as Claude's proposals", end to end through the real server: Claude (the robot key) proposes setting a paid
+// date to its bank line's (setPaidDate). It is off until a super admin switches it on; Claude never accepts or confirms; a different full
+// admin opens the evidence and confirms; it is put back. 2.91.7: undoInsideCopy and untieSecondLine are retired (the normal undo and Put
+// back on This statement do the same jobs): refused here, even switched on. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, listDocs, newSid, adminToken, errOf } from './helpers.mjs';
@@ -56,47 +56,17 @@ test.before(async () => {
   await SU.call('adminProposalSwitch', { sid: SID, on: true });
 });
 
-test('undoInsideCopy: off until switched on; the R75 inside the R300 is undone as counted twice, with its ledger entry; put back to check', async () => {
-  const ask = () => R.call('adminProposalAdd', { sid: SID, kind: 'undoInsideCopy', payNo: 'P-0501', copyOf: 'P-0502', lineKey: KA, reason: 'bank line 2026-12-03 R300 holds P-0502 only' });
-  assert.match(await errOf(ask()), /off/i);
-  await SU.call('adminProposalSwitch', { sid: SID, on: true, kind: 'undoInsideCopy' });
-  const c = await R.call('adminProposals', { sid: SID, op: 'candidates', what: 'insides' });
-  assert.deepStrictEqual(c.list.map((x) => [x.payNo, x.copyOf, x.lineKey]), [['P-0501', 'P-0502', KA]]);
-  const r = await ask();
-  assert.match(await errOf(R.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no })), /Claude \(the robot\) cannot do this/);
-  await A.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no });
-  await REC.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
-  assert.match(await errOf(REC.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no })), /You recorded or added/);
-  assert.match(await errOf(B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no })), /Open the bank line/);
-  await B.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
-  const done = await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no });
-  assert.strictEqual(done.results[0].status, 'confirmed');
-  const [p, m, u] = await Promise.all([readDoc(`${S}/payments/P-0501`), readDoc(`${S}/members/BP-0001`), readDoc(`${S}/ledger/pay-P-0501-undo`)]);
-  assert.deepStrictEqual([p.status, p.memberWhy, m.credit, !!u], ['undone', 'double', 300, true]);
-  assert.strictEqual((await readDoc(`${S}/payments/P-0502`)).status, 'confirmed');
-  const pb = await A.call('adminProposalPutBack', { sid: SID, no: r.no, reason: 'the R75 was real money' });
-  await B.call('adminProposalOpen', { sid: SID, no: pb.no, what: 'line' });
-  await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: pb.no });
-  const back = await readDoc(`${S}/payments/P-0501`);
-  assert.deepStrictEqual([back.status, back.round], ['to-check', 2]);
-});
-
-test('untieSecondLine: B opens both lines; the R50 line is freed and marked; put back as it was', async () => {
-  await SU.call('adminProposalSwitch', { sid: SID, on: true, kind: 'untieSecondLine' });
-  assert.match(await errOf(R.call('adminProposalAdd', { sid: SID, kind: 'untieSecondLine', payNo: 'P-0601', fromKey: KB1, lineKey: KB2, reason: 'two lines' })), /only one of R100/);
-  const r = await R.call('adminProposalAdd', { sid: SID, kind: 'untieSecondLine', payNo: 'P-0601', fromKey: KB2, lineKey: KB1, reason: 'bank line 2026-12-07 R50 is not the money of P-0601' });
-  await A.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no });
-  await B.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
-  assert.match(await errOf(B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no })), /both bank lines/);
-  await B.call('adminProposalOpen', { sid: SID, no: r.no, what: 'from' });
-  await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no });
-  const [x, l, p] = await Promise.all([readDoc(`${S}/statementLines/${KB2}`), readDoc(`${S}/bankLines/${KB2}`), readDoc(`${S}/payments/P-0601`)]);
-  assert.deepStrictEqual([x, l.noAuto, l.noAutoWith, p.amount], [null, true, ['P-0601'], 100]);
-  const pb = await A.call('adminProposalPutBack', { sid: SID, no: r.no, reason: 'both lines were its money' });
-  for (const w of ['from', 'line']) await B.call('adminProposalOpen', { sid: SID, no: pb.no, what: w });
-  await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: pb.no });
-  const again = await readDoc(`${S}/statementLines/${KB2}`);
-  assert.deepStrictEqual(again.payNos, ['P-0601']);
+test('2.91.7: undoInsideCopy and untieSecondLine are retired: never proposed, no candidates, no switch; nothing changes', async () => {
+  for (const kind of ['undoInsideCopy', 'untieSecondLine']) {
+    assert.match(await errOf(SU.call('adminProposalSwitch', { sid: SID, on: true, kind })), /Claude no longer proposes this/, kind);
+  }
+  assert.match(await errOf(R.call('adminProposalAdd', { sid: SID, kind: 'undoInsideCopy', payNo: 'P-0501', copyOf: 'P-0502', lineKey: KA, reason: 'bank line 2026-12-03 R300 holds P-0502 only' })),
+    /Claude no longer proposes this/);
+  assert.match(await errOf(R.call('adminProposalAdd', { sid: SID, kind: 'untieSecondLine', payNo: 'P-0601', fromKey: KB2, lineKey: KB1, reason: 'bank line 2026-12-07 R50 is not the money of P-0601' })),
+    /Claude no longer proposes this/);
+  for (const what of ['insides', 'unties']) assert.match(await errOf(R.call('adminProposals', { sid: SID, op: 'candidates', what })), /Claude no longer proposes these/, what);
+  const [p, x] = await Promise.all([readDoc(`${S}/payments/P-0501`), readDoc(`${S}/statementLines/${KB2}`)]);
+  assert.deepStrictEqual([p.status, x.payNos, (await listDocs(`${S}/proposals`)).length], ['confirmed', ['P-0601'], 0]);
 });
 
 test('setPaidDate: the bank line\'s date with an R0 correction entry; put back with another', async () => {

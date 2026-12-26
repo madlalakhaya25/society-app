@@ -84,12 +84,12 @@ function waiting(kind, n, from) {
 test('setMethod has its own limits (300 waiting, 300 made a day); every money and records kind keeps the 100s', () => {
   assert.deepStrictEqual([P.CAP_WAITING, P.CAP_MADE, P.METHOD_WAITING, P.METHOD_MADE, P.CAP_EACH, P.CAP_DAY], [100, 100, 300, 300, 500, 2000]);
   assert.deepStrictEqual(P.capsOf('setMethod'), { waiting: 300, made: 300, own: true });
-  for (const k of ['setAmount', 'topUp', 'removeCopy', 'tieHandMoney', 'moveToLine']) assert.deepStrictEqual(P.capsOf(k), { waiting: 100, made: 100, own: false }, k);
+  for (const k of ['setAmount', 'setPaidDate', 'removeCopy', 'tieHandMoney', 'moveToLine']) assert.deepStrictEqual(P.capsOf(k), { waiting: 100, made: 100, own: false }, k);
   // Waiting: setMethod counts only itself; the others never count it (a put-back counts in neither).
   const open = { 'Q-0001': { kind: 'setMethod' }, 'Q-0002': { kind: 'setMethod' }, 'Q-0003': { kind: 'moveToLine' }, 'Q-0004': { kind: 'setAmount' }, 'Q-0005': { kind: 'putBack', of: 'Q-0009' } };
   assert.deepStrictEqual(P.capCounts('setMethod', open, {}).waiting, 2);
   assert.deepStrictEqual(P.capCounts('moveToLine', open, {}).waiting, 2);
-  assert.deepStrictEqual(P.capCounts('topUp', open, {}).waiting, 2);
+  assert.deepStrictEqual(P.capCounts('removeCopy', open, {}).waiting, 2);
   // Made today, by kind: setMethod in madeBy, the others in made.
   let c = { day: TODAY, made: 4, confirmed: 75 };
   c = P.countMade('setMethod', c); c = P.countMade('setMethod', c); c = P.countMade('moveToLine', c);
