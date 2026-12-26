@@ -52,6 +52,9 @@
 // A row is what is wrong in plain words with the amount on the right, then who and the code small and grey. Tapped, it opens in place (one
 // at a time) with its slip, bank line and buttons. The bar at the bottom shows only when something is ticked. No rule, limit or server
 // call changed.
+// 2.93.1 (26 Dec 2026): Claude's proposals page has no Accept, Confirm or Not right any more, so what only its cards had is on the opened
+// row here: Turn down on one this admin cannot take a step on (their own ask, or one for another admin), and a super admin's take back of
+// another admin's accept, with a reason. The same server calls and checks as on the card.
 import { esc, R, nameCase, fmtDate } from './format.js';
 import { S, $ } from './state.js';
 import { icon } from './ui.js';
@@ -64,14 +67,14 @@ import { seenDecide } from './nightcheck.js';
 import { moreHtml, moreWire } from './todomore.js';
 import { extraCard } from './flags.js';
 import { approvers } from './payouts.js';
-import { TABS, SECTIONS, placeOf, allItems, familyDoors, familyFixes, doorHtml, tabCounts, rowTitle, rowCode, rowSection, othersChip } from './aprows.js';
+import { TABS, SECTIONS, placeOf, allItems, familyDoors, familyFixes, doorHtml, tabCounts, rowTitle, rowCode, rowSection, othersChip, cardActs } from './aprows.js';
 import { doneHere, noteDone } from './apdone.js';
-import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js';
+import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from './propwait.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
 // 2.90.0 names: Fix the money is Checks on all records, Bank vs app is Bank and fixes (both in Money).
-/** Where a row's own page is, to do it by hand or see more. */
-const PAGE = { prop: ['proposals', "Claude's proposals"], tus: ['fixmoney', 'Checks on all records'], tuw: ['todo', 'To do'], tie: ['bankgap', 'Bank and fixes'], rep: ['fixmoney', 'Checks on all records'], undo: ['fixmoney', 'Checks on all records'], fix: ['todo', 'To do'], flag: ['fixmoney', 'Checks on all records'], ask: ['fixmoney', 'Checks on all records'] };
+/** Where a row's own page is, to do it by hand or see more. 2.93.1: none for Claude's proposals (decided here only). */
+const PAGE = { tus: ['fixmoney', 'Checks on all records'], tuw: ['todo', 'To do'], tie: ['bankgap', 'Bank and fixes'], rep: ['fixmoney', 'Checks on all records'], undo: ['fixmoney', 'Checks on all records'], fix: ['todo', 'To do'], flag: ['fixmoney', 'Checks on all records'], ask: ['fixmoney', 'Checks on all records'] };
 const ticked = new Set();
 const opened = new Set();
 /** Rows done in this visit (2.88.2): they say Done until the inbox is read again. */
@@ -224,7 +227,7 @@ function panelHtml(it, warn) {
   return `${facts}
     ${warn ? `<p class="msg ${warn.level === 'err' ? 'err' : 'warn'} dbl apwarn">${esc(warn.text)}</p>` : ''}
     ${step ? `<p class="${r.state === 'refused' && !r.calm ? 'msg err' : 'muted'} mdesc">${esc(step)}</p>` : ''}
-    ${it.f ? fixCard(it.f.x, it.f.i) : actsHtml(r)}
+    ${it.f ? fixCard(it.f.x, it.f.i) : actsHtml(r) + cardHtml(r)}
     <div class="mlinks">${page ? `<button class="link inl" type="button" data-go="${esc(page[0])}">By hand: ${esc(page[1])}</button>` : ''}</div>`;
 }
 /**
@@ -275,10 +278,14 @@ function actsHtml(r) {
       : r.tick === 'unaccept' ? b('unaccept', 'Take back my accept', ' alt') : '';
   const no = r.dismiss ? `<button class="btn bad" type="button" data-apdismiss="${esc(r.key)}">Dismiss</button>`
     : ['accept', 'confirm', 'reject', 'dismiss'].includes(r.tick) ? b('reject', r.tick === 'dismiss' ? 'Dismiss' : 'Turn down', ' bad') : '';
-  // 2.85.2: a super admin who may confirm one of Claude's proposals as the admin it works for can do it on its own card, one at a time;
-  // 2.88.6: or tick it here with others (Confirm asks once for the reason).
-  const over = r.mayOverride ? '<button class="btn alt" type="button" data-go="proposals">Confirm on its card</button>' : '';
-  return go + over + no;
+  // 2.88.6: a super admin who may confirm one of Claude's proposals as the admin it works for: Confirm asks once for the reason and the tick.
+  return go + no;
+}
+/** 2.93.1: what only a proposal's own card had before (aprows.js cardActs), on its opened row. The server checks each again. */
+function cardHtml(r) {
+  const a = doneNow.has(r.key) ? {} : cardActs(r);
+  return `${a.takeBack ? `<button class="btn alt" type="button" data-apback="${esc(r.key)}">Take back this accept</button><p class="muted">Any full admin can then accept it. Your reason is kept in the log.</p>` : ''}
+    ${a.down ? `<button class="btn bad" type="button" data-apdown="${esc(r.key)}">Turn down</button>` : ''}`.trim();
 }
 
 const allWords = (all) => (all.length && all.every((r) => ticked.has(r.key)) ? 'Untick all' : `Tick all ${all.length}`);
@@ -532,6 +539,18 @@ function turnDown(key) {
   const n = $('ap-down').querySelector('button'); if (n) n.focus({ preventScroll: true });
   toast('Choose why it is turned down: Wrong record, Already fixed or Not sure.');
 }
+/** 2.88.9: a super admin takes back another admin's accept, with a reason (the question is the second step); the inbox is then read again. */
+async function takeBack(key) {
+  const why = await askText('Take back this accept?', { label: `Why, at least ${OVERRIDE_MIN} letters (it goes in the log)`, ok: 'Take back' });
+  if (why == null) return;
+  const bad = unacceptProblem(why); if (bad) return toast(bad, 'err');
+  let r;
+  try { r = await run('adminProposalDecide', { step: 'unaccept', no: key.split(':')[1], why: why.trim() }, 'Saving…'); } catch (e) { return failed(e); }
+  const no = ((r && r.results) || []).find((x) => !x.ok);
+  ticked.clear(); openKey = '';
+  await load();
+  toast(no ? no.error : 'Accept taken back. It waits to be accepted again.', no ? 'err' : 'ok');
+}
 /** Open a row in place (the one that was open closes), or close it. */
 function toggle(key) {
   const was = openKey, it = items.find((x) => x.key === key);
@@ -567,6 +586,8 @@ function wireRows(box, o) {
       send(step, [key], b);
     };
   });
+  box.querySelectorAll('[data-apback]').forEach((b) => { b.onclick = () => takeBack(b.dataset.apback); });
+  box.querySelectorAll('[data-apdown]').forEach((b) => { b.onclick = () => turnDown(b.dataset.apdown); });
   // 2.88.2: Dismiss on a row that cannot go ahead as it is: only that row is ticked and the reasons to turn it down open.
   box.querySelectorAll('[data-apdismiss]').forEach((b) => {
     b.onclick = () => {

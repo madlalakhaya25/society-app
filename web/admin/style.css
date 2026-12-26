@@ -914,7 +914,7 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 .urow .ich{align-self:center;color:var(--muted)}
 .iw{width:16px;height:16px;vertical-align:-3px;margin-right:4px}
 .nsteps li i .i{width:14px;height:14px;margin-top:3px;color:var(--card);stroke-width:3}
-html.ic :is([data-qpopen],[data-qtopen])[data-done]::after{content:'';flex:none;width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
+html.ic [data-qtopen][data-done]::after{content:'';flex:none;width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
 /* ---- warm look: end ---- */
 .offwhy{font-size:var(--fs-small);margin:4px 0 var(--s2)}
 /* Tidier screens part 2 (fixpick.js): suggested reasons as chips; a long one wraps inside its chip */

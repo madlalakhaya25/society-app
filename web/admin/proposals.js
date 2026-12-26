@@ -23,20 +23,20 @@
 // 2.91.7 (the owner, 26 Dec 2026, "tools that do the same job? ... use one"): the switch lists only the kinds Claude may still propose
 // (the server sends them). Retired: a top-up proposal, undoing money inside another payment and untying a second line (none was made;
 // their words stay). No new turning down of a waiting payment or booking of a bank line; one already made still shows here and can be put back.
+// 2.93.1 (26 Dec 2026): the switch, the limits and the history only. A waiting one shows where it stands, with no button: every yes, turn
+// down and take back is in Approvals (approvals.js), with the slip and the bank line there. Put back stays here, on the decided ones.
 import { esc, fmtWhen, fmtDate, R } from './format.js';
-import { S, $, superAdmin, aloneNow } from './state.js';
-import { mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from './propwait.js';
+import { S, $, superAdmin } from './state.js';
+import { mayOpen, cantConfirmText } from './propwait.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
 const STATUS = { proposed: 'Waiting for a first admin', accepted: 'Waiting for a second admin', running: 'Being made', confirmed: 'Done', asked: 'Top-up asked', rejected: 'Turned down', expired: 'Expired', stale: 'Out of date' };
-const ticked = new Set();
 
 export function proposalsView() {
   view(`<section>${back('inbox', 'Approvals')}<h1>Claude's proposals</h1><div id="qp">${loading()}</div></section>`);
   S.cur = 'proposals';
   S.propWait = null; // 2.85.2: To do asks again what waits for this admin once they come back
-  ticked.clear();
   load();
 }
 
@@ -70,14 +70,12 @@ const what = (p) => {
 function paint(o) {
   const list = o.list || [], waiting = list.filter((p) => ['proposed', 'accepted'].includes(p.statusNow)), done = list.filter((p) => !waiting.includes(p));
   const caps = o.caps || {}, today = o.today || {};
-  const toConfirm = waiting.filter((p) => p.mayConfirm === 'yes' && !p.mayOverride); // 2.85.2: a super admin's own confirm is one at a time
   $('qp').innerHTML = `${switchHtml(o)}
-    <p class="muted lead0">Claude only proposes. A full admin accepts, and a different full admin opens the slip and the bank line, then confirms${aloneNow() ? ' (you may confirm what you accepted: "Super admin confirms alone" is on)' : ''}. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new.</p>
+    <p class="muted lead0">Claude only proposes; admins say yes or no in Approvals. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new.</p>
     <p class="muted">Today: ${Number(today.made || 0)} of ${Number(caps.made || 100)} made, ${esc(R(today.confirmed || 0))} of ${esc(R(caps.day || 2000))} confirmed. At most ${esc(R(caps.each || 500))} a proposal, ${Number(caps.waiting || 100)} waiting.${ownCapsText(o)}</p>
-    ${waiting.length ? waiting.map(cardHtml).join('') : '<p class="msg ok">Nothing waiting.</p>'}
-    ${toConfirm.length > 1 ? `<button class="btn" type="button" id="qp-many">Confirm the ticked ones</button>` : ''}
+    ${waiting.length ? `<p class="muted">Waiting ones are in Approvals. <button class="link inl" type="button" data-go="inbox">Open Approvals</button></p>${waiting.map(cardHtml).join('')}` : '<p class="msg ok">Nothing waiting.</p>'}
     ${done.length ? `<details class="acc grp"><summary><span>Decided (${done.length})</span></summary>${done.map(cardHtml).join('')}</details>` : ''}`;
-  wire(o);
+  wire();
 }
 
 /** 2.87.1: the kinds with their own limits (setting a method), counted apart from the others. */
@@ -110,8 +108,7 @@ function switchHtml(o) {
 }
 
 function cardHtml(p) {
-  const ev = p.evidence || {}, line = ev.line || {}, mine = p.mine || {};
-  const why = (x) => (x && x !== 'yes' ? `<p class="muted">${esc(x)}</p>` : '');
+  const ev = p.evidence || {}, line = ev.line || {};
   const status = `<span class="chip ${['confirmed', 'asked'].includes(p.statusNow) ? 'ok' : ['rejected', 'expired', 'stale'].includes(p.statusNow) ? 'warn' : 'info'}">${esc(STATUS[p.statusNow] || p.statusNow)}</span>`;
   const facts = [
     `<p><b>${esc(p.no)}</b> ${status}${p.kind === 'putBack' ? ` <small class="muted">puts back ${esc(p.of || '')}</small>` : ''}</p>`,
@@ -130,29 +127,8 @@ function cardHtml(p) {
     p.asked ? `<p class="muted">Top-up ${esc(p.asked.topUpNo || '')} asked by ${esc(p.asked.by || '')}. A different full admin confirms it in To do (never the admin Claude works for).</p>` : '',
   ].join('');
   let acts = '', top = '';
-  if (p.statusNow === 'proposed') acts = p.mayAccept === 'yes' ? `<button class="btn" type="button" data-qpaccept="${esc(p.no)}">Accept</button>` : why(p.mayAccept);
-  // 2.85.2: no Open buttons for an admin who could not confirm it after opening both: why, plainly, at the top of the card.
+  // 2.85.2: an admin who could not confirm it reads why, plainly, at the top of the card (Approvals says the same).
   if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip, p.needFrom, p.needLine !== false, !!p.needStatement))}</p>`;
-  else if (p.statusNow === 'accepted') {
-    const opened = (p.needLine === false || !!mine.line) && (!p.needSlip || !!mine.slip) && (!p.needFrom || !!mine.from) && (!p.needStatement || !!mine.statement);
-    acts = `${p.needSlip ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="slip"${mine.slip ? ' data-done="1"' : ''}>Open the slip</button>` : ''}
-      ${p.needFrom ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="from"${mine.from ? ' data-done="1"' : ''}>Open the old bank line</button>` : ''}
-      ${p.needLine === false ? '' : `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line"${mine.line ? ' data-done="1"' : ''}>Open the ${p.needFrom ? 'new ' : ''}bank line</button>`}
-      ${p.needStatement ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="statement"${mine.statement ? ' data-done="1"' : ''}>Open the bank statement</button>` : ''}<div class="qpline" id="qpl-${esc(p.no)}"></div>
-      ${p.mayOverride ? overrideHtml(p, opened) : `<label class="check"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}><span>Tick to confirm with others</span></label>
-        <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>`}`;
-  }
-  // 2.88.9: take the accept back (the server's mayUnaccept: 'own', or 'super' with a reason).
-  if (p.statusNow === 'accepted' && p.mayUnaccept === 'own') acts += `<button class="btn alt" type="button" data-qpunaccept="${esc(p.no)}">Take back my accept</button><p class="muted">It waits to be accepted again, by any full admin.</p>`;
-  if (p.statusNow === 'accepted' && p.mayUnaccept === 'super') {
-    acts += `<details class="acc"><summary><span>Take back this accept</span></summary><p class="muted">As a super admin you can take back another admin's accept, so a different admin can accept it. Your reason is kept in the log.</p>
-      <label for="qpu-${esc(p.no)}">Why (at least ${OVERRIDE_MIN} letters)</label><input id="qpu-${esc(p.no)}" maxlength="160" autocomplete="off">
-      <button class="btn alt" type="button" data-qpunaccept="${esc(p.no)}" data-super="1">Take back this accept</button></details>`;
-  }
-  if (['proposed', 'accepted'].includes(p.statusNow)) {
-    acts += `<details class="acc"><summary><span>Not right</span></summary>${CHIPS.map(([k, label]) => `<button class="btn alt sm" type="button" data-qpreject="${esc(p.no)}" data-chip="${k}">${label}</button>`).join(' ')}
-      <label for="qpn-${esc(p.no)}">Note (optional)</label><input id="qpn-${esc(p.no)}" maxlength="160" autocomplete="off"></details>`;
-  }
   if (p.statusNow === 'confirmed' && p.mayPutBack === 'yes') {
     acts += `<details class="acc"><summary><span>Put back</span></summary><label for="qpb-${esc(p.no)}">Why it goes back</label><input id="qpb-${esc(p.no)}" maxlength="160" autocomplete="off">
       <button class="btn alt" type="button" data-qpputback="${esc(p.no)}">Ask to put it back</button><p class="muted">A different full admin confirms it.</p></details>`;
@@ -160,63 +136,11 @@ function cardHtml(p) {
   return `<div class="card qpcard" data-qp="${esc(p.no)}">${top}${facts}${acts}</div>`;
 }
 
-/**
- * 2.85.2: the super admin Claude works for confirms as B: why (at least 10 letters) and the tick, then one button. One at a time (never
- * ticked with others). The server checks every other rule again.
- */
-const overrideHtml = (p, opened) => `<p class="msg infonote">Claude works for you. As a super admin you may confirm this yourself as the second admin, and you are held responsible for it: your name and reason are kept and shown in This week.</p>
-  <label for="qpo-${esc(p.no)}">Why you confirm it yourself (at least ${OVERRIDE_MIN} letters)</label><input id="qpo-${esc(p.no)}" maxlength="160" autocomplete="off">
-  <label class="check"><input type="checkbox" id="qpot-${esc(p.no)}"><span>${esc(OVERRIDE_TICK)}</span></label>
-  <button class="btn" type="button" data-qpover="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm as super admin</button>`;
-
 const again = () => load();
 const failed = (e) => toast(e.message, 'err');
-/** Each result on its own: one that could not be made says why; the others are made. */
-const said = (r, done) => {
-  const bad = ((r && r.results) || []).filter((x) => !x.ok);
-  if (bad.length) toast(bad.map((x) => `${x.no}: ${x.error}`).join(' · '), 'err'); else toast(done, 'ok');
-};
 
-function wire(o) {
+function wire() {
   const box = $('qp');
-  box.querySelectorAll('[data-qpaccept]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'accept', no: b.dataset.qpaccept }, 'Accepting…').then((r) => { said(r, r && r.results && r.results[0] && r.results[0].topUpNo ? `Top-up ${r.results[0].topUpNo} asked. A different full admin confirms it in To do.` : 'Accepted. A different full admin confirms it.'); again(); }, failed)); });
-  box.querySelectorAll('[data-qpopen]').forEach((b) => {
-    b.onclick = () => run('adminProposalOpen', { no: b.dataset.qpopen, what: b.dataset.what }, 'Opening…').then((r) => {
-      if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener'); // a slip moved to Google Drive opens there
-      if (r && r.statement) { const el = $(`qpl-${b.dataset.qpopen}`), st = r.statement; if (el) el.insertAdjacentHTML('beforeend', `<p class="muted">Saved statements: ${(st.saved || []).map((x) => `${esc(x.from)} to ${esc(x.to)} (${esc(String(x.count))} lines)`).join(' · ') || 'none'}.</p><p class="muted">Money in ${esc(st.from)} to ${esc(st.to)}: ${(st.lines || []).length ? st.lines.map((l) => `${esc(l.d)} ${esc(R(l.in))} ${esc(l.desc)}`).join(' · ') : 'none on those days'}.</p>`); }
-      if (r && r.line) { const el = $(`qpl-${b.dataset.qpopen}`); if (el) el.insertAdjacentHTML('beforeend', `<p class="muted">${r.old ? 'Old bank line' : 'Bank line'} ${esc(r.line.d)}: ${esc(R(r.line.in))} in, balance ${esc(R(r.line.bal))}. ${esc(r.line.desc)}</p>`); }
-      const card = b.closest('.qpcard'); b.dataset.done = '1'; // 2.91.6: style.css draws the tick after its words
-      const all = [...card.querySelectorAll('[data-qpopen]')].every((x) => x.dataset.done);
-      if (all) card.querySelectorAll('[data-qpconfirm], [data-qptick], [data-qpover]').forEach((x) => { x.disabled = false; });
-    }, failed);
-  });
-  box.querySelectorAll('[data-qptick]').forEach((c) => { c.onchange = () => { if (c.checked) ticked.add(c.dataset.qptick); else ticked.delete(c.dataset.qptick); }; });
-  box.querySelectorAll('[data-qpconfirm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'confirm', no: b.dataset.qpconfirm }, 'Confirming…').then((r) => { said(r, 'Confirmed. The change is made.'); again(); }, failed)); });
-  box.querySelectorAll('[data-qpover]').forEach((b) => {
-    b.onclick = () => {
-      const no = b.dataset.qpover, why = (($(`qpo-${no}`) || {}).value || '').trim(), own = !!($(`qpot-${no}`) || {}).checked;
-      const bad = overrideProblem(why, own); if (bad) return toast(bad, 'err');
-      twoStep(b, () => run('adminProposalDecide', { step: 'confirm', no, override: { why, own } }, 'Confirming…').then((r) => { said(r, 'Confirmed. The change is made, with your name and reason.'); again(); }, failed));
-    };
-  });
-  const many = $('qp-many');
-  if (many) many.onclick = () => {
-    const nos = [...ticked];
-    if (!nos.length) return toast('Tick the ones you opened and checked.');
-    if (nos.length > Number((o.caps || {}).confirmAtOnce || 10)) return toast(`Confirm at most ${Number((o.caps || {}).confirmAtOnce || 10)} at a time.`);
-    twoStep(many, () => run('adminProposalDecide', { step: 'confirm', nos }, 'Confirming…').then((r) => { said(r, `Confirmed ${r && r.done} of ${nos.length}.`); ticked.clear(); again(); }, failed));
-  };
-  box.querySelectorAll('[data-qpreject]').forEach((b) => {
-    b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'reject', no: b.dataset.qpreject, chip: b.dataset.chip, note: ($(`qpn-${b.dataset.qpreject}`) || {}).value || '' }, 'Saving…')
-      .then(() => { toast('Turned down. Nothing changed.', 'ok'); again(); }, failed));
-  });
-  box.querySelectorAll('[data-qpunaccept]').forEach((b) => {
-    b.onclick = () => {
-      const no = b.dataset.qpunaccept, why = b.dataset.super ? (($(`qpu-${no}`) || {}).value || '').trim() : '';
-      if (b.dataset.super) { const bad = unacceptProblem(why); if (bad) return toast(bad, 'err'); }
-      twoStep(b, () => run('adminProposalDecide', { step: 'unaccept', no, ...(why ? { why } : {}) }, 'Saving…').then(() => { toast('Accept taken back. It waits to be accepted again.', 'ok'); again(); }, failed));
-    };
-  });
   box.querySelectorAll('[data-qpputback]').forEach((b) => {
     b.onclick = () => {
       const why = (($(`qpb-${b.dataset.qpputback}`) || {}).value || '').trim();
