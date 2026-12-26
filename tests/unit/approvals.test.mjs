@@ -363,7 +363,8 @@ test('the admin site: Approvals at the top of To do, the page in the app shell, 
   assert.match(src('web/admin/calls.js'), /listRow\('inbox', 'Approvals', c \? approvalsSub\(c\) : '', c \? c\.me : 0\)/, '2.90.0: also in Money (the quick wins: one name, the For me number)');
   assert.match(src('web/admin/app.js'), /if \(v === 'inbox'\) return approvalsView\(\)/);
   assert.match(src('web/admin/todoitems.js'), /Do it by hand instead/);
-  assert.match(src('web/admin/super.js'), /Do it by hand instead/);
+  // Tidier screens part 2 (26 Dec 2026): the member page asks what is wrong first (fixpick.js); Ask Claude is one of the cases there.
+  assert.match(src('web/admin/super.js'), /\$\{pickHtml\(list\[0\]\.no\)\}[\s\S]*data-fx="claude"[^>]*><button[^>]*data-askclaude="payment"/);
 });
 
 /* ---------------- 2.87.2: the review of 2.87.0 ---------------- */

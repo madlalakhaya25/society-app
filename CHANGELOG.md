@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.92.3] - 2026-12-26
+
+**Tidier admin screens, part 2: the member page fix picker** (release 6 of the owner's order of 26 Dec 2026; the UX review's item 9).
+Screens only: no rule, limit, sum or server call changed. Members see nothing new.
+
+### Changed
+- **What is wrong first.** On a member's page, Super admin > Fix a payment now asks "What is wrong with P-…?" with one list: Wrong paid
+  date, Proof missing or wrong, On the wrong bank line, Should not have been confirmed, Counted wrongly, Undone or rejected by mistake,
+  Wrong amount, or Not sure: ask Claude. Only the tool for that case shows. "Show all
+  tools" at the bottom shows every tool, as before. The nine stacked tools and the "Do it by hand instead" fold are gone.
+- **The reason is filled in.** The case's words go in "Why (kept in the log)"; the admin can change them. Suggested reasons for that
+  case show as chips above the box (from the reasons lists). A reason is still needed for every fix and is kept in the log.
+- **Top up from the same place.** "Wrong amount" also shows "Top up this payment", the same ask as under the payment (a different
+  full admin confirms it).
+- **A greyed button says why**, in one line under it, also for Top up ("Only for a confirmed payment.").
+- Every tool keeps its rules: super admins only, a reason, tap twice where it was, and a different admin approves where it did.
+
 ## [2.91.9] - 2026-12-26
 
 **Quick wins on the admin money pages** (release 1 of the owner's order of 26 Dec 2026: quick wins, then the warm look, then checks made
