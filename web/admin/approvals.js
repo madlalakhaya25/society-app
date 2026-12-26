@@ -178,6 +178,11 @@ const stepOf = (r) => (doneNow.has(r.key) ? '' : r.stuck ? 'Tick it to turn it d
   : r.state === 'blocked' ? `You cannot accept it: ${r.whyNot}` : r.state === 'waiting' && r.whyNot ? r.whyNot : '');
 
 /**
+ * A row alone of its kind in its part, that moves no money: its buttons (Accept, Confirm once it was opened or shown, Take back, Turn
+ * down or Dismiss) are on the row itself, so there is no extra tap to open it. A row that moves money is always opened first.
+ */
+const quickOf = (it) => !!it.r && rowSection(it.r) !== 'money' && items.filter((x) => x.r && x.tab === it.tab && x.sec === it.sec && groupKey(x.r) === groupKey(it.r)).length === 1;
+/**
  * One line: what is wrong in plain words with the amount on the right, then who and the code, small and grey. The tick box is there only
  * when the row can be ticked now (never an empty space for one). Tapped, it opens in place.
  */
@@ -189,14 +194,15 @@ function rowHtml(it) {
   const warn = r && !done ? acceptWarn(r) : null, stuck = r && !done ? stuckNote(r) : '', step = r && !on && ['refused', 'blocked'].includes(r.state) ? stepOf(r) : '';
   const chip = it.done ? '<span class="apchip done">Done</span>' : r ? chipHtml(r) : it.tab === 'others' ? '<span class="apchip wait">Asked by you · waiting for a second admin</span>' : '';
   const inline = on || !r ? '' : inlineOf(r.key);
-  return `<div class="mrow aprow${tick ? '' : ' nt'}${on ? ' on' : ''}" data-aprow="${esc(it.key)}">${tick}
+  return `<div class="mrow apline${tick ? '' : ' nt'}${on ? ' on' : ''}" data-aprow="${esc(it.key)}">${tick}
     <div class="mbody"><button class="aprb" type="button" data-apopen="${esc(it.key)}" aria-expanded="${on}" aria-controls="${esc(id)}"><span class="mhead"><span>${esc(it.title)}</span>${it.amount ? `<b class="amt">${esc(R(it.amount))}</b>` : ''}<svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></span>
       <span class="muted mdesc">${[who + (it.more ? ` and ${it.more} more` : ''), esc(it.code)].filter(Boolean).join(' · ')}</span></button>
     <p class="apst">${chip}${warn && !on ? `<span class="apchip ${warn.level === 'err' ? 'stop' : 'wait'}">${warn.level === 'err' ? 'Nobody else can confirm it' : r.confirmers === 1 ? 'One other admin can confirm it' : 'Only a super admin can confirm it'}</span>` : ''}</p>
     ${r && r.why && tick && !on ? `<p class="mwhy apwhy">${esc(r.why)}</p>` : ''}
     ${step ? `<p class="${r.state === 'refused' && !r.calm ? 'msg err' : 'muted'} mdesc">${esc(step)}</p>` : ''}
     ${stuck ? `<p class="muted mdesc apstuck">${esc(stuck)}</p>` : ''}</div>
-    <div class="apev" id="${esc(id)}"${on || inline ? '' : ' hidden'}>${on ? panelHtml(it, warn) : inline}</div></div>`;
+    <div class="apev" id="${esc(id)}"${on || inline ? '' : ' hidden'}>${on ? panelHtml(it, warn) : inline}</div>
+    ${r && !on && !done && quickOf(it) ? `<div class="row apquick">${inlineWaiting(groupKey(r)).some((x) => x.key === r.key) ? `<button class="btn alt" type="button" data-apshow="${esc(groupKey(r))}">Show it here</button>` : ''}${actsHtml(r)}</div>` : ''}</div>`;
 }
 
 /** An opened row: To do's own card, or the slip and bank line, the whole line, who must act, and its buttons. */
@@ -240,13 +246,18 @@ function groupHtml(gkey, list, groups) {
   const stuck = stuckOf(mine.filter((r) => tickable(r))).length; // 2.88.6: only by this link, never by Tick all
   const yours = mineOf(mine.filter((r) => tickable(r))).length; // 2.88.9: the ones this admin accepted, to take back
   const drops = dropRows(mine.filter((r) => !doneNow.has(r.key))).length; // 2.88.8: repairs that cannot go ahead, one reason for all
+  // As before the one page: "N to accept · N waiting for a second admin" (2.88.2; 2.89.0 words when a super admin confirms alone).
+  const nx = (k) => mine.filter((r) => r.next === k && !doneNow.has(r.key)).length, acc = nx('accept'), conf = nx('confirm'), look = nx('dismiss');
+  const counts = [acc ? `${acc} to accept` : '', conf ? `${conf} ${mine.some((r) => r.alone) ? 'accepted, waiting to be confirmed' : 'waiting for a second admin'}` : '', look ? `${look} to look at` : ''].filter(Boolean).join(' · ');
+  // One row alone: no links here (a row that moves no money has its buttons on the row, "Show it here" too; the others are opened first).
   const tools = one ? '' : `${all.length > 1 ? `<button class="link inl" type="button" data-aptickall="${esc(gkey)}">${allWords(all)}</button>` : ''}
     ${n > 1 ? `<button class="link inl" type="button" data-apacceptkind="${esc(gkey)}">Accept all ${n}</button>` : ''}
     ${show ? `<button class="link inl" type="button" data-apshow="${esc(gkey)}">Show these on the rows (${show})</button>` : ''}
     ${stuck ? `<button class="link inl" type="button" data-aptickstuck="${esc(gkey)}">Tick the stuck ones (${stuck})</button>` : ''}
     ${yours ? `<button class="link inl" type="button" data-aptickmine="${esc(gkey)}">Tick the ones you accepted (${yours})</button>` : ''}
     ${drops > 1 ? `<button class="link inl" type="button" data-apdropall="${esc(gkey)}">Dismiss the ${drops} that cannot go ahead</button>` : ''}`.trim();
-  return `${tools ? `<div class="aptools" data-apgroup="${esc(gkey)}"><b>${esc(g.label || list[0].title)}</b><div class="mlinks">${tools}</div></div>` : ''}${list.map(rowHtml).join('')}`;
+  const head = tools || (counts && !one);
+  return `${head ? `<div class="aptools" data-apgroup="${esc(gkey)}"><b>${esc(g.label || list[0].title)}</b>${counts ? `<small class="apcount">${esc(counts)}</small>` : ''}${tools ? `<div class="mlinks">${tools}</div>` : ''}</div>` : ''}${list.map(rowHtml).join('')}`;
 }
 /** A section: its heading with how many wait, then one card of rows, the same kind together. */
 function sectionHtml(key, label, list, doors = [], groups = []) {
@@ -259,13 +270,13 @@ function sectionHtml(key, label, list, doors = [], groups = []) {
 
 /** Done: what this admin decided on this visit, then where all of it is kept. */
 function doneHtml() {
-  return `${doneHere.length ? `<h2 class="sec">Decided on this visit <small>${doneHere.length}</small></h2><div class="card aplist">${doneHere.map((d) => `<div class="mrow aprow nt"><div class="mbody"><p class="mhead"><span>${esc(d.title)}</span>${d.amount ? `<b class="amt">${esc(R(d.amount))}</b>` : ''}</p><p class="muted mdesc">${esc([d.who, d.code].filter(Boolean).join(' · '))}</p><p class="apst"><span class="apchip done">${esc(d.how)}</span></p></div></div>`).join('')}</div>`
+  return `${doneHere.length ? `<h2 class="sec">Decided on this visit <small>${doneHere.length}</small></h2><div class="card aplist">${doneHere.map((d) => `<div class="mrow apline nt"><div class="mbody"><p class="mhead"><span>${esc(d.title)}</span>${d.amount ? `<b class="amt">${esc(R(d.amount))}</b>` : ''}</p><p class="muted mdesc">${esc([d.who, d.code].filter(Boolean).join(' · '))}</p><p class="apst"><span class="apchip done">${esc(d.how)}</span></p></div></div>`).join('')}</div>`
     : '<p class="muted">Nothing decided on this visit yet.</p>'}
     <button class="btn alt" type="button" data-go="log">Activity log ›</button><button class="btn alt" type="button" data-go="proposals">Claude's history ›</button>`;
 }
 
 function paint(o) {
-  const lim = o.limits || {}, p = approvalParts(), me = { email: String(S.me.email || '').toLowerCase() };
+  const lim = o.limits || {}, sum = o.counts || {}, p = approvalParts(), me = { email: String(S.me.email || '').toLowerCase() };
   items = allItems(o.rows || [], p);
   const doors = familyDoors((S.todo || {}).requests, approvers(), me, familyFixes(o.rows, p.fixes)), c = tabCounts(items, doors);
   const here = items.filter((x) => x.tab === tab);
@@ -274,6 +285,7 @@ function paint(o) {
       sectionHtml('mine', 'Asked or accepted by you', here.filter((x) => !x.r || x.r.state === 'yours'), [], o.groups), sectionHtml('rest', 'For another admin', here.filter((x) => x.r && x.r.state !== 'yours'), [], o.groups)] : [];
   const none = !lists.some(Boolean) && !reading && !loadErr;
   $('ap').innerHTML = `<div class="tabs aptabs" role="group" aria-label="Approvals">${TABS.map(([k, label]) => { const n = c[k] || 0; return `<button type="button" data-aptab="${k}" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}">${label}${n ? ` <span class="tc">${n}</span>` : ''}</button>`; }).join('')}</div>
+    ${tab !== 'done' && Number(sum.n || 0) ? `<p class="muted apsum">${esc([`${Number(sum.n)} waiting`, sum.toAccept ? `${Number(sum.toAccept)} you can accept` : '', sum.toConfirm ? `${Number(sum.toConfirm)} you can confirm` : ''].filter(Boolean).join(' · '))}</p>` : ''}
     <div id="ap-res" aria-live="polite"></div>
     ${loadErr ? `<p class="msg err" role="alert">What Claude left could not be read: ${esc(loadErr)}</p>` : ''}
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
@@ -498,6 +510,7 @@ function toggle(key) {
 function wireRows(box, o) {
   box.querySelectorAll('[data-aptick]').forEach((c) => { c.onchange = () => { if (c.checked) ticked.add(c.dataset.aptick); else ticked.delete(c.dataset.aptick); count(); }; });
   box.querySelectorAll('[data-apopen]').forEach((b) => { b.onclick = () => toggle(b.dataset.apopen); });
+  box.querySelectorAll('[data-apshow]').forEach((b) => { b.onclick = () => showInline(b.dataset.apshow); }); // 2.88.3; on a row alone too
   // The buttons of an opened row: the same steps as the bar, for this row only.
   box.querySelectorAll('[data-apone]').forEach((b) => {
     b.onclick = () => {
@@ -526,7 +539,6 @@ function wire(o) {
   // Nothing stays ticked on a tab that is not shown.
   box.querySelectorAll('[data-aptab]').forEach((b) => { b.onclick = () => { tab = b.dataset.aptab; ticked.clear(); openKey = ''; paint(o); const on = box.querySelector('.aptabs .on'); if (on) on.focus({ preventScroll: true }); }; });
   box.querySelectorAll('[data-aptickall]').forEach((b) => { b.onclick = () => tickThese(of(b.dataset.aptickall).filter(inAll), o); }); // 2.88.2: only rows that can go now
-  box.querySelectorAll('[data-apshow]').forEach((b) => { b.onclick = () => showInline(b.dataset.apshow); });
   // 2.88.6: the stuck rows of a group, for Turn down (tapped again: unticked).
   box.querySelectorAll('[data-aptickstuck]').forEach((b) => { b.onclick = () => tickThese(stuckOf(of(b.dataset.aptickstuck).filter(tickable)), o); });
   /** 2.88.6: ticked rows Accept and Confirm leave out (stuck ones: Turn down only), said in a short note. */

@@ -117,6 +117,12 @@ export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment'
 /** A fix still for a different full admin than the one who asked. A fix with no kind is treated as one (the safe side). */
 export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.kind);
 /**
+ * A fix that needs a different full admin (or the super admin alone, alone.js), as its card and Approvals show it: the TWO_ADMIN_FIXES
+ * kinds, and since 2.89.0 an undo of Claude's copies too (the server's fixes.js approveBlock asks a different admin again). To do's and
+ * More's counts use it as well, so they match the sections of Approvals.
+ */
+export const fixTwo = (f) => needsSecond(f) || (f || {}).kind === 'undoCopies';
+/**
  * Approving a fix that needs a second admin is tap twice, as before. Of the fixes asked before 2.34.0 that now need one full admin,
  * the destructive ones (undoing Claude's copies, marking members as left) are tap twice too, as the buttons that asked for them
  * were; a paid date or a proof is one tap.
@@ -204,8 +210,8 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
     cells: isFull ? list(t.cells).filter((c) => !c.done && !asksOther(c, me, who.alone)).length : 0,
     // 2.56.1: who: { approvers (the owner's list), bp (this admin's own membership, if known) }.
     payouts: isFull && me ? payoutsForMe(t.requests, who.approvers, { email: me, bp: who.bp }).length : 0,
-    fixes: isFull ? list(t.fixes).filter((f) => !f.done && needsSecond(f) && !asksOther(f, me, who.alone, true)).length : 0,
-    oldfixes: isFull ? list(t.fixes).filter((f) => !f.done && !needsSecond(f)).length : 0,
+    fixes: isFull ? list(t.fixes).filter((f) => !f.done && fixTwo(f) && !asksOther(f, me, who.alone, true)).length : 0,
+    oldfixes: isFull ? list(t.fixes).filter((f) => !f.done && !fixTwo(f)).length : 0,
     doubles: (isFull ? pairs + len(a.same) : 0) + listed + twice,
     onward: len(a.onward), kin: isFull ? list(m.kin).filter((k) => !asked.has(k && k.bp)).length : 0, copies: isFull ? list(t.copies).filter((c) => !c.notYou).length : 0, // 2.89.0: not the ones that wait for another admin (notYou)
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time still waiting (2.34.0: asked before 2.34.0, for
@@ -236,7 +242,7 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
 /** 2.47.0: how many things this admin asked for still wait for another admin (the "Waiting for another admin" part and its To do row, "With another admin"). */
 export function waitingForOther(todo, me = '', alone = false) { // 2.89.0: alone: what they confirm themselves is on the "Needs your approval" row
   const t = todo || {}, open = (x) => !!x && !x.done;
-  return (t.fixes || []).filter((f) => open(f) && needsSecond(f) && asksOther(f, me, alone, true)).length + (t.cells || []).filter((c) => open(c) && asksOther(c, me, alone)).length;
+  return (t.fixes || []).filter((f) => open(f) && fixTwo(f) && asksOther(f, me, alone, true)).length + (t.cells || []).filter((c) => open(c) && asksOther(c, me, alone)).length;
 }
 /**
  * 2.89.0: To do's Approvals line, with each waiting thing counted once: the server's counts (approvals.js countsOf) less the ones To do

@@ -23,7 +23,7 @@ import { planHtml, sourceText, topUpCardHtml } from './record.js';
 import { S, $, full, superAdmin, aloneNow } from './state.js';
 import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
-import { needsSecond, asksOther, tapTwice } from './adminnav.js';
+import { fixTwo, asksOther, tapTwice } from './adminnav.js';
 import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
 import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
@@ -736,8 +736,6 @@ export async function decideCell(i, ok) {
     x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; noteDone({ key: `cell:${x.no}`, title: 'New cellphone number', who: x.member || x.bp, code: x.no, how: ok ? 'Confirmed' : 'Rejected' }); toast(ok ? 'Changed' : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
-/** A fix that needs a different full admin (or the super admin alone, alone.js): 2.89.0, an undo of Claude's copies too (fixes.js approveBlock). Approvals uses it for its sections. */
-export const fixTwo = (x) => needsSecond(x) || (x || {}).kind === 'undoCopies';
 /**
  * 2.31.0: a fix asked by one full admin, waiting for a different full admin (adminFixDecide). 2.34.0 (the owner's trim of 19 Dec
  * 2026): only undoing a confirmed payment, paying a family more than the bank has shown, moving a bank line, the day a person was
