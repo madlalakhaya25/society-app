@@ -146,8 +146,7 @@
 //       money in, "read" what you read on the slip (the same; with no slip, the same as "to"; a phone read must agree too), and the
 //       line must be the payment's ONLY bank record, tied to it alone, for exactly "to" (a payment over two lines is by hand). Only the
 //       money it added as paid ahead can come off (more is "fix by hand"); never a payment that has a top-up or is one.
-//       topUp (2.83.0): a CONFIRMED payment captured for LESS than its bank line: { "kind": "topUp", "payNo", "to": the line's amount,
-//       "read", "lineKey", "reason" }. Accepting it asks the top-up (all of Top up's checks); a different admin confirms it in To do.
+//       Captured for LESS than its bank line: use topup-suggest (below), never a proposal (2.91.7: the kind topUp is retired).
 //       reason: numbers and plain words only, never a name, never 9 or more digits in a row (both are refused).
 //       Caps: R500 a proposal, 30 waiting, 50 made a day (R2,000 confirmed a day). Never about the membership of the admin you work for.
 //       Each is checked again when accepted and when confirmed; one whose payment changed is "out of date".
@@ -192,46 +191,18 @@
 //          (proposals), no tieHandMoney step. Otherwise it says "held": the old line cannot be recorded for 30 days; tell the owner.
 //       This is not repair-suggest's "move" (that gives a line to a payment with NO line; this one takes a payment OFF its wrong line).
 //
-// The by-hand fixes (2.88.0, the owner's decision of 25 Dec 2026; the rules are in supabase/functions/api/lib/handkinds.js). Each kind is
-// OFF until a super admin switches it on; two different admins (B opens the evidence); put back within 30 days.
-//   node tools/money/robot.mjs candidates declines|bookings
-//       declines: waiting payments under R5 (code test), and waiting payments with no bank record whose days are all on saved statements
-//                 with no money-in line of their amount or naming them (code bank, with the days: from, to)
-//       bookings: free bank lines that say interest (money in) or a fee or charge (money out) and name nobody
-//   node tools/money/robot.mjs propose fixes.json   with
-//       { "kind": "declinePending", "payNo": "P-0110", "code": "test" | "copy" | "bank" | "someone", "lineKey": "L…" (the bank line it is
-//          on: needed for someone, never for bank), "copyOf": "P-0101" (copy only), "reason": "…" }
-//          a payment WAITING for its first check, turned down with the member's fixed reason (test: a bank test; copy: counted twice;
-//          bank: not in the bank; someone: belongs to someone else). Refused for a top-up, a payment that gives help to a family, one
-//          decided before, one whose slip is less than 3 days old (unless copy or test), and when it could put the member on hold.
-//          copy: the confirmed payment of the same member on the same bank line, or with the same slip. bank: saved statements must
-//          include 3 days before to 7 days after it, with no money-in line of its amount or naming the member. Counts as records.
-//       { "kind": "bookBankLine", "lineKey": "L…", "reasonCode": "interest" | "bank-charges", "reason": "…" }
-//          a saved line that is no member's money, booked in the ledger as other money for exactly the line's amount (money out
-//          with its fee), the line tied to it in the same save. Refused when the line names a member, is tied, recorded, suggested,
-//          parked, booked with book-out, may be money sent to a family, or other money or a payment with no bank line of the same
-//          amount is 3 days or less away. Counts in the R500 and the R2,000 a day.
+// 2.91.7 (the owner, 26 Dec 2026, "tools that do the same job? ... use one"): Claude no longer proposes declinePending, bookBankLine,
+// undoInsideCopy, untieSecondLine or topUp; the server refuses them and their candidates. Tell the owner what you found instead: a waiting
+// payment to turn down is rejected by an admin in To do; a bank line that is no member's money is booked with book-out (money out) or
+// recorded as other money; a payment counted twice is undone with "Payments recorded twice" (or suggest-undo); a payment on a second
+// line is put back on This statement; a payment captured for less is a topup-suggest.
 //
-// More by-hand fixes (2.88.1; the rules are in supabase/functions/api/lib/morekinds.js). Each kind is OFF until a super admin switches it
-// on; two different admins (B opens the evidence); put back within 30 days.
-//   node tools/money/robot.mjs candidates insides|unties|dates
-//       insides: confirmed payments whose money looks inside another confirmed payment of the same member (on its bank line, or with its
-//                slip), where that line holds exactly the other payment
-//       unties:  confirmed payments on two bank lines where only one line is the payment's amount (the other is the line to free)
+// A paid date (2.88.1; the rules are in supabase/functions/api/lib/morekinds.js). OFF until a super admin switches the kind on; two
+// different admins (B opens the evidence); put back within 30 days.
+//   node tools/money/robot.mjs candidates dates
 //       dates:   confirmed payments whose paid date is not their one bank line's date (or, with no line, their slip's), 7 days or less,
 //                the same month and no contribution opening or due between
 //   node tools/money/robot.mjs propose fixes.json   with
-//       { "kind": "undoInsideCopy", "payNo": "P-0101", "copyOf": "P-0102", "lineKey": "L… (P-0102's bank line)", "reason": "…" }
-//          a CONFIRMED payment whose money is already inside another confirmed payment of the same member: it is on that payment's bank
-//          line (and no other) or has its slip, the amounts differ, and the line holds exactly the other payment. Undone with the normal
-//          undo (the member reads "counted twice"). Refused for a top-up, a payment that gives help to a family, a member on hold, and when
-//          anything it paid is past its due time (it would put the member on hold), and when it may be real money of its own (its own
-//          slip read at its amount, a free line that fits it within 3 days). Counts in the R500 and the R2,000 a day. Put back: it
-//          waits for a check again. (Asked for as "undoPartCopy": "part" is never allowed in a kind's name.)
-//       { "kind": "untieSecondLine", "payNo": "P-0101", "fromKey": "L… (the line to free)", "lineKey": "L… (the line it keeps)", "reason": "…" }
-//          a CONFIRMED payment tied to exactly two bank lines, taken off one; the kept line must be its amount and its alone, the freed
-//          one not its amount (both of its amount: a person decides); the freed
-//          line is never tied back by itself (noAuto). Records only. (Asked for as "untieExtraLine": "extra" is never allowed.)
 //       { "kind": "setPaidDate", "payNo": "P-0101", "date": "YYYY-MM-DD", "lineKey": "L… (its one bank line; leave out for its slip's date)", "reason": "…" }
 //          a CONFIRMED payment's paid date set to its bank line's date (or its slip's, when it has no line and the phone's read shows one
 //          date that Claude's read, if any, agrees with), 7 days
@@ -528,8 +499,7 @@ async function propose(file) {
       const r = await call('adminProposalAdd', { kind: f.kind || 'setAmount', payNo: f.payNo, to: f.to, read: f.read, lineKey: f.lineKey, reason: f.reason,
         ...(f.bp ? { bp: f.bp } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.copyOf ? { copyOf: f.copyOf } : {}), ...(f.method ? { method: f.method } : {}),
         ...(f.fromKey ? { fromKey: f.fromKey } : {}), // 2.86.0: moveToLine
-        ...(f.code ? { code: f.code } : {}), ...(f.reasonCode ? { reasonCode: f.reasonCode } : {}), // 2.88.0: declinePending, bookBankLine
-        ...(f.date ? { date: f.date } : {}) }); // 2.88.1: setPaidDate (undoInsideCopy sends copyOf, untieSecondLine fromKey)
+        ...(f.date ? { date: f.date } : {}) }); // 2.88.1: setPaidDate
       made += 1;
       console.log(`${r.no} proposed: ${r.words}. A full admin accepts it and a different full admin confirms it.`);
     } catch (e) { console.log(`NOT proposed (${f.payNo || f.bp || '?'}): ${e.message}`); process.exitCode = 2; }
@@ -546,7 +516,7 @@ async function proposals() {
 
 /** 2.85.0: the records that look like a bank-line tool's kind (read only; check each before proposing it). */
 async function candidates(what) {
-  if (!['copies', 'ties', 'methods', 'moves', 'declines', 'bookings', 'insides', 'unties', 'dates'].includes(what)) stop('usage: node tools/money/robot.mjs candidates copies|ties|methods|moves|declines|bookings|insides|unties|dates');
+  if (!['copies', 'ties', 'methods', 'moves', 'dates'].includes(what)) stop('usage: node tools/money/robot.mjs candidates copies|ties|methods|moves|dates'); // 2.91.7: the rest are retired
   const r = await call('adminProposals', { op: 'candidates', what });
   console.log(JSON.stringify({ what: r.what, list: r.list || [], ...(r.several ? { several: r.several } : {}) }, null, 2));
 }

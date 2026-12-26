@@ -11,6 +11,9 @@
 //                   the line, so Bank vs app shows the line and the entry together), and the line's statement record (how 'booked',
 //                   replacing Claude's own note, kept on it). Money: the line's amount counts in the R500 and the R2,000 a day.
 //                   Put back: a second other money record the other way (reverses), its own entry, and the line's note as it was.
+// 2.91.7 (the owner, 26 Dec 2026, "tools that do the same job? ... use one"): Claude no longer proposes either kind (stopNew; Reject in
+// To do and Money out do the same jobs). One already made still reads, is decided by two admins and can be put back: a put-back looks up
+// its kind, so both stay registered until proposals.js STOP_NEW_UNTIL (24 Jan 2027, 30 days after the last one). Then this file can go.
 import { db, fail } from './core.js';
 import { log, withMember, takeNo } from './adminauth.js';
 import * as rules from './rules.js';
@@ -146,6 +149,7 @@ const askDeclineBack = async (sid, orig) => {
 };
 
 P.registerKind('declinePending', {
+  stopNew: P.STOP_NEW_UNTIL, // 2.91.7: no new ones; kept for reading, deciding and putting back until this day
   changes: 'records', approvers: 2, defaultOff: true, putBack: true, noDayCap: true, delta: () => 0, dayAmount: () => 0, capAmount: () => 0,
   label: 'Turn down a payment waiting for its check',
   clean: H.cleanDecline,
@@ -274,6 +278,7 @@ const askBookBack = async (sid, orig) => {
 };
 
 P.registerKind('bookBankLine', {
+  stopNew: P.STOP_NEW_UNTIL, // 2.91.7: no new ones; kept for reading, deciding and putting back until this day
   changes: 'money', approvers: 2, defaultOff: true, putBack: true, delta: (plan) => plan.diff, dayAmount: (prop) => c2((prop.change || {}).amount), capAmount: (plan) => plan.amount,
   label: 'Book a bank line that is no member\'s money',
   clean: H.cleanBook, draft: (x) => ({ target: { lineKey: x.lineKey }, change: { lineKey: x.lineKey, reasonCode: x.reasonCode }, reason: x.reason }), facts: bookFacts,
@@ -287,20 +292,3 @@ P.registerKind('bookBankLine', {
   // Made: the line's record is this booking's (written in the same save as the money record and its entry).
   doneRef: (sid, prop) => ref(sid, `statementLines/${prop.change.lineKey}`), isDone: (d, prop) => !!(d && d.how === 'booked' && d.prop === prop.no), back: { ...bookBack, ask: askBookBack },
 });
-
-/* ---------------- the candidates Claude reads (numbers only) ---------------- */
-
-/** adminProposals { op: 'candidates', what: 'declines' | 'bookings' } (read only, numbers only). */
-export async function handCandidates(sid, what) {
-  const bf = await bankFacts(sid);
-  const [roster, statements] = await Promise.all([data(ref(sid, 'stats/roster')), statementsOf(sid)]);
-  const people = peopleOf(roster);
-  if (what === 'declines') {
-    const waiting = await ledger.allData(db().collection(`${S(sid)}/payments`).where('status', '==', 'to-check'), 'no', 'payments');
-    return { what, list: H.declineHints({ waiting, tiesOf: tieIndex(bf.deposits, bf.lines, bf.bank), statements, lines: bf.bank.lines, people }) };
-  }
-  const others = await ledger.allData(db().collection(`${S(sid)}/others`), 'no', 'other money');
-  const busy = new Set([...bf.lines.filter((l) => (l.payNos || []).length || !l.robot).map((l) => l.id || l.key), ...bf.deposits.map((d) => d.lineKey || bf.bank.depKey.get(d.id)).filter(Boolean),
-    ...others.filter((o) => o && o.line && !o.reverses && !o.reversedBy).map((o) => o.line)]);
-  return { what: 'bookings', list: H.bookHints({ lines: bf.bank.lines, busy, people }) };
-}

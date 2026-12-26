@@ -343,17 +343,16 @@ test('Claude (the robot) cannot show rows inline; a put-back, tieHandMoney and a
   assert.match(why['prop:Q-0802'], /not shown on its line: open it on its own/);
   assert.match(why['prop:Q-0803'], /bank line L000000 is not saved any more/);
   assert.ok(!Object.keys(docs).some((p) => p.startsWith(`${S}/approvalOpens/`)), 'nothing kept');
-  assert.deepStrictEqual(AP.INLINE_KINDS, ['setMethod', 'setPaidDate', 'untieSecondLine']);
+  assert.deepStrictEqual(AP.INLINE_KINDS, ['setMethod', 'setPaidDate']); // 2.91.7: untieSecondLine retired
 });
 
-test('untieSecondLine shows both bank lines and keeps "line" and "from" opened; a line gone before the save keeps nothing', async () => {
+test('2.91.7: a retired untieSecondLine row is never shown on its line; a line gone before the save keeps nothing', async () => {
   const docs = world(3);
   docs[`${S}/proposals/Q-0811`] = waitingProp('Q-0811', 'untieSecondLine', { payNo: payNo(1), bp: 'BP-0007' }, { lineKey: keyOf(1), fromKey: keyOf(2), amount: 75 });
   const r = await adminApprovalOpen(as('two', { op: 'inline', keys: ['prop:Q-0811'] }));
-  assert.deepStrictEqual(r.rows[0].lines.map((l) => [l.key, !!l.from]), [[keyOf(1), false], [keyOf(2), true]]);
-  assert.match(r.rows[0].facts.find(([k]) => k === 'Change')[1], new RegExp(`take ${payNo(1)} off bank line ${keyOf(2).slice(0, 7)}`));
-  const o = docs[`${S}/proposals/Q-0811`].opened.find((x) => x.email === 'two@test.local');
-  assert.ok(o.line && o.from && o.inline && !o.slip, JSON.stringify(o));
+  assert.deepStrictEqual(r.rows, []);
+  assert.match(r.refused[0].why, /not shown on its line: open it on its own/);
+  assert.ok(!(docs[`${S}/proposals/Q-0811`].opened || []).length, 'nothing kept as opened');
   // setMethod's own line only: "line", never "from".
   docs[`${S}/proposals/Q-0812`] = waitingProp('Q-0812', 'setMethod', { payNo: payNo(3), bp: 'BP-0007' }, { lineKey: keyOf(3), method: 'Cash deposit', was: 'Cash to an admin', amount: 75 });
   // The bank line is deleted while it is being shown (between the read and the save): nothing is kept.

@@ -15,6 +15,9 @@
 //                   amount, and tie the line to it in the same save: bank interest (money in) or bank charges (money out). A line the
 //                   6g route (book-out) booked, a payment to a family, or other money already recorded near it is refused, so nothing
 //                   is booked twice.
+// 2.91.7 (the owner, 26 Dec 2026, "tools that do the same job? ... use one"): Claude no longer proposes either kind (Reject in To do
+// and Money out do the same jobs), so the hints Claude read are gone. The rules stay for one already made: it is still decided by two
+// admins and can be put back, until proposals.js STOP_NEW_UNTIL (24 Jan 2027). After that day this file can go.
 import * as rules from './rules.js';
 import { cleanReason, paySnapshot, snapshotDiff } from './proposals.js';
 import { goneBlock, namesOnly, everDecided, NEAR_DAYS } from './banktools.js';
@@ -250,37 +253,6 @@ export function bookBackPlan(orig, { other = null, lineTie = null } = {}) {
   if (other.reversedBy) return stale(`${other.no} was put back already (${other.reversedBy})`);
   if (!lineTie || lineTie.prop !== orig.no) return hand(`bank line ${short(orig.change.lineKey)} was saved again since`);
   return { state: 'ok', diff: other.dir === 'in' ? -c2(other.amount) : c2(other.amount), amount: c2(other.amount) };
-}
-
-/* ---------------- the candidates Claude reads (numbers only) ---------------- */
-
-/**
- * Waiting payments a fixed reason may fit (a hint: check the statement and the slip first). waiting: payments waiting for a check;
- * tiesOf(no) -> { ties, loose }; statements; lines; people. Returns [{ kind: 'declinePending', payNo, bp, amount, code, lineKey?, from?, to? }].
- */
-export function declineHints({ waiting = [], tiesOf = () => ({ ties: [], loose: [] }), statements = [], lines = [], people = [], now = Date.now() } = {}) {
-  const out = [];
-  for (const p of waiting || []) {
-    if (!p || p.status !== 'to-check' || p.topUpOf || p.applied || everDecided(p) || p.declined || rules.helpsOf(p).length || p.early) continue;
-    const { ties, loose } = tiesOf(p.no);
-    if (c2(p.amount) > 0 && c2(p.amount) < TEST_UNDER) { out.push({ kind: 'declinePending', payNo: p.no, bp: p.bp, amount: c2(p.amount), code: 'test', ...(ties.length === 1 ? { lineKey: ties[0].key } : {}) }); continue; }
-    if (ties.length || loose.length || (hasSlip(p) && now - (rules.toMs(p.receivedAt) || 0) < SLIP_DAYS * DAY)) continue;
-    const w = bankWindow(p);
-    if (w && covered(statements, w) && !fitsIn(p, w, lines, people).length) out.push({ kind: 'declinePending', payNo: p.no, bp: p.bp, amount: c2(p.amount), code: 'bank', from: w.from, to: w.to });
-  }
-  return out;
-}
-/** Free lines that say interest (money in) or a fee or charge (money out) and name nobody: [{ kind: 'bookBankLine', lineKey, d, amount, reasonCode }]. */
-export function bookHints({ lines = [], busy = new Set(), people = [] } = {}) {
-  const out = [];
-  for (const l of lines || []) {
-    if (!l || busy.has(l.key) || l.park || handTied(l)) continue;
-    const w = whoOf(String(l.desc || ''), { people });
-    if (w.bps.length || w.names.length) continue;
-    const code = Object.keys(BOOK_REASONS).find((c) => { const r = BOOK_REASONS[c], m = lineMoney(l, r.dir); return r.says.test(String(l.desc || '').trim()) && m > 0 && !(r.most && m > r.most) && (r.dir === 'in' ? !(Number(l.out) > 0) && !(Number(l.fee) > 0) : !(Number(l.in) > 0)); });
-    if (code) out.push({ kind: 'bookBankLine', lineKey: l.key, d: l.d, amount: lineMoney(l, BOOK_REASONS[code].dir), reasonCode: code });
-  }
-  return out;
 }
 
 export { paySnapshot };

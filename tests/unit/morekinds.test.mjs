@@ -1,9 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.88.1, "More by-hand fixes as Claude's proposals" (morekinds.js, adminmorekinds.js, linemove.js): Claude proposes undoing a payment
-// whose money is inside another payment (undoInsideCopy), taking a payment off its second bank line (untieSecondLine), setting a paid
-// date to the bank line's or the slip's (setPaidDate), and moving a payment to a cash deposit line up to R10 more (moveToLine); a full
-// admin accepts (A), a different full admin opens the evidence and confirms (B); each is put back within 30 days. Every name, number and
-// amount is invented.
+// 2.88.1, "More by-hand fixes as Claude's proposals" (morekinds.js, adminmorekinds.js, linemove.js): Claude proposes setting a paid date
+// to the bank line's or the slip's (setPaidDate), and moving a payment to a cash deposit line up to R10 more (moveToLine); a full admin
+// accepts (A), a different full admin opens the evidence and confirms (B); each is put back within 30 days. 2.91.7: undoInsideCopy and
+// untieSecondLine are retired (the normal undo and Put back on This statement do the same jobs). Every name, number and amount is invented.
 import test from 'node:test';
 import assert from 'node:assert';
 import { memDb } from './memdb.mjs';
@@ -13,14 +12,13 @@ import * as K from '../../supabase/functions/api/lib/morekinds.js';
 import * as M from '../../supabase/functions/api/lib/linemove.js';
 import * as ledger from '../../supabase/functions/api/lib/ledger.js';
 import { CASH_FEE, bankTies, smallerThanLine, topUpPlan } from '../../supabase/functions/api/lib/topup.js';
-import * as H from '../../supabase/functions/api/lib/handkinds.js';
 import { adminProposalAdd, adminProposals, adminProposalOpen, adminProposalDecide, adminProposalPutBack } from '../../supabase/functions/api/lib/adminproposals.js';
 import { ROBOT_EMAIL, robotWhat } from '../../supabase/functions/api/lib/robot.js';
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { groupOf } from '../../supabase/functions/api/lib/approvals.js';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
-const KA = 'L00000000000000a1', KB1 = 'L00000000000000b1', KB2 = 'L00000000000000b2', KD = 'L00000000000000d1', KC = 'L00000000000000c1', KE = 'L00000000000000e1';
+const KA = 'L00000000000000a1', KB1 = 'L00000000000000b1', KB2 = 'L00000000000000b2', KD = 'L00000000000000d1';
 const adm = (n, more = {}) => ({ name: `Admin ${n}`, email: `${n}@test.local`, role: 'full', popia: { version: '1', acceptedAt: ago(30) }, ...more });
 const as = (who, data) => ({ auth: { token: { email: `${who}@test.local`, email_verified: true } }, data: { sid: 'demo', ...data } });
 const robot = (data) => ({ auth: { token: { robot: true, email: ROBOT_EMAIL, email_verified: true } }, data: { sid: 'demo', ...data } });
@@ -31,12 +29,12 @@ let docs;
 const pay = (no) => docs[`${S}/payments/${no}`];
 const prop = (no) => docs[`${S}/proposals/${no}`];
 const of = (c) => Object.entries(docs).filter(([k]) => k.startsWith(`${S}/${c}/`)).map(([, v]) => v);
-const tiesNow = (no) => bankTies(no, of('deposits'), of('statementLines').map((l) => ({ ...l, id: l.key })), { lines: of('bankLines'), depKey: new Map() }).ties.map((t) => t.key);
 
 /**
- * BP-0001: P-0101 confirmed R75 and P-0102 confirmed R300, both tied to bank line KA (12 days ago, R300): the R75 is money inside the R300.
+ * BP-0001: P-0101 confirmed R75 and P-0102 confirmed R300, both tied to bank line KA (12 days ago, R300).
  * BP-0002: P-0201 confirmed R100 tied to KB1 (R100, its money) and to KB2 (R50, another day). BP-0003: P-0301 confirmed R75 paid on
- * 2026-11-12 (fixed dates: the same month), tied to KD dated 2026-11-10. No contribution is open. The three kinds and moves are switched on.
+ * 2026-11-12 (fixed dates: the same month), tied to KD dated 2026-11-10. No contribution is open. setPaidDate and moves are switched on, and
+ * the two kinds retired in 2.91.7 too (a switch saved before; it is no longer used).
  */
 function world() {
   docs = {
@@ -80,25 +78,35 @@ async function twoAdmins(no, what, a = 'one', b = 'two') {
 
 /* ---------------- registered as asked ---------------- */
 
-test('the three kinds are registered: off until switched on, two admins, put back; the asked-for names "undoPartCopy" and "untieExtraLine" are never allowed', () => {
-  const u = P.kindOf('undoInsideCopy'), t = P.kindOf('untieSecondLine'), d = P.kindOf('setPaidDate');
-  assert.deepStrictEqual([u.changes, u.approvers, u.defaultOff, u.putBack, !!u.noDayCap], ['money', 2, true, true, false]);
-  assert.deepStrictEqual([t.changes, t.approvers, t.defaultOff, t.putBack], ['records', 2, true, true]);
+test('setPaidDate is registered: off until switched on, two admins, put back; the asked-for names "undoPartCopy" and "untieExtraLine" are never allowed', () => {
+  const d = P.kindOf('setPaidDate');
   assert.deepStrictEqual([d.changes, d.approvers, d.defaultOff, d.putBack], ['records', 2, true, true]);
-  for (const k of ['undoInsideCopy', 'untieSecondLine', 'setPaidDate']) {
-    assert.strictEqual(P.neverKind(k), '', k);
-    assert.strictEqual(P.switchedOn({ on: true }, k), false, `${k} starts off`);
-    assert.strictEqual(groupOf({ group: 'prop', kind: k }).key, `prop:${k}`);
-    assert.ok(!/^Proposals: (undoInsideCopy|untieSecondLine|setPaidDate)$/.test(groupOf({ group: 'prop', kind: k }).label), 'a short name, not the kind');
-  }
+  assert.strictEqual(P.neverKind('setPaidDate'), '');
+  assert.strictEqual(P.switchedOn({ on: true }, 'setPaidDate'), false, 'starts off');
+  assert.strictEqual(groupOf({ group: 'prop', kind: 'setPaidDate' }).key, 'prop:setPaidDate');
+  assert.ok(!/^Proposals: setPaidDate$/.test(groupOf({ group: 'prop', kind: 'setPaidDate' }).label), 'a short name, not the kind');
   assert.match(P.neverKind('undoPartCopy'), /part/);
   assert.match(P.neverKind('untieExtraLine'), /extra/);
   assert.strictEqual(robotWhat('adminProposalAdd', { kind: 'setPaidDate', payNo: 'P-0301', date: '2026-11-10', lineKey: KD, reason: 'never kept' }), `setPaidDate P-0301 ${KD.slice(0, 7)} 2026-11-10`);
-  assert.strictEqual(robotWhat('adminProposals', { op: 'candidates', what: 'insides' }), 'candidates insides');
-  assert.match(K.cleanInside({ payNo: 'P-0101', copyOf: 'P-0101', lineKey: KA, reason: 'same line' }).error, /copyOf/);
-  assert.match(K.cleanUntie({ payNo: 'P-0201', fromKey: KB1, lineKey: KB1, reason: 'two lines' }).error, /same bank line/);
   assert.match(K.cleanPaidDate({ payNo: 'P-0301', date: '10 Nov', reason: 'line date' }).error, /YYYY-MM-DD/);
   assert.match(K.cleanPaidDate({ payNo: 'P-0301', date: '2026-11-10', reason: 'Thandi paid then' }).error, /never a name|numbers/i);
+});
+
+test('2.91.7: undoInsideCopy and untieSecondLine are retired: not registered, never proposed (even switched on), no candidates; their names still read', async () => {
+  for (const k of ['undoInsideCopy', 'untieSecondLine']) {
+    assert.strictEqual(P.kindOf(k), null, k);
+    assert.strictEqual(P.mayPropose(k), false, k);
+    assert.ok(P.labelOf(k).length > 10 && P.labelOf(k) !== k, 'a label in words');
+    assert.ok(!/^Proposals: (undoInsideCopy|untieSecondLine)$/.test(groupOf({ group: 'prop', kind: k }).label), 'an old row still reads');
+    assert.throws(() => P.registerKind(k, { changes: 'records', approvers: 2 }), /retired/);
+  }
+  world();
+  assert.match(await err(adminProposalAdd(robot({ kind: 'undoInsideCopy', payNo: 'P-0101', copyOf: 'P-0102', lineKey: KA, reason: 'bank line holds P-0102 only' }))), /Claude no longer proposes this \(Undo a payment whose money is inside another payment\)/);
+  assert.match(await err(adminProposalAdd(robot({ kind: 'untieSecondLine', payNo: 'P-0201', fromKey: KB2, lineKey: KB1, reason: `bank line ${day(17)} R50` }))), /Claude no longer proposes this/);
+  for (const what of ['insides', 'unties']) assert.match(await err(adminProposals(robot({ op: 'candidates', what }))), /Claude no longer proposes these/);
+  assert.ok(!of('proposals').length);
+  assert.deepStrictEqual(Object.keys((await adminProposals(robot({}))).sw.kinds).sort(), ['moveToLine', 'setPaidDate'], 'the switches saved for retired kinds are not used');
+  assert.deepStrictEqual(Object.keys(docs[`${S}/private/proposals`].kinds).sort(), ['moveToLine', 'setPaidDate', 'undoInsideCopy', 'untieSecondLine'], 'and never changed');
 });
 
 /* ---------------- moveToLine on a cash deposit line (the owner's decision of 25 Dec, relayed) ---------------- */
@@ -154,143 +162,6 @@ test('the cash fee on the small store: the moved line keeps R10 as the fee, on t
   for (const w of ['from', 'line']) await adminProposalOpen(as('two', { no: pb.no, what: w }));
   await adminProposalDecide(as('two', { step: 'confirm', no: pb.no }));
   assert.deepStrictEqual([docs[`${S}/statementLines/${KY}`], docs[`${S}/statementLines/${KX}`].payNos], [undefined, ['P-0501']]);
-});
-
-/* ---------------- undoInsideCopy ---------------- */
-
-const insideProp = { no: 'Q-0002', kind: 'undoInsideCopy', target: { payNo: 'P-0101', bp: 'BP-0001' }, change: { copyOf: 'P-0102', lineKey: KA } };
-const insideFacts = (more = {}) => ({
-  p: { no: 'P-0101', bp: 'BP-0001', amount: 75, status: 'confirmed', paidOn: day(12), applied: applied(75) },
-  q: { no: 'P-0102', bp: 'BP-0001', amount: 300, status: 'confirmed', paidOn: day(12), applied: applied(300) },
-  member: { bp: 'BP-0001', status: 'active', calls: {}, credit: 375 },
-  pTies: [{ key: KA, nos: ['P-0102', 'P-0101'] }], pLoose: [], qTies: [{ key: KA, nos: ['P-0102', 'P-0101'] }], qLoose: [],
-  line: { key: KA, d: day(12), in: 300, out: 0, desc: 'BP0001 PAYMENT RECEIVED' }, calls: [], others: [], waiting: [], requests: [], callRequests: [], society: { levy: 75 }, now: NOW, ...more,
-});
-
-test('undoInsideCopy (pure): on the same line, or with the same slip, when the line holds exactly the other payment', () => {
-  const ok = K.insidePlan(insideProp, insideFacts());
-  assert.strictEqual(ok.state, 'ok', ok.why);
-  assert.deepStrictEqual([ok.diff, ok.amount, ok.how, ok.took], [-75, 75, 'line', 75]);
-  // The same slip, P with no bank record of its own.
-  const slip = K.insidePlan(insideProp, insideFacts({ p: { ...insideFacts().p, fileHash: 'h1' }, q: { ...insideFacts().q, fileHash: 'h1' }, pTies: [], qTies: [{ key: KA, nos: ['P-0102'] }] }));
-  assert.deepStrictEqual([slip.state, slip.how], ['ok', 'slip']);
-  const why = (more) => K.insidePlan(insideProp, insideFacts(more)).why;
-  assert.match(why({ line: { ...insideFacts().line, in: 375 } }), /R375, P-0102 is R300: the line does not show that P-0102 holds all of it/);
-  assert.match(why({ q: { ...insideFacts().q, amount: 75 } }), /the same amount: that is a copy/);
-  assert.match(why({ p: { ...insideFacts().p, amount: 400 } }), /cannot be inside P-0102/);
-  assert.match(why({ q: { ...insideFacts().q, bp: 'BP-0002' } }), /another member's payment/);
-  assert.match(why({ pTies: [{ key: KA, nos: ['P-0102', 'P-0101'] }, { key: KB1, nos: ['P-0101'] }] }), /on 2 bank lines: one of them may be its own money/);
-  assert.match(why({ pTies: [{ key: KB1, nos: ['P-0101'] }] }), /has its own bank line/);
-  assert.match(why({ pTies: [], qTies: [{ key: KA, nos: ['P-0102'] }] }), /does not have P-0102's slip/);
-  assert.match(why({ qTies: [{ key: KA, nos: ['P-0102', 'P-0101', 'P-0999'] }] }), /tied to P-0999 too/);
-  assert.match(why({ qTies: [] }), /not on bank line .* alone/);
-  assert.match(why({ p: { ...insideFacts().p, topUpOf: 'P-0050' } }), /top-up of P-0050/);
-  assert.match(why({ p: { ...insideFacts().p, topUps: ['P-0900'] } }), /has a top-up/);
-  assert.match(why({ q: { ...insideFacts().q, topUps: ['P-0900'] } }), /P-0102 has a top-up/);
-  assert.match(why({ p: { ...insideFacts().p, applied: { ...applied(75), helps: { 'C-0001': 75 } } } }), /gives help to a family/);
-  assert.match(why({ p: { ...insideFacts().p, early: true } }), /gives help to a family/);
-  assert.match(why({ boss: 'BP-0001' }), /membership of the admin Claude works for/);
-  assert.match(why({ line: { ...insideFacts().line, handTie: { entry: 'crd-x' } } }), /money added by hand/);
-  assert.strictEqual(K.insidePlan(insideProp, insideFacts({ p: { ...insideFacts().p, status: 'undone' } })).state, 'stale');
-});
-
-test('undoInsideCopy never puts a member on hold: a contribution it paid that is past due, a hold that ended, or a member on hold', () => {
-  const call = (dueIn) => ({ id: 'L-0007', open: true, openedAt: new Date(NOW - 30 * DAY), due: new Date(NOW + dueIn * DAY), amount: 75 });
-  const paid = { ...insideFacts().p, applied: { paid: ['L-0007'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } } };
-  const member = { bp: 'BP-0001', status: 'active', calls: { 'L-0007': { paidAt: ago(12), amount: 75, ref: 'P-0101' } }, credit: 300, regFee: { status: 'paid' }, joinedAt: ago(200) };
-  const past = K.insidePlan(insideProp, insideFacts({ p: paid, member, calls: [call(-1)] }));
-  assert.deepStrictEqual([past.state, /past its due time: undoing P-0101 would put BP-0001 on hold/.test(past.why)], ['hand', true], past.why);
-  const onHold = K.insidePlan(insideProp, insideFacts({ p: paid, member: { ...member, onHold: { since: ago(3), callId: 'L-0006' } }, calls: [call(5)] }));
-  assert.match(onHold.why, /BP-0001 is on hold/);
-  const ended = K.insidePlan(insideProp, insideFacts({ p: paid, member: { ...member, holds: [{ callId: 'L-0007', since: ago(20), until: ago(12) }] }, calls: [call(5)] }));
-  assert.match(ended.why, /a hold that ended would start again/);
-  const family = K.insidePlan(insideProp, insideFacts({ p: paid, member, calls: [call(5)], callRequests: [{ callId: 'L-0007', status: 'paid' }] }));
-  assert.match(family.why, /family for L-0007 was already paid/);
-  // Not yet due, nothing else: owed again, and the member still has time to pay it.
-  const fine = K.insidePlan(insideProp, insideFacts({ p: paid, member, calls: [call(5)] }));
-  assert.deepStrictEqual([fine.state, fine.unpay], ['ok', ['L-0007']], fine.why);
-});
-
-test('undoInsideCopy on the small store: the normal undo (counted twice), counted in the caps; put back to Payments to check', async () => {
-  world();
-  const c = await adminProposals(robot({ op: 'candidates', what: 'insides' }));
-  assert.deepStrictEqual(c.list.map((x) => [x.payNo, x.copyOf, x.lineKey, x.how]), [['P-0101', 'P-0102', KA, 'line']]);
-  const r = await adminProposalAdd(robot({ kind: 'undoInsideCopy', payNo: 'P-0101', copyOf: 'P-0102', lineKey: KA, reason: `bank line ${day(12)} R300 holds P-0102 only; R75 is inside it` }));
-  assert.match(r.words, /P-0101 BP-0001: R75 undone, its money is inside P-0102 \(R300 on bank line L000000/);
-  const q = prop(r.no);
-  assert.deepStrictEqual([q.change.diff, q.change.amount, q.needLine, q.needSlip, q.slots], [-75, 75, true, false, ['P-0101', 'P-0102', `line:${KA}`]]);
-  assert.match(await err(adminProposalAdd(robot({ kind: 'undoInsideCopy', payNo: 'P-0101', copyOf: 'P-0102', lineKey: KA, reason: 'same line' }))), /already has a proposal waiting/);
-  await adminProposalDecide(as('one', { step: 'accept', no: r.no }));
-  assert.match(await err(adminProposalDecide(as('two', { step: 'confirm', no: r.no }))), /Open/);
-  // The line changed after A accepted (another payment tied to it): the save reads it again and stops.
-  docs[`${S}/statementLines/${KA}`] = { ...docs[`${S}/statementLines/${KA}`], payNos: ['P-0102', 'P-0101', 'P-0999'] };
-  await adminProposalOpen(as('two', { no: r.no, what: 'line' }));
-  assert.match(await err(adminProposalDecide(as('two', { step: 'confirm', no: r.no }))), /tied to P-0999 too/);
-  assert.strictEqual(pay('P-0101').status, 'confirmed');
-  world();
-  const r2 = await adminProposalAdd(robot({ kind: 'undoInsideCopy', payNo: 'P-0101', copyOf: 'P-0102', lineKey: KA, reason: `bank line ${day(12)} R300 holds P-0102 only` }));
-  await twoAdmins(r2.no, ['line']);
-  const p = pay('P-0101');
-  assert.deepStrictEqual([p.status, p.memberWhy, p.undonePair, /\(Q-0001\)/.test(p.undoneReason)], ['undone', 'double', undefined, true]);
-  assert.strictEqual(docs[`${S}/members/BP-0001`].credit, 300, 'the R75 paid ahead is taken off');
-  assert.ok(docs[`${S}/ledger/${ledger.undoEntryId('P-0101')}`], 'the undo entry is in the ledger');
-  assert.strictEqual(pay('P-0102').status, 'confirmed');
-  assert.strictEqual(docs[`${S}/private/proposalDays`].confirmed, 75, 'counted in the R2,000 a day');
-  // Put back: P-0101 goes back to Payments to check; B of the put-back cannot confirm the payment.
-  const pb = await adminProposalPutBack(as('one', { no: r2.no, reason: 'the R75 was real money' }));
-  await adminProposalOpen(as('two', { no: pb.no, what: 'line' }));
-  await adminProposalDecide(as('two', { step: 'confirm', no: pb.no }));
-  const back = pay('P-0101');
-  assert.deepStrictEqual([back.status, back.round, back.reopened.byEmail, back.insideBack.of], ['to-check', 2, 'two@test.local', r2.no]);
-  assert.strictEqual(docs[`${S}/members/BP-0001`].credit, 300, 'counts again only when a different admin confirms it');
-});
-
-/* ---------------- untieSecondLine ---------------- */
-
-const untieProp = { no: 'Q-0003', kind: 'untieSecondLine', target: { payNo: 'P-0201', bp: 'BP-0002' }, change: { fromKey: KB2, lineKey: KB1 } };
-const untieFacts = (more = {}) => ({
-  p: { no: 'P-0201', bp: 'BP-0002', amount: 100, status: 'confirmed', paidOn: day(15) }, ties: [{ key: KB1, nos: ['P-0201'] }, { key: KB2, nos: ['P-0201'] }], loose: [],
-  from: { key: KB2, d: day(17), in: 50, out: 0 }, keep: { key: KB1, d: day(15), in: 100, out: 0 }, fromTies: [{ key: KB2, payNos: ['P-0201'], how: 'app' }], fromDeps: [], ...more,
-});
-
-test('untieSecondLine (pure): never leaves a payment with no line, never frees the only line of its amount', () => {
-  const ok = K.untiePlan(untieProp, untieFacts());
-  assert.deepStrictEqual([ok.state, ok.diff, ok.from.key, ok.keep.key], ['ok', 0, KB2, KB1], ok.why);
-  const flip = { ...untieProp, change: { fromKey: KB1, lineKey: KB2 } };
-  assert.match(K.untiePlan(flip, untieFacts({ from: untieFacts().keep, keep: untieFacts().from, fromTies: [{ key: KB1, payNos: ['P-0201'] }] })).why, /is the only one of R100: it is the one P-0201 keeps/);
-  assert.match(K.untiePlan(untieProp, untieFacts({ ties: [{ key: KB2, nos: ['P-0201'] }] })).why, /would leave it with no bank line/);
-  assert.match(K.untiePlan(untieProp, untieFacts({ ties: [{ key: KB1, nos: ['P-0201'] }] })).why, /not on bank line .* any more/);
-  assert.match(K.untiePlan(untieProp, untieFacts({ ties: [...untieFacts().ties, { key: KD, nos: ['P-0201'] }] })).why, /3 bank lines, not two/);
-  assert.match(K.untiePlan(untieProp, untieFacts({ keep: { ...untieFacts().keep, in: 90 } })).why, /neither line is P-0201's amount alone/);
-  assert.match(K.untiePlan(untieProp, untieFacts({ ties: [{ key: KB1, nos: ['P-0201', 'P-0777'] }, { key: KB2, nos: ['P-0201'] }] })).why, /tied to P-0777 too/);
-  assert.match(K.untiePlan(untieProp, untieFacts({ fromTies: [{ key: KB2, payNos: ['P-0201', 'P-0205'] }] })).why, /not tied to P-0201 alone/);
-  assert.match(K.untiePlan(untieProp, untieFacts({ batch: 'B-0001' })).why, /cash batch/);
-  assert.match(K.untiePlan(untieProp, untieFacts({ p: { ...untieFacts().p, topUps: ['P-0209'] } })).why, /top-up/);
-});
-
-test('untieSecondLine on the small store: B opens both lines; the freed line is never tied back by itself; put back as it was', async () => {
-  world();
-  const c = await adminProposals(robot({ op: 'candidates', what: 'unties' }));
-  assert.deepStrictEqual(c.list.map((x) => [x.payNo, x.fromKey, x.lineKey]), [['P-0201', KB2, KB1]]);
-  assert.match(await err(adminProposalAdd(robot({ kind: 'untieSecondLine', payNo: 'P-0201', fromKey: KB1, lineKey: KB2, reason: 'two lines' }))), /only one of R100/);
-  const r = await adminProposalAdd(robot({ kind: 'untieSecondLine', payNo: 'P-0201', fromKey: KB2, lineKey: KB1, reason: `bank line ${day(17)} R50 is not the money of P-0201` }));
-  assert.match(r.words, /P-0201 BP-0002: R100 taken off bank line L000000 \(.*\), kept on bank line L000000/);
-  assert.deepStrictEqual([prop(r.no).change.diff, prop(r.no).slots], [0, ['P-0201', `line:${KB1}`, `line:${KB2}`]]);
-  await adminProposalDecide(as('one', { step: 'accept', no: r.no }));
-  await adminProposalOpen(as('two', { no: r.no, what: 'line' }));
-  assert.match(await err(adminProposalDecide(as('two', { step: 'confirm', no: r.no }))), /both bank lines/);
-  await adminProposalOpen(as('two', { no: r.no, what: 'from' }));
-  await adminProposalDecide(as('two', { step: 'confirm', no: r.no }));
-  assert.deepStrictEqual(tiesNow('P-0201'), [KB1]);
-  assert.strictEqual(docs[`${S}/statementLines/${KB2}`], undefined);
-  assert.deepStrictEqual([docs[`${S}/bankLines/${KB2}`].noAuto, docs[`${S}/bankLines/${KB2}`].noAutoWith], [true, ['P-0201']]);
-  assert.deepStrictEqual([pay('P-0201').amount, docs[`${S}/members/BP-0002`].credit], [100, 100], 'no money moved');
-  assert.strictEqual((docs[`${S}/private/proposalDays`] || {}).confirmed || 0, 0, 'records only: not in the R2,000 a day');
-  const pb = await adminProposalPutBack(as('one', { no: r.no, reason: 'both lines were its money' }));
-  for (const w of ['from', 'line']) await adminProposalOpen(as('three', { no: pb.no, what: w }));
-  await adminProposalDecide(as('three', { step: 'confirm', no: pb.no }));
-  assert.deepStrictEqual(tiesNow('P-0201').sort(), [KB1, KB2].sort());
-  assert.deepStrictEqual([docs[`${S}/bankLines/${KB2}`].noAuto, docs[`${S}/statementLines/${KB2}`].how], [false, 'app']);
 });
 
 /* ---------------- setPaidDate ---------------- */
@@ -364,50 +235,6 @@ test('This week counts each kind; the log carries numbers only', async () => {
 
 /* ---------------- the security review of #341 ---------------- */
 
-test('review 1: undoInsideCopy is refused when P may be real money: its own slip read at its amount, a free line that fits it, a far slip date', () => {
-  const why = (more) => K.insidePlan(insideProp, insideFacts(more)).why;
-  const own = { ...insideFacts().p, file: 'payments/P-0101.jpg', fileHash: 'h2' };
-  assert.match(why({ p: { ...own, proofRead: { amounts: [75] } } }), /P-0101 has its own slip, read as R75: it may be real money/);
-  assert.match(why({ p: { ...own, robotRead: { confidence: 'medium', amount: 75 } } }), /has its own slip/);
-  assert.strictEqual(K.insidePlan(insideProp, insideFacts({ p: { ...own, proofRead: { amounts: [300] } } })).state, 'ok', 'its slip shows the R300: the same money');
-  const free = (d, amount = 75, desc = 'BP0001 PAYMENT RECEIVED') => [{ key: KE, d, in: amount, out: 0, desc }];
-  assert.match(why({ free: free(day(13)) }), /free bank line L000000 \(.*, R75\) fits P-0101: it may be its own money/);
-  assert.match(why({ free: free(day(11), 80, 'CASH DEPOSIT') }), /fits P-0101/, 'a cash line up to R10 more fits too');
-  assert.strictEqual(K.insidePlan(insideProp, insideFacts({ free: free(day(30)) })).state, 'ok', 'more than 3 days away');
-  assert.strictEqual(K.insidePlan(insideProp, insideFacts({ free: free(day(12), 90) })).state, 'ok', 'not its amount, not a cash line');
-  // The same slip, P dated far from the line: refused.
-  const slip = { p: { ...insideFacts().p, fileHash: 'h1', paidOn: day(20) }, q: { ...insideFacts().q, fileHash: 'h1' }, pTies: [], qTies: [{ key: KA, nos: ['P-0102'] }] };
-  assert.match(why(slip), /P-0101 is paid .*, bank line L000000 is .*: more than 3 days apart/);
-  // The hints skip each of them.
-  const pays = [insideFacts().p, insideFacts().q];
-  const tiesOf = (no) => ({ ties: [{ key: KA, nos: ['P-0102', 'P-0101'] }], loose: [] });
-  const lineOf = () => insideFacts().line;
-  assert.strictEqual(K.insideHints({ pays, tiesOf, lineOf }).length, 1);
-  assert.strictEqual(K.insideHints({ pays, tiesOf, lineOf, free: free(day(13)) }).length, 0);
-  assert.strictEqual(K.insideHints({ pays: [{ ...own, proofRead: { amounts: [75] } }, insideFacts().q], tiesOf, lineOf }).length, 0);
-});
-
-test('review 1 on the small store: a free saved line of R75 near P-0101 stops the proposal', async () => {
-  world();
-  docs[`${S}/bankLines/${KE}`] = { key: KE, d: day(13), desc: 'BP0001 PAYMENT RECEIVED', in: 75, out: 0, fee: 0, bal: 975 };
-  assert.deepStrictEqual((await adminProposals(robot({ op: 'candidates', what: 'insides' }))).list, []);
-  assert.match(await err(adminProposalAdd(robot({ kind: 'undoInsideCopy', payNo: 'P-0101', copyOf: 'P-0102', lineKey: KA, reason: 'bank line holds P-0102 only' }))), /free bank line .* fits P-0101/);
-});
-
-test('review 2: untieSecondLine is refused when both lines are its amount; a freed line cannot be recorded while the untie can be put back', async () => {
-  assert.match(K.untiePlan(untieProp, untieFacts({ from: { ...untieFacts().from, in: 100 } })).why, /both bank lines are R100: a person decides which is P-0201's money/);
-  assert.strictEqual(K.untieHints({ pays: [untieFacts().p], tiesOf: () => ({ ties: untieFacts().ties, loose: [] }), lineOf: (k) => (k === KB1 ? untieFacts().keep : { ...untieFacts().from, in: 100 }), recsOf: () => ({ ties: [{ key: KB2, payNos: ['P-0201'] }], deps: [] }) }).length, 0);
-  world();
-  const r = await adminProposalAdd(robot({ kind: 'untieSecondLine', payNo: 'P-0201', fromKey: KB2, lineKey: KB1, reason: `bank line ${day(17)} R50 is not the money of P-0201` }));
-  await twoAdmins(r.no, ['line', 'from']);
-  const freed = docs[`${S}/bankLines/${KB2}`];
-  assert.match(M.movedOffStop(freed), /This line had P-0201 taken off it \(Q-0001\): tie it to the right money, or put the untie back/);
-  assert.strictEqual(M.movedOffStop(freed, Date.now() + 31 * DAY), '', 'after 30 days only a note');
-  assert.match(M.movedOffNote(freed), /had P-0201 taken off it/);
-  assert.match(H.bookPlan({ no: 'Q-0009', kind: 'bookBankLine', target: { lineKey: KB2 }, change: { lineKey: KB2, reasonCode: 'interest', amount: 50 } },
-    { line: { ...freed, desc: 'INTEREST RECEIVED' }, people }).why, /set aside or held/);
-});
-
 test('review 3: a top-up never takes the fee a move kept on a cash line again', () => {
   const p = { no: 'P-0501', bp: 'BP-0001', amount: 150, status: 'confirmed', method: 'Cash deposit', paidOn: day(17) };
   const lines = (amount, more = {}) => [{ key: KY, id: KY, d: day(17), desc: 'CASH DEPOSIT BP0001', amount, payNos: ['P-0501'], ...more }];
@@ -437,39 +264,4 @@ test('review 5: a due day on the earlier date counts as crossed; one on the late
   assert.match(K.boundaryBetween('2026-11-12', '2026-11-10', due('2026-11-10')), /L-0011 was due on 2026-11-10/);
   assert.strictEqual(K.boundaryBetween('2026-11-12', '2026-11-10', due('2026-11-12')), '');
   assert.match(K.boundaryBetween('2026-11-10', '2026-11-12', due('2026-11-11')), /was due on 2026-11-11/);
-});
-
-test('review 6: the hold rule reads every request again inside the save (a family paid after the facts were read stops the undo)', async () => {
-  world();
-  const call = { id: 'L-0007', open: true, openedAt: ago(30), due: new Date(NOW + 5 * DAY), amount: 75 };
-  docs[`${S}/calls/L-0007`] = call;
-  docs[`${S}/payments/P-0101`] = { ...pay('P-0101'), applied: { paid: ['L-0007'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } } };
-  docs[`${S}/members/BP-0001`] = { ...docs[`${S}/members/BP-0001`], credit: 300, calls: { 'L-0007': { paidAt: ago(12), amount: 75, ref: 'P-0101' } } };
-  for (let i = 1; i <= 6; i++) docs[`${S}/requests/C-000${i}`] = { no: `C-000${i}`, bp: 'BP-0003', callId: 'L-0007', status: 'approved' }; // six of one contribution: the paid one is the sixth
-  const r = await adminProposalAdd(robot({ kind: 'undoInsideCopy', payNo: 'P-0101', copyOf: 'P-0102', lineKey: KA, reason: 'bank line holds P-0102 only' }));
-  await adminProposalDecide(as('one', { step: 'accept', no: r.no }));
-  await adminProposalOpen(as('two', { no: r.no, what: 'line' }));
-  // The family of L-0007 is paid after B's facts were read, inside the undo's save (when it reads P-0102 again).
-  const run = env.db.runTransaction;
-  let paid = false;
-  env.db.runTransaction = (fn) => run((tx) => fn({ ...tx, getAll: async (...rs) => {
-    if (!paid && rs.some((x) => x.path === `${S}/payments/P-0102`)) { paid = true; docs[`${S}/requests/C-0006`] = { ...docs[`${S}/requests/C-0006`], status: 'paid' }; }
-    return tx.getAll(...rs);
-  } }));
-  const e = await err(adminProposalDecide(as('two', { step: 'confirm', no: r.no })));
-  env.db.runTransaction = run;
-  assert.ok(paid);
-  assert.match(e, /family for L-0007 was already paid/);
-  assert.strictEqual(pay('P-0101').status, 'confirmed');
-});
-
-test('review 7: who recorded the other payment (Q) is never B', async () => {
-  world();
-  docs[`${S}/payments/P-0102`] = { ...pay('P-0102'), recordedBy: 'three@test.local' };
-  const r = await adminProposalAdd(robot({ kind: 'undoInsideCopy', payNo: 'P-0101', copyOf: 'P-0102', lineKey: KA, reason: 'bank line holds P-0102 only' }));
-  assert.ok(prop(r.no).recorders.includes('three@test.local'));
-  await adminProposalDecide(as('one', { step: 'accept', no: r.no }));
-  await adminProposalOpen(as('three', { no: r.no, what: 'line' }));
-  assert.match(await err(adminProposalDecide(as('three', { step: 'confirm', no: r.no }))), /You recorded or added/);
-  assert.strictEqual(pay('P-0101').status, 'confirmed');
 });

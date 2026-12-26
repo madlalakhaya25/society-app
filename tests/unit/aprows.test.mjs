@@ -7,6 +7,7 @@ import * as ap from '../../web/admin/aprows.js';
 import { isFamilyFix } from '../../web/admin/adminux.js';
 import { TODO_PARTS, todoTab } from '../../web/admin/adminnav.js';
 import { TWO_ADMIN_FIXES } from '../../supabase/functions/api/lib/fixes.js';
+import { RETIRED_KINDS } from '../../supabase/functions/api/lib/proposals.js';
 
 const src = (f) => readFileSync(new URL('../../web/admin/' + f, import.meta.url), 'utf8');
 const LIB = new URL('../../supabase/functions/api/lib/', import.meta.url);
@@ -18,8 +19,9 @@ const req = (payout, o = {}) => ({ no: 'C-0101', person: 'test person', status: 
 
 test('every kind Claude may propose, and every fix that needs a second admin, has a title in plain words', () => {
   const kinds = readdirSync(LIB).flatMap((f) => [...readFileSync(new URL(f, LIB), 'utf8').matchAll(/registerKind\('(\w+)'/g)].map((m) => m[1]));
-  assert.ok(kinds.length >= 12, kinds.join());
-  for (const k of kinds) assert.doesNotMatch(ap.rowTitle(row({ kind: k, what: 'Q-0009 as the server wrote it' })), /Q-0009|undefined/, k);
+  assert.ok(kinds.length >= 9, kinds.join()); // 2.91.7: three kinds retired
+  // 2.91.7: a retired kind keeps its title, so an old row would still read.
+  for (const k of [...kinds, ...Object.keys(RETIRED_KINDS)]) assert.doesNotMatch(ap.rowTitle(row({ kind: k, what: 'Q-0009 as the server wrote it' })), /Q-0009|undefined/, k);
   for (const k of TWO_ADMIN_FIXES) assert.notStrictEqual(ap.fixTitle({ kind: k }), 'A fix', k);
   assert.strictEqual(ap.rowTitle(row({})), 'Wrong amount: R100 to R75');
   assert.strictEqual(ap.rowTitle(row({ kind: 'notKnownYet', what: 'Q-0009 as the server wrote it' })), 'Q-0009 as the server wrote it', 'never a blank row');

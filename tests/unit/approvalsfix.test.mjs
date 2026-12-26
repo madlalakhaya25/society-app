@@ -16,7 +16,7 @@ import { keptRead, forgetKept } from '../../supabase/functions/api/lib/kept.js';
 import { bankTies, tieIndex } from '../../supabase/functions/api/lib/topup.js';
 import { tieWaiting } from '../../supabase/functions/api/lib/adminbankgap.js';
 import { adminApprovals, adminApprovalOpen, adminApprovalsDecide } from '../../supabase/functions/api/lib/adminapprovals.js';
-import { adminProposalAdd } from '../../supabase/functions/api/lib/adminproposals.js';
+import { madeBefore } from './oldprops.mjs';
 import { adminTopUp, adminTopUps } from '../../supabase/functions/api/lib/admintopup.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { batchesOf, busyText, sendInBatches, summaryText } from '../../web/admin/apbatch.js';
@@ -202,7 +202,10 @@ test('a likely tie whose line or payment is already asked is not asked again, an
 
 /* ---------------- the inbox on the in-memory store, as the owner used it ---------------- */
 
-/** 40 payments waiting, each a R2 bank test on its own saved line (Claude proposes turning each down: declinePending, code test). */
+/**
+ * 40 payments waiting, each a R2 bank test on its own saved line (Claude proposed turning each down: declinePending, code test; since
+ * 2.91.7 Claude makes no new ones, so they are made as before 2.91.7, oldprops.mjs).
+ */
 function world(n = 40) {
   const docs = {
     [S]: { name: 'Invented Society', levy: 75, regFee: 65, payout: 15000, popiaVersion: '1' },
@@ -227,7 +230,7 @@ function world(n = 40) {
 }
 const propose = async (n) => {
   const out = [];
-  for (let i = 1; i <= n; i++) out.push((await adminProposalAdd(robot({ kind: 'declinePending', payNo: payNo(i), code: 'test', lineKey: keyOf(i), reason: `bank line ${day(9)} R2 is a test` }))).no);
+  for (let i = 1; i <= n; i++) out.push((await madeBefore('demo', { kind: 'declinePending', payNo: payNo(i), code: 'test', lineKey: keyOf(i), reason: `bank line ${day(9)} R2 is a test` })).no);
   return out;
 };
 const logs = (docs, action) => Object.entries(docs).filter(([p, d]) => p.startsWith(`${S}/log/`) && d.action === action).map(([, d]) => d);

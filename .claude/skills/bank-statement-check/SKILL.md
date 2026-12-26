@@ -310,10 +310,8 @@ bank line and confirms it (never the admin you work for, never the admin who rec
 2. Write fixes.json in the scratchpad: `[{ "kind": "setAmount", "payNo": "P-0101", "to": 75, "read": 75, "lineKey": "L…",
    "reason": "bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as R150" }]`, then `node tools/money/robot.mjs propose
    fixes.json`. `reason` in numbers and plain words only, never a name, never 9 or more digits in a row (a cellphone, ID or account).
-   **Captured for LESS** (R75 confirmed, R90 on its bank line): `{ "kind": "topUp", "payNo": "P-0101", "to": 90, "read": 90, "lineKey":
-   "L…", "reason": "bank line 3 Dec R90 and slip read R90 agree; P-0101 captured as R75" }`. Only from the payment's one bank line, or a
-   free line of the member when it has none; never from a slip alone. Accepting it asks the top-up (2.83.0, all its checks); a different
-   admin confirms it in To do. Use it instead of `topup-suggest` when proposals are on.
+   **Captured for LESS** (R75 confirmed, R90 on its bank line): suggest a top-up with `topup-suggest` (6i). Since 2.91.7 (the owner,
+   26 Dec 2026) there is no top-up proposal: the kind `topUp` is retired and the server refuses it.
 3. The server refuses (and says why): more than R500 a proposal, 100 waiting, 100 made today (2.85.5, the owner's decision of 25 Dec
    2026; it was 30 and 50; setMethod is not counted in these since 2.87.1, see 6l; with the clean-up limits on, 300 and 300, for at
    most 30 days: `robot.mjs proposals` shows `cleanup` and `caps`; never ask to switch them, a super admin decides); a payment captured for LESS (that is a
@@ -433,53 +431,32 @@ saved bank line (L…) with an optional short note. Check the queue at the START
 3. Answering only marks the ask answered. You never accept, confirm or turn anything down: two people decide in Approvals (To do).
    Tell the owner: "N asks answered: X proposals, Y flags, Z could not be fixed by Claude (in Approvals)".
 
-## 6o. The by-hand fixes: turn down a waiting payment, book a bank line (robot key only, 2.88.0)
-The owner's decision of 25 Dec 2026: Claude proposes every by-hand money fix; admins only approve. Each kind is OFF until a super
-admin switches it on (Claude's proposals in Fix the money); a full admin accepts and a different full admin opens the evidence and
-confirms. Rules: supabase/functions/api/lib/handkinds.js. Numbers and plain words in every reason, never a name.
-1. `node tools/money/robot.mjs candidates declines` and `candidates bookings` (hints from the records; check the statement and
-   the slip yourself first).
-2. Turn down a payment waiting for its check (`declinePending`, one code each; the member reads the fixed reason, translated):
-   - `test`: less than R5 (a bank test); send its bank line as `lineKey` when it has one.
-   - `copy`: the same bank line (`lineKey`) or the same slip as a CONFIRMED payment of the same member (`copyOf`). A copy on the same
-     line that the member should never see is still removeCopy (6l, withdrawn quietly); use `copy` when the member should read
-     "counted twice".
-   - `bank`: no bank record, every day from 3 days before to 7 days after it on saved statements (Bank vs app), and no money-in line
-     of its amount or naming the member. Never with a slip less than 3 days old.
-   - `someone`: its bank line names one other member alone. Never with a slip less than 3 days old.
-   Never for a top-up, help to a family, a payment decided before, or when it could put the member on hold (the server refuses those:
-   answer the ask with `hand`). Records only: no rand limit.
-3. Book a bank line that is no member's money (`bookBankLine`): `reasonCode` `interest` (money in, the line says interest: the
-   R18.65 kind) or `bank-charges` (money out, the line says fee or charge; book-out, 6g, still books costs and payment fees). The
-   amount is the line's exactly. Refused when the line names a member, is tied, recorded, suggested, parked or booked already, may be
-   money sent to a family, or other money or a payment with no bank line of the same amount is 3 days or less away. Counts in the
-   R500 and the R2,000 a day. Lines you settle (6e) still book nothing: propose them here.
-4. Tell the owner: "N proposed (declinePending X, bookBankLine Y), waiting in Approvals". Never accept or confirm.
+## 6o. Retired: turning down a waiting payment, booking a bank line, money inside another payment, a second bank line (2.91.7)
+The owner, 26 Dec 2026: "tools that do the same job? can't we confirm and if that's the case.. use one". Claude no longer proposes
+`declinePending`, `bookBankLine`, `undoInsideCopy`, `untieSecondLine` or `topUp`, and their candidates (`declines`, `bookings`,
+`insides`, `unties`) are gone; the server refuses them. Put what you find on the owner's "please check" list instead, with the tool
+the admins use:
+- a payment waiting for its check that is a bank test, a copy, not in the bank or someone else's: an admin rejects it in To do with
+  the fixed reason (a copy the member should never see is still removeCopy, 6l);
+- a bank line that is no member's money (interest, a fee): book-out (6g) for money out; interest is recorded as other money by an admin;
+- a confirmed payment whose money is inside another payment of the same member: suggest the undo (`suggest-undo`, "Payments
+  recorded twice");
+- a payment on a second bank line: an admin puts the line back on This statement;
+- a payment captured for less than its bank line: `topup-suggest` (6i).
+A turned-down payment or booked line made before 2.91.7 still shows in Approvals and can be put back by two admins until 24 Jan 2027.
 
-## 6p. More by-hand fixes: money inside another payment, a second bank line, the paid date, a cash fee on a move (robot key only, 2.88.1)
-The same decision of 25 Dec 2026 and the same machinery as 6o: each kind OFF until a super admin switches it on, A accepts, a
-different B opens the evidence and confirms, put back within 30 days. Rules: supabase/functions/api/lib/morekinds.js (and
-linemove.js for the move). Numbers and plain words in every reason, never a name.
-1. `node tools/money/robot.mjs candidates insides`, `candidates unties` and `candidates dates` (hints; check the slip and the
-   statement yourself first).
-2. `undoInsideCopy` (asked for as "undoPartCopy"; "part" may never be in a kind's name): { payNo P, copyOf Q, lineKey Q's line }.
-   P and Q are the same member's CONFIRMED payments, different amounts; P is on Q's bank line and no other, or has Q's slip and no bank
-   record; Q is on that line alone and the line is exactly Q's amount (so there is no room for P): the R75 whose slip is another
-   payment's R300 on the same line. B opens the line (and P's slip). Undone with the normal undo (the member reads "counted twice");
-   refused for a top-up, help to a family, a member on hold, or anything it paid that is past its due time; and when P may be real
-   money of its own: its own slip read at its amount, a free line that fits it within 3 days, or (by slip) a paid date more than 3
-   days from the line. Who recorded P or Q is never B. Counts in the R500 and the R2,000 a day. Put back: P waits for a check again.
-3. `untieSecondLine` (asked for as "untieExtraLine"; "extra" is never allowed): { payNo, fromKey (the line to free), lineKey (the line
-   it keeps) }. The payment is on exactly these two lines; the kept one is its amount and its alone, and the freed one is NOT its
-   amount (both lines of its amount: a person decides). B opens both lines. The freed line is never tied back by the app (noAuto) and
-   cannot be recorded or booked for 30 days. Records only.
-4. `setPaidDate`: { payNo, date, lineKey } (its one bank line, tied to it alone), or { payNo, date } for its slip's date when it has no
+## 6p. The paid date, and a cash fee on a move (robot key only, 2.88.1)
+The same machinery as 6j: OFF until a super admin switches the kind on, A accepts, a different B opens the evidence and confirms, put
+back within 30 days. Rules: supabase/functions/api/lib/morekinds.js (and linemove.js for the move). Numbers and plain words in every
+reason, never a name.
+1. `node tools/money/robot.mjs candidates dates` (hints; check the slip and the statement yourself first).
+2. `setPaidDate`: { payNo, date, lineKey } (its one bank line, tied to it alone), or { payNo, date } for its slip's date when it has no
    bank line and the phone's read of the slip shows one date (Claude's read, if any, agrees; Claude's read alone is not enough). 7 days or less; refused across a month or the day a contribution opened or was due
    (that is for a super admin by hand, Fix the money: it could change what was late). An R0 correction entry in the ledger. Records only.
-5. `moveToLine` (6m) onto a CASH or ATM deposit line may now be up to R10 more than the payment (the owner, 25 Dec, relayed; to be
-   confirmed on the pull request): the extra is the cash deposit fee, kept by the society. Say so in the reason ("R10 fee"). An EFT
-   line must still be the payment's amount; top-ups stay at R5 (6i).
-6. Tell the owner: "N proposed (undoInsideCopy X, untieSecondLine Y, setPaidDate Z), waiting in Approvals". Never accept or confirm.
+3. `moveToLine` (6m) onto a CASH or ATM deposit line may be up to R10 more than the payment (the owner's decision of 25 Dec 2026):
+   the extra is the cash deposit fee, kept by the society. Say so in the reason ("R10 fee"). An EFT line must still be the payment's
+   amount; top-ups stay at R5 (6i).
+4. Tell the owner: "N proposed (setPaidDate), waiting in Approvals". Never accept or confirm.
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest

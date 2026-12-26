@@ -59,6 +59,7 @@ export const GROUPS = Object.freeze([
   ['ask', 'Claude could not fix', 'notes'],
 ]);
 const GROUP = new Map(GROUPS.map(([k, label, changes]) => [k, { key: k, label, changes }]));
+// 2.91.7: topUp, undoInsideCopy and untieSecondLine are retired (proposals.js RETIRED_KINDS); their words stay so an old row reads.
 /** A proposal kind's short name, for a group heading that fits a 320 px phone (the kind's own label is on the card). */
 const SHORT = { setAmount: 'set to the bank amount', putBack: 'put back', topUp: 'top-ups', removeCopy: 'remove a copy', tieHandMoney: 'tie money added by hand', setMethod: 'set the method', moveToLine: 'move to its own line', declinePending: 'turn down a waiting payment', bookBankLine: 'book a bank line',
   undoInsideCopy: 'undo money counted inside another', untieSecondLine: 'untie a second line', setPaidDate: 'set the paid date' }; // 2.88.1
@@ -551,13 +552,13 @@ export function alreadyDone(step, row, rec, admin) {
  * The owner's decision of 25 Dec 2026 ("2nd admin has to open every single one? no bulk action?", then "yes build the first option"):
  * Claude's proposals of these kinds change a record and move no money, hide none and change no hold: their bank line, the payment as it
  * is and the change show on the row itself when the admin taps "Show these on the rows", and showing them counts as this admin opening
- * them, so a second admin can tick all and Confirm 25 at once. Every other kind (setAmount, topUp, removeCopy, moveToLine, undoInsideCopy,
- * declinePending, bookBankLine, tieHandMoney, a put-back, any kind not named here) and every other row (undo suggestions, repairs,
- * top-ups, ties) keeps its own Open, one by one.
+ * them, so a second admin can tick all and Confirm 25 at once. Every other kind (setAmount, removeCopy, moveToLine, declinePending,
+ * bookBankLine, tieHandMoney, a put-back, any kind not named here) and every other row (undo suggestions, repairs, top-ups, ties) keeps
+ * its own Open, one by one. 2.91.7: untieSecondLine is retired (none was made), so it is no longer one of them.
  * The kind is the stored proposal's (rowFacts), never the page's.
  */
 // The review of #344: tieHandMoney is not one of them: it counts in the rand caps and decides whose money a bank line is, so it keeps Open.
-export const INLINE_KINDS = Object.freeze(['setMethod', 'setPaidDate', 'untieSecondLine']);
+export const INLINE_KINDS = Object.freeze(['setMethod', 'setPaidDate']);
 /** May this row's evidence be shown on the row (by its stored kind)? */
 export const inlineKind = (row) => !!row && row.group === 'prop' && INLINE_KINDS.includes(row.kind);
 
@@ -602,7 +603,6 @@ export function inlineEvidence(prop, pay, lines) {
   const change = {
     setMethod: () => `method ${ch.was || (pay && pay.method) || ''} to ${ch.method}`,
     setPaidDate: () => `paid date ${ch.was || (pay && pay.paidOn) || ''} to ${ch.date} (${ch.lineKey ? `the bank line's date: ${(lines.get(ch.lineKey) || {}).d || ''}` : `the slip's date${(prop.evidence || {}).slipDate ? `: ${prop.evidence.slipDate}` : ''}`})`,
-    untieSecondLine: () => `take ${t.payNo} off bank line ${String(ch.fromKey || '').slice(0, 7)}; it stays on ${String(ch.lineKey || '').slice(0, 7)}`,
   }[prop.kind];
   if (change) out.facts.push(['Change', change()]);
   if (prop.reason) out.facts.push(['Why', String(prop.reason)]);
