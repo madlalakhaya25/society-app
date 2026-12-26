@@ -543,9 +543,9 @@ small.code{font-weight:400;white-space:nowrap}
 .ownbeads .hint{margin:0;overflow-wrap:anywhere}
 
 /* 2.79.0, the quiet Home (quiet.js): a candle of beads and the name, one calm card for each request, the rest as plain rows */
-/* --bd-n: the candle's wick on the dark card (navy would not be seen) */
-.qhero{--bd-n:var(--bd-s);background:radial-gradient(circle at 50% 30%,var(--glow),transparent 62%),var(--deep);border:1px solid var(--deep-line);border-radius:var(--r-l);color:var(--on-dark);text-align:center;padding:var(--s5) var(--s4);margin:4px 0 var(--s4)}
-.qhero .beadsvg.candle{width:90px;height:130px;margin:0 auto var(--s3)}
+/* the candle on the dark card: lighter beads (the blue would hardly be seen), its body and flame filled softly */
+.qhero{--bd-b:var(--bd-s);--bd-t:color-mix(in srgb,var(--bd-s) 16%,transparent);--bd-f:color-mix(in srgb,var(--bd-g) 50%,transparent);background:radial-gradient(circle at 50% 30%,var(--glow),transparent 62%),var(--deep);border:1px solid var(--deep-line);border-radius:var(--r-l);color:var(--on-dark);text-align:center;padding:var(--s5) var(--s4);margin:4px 0 var(--s4)}
+.qhero .beadsvg.candle{width:130px;height:130px;margin:0 auto var(--s3)}
 .qhero .qfor{margin:0 0 var(--s2);color:var(--silver);font-size:var(--fs-body)}
 .qhero .qfor b{display:block;color:var(--on-dark);font-size:var(--fs-h1);line-height:1.25;overflow-wrap:break-word}
 .qhero .qlala{margin:var(--s2) 0 0;color:var(--gold2);font-weight:700;font-size:var(--fs-big)}

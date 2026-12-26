@@ -56,9 +56,9 @@
   --ease:cubic-bezier(.2,.8,.2,1);--t-press:150ms;--t-view:220ms;
   --bead-h:10px;
   --bead:radial-gradient(circle,#EBB963 1.2px,transparent 1.6px) 0 0/8px 8px,#002F57;
-  /* 2.79.0: the bead work (beads.js): navy, blue, silver-blue, gold, orange; cream, flame and white for the quiet Home's candle,
-     the light on a bead, and the soft glow behind the candle */
-  --bd-n:#002F57;--bd-b:#2B70A4;--bd-s:#A7D0ED;--bd-g:#EBB963;--bd-o:#CC842C;--bd-c:#FFF3D6;--bd-f:#F8DA98;--bd-k:#146C3C;--bd-w:#F4F8FC;
+  /* 2.79.0: the bead work (beads.js): navy, blue, silver-blue, gold, orange, green; the soft shapes inside a
+     bead icon (2.95.0: blue, cream, green, flame), the light on a bead, and the soft glow behind the candle */
+  --bd-n:#002F57;--bd-b:#2B70A4;--bd-s:#A7D0ED;--bd-g:#EBB963;--bd-o:#CC842C;--bd-k:#146C3C;--bd-t:#D5E4F1;--bd-c:#F8DFB4;--bd-m:#D3E9D9;--bd-f:#F8DA98;
   --bd-hl:rgba(255,255,255,.45);--glow:rgba(255,214,140,.22);
   /* 2.94.0: the timeline of a support hold (.hline): on hold, the 72-hour gap (softer for a family, stronger for the admins), support back */
   --tl-hold:#A8660F;--tl-gap:#F0D3A0;--tl-gap2:#EBB963;--tl-back:#3E9A63;
@@ -94,7 +94,7 @@
 :root[data-look="shweshwe-gold"]{
   /* card edges a little darker than before, so a card stands out from the warm page */
   --page:#FBF6EC;--card:#FFFDF8;--card-line:#DCC596;--line:#EFE3CB;--soft:#F6EEDD;--soft-ink:#4A3A16;
-  --tic-bg:#F6E3BC;--accent:#CC842C;--note-bg:#FBF0DC;--overlay:rgba(251,246,236,.86);
+  --bd-c:#FDF3DF;--tic-bg:#F6E3BC;--accent:#CC842C;--note-bg:#FBF0DC;--overlay:rgba(251,246,236,.86);
   --bead:radial-gradient(circle,#002F57 1.2px,transparent 1.6px) 0 0/8px 8px,#EBB963;
   --hero:radial-gradient(circle,rgba(0,47,87,.22) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#F3CE8A,#EBB963 55%,#D99A45);
   --hero-ink:#002F57;
@@ -123,7 +123,7 @@
   --bead-h:8px;--bead:radial-gradient(circle,#B5C4D4 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#E2B466 1px,transparent 1.6px) 8px 0/16px 8px,#0F1D2E;
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
   --hero-ink:#fff;--head-bg:#0F1D2E;--head-ink:#F1ECE3;--head-sub:#B5C4D4;
-  --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;--bd-k:#2F9E5F;
+  --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;--bd-k:#2F9E5F;--bd-t:#1F3247;--bd-c:#3A2C17;--bd-m:#17392A;--bd-f:#8A6A38;
   --tl-hold:#D29A4C;--tl-gap:#6E5A35;--tl-gap2:#8A7040;--tl-back:#4FAE78;
   --r-m:18px;--r-l:22px;
 }
@@ -151,7 +151,7 @@
   --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232F2820' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   --hero:radial-gradient(circle,rgba(224,176,100,.35) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B4868,#22395A);
   --r-m:18px;--r-l:22px;
-  --bd-w:#F1EADD;--tl-hold:#8F5510;--tl-back:#2F8653;
+  --bd-t:#D3DEE4;--bd-c:#F8EDD6;--bd-m:#CFDFC9;--tl-hold:#8F5510;--tl-back:#2F8653;
 }
 :root[data-look="evening"] img{filter:brightness(.94) sepia(.06)}
 :root[data-look="indigo"]{
@@ -163,7 +163,7 @@
   --overlay:rgba(241,243,249,.86);--tic-bg:#E6E9F5;
   --fill:#1E2A6E;--fill-press:#141C4D;--fill-sub:#C9D0F0;--main-tic-ink:#1E2A6E;--fill-badge-ink:#1E2A6E;
   --deep:#1E2A6E;--deep2:#141C4D;
-  --focus:#2F44B0;--focus-soft:#D5DBF5;
+  --focus:#2F44B0;--focus-soft:#D5DBF5;--bd-t:#CDD7F4;--bd-c:#FBE9C8;
   --bead-h:12px;--bead:linear-gradient(135deg,#1E2A6E 25%,transparent 25%) -6px 0/12px 12px,linear-gradient(225deg,#1E2A6E 25%,transparent 25%) -6px 0/12px 12px,linear-gradient(315deg,#1E2A6E 25%,transparent 25%) 0 0/12px 12px,linear-gradient(45deg,#1E2A6E 25%,transparent 25%) 0 0/12px 12px,#EBB963;
   --hero:radial-gradient(circle,rgba(255,255,255,.2) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2F44B0,#1E2A6E);
   --head-base:#1E2A6E;
@@ -196,7 +196,7 @@
   --head-base:#10161E;
   --head-bg:radial-gradient(1px 1px at 14% 30%,#F3CE8A,transparent),radial-gradient(1px 1px at 52% 70%,#AEB8C4,transparent),radial-gradient(1px 1px at 78% 24%,#F3CE8A,transparent),#10161E;
   --head-ink:#F5F7FA;--head-sub:#AEB8C4;
-  --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;--bd-k:#2F9E5F;
+  --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;--bd-k:#2F9E5F;--bd-t:#1F3247;--bd-c:#3A2C17;--bd-m:#17392A;--bd-f:#8A6A38;
   --tl-hold:#D29A4C;--tl-gap:#6E5A35;--tl-gap2:#8A7040;--tl-back:#4FAE78;
 }
 :root[data-look="clear"]{
@@ -217,7 +217,7 @@
 /* 2.79.0: the bead work (beads.js draws it; only the colours are here) */
 .beadsvg{display:block}
 .beadsvg .bd-n{fill:var(--bd-n)}.beadsvg .bd-b{fill:var(--bd-b)}.beadsvg .bd-s{fill:var(--bd-s)}.beadsvg .bd-g{fill:var(--bd-g)}
-.beadsvg .bd-k{fill:var(--bd-k)}.beadsvg .bd-o{fill:var(--bd-o)}.beadsvg .bd-c{fill:var(--bd-c)}.beadsvg .bd-f{fill:var(--bd-f)}.beadsvg .bd-w{fill:var(--bd-w)}
+.beadsvg .bd-k{fill:var(--bd-k)}.beadsvg .bd-o{fill:var(--bd-o)}.beadsvg .bd-c{fill:var(--bd-c)}.beadsvg .bd-f{fill:var(--bd-f)}.beadsvg .bd-m{fill:var(--bd-m)}.beadsvg .bd-t{fill:var(--bd-t)}
 .beadsvg .bd-hl{fill:var(--bd-hl)}
 .beadsvg .bd-e{fill:none;stroke:var(--border);stroke-width:.8;opacity:.45}
 .beadsvg.mark{width:44px;height:44px;flex-shrink:0}

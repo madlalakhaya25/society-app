@@ -11,13 +11,35 @@ import { zeroApartHtml } from '../../web/admin/bankfix.js';
 
 const read = (p) => readFileSync(new URL(`../../web/${p}`, import.meta.url), 'utf8');
 
-test('every icon is a full grid of known beads, drawn without colour codes and hidden from screen readers', () => {
-  for (const [name, rows] of Object.entries(ICONS)) {
-    assert.strictEqual(new Set(rows.map((r) => r.length)).size, 1, `${name}: rows of one width`);
-    for (const b of iconBeads(name).beads) assert.ok(HEX[b.colour], `${name}: ${b.colour}`);
+test('every icon the pages ask for is there, and no other', () => {
+  const names = ['candle', 'candle-muted', 'helping-hands', 'heart', 'family', 'coin', 'check', 'hourglass', 'calendar', 'bell', 'people', 'person', 'document', 'bank', 'chat'];
+  assert.deepStrictEqual(Object.keys(ICONS), names);
+  const asked = [...read('admin/todo.js').match(/const ICON = \{([^}]*)\}/)[1].matchAll(/: '([\w-]+)'/g), ...read('member/index.html').matchAll(/data-bead="([\w-]+)"/g),
+    ...['member/app.js', 'admin/todo.js', 'admin/nightcheck.js', 'admin/storage.js'].flatMap((f) => [...read(f).matchAll(/beadIcon\('([\w-]+)'/g)])].map((m) => m[1]);
+  assert.ok(asked.length > 15);
+  for (const n of asked) assert.ok(ICONS[n], n);
+});
+
+test('beads on a thread (2.95.0): small even beads inside the drawing, none touching another, over a soft fill', () => {
+  for (const name of Object.keys(ICONS)) {
+    const { w, h, fill, beads } = iconBeads(name);
+    assert.ok(beads.length >= 25 && beads.length <= 65, `${name}: ${beads.length} beads`);
+    beads.forEach((b, i) => {
+      assert.ok(HEX[b.colour] && b.r >= 1.4 && b.r <= 2.7, `${name}: ${JSON.stringify(b)}`);
+      assert.ok(b.x - b.r >= 0 && b.y - b.r >= 0 && b.x + b.r <= w && b.y + b.r <= h, `${name}: inside the drawing ${JSON.stringify(b)}`);
+      for (const o of beads.slice(i + 1)) assert.ok(Math.hypot(b.x - o.x, b.y - o.y) >= b.r + o.r, `${name}: ${b.x},${b.y} and ${o.x},${o.y} touch`);
+    });
+    assert.ok(beads.filter((b) => b.r < 2).length > beads.length * 0.8, `${name}: only a few larger beads`);
+    assert.ok(fill.length > 0, `${name}: a soft fill`);
+    for (const f of fill) assert.ok('tcmf'.includes(f.colour) && /^M[-\d. a-zA-Z]+Z$/.test(f.d), `${name}: ${f.d}`);
+  }
+});
+
+test('the icons are drawn without colour codes, follow the look and are hidden from screen readers', () => {
+  for (const name of Object.keys(ICONS)) {
     for (const svg of [beadIcon(name), beadIcon(name, { big: true })]) {
-      assert.match(svg, /^<svg class="beadsvg bico bi-[\w-]+" viewBox="0 0 \d+ \d+" aria-hidden="true"/);
-      assert.doesNotMatch(svg, /#[0-9A-Fa-f]{6}|style=/);
+      assert.match(svg, /^<svg class="beadsvg bico bi-[\w-]+" viewBox="0 0 44 44" aria-hidden="true"/);
+      assert.doesNotMatch(svg, /#[0-9A-Fa-f]{6}|style=|NaN|undefined/);
     }
   }
   const css = read('member/theme.css');
@@ -27,6 +49,9 @@ test('every icon is a full grid of known beads, drawn without colour codes and h
 test('no shield, and the candle for grief is the muted one', () => {
   for (const f of ['member/index.html', 'member/app.js', 'member/ui.js', 'admin/ui.js', 'admin/index.html']) assert.doesNotMatch(read(f), /i-cover|shield:|i-shield/, f);
   assert.ok(candleSvg().includes('bi-candle-muted'));
+  // Muted: blue and gold only (no navy, no orange, no gold bead on the candle); its flame is a flame, filled soft gold.
+  assert.deepStrictEqual([...new Set(iconBeads('candle-muted').beads.map((b) => `${b.colour}${b.r}`))].sort(), ['b1.45', 'g1.45']);
+  for (const n of ['candle', 'candle-muted']) assert.ok(iconBeads(n).fill.some((f) => f.colour === 'f'), n);
   assert.match(read('admin/cards.js'), /beadsOn\(g, 'candle-muted'/);
   assert.match(read('member/app.js'), /joy \? 'hourglass' : 'candle-muted'/);
   assert.match(read('admin/todo.js'), /requests: 'candle-muted'/);

@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.95.0] - 2026-12-26
+
+**Bead icons are beads on a thread** (the owner's choice of 26 Dec 2026, over the grid icons, smaller grid beads and plain line icons).
+Members and admins see new drawings only: no words, page or rule changed.
+
+### Changed
+- **Every bead icon is drawn again**: small, even beads along the real outline of the shape, over a soft filled shape, with a few gold
+  beads. Before, about 80 beads on a square grid looked like blurry pixels on a small tile. The same fifteen icons in the same places: the
+  Home tiles, To do, Checks, Approvals, Backup, "Payment sent", "Your family is supported again" and the after-death picture.
+- **The candle has a real flame**, filled soft gold, and a taller body. The quiet one, for a grieving family and Report a death, is blue
+  and gold only.
+- The soft shapes have their own colours in every look, so they show on the tile in the day looks and the dark ones.
+
 ## [2.94.0] - 2026-12-26
 
 **A request stopped by a hold: a clear stop, and the dates as a timeline** (the owner, 26 Dec 2026: "yes build both, family sees it only

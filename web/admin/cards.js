@@ -319,15 +319,17 @@ export function thanksText(d) {
     from: `From ${d.from || `the ${d.society} admins`}` };
 }
 
-/** A bead icon (beads.js) on a canvas, its top at y, centred on cx, one bead every cell px. Returns the y below it. */
-function beadsOn(g, name, cx, y, cell) {
-  const { w, h, beads } = iconBeads(name), left = cx - (w * cell) / 2, r = cell * 0.47;
+/** A bead icon (beads.js) on a canvas, its top at y, centred on cx, size px wide. Returns the y below it. */
+function beadsOn(g, name, cx, y, size) {
+  const { w, h, fill, beads } = iconBeads(name), k = size / w;
+  g.save(); g.translate(cx - size / 2, y); g.scale(k, k);
+  for (const f of fill) { g.fillStyle = HEX[f.colour]; g.fill(new Path2D(f.d)); }
   for (const b of beads) {
-    const x = left + (b.x + 0.5) * cell, yy = y + (b.y + 0.5) * cell;
-    g.beginPath(); g.arc(x, yy, r, 0, Math.PI * 2); g.fillStyle = HEX[b.colour]; g.fill();
-    g.beginPath(); g.arc(x - r * 0.3, yy - r * 0.3, r * 0.22, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
+    g.beginPath(); g.arc(b.x, b.y, b.r, 0, Math.PI * 2); g.fillStyle = HEX[b.colour]; g.fill();
+    g.beginPath(); g.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.22, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.55)'; g.fill();
   }
-  return y + h * cell;
+  g.restore();
+  return y + h * k;
 }
 
 /**
@@ -343,7 +345,7 @@ export async function thanksCard(d0) {
   g.fillStyle = GOLD2; g.fillRect(0, 168, W, 12);
   await logo(g, 66, 32, 104);
   g.fillStyle = WHITE; g.font = `800 ${fit(g, d.society, 800, SANS, 52, 800)}px ${SANS}`; g.fillText(d.society, 204, 102);
-  let y = beadsOn(g, 'candle-muted', W / 2, 218, 19); // sized so the longest words (the first payment's) end above the footer
+  let y = beadsOn(g, 'candle-muted', W / 2, 212, 253); // sized so the longest words (the first payment's) end above the footer
   y = flow(g, [[t.title, true]], 90, y + 88, W - 180, 62, 72, HEX.n, SANS, 'center');
   if (t.sub) y = flow(g, [[t.sub, false]], 90, y, W - 180, 42, 52, MUTED, SANS, 'center');
   g.textAlign = 'center';
