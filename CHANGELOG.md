@@ -17,11 +17,15 @@ or confirm. Old links and the Back button still work.
     Tap it to open it in place: the slip, the bank line and its buttons. A row that moves money is opened before it can be ticked.
   - The bar with Accept, Confirm and Turn down shows only when something is ticked. "Show these on the rows", one reason for a batch,
     "Tick the stuck ones", "Tick the ones you accepted", Dismiss and every warning work as before.
+  - Under the tabs, "N waiting · N you can accept · N you can confirm"; over each kind, "N to accept · N waiting for a second admin".
+  - A row alone of its kind that moves no money has its buttons on the row (Accept, "Show it here", then Confirm, Turn down): no
+    extra tap to open it.
   - With others: what you asked for or accepted, waiting for a different admin. Done: what you decided on this visit, with links to
     the activity log and Claude's history.
 - "Needs your approval", "Confirm with one tap" (More) and "With another admin" (To do) open Approvals at that part.
 - The money ledger, Reference reminders and Record a payment use the same rows: the name or what it is first, the numbers in grey.
 - Claude's proposals: Back goes to Approvals.
+- To do and More count an undo of Claude's copies with the fixes that need a second admin, as Approvals and its card show it.
 
 ## [2.90.0] - 2026-12-26
 

@@ -4,12 +4,12 @@
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin, aloneNow } from './state.js';
 import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard } from './shell.js';
-import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, fixTwo, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
+import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, approvalsLeft, doorsOf } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, fixTwo, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, approvalsLeft, doorsOf } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, tapTwice, OTHER_TASKS, isOther, mainRows, otherRows, waitingForOther } from '../../web/admin/adminnav.js';
+import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, fixTwo, tapTwice, OTHER_TASKS, isOther, mainRows, otherRows, waitingForOther } from '../../web/admin/adminnav.js';
 import * as fixes from '../../supabase/functions/api/lib/fixes.js';
 
 const FULL = { full: true, owner: false }, OWNER = { full: true, owner: true, super: true }, LIMITED = { full: false, owner: false };
@@ -344,4 +344,14 @@ test('2.34.0: Needs your approval keeps risky undo and repair kinds; what was as
   assert.strictEqual(r('confirm').n, 4);
   // Hidden when empty, as before.
   assert.strictEqual(todoRows({ fixes: [all[2]] }, null, true, 'me@example.test').find((x) => x.key === 'second').n, 0);
+});
+
+test('2.91.0: an undo of Claude\'s copies is counted with the two-admin fixes, as Approvals shows it (fixTwo)', () => {
+  assert.ok(fixTwo({ kind: 'undoCopies' }) && fixTwo({ kind: 'undoPayment' }) && fixTwo({}), 'undoCopies, the two-admin kinds and a fix with no kind');
+  for (const k of ['closeRemove', 'memberLeft', 'paidDate', 'fixProof']) assert.ok(!fixTwo({ kind: k }), k);
+  const all = [{ no: 'F-0001', kind: 'undoCopies', askedByEmail: 'b@example.test' }, { no: 'F-0002', kind: 'undoCopies', askedByEmail: 'me@example.test' }, { no: 'F-0003', kind: 'paidDate', askedByEmail: 'b@example.test' }];
+  const rows = todoRows({ fixes: all }, null, true, 'me@example.test'), r = (k) => rows.find((x) => x.key === k);
+  assert.strictEqual(r('second').parts.fixes, 1, 'the one another admin asked waits for me');
+  assert.strictEqual(r('confirm').parts.oldfixes, 1, 'only the paid date is for one admin');
+  assert.strictEqual(waitingForOther({ fixes: all }, 'me@example.test'), 1, 'the one I asked waits for another admin');
 });

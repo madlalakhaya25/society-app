@@ -96,3 +96,11 @@ test('the row on the ledger and Record a payment writes its words safely', () =>
   const h = ap.moneyRow({ title: 'Payment <b>', amount: '+R75', sub: 'P-0101 · "x"', cls: 'ok' });
   assert.match(h, /Payment &lt;b&gt;/); assert.match(h, /amt ok">\+R75/); assert.doesNotMatch(h, /<b>"|"x"/);
 });
+
+test('2.91.0 review: the approvals rows never restyle the Add people form (members.js uses .aprow for its cards)', () => {
+  const css = src('style.css'), block = css.slice(css.indexOf('/* ---- approvals: start'), css.indexOf('/* ---- approvals: end'));
+  assert.ok(block.length > 100, 'the approvals block is there');
+  assert.ok(!/\.aprow\b/.test(block), 'the approvals block styles .apline, never .aprow');
+  assert.match(src('members.js'), /className = 'card aprow'/);
+  assert.ok(!/class="[^"]*\baprow\b/.test(src('approvals.js') + src('aprows.js')), 'the approvals rows are .apline');
+});

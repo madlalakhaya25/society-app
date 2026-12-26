@@ -751,8 +751,8 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 @media (max-width:359px){.aptabs{flex-wrap:nowrap;gap:6px}.aptabs button{padding:0 6px;gap:3px}.aptabs .tc{padding:0 6px;min-width:20px}}
 /* Rows in one card: a thin line between, the whole row to tap, no empty space where there is no tick box. */
 .aplist{padding:0 16px}.aplist>*+*{border-top:1px solid var(--line)}
-.aprow{padding:8px 0}.aprow>.mhead{margin:0}.aprow>.mdesc{margin:2px 0;font-size:var(--fs-small);overflow-wrap:anywhere}
-.aprow>.row{margin:8px 0 4px;gap:8px}.aplist>.urow{border-bottom:0;flex-wrap:nowrap}.aplist>.urow button.item{flex:1 1 0;min-width:0}.aplist>.urow .mini{flex:none}
+.apline{padding:8px 0}.apline>.mhead{margin:0}.apline>.mdesc{margin:2px 0;font-size:var(--fs-small);overflow-wrap:anywhere}
+.apline>.row{margin:8px 0 4px;gap:8px}.aplist>.urow{border-bottom:0;flex-wrap:nowrap}.aplist>.urow button.item{flex:1 1 0;min-width:0}.aplist>.urow .mini{flex:none}
 .aprb{display:block;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .aprb .mhead{margin:0;gap:4px 8px}
 .aprb .chev{width:20px;height:20px;align-self:center;color:var(--muted);transition:transform .15s}.aprb[aria-expanded=true] .chev{transform:rotate(90deg)}
@@ -761,9 +761,9 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 .mbody .apwhy{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .apchip.stop{background:var(--bad-bg);color:var(--bad)}
 .apst .apchip+.apchip{margin-left:4px}
-.aptools{padding:8px 0 0}.aptools b{font-size:var(--fs-small);color:var(--muted)}.aptools+.aprow{border-top:0}
+.aptools{padding:8px 0 0}.aptools b{font-size:var(--fs-small);color:var(--muted)}.aptools+.apline{border-top:0}
 /* The opened row: a navy edge, its evidence in a box, then its buttons. To do's own cards sit flat inside it. */
-.aplist .aprow.on{margin:8px -12px;padding:8px 10px;border:2px solid var(--navy);border-radius:var(--r-m)}.aplist .aprow.on+*{border-top:0}
+.aplist .apline.on{margin:8px -12px;padding:8px 10px;border:2px solid var(--navy);border-radius:var(--r-m)}.aplist .apline.on+*{border-top:0}
 .apev{grid-column:1/-1;min-width:0;margin-bottom:8px}.apev[hidden]{display:none}.apev>.card{margin:0;padding:0;border:0;box-shadow:none;background:transparent}.apev>.card:not(.plink):not(.xtra)>h2:first-child{display:none}
 .apev>.card.plink{padding:8px 0;border-top:1px solid var(--line);border-radius:0}
 /* What is ticked: a bar over the menu only while something is ticked. Its own place is after the last row, so nothing stays covered. */
@@ -776,5 +776,9 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 .apchips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}.apchips .btn{margin:0;width:auto;flex:1 1 auto}
 @media (min-width:900px){.apbar{bottom:0;margin:16px 0 0;border:1px solid var(--card-line);border-radius:var(--r-m)}}
 /* On the smallest phones a row's first line is a size smaller, as on Bank and fixes (2.90.0), so it never runs over two lines next to a tick box. */
-@media (max-width:359px){.aprb .mhead,.aprow>.mhead{font-size:var(--fs-small)}}
+@media (max-width:359px){.aprb .mhead,.apline>.mhead{font-size:var(--fs-small)}}
+.aptools .apcount{display:block;font-size:var(--fs-small);color:var(--muted);font-weight:500}
+.apsum{margin:0 0 8px;font-size:var(--fs-small)}
+/* A row alone of its kind that moves no money: its buttons on the row, small. */
+.apquick{flex-wrap:wrap;gap:8px;margin:6px 0 2px}.mrow>.apquick{grid-column:-2/-1}.apquick .btn{width:auto;flex:0 1 auto;margin:0;min-height:44px;padding:0 var(--s3)}.apquick>p{flex-basis:100%;margin:0;font-size:var(--fs-small)}
 /* ---- approvals: end ---- */

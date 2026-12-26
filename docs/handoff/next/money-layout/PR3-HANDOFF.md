@@ -25,7 +25,8 @@
 
 ## Done (26 Dec 2026)
 - Rebased on main at 2.90.0 into one commit, plus the version, CHANGELOG and handoff commit. `approvalParts` uses PR 1's `asksOther` for `mine` (with `aloneNow`); "How this works" has PR 1's `o.alone` words; the `sw.js` SHELL has `aprows.js` and `apdone.js` next to PR 2's files. Who may confirm is never decided on this page: it comes from the server's rowState, `asksOther` and `payoutStage`.
-- `todoitems.fixTwo` is the one place that says a fix needs two admins (needsSecond, or undoCopies since 2.89.0), so an undo of Claude's copies is never in "One admin is enough".
+- `adminnav.fixTwo` is the one place that says a fix needs two admins (needsSecond, or undoCopies since 2.89.0): the page's sections, the card and To do's and More's counts all use it.
+- After the review ("fix first"): the rows are `.apline`, never `.aprow` (the Add people form's cards; a unit test checks); the summary and per-kind counts are back; a row alone of its kind that moves no money has Accept, "Show it here", Confirm (once shown) and Turn down on the row.
 - "By hand" links on rows use the 2.90.0 names (Bank and fixes, Checks on all records).
 - Looked at 320 and 360 px with the screens fixture data: the three tabs now stay on one line at 320 px. Pictures for the owner were taken (made-up data).
 - 1,779 of 1,779 unit tests pass on 2.91.0.

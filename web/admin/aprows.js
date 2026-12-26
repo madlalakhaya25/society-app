@@ -108,7 +108,7 @@ export function allItems(rows, p) {
  * The same row on the money ledger and Record a payment: what it is in bold, the amount at the right, the rest small and grey, then
  * its buttons. title, sub, amount and cls are plain words (escaped here); acts is HTML.
  */
-export const moneyRow = ({ title, sub = '', amount = '', cls = '', acts = '' }) => `<div class="aprow nt"><p class="mhead"><span>${esc(title)}</span>${amount ? `<b class="amt${cls ? ' ' + esc(cls) : ''}">${esc(amount)}</b>` : ''}</p>${sub ? `<p class="muted mdesc">${esc(sub)}</p>` : ''}${acts}</div>`;
+export const moneyRow = ({ title, sub = '', amount = '', cls = '', acts = '' }) => `<div class="apline nt"><p class="mhead"><span>${esc(title)}</span>${amount ? `<b class="amt${cls ? ' ' + esc(cls) : ''}">${esc(amount)}</b>` : ''}</p>${sub ? `<p class="muted mdesc">${esc(sub)}</p>` : ''}${acts}</div>`;
 
 /* ---------------- family payments: doors only ---------------- */
 
