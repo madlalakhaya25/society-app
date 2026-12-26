@@ -1,10 +1,9 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.66.0, slip storage: More > Super admin > Storage and backups (super admins; next to Errors and slow calls), and the To do row when the owner's nightly
+// 2.66.0, slip storage: Storage and backups (super admins; 2.91.2: a part of More > App health, health.js), and the To do row when the owner's nightly
 // backup is late. The app's copy of a payment slip is deleted 4 months after the payment was settled, once the owner's backup
 // script copied it to Google Drive and checked the copy (supabase/functions/api/lib/slipstore.js). Admin-only English, counts only.
 import { esc, fmtWhen } from './format.js';
-import { $, S } from './state.js';
-import { run, view, backMore, loading } from './shell.js';
+import { run, loading } from './shell.js';
 
 /** "today", "1 day ago", "5 days ago" (pure). */
 export const daysAgo = (d) => (d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`);
@@ -32,14 +31,12 @@ export function storageHtml(s) {
     <p>Never deleted here: death certificates (their own time is set in More > Admins), ID copies, family and claim documents, bank statement pictures, proofs added later, and anything that is not a payment slip.</p></details>`;
 }
 
-/** The page: the panel, loaded after the heading is drawn. A failed read says so. */
-export async function storageView() {
-  view(`<section>${backMore()}<h1>Storage and backups</h1><p class="muted">The app's file storage, payment slips kept in Google Drive, and the owner's nightly backup. Counts only.</p><div class="card" id="ss-store-box">${loading()}</div></section>`);
-  S.cur = 'storage';
-  const box = $('ss-store-box');
+/** App health (health.js): the panel, loaded into box. A failed read says so. */
+export async function storageInto(box) {
+  box.innerHTML = loading();
   let s = null;
-  try { s = await run('adminStorage', {}, false); } catch (e) { if ($('ss-store-box')) box.innerHTML = `<p class="msg err">${esc(e.message || 'Could not load.')}</p>`; return; }
-  if ($('ss-store-box')) box.innerHTML = storageHtml(s);
+  try { s = await run('adminStorage', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message || 'Could not load.')}</p>`; return; }
+  box.innerHTML = storageHtml(s);
 }
 
 /** To do (super admins): a red row when the last nightly backup is more than 2 days old (adminAlerts' backup). '' otherwise (pure). */

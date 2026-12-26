@@ -3,17 +3,18 @@
 // the page opens (adminThisWeek), and each admin's work over 7 and 30 days. "Copy" copies the summary: counts and contribution
 // numbers only, never a member's name.
 // 2.32.0: one page with Insights. The summary and its Share and Copy buttons come first; then money in and the
-// admins' work (2.47.0: open contributions and boost planning are only on Money); then, for the owner, one "More numbers" fold (more.js), read only when it is opened (the server gives those
-// numbers to the owner only). The old names week, errors, usage and thisweek all open this page (adminnav.js moved()).
+// admins' work (2.47.0: open contributions and boost planning are only on Money). The old names week and thisweek open this page
+// (adminnav.js moved(); errors and usage open App health for super admins and the owner).
 // 2.84.2: "Claude this month" (full admins only; the server serves it to them alone): flags raised and dismissed, suggestions sent and
 // taken up, proposals (claudeflags.js monthHtml).
+// 2.91.2 (tidier screens): four numbers first (money in, payments waiting, on hold, sign-in problems), then the summary. The owner's
+// "More numbers" fold (admin workload, busy hours, funnels, most used screens, top refusals) is in More > App health (health.js).
 import { esc, R } from './format.js';
 import { S, $, full } from './state.js';
 import { view, backMore, loading, run, toast, shareWa } from './shell.js';
-import { moreNumbersHtml } from './more.js';
 import { monthHtml, monthChoices } from './claudeflags.js';
+import { signInTrouble, weekTiles } from './adminnav.js'; // 2.91.2: the four numbers at the top
 
-const hrs = (h) => (h == null ? '' : h >= 48 ? `${Math.floor(h / 24)} days` : `${h} ${h === 1 ? 'hour' : 'hours'}`);
 const mins = (m) => (m == null ? '–' : m >= 120 ? `${Math.round(m / 60)} h` : `${m} min`);
 const dayName = (d) => { const x = new Date(d + 'T12:00:00'); return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][x.getDay()]} ${x.getDate()}`; };
 
@@ -30,20 +31,23 @@ export async function weekView() {
   view(`<section>${backMore()}<h1>This week</h1><div id="wk">${loading()}</div></section>`);
   S.cur = 'week';
   let w;
+  const weekly = run('adminWeekly', {}, false).catch(() => null);
   try { w = await run('adminThisWeek', {}, false); } catch (e) { $('wk').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  const trouble = signInTrouble(((await weekly) || {}).text);
   const box = $('wk'); if (!box) return;
   const top = Math.max(1, ...w.days.map((d) => d.amount));
-  box.innerHTML = `<div class="card"><pre class="week">${esc(w.text)}</pre>
+  box.innerHTML = `<div class="wkgrid" id="wk-tiles">${weekTiles(w, trouble).map(([l, v, sub]) => `<div class="wk"><div class="wkl">${esc(l)}</div><div class="wkv">${esc(v)}</div><div class="wkl">${esc(sub)}</div></div>`).join('')}</div>
+    <div class="card"><pre class="week">${esc(w.text)}</pre>
       <a class="btn wa" id="wk-wa" href="${esc(shareWa(w.text))}" target="_blank" rel="noopener">Share on WhatsApp</a><button class="btn alt" type="button" id="wk-copy">Copy</button></div>
-    <details class="card fold"><summary><h2>Money in: ${R(w.moneyIn)}</h2></summary><p class="muted">${w.moneyN} ${w.moneyN === 1 ? 'payment' : 'payments'} confirmed in the last 7 days.</p>
+    <details class="card fold"><summary><h2>Money in, day by day</h2></summary><p class="muted">${w.moneyN} ${w.moneyN === 1 ? 'payment' : 'payments'} confirmed in the last 7 days.</p>
       ${w.days.map((d) => `<div class="urow"><span>${esc(dayName(d.day))}<br><span class="muted">${d.n} ${d.n === 1 ? 'payment' : 'payments'}</span></span><span><span class="bar" style="display:inline-block;height:10px;width:${Math.round((d.amount / top) * 90)}px;background:currentColor;opacity:.35;border-radius:4px;margin-right:6px"></span>${R(d.amount)}</span></div>`).join('')}</details>
-    <details class="card fold"><summary><h2>Holds and warnings</h2></summary>${[['On hold now', String(w.onHold)], ['New holds this week', String(w.newHolds)], ['Payments waiting', `${w.waiting.n}${w.waiting.n && w.waiting.oldestHours != null ? ` (oldest ${hrs(w.waiting.oldestHours)})` : ''}`], ["Claude's warnings", `${w.flags.opened} new, ${w.flags.closed} looked at`], ['Reminders sent', String(w.reminders)], ...(w.proposals ? [["Claude's proposals", `${w.proposals.made} made, ${w.proposals.confirmed} confirmed (${R(w.proposals.amount)}), ${w.proposals.rejected} turned down, ${w.proposals.putBack} put back`]] : []), ...(w.bankTools && (w.bankTools.copies || w.bankTools.ties || w.bankTools.methods || w.bankTools.moves) ? [['Bank-line tools', `${w.bankTools.copies} copies removed, ${w.bankTools.ties} lines tied to money added by hand, ${w.bankTools.methods} methods set${w.bankTools.moves ? `, ${w.bankTools.moves} moved to their own line` : ''}`]] : []), ...(w.overrides ? [['Confirmed by a super admin as second admin (held responsible)', String(w.overrides)]] : [])].map(([k, v]) => `<div class="urow"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</details>
+    <details class="card fold"><summary><h2>Warnings, reminders and Claude</h2></summary>${[["Claude's warnings", `${w.flags.opened} new, ${w.flags.closed} looked at`], ['Reminders sent', String(w.reminders)], ...(w.proposals ? [["Claude's proposals", `${w.proposals.made} made, ${w.proposals.confirmed} confirmed (${R(w.proposals.amount)}), ${w.proposals.rejected} turned down, ${w.proposals.putBack} put back`]] : []), ...(w.bankTools && (w.bankTools.copies || w.bankTools.ties || w.bankTools.methods || w.bankTools.moves) ? [['Bank-line tools', `${w.bankTools.copies} copies removed, ${w.bankTools.ties} lines tied to money added by hand, ${w.bankTools.methods} methods set${w.bankTools.moves ? `, ${w.bankTools.moves} moved to their own line` : ''}`]] : []), ...(w.overrides ? [['Confirmed by a super admin as second admin (held responsible)', String(w.overrides)]] : [])].map(([k, v]) => `<div class="urow"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</details>
     ${withdrawnHtml(w.withdrawn)}
     ${full() ? `<details class="card fold" id="wk-cm"><summary><h2>Claude this month</h2></summary><p class="muted">Flags Claude left and admins dismissed, suggestions sent and taken up, and proposals. Counts and rands only.</p>
       <label for="wk-cmm">Month</label><select id="wk-cmm">${monthChoices().map((m) => `<option value="${m}">${m}</option>`).join('')}</select><div id="wk-cmn"></div></details>` : ''}
     <details class="card fold"><summary><h2>Admins' work</h2></summary><p class="muted">Payments decided, the middle time from sent to decided, take-overs and reminders sent. Last 7 days, and in brackets the last 30.</p>
     ${w.admins.length ? w.admins.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b><br><span class="muted">${a.d7.decided} decided (${a.d30.decided}) · ${mins(a.d7.medianMinutes)} (${mins(a.d30.medianMinutes)}) · ${a.d7.takeovers} take-overs (${a.d30.takeovers}) · ${a.d7.reminders} reminders (${a.d30.reminders})</span></span></div>`).join('') : '<p class="muted">Nothing decided yet.</p>'}</details>
-    ${S.me && S.me.owner ? '<details class="acc grp" id="wk-more"><summary><span>More numbers</span></summary><div id="wk-mn"></div></details>' : ''}`;
+    ${S.me && S.me.owner ? '<p class="muted">Admin workload, busy hours, funnels, most used screens and refusals are in More, App health.</p>' : ''}`;
   $('wk-copy').onclick = async () => {
     try { await navigator.clipboard.writeText(w.text); toast('Copied. Paste it in WhatsApp.'); } catch (e) { toast('Could not copy: use Share on WhatsApp.', 'err'); }
   };
@@ -52,10 +56,4 @@ export async function weekView() {
   const month = () => { const n = $('wk-cmn'); if (!n) return; n.innerHTML = loading();
     run('adminClaudeFlags', { op: 'month', month: cmm.value }, false).then((r) => { n.innerHTML = monthHtml(r); }, (e) => { n.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }); };
   if (cm) { cm.addEventListener('toggle', () => { if (cm.open && !cm.dataset.got) { cm.dataset.got = '1'; month(); } }); cmm.onchange = month; }
-  const more = $('wk-more');
-  if (more) more.addEventListener('toggle', () => {
-    const mn = $('wk-mn'); if (!more.open || !mn || mn.dataset.got) return;
-    mn.dataset.got = '1'; mn.innerHTML = loading();
-    moreNumbersHtml().then((h) => { mn.innerHTML = h; }, (e) => { mn.dataset.got = ''; mn.innerHTML = `<p class="msg err">${esc(e.message || 'Could not load the numbers. Please try again.')}</p>`; });
-  });
 }

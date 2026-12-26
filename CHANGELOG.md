@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.91.2] - 2026-12-26
+
+**Tidier admin screens (part A)** (the owner's plan of 26 Dec 2026, from the review of every feature: "quick wins, look, checks").
+Screens only: no rule, money or server change, every tool is still there with the same buttons, reasons and two-admin steps, and
+each is for the same admins as before. Members see nothing new.
+
+### Changed
+- **The member page: 6 folds in view, the rest in one.** Record a payment, Add people, Support holds, Edit details, Help them sign in
+  and Report a death are in view, in that order. Everything else is under one fold, **More for this member**: Credit (correct), Credit
+  history, ID number, Their own pay link, Rules and privacy, Removed from the list, Marked as left by mistake, Bring back, Mark as left,
+  Extra time and Give back credit. For a member who left with credit to give back, that fold is open by itself. Paid by, Claude's
+  warnings and the Super admin fold are where they were.
+- **More: 14 items became 11.** **Member notice**, **Help number** and **Loading picture** (it was in Colours and writing) are the first
+  part of **Society settings**, "For members". Every admin now opens Society settings and sees what they may change: the notice (every
+  admin), the help number (full admins), the loading picture and the society's rules and switches (super admins), as before.
+  **Errors and slow calls** and **Storage and backups** are one page, **App health** (super admins and the owner; storage for super
+  admins only), each part read only when it is opened. Other tools stays where it is for now.
+- **This week: four numbers first**: money in, payments waiting, on hold, and sign-in problems (the share of sign-ins this week that
+  did not work). Then the summary with Share and Copy, and the folds as before. The owner's numbers (sign-ins, funnels, most used
+  screens, admin workload, busy hours, top refusals) moved from This week to **App health, How the app is used** (the owner, as before).
+- Old links and Back still land on the right place: Member notice and Help number open Society settings at that part; Errors and
+  slow calls, Storage and backups and the old Problems and Insights open App health at that part.
+
 ## [2.91.1] - 2026-12-26
 
 **Undo other money, and reject several payments at once** (the owner, 26 Dec 2026: "build undo for other money and bulk reject").

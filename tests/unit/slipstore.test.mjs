@@ -207,10 +207,9 @@ test('the last backup: from the backup call, or once from the log for backups be
   assert.strictEqual(slipsToArchive([copied('P-0101', 200, { archived: undefined })], NOW).length, 1);
 });
 
-test('Storage and backups is a page for super admins, next to Errors and slow calls; To do\'s Backup row opens it', () => {
-  assert.deepStrictEqual(moved('storage', { full: true, super: true }), { v: 'storage' });
+test('Storage and backups is for super admins, next to Errors and slow calls (2.91.2: in App health); To do\'s Backup row opens it', () => {
+  assert.deepStrictEqual(moved('storage', { full: true, super: true }), { v: 'health', at: 'storage' });
   assert.deepStrictEqual(moved('storage', { full: true }), { v: 'more' });
-  const app = readFileSync(new URL('../../web/admin/app.js', import.meta.url), 'utf8');
-  assert.match(app, /\['problems', 'Errors and slow calls', 'super'\], \['storage', 'Storage and backups', 'super'\]/);
+  assert.match(readFileSync(new URL('../../web/admin/health.js', import.meta.url), 'utf8'), /sup && \['storage', 'Storage and backups'/);
   assert.match(readFileSync(new URL('../../web/admin/storage.js', import.meta.url), 'utf8'), /data-go="storage"/);
 });

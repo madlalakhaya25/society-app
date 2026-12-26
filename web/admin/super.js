@@ -14,6 +14,7 @@ import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
 import { aloneOn, ownKnown } from './alone.js';
 import { autoTieHtml, autoTieWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically
+import { forMembersHtml, forMembersWire } from './formembers.js'; // 2.91.2: the member notice, help number and loading picture
 
 /** The "Super admin" fold on the member page. */
 export function superHtml(m, pays) {
@@ -380,7 +381,7 @@ const SUGGESTED_START = '2026-11-30';
  */
 export function societyView() {
   const cur = waitOn(S.soc), set = S.soc.waitSet || null;
-  view(`<section>${backMore()}<h1>Society settings</h1>
+  view(`<section>${backMore()}<h1>Society settings</h1>${forMembersHtml()}
     <details class="card fold" id="ss-wait"><summary><span class="fold-t"><h2>Waiting period</h2><small class="muted">${cur ? `On from ${esc(fmtDate(cur))}, ${WAIT_DAYS} days` : 'Off: nobody waits'}</small></span></summary>
     <label for="wf-d">Start date</label><input id="wf-d" type="date" value="${esc(cur || SUGGESTED_START)}">
     ${cur ? '' : `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_START))}, the day the rule was agreed. It is not saved until you tap Save.</p>`}
@@ -392,7 +393,7 @@ export function societyView() {
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
     ${aloneHtml()}${extraTimeHtml()}${autoTieHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
-  aloneWire(); extraTimeWire(); autoTieWire(); potSetWire(); boostSetWire(); paintEarlySet();
+  forMembersWire(); aloneWire(); extraTimeWire(); autoTieWire(); potSetWire(); boostSetWire(); paintEarlySet();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };
