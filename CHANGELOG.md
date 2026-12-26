@@ -2,6 +2,33 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.8] - 2026-12-26
+
+**Approvals: drop a bank-line repair that can't go ahead, and "stuck" only when nobody can confirm** (under the owner's standing
+"build and merge all strong improvements that are necessary"). Admins only; members see nothing new. No money rule changed.
+
+### Added
+- **Dismiss on Claude's bank line repairs** (To do > Approvals). The owner could not find a Dismiss for three move repairs the server
+  refuses ("Nothing to ask for: no row is OK now"): repair rows never had one. Now a repair row that was refused (not "already done")
+  has Dismiss, as every other group. It asks for one short reason, starting with "No longer needed: the bank line is already in order"
+  (change it if you like), and drops the row the same way as Drop on More > Fix the money > Bank lines (`adminBankRepairDrop`): open
+  rows only, a person (never Claude), a reason of at least 3 letters. "Dismiss the N that cannot go ahead" drops them all with one
+  reason, each in its own save with its own log line ("Bank line repair dropped"), plus the usual Approvals line. Turn down with a chip
+  still works on repair rows too. A row that only a super admin can accept keeps no Dismiss for other admins (a super admin deals with
+  it). A row dropped already says "already done" (grey), on Fix the money too ("was already dropped").
+- The reason for dropping a repair, on both pages, may not hold a cellphone, ID or account number (9 or more digits), as every other
+  reason the log keeps from Approvals.
+
+### Changed
+- **"Stuck" only when nobody can confirm a proposal** (the coordinating session's brief of 26 Dec 2026, after 06:47 UTC: the second
+  admin accepted 18 re-proposed rows, Q-0132 to Q-0149, for the owner to confirm with the super admin's override, and 33 seconds later
+  turned all 18 down as Not sure, because 2.88.6's "Stuck?" note told her to). A row is stuck only when no admin can confirm it, not
+  even a super admin with the override (the server now says so as a flag, `overridable`, never who). Only those get the Turn-down-only
+  tick, "Tick the stuck ones" and the advice to turn it down. One admin, or a super admin with a reason, shows a grey note instead:
+  "Waiting for the one admin who can confirm it.", "Waiting for a super admin to confirm it, with a reason." or both. The admin who
+  accepted a row is never told to turn it down. The warning before accepting (2.88.5) counts the override as a way to confirm: amber,
+  never red.
+
 ## [2.88.7] - 2026-12-25
 
 **The override reason and the batch id, hardened** (the security review of #347, 2.88.6). Admins only; members see nothing new.

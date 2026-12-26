@@ -490,7 +490,7 @@ export const adminProposals = onCall(async (req) => {
   const rows = recent.map((p) => {
     const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride, who } = mayOf(p, pay, admin, boss, now, admins);
     // 2.88.5: a count and a flag, never who. Claude (which never accepts) gets it only for accepted ones, so it sees one that is stuck.
-    const confirmers = who && (!admin.robot || statusNow === 'accepted') ? { confirmers: who.confirmers, ...(who.onlyOverride ? { onlyOverride: true } : {}) } : {};
+    const confirmers = who && (!admin.robot || statusNow === 'accepted') ? { confirmers: who.confirmers, ...(who.onlyOverride ? { onlyOverride: true } : {}), ...(who.overridable ? { overridable: true } : {}) } : {}; // 2.88.8: overridable
     // Claude reads numbers and statuses: never who opened, accepted or decided (no admin's email or name).
     // A put-back's reason is a person's own words: never sent to Claude (the review of #327).
     const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' ? { reason: p.reason } : {}), status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}), ...(p.result && p.result.tied ? { tied: p.result.tied } : {}), ...(p.result && p.result.held ? { held: p.result.held } : {}) } : p; // 2.86.0: what a move did with the old line
