@@ -15,7 +15,7 @@ import { adminReportDeath, adminUpdateRequest, payOpenFromCredit } from '../../s
 import { adminUndoPayment } from '../../supabase/functions/api/lib/admindoubles.js';
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import * as holdtext from '../../web/member/holdtext.js';
-import { holdText, memberHolds, holdsList, rebuildText } from '../../web/admin/holds.js';
+import { holdText, memberHolds, holdsList } from '../../web/admin/holds.js';
 
 /** A South African time ("2026-12-12 20:21") as a Date. */
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
@@ -286,12 +286,5 @@ test('admin pages: each hold in words, the current one last, and the rebuild cou
   assert.deepStrictEqual(list.map((h) => h.callId), ['L-0003', 'L-0004']);
   const html = holdsList(list, (s) => s, 8, now);
   assert.ok(html.indexOf('L-0004') < html.indexOf('L-0003'), 'newest first');
-  assert.deepStrictEqual(rebuildText({ dryRun: true, found: 230, already: 0, current: 12, added: 210, members: 150, void: 30, unsure: 8, flagged: 1, cleared: 0, approvedClash: 0 }), [
-    '230 holds in the activity log: 0 already kept, 12 still on hold.',
-    'To add: 210 past holds for 150 members (30 lifted by the app, which never stop a death).',
-    '8 with no end found: not added. Check those members by hand.',
-    'Open support requests: 1 would get a "Hold clash".',
-    'Nothing was saved. Save to add them.',
-  ]);
   assert.match(readFileSync(new URL('../../web/admin/sw.js', import.meta.url), 'utf8'), /'holds\.js'/);
 });

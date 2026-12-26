@@ -15,7 +15,7 @@
 // The robot only suggests: it may read the register and send a suggestion (adminPayers, adminPayerSuggest). It can never confirm or
 // reject a link, add, edit or remove one, or run the backfill. Nothing here changes a payment, a hold or a member. Admins only:
 // browsers cannot read these collections (reads.js), and members never see them.
-import { onCall, fail, db } from './core.js';
+import { onCall, fail, db, HttpsError } from './core.js';
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as codes from './codes.js';

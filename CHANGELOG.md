@@ -22,6 +22,14 @@ database was touched. Every record these actions once made is kept and read as b
   archive are unchanged.
 - Kept on purpose: the one-time repairs `adminUsedLineRepair`, `adminHoldChainRepair`, `adminLedgerBackfill` and `adminBankKeys`
   (they wait for the clean-up to finish), and `adminEarlySuggest` and `adminPayerSuggest` (Claude uses them).
+- The admin page's unused `rebuildText` (Past holds) and a comment about `adminLedgerCredits`. `tools/old-app/migrate.gs` says it no
+  longer works.
+
+### Fixed (the review of #357, before merge)
+- `adminpayers.js` keeps its `HttpsError` import: without it, an own-name payer link refused while it is saved (another admin decided
+  it first) would have thrown instead of staying a suggestion. A unit test covers it. An `eslint no-undef` run over every server file
+  finds nothing new compared with 2.91.1; the unused `levelOfRow` import in `usage.js` is gone.
+- A unit test keeps the old crd-… ledger entries covered: they count in the totals and are never reported as extra.
 
 ## [2.91.1] - 2026-12-26
 

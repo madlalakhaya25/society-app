@@ -41,20 +41,3 @@ export function holdsList(list, esc, max = 8, now = Date.now()) {
 }
 /** The red line on a request with a hold stop (holdClash, 2.23.0), first in its ✗ list. */
 export const CLASH_TOP = 'Support was on hold on the date of death, or the hold ended less than 72 hours before the death. This cannot be approved.'; // 2.32.0: was "Hold clash"
-
-/**
- * Repair tools > Past holds (2.23.0, super admins): what the rebuild found (adminRebuildHolds), in lines. r: its answer; counts only.
- */
-export function rebuildText(r) {
-  if (!r) return [];
-  const n = (k) => Number(r[k] || 0);
-  const lines = [
-    `${n('found')} holds in the activity log: ${n('already')} already kept, ${n('current')} still on hold.`,
-    `${r.dryRun ? 'To add' : 'Added'}: ${n('added')} past holds for ${n('members')} members (${n('void')} lifted by the app, which never stop a death).`,
-  ];
-  if (n('unsure')) lines.push(`${n('unsure')} with no end found: not added. Check those members by hand.`);
-  lines.push(`Open support requests: ${n('flagged')} ${r.dryRun ? 'would get' : 'now have'} a "Hold clash"${n('cleared') ? `, ${n('cleared')} ${r.dryRun ? 'would lose it' : 'no longer have one'}` : ''}.`);
-  if (n('approvedClash')) lines.push(`${n('approvedClash')} approved or paid requests would clash. They are not changed: look at them with the owner.`);
-  if (r.dryRun) lines.push('Nothing was saved. Save to add them.');
-  return lines;
-}

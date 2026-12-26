@@ -7,7 +7,6 @@ import { asAdmin } from './adminauth.js';
 import { VERSION } from './version.js';
 import { digestHex } from './codes.js';
 import * as ledger from './ledger.js';
-import { levelOfRow } from './errlog.js';
 
 const DAY = 864e5;
 const dayKey = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
