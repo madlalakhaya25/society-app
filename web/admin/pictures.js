@@ -7,8 +7,9 @@ import { setSocietyLook, chooseLook, hasOwnLook, lookPicker, bigWriting } from '
 import { esc, fmtWhen, R, nameCase } from './format.js';
 import { deathNotice, progressCard, boostProgressCard, boostShown, thanksCard, thanksAmount, sharePicture, familiesLine, familyPaidDay } from './cards.js';
 import { S, $, sp, full } from './state.js';
-import { toast, view, back, backMore, backMoney, twoStep, run, collectedNow } from './shell.js';
-import { callsView, plural } from './calls.js';
+import { toast, view, back, backMore, backMoney, twoStep, run, collectedNow, stillHere } from './shell.js';
+import { plural } from './calls.js';
+import { doneTo, stepBack } from './app.js';
 import { thanksReady } from './parts.js';
 
 /* ---------- Pictures to share on WhatsApp: death notice and contribution progress (drawn on this phone, cards.js) ---------- */
@@ -42,9 +43,11 @@ export function deathNoticeView(x) {
   box.draw();
 }
 export async function progressView(id, collected) {
+  const here = stillHere();
   let c = null;
   try { c = (await getDoc(doc(db, sp() + '/calls/' + id))).data(); } catch (e) { toast(e.message, 'err'); }
-  if (!c || c.stopped) return;
+  if (!here()) return;
+  if (!c || c.stopped) { stepBack('calls'); return; }
   const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
   const box = pictureBox(() => `${id} progress`, () => progressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, person: nameCase(c.person), collected, limit: Number(S.soc.payout || 15000), due: c.open && c.due ? (c.due.toDate ? c.due.toDate() : new Date(c.due)) : null, each: c.amount, site }));
   view(`<section>${backMoney()}<h1>Progress picture</h1><p class="muted">${esc(id)} · for the late ${esc(nameCase(c.person))}. Collected so far: ${R(collected)}.${collected > Number(S.soc.payout || 15000) ? ` That is ${R(collected - Number(S.soc.payout || 15000))} over the ${R(S.soc.payout || 15000)} limit: only admins see this. The picture shows ${R(S.soc.payout || 15000)}.` : ''} Share it to thank members and remind those who have not paid.</p>${box.html}</section>`);
@@ -56,8 +59,8 @@ export async function progressView(id, collected) {
  */
 export function boostProgressView(no) {
   const b = ((S.boost || {}).list || []).find((y) => y.no === no);
-  if (!b) { toast('Open the request again: Help to finish was not loaded.', 'err'); return; }
-  if (b.callStopped) { toast(`${b.callId} was stopped, so there is no picture for it.`, 'err'); return; } // 2.76.0
+  if (!b) { toast('Open the request again: Help to finish was not loaded.', 'err'); stepBack('topay'); return; }
+  if (b.callStopped) { toast(`${b.callId} was stopped, so there is no picture for it.`, 'err'); stepBack('topay'); return; } // 2.76.0
   const limit = Number(b.limit || S.soc.payout || 15000), collected = b.collected != null ? b.collected : collectedNow(b.callId).amount;
   const sh = boostShown(collected, b.given, limit), person = nameCase(b.person || ((S.callList || []).find((c) => c.id === b.callId) || {}).person || '');
   const box = pictureBox(() => `${b.callId} help to finish`, () => boostProgressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id: b.callId, person, collected, given: b.given, limit, each: b.each, closesAt: b.closesAt, open: b.state === 'open' }));
@@ -70,7 +73,7 @@ export function boostProgressView(no) {
  * 2.55.6: closing never removes anyone (the server refuses it too). Credit pays it first for anyone who has enough.
  */
 export function closeCallView(id) {
-  const c = (S.callList || []).find((x) => x.id === id); if (!c) return callsView();
+  const c = (S.callList || []).find((x) => x.id === id); if (!c) return stepBack('calls');
   const owe = S.oweOf ? S.oweOf(c) : [];
   const due = c.due && c.due.toMillis ? c.due.toMillis() : 0, days = due ? Math.floor((Date.now() - due) / 864e5) : 0;
   view(`<section>${backMoney()}<h1>Close ${esc(c.id)}</h1>
@@ -80,12 +83,13 @@ export function closeCallView(id) {
     <button class="btn bad" type="button" id="cl-go">Close ${esc(c.id)}</button></section>`);
   $('cl-go').onclick = (ev) => {
     twoStep(ev.target, () => run('adminCloseCall', { callId: c.id, others: 'keep' }, 'Closing…').then((r) => {
-      toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}`); callsView();
+      toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}`); doneTo('calls');
     }, (e) => toast(e.message, 'err')));
   };
 }
 /** A thank-you picture for the members after a support payment. Shows what the family received, never more than the payout limit. */
 export async function thanksView(id) {
+  const here = stillHere();
   let c = null, first = true;
   try {
     const all = (await getDocs(collection(db, sp() + '/calls'))).docs.map((x) => x.data());
@@ -93,13 +97,15 @@ export async function thanksView(id) {
     const ms = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
     first = !!c && !all.some((x) => x.id !== id && !x.stopped && ms(x.openedAt) < ms(c.openedAt));
   } catch (e) { toast(e.message, 'err'); }
-  if (!c) return;
+  if (!here()) return;
+  if (!c) { stepBack('calls'); return; }
   // 2.20.0: only once the family has received everything (the final part, or the one payment). Before, an empty amount showed the limit.
-  if (!thanksReady(c)) { toast('The thank-you picture can be made once the family has received the money (after the final part).', 'err'); return callsView(); }
+  if (!thanksReady(c)) { toast('The thank-you picture can be made once the family has received the money (after the final part).', 'err'); return stepBack('calls'); }
   const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
   // 2.80.0: the request's parts give the day (familyPaidDay); without them a payment in parts is shown with no day.
   let req = null;
   try { req = (await getDoc(doc(db, sp() + '/requests/' + c.requestNo))).data() || null; } catch { /* no day then */ }
+  if (!here()) return;
   const paid = familyPaidDay(c, req);
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id, ...paid, person: $('th-p').value.trim(), amount: Math.min(Number($('th-a').value) || amount0, limit || Infinity), first: $('th-1').checked, from: $('th-f').value.trim() });
   const box = pictureBox(() => `${id} thank you`, () => thanksCard(data()));

@@ -108,7 +108,7 @@ export function findView(q) {
   $('fgrp').onchange = () => { S.filter = $('fgrp').value; findView($('fq').value); };
   if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`${r.n} member${r.n === 1 ? '' : 's'} got ${r.days} more day${r.days === 1 ? '' : 's'}.`); S.sum = null; findView($('fq').value); }, (e) => toast(e.message, 'err')));
   $('fq').oninput = () => { clearTimeout(timer); timer = setTimeout(go, 250); }; go();
-  if (!f) $('fq').focus();
+  if (!f && !S.was) $('fq').focus(); // 2.95.1: not when Back opened it (a phone's keyboard would cover the results)
 }
 /** Contributions a member paid from credit (money paid ahead), with the amount and date from the credit history when it is still there. */
 function creditPaid(m) {

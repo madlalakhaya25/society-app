@@ -8,7 +8,7 @@
 import { db, collection, query, where, orderBy, limit, getDocs, admin } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, nameCase, first } from './format.js';
 import { $, sp, S, full, superAdmin } from './state.js';
-import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck, loadExtras } from './shell.js';
+import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck, loadExtras, stillHere } from './shell.js';
 import { addMemberAsk, roleWord, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
 import { ring, rowsNow, loadApprovals, approvalTabs, approvalsSub } from './todo.js';
 import { loadMoneyCheck, moneyLine } from './nightcheck.js';
@@ -159,6 +159,7 @@ function lineCard() {
 }
 /** Money: one place for the money jobs. */
 export async function callsView() {
+  const here = stillHere();
   busy(true);
   let calls = [], adv = null, dep = null;
   let fig = {};
@@ -171,6 +172,7 @@ export async function callsView() {
   // payouts with no proof after 7 days are in To do > Support requests (Family payment proof, 2.34.0); the families to pay are counted from
   // the To do lists (approved requests), read now if they were not read yet.
   if (full()) [adv, dep] = await Promise.all([run('adminAdvanceFigures', {}, false).catch(() => null), run('adminDeposits', {}, false).catch(() => null), S.todo ? null : loadTodo().catch(() => null)]);
+  if (!here()) return;
   const toPay = toPayCount(S.todo);
   const oweOf = (c) => (fig[c.id] || {}).owe || [];
   const msOf = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
@@ -220,10 +222,12 @@ function bankRows(check, dep) {
  */
 const LOG_PAGE = 400;
 export async function logView() {
+  const here = stillHere();
   busy(true);
   let rows = [], more = false;
   const page = async (before) => (await getDocs(query(collection(db, sp() + '/log'), ...(before ? [where('at', '<', { $date: new Date(before).toISOString() })] : []), orderBy('at', 'desc'), limit(LOG_PAGE)))).docs.map((d) => d.data());
   try { rows = await page(); more = rows.length >= LOG_PAGE; } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  if (!here()) return;
   view(`<section>${backMore()}<h1>Activity log</h1>
     <div class="card logf"><label for="lg-q">Find</label><input id="lg-q" type="search" placeholder="Payment number or action" autocomplete="off">
     <div class="logrow"><div><label for="lg-bp">BP number</label><input id="lg-bp" inputmode="numeric" placeholder="Like 12" autocomplete="off"></div>
@@ -278,9 +282,11 @@ export function addView() {
 }
 const waitMsg = (r) => `Asked. It takes effect on ${fmtWhen(r.applyAtMs)} unless an admin stops it (shown at the top of To do). Payouts are paused until then.`;
 export async function adminsView() {
+  const here = stillHere();
   busy(true);
   let rows = [];
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  if (!here()) return;
   const self = rows.find((a) => a.email === S.me.email); // 2.89.0: my own BP number as it is now (alone.js)
   if (self) { S.me.bp = self.bp || ''; S.me.notMember = !!self.notMember; }
   // 2.29.0: an admin makes only their own new PIN (signed in with Google, so a stolen PIN cannot make another); the owner resets

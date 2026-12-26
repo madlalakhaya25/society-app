@@ -83,5 +83,5 @@ test('the admin view never passes how many members helped or were asked to the p
   const card = fs.readFileSync(new URL('../../web/admin/payouts.js', import.meta.url), 'utf8');
   assert.match(card, /Help given \$\{R\(sh\.given\)\} · still missing \$\{R\(sh\.missing\)\}/);
   assert.match(card, /data-bprog=/);
-  assert.match(fs.readFileSync(new URL('../../web/admin/app.js', import.meta.url), 'utf8'), /if \(d\.bprog\) \{ pushNav\(\{ v: 'picture' \}\); return boostProgressView\(d\.bprog\); \}/);
+  assert.match(fs.readFileSync(new URL('../../web/admin/app.js', import.meta.url), 'utf8'), /if \(d\.bprog\) \{ pushNav\(\{ v: 'picture', a: \['bprog', d\.bprog\] \}\); return boostProgressView\(d\.bprog\); \}/);
 });

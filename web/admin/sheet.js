@@ -10,7 +10,8 @@
  *   draw nothing; 'skip': a copy entry was left, so go back once more; '': as before) · push(state): a new screen's entry.
  */
 export function sheetNav(hist, url = () => undefined) {
-  let open = false, dup = false;
+  // 2.95.1: after a refresh the sheet is gone, so an entry it left is a copy of the page.
+  let open = false, dup = !!(hist.state && (hist.state.sheet || hist.state.dup)), after = null;
   const now = () => ({ ...(hist.state || {}) });
   const put = (how, s) => { try { hist[how](s, '', url()); } catch (e) { /* an old browser: Back just works as before */ } };
   return {
@@ -29,22 +30,29 @@ export function sheetNav(hist, url = () => undefined) {
       delete s.sheet; s.dup = 1; put('replaceState', s); dup = true;
     },
     pop() {
+      if (after) { const f = after; after = null; f(); return 'skip'; }
       if (open) { open = false; dup = false; return 'sheet'; }
       if (dup) { dup = false; try { hist.back(); } catch (e) { /* stays */ } return 'skip'; }
       return '';
     },
     push(state) { put(dup ? 'replaceState' : 'pushState', state); dup = false; },
+    /** 2.95.1: run fn on the page's own entry: the copy a closed sheet left is stepped off first. */
+    settle(fn) { if (!dup) { fn(); return; } dup = false; after = fn; try { hist.back(); } catch (e) { after = null; fn(); } },
   };
 }
 
-/** The app's own: window.history, kept in step with #ask by watching the page (every sheet is a #ask added to the body). */
+/**
+ * The app's own: window.history, kept in step with #ask by watching the page (every sheet is a #ask added to the body). 2.95.1: and with
+ * #lb, a slip shown large: Back closes it (before, the page under it changed).
+ */
 export const SHEETS = typeof history !== 'undefined' ? sheetNav(history, () => location.href) : null;
 export function watchSheets() {
   if (!SHEETS || typeof MutationObserver === 'undefined') return;
-  new MutationObserver(() => { if (document.getElementById('ask')) SHEETS.opened(); else SHEETS.closed(); }).observe(document.body, { childList: true });
+  new MutationObserver(() => { if (document.getElementById('ask') || document.getElementById('lb')) SHEETS.opened(); else SHEETS.closed(); }).observe(document.body, { childList: true });
 }
 /** Back closed the sheet: the same as its Cancel button, so the question that opened it gets "cancelled". */
 export function cancelSheet() {
+  const lb = document.querySelector('#lb [data-lbclose]'); if (lb) { lb.click(); return; } // the slip is over everything
   const d = document.getElementById('ask'); if (!d) return;
   const b = d.querySelector('#ask-no');
   if (b) b.click(); else d.remove();
