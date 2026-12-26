@@ -61,7 +61,7 @@
 import { esc, R, nameCase, fmtDate } from './format.js';
 import { S, $ } from './state.js';
 import { icon } from './ui.js';
-import { view, loading, run, toast, twoStep, loadTodo, loadExtras, roster, notLoaded } from './shell.js';
+import { view, loading, run, toast, twoStep, loadTodo, loadExtras, roster, notLoaded, readFailed } from './shell.js';
 import { sendInBatches, summaryText, afterStopText, isMark } from './apbatch.js';
 import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, skipNote, DROP_WHY, dropProblem, dropRows, dropAsk, mineOf, UNACCEPT_STEP } from './apwarn.js';
 import { askText, fixCard, cellCard, creditCard } from './todoitems.js';
@@ -106,12 +106,14 @@ export function approvalsView({ at = '', from = '' } = {}) {
 }
 /** The inbox with To do's lists, then the extras (2.63.1: never the heavy reads at the same moment), then the members' names. */
 async function readAll(still) {
-  await Promise.all([load(), loadTodo().catch((e) => notLoaded(still, e, () => approvalsView({ at: tab, from: S.tab === 'confirm' ? 'confirm' : '' })))]);
+  let bad = null;
+  await Promise.all([load(), loadTodo().catch((e) => { bad = e; })]);
+  if (bad && !loadErr) notLoaded(still, bad, () => approvalsView({ at: tab, from: S.tab === 'confirm' ? 'confirm' : '' })); // 2.97.0: loadErr has its own card on the page: never both
   if (!still()) return;
   paint(last || {});
   await loadWaitMoney(true); // 2.92.6: Claude's seen marks and other money waiting (two small reads, after the heavy ones)
   if (!still()) return;
-  await loadExtras().catch((e) => toast(e));
+  await loadExtras().catch((e) => { if (!loadErr) toast(e); });
   if (!still()) return;
   reading = false; paint(last || {});
   const el = goTo && $(`apsec-${goTo}`); goTo = '';
@@ -122,7 +124,7 @@ async function readAll(still) {
 async function load() {
   const box = $('ap'); if (!box) return false;
   let o;
-  try { o = await run('adminApprovals', {}, false); loadErr = ''; } catch (e) { loadErr = e.message; if (last) paint(last); return false; }
+  try { o = await run('adminApprovals', {}, false); loadErr = ''; } catch (e) { loadErr = e; if (last) paint(last); return false; }
   last = o || {};
   S.approvals = { at: Date.now(), counts: last.counts || {}, rows: last.rows || [] }; // the quick wins: To do and Money count what this page counts
   for (const r of last.rows || []) if (r.opened) opened.add(r.key);
@@ -368,7 +370,7 @@ function paint(o) {
   $('ap').innerHTML = `<div class="tabs aptabs" role="group" aria-label="Approvals">${TABS.map(([k, label]) => { const n = c[k] || 0; return `<button type="button" data-aptab="${k}" class="${k === tab ? 'on' : ''}" aria-pressed="${k === tab}">${label}${n ? ` <span class="tc">${n}</span>` : ''}</button>`; }).join('')}</div>
     ${tab !== 'done' && Number(sum.n || 0) ? `<p class="muted apsum">${esc([`${Number(sum.n)} waiting`, sum.toAccept ? `${Number(sum.toAccept)} you can accept` : '', sum.toConfirm ? `${Number(sum.toConfirm)} you can confirm` : ''].filter(Boolean).join(' · '))}</p>` : ''}
     <div id="ap-res" aria-live="polite"></div>
-    ${loadErr ? `<p class="msg err" role="alert">What Claude left could not be read: ${esc(loadErr)}</p>` : ''}
+    ${loadErr ? '<p><b>What Claude left could not be read.</b></p><div id="ap-fail"></div>' : ''}
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
     ${tab === 'done' ? doneHtml() : `${lists.join('')}
     ${reading ? '<p class="muted" role="status">Checking what else is waiting…</p>' : ''}
@@ -381,6 +383,7 @@ function paint(o) {
       <div id="ap-down" hidden><p class="muted">Why is it turned down?</p><div class="apchips">${CHIPS.map(([k, label]) => `<button class="btn alt sm" type="button" data-apreject="${k}">${label}</button>`).join('')}</div>
         <label for="ap-note">Note (optional)</label><input id="ap-note" maxlength="120" autocomplete="off"></div>
     </div>`;
+  if (loadErr) readFailed($('ap-fail'), loadErr, load); // 2.97.0
   wire(o);
   count();
   if (tab === 'me') paintNext(); else if ($('todonext')) $('todonext').innerHTML = '';

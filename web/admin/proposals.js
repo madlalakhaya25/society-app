@@ -28,7 +28,7 @@
 import { esc, fmtWhen, fmtDate, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { mayOpen, cantConfirmText } from './propwait.js';
-import { view, back, loading, run, toast, twoStep } from './shell.js';
+import { view, back, loading, run, toast, twoStep, readFailed } from './shell.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
 const STATUS = { proposed: 'Waiting for a first admin', accepted: 'Waiting for a second admin', running: 'Being made', confirmed: 'Done', asked: 'Top-up asked', rejected: 'Turned down', expired: 'Expired', stale: 'Out of date' };
@@ -43,7 +43,7 @@ export function proposalsView() {
 async function load() {
   const box = $('qp'); if (!box) return;
   let o;
-  try { o = await run('adminProposals', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  try { o = await run('adminProposals', {}, false); } catch (e) { readFailed(box, e, load); return; }
   if ($('qp')) paint(o || {});
 }
 

@@ -61,6 +61,8 @@ const PAIRS = [
   ['--goldtext', '--goldtint', 4.5], ['--soft-ink', '--soft', 4.5], ['--note-ink', '--note-bg', 4.5],
   ['--focus', '--card', 3], ['--focus', '--page', 3],
   // 2.63.0: headings and amounts (--navy), the main tile's small line, and the header's words
+  // 2.97.0: the amber clear stop (its bar and its body), the bar of a wait and the outline of the days to go
+  ['--card', '--warn', 4.5], ['--card', '--bad', 4.5], ['--text', '--warn-bg', 4.5], ['--text', '--bad-bg', 4.5], ['--link', '--card', 3], ['--warn', '--card', 4.5], ['--tl-back', '--card', 3], ['--card', '--ok', 3],
   ['--navy', '--card', 4.5], ['--fill-sub', '--fill', 4.5], ['--head-ink', '--head-base', 4.5], ['--head-sub', '--head-base', 4.5],
   // 2.91.6, the warm look: words on the soft fills (tabs, chips, Back, the evidence box) and the gold tint (the menu pill, the Next
   // card's glow), gold labels and links on the page, red and green words on a card, the lighter second-button outline and the typing

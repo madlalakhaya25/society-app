@@ -6,7 +6,7 @@
 // from when it is confirmed, never earlier. Claude may suggest top-ups (marked "Suggested by Claude"); it never asks for or confirms one.
 // R5 or less more on a cash or ATM deposit is the cash deposit fee, kept by the society (the owner, 24 Dec 2026): no top-up.
 import { esc, fmtWhen, R } from './format.js';
-import { run, toast } from './shell.js';
+import { run, toast, readFailed } from './shell.js';
 import { askText, askSure } from './todoitems.js';
 
 /**
@@ -20,7 +20,7 @@ export const openChip = (r) => (r.openByYou ? `Done · ${r.open} asked by you, w
 export async function topUpSection(box) {
   if (!box) return;
   let o;
-  try { o = await run('adminTopUps', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  try { o = await run('adminTopUps', {}, false); } catch (e) { readFailed(box, e, () => topUpSection(box)); return; }
   const rows = (o && o.rows) || [];
   if (!rows.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<details class="acc fmrow" id="tu-fold"><summary><span class="fmt">Payments smaller than their bank line</span><small class="chip warn">${rows.length}</small></summary><div class="fmbody">

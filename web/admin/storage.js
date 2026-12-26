@@ -3,7 +3,7 @@
 // backup is late. The app's copy of a payment slip is deleted 4 months after the payment was settled, once the owner's backup
 // script copied it to Google Drive and checked the copy (supabase/functions/api/lib/slipstore.js). Admin-only English, counts only.
 import { esc, fmtWhen } from './format.js';
-import { run, loading } from './shell.js';
+import { run, loading, readFailed } from './shell.js';
 import { beadIcon } from './beads.js';
 
 /** "today", "1 day ago", "5 days ago" (pure). */
@@ -36,7 +36,7 @@ export function storageHtml(s) {
 export async function storageInto(box) {
   box.innerHTML = loading();
   let s = null;
-  try { s = await run('adminStorage', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message || 'Could not load.')}</p>`; return; }
+  try { s = await run('adminStorage', {}, false); } catch (e) { readFailed(box, e, () => storageInto(box), { sure: true }); return; }
   box.innerHTML = storageHtml(s);
 }
 

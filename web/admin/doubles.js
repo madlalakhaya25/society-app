@@ -7,6 +7,7 @@
 // reason in plain words instead, and "Both are real" is the main button. The server refuses that undo too (admindoubles.js).
 import { esc, fmtDate, fmtWhen, R, itemText, sc, slipInDrive } from './format.js';
 import { VERDICT } from './robotread.js';
+import { clearStop } from './ui.js';
 
 /** What the admin is told on the list: reject the waiting one; undo a confirmed one only when both are confirmed. */
 export const DBL_INTRO = 'The same member and amount within 2 days, the same proof on two payments, or money paid ahead within 3 days of about the same amount. Open both proofs and compare. The later payment cannot be confirmed until you decide here. If it is the same money and one is still waiting, reject the waiting one. Undo a confirmed one only when both are confirmed: its credit comes off, and anything it paid is owed again.';
@@ -25,33 +26,56 @@ export const undoWarnFor = (p, other) => (p && other && p.status === 'confirmed'
  * other one is confirmed too; plain, under the warning, when the other one is still waiting (then rejecting that one is the way).
  */
 export function dblSide(p, i, side, other, two = '') {
-  const when = p.at ? fmtWhen(new Date(p.at)) : '';
+  // 2.97.0: who sent it, the paid date and a missing slip are in the table above (dblTable), so they are not said again here.
+  const when = p.at ? fmtWhen(new Date(p.at)) : '', open = p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>`
+    : slipInDrive(p) ? `<a class="btn alt" href="${esc(p.driveUrl)}" target="_blank" rel="noopener noreferrer">View (Google Drive)</a>` : '';
   const warn = undoWarnFor(p, other);
   let act;
   if (p.status === 'confirmed' && two) {
-    act = '<p class="muted">Has its own bank line: not undone as a copy.</p>';
+    act = '<p class="muted">Not undone as a copy.</p>';
   } else if (p.status === 'confirmed') {
     act = `${warn ? `<p class="msg warn dwarn">${esc(warn)}</p>` : ''}<button class="btn ${warn ? 'alt' : 'bad'}" type="button" data-dundo="${i}:${side}">Undo ${esc(p.no)}</button>`;
   } else {
     act = `<p class="muted">Waiting for a check.${other ? ` If it is the same money as ${esc(other.no)}, reject it.` : ''}</p><button class="btn bad" type="button" data-dreject="${i}:${side}">Reject ${esc(p.no)}</button>`;
   }
   return `<div class="dside"><p><b>${esc(p.no)}</b> <span class="chip ${p.status === 'confirmed' ? 'ok' : 'warn'}">${esc(sc(p.status))}</span></p>
-    <p class="muted">${p.by === 'the member' ? 'From the member' : 'Recorded by ' + esc(p.by)}${when ? ' · ' + esc(when) : ''}<br>Paid ${esc(fmtDate(p.paidOn))} · ${esc((p.items || []).map(itemText).join(', '))}</p>
-    ${p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>` : slipInDrive(p) ? `<p class="muted">Slip in Google Drive</p><a class="btn alt" href="${esc(p.driveUrl)}" target="_blank" rel="noopener noreferrer">View (Google Drive)</a>` : '<p class="muted">No proof (from the bank statement)</p>'}
+    <p class="muted">${[when ? 'Received ' + esc(when) : '', esc((p.items || []).map(itemText).join(', '))].filter(Boolean).join('<br>')}</p>
+    ${open}
     ${act}</div>`;
 }
 
 /** Why the pair is on the list (rules.doubleStops kinds), in plain words. */
 const KIND = { double: 'same amount within 2 days', file: 'the same proof file', slip: 'the same slip', second: 'paid ahead within 3 days of about the same amount' };
 
+/**
+ * 2.97.0: the two payments compared, row by row; what is the same on both is one wide marked cell that says so in words. Only what the
+ * server sent: the same file is said only when the server says it (sameFile, or the kind 'slip': the same slip photographed twice).
+ */
+export function dblTable(x) {
+  const { a, b } = x, same = (text) => `<td colspan="2" class="same"><span>${esc(text)}</span></td>`, two = (f) => `<td>${esc(f(a))}</td><td>${esc(f(b))}</td>`;
+  const slip = (p) => (p.file ? 'added' : slipInDrive(p) ? 'in Google Drive' : 'none (bank statement)');
+  const rows = [
+    ['Slip', x.sameFile ? same('The same file') : (x.kinds || []).includes('slip') ? same('The same slip') : two(slip)],
+    ['Amount', Number(a.amount) === Number(b.amount) ? same(`${R(a.amount)} on both`) : two((p) => R(p.amount))],
+    ['Paid', a.paidOn && a.paidOn === b.paidOn ? same(`${fmtDate(a.paidOn)} on both`) : two((p) => fmtDate(p.paidOn))],
+    ['Sent by', two((p) => (p.by === 'the member' ? 'The member' : p.by))],
+  ];
+  return `<div class="hline"><table class="dcmp"><thead><tr><td></td><th scope="col">${esc(a.no)}</th><th scope="col">${esc(b.no)}</th></tr></thead><tbody>${rows.map(([k, c]) => `<tr><th scope="row">${k}</th>${c}</tr>`).join('')}</tbody></table></div>`;
+}
+
 /** One pair (adminDoubles open[i]). */
 export function dblCard(x, i) {
-  const two = x.a.bp && x.b.bp && x.a.bp !== x.b.bp;
-  const why = (x.kinds || []).filter((k) => k !== 'file' || !x.sameFile).map((k) => KIND[k] || k);
+  const two = x.a.bp && x.b.bp && x.a.bp !== x.b.bp, kinds = x.kinds || [];
+  // Only the reasons the table does not already mark.
+  const why = kinds.filter((k) => !((k === 'file' && x.sameFile) || k === 'slip' || (k === 'double' && Number(x.a.amount) === Number(x.b.amount)))).map((k) => KIND[k] || k);
+  // 2.97.0: the clear stop. Red when the money looks the same; amber when each has its own bank line (two real payments) or when only
+  // money paid ahead is near it (kind 'second'), because then nothing on the two is known to be the same.
+  const alike = x.sameFile || kinds.some((k) => k !== 'second');
+  const locked = (x.stops || []).length ? `<p class="stop"><b>${esc(x.stops.join(' and '))} cannot be confirmed until you choose.</b>${x.line ? ' "Both are real" needs why and the bank line.' : ''}</p>` : '';
+  const box = clearStop(x.twoLines || !alike ? 'warn' : 'bad', x.twoLines ? 'Two payments in the bank' : alike ? 'Looks like the same money' : 'This may be the same money',
+    `${dblTable(x)}${why.length ? `<p>On the list for: ${esc(why.join(', '))}.</p>` : ''}${x.twoLines ? `<p>${esc(x.twoLines)}</p>` : ''}${locked}`);
   return `<div class="card dbl"><h3>${two ? `Same proof on ${esc(x.a.bp)} and ${esc(x.b.bp)}` : `${esc(x.member || x.bp)} · ${R(x.a.amount)}${x.a.amount === x.b.amount ? ' twice' : ` and ${R(x.b.amount)}`}`}</h3>
-    <p class="muted">${esc(two ? `${R(x.a.amount)} and ${R(x.b.amount)}` : x.bp)}${x.sameFile ? ' · <b class="bad-t">exactly the same proof file</b>' : ''}${why.length ? ' · ' + esc(why.join(', ')) : ''}</p>
-    ${(x.stops || []).length ? `<p class="msg warn stop">${esc(x.stops.join(' and '))} cannot be confirmed until this is decided.${x.line ? ' "Both are real" needs why and the bank line.' : ''}</p>` : ''}
-    ${x.twoLines ? `<p class="msg warn">${esc(x.twoLines)}</p>` : ''}
+    <p class="muted">${esc(two ? `${R(x.a.amount)} and ${R(x.b.amount)}` : x.bp)}</p>${box}
     <div class="dpair">${dblSide(x.a, i, 'a', x.b, x.twoLines || '')}${dblSide(x.b, i, 'b', x.a, x.twoLines || '')}</div>
     ${robotNoteHtml(x.robotNote)}
     <button class="btn${x.twoLines ? '' : ' alt'}" type="button" data-dkeep="${i}">Both are real</button></div>`;

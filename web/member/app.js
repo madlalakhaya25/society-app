@@ -3,7 +3,7 @@
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
-import { applyLook, setSocietyLook, setSocietyLoader, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate } from './ui.js';
+import { applyLook, setSocietyLook, setSocietyLoader, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate, clearStop, showFail, failKind, FAIL_WORDS } from './ui.js';
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
 import { planFor, defaultItems, quickSteps, stillOwed, helpCounts, topUpWords } from './money.js';
@@ -18,10 +18,10 @@ import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, beadIcon } from '.
 import { quietMarks, quietNow, quietState, quietSteps, quietCalled } from './quiet.js';
 import { placeOf, putBack, stopPutBack } from './keepplace.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
-import { payReasonText } from './payreasons.js';
+import { payReasonText, payNext } from './payreasons.js';
 import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
-import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews } from './memberux.js';
+import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews, waitBar } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -60,6 +60,8 @@ const dateWord = (w) => ({ Sun: t('Sun'), Mon: t('Mon'), Tue: t('Tue'), Wed: t('
 const inLang = (s) => (getLang() === 'en' ? s : dateWords(s, dateWord));
 /** "Sun, 27 Dec" and "Sun, 27 Dec, 09:16" in the member's language (fmt.js writes them; the names come from the language files). */
 const shortDay = (v) => (v ? inLang(fmtDay(v, 'en-ZA')) : '');
+/** "3 Dec": the day and month alone, where the whole date stands beside it (the bar of a wait). */
+const dayMon = (v) => shortDay(v).split(', ').pop().replace(/ \d{4}$/, '');
 const whenDay = (v) => (v ? inLang(fmtWhen(v, 'en-ZA')) : '');
 /** Sentence case for a stored word such as "pending": first letter capital, dashes as spaces. */
 const sc = (s) => { const v = String(s ?? '').replace(/-/g, ' '); return v.charAt(0).toUpperCase() + v.slice(1); };
@@ -81,6 +83,7 @@ function show(v) {
   if (!POPPING) leaving();
   const read = v === 'privacy'; // the privacy notice, opened from the start page just to read
   trackView(SID, 'm', v);
+  if (v !== 'home' && $('tilefail')) $('tilefail').innerHTML = ''; // 2.97.0: why another page could not open goes once a page opens
   if (read) v = 'popia';
   $('popia-accept').classList.toggle('hide', read);
   if (v === 'popia') { const r = !!(SOC && SOC.rulesVersion); $('rules-box').classList.toggle('hide', !r); $('rules-ok-l').classList.toggle('hide', !r); $('rules-new').classList.toggle('hide', !(r && !read && rulesChanged())); }
@@ -169,7 +172,7 @@ window.addEventListener('popstate', (e) => {
   POPPING = true; WAS = sent ? null : LEFT[DEPTH];
   let r = null;
   try { if (MEMBER_ONLY.includes(st.v)) r = needMember(st.v); else show(st.v || 'home'); } catch (x) { r = null; }
-  Promise.resolve(r).catch(() => show('home')).finally(() => { POPPING = false; });
+  Promise.resolve(r).catch((x) => alertBox(x, st.v)).finally(() => { POPPING = false; });
 });
 function fail(boxId, e) {
   const b = $(boxId); b.textContent = e.message || String(e);
@@ -328,13 +331,16 @@ function dropSignIn() {
  * not there or the server refuses this saved sign-in (the half signed-in home of 14 December), so the phone is signed out here.
  * A super admin viewing a member is never signed out here: the page shows that the viewing has ended, as before.
  */
+/** 2.97.0: a page, or a part of one, that could not be read: the calm card (ui.js failCard) in the member's language. */
+const failBox = (box, e, again, o = {}) => showFail(box, e, { again, say: t, signIn: () => { dropSignIn(); needMember('home'); }, ...o });
+let ME_ERR = null; // why the account could not be loaded, for the card
 async function meState() {
   const tok = member.token;
   if (!tok) return 'none';
   let err = null;
   try { if (!ME) await loadMe(); } catch (e) { err = e; }
   if (ME) return 'ok';
-  const st = meTrouble(err);
+  const st = meTrouble(err); ME_ERR = err;
   if (st === 'out' && !member.viewing) { dropSignIn(); endedLine(outReason(tok, err)); }
   return st;
 }
@@ -344,12 +350,13 @@ function endedLine(why) {
     : why === 'ended' ? t('Your sign-in on this phone has ended. Please sign in again.') : '';
   document.querySelectorAll('.ended').forEach((e) => { e.textContent = text; });
 }
-/** No connection while loading the account: say so with Try again, and keep the sign-in (never sign out an offline member). */
-function acctRetry(box) {
-  box.innerHTML = `<p class="msg warn">${esc(t('Could not load your account. Check your connection and try again.'))}</p>`
-    + `<button class="btn btn2" type="button" id="acct-retry">${esc(t('Try again'))}</button>`;
-  $('acct-retry').onclick = () => renderAcct().then(outboxSend);
-  box.classList.remove('hide');
+/**
+ * The account could not be loaded: say why (no signal, or our side) with Try again, and keep the sign-in (never sign out an offline
+ * member). 2.97.0: the calm card. Home also opens straight after a payment was sent, so it never says "Nothing was changed." here.
+ */
+function acctRetry(box, e) {
+  failBox(box, e, () => renderAcct().then(outboxSend));
+  box.classList.remove('hide'); outboxNote();
 }
 /**
  * The button at the top right that opens My details (with Sign out). 2.55.14: a person drawing and the BP number, and read out as
@@ -385,8 +392,8 @@ async function renderAcct() {
   if (!ACCT && box.classList.contains('hide')) { box.innerHTML = '<div class="acct-wait" aria-hidden="true"></div>'; box.classList.remove('hide'); } // 2.53.0: the card's place is kept, so the page does not jump
   const st = await meState();
   if (st === 'none' || (st === 'out' && !member.viewing)) return renderAcct();
-  if (st !== 'ok') { payTile(true); if (st === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
-  try { await loadAcct(); } catch (e) { payTile(true); if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box); else box.classList.add('hide'); return; }
+  if (st !== 'ok') { payTile(true); if (st === 'retry' && !member.viewing) acctRetry(box, ME_ERR); else box.classList.add('hide'); return; }
+  try { await loadAcct(); } catch (e) { payTile(true); if (meTrouble(e) === 'retry' && !member.viewing) acctRetry(box, e); else box.classList.add('hide'); return; }
   QUIET = await findQuiet(); // 2.79.0: before anything is drawn, so a grieving family never sees "All paid" first
   document.body.classList.toggle('quiet', !!QUIET);
   homeTitle();
@@ -1094,7 +1101,7 @@ async function needMember(v) {
   // to that" on the half signed-in home; with no connection the member is told to try again and stays signed in.
   const st = await meState();
   if (mine !== ASKED) return;
-  if (st === 'retry') throw new Error(t('Could not load your account. Check your connection and try again.'));
+  if (st === 'retry') throw ME_ERR; // alertBox says why
   if (!ME) { if (member.viewing) return viewEnded(); renderAcct(); return needMember(v); }
   if (!popiaOk() && !member.viewing) return show('popia'); // a super admin viewing the page sees it as it is, without accepting for the member
   await LANG_READY; // 2.55.14: the screen's sentences are made in the member's language
@@ -1244,7 +1251,8 @@ function renderFamily() {
   fc.textContent = !liveN ? '' : left ? (left === 1 ? t('{n} of 14 people on your list. 1 place left.', { n: liveN }) : t('{n} of 14 people on your list. {left} places left.', { n: liveN, left })) : t('Your list is full: 14 people.');
   fc.classList.toggle('hide', !liveN); fc.classList.toggle('full', !left);
   renderFamilyForm();
-  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? t('Next of kin · supported') : p.role === 'Main member' ? (p.deceasedAt ? t('Main member · passed away') : t('Main member')) : t('Dependant'))}${p.relationship ? ' · ' + esc(t(p.relationship)) : ''}</div>${waitTag(p)}</li>`).join('')
+  const said = new Set();
+  $('fam-list').innerHTML = people.map((p) => `<li><div class="n">${esc(mask(p.name))}${p.requestNo ? '<span class="tag">Request ' + esc(p.requestNo) + '</span>' : ''}</div><div class="r">${esc(p.role === 'next-of-kin' ? t('Next of kin · supported') : p.role === 'Main member' ? (p.deceasedAt ? t('Main member · passed away') : t('Main member')) : t('Dependant'))}${p.relationship ? ' · ' + esc(t(p.relationship)) : ''}</div>${waitTag(p, said)}</li>`).join('')
     + (people.length === 1 ? '<li><div class="r">Only the main member can be supported until the family list is registered.</div></li>' : '');
   // 2.33.0: no footer about the 30 days: each person still waiting has their own "Supported from" date (waitTag).
 }
@@ -1258,8 +1266,26 @@ function waitDay(p) {
   const w = waitFor(isMain(p) ? mainEntry(ME) : p, waitOn(SOC));
   return w.waiting ? w.from : '';
 }
-// The same person on another member's list (p.alsoOn, 2.21.0): this listing waits from its own date. Which member is never shown.
-const waitTag = (p) => (waitDay(p) ? `<div class="r"><span class="tag">${esc(t('Supported from {date}', { date: shortDay(waitDay(p)) }))}</span></div>${p.alsoOn ? `<div class="r">${esc(t('Also on another member’s list, so this listing waits {days} days.', { days: WAIT_DAYS }))}</div>` : ''}` : '');
+/**
+ * 2.97.0: the bar of the wait, from the day it counts from to the day of support, with the days to go (memberux.js waitBar; the dates are
+ * waiting.js's, as before). The same person on another member's list (p.alsoOn, 2.21.0) waits from this listing's own date; which
+ * member is never shown. '' when the person does not wait. said: the reasons already on the page: each is said once, not for every person.
+ */
+function waitTag(p, said) {
+  if (!waitDay(p)) return '';
+  const e = isMain(p) ? mainEntry(ME) : p, w = waitFor(e, waitOn(SOC)), b = waitBar(w), from = shortDay(w.from), back = !!(w.back || e.rejoined);
+  const sure = `<b>${esc(t('Supported from {date}', { date: from }))}.</b>`;
+  const why = back ? t('After a member comes back, the whole family waits {days} days.', { days: WAIT_DAYS })
+    : p.alsoOn ? t('Also on another member’s list, so this listing waits {days} days.', { days: WAIT_DAYS })
+      : isMain(p) && !e.kin ? t('New members wait {days} days.', { days: WAIT_DAYS }) : t('Each new person waits {days} days.', { days: WAIT_DAYS });
+  const line = `<p class="wsay">${sure}${said.has(why) ? '' : ' ' + esc(why)}</p>`;
+  said.add(why);
+  if (!b) return line;
+  const date = dayMon(b.start), began = back ? t('Came back {date}', { date }) : w.asked ? t('You asked {date}', { date }) : isMain(p) && !e.kin ? t('Joined {date}', { date }) : t('Added {date}', { date });
+  const left = b.left === 1 ? t('1 day to go') : t('{n} days to go', { n: b.left });
+  return `<div class="hwait"><div role="img" aria-label="${esc(`${began}. ${t('Supported from {date}', { date: from })}. ${left}.`)}"><div class="hl-b">${b.pct > 0 ? `<span class="hl-past" style="width:${b.pct}%"></span>` : ''}<span class="hl-togo" style="width:${Math.round((100 - b.pct) * 10) / 10}%"></span></div>`
+    + `<div class="hl-t ends"><span>${esc(began)}</span><b>${esc(left)}</b><span>${esc(dayMon(b.from))}</span></div></div>${line}</div>`;
+}
 /** Why a death on this day cannot be reported for this person (while they had left, or the waiting period), in the member's language, or ''. */
 function waitWhy(p, dod) {
   if (!p) return '';
@@ -1495,9 +1521,26 @@ function paymentsBox(all) {
 }
 /** One payment with its steps: Sent -> Being checked -> Confirmed. */
 function trackCard(p) {
-  const st = p.status === 'confirmed' ? 3 : 2, bad = ['rejected', 'undone'].includes(p.status);
-  const steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => `<li class="${bad ? '' : i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${esc(x)}</li>`).join('');
-  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${forHtml(p)}</div>${bad ? `<p class="msg err">${esc(`${p.status === 'undone' ? t('This payment was undone. It no longer counts.') : t('This payment was not accepted.')} ${whyTxt(p)}`)}</p>` : `<ol class="steps">${steps}</ol>`}</div>`;
+  if (['rejected', 'undone'].includes(p.status)) return notCounted(p);
+  const st = p.status === 'confirmed' ? 3 : 2;
+  const steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => `<li class="${i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${esc(x)}</li>`).join('');
+  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${forHtml(p)}</div><ol class="steps">${steps}</ol></div>`;
+}
+/**
+ * 2.97.0: the newest payment when it was not accepted, or was undone: how far it got, why, and what to do next (payreasons.js payNext;
+ * never what an admin typed). The button to send again is there only for the reasons where sending again is right. Amber where the
+ * member must do something, navy where they need not. A payment an admin recorded, or a top-up, was not sent by the member: no "Sent"
+ * step; and a top-up is never sent again by them (the payment it belongs to still counts), so an admin tells them why.
+ */
+function notCounted(p) {
+  const undone = p.status === 'undone', { head, why, next, act } = payNext(p.topUp && payNext(p.memberWhy).act === 'slip' ? '' : p.memberWhy), quiet = !act && p.memberWhy !== 'other', sent = !p.recordedBy && !p.topUp;
+  const step = (cls, ic, text) => `<li class="${cls}"><i>${ic ? icon(ic) : ''}</i><span>${esc(text)}</span></li>`;
+  const say = !sent ? `${undone ? t('Undone') : t('Not accepted')}.` : undone ? t('Sent, then undone. Not counted.') : t('Sent, not accepted. Not counted.');
+  const box = clearStop(quiet ? '' : 'warn', t(head), `<div class="hline"><ol class="hsteps" role="img" aria-label="${esc(say)}">${sent ? step('ok', 'check', t('Sent')) : ''}${step('no', 'bang', undone ? t('Undone') : t('Not accepted'))}${step('', '', t('Counted'))}</ol></div>`
+    + `<p>${esc([undone ? t('This payment was undone. It no longer counts.') : '', why && t(why), t(next)].filter(Boolean).join(' '))}</p>`);
+  const btn = act === 'slip' ? `<button class="btn" type="button" data-go="pay">${esc(t('Send the slip again'))}</button>`
+    : act === 'ask' ? `<a class="btn btn2 hide" id="pn-wa" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>` : '';
+  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${forHtml(p)}</div>${box}${btn}</div>`;
 }
 const partTxt = (o) => partWords(o).map((x) => ` <span class="muted">(${esc(x)})</span>`).join('');
 let ROOM = 0, OWED_TOTAL = 0;
@@ -1604,14 +1647,15 @@ function payTop() {
   return kind === 'pay' || kind === 'help';
 }
 async function renderPay() {
-  $('e-pay').textContent = ''; clearPick('pay'); PAY_ONLY_HELP = () => false; payBigAsk(false);
+  $('e-pay').textContent = $('pay-fail').innerHTML = ''; clearPick('pay'); PAY_ONLY_HELP = () => false; payBigAsk(false);
   // 2.75.0 (the owner, 24 Dec 2026): nothing is ticked: the member chooses, so a cash deposit is not kept as EFT by mistake.
   document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = false; });
   kindReset();
   if (SHARED) { PICK_VIA.pay = 'share'; usePick('pay', SHARED); } // a proof shared from the banking app or WhatsApp
   busy(true);
+  let read = false; // 2.97.0: only a failed read gets the card with Try again
   try {
-    await loadAcct();
+    await loadAcct(); read = true;
     // Credit that payments waiting for a check would add (their stored plan, or ADVn for older ones): at most 6 contributions held.
     const levy = Number(SOC.levy || 0), paused = ME.status === 'active' && Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' && (ME.regFee || {}).due && ME.regFee.due.toMillis && ME.regFee.due.toMillis() < Date.now();
     const waitingCredit = ACCT.payments.reduce((t, p) => { if (p.status !== 'to-check') return t; return t + (p.plan ? Number(p.plan.credit || 0) : (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).reduce((a, x) => a + Number(x[3]) * levy, 0)); }, 0);
@@ -1711,6 +1755,9 @@ async function renderPay() {
     // A fresh Pay starts at step 1. Opened again from the phone's history at a later step, that entry becomes step 1 too.
     try { if (history.state && history.state.v === 'pay' && history.state.ps > 1) history.replaceState({ v: 'pay', d: history.state.d, at: history.state.at }, '', location.href); } catch { /* ignore */ }
     payGo(1, false);
+  } catch (e) {
+    if (read) throw e;
+    failBox($('pay-fail'), e, renderPay); // never "Nothing was changed." about payments: it could read as "your payment did not go"
   } finally { busy(false); }
 }
 /**
@@ -1848,8 +1895,8 @@ $('b-pay').onclick = async () => {
       // No signal: keep the payment on this phone and send it when the phone is back online (the same rid, so it is never sent twice).
       if (!e.network || !outboxSave(data, help.length ? helpGive() : 0)) throw e;
       clearPick('pay'); SHARED = null;
-      return done(t('Saved on this phone'), t('Waiting for signal'), t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp: ME.bp }),
-        t('No signal right now. Your payment is saved on this phone and will be sent when you are back online.'), await grieving() ? 'calm' : '');
+      // 2.97.0: no tick, because nothing was sent yet: what went wrong (no signal, or our side), then Kept on this phone with Try now.
+      return done(t(FAIL_WORDS[failKind(e)][1]), '', t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp: ME.bp }), '', 'kept');
     }
     clearPick('pay'); SHARED = null;
     // The families the server counted (r.helps, 2.62.0; r.boost: 0 when none counted, older servers).
@@ -1877,10 +1924,19 @@ function helpLostWords(x) {
   if (!x.amount) return x.owes ? t('The help did not go: it now pays what you owe first.') : t('The help did not go: it is kept as your money paid ahead.');
   return x.owes ? t('R{amount} did not go to help: it now pays what you owe first.', v) : t('R{amount} did not go to help: it is kept as your money paid ahead.', v);
 }
-/** What was just sent or refused (said), then what still waits on this phone. Signed out: only that a payment waits for a sign-in. */
+/** Kept on this phone for the member signed in here, also while their account could not be loaded (then ME is not there yet). */
+const outboxKept = () => (ME ? outboxMine() : savedPays(outboxRaw()).filter((o) => member.token && o.bp === member.bp));
+let JUST_SAID = { at: 0, said: [] }; // kept for a minute, so Home opened from Try now still says it was sent
+/**
+ * What was just sent or refused (said), then what still waits on this phone. Signed out: only that a payment waits for a sign-in.
+ * 2.97.0: what waits is a box of its own, "Kept on this phone" with Try now (#kept); a grieving family's quiet Home keeps the line.
+ */
 function outboxNote(said = []) {
-  const box = $('outbox'), n = outboxMine().length;
-  const waits = !member.token ? (savedPays(outboxRaw()).length ? t('A payment is saved on this phone. Sign in to send it.') : '')
+  if (said.length) JUST_SAID = { at: Date.now(), bp: member.bp, said }; else if (member.token && JUST_SAID.bp === member.bp && Date.now() - JUST_SAID.at < 60e3) said = JUST_SAID.said;
+  const box = $('outbox'), n = outboxKept().length, own = n > 0 && !!member.token && !quietHere();
+  $('kept').classList.toggle('hide', !own);
+  if (own) $('kept-n').textContent = n > 1 ? t('Open the app again with signal and your {n} payments will be sent. Sign in if asked. They count from when they reach us. Do not pay this money again.', { n }) : t('Open the app again with signal and your payment will be sent. Sign in if asked. It counts from when it reaches us. Do not pay this money again.');
+  const waits = !member.token ? (savedPays(outboxRaw()).length ? t('A payment is saved on this phone. Sign in to send it.') : '') : own ? ''
     : n > 1 ? t('{n} payments are saved on this phone and will be sent when you are back online.', { n })
       : n ? t('A payment is saved on this phone and will be sent when you are back online.') : '';
   const msg = said.concat(waits || []).join(' ');
@@ -1915,6 +1971,17 @@ async function outboxSend() {
   if ((sent.length || ended) && !$('v-home').classList.contains('hide')) renderAcct(); // Home as it is now
 }
 window.addEventListener('online', () => { if (ME || !member.token) outboxSend(); else renderAcct().then(outboxSend); }); // opened without signal: load the account first
+/**
+ * Try now (2.97.0): the same sending as when the app is opened (each payment keeps its own number, so it is saved once however often this
+ * is tapped). Sent, or refused with why: Home says it. Still here: the words under the button say so.
+ */
+document.querySelectorAll('[data-trynow]').forEach((b) => { b.onclick = async () => {
+  const say = b.parentElement.querySelector('.kept-say');
+  b.disabled = true; say.classList.add('hide');
+  try { if (!ME) await renderAcct(); await outboxSend(); } finally { b.disabled = false; }
+  if (outboxKept().length && member.token) { say.classList.remove('hide'); return; }
+  if ($('v-home').classList.contains('hide')) show('home');
+}; });
 
 /* ---------- Report a death, in three steps: who, date and certificate, check and send ---------- */
 /**
@@ -2295,7 +2362,8 @@ const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejecte
 /** Where a payment is, in words. */
 const statusTxt = (p) => (p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)));
 /** One payment as a stacked row, not a table: a table squeezes the columns on a phone (and more so with large text). */
-const payRow = (p) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${p.topUp ? (topUpTxt(p) ? `<br>${esc(topUpTxt(p))}` : '') : `${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}${p.corrected ? ' · ' + esc(t('The amount was corrected to match the bank.')) : ''}`}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
+// boxed: the reason stands in the box above the list (notCounted), so the row does not say it again.
+const payRow = (p, boxed = false) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${p.topUp ? (topUpTxt(p) ? `<br>${esc(topUpTxt(p))}` : '') : `${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}${p.corrected ? ' · ' + esc(t('The amount was corrected to match the bank.')) : ''}`}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${!boxed && ['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
 /** A line under Paid ahead, in fixed words (the server sends no other, reads.js memberCreditLine). */
 function creditTxt(reason) {
   const [, kind, id] = String(reason || '').match(/^(.*?):? ((?:L|P)-\d+)$/) || [];
@@ -2324,11 +2392,12 @@ async function renderHistory() {
   $('hist-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
   $('hist-new').innerHTML = $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
   busy(true);
-  try { await loadAcct(); } catch (e) { $('hist-list').innerHTML = `<p class="msg err">${esc(e.message || String(e))}</p>`; return; } finally { busy(false); }
+  try { await loadAcct(); } catch (e) { failBox($('hist-list'), e, renderHistory); return; } finally { busy(false); }
   const all = historyList(), newest = newestPayment(all), beads = newest && freshNews(newest) && !(await grieving());
   $('hist-new').innerHTML = newest ? (beads ? receiptCard(newest) : trackCard(newest)) : '';
+  if ($('pn-wa')) waAdmin('pn-wa', t('Sawubona, I am writing about my payment {no}.', { no: newest.no }));
   $('hist-list').innerHTML = all.length
-    ? `<div class="plist">${all.map(payRow).join('')}</div>`
+    ? `<div class="plist">${all.map((p) => payRow(p, p === newest && !beads)).join('')}</div>`
     : `<div class="empty"><span class="eic" aria-hidden="true"><svg class="i"><use href="#i-receipt"/></svg></span><p>${esc(t('No payments yet.'))}</p><button class="btn btn2" type="button" data-go="pay">${esc(t('Pay a contribution'))}</button></div>`;
   const cl = (ME.creditLog || []).slice().reverse();
   if (cl.length || Number(ME.credit) > 0) {
@@ -2377,13 +2446,16 @@ $('b-me-id').onclick = async () => {
 /* The "received" screen after a payment or a support request. */
 /**
  * look: 'joy', a payment that reached us and waits for a check (the bead hourglass, 2.80.0; no confetti, it is not confirmed yet); 'calm', after a death is reported and
- * for a grieving family: no green tick and nothing cheerful, the muted bead candle; '' a payment only saved on this phone: the tick
- * and nothing more (2.53.0).
+ * for a grieving family: no green tick and nothing cheerful, the muted bead candle; 'kept' a payment only kept on this phone: no tick, no
+ * number to write down, and Try now (2.97.0); '' the tick and nothing more (2.53.0).
  */
 function done(h, box, what, next, look = '') {
-  const joy = look === 'joy', calm = look === 'calm';
+  const joy = look === 'joy', calm = look === 'calm', kept = look === 'kept';
+  ['ok-icon', 'ok-box', 'ok-next', 'ok-tip', 'ok-wa'].forEach((id) => $(id).classList.toggle('hide', kept)); $('ok-kept').classList.toggle('hide', !kept);
+  $('ok-kept').querySelector('.kept-say').classList.add('hide');
+  $('ok-h').dataset.why = kept && h === t(FAIL_WORDS.offline[1]) ? 'offline' : ''; // theme.css .offbar: said once
   $('ok-h').textContent = h; $('ok-box').textContent = box; $('ok-what').textContent = what; $('ok-next').textContent = next;
-  $('ok-box').className = calm ? 'msg note' : 'msg ok';
+  $('ok-box').className = (calm ? 'msg note' : 'msg ok') + (kept ? ' hide' : '');
   const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('.beadsvg').forEach((x) => x.remove());
   ic.classList.toggle('calm', calm); ic.classList.toggle('beaded', joy);
   if (joy || calm) ic.insertAdjacentHTML('beforeend', beadIcon(joy ? 'hourglass' : 'candle-muted', { big: true }));
@@ -2476,11 +2548,21 @@ document.addEventListener('click', (ev) => {
   ASKED += 1; POPPING = false; // 2.95.1: a screen still loading for Back is left for this one
   if (t.hasAttribute('data-back')) { AT = [v]; try { history.replaceState({ v, d: 0, at: AT }, '', location.href); } catch (e) { /* ignore */ } } // no step before it: in its place
   if (v === 'mine') needMember('home').catch((e) => alertBox(e));
-  else if (MEMBER_ONLY.includes(v)) needMember(v).catch((e) => alertBox(e));
+  else if (MEMBER_ONLY.includes(v)) needMember(v).catch((e) => alertBox(e, v));
   else if (v === 'newcode') { $('nc-bp').value = $('in-bp').value; $('nc-cell').value = $('in-cell').value; $('e-newcode').textContent = ''; $('nc-done').classList.add('hide'); $('b-newcode').classList.remove('hide'); show(v); }
   else show(v);
 });
-function alertBox(e) { show('home'); const p = document.createElement('p'); p.className = 'msg err'; p.textContent = e.message || String(e); $('v-home').prepend(p); setTimeout(() => p.remove(), 6000); }
+/**
+ * A page that could not open (v: which one): Home, with the calm card and Try again, which opens that page (2.97.0; before, a red box
+ * that went away after 6 seconds); also when Back could not open it (it went to Home with no reason). When the account itself is not loaded, Home's own card says why (acctRetry), so it is said once.
+ */
+function alertBox(e, v = 'home') {
+  show('home');
+  if (member.token && !ME) return;
+  let box = $('tilefail');
+  if (!box) { box = document.createElement('div'); box.id = 'tilefail'; $('v-home').prepend(box); }
+  failBox(box, e, () => { box.innerHTML = ''; needMember(v).catch((x) => alertBox(x, v)); });
+}
 loadSociety().catch(() => {});
 renderAcct().then(outboxSend); // 2.55.6: a payment saved without signal goes when the app is opened again
 
@@ -2523,6 +2605,19 @@ try {
   }
 } catch { /* the address is left as it is */ }
 
+/**
+ * 2.97.0: what a link's page is about. No signal, or a fault on our side: the calm card, and Try again asks once more. Anything the
+ * server says itself (the link has ended) is told by bad, as before; then there is nothing to show (null).
+ */
+async function infoOf(fn, data, boxId, bad) {
+  for (;;) {
+    try { const o = await run(fn, data); $(boxId).innerHTML = ''; return o; } catch (e) {
+      if (['said', 'out'].includes(failKind(e))) { $(boxId).innerHTML = ''; bad(e); return null; }
+      await new Promise((ok) => { failBox($(boxId), e, ok); });
+    }
+  }
+}
+
 /* 2.52.0: a buddy opens a member's link (?buddy=…). No sign-in, whoever is signed in on this phone; the link leaves the address bar. */
 (async () => {
   let token = '';
@@ -2534,7 +2629,7 @@ try {
   const bad = (e) => { fail('e-bud', e); $('e-bud').classList.remove('hide'); };
   await LANG_READY; // 2.55.14: the page's sentences are made in the language chosen on this phone
   show('buddy');
-  let o; try { o = await run('buddyInfo', { sid: SID, token }); } catch (e) { bad(e); return; }
+  const o = await infoOf('buddyInfo', { sid: SID, token }, 'bud-fail', bad); if (!o) return;
     // 2.74.0: a member not on hold yet (late: false) is helped with what they owe; "late" and "support is back" are only for a hold.
     $('bud-who').textContent = o.amount > 0 && o.late === false ? t('{name} asked you to help with R{amount}.', { name: o.name, amount: num(o.amount) })
     : o.amount > 0 ? t('{name} asked you to help. R{amount} is late.', { name: o.name, amount: num(o.amount) }) + (o.amount > o.levy ? ' ' + t('Support is back only when all of it is paid. A smaller amount also helps.') : '')
@@ -2573,7 +2668,7 @@ try {
   const bad = (e) => { fail('e-pl', e); $('e-pl').classList.remove('hide'); };
   await LANG_READY;
   show('paylink');
-  let o; try { o = await run('payLinkInfo', { sid: SID, token }); } catch (e) { bad(e); return; }
+  const o = await infoOf('payLinkInfo', { sid: SID, token }, 'pl-fail', bad); if (!o) return;
   $('pl-who').textContent = o.amount > 0 ? t('Sawubona {name}. You owe R{amount}.', { name: o.name, amount: num(o.amount) }) : t('Sawubona {name}. Nothing to pay right now. Thank you!', { name: o.name });
   $('pl-body').classList.remove('hide');
   if (!(o.amount > 0)) { [...$('pl-body').children].forEach((x) => { if (x.id !== 'pl-who') x.classList.add('hide'); }); return; }

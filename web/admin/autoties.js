@@ -7,7 +7,7 @@
 // The HTML builders are pure (the unit tests read them); wire* functions talk to the server.
 import { esc, R } from './format.js';
 import { $, S, superAdmin } from './state.js';
-import { run, toast, sentToSecond } from './shell.js';
+import { run, toast, sentToSecond, readFailed } from './shell.js';
 import { askSure, askText } from './todoitems.js';
 
 // The switch is on Society settings, which loads at start: so the Bank vs app helpers (bankfix.js, loaded when Bank and fixes is first
@@ -60,11 +60,11 @@ export const lookHtml = () => (superAdmin() ? `<details class="card fold" id="bg
 export function wireLook(again) {
   const box = $('bg-look');
   if (!box) return;
-  box.addEventListener('toggle', async () => {
+  const read = async () => {
     if (!box.open || box.dataset.done) return;
     box.dataset.done = '1';
     let r;
-    try { r = await run('adminTiesToLook', {}, false); } catch (e) { $('bg-lookbox').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; box.dataset.done = ''; return; }
+    try { r = await run('adminTiesToLook', {}, false); } catch (e) { box.dataset.done = ''; readFailed($('bg-lookbox'), e, read); return; }
     const rows = r.rows || [];
     box.querySelector('summary small').textContent = `${rows.length} to look at`;
     $('bg-lookbox').innerHTML = `<p class="muted">The money check used to tie lines with one tap (a BP number or a name, within R5 and 10 days, the closest first). These look wrong: another line of the paid date names the member's own BP number. The app does not change them. Look at each one: Put back the old tie (any full admin), then the app ties the right line by itself, or Move the line (a super admin asks, a different full admin approves). No money moves.</p>
@@ -80,7 +80,8 @@ export function wireLook(again) {
       if (!reason) return;
       run('adminMoveBankLine', { from: x.better.tiedTo, to: x.no, reason }, 'Sending…').then((m) => { if (!sentToSecond(m)) toast('Moved.', 'done'); }, (e) => toast(e));
     }; });
-  });
+  };
+  box.addEventListener('toggle', read);
 }
 
 /* ---------- More > Society settings: the switch ---------- */

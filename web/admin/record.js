@@ -3,7 +3,7 @@
 // unlinked deposits. Who → how much (quick buttons) → where the money goes (plan.js, the server's rule) → how → proof →
 // date → save. The server says what is owed (adminOwed) and works the split out again when it saves and confirms.
 import { esc, R, fmtDate as fmtDay } from './format.js';
-import { loadingState } from './ui.js';
+import { loadingState, showFail } from './ui.js';
 import { planFor, defaultItems, planLines, quickAmounts, ROUND } from './plan.js';
 
 let seq = 0;
@@ -70,8 +70,9 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
   };
 
   const load = async (who) => {
+    const again = () => load(who); // the read of what they owe, never the save
     q('body').innerHTML = loadingState('Loading what they owe…');
-    try { info = await deps.run('adminOwed', { bp: who }, false); } catch (e) { q('body').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+    try { info = await deps.run('adminOwed', { bp: who }, false); } catch (e) { showFail(q('body'), e, { again }); return; }
     chosen = null;
     body();
   };

@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminDoubles } from '../../supabase/functions/api/lib/admindoubles.js';
-import { dblCard, dblSide, DBL_INTRO, sameMoney, waitingWarn, undoWarnFor, rejectText } from '../../web/admin/doubles.js';
+import { dblCard, dblSide, dblTable, DBL_INTRO, sameMoney, waitingWarn, undoWarnFor, rejectText } from '../../web/admin/doubles.js';
 
 /* ---------- the card, with no page ---------- */
 
@@ -64,7 +64,9 @@ test('the words: the list says reject the waiting one, and undo a confirmed one 
   assert.strictEqual(rejectText(side('P-0433', 'to-check'), side('P-0431', 'confirmed')),
     'Only if it is the same money as P-0431. P-0433 is then not counted, and BP-0103 sees it as not accepted. P-0431 stays confirmed.');
   // Names and numbers are escaped like everywhere on the page.
-  assert.match(dblSide(side('P-0433', 'to-check', { by: '<b>x</b>' }), 0, 'a', side('P-0431', 'confirmed')), /Recorded by &lt;b&gt;x&lt;\/b&gt;/);
+  // 2.97.0: who recorded it stands in the table above the two, once.
+  assert.match(dblTable(pair(side('P-0433', 'to-check', { by: '<b>x</b>' }), side('P-0431', 'confirmed'))), /<td>&lt;b&gt;x&lt;\/b&gt;<\/td>/);
+  assert.match(dblSide(side('<b>', 'to-check'), 0, 'a', side('P-0431', 'confirmed')), /<b>&lt;b&gt;<\/b>/);
 });
 
 test('the wiring: Reject on the card rejects through adminDecidePayment, after a question, with why; the undo question repeats the warning', () => {

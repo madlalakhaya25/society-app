@@ -406,6 +406,8 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .xbtn:active{background:var(--soft)}
 /* The offline bar and the "something went wrong" note (backend.js): always dark, with white words, in every look */
 .offbar{position:fixed;left:0;right:0;top:0;z-index:99;background:var(--alarm);color:var(--on-dark);text-align:center;padding:8px 16px;font:600 16px system-ui,sans-serif;display:none}
+/* 2.97.0: no bar while the page itself says there is no signal (ui.js failCard). An older phone without :has shows both. */
+body:has([data-why="offline"]:not(.hide *))>.offbar{display:none!important}
 .errnote{position:fixed;left:12px;right:12px;bottom:16px;z-index:99;background:var(--deep);color:var(--on-dark);border:1px solid var(--deep-line);border-radius:var(--r-s);padding:12px 16px;font:600 16px system-ui,sans-serif;display:none;box-shadow:var(--shadow-big)}
 
 /* ---------- 2.14.0: shared pieces, the same on both sites ---------- */
@@ -446,11 +448,22 @@ html.ic .msg.own::before{display:none}
 .hbox h3 .i{flex:none;width:24px;height:24px}
 .hbox.bad{border-color:var(--bad-line);background:var(--bad-bg)}
 .hbox.bad h3{background:var(--bad);color:var(--card)}
+/* 2.97.0: amber, wait or check first (money not seen in the bank yet, a slip to send again) */
+.hbox.warn{border-color:var(--warn-line);background:var(--warn-bg)}
+.hbox.warn h3{background:var(--warn);color:var(--card)}
 .hbin{padding:var(--s3) var(--s4) var(--s4);font-size:var(--fs-body);line-height:1.45;overflow-wrap:break-word}
 .hbin p{margin:0 0 var(--s2)}.hbin>:last-child{margin-bottom:0}
 .hbin .muted{color:inherit}
 .hline{margin:var(--s3) 0 0;padding:var(--s3);border-radius:10px;background:var(--card);color:var(--text)}
 .hline+p{margin-top:var(--s3)}
+/* 2.97.0: amounts in the panel (.hsum): the name on the left, the amount on the right, no colour square where a row has no part of the
+   bar. And a waiting period (.hwait): the days that passed (--link: the plain --blue is too faint on a night card), the days to go, and the words under the bar. */
+.hsum .hline li span{flex:1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--s3)}
+.hsum .hline li b{font-weight:400;color:var(--muted)}.hsum .hline li span{font-weight:700}
+.hl-none{visibility:hidden}
+.hl-past{background:var(--link)}.hl-togo{background:var(--soft);box-shadow:inset 0 0 0 1px var(--border)}
+.hwait .hl-b span:first-child{border-radius:7px 2px 2px 7px}.hwait .hl-b span:last-child{border-radius:2px 7px 7px 2px}.hwait .hl-b span:only-of-type{border-radius:7px}
+.hl-t.ends{justify-content:space-between;flex-wrap:wrap;gap:0 var(--s2)}.hl-t.ends b{color:var(--navy)}
 .hl-d,.hl-t{display:flex;line-height:1.4;font-size:var(--fs-small)}
 .hl-d i,.hl-t i{flex:0 99999 auto;min-width:0}
 .hl-d b,.hl-t span{flex:0 1 auto;text-align:center}
@@ -492,6 +505,10 @@ html.ic .rb.ro-differs::before{-webkit-mask-image:var(--ic-x);mask-image:var(--i
 .empty .eic{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--soft);color:var(--navy)}
 .empty .eic.ok{background:var(--ok-bg);color:var(--ok)}
 .empty .eic .i{width:28px;height:28px}
+/* 2.97.0: a page that could not be read (ui.js failCard): what is wrong in a bold line, then what to do, then one wide button */
+.empty .fct{font-size:var(--fs-big);font-weight:700;color:var(--navy)}
+.empty .fcw{font-weight:400;color:var(--muted);line-height:1.45}
+.failc .btn{width:100%;max-width:420px;margin-top:var(--s2)}
 .empty.loading .eic::after{content:'';width:28px;height:28px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--navy);animation:spn .9s linear infinite}
 @media (prefers-reduced-motion:reduce){.empty.loading .eic::after{animation-duration:3s}}
 

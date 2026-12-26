@@ -10,10 +10,11 @@
 // 2.71.0: Forget and Take off are small red outlined buttons beside the member (were full-width), as on the money screens.
 import { esc, R, fmtDate } from './format.js';
 import { S, $, superAdmin } from './state.js';
-import { view, backMoney, loading, run, toast, twoStep, empty } from './shell.js';
+import { view, backMoney, loading, run, toast, twoStep, empty, readFailed } from './shell.js';
 import { askText } from './todoitems.js';
 import { fromText } from './flags.js';
 
+let BAD = null; // why the register could not be read (2.97.0)
 let ALL = null; // the register as last loaded (payers and waiting suggestions)
 
 const BANK_LIST = ['', 'ABSA', 'FNB', 'Capitec', 'Nedbank', 'Standard Bank', 'TymeBank', 'Discovery', 'African Bank', 'Investec', 'Old Mutual', 'Postbank', 'Bidvest'];
@@ -39,7 +40,7 @@ export async function payersView() {
   $('py-q').oninput = () => paint();
   $('pa-go').onclick = () => run('adminPayerSave', { op: 'add', bp: $('pa-bp').value, payer: { name: $('pa-n').value, bank: $('pa-b').value, last4: $('pa-l').value, ref: $('pa-r').value } }, 'Saving…')
     .then((r) => { toast(`Added ${r.id}.`, 'done'); payersView(); }, (e) => toast(e));
-  try { ALL = await run('adminPayers', {}, false); } catch (e) { ALL = null; toast(e); }
+  try { ALL = await run('adminPayers', {}, false); } catch (e) { ALL = null; BAD = e; }
   paint();
   $('py-mem').ontoggle = () => { if ($('py-mem').open && !$('py-memlist').innerHTML) memory(); };
 }
@@ -54,7 +55,7 @@ async function memory() {
   const box = $('py-memlist');
   box.innerHTML = loading();
   let r;
-  try { r = await run('adminPayerMemory', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  try { r = await run('adminPayerMemory', {}, false); } catch (e) { readFailed(box, e, memory); return; }
   box.innerHTML = memoryHtml(r.rows) + (r.more ? `<p class="muted">And ${r.more} more.</p>` : '');
   box.querySelectorAll('[data-forget]').forEach((b) => { b.onclick = () => {
     const m = r.rows[Number(b.dataset.forget)], bp = b.dataset.bp;
@@ -78,7 +79,7 @@ function payerCard(p, i) {
 
 function paint() {
   const box = $('py-list'); if (!box) return;
-  if (!ALL) { box.innerHTML = '<p class="msg err">Could not load the register.</p>'; return; }
+  if (!ALL) { readFailed(box, BAD, payersView); return; }
   const q = ($('py-q').value || '').trim().toUpperCase();
   const list = ALL.payers.filter((p) => fits(p, q));
   const waiting = (ALL.items || ALL.suggestions).length; // 2.36.0: payers to check, one per payer

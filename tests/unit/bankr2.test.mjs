@@ -330,6 +330,6 @@ test('the doubles page: a pair with two bank lines shows why, with no Undo, and 
   assert.match(dblCard(x, 0), /data-dundo="0:a"/, 'without two lines: Undo as before');
   const html = dblCard({ ...x, twoLines: 'P-0431 and P-0433 each have their own bank line (R75.00 on 2026-11-29 and R75.00 on 2026-11-29). They are two real payments, not the same money.' }, 0);
   assert.doesNotMatch(html, /data-dundo/);
-  assert.match(html, /Has its own bank line: not undone as a copy\./);
+  assert.match(html, /Not undone as a copy\./); // why (each its own bank line) is said once, in the box above the two (2.97.0)
   assert.match(html, /each have their own bank line/);
 });

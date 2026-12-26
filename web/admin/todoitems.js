@@ -21,7 +21,7 @@ import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiti
 import { changeCard, alsoRows, sameNameRows, noWaitNow } from './famchange.js';
 import { planHtml, sourceText, topUpCardHtml } from './record.js';
 import { S, $, full, superAdmin, aloneNow } from './state.js';
-import { icon } from './ui.js';
+import { icon, clearStop } from './ui.js';
 import { payerCheckLine } from './flags.js';
 import { fixTwo, asksOther, tapTwice } from './adminnav.js';
 import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
@@ -924,17 +924,18 @@ function holdsHtml(x) {
 /**
  * The ✗ and ✓ on a request card, problems first (2.18.0). 2.94.0 (the owner, 26 Dec 2026: "the timeline thing, with clear stop"):
  *   1. one red bar "This cannot be approved" with everything that stops it (holds.js badLines, each stop said once); for a support hold
- *      its dates as a timeline (deathHold), or the server's words when the request has no times;
+ *      its dates as a timeline (deathHold), or the server's words when the request has no times. 2.97.0: names that do not match are a
+ *      stop too, but not in this bar: their own box (nameHoldHtml, always there on a name hold) says it, with the names and the steps;
  *   2. "Please check" (gold): the other ✗. They do not stop it, but two different full admins must approve it;
  *   3. the checks passed, folded ("6 checks are fine").
  * On an approved request nothing stops it any more, so there is no red bar. 2.56.1: in plain words (checkWords).
  */
 function checksHtml(x) {
   const all = badLines(x, x.waitBlock ? waitBlockText(x) : ''), open = ['pending', 'disputed'].includes(x.status), d = open && deathHold(x);
-  const stops = open ? all.filter((c) => c.kind) : [], see = all.filter((c) => !stops.includes(c)), p = (t) => `<p>${esc(checkWords(t))}</p>`;
+  const stops = open ? all.filter((c) => c.kind) : [], bar = stops.filter((c) => c.kind !== 'names'), see = all.filter((c) => !stops.includes(c)), p = (t) => `<p>${esc(checkWords(t))}</p>`;
   const held = d ? deathHoldWords(d).map(p).join('') + deathHoldHtml(d, x.dateOfDeath, esc) : stops.filter((c) => c.kind === 'hold').map((c) => p(c.t)).join('');
   const passed = x.passed ? x.passed.split(/; (?!undone on )/) : []; // "Was marked as left … by mistake; undone on …" is one check
-  return `${stops.length ? `<section class="hbox bad"><h3>${icon('stop')}<span>This cannot be approved</span></h3><div class="hbin">${held}${stops.filter((c) => c.kind !== 'hold').map((c) => p(c.t)).join('')}
+  return `${bar.length ? `<section class="hbox bad"><h3>${icon('stop')}<span>This cannot be approved</span></h3><div class="hbin">${held}${bar.filter((c) => c.kind !== 'hold').map((c) => p(c.t)).join('')}
       ${stops.some((c) => c.kind === 'hard') ? '<p class="muted">As it was when the death was reported. The app checks again when you save.</p>' : ''}</div></section>` : ''}
     ${see.length ? `<div class="msg warn pchk"><span class="mh">${open ? 'Please check' : 'To check when it was reported'}</span>${see.map((c) => p(c.t)).join('')}${open && !stops.length ? '<p class="muted">Two different full admins must approve this one.</p>' : ''}</div>` : ''}
     ${passed.length ? `<details class="okchk"><summary>${icon('check')}<span>${passed.length === 1 ? '1 check is fine' : `${passed.length} checks are fine`}</span></summary><ul class="checks ok il">${passed.map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul></details>` : ''}`;
@@ -1134,7 +1135,7 @@ function nameHoldHtml(x, i) {
       <button class="btn bad" type="button" data-nhreject="${i}">Ask to reject</button></details>`;
   // 2.17.2: the third choice opens the card's "Replace the death certificate" fold (replaceCertHtml), so there is one form.
   const newCert = `<button class="nhpick" type="button" data-rcopen="${i}" aria-controls="rcf${i}">The family sent a new certificate</button>`;
-  return `<div class="card nhbad namehold"><div class="nhhead">${icon('warn')}<p><b>Names do not match</b><small>It cannot be approved until this is sorted.</small></p></div>
+  return clearStop('bad', 'Names do not match', `<p>It cannot be approved until this is sorted.</p>
     ${namesCmpHtml(v.list, h.certSurname, h.certNames, 'On the family list', 'On the death certificate')}
     <ul class="il nhparts">${v.parts.map((p) => `<li class="${p.ok ? 'yes' : 'no'}">${esc(p.text)}</li>`).join('')}</ul>
     <p class="muted">${esc(who)}${h.at ? ', ' + esc(fmtWhen(h.at)) : ''}. Only the certificate counts: the surname and at least one first name must match the family list.</p>
@@ -1142,7 +1143,7 @@ function nameHoldHtml(x, i) {
     ${disagreedHtml(h)}
     <ol class="nhsteps"><li><b>Phone ${esc(first(x.claimant))}.</b> Tell them kindly the names are being checked. Ask if a wrong or unclear certificate was sent.
       ${phoneHtml(x, i)}${lastCallHtml(x)}${familyAnswers(x)}</li>
-    <li><b>Then choose one.</b>${full() ? misread + reject + newCert : '<p class="muted">A full admin decides it.</p>'}</li></ol></div>`;
+    <li><b>Then choose one.</b>${full() ? misread + reject + newCert : '<p class="muted">A full admin decides it.</p>'}</li></ol>`, { cls: 'namehold' });
 }
 /**
  * An ask to reject a held request, waiting for a second full admin (2.18.0): "Reject: 1 of 2 admins", who asked, when and why,

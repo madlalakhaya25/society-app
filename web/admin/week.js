@@ -11,7 +11,7 @@
 // "More numbers" fold (admin workload, busy hours, funnels, most used screens, top refusals) is in More > App health (health.js).
 import { esc, R } from './format.js';
 import { S, $, full } from './state.js';
-import { view, backMore, loading, run, toast, shareWa } from './shell.js';
+import { view, backMore, loading, run, toast, shareWa, readFailed } from './shell.js';
 import { monthHtml, monthChoices } from './claudeflags.js';
 import { signInTrouble, weekTiles } from './adminnav.js'; // 2.91.2: the four numbers at the top
 
@@ -32,7 +32,7 @@ export async function weekView() {
   S.cur = 'week';
   let w;
   const weekly = run('adminWeekly', {}, false).catch(() => null);
-  try { w = await run('adminThisWeek', {}, false); } catch (e) { $('wk').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
+  try { w = await run('adminThisWeek', {}, false); } catch (e) { readFailed($('wk'), e, weekView, { sure: true }); return; }
   const trouble = signInTrouble(((await weekly) || {}).text);
   const box = $('wk'); if (!box) return;
   const top = Math.max(1, ...w.days.map((d) => d.amount));
@@ -54,6 +54,6 @@ export async function weekView() {
   // 2.84.2: Claude's month in numbers (adminClaudeFlags op month), read only when the fold is opened or the month changes.
   const cm = $('wk-cm'), cmm = $('wk-cmm');
   const month = () => { const n = $('wk-cmn'); if (!n) return; n.innerHTML = loading();
-    run('adminClaudeFlags', { op: 'month', month: cmm.value }, false).then((r) => { n.innerHTML = monthHtml(r); }, (e) => { n.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; }); };
+    run('adminClaudeFlags', { op: 'month', month: cmm.value }, false).then((r) => { n.innerHTML = monthHtml(r); }, (e) => readFailed(n, e, month, { sure: true })); };
   if (cm) { cm.addEventListener('toggle', () => { if (cm.open && !cm.dataset.got) { cm.dataset.got = '1'; month(); } }); cmm.onchange = month; }
 }

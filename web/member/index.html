@@ -38,6 +38,8 @@
   <div class="msg warn hide" id="otherbp" role="alert"></div>
   <div class="langrow hide" id="langrow"><label for="lang">Language · Ulimi · Puo</label><select id="lang"></select></div>
   <div class="msg note hide" id="outbox" role="status"></div>
+  <!-- 2.97.0: a payment kept on this phone until there is signal (app.js outboxNote) -->
+  <div class="hide" id="kept"><div class="hbox"><h3><svg class="i" aria-hidden="true"><use href="#i-mark"/></svg><span>Kept on this phone</span></h3><div class="hbin"><p id="kept-n"></p><button class="btn btn2" type="button" data-trynow>Try now</button><p class="kept-say hide" role="status">It could not be sent now. It is still kept on this phone.</p></div></div></div>
   <p class="lead only-out">Choose what you want to do.</p>
   <div class="acct hide" id="acct" aria-live="polite"></div>
   <div class="msg notice own hide" id="notice" role="note"></div>
@@ -215,6 +217,7 @@
 <section class="card hide" id="v-pay">
   <h1 tabindex="-1">Pay</h1>
   <div class="st paused hide" id="pay-hold" role="status"></div>
+  <div id="pay-fail"></div>
   <div id="pay-body">
     <div id="pay-none" class="empty hide"><span class="eic ok" aria-hidden="true"><svg class="i"><use href="#i-tick"/></svg></span><p>Nothing to pay right now. Thank you!</p></div>
     <p id="pay-uptodate" class="msg ok hide"></p>
@@ -282,6 +285,7 @@
 <!-- 2.52.0: someone a member asked for help opens their link (?buddy=…). Not signed in; only what they need to pay. -->
 <section class="card hide" id="v-buddy">
   <h1 tabindex="-1">Help with a contribution</h1>
+  <div id="bud-fail"></div>
   <div id="bud-body" class="hide">
     <p id="bud-who" class="bud-who"></p>
     <p class="hint">You and they settle this between yourselves. The society cannot give this money back to you.</p>
@@ -310,6 +314,7 @@
 <!-- 2.81.0: a member opens their own pay link (?pay=…), sent by an admin on WhatsApp. Not signed in; only what they need to pay. -->
 <section class="card hide" id="v-paylink">
   <h1 tabindex="-1">Your payment</h1>
+  <div id="pl-fail"></div>
   <div id="pl-body" class="hide">
     <p id="pl-who" class="bud-who"></p>
     <p class="hint" id="pl-keep"></p>
@@ -475,9 +480,10 @@
   <div class="okicon" id="ok-icon" aria-hidden="true"><svg class="tick" viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-16"/></svg></div>
   <h1 tabindex="-1" id="ok-h">Request received</h1>
   <div class="msg ok" id="ok-box"></div>
+  <div class="hide" id="ok-kept"><div class="hbox"><h3><svg class="i" aria-hidden="true"><use href="#i-mark"/></svg><span>Kept on this phone</span></h3><div class="hbin"><p>Open the app again with signal and your payment will be sent. Sign in if asked. It counts from when it reaches us. Do not pay this money again.</p><button class="btn btn2" type="button" data-trynow>Try now</button><p class="kept-say hide" role="status">It could not be sent now. It is still kept on this phone.</p></div></div></div>
   <p style="margin-top:16px" id="ok-what"></p>
   <p id="ok-next"></p>
-  <p class="hint">Tip: take a screenshot of this page so you have the number.</p>
+  <p class="hint" id="ok-tip">Tip: take a screenshot of this page so you have the number.</p>
   <a class="btn btn2" id="ok-wa" href="#" target="_blank" rel="noopener">Send the number to my WhatsApp</a>
   <button class="btn" type="button" data-go="home">Back to start</button>
 </section>

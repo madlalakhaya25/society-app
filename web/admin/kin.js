@@ -4,7 +4,7 @@
 // The server decides everything here again.
 import { esc, fmtDate, first, nameCase, wa } from './format.js';
 import { $, full } from './state.js';
-import { run, toast, kv, linkOut, wireCopy, twoStep, sentToSecond, pageCheck } from './shell.js';
+import { run, toast, kv, linkOut, wireCopy, twoStep, sentToSecond, pageCheck, readFailed } from './shell.js';
 import { reasonHtml } from './reasons.js';
 
 const day = (d) => (d ? fmtDate(new Date(d + 'T12:00:00+02:00')) : '');
@@ -29,7 +29,8 @@ export function kinWire(m, again) {
   if ($('kin-link')) $('kin-link').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp: m.bp, op: 'link' }, 'Making a link…').then((r) => { $('kin-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy($('kin-out')); }, err));
   if ($('kin-undo')) $('kin-undo').onclick = () => pageCheck([['kin-u', 'reason', 'Choose why, or type it.']]) && run('adminKin', { op: 'undo', bp: m.bp, reason: $('kin-u').value }, 'Sending…').then((r) => { sentToSecond(r); again(); }, err);
   const box = $('kin-box');
-  if (box) run('adminKin', { op: 'see', bp: m.bp }, false).then((r) => { if ($('kin-box') === box) paint(box, m, r, again); }, (e) => { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; });
+  const see = () => run('adminKin', { op: 'see', bp: m.bp }, false).then((r) => { if ($('kin-box') === box) paint(box, m, r, again); }, (e) => readFailed(box, e, see));
+  if (box) see();
 }
 
 function paint(box, m, r, again) {

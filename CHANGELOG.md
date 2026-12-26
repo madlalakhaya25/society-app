@@ -2,6 +2,45 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.97.0] - 2026-12-26
+
+**Seven pages say what is wrong, why, and what to do** (the owner, 26 Dec 2026: "not have generic warning and errors"). The clear stop of
+2.94.0 (a coloured bar with an icon, a white panel) in place of a plain warning or error box. Looks and words only: no rule, limit, sum or
+permission changed, and every amount and date is the server's own, as before.
+
+### For members
+- **Your payments, not accepted:** the newest payment shows Sent, Not accepted, Counted, why, and the next step for that reason. "Send the
+  slip again" is there only when the slip could not be read or the amount was wrong; the others say who to speak to, or that nothing needs to
+  be done. Wherever a member could think of paying a second time, it says not to. A payment an admin recorded does not say "Sent". What an admin typed is never shown.
+- **My family, the 30 days:** a bar from the day the person was added to the day they are supported, with the days to go.
+- **No signal while sending:** "Kept on this phone": open the app again with signal, it counts from when it reaches us, do not pay this
+  money again, and Try now, on Home and right after sending. No green tick, because nothing was sent yet. A family's quiet Home keeps its one line. Trying twice never counts it twice.
+- **A page that cannot load:** a calm card that tells no signal, a fault on our side and signed out apart, with Try again. Back to a page that
+  cannot load says why too; it went to Home with no reason.
+- **"Counted twice"** now reads "This is the same money as another payment."
+
+### For admins
+- **Families to pay, not enough seen in the bank:** an amber stop, "Do not pay this yet": a bar of the money seen with a mark at this
+  payment, then seen, still to be seen, and the most it can be for now when filled in again. The payments not yet seen in the bank are in a fold.
+- **Families to pay, the bank account changed:** a red stop with the old and the new account side by side, last 4 digits only, "Phone the
+  family before you approve" and a phone button when we have their number. The full old number is no longer shown there.
+- **Possible doubles:** the two payments side by side; what is the same is marked in words, and which payment cannot be confirmed until you choose.
+- **A page that cannot load:** the same calm card. It takes the place of the pop-up of 2.96.0 on those pages, so a failure is said once. To do and Families to pay no longer say everything is done when the list could not be
+  read. "Nothing was changed" is said only where only reading failed, and never
+  about a member's payments.
+
+### The same thing is not said twice
+- **Your payments:** the reason of the payment in the box is not repeated in its row under it; a row without a box keeps its reason.
+- **My family:** why people wait is said once, not for every person. **No signal:** the red offline bar is not shown over a page that
+  already says "No signal right now".
+- **Possible doubles:** who sent each payment and the paid date are in the table only; each payment keeps when it reached us, what it paid
+  for and its buttons. **Families to pay:** who must phone, and which account was on file, are said once.
+- **Support requests, names that do not match:** the names box says it, in the same clear stop, and no red bar above it says it too. When
+  something else stops the request as well, the bar lists that and the names box follows.
+
+### Fixed
+- Your payments: a long reason under a payment ran off a small screen.
+
 ## [2.96.0] - 2026-12-26
 
 **One pop-up message on the admin site** (the owner's choice of 26 Dec 2026, the navy card). Admins only; members see nothing new. No rule,
