@@ -53,7 +53,7 @@ async function backJourneys(make, tok) {
   ok(await until(a, () => (document.getElementById('fq') || {}).value === 'mok' && !!document.querySelector('#fres [data-bp]')), 'admin: Back on a member returns to Find with the same words and results');
   // Money: the same scroll place.
   await go(a, 'calls'); await h1(a, 'Money'); await a.waitForTimeout(500); await a.evaluate(() => window.scrollTo(0, 400)); await go(a, 'ledger'); await h1(a, 'Money ledger'); await a.click('#app .back');
-  ok(await until(a, () => document.querySelector('#app h1').textContent === 'Money' && Math.abs(scrollY - 400) < 60), 'admin: Back returns to the same place on Money');
+  ok(await until(a, () => document.querySelector('#app h1').textContent === 'Money' && Math.abs(scrollY - 400) < 3), 'admin: Back returns to the same place on Money');
   // A picture page can be come back to, and a contribution that was closed is not.
   await a.evaluate(() => document.querySelector('#app [data-prog]').click()); await h1(a, 'Progress picture'); await go(a, 'find'); await seen(a, '#fq'); await a.goBack();
   ok(await h1(a, 'Progress picture'), "admin: the phone's Back returns to a picture page");
@@ -81,7 +81,7 @@ async function backJourneys(make, tok) {
   const s = await memberPage();
   await go(s, 'help'); await seen(s, '#v-help:not(.hide)'); await s.evaluate(() => { document.querySelectorAll('#v-help details')[2].open = true; window.scrollTo(0, 300); });
   await go(s, 'family'); await seen(s, '#v-family:not(.hide)'); await s.click('#v-family .backtop');
-  ok(await until(s, () => !document.getElementById('v-help').classList.contains('hide') && document.querySelectorAll('#v-help details')[2].open && Math.abs(scrollY - 300) < 60), 'member: Back returns to Help at the same place, with the row open');
+  ok(await until(s, () => !document.getElementById('v-help').classList.contains('hide') && document.querySelectorAll('#v-help details')[2].open && Math.abs(scrollY - 300) < 3), 'member: Back returns to Help at the same place, with the row open');
   await go(s, 'family'); await seen(s, '#v-family:not(.hide)'); await s.reload();
   ok(await seen(s, '#v-family:not(.hide)'), 'member: a refresh stays on Your family'); await s.click('#v-family .backtop'); ok(await seen(s, '#v-help:not(.hide)'), 'member: Back works after a refresh');
   // Pay, sent: Back and a refresh both go to the screen before Pay, never to its steps.

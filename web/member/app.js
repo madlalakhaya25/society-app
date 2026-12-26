@@ -1653,7 +1653,28 @@ function payTop() {
     : OWED.map((o) => row(o.amount, o.label, (late(o) ? ` <span class="muted">· ${esc(dueWords(o.due))}</span>` : '') + partTxt(o))).join('') + parts;
   return kind === 'pay' || kind === 'help';
 }
+/**
+ * 2.99.1: Pay that could not load shows only the card with Try again: with no bank details and nothing owed known, "I have paid. Next"
+ * led on to an empty form. PAY_READ: the member whose Pay was drawn on this visit to the app: with no signal later the steps stay, and
+ * a payment can still be kept on this phone. PAY_RUN: a slow read that ends after a newer one says and draws nothing.
+ */
+let PAY_READ = '', PAY_RUN = 0;
+/** Shows or hides everything on Pay but its name, Back and the card (#pay-fail). */
+function payReady(on) { $('pay-body').classList.toggle('hide', !on); if (!on) { $('pay-hold').classList.add('hide'); payDraw(); } }
+/** The card on Pay. With the steps still there, Try again never clears a payment begun since: the account is read and the card goes. */
+function payFail(e, from = null) {
+  if (!from && ME && PAY_READ === ME.bp) { payGo(1, false); from = { said: paySaid(), file: PICK.pay }; }
+  const begun = () => !!from && (PAY_AT > 1 || paySaid() !== from.said || PICK.pay !== from.file);
+  failBox($('pay-fail'), e, async () => { // never "Nothing was changed." about payments: it could read as "your payment did not go"
+    if (!begun()) return renderPay();
+    const mine = PAY_RUN += 1;
+    busy(true);
+    try { await loadAcct(); if (mine === PAY_RUN) $('pay-fail').innerHTML = ''; } catch (x) { if (mine === PAY_RUN) payFail(x, from); } finally { busy(false); }
+  });
+}
 async function renderPay() {
+  const mine = PAY_RUN += 1;
+  payReady(PAY_READ === ME.bp);
   $('e-pay').textContent = $('pay-fail').innerHTML = ''; clearPick('pay'); PAY_ONLY_HELP = () => false; payBigAsk(false);
   // 2.75.0 (the owner, 24 Dec 2026): nothing is ticked: the member chooses, so a cash deposit is not kept as EFT by mistake.
   document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = false; });
@@ -1662,7 +1683,9 @@ async function renderPay() {
   busy(true);
   let read = false; // 2.97.0: only a failed read gets the card with Try again
   try {
-    await loadAcct(); read = true;
+    await loadAcct();
+    if (mine !== PAY_RUN) return;
+    read = true; payReady(true);
     // Credit that payments waiting for a check would add (their stored plan, or ADVn for older ones): at most 6 contributions held.
     const levy = Number(SOC.levy || 0), paused = ME.status === 'active' && Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' && (ME.regFee || {}).due && ME.regFee.due.toMillis && ME.regFee.due.toMillis() < Date.now();
     const waitingCredit = ACCT.payments.reduce((t, p) => { if (p.status !== 'to-check') return t; return t + (p.plan ? Number(p.plan.credit || 0) : (p.items || []).filter((x) => /^ADV[1-6]$/.test(x)).reduce((a, x) => a + Number(x[3]) * levy, 0)); }, 0);
@@ -1761,10 +1784,10 @@ async function renderPay() {
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead || !!BOOST_ASKS.length);
     // A fresh Pay starts at step 1. Opened again from the phone's history at a later step, that entry becomes step 1 too.
     try { if (history.state && history.state.v === 'pay' && history.state.ps > 1) history.replaceState({ v: 'pay', d: history.state.d, at: history.state.at }, '', location.href); } catch { /* ignore */ }
-    payGo(1, false);
+    payGo(1, false); PAY_READ = ME.bp;
   } catch (e) {
     if (read) throw e;
-    failBox($('pay-fail'), e, renderPay); // never "Nothing was changed." about payments: it could read as "your payment did not go"
+    if (mine === PAY_RUN) payFail(e);
   } finally { busy(false); }
 }
 /**
@@ -1795,9 +1818,9 @@ function payGo(n, push = true, still = false) {
  */
 let PAY_AT = 1, PAY_SAID = '';
 const paySaid = () => JSON.stringify([$('pay-amt').value, $('pay-date').value, (document.querySelector('input[name="pay-how"]:checked') || {}).value || '', potAdd(), boostTicked().map((a) => a.no)]);
-/** Shows, hides or greys the steps for PAY_AT. True when they are side by side. */
+/** Shows, hides or greys the steps for PAY_AT. True when they are side by side (never while Pay could not load: payReady). */
 function payDraw() {
-  const side = sideBySide();
+  const side = sideBySide() && !$('pay-body').classList.contains('hide');
   $('v-pay').classList.toggle('side', side); $('v-pay').dataset.at = PAY_AT;
   payParts(PAY_AT, side).forEach((p, k) => { const s = $('pay-s' + (k + 1)); s.classList.toggle('hide', p.hide); s.classList.toggle('wait', p.wait); s.inert = p.wait; });
   return side;

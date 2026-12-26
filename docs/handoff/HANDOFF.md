@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **26 Dec 2026**, evening. Live: **2.98.0** (PR #383, laptop layout for the admin site), merged 26 Dec 2026. Open: **2.99.0** (PR #384, laptop layout for the member site).
+Last updated: **26 Dec 2026**, evening. Live: **2.99.0** (PR #384, laptop layout for the member site), merged 26 Dec 2026. Open: **2.99.1** (PR #385, two small faults).
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
@@ -14,10 +14,13 @@ Last updated: **26 Dec 2026**, evening. Live: **2.98.0** (PR #383, laptop layout
   `sidemenu.js` (left menu), `beside.js` (list with the opened one beside it) and `todowide.js` (To do in two columns). A row shown by itself
   is never opened: no claim, no slip, no server call, also after Back. A list that scrolls on its own needs `data-scrolls` (`keepplace.js`,
   the same file on both sites).
-- 2.99.0 laptop layout for the member site (`claude/laptop-member`): PR #384. The owner saw the pictures on 26 Dec and said yes to merging
+- 2.99.0 laptop layout for the member site (`claude/laptop-member`): merged, PR #384. The owner saw the pictures on 26 Dec and said yes to merging
   when all tests are green; the new words (Home, Choose a file, Drop the slip here) are checked. All in `web/member/wide.css` (from 900px
   only) and `wide.js`; browser checks in `tests/screens/navwide.cjs`. A new member page needs nothing there unless it wants more than one
   column. Side by side on Pay, a step waits (`inert`) until Next, and a change after Next closes step 3 again (`app.js payGo`, `paySaid`).
+- 2.99.1 (`claude/pay-cannot-load`): PR #385, on top of 2.99.0. Pay that could not load is only the card with Try again (`app.js payReady`,
+  `payFail`; `PAY_READ` is the member whose Pay has loaded on this visit, who keeps the steps with no signal); Back lands on the pixel
+  (`keepplace.js` switches scroll anchoring off while it puts a page back).
 - 2.97.0 seven pages with a clear stop (`claude/seven-pages`): merged, PR #382, with the zu, xh, st and tn words (drafts).
   The second profile builds none of the new look.
 - The owner's standing yes: merge when all checks are green.
@@ -25,7 +28,8 @@ Last updated: **26 Dec 2026**, evening. Live: **2.98.0** (PR #383, laptop layout
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
-| 2.99.0 | #384 | The member site on a computer: a menu, Home in two parts, Pay side by side (open) |
+| 2.99.1 | #385 | Pay that could not load shows only the card; Back returns to the exact place (open) |
+| 2.99.0 | #384 | The member site on a computer: a menu, Home in two parts, Pay side by side |
 | 2.98.0 | #383 | The admin site has its own layout on a laptop |
 | 2.97.0 | #382 | Seven pages say what is wrong, why, and what to do |
 | 2.96.0 | #381 | One pop-up message on the admin site |
@@ -49,18 +53,18 @@ Last updated: **26 Dec 2026**, evening. Live: **2.98.0** (PR #383, laptop layout
   "Accept all".** Accept: P-0381, P-0382. Not seen: P-0003 (accepted already: the second admin must not confirm), P-0273, P-0316,
   P-0446. Look at the slip first: P-0076, P-0091, P-0166, P-0266, P-0270, P-0422, P-0440, P-0447, P-0459 (for the last six the likely line
   is tied to another payment). The confirm is by a different full admin, never the owner.
-- **The gap, statement to 26 Dec (R535.37, explained to the cent; P-1044 is confirmed).** Money out: the app has R558.72 more than the bank; money
-  in: R23.35 more. The right fixes first make the gap **bigger**, because money counted twice was hiding deposits not in the app.
-  - Suggested by Claude, waiting for two admins: bank fees R7.28 (Money out); undo P-0998 and P-0997 (Payments recorded twice); top-ups P-0490 R70
-    and P-0456 R20; Q-0168 (move P-0533); Q-0169 to Q-0171 (hand credit ties, BP-0330, BP-0007, BP-0186).
-  - Only **after** those two undos: tie each 29 Nov line to P-0283 / P-0289, then top up R15 / R75. Leave P-0289's seen mark until then.
+- **The gap, statement to 26 Dec: R25.37** on 26 Dec, 21:30 UTC (it was R535.37; bank R39,046.54, app R39,021.17). A small gap does not mean all
+  is matched: money missing on one side hides money missing on the other. Done that evening: P-1045 to P-1054 confirmed, top-ups of P-0456 and
+  P-0490, copies P-0997 and P-0998 undone, Q-0168 to Q-0171 confirmed.
+  - Waiting for two admins: bank fees R7.28 (Money out); the top-up of P-0289 (R75, suggested by Claude). With both, and P-0283's R15, the
+    app is about R57 above the bank: expected.
+  - P-0283 needs R15 more, but its bank line is still held by the undone copy P-0998 (so is P-0289's by P-0997), so it cannot be tied or topped up
+    from the line. Fix being built: 2.99.2 (`claude/undone-copy-line`). Never "Bring it back" on P-0997 or P-0998: it counts the money twice.
   - By hand: P-0634's date to 4 Dec 2026 (typed as 2024); undo M-0006, M-0007 and M-0009; undo M-0003, record R380 and give BP-0267 R75
     credit back. M-0008: keep, but no refund to BP-0007 (its reason names BP-0139's line).
   - By hand, too much in the app: P-0904 R150 (same slip as P-0916's line, marked "both real"), P-0316 R75, P-0273 R75, P-0345 R75 (BP-0151, the bank
     shows R75), P-0446 R75 (paid to another account; the owner decides). Look: P-0875 R75, P-0951 R150. P-0438 is BP-0139's line: undoing it
     makes BP-0007 owe L-0004, so the owner decides.
-  - The nine 25 Dec deposits (R620) are recorded as money paid ahead, the owner's yes: P-1045 to P-1053 (R40 each BP-0360, 0288, 0115, 0194, 0300,
-    0301, 0302, 0303; R300 BP-0078). They wait: a different full admin (not the owner) confirms them.
   - Admins only can close: 17 bank lines with no known owner (R1,705) and 21 "cash to an admin" payments with no bank line (R1,460).
 - Delete PR body footers on #362 and later by hand.
 - Close the 38 old deposits (Old deposits screen).
@@ -70,7 +74,7 @@ Last updated: **26 Dec 2026**, evening. Live: **2.98.0** (PR #383, laptop layout
 - Switch off "Super admin confirms alone" once 2 clean statements in a row.
 
 **Coming:**
-- The new look, 2.95.0 to 2.99.0 (above).
+- The new look, 2.95.0 to 2.99.1 (above).
 - Tidier screens: remaining UX items (move once-only tools, reason chips, remove noticeView).
 - Release 7: remove clean-up screens after 2 clean statements.
 - 31 Jan decisions: on-hold choices, Extra time, buddy/pay link, boost pot.
@@ -104,6 +108,7 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.99.1 | #385 | **Two small faults** (looks only, no rule or server change). Pay that could not load shows only the card with Try again; a payment begun is never cleared by Try again. Back returns to the exact place on both sites. |
 | 2.99.0 | #384 | **The member site on a computer** (from 900px; looks only, no rule or server change; phones unchanged). A menu for a signed-in member, never for a grieving family; Home in two parts; Pay's three steps side by side from 1100px; a slip dropped on its box takes the same checks as a chosen one. Files and rules: "In progress: the new look", above. |
 | 2.98.0 | #383 | **The admin site has its own layout on a laptop** (from 900px; looks only, no rule or server change; phones unchanged). Left menu, wide or slim; lists with the opened one beside them; To do and Money in two columns. Files and rules: "In progress: the new look", above. |
 | 2.97.0 | #382 | **Seven pages say what is wrong, why, and what to do** (looks and words; no rule, sum or server check changed). `ui.js`: `clearStop` (one component with 2.94.0's `.hbox`, plus `warn`), `failKind`/`failCard`/`showFail` (no signal, weak, our side, signed out, the server's own words; `sure: true` adds "Nothing was changed.", only for a list never drawn again after a save). Admin: `readFailed` in `shell.js`, `moneystop.js` (bar of money seen, account changed), `dblTable` in `doubles.js`. Member: `payreasons.js` `PAY_NEXT` (heading, next step, button per reason; every one where a member could think of paying again says not to, and so does `#kept`; no "Nothing was changed." about payments; no "Sent" step on a payment an admin recorded or a top-up), `memberux.js` `waitBar`, `#kept` and Try now. Nothing twice (the owner): `payRow(p, boxed)` leaves out a reason the box says, `dblSide` what `dblTable` says, `checksHtml` the names stop that `nameHoldHtml` (now a `clearStop`) says, `.offbar` hides over a "no signal" card (`data-why`). Test: `unit/clearstop`. |

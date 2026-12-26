@@ -92,3 +92,23 @@ test('both sites use the same keepplace.js, and keep it for offline', () => {
   for (const f of ['todo', 'members', 'approvals', 'beside']) assert.match(src(`admin/${f}.js`), /data-scrolls=|dataset\.scrolls/, f);
   assert.match(src('member/keepplace.js'), /details:not\(\[data-fold\]\):not\(\.how\)/, 'Back never plays a how-to video (data)');
 });
+
+test('2.99.1: the browser\'s own scroll anchoring is off only while Back puts the page back', async () => {
+  const el = (y = 0) => ({ style: { overflowAnchor: '' }, scrollTop: y }), html = el(), list = el(), on = {}, was = {};
+  const fake = {
+    window: { scrollY: 0, scrollTo: (_, y) => { fake.window.scrollY = y; }, addEventListener: (a, f) => { on[a] = f; }, removeEventListener: (a) => { delete on[a]; } },
+    document: { documentElement: html }, CSS: { escape: (s) => s }, MutationObserver: class { observe() {} disconnect() {} },
+  };
+  for (const k of Object.keys(fake)) { was[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: fake[k], configurable: true, writable: true }); }
+  try {
+    const { putBack, stopPutBack } = await import('../../web/member/keepplace.js');
+    const root = { querySelectorAll: () => [], querySelector: (q) => (q === '[data-scrolls="found"]' ? list : null) };
+    const place = { y: 300, lists: [['found', 80]], open: [], fields: [], press: [] }, off = () => [html.style.overflowAnchor, list.style.overflowAnchor];
+    const back = async (o) => { putBack(root, place, o); await null; assert.deepStrictEqual([off(), fake.window.scrollY, list.scrollTop], [['none', 'none'], 300, 80]); };
+    for (const act of ['pointerdown', 'touchstart', 'wheel', 'keydown']) { await back(); on[act](); assert.deepStrictEqual([off(), Object.keys(on)], [['', ''], []], act); }
+    await back(); stopPutBack(); assert.deepStrictEqual(off(), ['', ''], 'another page opened');
+    await back(); await back(); stopPutBack(); assert.deepStrictEqual(off(), ['', ''], 'Back twice');
+    await back({ ms: 5 }); await new Promise((r) => setTimeout(r, 30)); assert.deepStrictEqual(off(), ['', ''], 'the time is over');
+  } finally { for (const k of Object.keys(was)) { if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete globalThis[k]; } }
+  assert.doesNotMatch(src('member/theme.css') + src('admin/theme.css'), /overflow-anchor/, 'nowhere else');
+});
