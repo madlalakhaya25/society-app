@@ -469,6 +469,8 @@ function copiesList(nos) {
   return list;
 }
 const CHANGED = (no) => `${no} changed a moment ago: open the list again.`;
+/** 2.89.1: is the suggestion (robotUndo) still what the admin agreed to: the same press, the same payment it copies, the same accept (or none)? */
+const asAgreed = (want, u, step) => !!want && want.step === step && want.copyOf === (u && u.copyOf) && Number(want.acceptedAt || 0) === (rules.toMs(((u && u.accepted) || {}).at) || 0);
 /** The email of the admin Claude works for (robot.js), or ''. */
 const bossEmailOf = (boss) => String((boss && boss.email) || '').toLowerCase();
 const allCallsOf = async (sid) => (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -479,7 +481,7 @@ async function copiesDry(sid, society, list, calls, admin, boss) {
   for (const no of list) {
     try {
       const s = await openCopy(sid, no, (p) => undoStep(p, admin, boss));
-      results.push({ ...(await undoDry(sid, society, no, { chain, calls })), copyOf: s.copyOf, step: s.press.step, notYou: s.press.block });
+      results.push({ ...(await undoDry(sid, society, no, { chain, calls })), copyOf: s.copyOf, acceptedAt: rules.toMs((s.accepted || {}).at) || 0, step: s.press.step, notYou: s.press.block });
     } catch (e) {
       results.push({ no, ok: false, error: String((e && e.message) || e).slice(0, 300) });
     }
@@ -490,6 +492,7 @@ async function copiesDry(sid, society, list, calls, admin, boss) {
 /**
  * Each on its own, by what this admin's press does (undorules.undoStep; boss: the email of the admin Claude works for): accepted (nothing
  * undone) or undone with the normal undo and the suggestion's reason. two (a fix asked before 2.34.0): two people decided it already.
+ * expect: { [no]: { step, copyOf, acceptedAt } }, what the admin saw and agreed to: compared here and again in each save (2.89.1).
  */
 export async function undoCopies(sid, admin, society, list, { boss = '', two = false, expect = {}, cannot = new Map() } = {}) {
   const calls = await allCallsOf(sid);
@@ -499,21 +502,23 @@ export async function undoCopies(sid, admin, society, list, { boss = '', two = f
       const s = await openCopy(sid, no, (p) => (two ? null : undoStep(p, admin, boss)));
       notOwnBp(admin, s.bp, `undoing ${no}`); // never for their own membership
       if (!two && s.press.block) fail(s.press.block);
-      if (!two && expect[no] && expect[no] !== s.press.step) fail(CHANGED(no));
+      const want = two ? null : expect[no] || null;
+      if (want && !asAgreed(want, s, s.press.step)) fail(CHANGED(no));
       // Never accepted when undoing it would be refused (as Approvals: the dry run first); undoing asks all of it again in its save.
       if (!two && s.press.step === 'accept' && cannot.has(no)) fail(cannot.get(no));
-      if (!two && s.press.step === 'accept') { await acceptCopy(sid, admin, no); results.push({ no, ok: true, accepted: true, bp: s.bp, copyOf: s.copyOf }); continue; }
+      if (!two && s.press.step === 'accept') { await acceptCopy(sid, admin, no, want || { step: 'accept', copyOf: s.copyOf }); results.push({ no, ok: true, accepted: true, bp: s.bp, copyOf: s.copyOf }); continue; }
       let alone = null;
       const oRef = db().doc(`societies/${sid}/payments/${s.copyOf}`);
       const check = async (tx, p) => {
         const s2 = p && p.robotUndo && !p.robotUndo.dismissed ? p.robotUndo : null;
+        if (s2 && s2.copyOf !== s.copyOf) fail(CHANGED(no)); // 2.89.1: a copy of another payment now, not what was read
         const b = copyBlock(p, (await tx.get(oRef)).data(), s2, keptPair(await tx.get(pairRef(sid, no, s.copyOf))));
         if (b) fail(b);
         if (two) return;
         // 2.89.0: who undoes it, as this save reads it: taken back or suggested again meanwhile, it waits to be accepted again.
         const now = undoStep(p, admin, boss);
         if (now.block) fail(now.block);
-        if (now.step !== 'undo') fail(CHANGED(no));
+        if (now.step !== 'undo' || (want && !asAgreed(want, s2, now.step))) fail(CHANGED(no));
         alone = now.alone ? aloneMark(admin) : null;
       };
       const r = await undoPayment(sid, admin, society, { no, reason: s.reason, pair: s.copyOf }, { check, calls, mark: () => alone });
@@ -531,13 +536,15 @@ export async function undoCopies(sid, admin, society, list, { boss = '', two = f
 /**
  * Accept one of Claude's undo suggestions (2.87.0, step A in Approvals; 2.89.0: also the first press under Payments recorded twice): kept on
  * the suggestion, in a save, checked there (undorules.undoAcceptBlock, and that it is still a copy). Nothing is undone.
+ * want (2.89.1): what the admin agreed to on To do (undoCopies' expect), compared in the save too.
  */
-export async function acceptCopy(sid, admin, no) {
+export async function acceptCopy(sid, admin, no, want = null) {
   const ref = db().doc(`societies/${sid}/payments/${no}`);
   await db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data(), s = (p && p.robotUndo) || {};
     const block = undoAcceptBlock(p, admin);
     if (block) fail(block);
+    if (want && !asAgreed(want, s, 'accept')) fail(CHANGED(no));
     const b = copyBlock(p, (await tx.get(db().doc(`societies/${sid}/payments/${s.copyOf}`))).data(), s, keptPair(await tx.get(pairRef(sid, no, s.copyOf))));
     if (b) fail(b);
     tx.update(ref, { robotUndo: { ...s, accepted: { by: admin.name, byEmail: admin.email, at: new Date() } } });

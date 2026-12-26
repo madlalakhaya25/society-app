@@ -400,12 +400,12 @@ export function rowCheck(r, { lines = new Map(), requests = new Map(), others = 
 
 /**
  * Every open booking, checked in id order (pure). Two bookings that name the same part of a line, or two fees for the same part of
- * a request, cannot both be right: the later one is by hand, without being checked. own: the asking admin's own BP number: a payout
+ * a request, cannot both be right: the later one is by hand, without being checked. own: the asking admin's own BP number, or a list: a payout
  * fee for their own family is by hand (a different super admin asks). Returns { ok, hand, gone, wait } (each: row + check).
  */
 export function planRows(rows, facts, { own = '' } = {}) {
   const out = { ok: [], hand: [], gone: [], wait: [] };
-  const taken = new Map(), fees = new Map(), mine = String(own || '').toUpperCase();
+  const taken = new Map(), fees = new Map(), mine = [own].flat().map((b) => String(b || '').toUpperCase()).filter(Boolean);
   for (const r of [...(rows || [])].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const c = rowCheck(r, facts);
     const named = (c.parts || (r.items || []).map((i) => ({ key: i.key, part: i.part }))).map((p) => `${p.key}:${p.part}`);
@@ -413,7 +413,7 @@ export function planRows(rows, facts, { own = '' } = {}) {
     const feeKey = r.kind === 'payoutFee' ? entryId(r) : '';
     if (clash) { out.hand.push({ ...r, why: `bank line ${shortKey(clash)} is also in ${taken.get(clash)}: one of the two is wrong, check by hand` }); continue; }
     if (feeKey && fees.has(feeKey)) { out.hand.push({ ...r, why: `${fees.get(feeKey)} books the same fee: one of the two is wrong, check by hand` }); continue; }
-    if (c.state === 'ok' && mine && String(c.bp || '').toUpperCase() === mine) { out.hand.push({ ...r, why: 'your own membership: a different super admin must ask for it' }); continue; }
+    if (c.state === 'ok' && mine.includes(String(c.bp || '').toUpperCase())) { out.hand.push({ ...r, why: 'your own membership: a different super admin must ask for it' }); continue; }
     if (c.state !== 'ok') { out[c.state].push({ ...r, why: c.why }); continue; }
     named.forEach((k) => taken.set(k, r.id));
     if (feeKey) fees.set(feeKey, r.id);

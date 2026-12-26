@@ -6,7 +6,7 @@
 // name, number and amount is invented.
 import test from 'node:test';
 import assert from 'node:assert';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { adminApprovals, adminApprovalOpen, adminApprovalsDecide } from '../../supabase/functions/api/lib/adminapprovals.js';
@@ -14,7 +14,7 @@ import { adminProposalAdd } from '../../supabase/functions/api/lib/adminproposal
 import { ROBOT_ACTIONS, ROBOT_EMAIL, robotMay } from '../../supabase/functions/api/lib/robot.js';
 import { ACTION_NAMES } from '../../supabase/functions/api/lib/app.js';
 
-import { mayAlone, aloneOn, isAlone, ownKnown, aloneFix, aloneMark, ALONE_NOT, ALONE_WORDS } from '../../supabase/functions/api/lib/alone.js';
+import { mayAlone, aloneOn, isAlone, ownKnown, ownBps, isOwnBp, aloneFix, aloneMark, ALONE_NOT, ALONE_WORDS } from '../../supabase/functions/api/lib/alone.js';
 import * as P from '../../supabase/functions/api/lib/proposals.js';
 import { adminProposalDecide, adminProposals, adminProposalOpen } from '../../supabase/functions/api/lib/adminproposals.js';
 import { adminSetSuperAlone } from '../../supabase/functions/api/lib/adminsuper.js';
@@ -310,7 +310,7 @@ test('or states in the same step that they are not a member: kept on their recor
   assert.strictEqual(docs[S].superAlone.on, false);
 });
 
-test('the BP number cleared later, with no statement: not alone any more, at once, also after an earlier statement', async () => {
+test('the BP number cleared later: not alone any more, at once, also after an earlier statement; only a different owner lets it go', async () => {
   noBp();
   await adminSetSuperAlone(as('owner', { on: true, reason: 'balancing', notMember: true }));
   await adminSetAdmin(as('owner', { email: 'owner@test.local', name: 'Admin owner', role: 'full', bp: 'BP-0009' }));
@@ -322,10 +322,59 @@ test('the BP number cleared later, with no statement: not alone any more, at onc
   assert.strictEqual(pay('P-0601').status, 'to-check');
   // It is on already: the statement alone is kept and logged, and nothing else changes.
   const was = docs[S].superAlone;
+  await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'I left the society', notMember: true })), /You had a BP number here before/);
+  docs[S].owners = ['owner@test.local', 'a@test.local'];
+  await adminSetAdmin(as('a', { email: 'owner@test.local', name: 'Admin owner', role: 'full', bp: '' }));
+  assert.deepStrictEqual([docs[SOWN].hadBp, (await caller()).alone], [[], undefined], 'still nothing until they state it');
   await adminSetSuperAlone(as('owner', { on: true, reason: 'I left the society', notMember: true }));
   assert.deepStrictEqual([docs[S].superAlone, (await caller()).alone], [was, true]);
   assert.ok(logs('Super admin confirms alone').some((l) => /It was on already\. Admin owner states: not a member/.test(l.details)));
   await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'again', notMember: true })), /already on/);
+});
+
+test('2.89.1: nobody passes "never your own membership" by taking their own BP number off (the exact steps of the review)', async () => {
+  noBp(); docs[SOWN].bp = 'BP-0009'; on();
+  const self = (bp) => adminSetAdmin(as('owner', { email: 'owner@test.local', name: 'Admin owner', role: 'full', bp }));
+  waiting('P-0701', { bp: 'BP-0009', recordedBy: 'a@test.local' });
+  await assert.rejects(decide('owner', 'P-0701'), /your own membership/);
+  // 1. They clear their own number. 2. They state that they are not a member.
+  await self('');
+  assert.deepStrictEqual([docs[SOWN].bp, docs[SOWN].hadBp], ['', ['BP-0009']]);
+  await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'balancing', notMember: true })), /You had a BP number here before/);
+  assert.ok(!docs[SOWN].notMember);
+  await adminSetSuperAlone(as('owner', { on: false }));
+  await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'balancing', notMember: true })), /You had a BP number here before/);
+  await assert.rejects(decide('owner', 'P-0701'), /your own membership/);
+  // A statement put on the record some other way counts for nothing either.
+  assert.strictEqual(mayAlone({ superAlone: { on: true } }, { ...OWNER, bp: '', hadBp: ['BP-0009'], notMember: true }), false);
+  // Another member's number instead: both are theirs now. Their own again: only that one, and the one in between is kept.
+  await self('BP-0050');
+  assert.deepStrictEqual([docs[SOWN].bp, docs[SOWN].hadBp], ['BP-0050', ['BP-0009']]);
+  on();
+  assert.strictEqual((await caller()).alone, true);
+  await assert.rejects(decide('owner', 'P-0701'), /your own membership/);
+  assert.strictEqual(pay('P-0701').status, 'to-check');
+  await self('BP-0009');
+  assert.deepStrictEqual(docs[SOWN].hadBp, ['BP-0050']);
+  // Never sent to a page.
+  const got = await read({ email: 'a@test.local', email_verified: true }, { path: SOWN });
+  assert.deepStrictEqual([got.data.bp, 'hadBp' in got.data], ['BP-0009', false]);
+});
+
+test('2.89.1: every own-membership rule used while alone reads the earlier numbers too', () => {
+  const had = { ...ALONE, bp: '', hadBp: ['BP-0042'] }, now = { ...ALONE, bp: 'BP-0042' };
+  assert.deepStrictEqual([ownBps(had), ownBps({ ...had, bp: 'bp-0009' }), ownBps(null)], [['BP-0042'], ['BP-0009', 'BP-0042'], []]);
+  assert.deepStrictEqual([isOwnBp(had, 'BP-0042'), isOwnBp(had, ['BP-0001', 'bp-0042']), isOwnBp(had, 'BP-0001'), isOwnBp({}, ''), isOwnBp(had, undefined)], [true, true, false, false, false]);
+  const p = { no: 'P-0202', bp: 'BP-0042', robotUndo: { copyOf: 'P-0201' } };
+  const q = { no: 'Q-0001', kind: 'setAmount', status: 'accepted', accepted: { byEmail: 'a@test.local', by: 'Admin a' }, target: { payNo: 'P-0202', bp: 'BP-0042' }, change: {}, at: new Date() };
+  for (const who of [had, now]) {
+    assert.match(undoStep(p, who).block, /your own membership/);
+    assert.match(P.confirmBlock(q, who, {}), /your own membership/);
+    assert.match(P.acceptBlock({ ...q, status: 'proposed', accepted: null }, who), /your own membership/);
+  }
+  // No other file compares an admin's own number by itself any more.
+  const lib = new URL('../../supabase/functions/api/lib/', import.meta.url);
+  for (const f of readdirSync(lib).filter((x) => x.endsWith('.js'))) assert.ok(!/admin\.bp && |=== admin\.bp|own: admin\.bp|society, admin\.bp/.test(readFileSync(new URL(f, lib), 'utf8').replace(/\.\.\.\(admin\.bp \? /g, '').replace('[admin && admin.bp', '')), f);
 });
 
 test('the settings screen shows whose membership it is, saves the BP number the usual way, and has the tick', () => {
@@ -386,12 +435,9 @@ test('paying back credit, off and on: two steps by the same super admin only whi
   assert.strictEqual(docs[`${S}/members/BP-0061`].refund.alone, undefined);
 });
 
-test('the pages: the door and the member\'s page offer it only to a super admin who confirms alone; the member never sees the mark', async () => {
-  const mine = [{ bp: 'BP-0060', amount: 75, by: 'Admin owner', byEmail: 'owner@test.local' }];
-  assert.match(doorsOf({}, mine, 'owner@test.local')[0].sub, /A different full admin pays it/);
-  assert.match(doorsOf({}, mine, 'owner@test.local', true)[0].sub, /Open it to pay/);
+test('the pages: the member\'s page offers it only to a super admin who confirms alone; the member never sees the mark', async () => {
   const stop = { requests: [{ no: 'C-0001', status: 'approved', finishAsk: { by: 'Admin owner', byEmail: 'owner@test.local' } }] };
-  assert.match(doorsOf(stop, [], 'owner@test.local', true)[0].sub, /A different full admin confirms/, 'a family\'s payments: always two');
+  assert.match(doorsOf(stop, [], 'owner@test.local')[0].sub, /A different full admin confirms/, 'a family\'s payments: always two');
   assert.match(src('web/admin/members.js'), /own = r\.preparedByEmail === S\.me\.email, mine = own && !aloneNow\(\)/);
   world(); left('BP-0001', { refund: { amount: 75, bankRef: 'REF-01', alone: { by: 'Admin owner' } } });
   const got = await read({ role: 'member', member: true, bp: 'BP-0001', sid: SID }, { path: `${S}/members/BP-0001` });
@@ -468,8 +514,9 @@ test('undoStep: what a press does, for every admin, setting off and on', () => {
 test('To do: one normal full admin never undoes a copy, however often or however it is called; a different one does; Approvals agrees', async () => {
   world();
   const call = (who, extra = {}) => adminUndoRobotCopies(as(who, { nos: ['P-0202'], ...extra }));
+  const agreed = (step, x = {}) => ({ 'P-0202': { step, copyOf: 'P-0201', acceptedAt: new Date(pay('P-0202').robotUndo.accepted.at).getTime(), ...x } });
   assert.deepStrictEqual((await call('a')).accepted, ['P-0202']);
-  for (const extra of [{}, { expect: { 'P-0202': 'undo' } }, { alone: true, two: true }, { expect: { 'P-0202': 'accept' } }]) { const r = await call('a', extra); assert.deepStrictEqual([r.done, r.failed], [[], ['P-0202']], JSON.stringify(extra)); }
+  for (const extra of [{}, { expect: agreed('undo') }, { alone: true, two: true }, { expect: agreed('accept') }, { expect: { 'P-0202': 'undo' } }]) { const r = await call('a', extra); assert.deepStrictEqual([r.done, r.failed], [[], ['P-0202']], JSON.stringify(extra)); }
   assert.strictEqual(pay('P-0202').status, 'confirmed');
   // The same accept in Approvals: waiting for somebody else for a, to confirm for b.
   assert.strictEqual(row(await rowsOf('a'), 'undo:P-0202').state, 'yours');
@@ -479,10 +526,41 @@ test('To do: one normal full admin never undoes a copy, however often or however
   assert.deepStrictEqual([theirs.step, theirs.notYou, theirs.accepted.by, theirs.accepted.you], ['undo', '', 'Admin a', false]);
   assert.ok(!JSON.stringify(theirs).includes('@'), 'never an email');
   // What b agreed to must still be what happens: "Accept" on an older page never undoes it.
-  assert.match((await call('b', { expect: { 'P-0202': 'accept' } })).results[0].error, /changed a moment ago/);
+  assert.match((await call('b', { expect: agreed('accept') })).results[0].error, /changed a moment ago/);
+  // 2.89.1: nor for another accept than the one they saw, or a copy of another payment.
+  for (const x of [{ acceptedAt: 1 }, { acceptedAt: 0 }, { copyOf: 'P-0301' }, { copyOf: undefined }]) assert.match((await call('b', { expect: agreed('undo', x) })).results[0].error, /changed a moment ago/, JSON.stringify(x));
   assert.strictEqual(pay('P-0202').status, 'confirmed');
-  assert.deepStrictEqual((await call('b', { expect: { 'P-0202': 'undo' } })).done, ['P-0202']);
+  assert.deepStrictEqual((await call('b', { expect: agreed('undo') })).done, ['P-0202']);
   assert.deepStrictEqual([pay('P-0202').status, pay('P-0202').undoneAlone, alonelogs().length], ['undone', undefined, 0]);
+});
+
+test('2.89.1: the suggestion changes to a copy of another payment between the read and the save: nothing is accepted or undone', async () => {
+  for (const [who, step] of [['a', 'accept'], ['owner', 'undo']]) {
+    world(); if (step === 'undo') on();
+    docs[`${S}/payments/P-0203`] = conf('P-0203', 'BP-0042', { recordedBy: 'rec@test.local' });
+    const dry = (await adminUndoRobotCopies(as(who, { nos: ['P-0202'], dryRun: true }))).results[0];
+    assert.deepStrictEqual([dry.step, dry.copyOf, dry.acceptedAt], [step, 'P-0201', 0]);
+    // Claude suggests it again, as a copy of P-0203, just before this press is saved.
+    const inner = env.db.runTransaction; let once = true;
+    env.db.runTransaction = async (fn) => { if (once) { once = false; docs[`${S}/payments/P-0202`].robotUndo = { ...pay('P-0202').robotUndo, copyOf: 'P-0203' }; } return inner(fn); };
+    const r = await adminUndoRobotCopies(as(who, { nos: ['P-0202'], expect: { 'P-0202': { step: dry.step, copyOf: dry.copyOf, acceptedAt: dry.acceptedAt } } }));
+    assert.ok(!once);
+    assert.deepStrictEqual([r.done, r.accepted, r.failed], [[], [], ['P-0202']], step);
+    assert.match(r.results[0].error, /changed a moment ago/);
+    assert.deepStrictEqual([pay('P-0202').status, pay('P-0202').robotUndo.accepted], ['confirmed', undefined]);
+  }
+  assert.match(src('web/admin/copies.js'), /step: r\.step \|\| 'undo', copyOf: r\.copyOf, acceptedAt: r\.acceptedAt \|\| 0/);
+});
+
+test('2.89.1: a pair decided "Both are real" is in neither Approvals nor To do, so the line never says "counted below" for it', async () => {
+  world();
+  assert.deepStrictEqual([(await adminDoubles(as('a', {}))).copies.length, !!row(await rowsOf('a'), 'undo:P-0202')], [1, true]);
+  docs[`${S}/doubleChecks/P-0201+P-0202`] = { key: 'P-0201+P-0202', pair: ['P-0201', 'P-0202'], bp: 'BP-0042', decision: 'both-real', by: 'Admin b', at: new Date() };
+  const r = await rowsOf('a');
+  assert.deepStrictEqual([(await adminDoubles(as('a', {}))).copies.length, !!row(r, 'undo:P-0202'), r.counts.below.n], [0, false, 0]);
+  // Claude's note alone decides nothing.
+  docs[`${S}/doubleChecks/P-0201+P-0202`] = { key: 'P-0201+P-0202', pair: ['P-0201', 'P-0202'], robotNote: { text: 'x' } };
+  assert.ok(row(await rowsOf('a'), 'undo:P-0202'));
 });
 
 test('To do: accepted in Approvals counts here; the super admin alone only while on, and it is marked', async () => {

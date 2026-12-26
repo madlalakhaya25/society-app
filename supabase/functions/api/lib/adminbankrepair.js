@@ -12,6 +12,7 @@
 // statementLines doc (payNos, bp, and its moved history, as adminMoveBankLine does); an undo is the normal undo (admindoubles.js
 // undoPayment), so credit, contributions, holds and the ledger are handled as for Undo on one payment. One log line per row, one
 // summary line, and each row is marked done. Nothing about the money changes for a move.
+import { ownBps } from './alone.js'; // 2.89.1: also a BP number they took off themselves
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db } from './core.js';
@@ -189,7 +190,7 @@ async function recentlyDropped(sid) {
 /** The check (a dry run): for adminBankRepair and Fix the money's overview (2.41.0). Nothing is saved. */
 export async function bankRepairDry(sid, admin, society) {
   const before = Date.now();
-  const { plan, bpsOf } = await readPlan(sid, society, admin.bp);
+  const { plan, bpsOf } = await readPlan(sid, society, ownBps(admin));
   const { take, bps } = fit(plan.ok, bpsOf);
   const later = plan.ok.slice(take.length);
   const asked = { ok: take, hand: plan.hand, gone: plan.gone };
@@ -225,7 +226,7 @@ export const adminBankRepair = onCall(async (req) => {
 export async function makeBankRepairs(sid, admin, society, { items, left, before, reason } = {}) {
   const asked = (Array.isArray(items) ? items : []).map(String).filter((k) => /^(move|undo)-/.test(k));
   if (!asked.length) fail('Nothing was asked. Ask again from Repair tools.');
-  const { plan, lines, deposits, pays, calls, bpsOf } = await readPlan(sid, society, admin.bp, { before: Number(before) || 0 });
+  const { plan, lines, deposits, pays, calls, bpsOf } = await readPlan(sid, society, ownBps(admin), { before: Number(before) || 0 });
   const now = plan.ok.map(br.rowKey), want = [...asked, ...(Array.isArray(left) ? left.map(String) : [])];
   if (now.slice().sort().join(',') !== want.slice().sort().join(',')) {
     const gone = want.filter((k) => !now.includes(k)), extra = now.filter((k) => !want.includes(k));

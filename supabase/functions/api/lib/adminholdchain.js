@@ -8,6 +8,7 @@
 // transaction, with everything checked again. Money, credit, contributions and payments never change; the current hold
 // (onHold) is never changed (the rule only looks at past holds). Open support requests are checked against the holds again.
 // One log line per hold and one summary line. Run again, it finds nothing to change. Claude (the robot) can do none of it.
+import { ownBps } from './alone.js'; // 2.89.1: also a BP number they took off themselves
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db } from './core.js';
@@ -38,12 +39,12 @@ export function restoredMembers(payments = []) {
 }
 
 /**
- * The repair for the whole society (pure). members: with creditLog as the whole history. own: the asking admin's own BP (never in
+ * The repair for the whole society (pure). members: with creditLog as the whole history. own: the asking admin's own BP, or a list (never in
  * what they ask). Returns { fix: [{ bp, from, changes }], keep: [{ bp, callId, since, why }], refuse: [{ bp, why }] }.
  */
 export function holdChainPlan(members, payments, calls, society, { own = '' } = {}) {
   const byBp = new Map((members || []).map((m) => [m.bp, m]));
-  const mine = String(own || '').toUpperCase();
+  const mine = [own].flat().map((b) => String(b || '').toUpperCase()).filter(Boolean);
   const fix = [], keep = [], refuse = [];
   for (const r of restoredMembers(payments)) {
     const m = byBp.get(r.bp);
@@ -51,7 +52,7 @@ export function holdChainPlan(members, payments, calls, society, { own = '' } = 
     const plan = memberPlan(m, payments, calls, society, r);
     keep.push(...plan.keep.map((k) => ({ bp: r.bp, callId: k.callId, ...(k.also ? { also: k.also } : {}), since: k.since, why: k.why })));
     if (!plan.changes.length) continue;
-    if (mine && String(r.bp).toUpperCase() === mine) { refuse.push({ bp: r.bp, why: 'your own membership: a different super admin must ask for it' }); continue; }
+    if (mine.includes(String(r.bp).toUpperCase())) { refuse.push({ bp: r.bp, why: 'your own membership: a different super admin must ask for it' }); continue; }
     fix.push({ bp: r.bp, from: r.from, changes: plan.changes });
   }
   return { fix, keep, refuse };
@@ -88,7 +89,7 @@ export function summaryOf(plan) {
 /** The check (a dry run): for adminHoldChainRepair and Fix the money's overview (2.41.0). Nothing is saved. */
 export async function holdChainDry(sid, admin, society) {
   const d = await readAll(sid);
-  const plan = holdChainPlan(d.members, d.payments, d.calls, society, { own: admin.bp });
+  const plan = holdChainPlan(d.members, d.payments, d.calls, society, { own: ownBps(admin) });
   const fix = plan.fix.slice(0, MAX_FIX);
   const asked = { fix, keep: plan.keep, refuse: plan.refuse };
   return { fix, dry: { fix: fix.map((f) => ({ bp: f.bp, from: f.from, changes: f.changes.map(shown) })), keep: plan.keep.map((k) => ({ ...k, since: new Date(rules.whenMs(k.since)) })),
@@ -123,7 +124,7 @@ export async function changeHolds(sid, admin, society, { items } = {}) {
   const asked = (Array.isArray(items) ? items : []).map(String).filter((k) => /^BP-\d{3,6}\|(void|back)\|L-\d+\|\d+$/.test(k));
   if (!asked.length) fail('Nothing was asked. Ask again from Repair tools.');
   const d = await readAll(sid);
-  const plan = holdChainPlan(d.members, d.payments, d.calls, society, { own: admin.bp });
+  const plan = holdChainPlan(d.members, d.payments, d.calls, society, { own: ownBps(admin) });
   const now = plan.fix.flatMap((f) => f.changes.map((c) => chain.changeKey(f.bp, c)));
   if (now.slice().sort().join(',') !== asked.slice().sort().join(',')) {
     const gone = asked.filter((k) => !now.includes(k)), extra = now.filter((k) => !asked.includes(k));

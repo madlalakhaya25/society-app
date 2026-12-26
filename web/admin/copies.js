@@ -74,7 +74,7 @@ export function copiesWire(box) {
   wireTicks(box, 'cpy', 'input[data-cpytick]', (n) => { const b = $('cpy-go'); if (b) { const on = new Set(ticked()); b.textContent = goLabel((S.todo.copies || []).filter((x) => on.has(x.no))); b.disabled = !n; } });
 }
 
-/** Ask first: each payment with what it changes (the dry run). Resolves to { no: 'accept' | 'undo' } for the ones to send, or null. */
+/** Ask first: each payment with what it changes (the dry run). Resolves to { no: { step: 'accept' | 'undo', copyOf, acceptedAt } } for the ones to send, or null. */
 function askCopies(dry) {
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
@@ -88,7 +88,7 @@ function askCopies(dry) {
       ${go.length ? `<button type="button" class="btn bad" id="ask-ok">${word}</button>` : ''}<button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const done = (v) => { d.remove(); resolve(v); };
-    if (go.length) d.querySelector('#ask-ok').onclick = () => done(Object.fromEntries(go.map((r) => [r.no, r.step || 'undo'])));
+    if (go.length) d.querySelector('#ask-ok').onclick = () => done(Object.fromEntries(go.map((r) => [r.no, { step: r.step || 'undo', copyOf: r.copyOf, acceptedAt: r.acceptedAt || 0 }])));
     d.querySelector('#ask-no').onclick = () => done(null);
     d.onclick = (e) => { if (e.target === d) done(null); };
   });

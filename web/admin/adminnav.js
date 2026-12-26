@@ -4,6 +4,7 @@
 // and the money ledger added up by month. Nothing here touches the page or the server.
 import { holdsLine, payoutsForMe } from './adminux.js';
 import { aloneFix } from './alone.js'; // 2.89.0: which fixes always need two people
+import { rand as R } from './fmt.js';
 
 /**
  * Old screen names open the place where that job is now, so old links, WhatsApp messages, notifications and the phone's Back
@@ -247,18 +248,15 @@ export function approvalsLeft(counts) {
   const mine = [toAccept ? `${toAccept} to accept` : '', toConfirm ? `${toConfirm} to confirm` : ''].filter(Boolean).join(' · ') || (n ? `${n} waiting for another admin` : '');
   return { n, toAccept, toConfirm, below, sub: [mine, below ? `${below} ${n ? 'more ' : ''}counted in the lists below` : ''].filter(Boolean).join(' · ') };
 }
-/** 2.89.0: the refunds of credit (members who left) that wait to be paid, from the members with a refund: numbers only, oldest first. */
-export const refundsWaiting = (members) => (members || []).filter((m) => m && m.bp && m.refund && !m.refund.paidAt)
-  .map((m) => ({ bp: m.bp, amount: Number(m.refund.amount || 0), by: m.refund.preparedBy || '', byEmail: String(m.refund.preparedByEmail || '').toLowerCase() })).sort((a, b) => (a.bp < b.bp ? -1 : 1));
 /**
  * 2.89.0: doors on To do: plain links to approvals that are only on their own page, so nobody waits for an admin who does not know: a
  * family's payments to stop, restart or finish (the request's card on Families to pay), and credit to pay back (the member's page). A
  * door only opens that page: nothing is approved from it, and it is never counted. Only full admins (the caller asks full()). todo: To
- * do's lists; refunds: refundsWaiting's list; me: this admin's email; alone: they confirm alone now
- * (state.js aloneNow), which covers paying back credit, never a family's payments. Each: { label, sub, go, open } or { label, sub, bp }.
+ * do's lists; refunds: [{ bp, amount }], the server's (2.89.1, todoextras.js); me: this admin's email. Each: { label, sub, go, open }
+ * or { label, sub, bp }.
  * Not here, as To do has no cheap way to know they wait: other money (M- numbers) and "Claude saw these in the bank".
  */
-export function doorsOf(todo, refunds, me = '', alone = false) {
+export function doorsOf(todo, refunds, me = '') {
   const who = (email, name) => (me && String(email || '').toLowerCase() === String(me).toLowerCase() ? 'You asked. A different full admin confirms.' : `Asked by ${name || 'another admin'}. Open it to decide.`);
   const out = [];
   for (const x of ((todo && todo.requests) || []).filter((r) => r && r.status === 'approved')) {
@@ -266,10 +264,7 @@ export function doorsOf(todo, refunds, me = '', alone = false) {
     if (stop) out.push({ label: `${stop.op === 'restart' ? 'Restart' : 'Stop'} a family's payments · ${x.no}`, sub: who(stop.byEmail, stop.by), go: 'topay', open: x.no });
     if (fin) out.push({ label: `Finish paying a family · ${x.no}`, sub: who(fin.byEmail, fin.by), go: 'topay', open: x.no });
   }
-  for (const r of refunds || []) {
-    const mine = !!me && r.byEmail === String(me).toLowerCase();
-    out.push({ label: `Pay back credit · ${r.bp}`, sub: mine ? (alone ? 'You filled it in. Open it to pay.' : 'You filled it in. A different full admin pays it.') : `Filled in by ${r.by || 'another admin'}. Open it to pay.`, bp: r.bp });
-  }
+  for (const r of refunds || []) out.push({ label: `Pay back credit · ${r.bp} · ${R(r.amount)}`, sub: 'It is filled in. Open it to pay, or to see who does.', bp: r.bp });
   return out;
 }
 /** Everything waiting in these rows: for the To do button and the tab title (mainRows), and the More button (otherRows, 2.35.0). */

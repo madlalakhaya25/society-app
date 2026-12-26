@@ -6,6 +6,7 @@
 // each member's credit history, in that member's transaction, with everything checked again. member.credit, member.calls, payments
 // and the money ledger are never changed. One log line per member and one summary line. Run again, it finds nothing to fix.
 // Claude (the robot) can do none of it.
+import { ownBps } from './alone.js'; // 2.89.1: also a BP number they took off themselves
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db } from './core.js';
@@ -39,7 +40,7 @@ const DATED = { credit: 'when the credit ended the hold for it', source: 'just a
 
 /** The check (a dry run): for adminUsedLineRepair and Fix the money's overview (2.41.0). Nothing is saved. */
 export async function usedLineDry(sid, admin, society) {
-  const { plan } = await readPlan(sid, society, admin.bp);
+  const { plan } = await readPlan(sid, society, ownBps(admin));
   const fix = plan.fix.slice(0, MAX_FIX);
   const later = plan.fix.length - fix.length;
   const asked = { fix, refuse: plan.refuse };
@@ -74,7 +75,7 @@ export const adminUsedLineRepair = onCall(async (req) => {
 export async function addUsedLines(sid, admin, society, { items } = {}) {
   const asked = (Array.isArray(items) ? items : []).filter((f) => f && /^BP-\d{3,6}$/.test(String(f.bp || '')) && /^L-\d+$/.test(String(f.id || '')) && Number(f.amount) > 0);
   if (!asked.length) fail('Nothing was asked. Ask again from Repair tools.');
-  const { plan, calls } = await readPlan(sid, society, admin.bp);
+  const { plan, calls } = await readPlan(sid, society, ownBps(admin));
   const now = new Map(plan.fix.map((f) => [used.fixKey(f), f]));
   const gone = asked.filter((f) => !now.has(used.fixKey(f)));
   if (gone.length) {

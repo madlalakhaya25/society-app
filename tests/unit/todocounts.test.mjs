@@ -4,7 +4,8 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { todoRows, waitingCount, mainRows, approvalsLeft, doorsOf, refundsWaiting, waitingForOther } from '../../web/admin/adminnav.js';
+import { todoRows, waitingCount, mainRows, approvalsLeft, doorsOf, waitingForOther } from '../../web/admin/adminnav.js';
+import { refundsWaiting } from '../../supabase/functions/api/lib/refunds.js';
 import { countsOf } from '../../supabase/functions/api/lib/approvals.js';
 
 const ME = 'a@test.local', B = 'b@test.local';
@@ -65,21 +66,19 @@ test('the doors: a family payment to stop, restart or finish, and credit to pay 
     { no: 'C-0003', status: 'paid', finishAsk: { by: 'Admin B', byEmail: B } }] }, refundsWaiting([
     { bp: 'BP-0002', name: 'Made', surname: 'Up', refund: { amount: 150, account: 'M Up, Bank, 0000', preparedBy: 'Admin B', preparedByEmail: B } },
     { bp: 'BP-0003', refund: { amount: 75, preparedBy: 'Admin B', preparedByEmail: B, paidAt: 1 } }, { bp: 'BP-0004' }]), ME);
+  assert.deepStrictEqual(refundsWaiting([{ bp: 'BP-0002', name: 'Made', cell: '0', refund: { amount: 150, account: 'x', preparedBy: 'Admin B', preparedByEmail: B } }]), [{ bp: 'BP-0002', amount: 150 }], 'the number and the amount only');
   assert.deepStrictEqual(list, [
     { label: "Stop a family's payments · C-0001", sub: 'Asked by Admin B. Open it to decide.', go: 'topay', open: 'C-0001' },
     { label: 'Finish paying a family · C-0002', sub: 'You asked. A different full admin confirms.', go: 'topay', open: 'C-0002' },
-    { label: 'Pay back credit · BP-0002', sub: 'Filled in by Admin B. Open it to pay.', bp: 'BP-0002' }]);
+    { label: 'Pay back credit · BP-0002 · R150', sub: 'It is filled in. Open it to pay, or to see who does.', bp: 'BP-0002' }]);
   assert.ok(!JSON.stringify(list).includes('0000') && !JSON.stringify(list).includes('Made'), 'never the account or a name');
   assert.strictEqual(doorsOf({ requests: [asked({ partsStop: { ask: { op: 'restart', by: 'Admin B', byEmail: B } } })] }, [], ME)[0].label, "Restart a family's payments · C-0001");
 });
 
-test('the doors are links only, for full admins only, never counted, and the refunds are one small read after the big ones', () => {
+test('the doors are links only, for full admins only, never counted, and the page reads no member record for them', () => {
   const t = readFileSync(new URL('../../web/admin/todo.js', import.meta.url), 'utf8');
   const f = t.slice(t.indexOf('function doorsHtml'), t.indexOf('function approvalsLine'));
   assert.match(f, /full\(\) \? doorsOf\(/);
   assert.ok(!/run\(|class="btn|badge/.test(f), 'opens a page, nothing else');
-  const r = t.slice(t.indexOf('async function loadRefunds'), t.indexOf('function doorsHtml'));
-  assert.match(r, /if \(!full\(\)\) return;/);
-  assert.match(r, /where\('refund\.preparedByEmail', '>', ''\)/);
-  assert.match(t, /last: async \(\) => \{ await loadExtras\(\); await loadRefunds\(\); \}/);
+  assert.ok(!/refund\.|\/members'/.test(t), 'the server gives the numbers (todoextras.js)');
 });

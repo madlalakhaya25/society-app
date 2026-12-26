@@ -38,7 +38,7 @@ import * as A from './admin.js';
 import { adminFixDecide, approveBlock } from './fixes.js';
 import { acceptCopy } from './admindoubles.js';
 import { cardBlock } from './claim.js';
-import { isAlone, ALONE_WORDS } from './alone.js'; // 2.89.0
+import { isAlone, isOwnBp, ALONE_WORDS } from './alone.js'; // 2.89.0
 import { robotFor } from './robot.js';
 import { hasSlip } from './topup.js';
 import { topUpFacts } from './admintopup.js';
@@ -72,7 +72,7 @@ async function collect(req, sid, admin) {
   const col = (c) => db().collection(`${S(sid)}/${c}`);
   // 2.88.2: the whole-collection reads are kept while the collection does not change (ledger.keptData).
   const kept = (c, id, q, key, what) => ledger.keptData(`${S(sid)}/${c}`, id, q, key, what);
-  const [props, confirmed, toCheck, lines, ties, deps, repairs, flags, fixes, asks, boss] = await Promise.all([
+  const [props, confirmed, toCheck, lines, ties, deps, repairs, flags, fixes, asks, boss, bothReal] = await Promise.all([
     A.adminProposals(sub(req, {})).catch((e) => ({ list: [], kinds: [], error: errText(e) })),
     kept('payments', 'inbox-confirmed', ledger.only(col('payments').where('status', '==', 'confirmed'), PAY_FIELDS), 'no', 'payments'),
     col('payments').where('status', '==', 'to-check').limit(1000).get().then((x) => x.docs.map((d) => d.data())),
@@ -84,6 +84,7 @@ async function collect(req, sid, admin) {
     col('fixes').where('status', 'in', ['to-check', 'running']).limit(500).get().then((x) => x.docs.map((d) => d.data())),
     col('claudeAsks').where('status', '==', 'cannot').limit(200).get().then((x) => x.docs.map((d) => d.data())),
     robotFor(sid),
+    col('doubleChecks').where('decision', '==', 'both-real').limit(ledger.LEDGER_MAX).get().then((x) => new Set(x.docs.map((d) => d.data().key))),
   ]);
   const bossEmail = String((boss && boss.email) || '').toLowerCase();
   const rows = [];
@@ -99,7 +100,7 @@ async function collect(req, sid, admin) {
   }
   for (const p of confirmed.filter((x) => x.topUpSuggest && !x.topUpOpen)) add(AP.topUpSuggestRow(p, admin), p);
   for (const p of toCheck.filter((x) => x.topUpOf && x.topUp && (x.topUp.suggestedBy || x.topUp.proposal))) {
-    const own = admin.bp && String(admin.bp).toUpperCase() === String(p.bp).toUpperCase() ? `${p.no} is about your own membership. A different admin must confirm it.` : '';
+    const own = isOwnBp(admin, p.bp) ? `${p.no} is about your own membership. A different admin must confirm it.` : '';
     add(AP.topUpWaitRow(p, own || cardBlock(admin.email, p, isAlone(admin)) || 'yes'), p); // 2.89.0: cardBlock (the same two rules, claim.js)
   }
   // Claude's tie suggestions (not the money check's, marked from 'check'), while every line of it is still free and no tie fix waits for it.
@@ -113,9 +114,10 @@ async function collect(req, sid, admin) {
   }
   // Claude's repairs: the open rows, while no repair fix waits (then the fix is the row to confirm).
   if (!fixes.some((f) => f.kind === 'bankRepair')) for (const r of repairs) add(AP.repairRow(r, admin), r);
-  for (const p of confirmed.filter((x) => x.robotUndo && x.robotUndo.copyOf && !x.robotUndo.dismissed && !x.restored)) add(AP.undoRow(p, admin, bossEmail), p);
+  // 2.89.1: not a pair decided "Both are real": it is not a copy, and To do does not list or count it either (robotread.copyRows).
+  for (const p of confirmed.filter((x) => x.robotUndo && x.robotUndo.copyOf && !x.robotUndo.dismissed && !x.restored && !bothReal.has(rules.pairKey(x.no, x.robotUndo.copyOf)))) add(AP.undoRow(p, admin, bossEmail), p);
   for (const f of fixes.filter((x) => x.approvals && INBOX_FIXES.includes(x.kind))) {
-    const own = admin.bp && [f.bp, ...(f.bps || [])].filter(Boolean).map((b) => String(b).toUpperCase()).includes(String(admin.bp).toUpperCase()) ? 'It is about your own membership. A different admin must approve it.' : '';
+    const own = isOwnBp(admin, [f.bp, ...(f.bps || [])]) ? 'It is about your own membership. A different admin must approve it.' : '';
     add(AP.fixRow(f, approveBlock(f, admin) || own || AP.fixConfirmBlock(f, admin, bossEmail)), f);
   }
   for (const f of (flags.flags || []).filter((x) => x.status === 'open')) add(AP.flagRow(f), f);
@@ -552,7 +554,7 @@ async function confirmOne(req, sid, admin, row, bossEmail, ov = null) {
     const p = await payOf(sid, id);
     const block = AP.undoConfirmBlock(p, admin, bossEmail);
     if (block) fail(block);
-    const x = first(await A.adminUndoRobotCopies(sub(req, { nos: [id], expect: { [id]: 'undo' } }))); // 2.89.0: only undone, never accepted again here
+    const x = first(await A.adminUndoRobotCopies(sub(req, { nos: [id], expect: { [id]: { step: 'undo', copyOf: p.robotUndo.copyOf, acceptedAt: rules.toMs(p.robotUndo.accepted.at) || 0 } } }))); // 2.89.0: only undone; 2.89.1: as read here
     await log(sid, admin, "Confirmed Claude's undo suggestion", `${id} ${p.bp}: undone as a copy of ${p.robotUndo.copyOf}. Accepted by ${p.robotUndo.accepted.by || 'an admin'}${x.alone ? ` · ${ALONE_WORDS}` : ''}`);
     return ok(row.key, 'undone', (x.owes || []).length ? `owes again: ${x.owes.join(', ')}` : '');
   }

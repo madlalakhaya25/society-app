@@ -13,6 +13,7 @@
 // change: only the ledger (an entry added) and the saved bank lines (marked booked).
 // 2.42.1: a line that is part of other money already in the ledger (moneyout.js inLedger: several lines that add up to one entry booked
 // by hand) is refused when it is suggested, by a person or by Claude, and never booked (rowCheck: gone), with the entry's number.
+import { ownBps } from './alone.js'; // 2.89.1: also a BP number they took off themselves
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError } from './core.js';
@@ -197,7 +198,7 @@ async function recentlyDropped(sid) {
 export async function bookOutDry(sid, admin) {
   const before = Date.now();
   const d = await readFacts(sid);
-  const plan = mo.planRows(d.open, d.facts, { own: admin.bp });
+  const plan = mo.planRows(d.open, d.facts, { own: ownBps(admin) });
   const take = plan.ok.slice(0, mo.MAX_ROWS), later = plan.ok.slice(take.length);
   const hints = hintsOf(d);
   const st = mo.outState(d.lines, { requests: d.requests, others: d.others });
@@ -235,7 +236,7 @@ export async function makeBookings(sid, admin, society, { items, left, before } 
   const asked = (Array.isArray(items) ? items : []).map(String).filter((k) => ROW_ID.test(k.split('|')[0]));
   if (!asked.length) fail('Nothing was asked. Ask again from Fix the money.');
   const d = await readFacts(sid, { before: Number(before) || 0 });
-  const plan = mo.planRows(d.open, d.facts, { own: admin.bp });
+  const plan = mo.planRows(d.open, d.facts, { own: ownBps(admin) });
   const now = plan.ok.map(mo.rowKey), want = [...asked, ...(Array.isArray(left) ? left.map(String) : [])];
   if (now.slice().sort().join(',') !== want.slice().sort().join(',')) {
     const gone = want.filter((k) => !now.includes(k)), extra = now.filter((k) => !want.includes(k));

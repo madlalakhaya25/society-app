@@ -41,7 +41,7 @@ import { EVIDENCE_WORDS } from './bankrepair.js';
 import { mourning } from './pledge.js';
 import { rand } from './fmt.js';
 import { hasSlip } from './topup.js';
-import { isAlone, mayAlone } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { isAlone, mayAlone, isOwnBp } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DAY = 864e5;
@@ -261,7 +261,7 @@ export function acceptBlock(prop, admin) {
   if (!prop) return 'Proposal not found.';
   // 2.88.2: a repeat says who did it and that it waits (the owner, 25 Dec 2026: no duplicate action for what is already done).
   if (prop.status !== 'proposed') return prop.status === 'accepted' ? `${prop.no} was already accepted by ${(prop.accepted && prop.accepted.by) || 'an admin'}: waiting for a second admin to confirm it.` : `${prop.no} is ${prop.status} now.`;
-  if (admin.bp && touchesBps(prop).includes(String(admin.bp).toUpperCase())) return `${prop.no} is about your own membership. A different admin must deal with it.`;
+  if (isOwnBp(admin, touchesBps(prop))) return `${prop.no} is about your own membership. A different admin must deal with it.`;
   return '';
 }
 /**
@@ -362,7 +362,7 @@ export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorde
   // 2.85.0: credit added by hand keeps only the admin's name (not an email): a name that is the same counts too.
   const myName = low(admin.name).trim();
   if (!alone && (recorders.map(low).includes(me) || (myName && recorderNames.map((n) => low(n).trim()).includes(myName)))) return `You recorded or added what ${prop.no} corrects. A different full admin must confirm it.`;
-  if (admin.bp && touchesBps(prop).includes(String(admin.bp).toUpperCase())) return `${prop.no} is about your own membership. A different admin must confirm it.`;
+  if (isOwnBp(admin, touchesBps(prop))) return `${prop.no} is about your own membership. A different admin must confirm it.`;
   const o = openedBy(prop, me);
   // 2.86.0 (moveToLine): a move has two bank lines, the one it is on (change.fromKey) and its own: B opens both.
   const from = needFrom || !!((prop.change || {}).fromKey);
@@ -397,7 +397,7 @@ export function confirmersOf(prop, admins, aEmail, ctx = {}) {
   const a = low(aEmail), now = Number.isFinite(ctx.now) ? ctx.now : Date.now();
   const sole = (x) => mayAlone({ superAlone: { on: ctx.aloneOn === true } }, x); // 2.89.0: the same rule asAdmin uses (alone.js)
   const people = (admins || []).filter((x) => x && x.role === 'full' && x.active !== false && x.email && (low(x.email) !== a || sole(x)) && !awayNow(x, now))
-    .map((x) => ({ email: low(x.email), name: String(x.name || x.email), role: 'full', super: x.super === true, bp: x.bp || '', ...(sole(x) ? { alone: true } : {}) }));
+    .map((x) => ({ email: low(x.email), name: String(x.name || x.email), role: 'full', super: x.super === true, bp: x.bp || '', hadBp: x.hadBp || [], ...(sole(x) ? { alone: true } : {}) }));
   // As if each of them had opened everything: only who they are counts here (the page asks them to open it).
   const p = { ...(prop || {}), status: 'accepted', accepted: { ...((prop || {}).accepted || {}), byEmail: a },
     opened: people.map((x) => ({ email: x.email, slip: true, line: true, from: true, statement: true })) };

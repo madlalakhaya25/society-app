@@ -237,7 +237,9 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
   lifted the record keeps `alone` { by, byEmail, at } (payments, proposals, fixes, cellphone changes, others/M-, a member's `refund`, never
   sent to the member; `undoneAlone` on an undone payment) and the log line says "confirmed alone by a super admin". Only for a super admin
   whose own membership is known (`ownKnown`): `admins/{email}.bp`, or `admins/{email}.notMember` { by, at }, "I am not a member", stated in
-  the step that switches it on (`notMember: true`) and set to null when a BP number is saved.
+  the step that switches it on (`notMember: true`) and set to null when a BP number is saved. `admins/{email}.hadBp` (2.89.1, `guard.bpFields`;
+  never sent to a page): earlier BP numbers the admin cleared or changed themselves; still their own membership (`alone.ownBps`), and the
+  statement is refused while any is kept; a different owner clearing `bp` empties it. A fix keeps the asker's as `askedHadBp`.
 - **Re-open** a rejected payment (back to "to check"). Undoing a confirmed payment is `adminUndoPayment`, as for full admins.
 - **Ask members to accept the updated rules** (2.27.0, `adminSetRulesVersion`, More > Privacy and rules): saves
   `rules.RULES_VERSION` (the version of the rules box the member page shows now: `2026-12-19` since 2.28.0, `2026-12-17` in 2.27.0;

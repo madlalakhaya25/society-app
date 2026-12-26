@@ -30,6 +30,13 @@ export function refundSplit(m, calls, society = {}) {
   return { credit, owed, kept, amount: r2(credit - kept) };
 }
 
+/**
+ * 2.89.1: the refunds that wait to be paid, for To do's doors (todoextras.js, full admins): the BP number and the amount, nothing else of
+ * the member or the refund. In BP order.
+ */
+export const refundsWaiting = (members) => (members || []).filter((m) => m && m.bp && m.refund && !m.refund.paidAt)
+  .map((m) => ({ bp: m.bp, amount: r2(m.refund.amount) })).sort((a, b) => (a.bp < b.bp ? -1 : 1));
+
 export const adminRefundPrepare = onCall(async (req) => {
   const { sid, bp, account } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });

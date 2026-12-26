@@ -43,7 +43,7 @@ import { callsInTx } from './admindoubles.js';
 import { bankTies, topUpPlan, hasSlip } from './topup.js';
 import { topUpFacts, handWarn, askTopUp, bankOf } from './admintopup.js';
 import { rand } from './fmt.js';
-import { aloneOn, isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { aloneOn, isAlone, isOwnBp, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { proposalCandidates } from './adminbanktools.js'; // registers removeCopy, tieHandMoney and setMethod
 import { moveCandidates } from './adminlinemove.js'; // 2.86.0: registers moveToLine
 import { handCandidates, statementsOf } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine
@@ -873,7 +873,7 @@ export const adminProposalPutBack = onCall(async (req) => {
   const orig = (await propRef(sid, no).get()).data();
   const block = P.putBackBlock(orig);
   if (block) fail(block);
-  if (admin.bp && P.touchesBps(orig).includes(String(admin.bp).toUpperCase())) fail(`${no} is about your own membership. A different admin must ask.`);
+  if (isOwnBp(admin, P.touchesBps(orig))) fail(`${no} is about your own membership. A different admin must ask.`);
   const back = (P.kindOf(orig.kind) || {}).back;
   let made0;
   if (back) {

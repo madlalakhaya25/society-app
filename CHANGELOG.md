@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.89.1] - 2026-12-26
+
+Fixes from the independent review of 2.89.0. Admins only; members see nothing new.
+
+### Security
+- **Nobody takes their own BP number off to confirm something about themselves.** When an admin clears or changes the BP number on their own
+  admin record, the app keeps the earlier one (on the server only, never sent to a page): it still counts as their own membership for every
+  "never your own membership" check, and "I am not a member" cannot be ticked while it is kept. A different society owner who clears the
+  number lets it go.
+- **Undoing a payment recorded twice** checks again, in the save, that Claude still suggests the same thing you agreed to: the same step, the
+  same other payment and the same accept. If not, it says "changed a moment ago" and does nothing.
+
+### Changed
+- To do's door for credit to pay back gets only the BP number and the amount from the server (full admins), not the member's record. It
+  shows the amount.
+- The setting's "How this works" says that on To do a payment recorded twice is undone in one press, and that everywhere else you accept or
+  ask first, then open and confirm.
+
+### Fixed
+- A pair you decided "Both are real" is no longer in Approvals either, so To do does not say "counted below" for it.
+
 ## [2.89.0] - 2026-12-26
 
 **One confirmer, or two normal admins** (the owner's decision of 26 Dec 2026: "super admin can do it alone.. or two normal admins... for
@@ -18,7 +39,7 @@ now", "for all money and app related"; "once done and everything is clean.. two 
   under Admins and PINs), or they tick in the same step that they are not a member of this society, which is kept on their admin record and
   logged. Without one of the two the app could not stop them confirming something about their own membership. If the BP number is cleared
   later, they need a second admin again at once. The server checks all of this.
-- It is still two steps: accept or ask, then open and confirm. Nobody confirms anything about their own membership, a row that moves money
+- It is still two steps: accept or ask, then open and confirm (on To do, a payment recorded twice is undone in one press). Nobody confirms anything about their own membership, a row that moves money
   is opened first, and the R500, the R2,000 a day, the batch limits and the 7 days all stay. Claude still confirms nothing.
 - Every confirm that needed the setting is kept on the record (who and when) and says "confirmed alone by a super admin" in the log.
 - **Always two people, also while it is on:** approving and paying a family, death reports and name holds, changes to family lists, the next

@@ -15,7 +15,7 @@ import * as P from './proposals.js';
 import { rand as R } from './fmt.js';
 import { scrub } from './errlog.js'; // the security review of #343: what the log keeps is scrubbed as errors/ is
 import { maskAccounts } from './checks.js';
-import { isAlone } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { isAlone, isOwnBp } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { undoAcceptBlock, undoConfirmBlock } from './undorules.js';
 export { undoAcceptBlock, undoConfirmBlock, undoStep, madeBy } from './undorules.js';
 
@@ -296,7 +296,7 @@ export const whoCanConfirm = (p) => (Number.isInteger(p && p.confirmers) && p.co
 /** Claude's top-up suggestion kept on a confirmed payment (topUpSuggest). */
 export function topUpSuggestRow(p, admin) {
   const s = p.topUpSuggest || {};
-  const own = admin && admin.bp && String(admin.bp).toUpperCase() === String(p.bp).toUpperCase();
+  const own = isOwnBp(admin, p.bp);
   return { key: `tus:${p.no}`, group: 'tus', no: p.no, bps: [p.bp], payNo: p.no, amount: c2(s.diff), what: `${p.no} ${p.bp}: top-up of ${R(s.diff)} to ${R(s.total)}`,
     why: String(s.why || ''), next: 'accept', mayAccept: own ? `${p.no} is about your own membership. A different admin must deal with it.` : s.hand ? `Possible double: ${s.hand} Ask for it on the payment's Top up form, where you say it is not the same money.` : 'yes', mayConfirm: '', slip: !!(p.file || p.driveUrl) };
 }
@@ -309,7 +309,7 @@ export function topUpWaitRow(p, mayConfirm) {
 /** Claude's tie suggestion kept on a bank line (bankLines.suggest, its first line). bps: the members of its payments. */
 export function tieSuggestRow(l, bps = [], admin = null) {
   const s = l.suggest || {};
-  const own = admin && admin.bp && bps.map((b) => String(b).toUpperCase()).includes(String(admin.bp).toUpperCase());
+  const own = isOwnBp(admin, bps);
   return { key: `tie:${l.key}`, group: 'tie', no: l.key.slice(0, 7), bps, keys: s.keys || [l.key], payNos: s.payNos || [], amount: c2(l.in),
     what: `Bank line ${l.d || ''} ${R(l.in)}${(s.keys || []).length > 1 ? ` and ${s.keys.length - 1} more` : ''} to ${(s.payNos || []).join(' and ')}`, why: String(s.why || ''), next: 'accept',
     mayAccept: own ? 'It is about your own membership. A different admin must deal with it.' : 'yes', mayConfirm: '', slip: false };
