@@ -22,6 +22,9 @@
 // switched off: then the app ties nothing by itself and certain ties are only likely, for two admins); Put back also keeps which
 // payments the line was put back from; the money check's "Save this check" goes through the same tiers (routeChecked); and "Ties to
 // look at" (tielook.js), read only, for super admins.
+// 2.99.2: a bank line recorded as a payment that two admins then undid as a copy of payment X (undoneline.js) can be tied to X, and only to
+// X: likely (never by the app itself), asked by one full admin and approved by another as every tie. The approval moves the line's
+// deposit to X in the same save, and Put back gives it back to the copy.
 import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
@@ -38,6 +41,7 @@ import { tiesToLook } from './tielook.js';
 import { loadMemory, memoryLearnTies, memoryUnlearnTie } from './adminpayers.js';
 import { cleanEvidence } from './bankrepair.js';
 import { withHints } from './stmthints.js';
+import { copyOf, copyLines, copyLinesOf, mayTake, takeOver, fromOf, handBack } from './undoneline.js';
 
 const S = (sid) => `societies/${sid}`;
 const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`${S(sid)}/${c}`)), key, c);
@@ -118,6 +122,30 @@ async function lineBusy(sid, tx, line, payNos) {
   const d = dep && dep.exists ? dep.data() : null;
   if (d && d.status === 'assigned' && d.payNo && !payNos.includes(d.payNo)) return `bank line ${short(line.key)} was recorded as ${d.payNo}`;
   return '';
+}
+
+/**
+ * 2.99.2: the line of an undone copy (c: undoneline.copyOf, read before) read again in the save that ties it to the copy's pair: every
+ * record of the line (its tie, the saved line, its deposits: depIds) and every payment they name must still say so. Returns { busy: why
+ * not } or { c, was: its old tie or null, deps: [{ id, d }] }, to write once everything is read (tieCopyLine).
+ */
+async function copyBusy(sid, tx, line, c, depIds) {
+  const L = `bank line ${short(line.key)}`, old = await depositId(line), ids = [...new Set([...depIds, ...(old ? [old] : [])])];
+  const [st, bl, ...ds] = await tx.getAll(...[`statementLines/${line.key}`, `bankLines/${line.key}`, ...ids.map((id) => `deposits/${id}`)].map((x) => db().doc(`${S(sid)}/${x}`)));
+  if (bl.exists && handTied(bl.data())) return { busy: `${L} is tied to money added by hand` };
+  if (bl.exists && bl.data().park) return { busy: `${L} is parked: take it off the parked list first` };
+  const tie = st.exists ? st.data() : null, deps = ds.map((s, i) => ({ id: ids[i], d: s.exists ? s.data() : null })).filter((x) => x.d);
+  const ps = await tx.getAll(...[...new Set([...c.nos, c.to])].map((n) => db().doc(`${S(sid)}/payments/${n}`)));
+  const pays = new Map(ps.filter((p) => p.exists).map((p) => [p.data().no, p.data()]));
+  const now = copyOf({ tie, deps: deps.map((x) => x.d), payOf: (n) => pays.get(n) || null });
+  if (!now || now.to !== c.to) return { busy: `${L} is not only the line of ${c.no}, undone as a copy of ${c.to}, any more` };
+  return { c: now, was: tie, deps: deps.filter((x) => x.d.status === 'assigned') };
+}
+/** Write the tie of an undone copy's line (row) to its pair: its deposits are the pair's now, what it was is kept for Put back. */
+function tieCopyLine(sid, tx, row, x, by) {
+  const why = `The money of ${x.c.to}: ${x.c.no} was undone as its copy`;
+  tx.set(db().doc(`${S(sid)}/statementLines/${row.key}`), { ...row, copyOf: x.c.no, ...(x.was ? { was: x.was } : {}), ...(x.deps.length ? { fromCopy: x.deps.map(({ id, d }) => fromOf(id, d)) } : {}) });
+  for (const { id, d } of x.deps) tx.update(db().doc(`${S(sid)}/deposits/${id}`), takeOver(d, x.c, { reason: why, by: by.name, byEmail: by.email, at: row.at }));
 }
 
 /**
@@ -264,15 +292,19 @@ export async function gapFor(sid, id, society = null) {
     all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'), all(sid, 'payments', 'no'), all(sid, 'ledger', 'id'),
     all(sid, 'requests', 'no'), all(sid, 'others', 'no'), all(sid, 'bankOut', 'key'), all(sid, 'members', 'bp'), readCredits(sid), people(sid)]);
   const byKey = new Map(lines.map((l) => [l.key, l])), mine = rec ? (rec.keys || []).map((k) => byKey.get(k)).filter(Boolean) : [];
+  const depKey = depositKeys(deposits, lines, await depositIds(lines));
   const gap = bankGap({ statement: { id: `${s.from}_${s.to}`, from: s.from, to: s.to, opening: s.opening, closing: s.closing }, lines: mine, entries, payments, requests, others, ties,
-    deposits, depositKey: depositKeys(deposits, lines, await depositIds(lines)), outLines, members: withFullCredit(members, credits), payers: ppl.payers, people: ppl.people,
+    deposits, depositKey: depKey, outLines, members: withFullCredit(members, credits), payers: ppl.payers, people: ppl.people,
     noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), memory: ppl.memory, autoOff: !auto, handLines: lines.filter(handTied) });
   // Claude's suggestions, kept on the lines (adminTieAsk): shown as "Suggested by Claude", with its reason, in the likely group. Only
   // while every line of the suggestion is still free (not tied, noted or recorded).
   const busy = new Set(ties.map((t) => t.key));
   for (const d of deposits) if (d.lineKey) busy.add(d.lineKey);
-  const suggest = lines.filter((l) => l.suggest && (l.suggest.payNos || []).length && !busy.has(l.key))
-    .filter((l) => (l.suggest.keys || [l.key]).every((k) => !busy.has(k)) && (l.suggest.keys || [l.key])[0] === l.key)
+  // 2.99.2: the line of an undone copy is free for the payment it is a copy of, and for no other (undoneline.js).
+  const payBy = new Map(payments.map((p) => [p.no, p])), copies = copyLines({ ties, deposits, depKey, payOf: (n) => payBy.get(n) || null });
+  const taken = (k, nos) => busy.has(k) && !(copies.has(k) && mayTake(copies.get(k), nos, (n) => (payBy.get(n) || {}).topUpOf));
+  const suggest = lines.filter((l) => l.suggest && (l.suggest.payNos || []).length)
+    .filter((l) => (l.suggest.keys || [l.key]).every((k) => !taken(k, l.suggest.payNos)) && !taken(l.key, l.suggest.payNos) && (l.suggest.keys || [l.key])[0] === l.key)
     .map((l) => ({ key: l.key, keys: l.suggest.keys || [l.key], payNos: l.suggest.payNos, by: l.suggest.by || 'Claude', why: l.suggest.why || '', ...(l.suggest.from ? { from: l.suggest.from } : {}) }));
   // 2.72.0: the money check's matches sent to the likely list (routeChecked) are suggestions too, marked "From the money check".
   return { statements, gap, suggest, byKey, noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), auto, members };
@@ -341,26 +373,32 @@ export function cleanTies(list) {
  * Each tie checked against the records now (outside a transaction): { ok: [tie with bank, app, bps], refused: [{ tie, why }] }. A
  * tie is refused when a line is not saved, has no money in, is tied or noted already or is another payment's deposit; when a
  * payment is not confirmed or already has a bank line; or when the payments are worth more than the lines (linetotals.js).
+ * 2.99.2: the line of an undone copy (undoneline.js) is free for the payment it is a copy of (with its top-ups), and for no other (copies: those
+ * lines, Map(key => copyOf)); never while it is parked.
  */
 export async function checkTies(sid, ties) {
   const f = await tieFacts(sid);
   const byKey = new Map(f.lines.map((l) => [l.key, l])), byNo = new Map(f.payments.map((p) => [p.no, p]));
   const ok = [], refused = [];
+  const copies = ties.some((t) => t.keys.some((k) => f.tied.has(k) || f.viaDeposit.has(k))) ? await copyLinesOf(sid, f) : new Map();
   for (const t of ties) {
     const ls = t.keys.map((k) => byKey.get(k)), ps = t.payNos.map((n) => byNo.get(n));
+    const pairs = t.keys.map((k) => copies.get(k)).filter(Boolean), other = pairs.find((c) => !mayTake(c, t.payNos, (n) => (byNo.get(n) || {}).topUpOf));
     const why = ls.some((l) => !l) ? 'a bank line is not saved: save the statement first'
       : ls.some((l) => !(cents(l.in) > 0)) ? 'only money-in lines are tied to payments'
-        : ls.some((l) => f.tied.has(l.key)) ? 'a bank line is already tied or has a note'
+        : other ? `a bank line was recorded as ${other.no}, undone as a copy of ${other.to}: it is the money of ${other.to}, and only ${other.to} can be tied to it`
+        : ls.some((l) => f.tied.has(l.key) && !copies.has(l.key)) ? 'a bank line is already tied or has a note'
         : ls.some(handTied) ? 'a bank line is tied to money added by hand'
-          : ls.some((l) => f.viaDeposit.has(l.key) && !t.payNos.includes(f.viaDeposit.get(l.key).payNo)) ? 'a bank line was recorded as another payment'
+          : ls.some((l) => copies.has(l.key) && l.park) ? 'a bank line is parked: take it off the parked list first'
+          : ls.some((l) => f.viaDeposit.has(l.key) && !copies.has(l.key) && !t.payNos.includes(f.viaDeposit.get(l.key).payNo)) ? 'a bank line was recorded as another payment'
             : ps.some((p) => !p || p.status !== 'confirmed') ? 'a payment is not confirmed (confirm it first, in To do)'
               : ps.some((p) => f.lineNos.has(p.no)) ? 'a payment already has a bank line'
                 : overLines(ls.map((l) => ({ key: l.key, amount: Number(l.in), payNos: t.payNos })), f.ties, f.payments).length ? 'the payments are worth more than the bank lines'
                   : '';
     if (why) refused.push({ tie: t, why: `${t.payNos.join(' and ')}: ${why}` });
-    else ok.push({ ...t, bank: ls.reduce((a, l) => a + cents(l.in), 0), app: ps.reduce((a, p) => a + cents(p.amount), 0), bps: [...new Set(ps.map((p) => p.bp).filter(Boolean))], d: ls.map((l) => l.d).sort().pop() });
+    else ok.push({ ...t, bank: ls.reduce((a, l) => a + cents(l.in), 0), app: ps.reduce((a, p) => a + cents(p.amount), 0), bps: [...new Set(ps.map((p) => p.bp).filter(Boolean))], d: ls.map((l) => l.d).sort().pop(), ...(pairs.length ? { copies: [...new Set(pairs.map((c) => c.no))] } : {}) });
   }
-  return { ok, refused, f };
+  return { ok, refused, f, copies };
 }
 /** 2.88.2: the ties waiting for a second admin (fix kind tieLines, to-check): [{ no, by, byEmail, keys: Set, payNos: Set }]. */
 async function waitingTies(sid) {
@@ -424,6 +462,9 @@ export const adminTieAsk = onCall(async (req) => {
   return askTies(sid, admin, others, refused.concat(mine), reason);
 });
 
+/** The payments of a tie, for the second admin and the log. 2.99.2: and the undone copy whose line it is. */
+const tieWords = (t) => `${t.payNos.join('+')}${t.copies ? ` (the line of its undone copy ${t.copies.join(' and ')})` : ''}`;
+
 /**
  * The ties checked by checkTies asked of a different full admin (fix kind tieLines): Tie the ticked ones, and since 2.58.0 bank lines
  * grouped into one payment already confirmed (adminbankfix.js adminBankGroup). Never for Claude (askFix refuses it).
@@ -432,7 +473,7 @@ export async function askTies(sid, admin, ok, refused, reason) {
   if (!ok.length) fail(refused.length ? `None can be tied: ${refused.slice(0, 3).map((x) => x.why).join('; ')}.` : 'Choose the ties.');
   const bank = ok.reduce((a, t) => a + t.bank, 0), nLines = ok.reduce((a, t) => a + t.keys.length, 0), nPays = ok.reduce((a, t) => a + t.payNos.length, 0);
   const r = await askFix(sid, admin, { kind: KIND, data: { ties: ok.map(({ keys, payNos }) => ({ keys, payNos })) }, key: tiesKey(ok),
-    summary: `Tie ${nLines} bank ${nLines === 1 ? 'line' : 'lines'} (${rands(bank)}) to ${nPays} ${nPays === 1 ? 'payment' : 'payments'}: ${ok.slice(0, 12).map((t) => t.payNos.join('+')).join(', ')}${ok.length > 12 ? ` and ${ok.length - 12} more` : ''}. A tie is a note; no money moves`,
+    summary: `Tie ${nLines} bank ${nLines === 1 ? 'line' : 'lines'} (${rands(bank)}) to ${nPays} ${nPays === 1 ? 'payment' : 'payments'}: ${ok.slice(0, 12).map(tieWords).join(', ')}${ok.length > 12 ? ` and ${ok.length - 12} more` : ''}. A tie is a note; no money moves`,
     reason, bps: ok.flatMap((t) => t.bps) });
   return { ...r, asked: ok.length, refused };
 }
@@ -443,13 +484,19 @@ registerFix(KIND, {
   run: async (sid, admin, society, data) => {
     const c = cleanTies(data && data.ties);
     if (c.error) fail(c.error);
-    const { ok, refused, f } = await checkTies(sid, c.ties);
+    const { ok, refused, f, copies } = await checkTies(sid, c.ties);
     const byKey = new Map(f.lines.map((l) => [l.key, l]));
+    const depsOf = (k) => f.deposits.filter((d) => f.depKey.get(d.id) === k).map((d) => d.id);
     const made = await db().runTransaction(async (tx) => {
-      const good = [];
+      const good = [], from = new Map(); // 2.99.2: from, the lines of undone copies, as read in this save
       for (const t of ok) {
         let busy = '';
-        for (const k of t.keys) { busy = busy || await lineBusy(sid, tx, byKey.get(k), t.payNos); }
+        for (const k of t.keys) {
+          if (busy) break;
+          if (!copies.has(k)) { busy = await lineBusy(sid, tx, byKey.get(k), t.payNos); continue; }
+          const x = await copyBusy(sid, tx, byKey.get(k), copies.get(k), depsOf(k));
+          if (x.busy) busy = x.busy; else from.set(k, x);
+        }
         const ps = await tx.getAll(...t.payNos.map((n) => db().doc(`${S(sid)}/payments/${n}`)));
         if (!busy && ps.some((p) => !p.exists || p.data().status !== 'confirmed')) busy = 'a payment is no longer confirmed';
         if (busy) refused.push({ tie: t, why: `${t.payNos.join(' and ')}: ${busy}` }); else good.push(t);
@@ -457,9 +504,10 @@ registerFix(KIND, {
       fixOnce(tx, sid, admin);
       for (const t of good) {
         for (const k of t.keys) {
-          const l = byKey.get(k);
-          tx.create(db().doc(`${S(sid)}/statementLines/${k}`), { key: k, d: l.d, desc: l.desc, amount: Number(l.in), payNos: t.payNos, bp: t.bps.length === 1 ? t.bps[0] : '',
-            note: `Tied by ${admin.askedBy || admin.name}, approved by ${admin.approvedBy || admin.name}`.slice(0, 160), how: 'admins', by: admin.name, byEmail: admin.email, approvedBy: admin.approvedBy || '', at: new Date() });
+          const l = byKey.get(k), x = from.get(k);
+          const row = { key: k, d: l.d, desc: l.desc, amount: Number(l.in), payNos: t.payNos, bp: t.bps.length === 1 ? t.bps[0] : '',
+            note: `Tied by ${admin.askedBy || admin.name}, approved by ${admin.approvedBy || admin.name}`.slice(0, 160), how: 'admins', by: admin.name, byEmail: admin.email, approvedBy: admin.approvedBy || '', at: new Date() };
+          if (x) tieCopyLine(sid, tx, row, x, admin); else tx.create(db().doc(`${S(sid)}/statementLines/${k}`), row);
         }
       }
       return good;
@@ -469,7 +517,7 @@ registerFix(KIND, {
     // A buddy's payment (buddy.js) teaches nothing: someone who helped once is not the member's payer (as payers.backfillPlan, 2.58.1).
     const buddy = new Set(f.payments.filter((p) => p.buddy).map((p) => p.no));
     await memoryLearnTies(sid, made.filter((t) => !t.payNos.some((no) => buddy.has(no))).flatMap((t) => t.keys.map((k) => ({ line: byKey.get(k), bps: t.bps }))));
-    await log(sid, admin, 'Bank lines tied', `${n} ${n === 1 ? 'line' : 'lines'} (${rands(made.reduce((a, t) => a + t.bank, 0))}) to ${made.map((t) => t.payNos.join('+')).join(', ') || 'none'}${refused.length ? `; not tied: ${refused.length}` : ''}`);
+    await log(sid, admin, 'Bank lines tied', `${n} ${n === 1 ? 'line' : 'lines'} (${rands(made.reduce((a, t) => a + t.bank, 0))}) to ${made.map(tieWords).join(', ') || 'none'}${refused.length ? `; not tied: ${refused.length}` : ''}`);
     return { tied: made.length, lines: n, refused: refused.map((x) => x.why).slice(0, 50) };
   },
 });
@@ -486,13 +534,16 @@ export const adminTiePutBack = onCall(async (req) => {
     if (!cur.exists || !((cur.data().payNos || []).length)) fail('This bank line is not tied to a payment.');
     const batch = cur.data().batch ? db().doc(`${S(sid)}/cashBatches/${cur.data().batch}`) : null;
     const b = batch ? (await tx.get(batch)).data() : null;
-    tx.delete(ref);
+    // 2.99.2: the line of an undone copy goes back to the copy: its deposits, and the tie it had. So it is never free for any payment.
+    const own = cur.data().fromCopy || [], ds = own.length ? await tx.getAll(...own.map((x) => db().doc(`${S(sid)}/deposits/${x.id}`))) : [], at = new Date();
+    if (cur.data().was) tx.set(ref, cur.data().was); else tx.delete(ref);
+    own.forEach((x, i) => { const u = ds[i].exists ? handBack(ds[i].data(), x, cur.data().payNos, { by: admin.name, byEmail: admin.email, at }) : null; if (u) tx.update(db().doc(`${S(sid)}/deposits/${x.id}`), u); });
     // Never tied by the app again: a person said it is not that payment. 2.72.0: the payments it was put back from are kept on the line
     // (noAutoWith), so the pair is never tied by the app again either.
     if (line.exists) tx.update(lref, { noAuto: true, noAutoWith: [...new Set([...(line.data().noAutoWith || []), ...cur.data().payNos])].slice(-20), putBack: { by: admin.name, at: new Date(), was: cur.data().payNos } });
     // 2.72.0: a cash batch's line put back: the batch is open again (an admin ties it to the right line, or edits it).
     if (b && b.status === 'tied' && b.tie && b.tie.key === key) tx.update(batch, { status: 'open', tie: null, putBack: { key, by: admin.name, at: new Date() } });
-    log(sid, admin, 'Bank line put back', `Line ${short(key)}: was tied to ${cur.data().payNos.join(' and ')}${cur.data().batch ? ` (cash batch ${cur.data().batch}, open again)` : ''}${cur.data().how === 'app' ? ` by the app${cur.data().rule ? ` (rule ${cur.data().rule}, version ${cur.data().ruleV || 1})` : ''}` : ''}. The app will not tie it by itself again`, tx);
+    log(sid, admin, 'Bank line put back', `Line ${short(key)}: was tied to ${cur.data().payNos.join(' and ')}${cur.data().batch ? ` (cash batch ${cur.data().batch}, open again)` : ''}${cur.data().how === 'app' ? ` by the app${cur.data().rule ? ` (rule ${cur.data().rule}, version ${cur.data().ruleV || 1})` : ''}` : ''}${cur.data().copyOf ? `. It is the line of ${cur.data().copyOf} (undone) again` : ''}. The app will not tie it by itself again`, tx);
     return { nos: cur.data().payNos, line: line.exists ? line.data() : null, bp: cur.data().bp || '' };
   });
   // 2.59.0: the payer memory no longer counts this line for the members it was tied to.
@@ -553,15 +604,17 @@ export async function routeChecked(sid, admin, list) {
   const byKey = new Map(f.lines.map((l) => [l.key, l])), tieBy = new Map(f.ties.map((t) => [t.key, t]));
   const out = { tied: 0, suggested: 0, already: 0, busy: 0, notSaved: [], over: [], kept: 0, refused: [] };
   const claude = !!admin.robot;
-  let certain = null;
+  let certain = null, copies = null;
   const auto = autoOn(await societyOf(sid));
   const learn = [];
   for (const x of list) {
     const line = byKey.get(x.key);
     if (!line) { out.notSaved.push(x.key); continue; }
     const had = tieBy.get(x.key);
-    if (had) { if ((had.payNos || []).slice().sort().join('+') === x.payNos.slice().sort().join('+')) out.already += 1; else out.busy += 1; continue; }
-    if (f.viaDeposit.has(x.key) || handTied(line)) { out.busy += 1; continue; }
+    // 2.99.2: the line of an undone copy may be suggested for the payment it is a copy of (never tied here: two admins do it).
+    const copy = (had || f.viaDeposit.has(x.key)) && x.payNos.length === 1 ? (copies = copies || await copyLinesOf(sid, f)).get(x.key) : null, free = !!copy && copy.to === x.payNos[0] && copy.owner.status === 'confirmed';
+    if (had && !free) { if ((had.payNos || []).slice().sort().join('+') === x.payNos.slice().sort().join('+')) out.already += 1; else out.busy += 1; continue; }
+    if ((f.viaDeposit.has(x.key) && !free) || handTied(line)) { out.busy += 1; continue; }
     const over = overLines([{ key: x.key, amount: Number(line.in), payNos: x.payNos }], f.ties, f.payments);
     if (over.length) { out.over.push(...over); continue; }
     if (claude) {

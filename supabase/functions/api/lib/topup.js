@@ -201,7 +201,7 @@ export function handCredit(p, diff, lines = [], reasonOf = () => '') {
  *   p: the confirmed payment   payments: the member's payments (any status)   total: the real amount (rand)
  *   ties: tiesOf(p.no, ...)    owners: { [no]: { bp, status, topUpOf } } for every payment on those lines
  *   chosen: a free bank line { key, d, desc, in } the admin picked (only when p has no line), with chosenTie: its statement line record
- *           or null, chosenDeps: deposit records made from it   payers: the payer register (for a chosen line with no BP number)
+ *           or null, chosenDeps: deposit records made from it, chosen.copy: whose money it is when it was an undone copy's (2.99.2)   payers: the payer register (for a chosen line with no BP number)
  *   why: the admin's (or Claude's) words   copies: to-check payments recorded from the same bank line (not p's top-ups)
  *   parked: keys of the bank lines involved that are parked in Bank vs app (bankLines park)
  *   loose: p's bank records that are no saved bank line (bankTies, 2.84.1): then no top-up at all, from a line, a chosen line or a slip
@@ -241,6 +241,8 @@ export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, cho
   } else if (chosen) {
     const inAmt = r2(chosen.in);
     if (!(inAmt > 0)) return { stop: 'That bank line is not money in.' };
+    // 2.99.2: the line of an undone copy is the money of the payment it is a copy of, and of no other (undoneline.js copyOf).
+    if (chosen.copy && chosen.copy.to !== p.no) return { stop: `That bank line was recorded as ${chosen.copy.no}, undone as a copy of ${chosen.copy.to}: it is the money of ${chosen.copy.to}, not of ${p.no}.` };
     if (chosen.park || (parked || []).includes(chosen.key)) return { stop: 'That bank line is parked in Bank vs app. Take it off the parked list first.' };
     if (chosen.hand) return { stop: 'That bank line is tied to money paid ahead that an admin added by hand, so it is already counted.' }; // 2.85.0
     if (chosen.pendingTopUp && chosen.pendingTopUp !== p.no) return { stop: `That bank line is held for top-up ${chosen.pendingTopUp}, waiting for a check.` };

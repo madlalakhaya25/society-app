@@ -13,14 +13,18 @@
 // payment (statementLines, how split/group) whose payments wait for a check is "waiting"; a line parked with a note (bankLines.park,
 // payer not known yet) is explained as parked; a correction of other money out (ledger otherFix) is bundled with the money it
 // corrects and, for a corrected amount, with the bank line it was matched to. Still exact: every item is in one bundle, as before.
+// 2.99.2: a bank line whose payment was undone as a copy of payment X (undoneline.js) is X's money. While X has no bank line it is a
+// likely tie to X (two admins, never the app); any other time its row under "Undone" says what is true, and Bring it back, which would
+// count the money twice, is not offered. Only the group and the words of such a line change, never an amount: the sum is the same.
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { cents, rands, pureNote } from './banklines.js';
-import { tieMatch, payRow } from './tiematch.js';
+import { tieMatch, payRow, whoOf } from './tiematch.js';
 import { payoutsOf, payoutFor, otherFor, inLedger, refundsOf, bookedBy, othersAfterFixes, pinnedOther } from './moneyout.js';
 import { lineRest } from './bankexplain.js';
 import { isCash } from './banked.js';
 import { isDepositMethod } from './depositmatch.js';
+import { copyLines, sameMoneyAs } from './undoneline.js';
 
 /** Within this many days, a paid date that differs from the bank date is only timing. */
 export const TIMING_DAYS = 3;
@@ -40,7 +44,7 @@ export const GROUPS = Object.freeze([
   ['unrecorded', 'In the bank, member known, not recorded', true, 'Money a member paid that is not in the app. Record it for the member, split one line across members, or make one payment of up to 4 lines. A different admin confirms it.'],
   ['unknown', 'In the bank, payer not known', true, 'Find who paid (the reference, the payer list, the slips). Then record it, or split it across members. Not known yet? Park it with a note.'],
   ['notSeen', 'In the app, not seen in the bank', true, 'Confirmed money with no bank line in this statement. Look at the slip, or ask the member for it.'],
-  ['undone', 'Undone, but its money is in the bank', true, 'The payment was undone, but the bank shows its money. A super admin taps Bring it back; a different full admin approves.'],
+  ['undone', 'Undone, but its money is in the bank', true, 'The payment was undone, but the bank shows its money. A super admin taps Bring it back; a different full admin approves. If it was undone as a copy, its money is the other payment\'s: never bring back the copy.'],
   ['outBank', 'Money out in the bank, not in the app', true, 'Costs and bank charges not in the ledger yet. Book them in Fix the money, Money out.'],
   ['outApp', 'Money out in the app, not in the bank', true, 'Recorded twice: Reject it. The wrong amount: Correct it to the bank line. A different full admin approves; the first entry stays.'],
   ['differs', 'Tied, but the amounts differ', true, 'A bank line is tied to payments of another amount. Check the payment, or put the line back.'],
@@ -225,16 +229,63 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   // 2.93.0 (fewer money tools, the review of #366): an undone payment Bring it back restores (undone as a copy, not restored yet); any
   // other undone one is re-opened, which a full admin may ask.
   const backCopy = (p) => !!(p && p.status === 'undone' && p.undonePair && !p.restored);
+  // 2.99.2: the lines whose payment was undone as a copy of another one (undoneline.js); a line tied to money added by hand is that money.
+  const copies = copyLines({ ties, deposits, depKey: depositKey, payOf: (n) => payOf.get(n) || null });
   for (const b of bundles.values()) {
-    if (b.bank.length && !b.app.length && !b.f.note && !b.f.wait) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park && !m.line.handTie) loneLines.push(m.line); }
+    const ls = b.bank.filter((x) => !x.fee && cents(x.line.in) > 0).map((x) => x.line), cs = ls.map((l) => copies.get(l.key));
+    if (ls.length && cs.every((c) => c && c.to === cs[0].to) && !ls.some((l) => l.handTie)) {
+      // X with its top-ups that count already and have no bank line (from its slip): one money, tied to the line together.
+      const tops = payments.filter((p) => p.topUpOf === cs[0].to && p.status === 'confirmed' && !tiedNos.has(p.no));
+      b.copy = { ...cs[0], nos: [...new Set(cs.flatMap((c) => c.nos))], lines: ls, bank: ls.reduce((t, l) => t + cents(l.in), 0), pays: [cs[0].to, ...tops.map((p) => p.no)], worth: [cs[0].owner, ...tops].reduce((t, p) => t + cents(p.amount), 0),
+        waits: (payments.find((p) => p.topUpOf === cs[0].to && p.status === 'to-check') || {}).no || '' };
+    }
+  }
+  for (const b of bundles.values()) {
+    if (b.bank.length && !b.app.length && !b.f.note && !b.f.wait && !b.copy) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park && !m.line.handTie) loneLines.push(m.line); }
     if (!b.bank.length && b.app.length && !b.f.note) {
       const nos = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))];
       if (nos.length === 1 && b.app.reduce((t, x) => t + x.amt, 0) > 0) { const p = payOf.get(nos[0]); if (p && p.status === 'confirmed' && !p.topUpOf) lonePays.push(payRow(p)); }
     }
   }
+  /**
+   * 2.99.2: the likely ties of the undone copies' lines, added to the matching's answer: each to the payment X it is a copy of, while X
+   * is confirmed, has no bank line in any statement and no sure match, and is not worth more than the line. One line for one payment (the
+   * nearest amount). Ticked, unless it was put back from X before or its reference names another member. A weaker match of X to another
+   * line stays, unticked: an admin chooses one.
+   */
+  function withCopies(m) {
+    const by = new Map();
+    for (const b of bundles.values()) {
+      const c = b.copy;
+      if (!c || c.owner.status !== 'confirmed' || c.lines.some((l) => l.park) || tiedNos.has(c.to) || c.bank < c.worth || m.certain.some((t) => t.payNos.includes(c.to))) continue;
+      if (!by.has(c.to) || c.bank < by.get(c.to).copy.bank) by.set(c.to, b);
+    }
+    if (!by.size) return m;
+    const mine = [...by.values()].map((b) => {
+      const c = b.copy, o = c.owner, l = c.lines[0], more = c.bank - c.worth;
+      const back = c.lines.some((x) => (x.noAutoWith || []).includes(o.no));
+      const w = whoOf(l.desc || '', { payers, people, memory }), named = [...w.bps, ...w.pays, ...w.cells], other = named.length > 0 && !named.includes(o.bp);
+      const cash = isDepositMethod(o.method) || CASH_LINE.test(String(l.desc || ''));
+      b.offered = true;
+      return { keys: c.lines.map((x) => x.key).sort(), payNos: c.pays.slice().sort(), bps: [o.bp], bank: c.bank, app: c.worth, days: Math.round(o.paidOn ? apart(l.d, o.paidOn) : 0), strong: !back && !other && !c.waits, copy: c.no,
+        why: `${c.no}, recorded from this line, was ${payOf.get(c.no).status} as a copy of ${o.no}: it is the money of ${o.no}${c.waits ? `. ${c.waits}, a top-up of ${o.no}, waits for a check: decide it first` : more > (cash ? SPARE_CENTS : 0) ? `. The line is ${rands(more)} more: once tied, tap Put the amount right on ${o.no}` : ''}`
+          + `${back ? `. It was put back from ${o.no} before: look again` : ''}${other ? '. The reference names another member: look again' : ''}` };
+    });
+    return { ...m, likely: [...mine, ...m.likely.map((t) => { const n = t.payNos.find((x) => by.has(x)); return n ? { ...t, strong: false, why: `${t.why}. ${n} also fits the line of its undone copy ${by.get(n).copy.no}: tick only one` } : t; })] };
+  }
+  /** 2.99.2: why an undone copy's line is not offered to X, and what to do (never Bring it back for the copy: it would count twice). */
+  const copyWords = (c) => {
+    const X = c.to, st = c.owner.status, was = `${c.no} was ${payOf.get(c.no).status} as a copy of ${X}`;
+    if (st === 'to-check') return { why: `${was}, which waits for a check`, todo: `Confirm ${X} first (To do, Payments to check). Then this line can be tied to it.` };
+    if (st === 'withdrawn') return { why: `${was}, but ${X} was withdrawn, so this money counts nowhere`, todo: `Record the payment again for ${c.owner.bp}. Then a super admin moves this line to it.` };
+    // Bring it back is for X here: undone is the payment the button acts on.
+    if (st !== 'confirmed') return { why: `${was}, but ${X} is ${st} too, so this money counts nowhere`, todo: `Bring ${X} back first, not ${c.no}. Then this line can be tied to ${X}.`, undone: X, ...(backCopy(c.owner) ? { undoneCopy: true } : {}) };
+    if (c.bank < c.worth) return { why: `${was}, but ${X} is ${rands(c.worth)}${c.pays.length > 1 ? ' with its top-ups' : ''}, more than this line`, todo: `Look at the slip of ${X}: one of the two amounts is wrong. Do not bring ${c.no} back: its money would count twice.` };
+    return { why: `${was}, but ${X} has another bank line`, todo: `Look at both lines. If ${X} is on the wrong one, put that line back, then tie this one to ${X}. If the member paid twice, tell a super admin. Do not bring ${c.no} back before that: its money would count twice.` };
+  };
   // 2.83.0: never a top-up (topup.js): its money is in its first payment's bank line, never a line of its own.
   const waiting = payments.filter((p) => p && p.status === 'to-check' && !tiedNos.has(p.no) && !p.topUpOf).map(payRow);
-  const match = tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory, allLines: lines }); // 2.75.0: the day order
+  const match = withCopies(tieMatch({ lines: loneLines, pays: lonePays, waiting, payers, people, memory, allLines: lines })); // 2.75.0: the day order
   const inTie = new Map();
   // 2.72.0: while automatic tying is switched off (autoOff), nothing is certain: two admins tie every line.
   for (const t of match.certain) { const tier = autoOff || t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain'; [...t.keys, ...t.payNos].forEach((x) => inTie.set(x, tier)); }
@@ -264,7 +315,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     const nos = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))];
     const p = nos.length ? payOf.get(nos[0]) : null;
     return { keys: [...new Set(b.bank.map((x) => x.line.key))], d: l ? l.d : (b.app[0] || {}).e?.day || '', desc: l ? l.desc : '', bank, app,
-      amount: l ? cents(l.in) || -cents(l.out) || bank : app, refs: [...new Set(b.app.map((x) => x.e.ref).filter(Boolean))], ids: b.app.map((x) => x.id),
+      amount: l ? cents(l.in) || -cents(l.out) || bank : app, refs: [...new Set(b.app.map((x) => x.e.ref).filter((n) => n && !(n === b.f.undone && pairHere(b))))], ids: b.app.map((x) => x.id),
       bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', ...(b.f.rule ? { rule: b.f.rule } : {}), why,
       // 2.58.0, for the buttons in the groups: the bank's date (a paid date set to it), the payment undone, a fee line.
       bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone, ...(backCopy(payOf.get(b.f.undone)) ? { undoneCopy: true } : {}) } : {}), // 2.93.0: undoneCopy, Restore (bringback.js) ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}),
@@ -275,6 +326,16 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       // never "Bank deposit", what a payment recorded from a statement line is saved as); a line with no payment, by its words.
       ...((p ? isDepositMethod(p.method) : l && cents(l.in) > 0 && CASH_LINE.test(String(l.desc || ''))) ? { cash: true } : {}) };
   };
+  /** 2.99.2: the row of an undone copy's line: likely (offered to X), parked, or under Undone with what is true. Nothing for R0 elsewhere. */
+  const addCopy = (b, net) => {
+    const c = b.copy, park = c.lines.map((l) => l.park).find(Boolean);
+    const row = (why) => { const { undone, undoneCopy, ...r } = rowOf(b, why); return { ...r, bp: c.owner.bp, copy: c.no, pair: c.to }; };
+    if (b.offered) add('likely', b, net, { ...row(tieWhy(match, c.lines[0].key)), refs: [] });
+    else if (net && park) add('parked', b, net, { ...row(`Parked. ${c.no}, recorded from it, was undone as a copy of ${c.to}`), park: { note: park.note || '', who: park.who || '', asked: park.asked || '', by: park.by || '' } });
+    else if (net) { const { why, ...more } = copyWords(c); add('undone', b, net, { ...row(why), ...more }); }
+  };
+  // The payment an undone copy on this bundle's line is a copy of is on the line itself (a repair moved the line): nothing is undone here.
+  const pairHere = (b) => { const p = b.f.undone && payOf.get(b.f.undone), x = p && sameMoneyAs(p); return !!x && b.app.some((y) => y.e.ref === x); };
   for (const b of bundles.values()) {
     const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0), net = bank - app;
     const lineCount = new Set(b.bank.map((x) => x.line.key)).size;
@@ -282,9 +343,10 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (b.bank.length && b.app.length) {
       tiedLines += lineCount; tiedAmount += Math.abs(bank);
       if (b.f.how === 'app') { byApp.lines += lineCount; byApp.amount += Math.abs(bank); byApp.rows.push(rowOf(b, 'Tied by the app')); }
+      if (b.copy) { addCopy(b, net); continue; }
       if (net === 0) { if (b.f.how === 'app') add('app', b, 0, rowOf(b, 'Tied by the app')); continue; }
       if (b.f.wait && net > 0) { add('waiting', b, net, { ...rowOf(b, 'Recorded from this bank line; the rest waits for a different admin to confirm it'), refs: b.f.wait }); continue; }
-      if (b.f.undone && net > 0) { add('undone', b, net, rowOf(b, `${b.f.undone} was undone, but this bank line is its money`)); continue; }
+      if (b.f.undone && net > 0 && !pairHere(b)) { add('undone', b, net, rowOf(b, `${b.f.undone} was undone, but this bank line is its money`)); continue; }
       if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `The other side is in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
       if (net > 0 && net <= SPARE_CENTS * lineCount + (b.f.kept || 0)) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
       if (net < 0 && -net <= feeAll) { add('fees', b, net, rowOf(b, `The bank took a ${rands(-net)} fee`)); continue; }
@@ -293,6 +355,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     }
     if (net === 0 && !b.bank.length) continue; // a payment undone in the same statement, an R0 entry: nothing
     if (b.bank.length) {
+      if (b.copy) { addCopy(b, net); continue; }
       if (b.f.note) { add('noted', b, net, rowOf(b, 'An admin saved a note')); continue; }
       if (b.f.wait) { add('waiting', b, net, { ...rowOf(b, `Recorded from this bank line as ${b.f.wait.join(' and ')}: waiting for a different admin to confirm`), refs: b.f.wait, bp: b.f.wait.length === 1 ? (payOf.get(b.f.wait[0]) || {}).bp || '' : '' }); continue; }
       if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `Tied to money in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
@@ -316,6 +379,8 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       if (tier && net < 0) { add(tier, b, net, rowOf(b, tieWhy(match, pay.e.ref))); continue; }
       if (net > 0) { add('timing', b, net, rowOf(b, 'Undone now; it was counted in an earlier statement')); continue; }
       const p = payOf.get(pay.e.ref);
+      // 2.99.2: undone in a later statement as a copy of a payment that has its bank line: only when it was undone is in another statement.
+      if (p && p.status === 'undone' && tiedNos.has(sameMoneyAs(p))) { add('timing', b, net, rowOf(b, `Undone after this statement, as a copy of ${sameMoneyAs(p)}, which has its bank line`)); continue; }
       add('notSeen', b, net, rowOf(b, p && isCash(p) ? 'Cash handed to an admin: its deposit is not tied' : p && isDepositMethod(p.method) ? 'Cash deposit slip: no bank line of this amount found near its date' : 'No bank line found'));
       continue;
     }
