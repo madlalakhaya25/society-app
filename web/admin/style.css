@@ -775,4 +775,6 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 .apbgo{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;gap:8px;min-width:152px}.apbgo .btn{margin:0;width:100%}
 .apchips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}.apchips .btn{margin:0;width:auto;flex:1 1 auto}
 @media (min-width:900px){.apbar{bottom:0;margin:16px 0 0;border:1px solid var(--card-line);border-radius:var(--r-m)}}
+/* On the smallest phones a row's first line is a size smaller, as on Bank and fixes (2.90.0), so it never runs over two lines next to a tick box. */
+@media (max-width:359px){.aprb .mhead,.aprow>.mhead{font-size:var(--fs-small)}}
 /* ---- approvals: end ---- */
