@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.93.3] - 2026-12-26
+
+**Claude's seen marks: only the ones that need a decision, and several at once** (the owner: 96 "Claude saw it in the bank" rows, each to
+be opened and pressed). Admins only; members see nothing new. No rule changed: always two different full admins on a confirmed payment
+(also while "Super admin confirms alone" is on), never who accepted it or the admin Claude works for at the confirm, never your own
+membership, never Claude.
+
+### Changed
+- **Approvals leaves out a mark when the confirmed payment already has its bank line** (about 81 of the 97): it counts by the line, so
+  there was nothing to decide. The mark itself is not touched; if the line is taken off, the mark is listed again. To do, Money and
+  Approvals count the same list. A payment still waiting for its check is listed as before.
+- **"Claude saw it in the bank" rows have a tick box**, with "Tick all" and "Accept all", and Accept or Confirm in the bar at the
+  bottom. The ones to accept and the ones to confirm are two groups with their own button, never sent together. Accept goes 25 at a time,
+  Confirm 10, because confirming makes the payment count for paying a family; the page now says so. Each is checked and logged on its own;
+  one that is refused says why and the others go on.
+- Not seen, and the Yes on a payment still waiting for its check, stay one at a time on the opened row.
+
+### Server
+- `adminSeenDecide` also takes `nos` (with `seen: true` and the step) and answers with a result for each payment.
+
 ## [2.93.2] - 2026-12-26
 
 ### Changed

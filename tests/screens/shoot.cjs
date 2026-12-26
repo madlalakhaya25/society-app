@@ -152,6 +152,11 @@ function audit() {
     // 26 Dec 2026), so it is never under One admin is enough.
     seen: !!document.querySelector('#apsec-records + .card [data-apopen="seen:P-0452"]') && !document.querySelector('#apsec-one + .card [data-apopen^="seen:"]'), other: !!document.querySelector('#apsec-money + .card [data-apopen="other:M-0003"]') }));
   if (!ap.seen || !ap.other) { payBad = true; console.log('APPROVALS (2.92.6): expected Claude\'s seen mark and other money waiting as rows; got ' + JSON.stringify(ap)); }
+  // 2.93.3: several seen marks at once: the ones to accept and the ones to confirm have their own links and their own button in the bar.
+  for (const g of ['accept', 'confirm']) await a.click(`#ap [data-aptickall="seen:${g}"]`, { timeout: 4000 }).catch(() => {});
+  const mk = await a.evaluate(() => ({ accept: (document.getElementById('ap-accept') || {}).textContent, confirm: (document.getElementById('ap-confirm') || {}).textContent, all: (document.querySelector('#ap [data-apacceptkind="seen:accept"]') || {}).textContent, down: (document.getElementById('ap-downgo') || {}).hidden }));
+  if (mk.accept !== 'Accept 2' || mk.confirm !== 'Confirm 2' || mk.all !== 'Accept all 2' || !mk.down) { payBad = true; console.log('APPROVALS (2.93.3): expected 2 seen marks to accept and 2 to confirm, ticked apart; got ' + JSON.stringify(mk)); }
+  await shot(a, 'a-approval-seen'); for (const g of ['accept', 'confirm']) await a.click(`#ap [data-aptickall="seen:${g}"]`, { timeout: 4000 }).catch(() => {});
   await a.click('#ap [data-apopen="other:M-0003"]').catch(() => {}); await a.waitForTimeout(200);
   if (!(await a.$('#ap [data-apother="M-0003"][data-step="confirm"]')) || !(await a.$('#ap [data-apother="M-0003"][data-step="reject"]'))) { payBad = true; console.log('APPROVALS (2.92.6): other money opens with Confirm and Reject'); }
   await shot(a, 'a-approval-othermoney'); await a.click('#ap [data-apopen="other:M-0003"]').catch(() => {});
