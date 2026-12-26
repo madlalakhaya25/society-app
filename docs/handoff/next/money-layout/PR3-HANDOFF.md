@@ -6,7 +6,7 @@
 | PR 1, 2.89.0: super admin confirms alone, counts, doors | #352 | **Merged and live 26 Dec 2026.** |
 | 2.89.1: the review's small fixes to PR 1 | #353 | **Done.** |
 | PR 2, 2.90.0: Money tab, Bank and fixes | #354 | **Done** (the owner said yes to the look). |
-| PR 3, 2.91.0: one Approvals page | `claude/pr3-approvals` (was `ccr-55b08aec-bvr0fh-pr3-approvals`) | **Built, rebased on 2.90.0, pull request open, CI to pass. Not merged: waiting for the owner's yes on the pictures and a separate review.** |
+| PR 3, 2.91.0: one Approvals page | #355, `claude/pr3-approvals` (was `ccr-55b08aec-bvr0fh-pr3-approvals`) | **Built, rebased on 2.90.0, pull request open. Not merged: waiting for the owner's yes on the pictures and a separate review.** |
 
 ## Rules
 - Read `README.md` (the plan; it wins), `BUILD-RULES.md`, `workflow.md`, `design.md` and the three pictures in this folder first. Paths that start with S/ in BUILD-RULES are this folder's files.
