@@ -785,3 +785,118 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 /* ---- other money undo / bulk reject (2.91.1): Reject several's rows are Approvals' rows inside its fold, without the list's own edge. ---- */
 .rjm .aplist{padding:0;margin:8px 0}
 /* ---- other money undo / bulk reject: end ---- */
+/* ---- warm look: start (2.91.6, "Warm hands" and the bead accents; the owner's decisions of 26 Dec 2026) ----
+   Calmer pieces for every look but Big and clear (:where() keeps each rule as light as the one it softens): fewer lines and outlines,
+   softer weights, more room. The colours are the look's own (theme.css). Beads are small accents only: count badges, the chosen menu
+   item, section names on To do and More, the "Next thing to do" string, the ring round an empty list's tick, the done glow (the loader
+   and the PIN are in theme.css). Never on money rows, forms, warnings, deaths, families, name holds, on hold or rejections: so not on
+   To do's support requests, family changes or on-hold rows, nor on any list under them (#todolist). */
+/* The header: navy like the letterhead (theme.css), a little slimmer, which gives about 20px back to every screen. */
+:where(:root:not([data-look="clear"])) header .in{padding:10px 16px}
+:where(:root:not([data-look="clear"])) header img{width:42px;height:42px}
+:where(:root:not([data-look="clear"])) header .t{font-size:17px;font-weight:750;letter-spacing:.005em}
+/* Cards: no hard edge (a hairline in the page's own tone), a soft warm shadow, a little more room between them. */
+:where(:root:not([data-look="clear"])) :is(.card,.stat,.wk,.mtile,.today button,.grid .tile,.imp-week,details.how){border-color:var(--card-line);box-shadow:var(--shadow)}
+:where(:root:not([data-look="clear"])) .card{margin-bottom:var(--s4)}
+:where(:root:not([data-look="clear"])) :is(.today,.mtiles,.stats){gap:var(--s3)}
+/* Rows inside a card: one hairline between them, nothing else. */
+:where(:root:not([data-look="clear"])) :is(.aplist>*+*,.mrowgo,.mcall,.urow,.bgrow.bxr,.bgtiebox.bxr){border-color:var(--line)}
+/* Section names ("Also waiting", "Money in"): gold words, a touch more air above. */
+:where(:root:not([data-look="clear"])) .sec{letter-spacing:.01em;margin:var(--s5) 2px var(--s2)}
+:where(:root:not([data-look="clear"])) :is(h1+.sec,.phead+.sec){margin-top:var(--s3)}
+/* Tabs and filter chips: a soft fill instead of a navy outline; the chosen one stays filled. */
+:where(:root:not([data-look="clear"])) :is(.tabs button,.chip2,.chips select.chipsel){background-color:var(--soft);border-color:transparent;color:var(--navy)}
+:where(:root:not([data-look="clear"])) :is(.tabs button.on,.chip2.on,.chips select.chipsel.on){background-color:var(--fill);border-color:var(--fill);color:var(--fill-ink)}
+:where(:root:not([data-look="clear"])) .tabs .tc.zero{background:var(--card)}
+/* The second button: a lighter outline (still 3:1 on the card, so it reads as a button in sunlight). Back: a soft round button. */
+:where(:root:not([data-look="clear"])) :is(.btn.alt,.mini.alt){border-color:var(--alt-line)}
+:where(:root:not([data-look="clear"])) .back{background:var(--soft);border-color:transparent}
+/* "Waiting for another admin" and the doors: a quiet row instead of a dashed box. */
+:where(:root:not([data-look="clear"])) .othert{border:1px solid var(--line);font-weight:700;font-size:var(--fs-big)}
+/* To do rows: the title a little lighter, the icon in a rounder warm tile, a row with nothing waiting flat on the page. */
+:where(:root:not([data-look="clear"])) .today button{font-size:17px;font-weight:700;border-left-width:1px}
+:where(:root:not([data-look="clear"])) .tic{border-radius:14px}
+:where(:root:not([data-look="clear"])) .today button.is-zero{background:transparent;box-shadow:none}
+/* Next thing to do: a soft gold glow at the top instead of a gold frame (plain for a death, a family or someone on hold). */
+:where(:root:not([data-look="clear"])) .nextup{border:1px solid var(--card-line);box-shadow:var(--shadow)}
+:where(:root:not([data-look="clear"])) .nextup:not(:has(.nxgo[data-tab="requests"],.nxgo[data-tab="approvals"],.nxgo[data-tab="holds"])){background:linear-gradient(180deg,var(--goldtint),var(--card) 120px)}
+:where(:root:not([data-look="clear"])) .nextup .nxk{font-weight:700;letter-spacing:.08em}
+:where(:root:not([data-look="clear"])) .nextup h2{font-weight:750}
+/* Message boxes and a request's checks: colour only, no frame (theme.css draws the boxes). */
+:where(:root:not([data-look="clear"])) .checks{border-color:transparent}
+/* Small labels on a row: soft pills. Amounts and numbers: figures the same width, calm, not heavy. */
+:where(:root:not([data-look="clear"])) .apchip{border-radius:10px;padding:2px 10px;font-weight:600}
+:where(:root:not([data-look="clear"])) .mhead{font-weight:600}
+:where(:root:not([data-look="clear"])) :is(.mhead .amt,.bxlist summary .amt,.stat .n,.wkv){font-weight:750;letter-spacing:-.01em}
+:where(:root:not([data-look="clear"])) .wkl{color:var(--muted)}
+:where(:root:not([data-look="clear"])) :is(.kv b,dl.kv dt){font-weight:500}
+/* The opened row keeps its edge (one row open), in the look's link colour. */
+:where(:root:not([data-look="clear"])) :is(.aplist .apline.on,.bxd[open]){border-color:var(--link);box-shadow:var(--shadow)}
+:where(:root:not([data-look="clear"])) .fix{border-color:transparent}
+/* The bottom menu: a hairline and a soft lift instead of the gold bar; the chosen place sits in a warm pill with three beads under its
+   name (navy, gold, navy). The menu is 2px taller than before (61px, still under the page's 66px of room); the ticked-rows bar sits on it. */
+:where(:root:not([data-look="clear"])) #botnav{border-top:1px solid var(--card-line);box-shadow:var(--shadow-up)}
+:where(:root:not([data-look="clear"])) #botnav button{gap:2px;padding:4px 2px 9px;font-weight:600;line-height:1.2}
+:where(:root:not([data-look="clear"])) #botnav button.on{box-shadow:none;color:var(--navy);font-weight:700}
+:where(:root:not([data-look="clear"])) #botnav button .i{box-sizing:content-box;padding:2px 18px;border-radius:999px;transition:background-color var(--t-view) var(--ease)}
+:where(:root:not([data-look="clear"])) #botnav button.on .i{background:var(--goldtint)}
+:where(:root:not([data-look="clear"])) #botnav button.on::after{content:'';position:absolute;left:50%;bottom:2px;width:22px;height:6px;margin-left:-11px;
+  background:radial-gradient(circle,var(--bd-g) 2.6px,transparent 3.1px) 8px 0/6px 6px no-repeat,radial-gradient(circle,var(--navy) 2.2px,transparent 2.7px) 0 0/6px 6px no-repeat,radial-gradient(circle,var(--navy) 2.2px,transparent 2.7px) 16px 0/6px 6px no-repeat}
+:where(:root:not([data-look="clear"])) #botnav .nb{top:0;left:calc(50% + 10px)}
+/* Count badges are gold beads: the same gold, with the light of a bead (navy figures 6.7:1 or more). Not on a warning count, a money
+   check line, or the rows about a death, a family or someone on hold. */
+:where(:root:not([data-look="clear"])) :is(.today button:not(.mcline,[data-tab="requests"],[data-tab="approvals"],[data-tab="holds"]) .badge:not(.zero,.amber,.red),#botnav .nb:not(.zero),.aptabs .tc:not(.zero)){
+  background:radial-gradient(circle at 7px 6px,var(--bd-shine) 0 1.5px,transparent 2.6px),radial-gradient(120% 120% at 30% 25%,var(--gold2) 55%,color-mix(in srgb,var(--gold2) 78%,var(--bd-o)))}
+:where(:root:not([data-look="clear"])) .today button:not(.mcline,[data-tab="requests"],[data-tab="approvals"],[data-tab="holds"]) .badge:not(.zero,.amber,.red){background-position:10px 9px,0 0}
+:where(:root:not([data-look="clear"])) .aptabs button.on .tc:not(.zero){background:radial-gradient(circle at 7px 6px,var(--bd-shine) 0 1.5px,transparent 2.6px),var(--fill-badge)}
+/* Section names on To do and More start with three small beads (gold, orange, gold). Not on money pages (their .sec stay plain). */
+:where(:root:not([data-look="clear"])) :is(#todorows h2.sec,h2.mg){display:flex;align-items:center;justify-content:flex-start;gap:8px}
+:where(:root:not([data-look="clear"])) :is(#todorows h2.sec,h2.mg)>small{margin-left:auto}
+:where(:root:not([data-look="clear"])) :is(#todorows h2.sec,h2.mg)::before{content:'';flex:none;width:22px;height:8px;
+  background:radial-gradient(circle,var(--bd-o) 3px,transparent 3.5px) 7px 0/8px 8px no-repeat,radial-gradient(circle,var(--bd-g) 3px,transparent 3.5px) 0 0/8px 8px no-repeat,radial-gradient(circle,var(--bd-g) 3px,transparent 3.5px) 14px 0/8px 8px no-repeat}
+/* "Next thing to do": a short string of beads over its label, in the cloth's order (none for a death, a family or someone on hold). */
+:where(:root:not([data-look="clear"])) .nextup:not(:has(.nxgo[data-tab="requests"],.nxgo[data-tab="approvals"],.nxgo[data-tab="holds"]))::before{content:'';display:block;height:8px;margin:0 0 12px;max-width:168px;
+  background:radial-gradient(circle,var(--bd-n) 3px,transparent 3.5px) 0 0/40px 8px repeat-x,radial-gradient(circle,var(--bd-b) 3px,transparent 3.5px) 8px 0/40px 8px repeat-x,
+    radial-gradient(circle,var(--bd-g) 3px,transparent 3.5px) 16px 0/40px 8px repeat-x,radial-gradient(circle,var(--bd-o) 3px,transparent 3.5px) 24px 0/40px 8px repeat-x,
+    radial-gradient(circle,var(--bd-g) 3px,transparent 3.5px) 32px 0/40px 8px repeat-x}
+:is(:root[data-look="night"],:root[data-look="ember"]) .nextup::before{filter:brightness(1.25)}
+/* An empty list (not under To do's lists, where deaths, families and holds are): a ring of twelve beads round the green tick; when the
+   phone allows motion it turns in once, a quarter turn, and stops. */
+:where(:root:not([data-look="clear"])) :not(#todolist *).empty .eic.ok{position:relative;margin:14px 0 6px}
+:where(:root:not([data-look="clear"])) :not(#todolist *).empty .eic.ok::before{content:'';position:absolute;inset:-14px;border-radius:50%;background:var(--bd-ring) center/contain no-repeat}
+@keyframes bd-ring{from{opacity:0;transform:rotate(-90deg) scale(.9)}to{opacity:1;transform:none}}
+/* All done: the bead diamond with a soft gold glow behind it. */
+:where(:root:not([data-look="clear"])) .alldone{padding:var(--s6) var(--s4)}
+:where(:root:not([data-look="clear"])) .alldone b{font-weight:750}
+:where(:root:not([data-look="clear"])) .alldone .beadsvg.mark{filter:drop-shadow(0 4px 10px color-mix(in srgb,var(--bd-g) 45%,transparent))}
+/* The bar of ticked rows and the ledger's tables: softer. */
+:where(:root:not([data-look="clear"])) .apbar{bottom:calc(61px + env(safe-area-inset-bottom));border-top-color:var(--line);box-shadow:var(--shadow-up)}
+:where(:root:not([data-look="clear"])) table.t th{border-bottom-width:1px}
+:where(:root:not([data-look="clear"])) .copy{opacity:.85}
+/* Only when the phone allows motion: the done diamond, a done button's tick and the tick after a family is paid settle in once (no
+   bounce past full size); the bead ring turns in once. Nothing moves otherwise. */
+@media (prefers-reduced-motion:no-preference){
+  :where(:root:not([data-look="clear"])) :is(.alldone .beadsvg.mark,.mini.done .i,.thanks .tkok){animation:lk-settle .45s var(--ease) both}
+  :where(:root:not([data-look="clear"])) :not(#todolist *).empty .eic.ok::before{animation:bd-ring .7s var(--ease) both}
+}
+@media (prefers-reduced-motion:reduce){:where(:root:not([data-look="clear"])) .thanks .tkok{animation:none}}
+@media (min-width:900px){
+  :where(:root:not([data-look="clear"])) #botnav button{padding:12px 16px;line-height:inherit}
+  :where(:root:not([data-look="clear"])) #botnav button .i{padding:0;background:none}
+  :where(:root:not([data-look="clear"])) #botnav button.on{background:var(--goldtint)}
+  :where(:root:not([data-look="clear"])) #botnav button.on::after{content:none} /* the side menu: the warm pill alone (its count badge sits where the beads would) */
+  :where(:root:not([data-look="clear"])) #botnav .nb{top:auto;left:auto}
+  :where(:root:not([data-look="clear"])) .apbar{bottom:0}
+}
+/* Drawn icons instead of typed symbols (every look, Big and clear too): the chevron at the end of a button or a menu row (was ›), the
+   warning sign before a count (was ⚠, an emoji on some phones), the tick in a step (was ✓), and the tick after "Open the slip" once
+   it is opened. */
+.ich{width:20px;height:20px;flex:none;margin-left:auto}
+:is(.btn,.mini) .ich{width:18px;height:18px;margin-left:-4px}
+.nextup .nxgo .ich{margin-right:-4px}
+.menu .ich{color:var(--muted)}
+.urow .ich{align-self:center;color:var(--muted)}
+.iw{width:16px;height:16px;vertical-align:-3px;margin-right:4px}
+.nsteps li i .i{width:14px;height:14px;margin-top:3px;color:var(--card);stroke-width:3}
+html.ic :is([data-qpopen],[data-qtopen])[data-done]::after{content:'';flex:none;width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
+/* ---- warm look: end ---- */

@@ -234,7 +234,7 @@ test('shared rules: fee in use, fee paid, and the two-admin rule', () => {
 });
 
 test('looks the society can choose (Sunrise went in 2.14.0)', () => {
-  assert.deepStrictEqual(r.LOOKS, ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'ember', 'clear']); // 2.63.0: three added
+  assert.deepStrictEqual(r.LOOKS, ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'evening', 'ember', 'clear']); // 2.63.0: three added; 2.91.6: Evening
   assert.ok(!r.LOOKS.includes('sunrise'));
 });
 

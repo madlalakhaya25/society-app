@@ -131,10 +131,10 @@ function cardHtml(p) {
   if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip, p.needFrom, p.needLine !== false, !!p.needStatement))}</p>`;
   else if (p.statusNow === 'accepted') {
     const opened = (p.needLine === false || !!mine.line) && (!p.needSlip || !!mine.slip) && (!p.needFrom || !!mine.from) && (!p.needStatement || !!mine.statement);
-    acts = `${p.needSlip ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="slip">Open the slip${mine.slip ? ' ✓' : ''}</button>` : ''}
-      ${p.needFrom ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="from">Open the old bank line${mine.from ? ' ✓' : ''}</button>` : ''}
-      ${p.needLine === false ? '' : `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line">Open the ${p.needFrom ? 'new ' : ''}bank line${mine.line ? ' ✓' : ''}</button>`}
-      ${p.needStatement ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="statement">Open the bank statement${mine.statement ? ' ✓' : ''}</button>` : ''}<div class="qpline" id="qpl-${esc(p.no)}"></div>
+    acts = `${p.needSlip ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="slip"${mine.slip ? ' data-done="1"' : ''}>Open the slip</button>` : ''}
+      ${p.needFrom ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="from"${mine.from ? ' data-done="1"' : ''}>Open the old bank line</button>` : ''}
+      ${p.needLine === false ? '' : `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="line"${mine.line ? ' data-done="1"' : ''}>Open the ${p.needFrom ? 'new ' : ''}bank line</button>`}
+      ${p.needStatement ? `<button class="btn alt" type="button" data-qpopen="${esc(p.no)}" data-what="statement"${mine.statement ? ' data-done="1"' : ''}>Open the bank statement</button>` : ''}<div class="qpline" id="qpl-${esc(p.no)}"></div>
       ${p.mayOverride ? overrideHtml(p, opened) : `<label class="check"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}><span>Tick to confirm with others</span></label>
         <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>`}`;
   }
@@ -181,8 +181,8 @@ function wire(o) {
       if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener'); // a slip moved to Google Drive opens there
       if (r && r.statement) { const el = $(`qpl-${b.dataset.qpopen}`), st = r.statement; if (el) el.insertAdjacentHTML('beforeend', `<p class="muted">Saved statements: ${(st.saved || []).map((x) => `${esc(x.from)} to ${esc(x.to)} (${esc(String(x.count))} lines)`).join(' · ') || 'none'}.</p><p class="muted">Money in ${esc(st.from)} to ${esc(st.to)}: ${(st.lines || []).length ? st.lines.map((l) => `${esc(l.d)} ${esc(R(l.in))} ${esc(l.desc)}`).join(' · ') : 'none on those days'}.</p>`); }
       if (r && r.line) { const el = $(`qpl-${b.dataset.qpopen}`); if (el) el.insertAdjacentHTML('beforeend', `<p class="muted">${r.old ? 'Old bank line' : 'Bank line'} ${esc(r.line.d)}: ${esc(R(r.line.in))} in, balance ${esc(R(r.line.bal))}. ${esc(r.line.desc)}</p>`); }
-      const card = b.closest('.qpcard'); b.textContent = b.textContent.replace(/ ✓$/, '') + ' ✓'; b.dataset.done = '1';
-      const all = [...card.querySelectorAll('[data-qpopen]')].every((x) => x.dataset.done || / ✓$/.test(x.textContent));
+      const card = b.closest('.qpcard'); b.dataset.done = '1'; // 2.91.6: style.css draws the tick after its words
+      const all = [...card.querySelectorAll('[data-qpopen]')].every((x) => x.dataset.done);
       if (all) card.querySelectorAll('[data-qpconfirm], [data-qptick], [data-qpover]').forEach((x) => { x.disabled = false; });
     }, failed);
   });

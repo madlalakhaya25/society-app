@@ -81,7 +81,7 @@ function callCard(c, x, owe, liableN, beads) {
       ${beads ? clothBlock(c, done * c.amount) : `<span class="bar"><i style="width:${pct}%"></i></span>
       <p class="muted clnote">${R(done * c.amount)} of ${R(total * c.amount)}${c.due ? ` · due ${esc(fmtWhen(c.due))}` : ''}</p>`}
       ${noProof ? `<p class="msg warn">${c.paidVia ? `The family was paid through ${esc(c.paidVia.name)}: their proof is still missing.` : 'The family was paid: add the bank\'s proof.'}</p>` : ''}
-      ${full() ? '<button class="btn" type="button" data-go="todo" data-tab="remind">Remind today ›</button>' : shareBtn}
+      ${full() ? `<button class="btn" type="button" data-go="todo" data-tab="remind">Remind today${icon('chev', 'i ich')}</button>` : shareBtn}
       <details class="ccmore"><summary class="btn alt">More</summary>
         <details class="card fold"><summary><h2>See who still owes</h2></summary>`
     : `<details class="card fold"><summary><span class="fold-t"><h2>${esc(c.id)} · ${esc(nameCase(c.person))}</h2> <span class="chip ${noProof ? 'warn' : 'ok'}" data-desc>${noProof ? 'No proof yet' : 'Closed'}</span></span></summary>

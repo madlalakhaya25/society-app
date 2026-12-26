@@ -251,7 +251,7 @@ function sectionHtml(r, x) {
 export function listHtml(r) {
   const g = r.gap, s = sectionsOf(g, countOf(r)), n = chipCounts(s.sections), pct = shareExplained(g);
   const chip = (dir, label, k) => `<button type="button" class="chip2${dir ? '' : ' on'}" data-bxdir="${dir}" aria-pressed="${dir ? 'false' : 'true'}">${label}<b>${k}</b></button>`;
-  return `${n.all ? `<div class="chips bxchipsbar">${chip('', 'All', n.all)}${chip('in', 'Money in', n.in)}${chip('out', 'Money out', n.out)}</div>` : '<p class="msg ok">Nothing to fix.</p>'}
+  return `${n.all ? `<div class="chips bxchipsbar">${chip('', 'All', n.all)}${chip('in', 'Money in', n.in)}${chip('out', 'Money out', n.out)}</div>` : '<p class="msg ok">Nothing to fix. Nice work.</p>'}
     ${s.sections.map((x) => sectionHtml(r, x)).join('')}
     ${s.explained.groups.length ? `<details class="acc grp" id="bg-exp"><summary><span>Explained <span class="accn">· ${s.explained.n} · ${net(s.explained.net)}</span></span></summary>
       ${s.explained.groups.map((x) => `<h3 class="bxh">${esc(x.title)} <small>${x.count} · ${net(x.net)}</small></h3><div class="card bxlist"><div class="bggrp" data-bggrp="${x.id}">${rowsHtml(r, x)}</div></div>`).join('')}</details>` : ''}
