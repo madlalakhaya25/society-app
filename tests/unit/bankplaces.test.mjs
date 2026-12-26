@@ -133,3 +133,13 @@ test('an opened row has one filled button, first; every other button stays, with
   assert.strictEqual(times(bankHead('fixmoney'), 'aria-current="page"'), 1);
   for (const [, , , todo] of GROUPS) assert.doesNotMatch(todoWords(todo), /Fix the money|Bank vs app|Tie all/, 'the names of the pages as they are now');
 });
+
+test('2.90.0 (the review): what to look out for before ticking a likely tie is on its closed row, so Tick all never hides it', async () => {
+  const { listHtml } = await import('../../web/admin/bankgap.js');
+  const r = statement(), key = r.gap.groups.flatMap((g) => g.rows).find((x) => (x.keys || []).length).keys[0];
+  const html = listHtml({ ...r, suggest: [{ keys: [key], payNos: ['P-9999'], from: 'check' }] });
+  const row = html.split('<div class="bgtiebox').find((x) => x.includes('From the money check')) || '', closed = row.slice(0, row.indexOf('</summary>'));
+  assert.match(closed, /Check it before you tick it/);
+  const tied = r.gap.ties.find((t) => t.tier === 'likely'), two = listHtml({ ...r, suggest: [{ keys: tied.keys, payNos: ['P-9999'], why: 'x' }] });
+  assert.ok(two.split('<div class="bgtiebox').some((x) => x.slice(0, x.indexOf('</summary>')).includes('tick only one')));
+});

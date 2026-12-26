@@ -75,7 +75,7 @@ export async function bankGapView(id, at = '') {
   view(`<section>${bankHead('bankgap')}${waitSlot()}<div id="bg-out">${loading('Adding up…')}</div>${lineCheck}
     <input id="bg-f" type="file" accept=".csv,text/csv,text/comma-separated-values,application/pdf,.pdf" class="sr-only" aria-label="Choose the statement: the PDF, or the CSV file from Capitec"></section>`);
   S.cur = 'bankgap';
-  $('bg-f').onchange = () => upload($('bg-f').files[0]);
+  $('bg-f').onchange = () => { const f = $('bg-f').files[0]; $('bg-f').value = ''; upload(f); }; // emptied, so the same file can be chosen again
   if (CMP && CMP.who !== S.me.email) CMP = null;
   if (CMP) { $('mc-out').replaceWith(CMP.box); $('mc-fold').open = !!CMP.open; }
   if (at === 'compare') $('mc-fold').open = true;
@@ -130,7 +130,7 @@ async function check(parsed) {
   try {
     const r = await roster('reconcile', { parsed }, 'Comparing…');
     if (box.isConnected) renderMoney(r.result, parsed, r.figures);
-  } catch (e) { box.innerHTML = `<p class="msg err">The line by line check did not work: ${esc(e.message)}</p>`; }
+  } catch (e) { box.innerHTML = `<p class="msg err">The line by line check did not work: ${esc(e.message)}</p>`; CMP.open = true; toast('The line by line check did not work. See why under it.', 'err'); }
 }
 
 /** 2.75.0: a cash deposit row or tie says so (depositmatch.js). */
@@ -187,13 +187,13 @@ export function likelyTies(r) {
     // The app found another payment for this line: both are shown, Claude's unticked, so an admin chooses one.
     const other = keys.some((k) => have.has(k));
     ties.push({ keys, payNos: s.payNos, bank: keys.reduce((t, k) => t + Math.abs(rows.get(k).amount), 0), app: 0, why: other ? 'The app found another payment for this line: tick only one' : '',
-      ...(check ? { check: true } : { claude: s.why || 'Claude read the statement' }), strong: !other && !check, by: '' });
+      ...(check ? { check: true } : { claude: s.why || 'Claude read the statement' }), strong: !other && !check, other, by: '' });
   }
   return { ties, rows };
 }
 /**
  * The likely ties (2.71.0): a "Tick all" bar and the one button with the count first, then each tie: the payment with the bank amount on
- * the right; opened, the bank line, why, and Forget when the payer memory made it. Who found it is on the closed row.
+ * the right; opened, the bank line, why, and Forget when the payer memory made it. Who found it, and what to look out for before ticking, are on the closed row.
  */
 function likelyHtml(r) {
   const { ties, rows } = likelyTies(r);
@@ -209,7 +209,7 @@ function likelyHtml(r) {
     ${shown.map((t, i) => { const first = rows.get(t.keys[0]) || {};
     return `<div class="bgtiebox bxr${t.waiting ? '' : ' tk'}">${t.waiting ? '' : `<label class="bgtick"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}><span class="sr-only">Tick this tie</span></label>`}
     ${lineHtml(`${ROW_TITLE.likely} ${t.payNos.length > 1 ? `${t.payNos.length} payments` : t.payNos.map(nw).join('')}`, [short(first.d), ...(t.payNos.length > 1 ? t.payNos : []), ...(t.bps || [])].filter(Boolean).map(nw).concat(first.desc ? [esc(first.desc)] : []).join(' · '),
-      `${t.cash ? CASH_CHIP : ''}${t.claude ? chip('Suggested by Claude') : ''}${t.check ? chip('From the money check') : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}`, t.bank,
+      `${t.cash ? CASH_CHIP : ''}${t.claude ? chip('Suggested by Claude') : ''}${t.check ? chip('From the money check') : ''}${t.other || t.check ? `<span class="bxwhy">${[t.other ? esc(t.why) : '', t.check ? 'Check it before you tick it' : ''].filter(Boolean).join('. ')}</span>` : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}`, t.bank,
       `<div class="fix">${facts([['Bank line', t.keys.map((k) => line(k, t.keys.length > 1)).join('<br>')], ['Payment', t.payNos.map(nw).join(', ')], ['Member', (t.bps || []).map(nw).join(', ')], ['Why', why(t)]])}</div>
       ${t.mem ? actsHtml([`<button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button>`], false) : ''}`)}</div>`; }).join('')}
     <p class="muted">${esc(todoWords(g.todo))} A tie is a note that the bank line is this payment's money: no money moves.</p></div>`;

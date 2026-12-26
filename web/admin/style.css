@@ -728,7 +728,7 @@ button.mtile,.mtile>summary{display:flex;align-items:center;gap:var(--s2);width:
 .bxd>summary,.bxmany>summary{min-height:52px;padding:var(--s2) 0;gap:var(--s2)}
 .bxt{flex:1;min-width:0;font-weight:700;color:var(--navy);line-height:1.3;overflow-wrap:break-word}
 .bxt small:not(.bxchips){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:var(--fs-small);font-weight:500;color:var(--muted);line-height:1.35;margin-top:1px}
-.bxchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.bxchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.bxwhy{flex-basis:100%;font-size:var(--fs-small);font-weight:600;line-height:1.35}
 .bxlist summary .amt{align-self:flex-start;font-size:inherit;line-height:1.3;font-weight:800;color:var(--navy);white-space:nowrap;font-variant-numeric:tabular-nums}
 .bxd[open]{border:2px solid var(--navy);border-radius:var(--r-m);padding:0 var(--s3) var(--s3);margin:var(--s2) calc(-1*var(--s2))}
 .bxd[open]>summary small:not(.bxchips){-webkit-line-clamp:unset}
