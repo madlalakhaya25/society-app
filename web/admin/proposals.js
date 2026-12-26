@@ -129,6 +129,10 @@ function cardHtml(p) {
   let acts = '', top = '';
   // 2.85.2: an admin who could not confirm it reads why, plainly, at the top of the card (Approvals says the same).
   if (p.statusNow === 'accepted' && !mayOpen(p)) top = `<p class="msg info">${esc(cantConfirmText(p.mayConfirm, p.needSlip, p.needFrom, p.needLine !== false, !!p.needStatement))}</p>`;
+  if (['proposed', 'accepted'].includes(p.statusNow)) {
+    acts += `<details class="acc"><summary><span>Not right</span></summary>${CHIPS.map(([k, label]) => `<button class="btn alt sm" type="button" data-qpreject="${esc(p.no)}" data-chip="${k}">${label}</button>`).join(' ')}
+      <label for="qpn-${esc(p.no)}">Note (optional)</label><input id="qpn-${esc(p.no)}" maxlength="160" autocomplete="off"></details>`;
+  }
   if (p.statusNow === 'confirmed' && p.mayPutBack === 'yes') {
     acts += `<details class="acc"><summary><span>Put back</span></summary><label for="qpb-${esc(p.no)}">Why it goes back</label><input id="qpb-${esc(p.no)}" maxlength="160" autocomplete="off">
       <button class="btn alt" type="button" data-qpputback="${esc(p.no)}">Ask to put it back</button><p class="muted">A different full admin confirms it.</p></details>`;
@@ -141,6 +145,12 @@ const failed = (e) => toast(e.message, 'err');
 
 function wire() {
   const box = $('qp');
+  box.querySelectorAll('[data-qpreject]').forEach((b) => {
+    b.onclick = () => {
+      const note = (($(`qpn-${b.dataset.qpreject}`) || {}).value || '').trim();
+      twoStep(b, () => run('adminProposalDecide', { step: 'reject', no: b.dataset.qpreject, chip: b.dataset.chip, note }, 'Turning down…').then(() => { toast('Turned down.', 'ok'); again(); }, failed));
+    };
+  });
   box.querySelectorAll('[data-qpputback]').forEach((b) => {
     b.onclick = () => {
       const why = (($(`qpb-${b.dataset.qpputback}`) || {}).value || '').trim();
