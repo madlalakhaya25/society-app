@@ -28,7 +28,7 @@ Last updated: **26 Dec 2026**. Live: **2.93.3** (PR #371, seen marks in bulk), m
   "Accept all".** Accept: P-0381, P-0382. Not seen: P-0003 (accepted already: the second admin must not confirm), P-0273, P-0289, P-0316,
   P-0446. Look at the slip first: P-0076, P-0091, P-0166, P-0266, P-0270, P-0422, P-0440, P-0447, P-0459 (for the last six the likely line
   is tied to another payment). The confirm is by a different full admin, never the owner.
-- Upload the statement printed 26 Dec (two new lines). R300 of 26 Dec (balance after 39 006.54) is for a member on hold for L-0004: record it.
+- The statement printed 26 Dec is uploaded. P-1044 (R300, 26 Dec) is recorded and waits: a different full admin confirms it (it pays L-0004, R225 ahead).
 - Likely counted twice, look before undoing: P-0289 with P-0997, P-0316 with P-0318, P-0283 with P-0998 (each pair confirmed; one line).
 - Delete PR body footers on #362–#367 by hand.
 - Close the 38 old deposits (Old deposits screen).
