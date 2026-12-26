@@ -65,6 +65,9 @@ const PAIRS = [
   ['--navy', '--page', 4.5], ['--navy', '--soft', 4.5], ['--text', '--soft', 4.5], ['--muted', '--soft', 4.5], ['--navy', '--goldtint', 4.5], ['--muted', '--goldtint', 4.5],
   ['--goldtext', '--page', 4.5], ['--goldtext', '--card', 4.5], ['--link', '--page', 4.5], ['--bad', '--card', 4.5], ['--ok', '--card', 4.5],
   ['--alt-line', '--card', 3], ['--border', '--page', 3], ['--deep', '--gold2', 4.5],
+  // 2.94.0: a support request stopped by a hold: the red and navy bars, the words under them, and the timeline's colours on its card
+  // (the gap is pale, so it has a line round it in the hold's colour)
+  ['--card', '--bad', 4.5], ['--text', '--bad-bg', 4.5], ['--tl-hold', '--card', 3], ['--tl-back', '--card', 3],
 ];
 
 for (const [look, vars] of Object.entries(LOOKS)) {

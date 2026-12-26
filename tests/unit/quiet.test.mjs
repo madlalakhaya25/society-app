@@ -82,9 +82,11 @@ test('the right words for every state, and steps only where they are true', () =
   assert.strictEqual(s({ status: 'paid' }), 'paid');
   assert.strictEqual(s({ status: 'rejected' }), 'rejected');
   assert.strictEqual(s({ status: 'rejected', why: 'name' }), 'names-differ');
+  assert.strictEqual(s({ status: 'rejected', why: 'hold', hold: { since: ago(9), until: ago(5) } }), 'hold-stop', '2.94.0');
+  for (const x of ['pending', 'approved', 'paid', 'disputed']) assert.notStrictEqual(s({ status: x, why: 'hold', hold: { since: ago(9) } }), 'hold-stop', `${x}: never before a rejection`);
   assert.strictEqual(s({ status: 'disputed', again: true }), 'again', '2.76.0: stopped');
   assert.strictEqual(s({ status: 'disputed' }), 'held');
-  for (const x of ['again', 'held', 'rejected', 'names-differ']) assert.strictEqual(quietSteps(x), null, x);
+  for (const x of ['again', 'held', 'rejected', 'names-differ', 'hold-stop']) assert.strictEqual(quietSteps(x), null, x);
   assert.deepStrictEqual(quietSteps('checking'), ['done', 'now', '', '']);
   assert.deepStrictEqual(quietSteps('waiting'), ['done', 'done', '', '']);
   assert.deepStrictEqual(quietSteps('paying'), ['done', 'done', 'now', '']);

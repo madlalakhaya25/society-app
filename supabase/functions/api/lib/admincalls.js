@@ -179,7 +179,7 @@ export const adminUpdateRequest = onCall(async (req) => {
   const upd = { updatedAt: FieldValue.serverTimestamp() };
   if (note) upd.notes = FieldValue.arrayUnion(`${admin.name}: ${String(note).slice(0, 300)}`);
   if (phoned === true) upd.phoned = true;
-  let callId = null, newCall = false, saved = false, inLine = false;
+  let callId = null, newCall = false, saved = false, inLine = false, forHold = false;
   // Never an own-family act: any change of status, not only an approval (2.29.0). Phoning and a note are still fine.
   if (status !== old.status) notOwnBp(admin, old.bp, 'its support request');
   if (status === 'approved' && old.status !== 'approved') {
@@ -276,7 +276,9 @@ export const adminUpdateRequest = onCall(async (req) => {
       const cur = (await tx.get(rRef)).data();
       if (!cur || cur.status !== old.status) fail(`${no} was changed by another admin meanwhile. Open it again.`);
       contributionStays(cur, no, status);
-      tx.update(rRef, upd);
+      // 2.94.0: rejected because support was on hold, by the member's holds at this moment: from now on the family sees the dates.
+      forHold = rejected && rules.rejectedForHold(m, cur.dateOfDeath, why);
+      tx.update(rRef, forHold ? { ...upd, rejectedFor: rules.REJECTED_HOLD } : upd);
       if (m) freeRequestNo(m, cur, no, 'rejectedNo');
     };
     if (rejected) await withMember(sid, old.bp, change); else await db().runTransaction((tx) => change(null, tx));
@@ -303,7 +305,7 @@ export const adminUpdateRequest = onCall(async (req) => {
     if (now.callId) return { ok: true, callId: now.callId };
     return { ok: true, callId: null, waiting: true, opens: (await lineNow(sid))[no] || null };
   }
-  return { ok: true, callId };
+  return { ok: true, callId, ...(forHold ? { forHold: true } : {}) };
 });
 
 /**

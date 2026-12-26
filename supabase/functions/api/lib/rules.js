@@ -1044,6 +1044,16 @@ function nameCheckText(k) {
 const nameDiff = (k) => (k.surname ? 'first' : k.first ? 'surname' : 'both');
 /** Why a request was not accepted, kept as rejectedFor: the name on the certificate does not match the family list. */
 const NAME_MISMATCH = 'name-mismatch';
+/**
+ * 2.94.0 (the owner, 26 Dec 2026): the other reason kept as rejectedFor, for a request rejected because support was on hold on the day
+ * of the death (or in the 72-hour gap after). Only then does the family see the hold's dates on their own request, and only after the
+ * rejection. HOLD_REASON is the reason an admin chooses for it (web/admin/reasons.js rejectRequest, the first one; a unit test checks
+ * they are the same words): a request with a hold stop can also be rejected as a double or a mistake, and then the family is not told
+ * it was the hold. rejectedForHold: chosen, and the hold still stops this death at that moment (holdStops).
+ */
+const REJECTED_HOLD = 'hold';
+const HOLD_REASON = 'On hold, or less than 72 hours after a hold';
+const rejectedForHold = (member, dod, reason) => reason === HOLD_REASON && !!holdDates(member, dod);
 /** Who held a request when the robot's read did not match (nameHold.by). */
 const NAME_CHECK_BY = 'System (name check)';
 /**
@@ -1163,12 +1173,15 @@ function deathReason(reason) {
  * confirmation letter is on the request and when it was added (never the file), and whether the member may still add or replace it.
  *   x: the request as stored   call: its contribution (for the date members must pay by), or null
  *   opensMs (2.50.0): approved and waiting in line: when its contribution is expected to open (callline.js)
+ *   member (2.94.0): the member's record, for the dates of the hold a request was rejected for (worked out now, so they are gone when
+ *   that hold was our mistake). Never a contribution's number or an amount, and never before the request is rejected.
  */
 const MEMBER_REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
-function memberRequestView(x, call, opensMs = 0) {
-  const iso = (v) => { const ms = toMs(v); return ms ? new Date(ms).toISOString() : ''; };
+function memberRequestView(x, call, opensMs = 0, member = null) {
+  const iso = (v) => { const ms = typeof v === 'number' ? v : toMs(v); return ms ? new Date(ms).toISOString() : ''; };
   const status = MEMBER_REQUEST_STATUSES.includes(x && x.status) ? x.status : 'pending';
   const checked = status === 'approved' || status === 'paid';
+  const hold = status === 'rejected' && x.rejectedFor === REJECTED_HOLD ? holdDates(member, x.dateOfDeath) : null;
   return {
     no: /^C-\d+$/.test(String((x && x.no) || '')) ? x.no : '',
     status,
@@ -1195,6 +1208,7 @@ function memberRequestView(x, call, opensMs = 0) {
       certName: [x.nameHold.certNames, x.nameHold.certSurname].filter(Boolean).join(' ').slice(0, 120) } : {}),
     ...(status === 'rejected' && x.rejectedFor === NAME_MISMATCH ? { why: 'name', listName: String(x.person || '').slice(0, 80),
       certName: [x.certNamesRead, x.certSurnameRead].filter(Boolean).join(' ').slice(0, 120), diff: ['surname', 'first', 'both'].includes(x.nameDiff) ? x.nameDiff : 'both' } : {}),
+    ...(hold ? { why: 'hold', died: x.dateOfDeath, hold: { since: iso(hold.since), until: iso(hold.until), again: iso(hold.again) } } : {}),
   };
 }
 
@@ -1675,19 +1689,38 @@ function holdWindow(h) {
 }
 
 /**
- * The hold stops for a death on dod (yyyy-mm-dd), as the admins read them (requestReview puts each in stop and warn):
- *   - the current hold (member.onHold): from the day it began (holdFrom), open-ended;
- *   - any past hold in member.holds (not void) whose window (holdWindow) holds the date of death.
+ * The holds that stop a death on dod (yyyy-mm-dd):
+ *   - now: the current hold (member.onHold): from the day it began (holdFrom), open-ended;
+ *   - past: any past hold in member.holds (not void) whose window (holdWindow) holds the date of death.
  */
+function stoppingHolds(member, dod) {
+  const h = member && member.onHold, d = String(dod);
+  return { now: h && whenMs(h.since) && d >= holdFrom(whenMs(h.since)) ? h : null,
+    past: (member && Array.isArray(member.holds) ? member.holds : []).filter((p) => { const w = holdWindow(p); return !!w && d >= w.from && d <= w.to; }) };
+}
+
+/**
+ * 2.94.0: the one hold a family is shown for a death it stopped, or null when none does: the one that began last. { since, until,
+ * again } in ms: until 0 while it is still on; again: when the next hold began, if that was before support was back (else 0).
+ */
+function holdDates(member, dod) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dod || ''))) return null;
+  const s = stoppingHolds(member, dod);
+  if (s.now) return { since: whenMs(s.now.since), until: 0, again: 0 };
+  const h = s.past.sort((a, b) => whenMs(b.since) - whenMs(a.since))[0];
+  if (!h) return null;
+  const since = whenMs(h.since), until = Math.max(whenMs(h.until), since), back = saDay(until + HOLD_GAP_MS + DAY);
+  const later = [...member.holds.filter((p) => holdWindow(p)), ...(member.onHold ? [member.onHold] : [])].map((p) => whenMs(p.since)).filter((t) => t > until && holdFrom(t) <= back);
+  return { since, until, again: later.length ? Math.min(...later) : 0 };
+}
+
+/** The hold stops for a death on dod (stoppingHolds), as the admins read them (requestReview puts each in stop and warn). */
 function holdStops(member, dod, now = Date.now()) {
-  const out = [], year = new Date(now + 2 * 36e5).getUTCFullYear();
-  const h = member && member.onHold;
-  if (h && whenMs(h.since) && String(dod) >= holdFrom(whenMs(h.since))) {
+  const out = [], year = new Date(now + 2 * 36e5).getUTCFullYear(), { now: h, past } = stoppingHolds(member, dod);
+  if (h) {
     out.push(`SUPPORT WAS ON HOLD on the date of death (${holdIds(h).join(', ') || 'unpaid contribution'}: on hold since ${saShort(whenMs(h.since), true, year)}, still on hold)`);
   }
-  for (const p of (member && Array.isArray(member.holds) ? member.holds : [])) {
-    const w = holdWindow(p);
-    if (!w || String(dod) < w.from || String(dod) > w.to) continue;
+  for (const p of past) {
     out.push(`SUPPORT WAS ON HOLD on the date of death, or the hold ended less than ${HOLD_GAP_HOURS} hours before the death (${holdIds(p).join(', ') || 'unpaid contribution'}: on hold ${saShort(whenMs(p.since), false, year)} to ${saShort(whenMs(p.until), true, year)})`);
   }
   return out;
@@ -1758,7 +1791,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
+export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdDates, rejectedForHold, REJECTED_HOLD, HOLD_REASON, holdsShown, saShort };
 /*  2.63.0: Shweshwe indigo, Night ember and Big and clear added beside the first three (ui.js LOOKS on both sites). */
 /*  2.91.6: Evening (warm, dim paper for after sunset), chosen by a person, never by itself. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'evening', 'ember', 'clear'];

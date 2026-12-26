@@ -15,6 +15,9 @@ import { adminReportDeath, adminUpdateRequest, payOpenFromCredit } from '../../s
 import { adminUndoPayment } from '../../supabase/functions/api/lib/admindoubles.js';
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import * as holdtext from '../../web/member/holdtext.js';
+import { requestStatus, memberRequests } from '../../supabase/functions/api/lib/member.js';
+import { REASONS } from '../../web/admin/reasons.js';
+import { familyWaMsg } from '../../web/admin/familymsg.js';
 import { holdText, memberHolds, holdsList } from '../../web/admin/holds.js';
 
 /** A South African time ("2026-12-12 20:21") as a Date. */
@@ -262,7 +265,7 @@ test('member page: unpaid, paid and waiting for a check (back from the day after
   assert.doesNotMatch(app, /switches back on when an admin confirms/);
   for (const l of ['zu', 'xh', 'st', 'tn']) assert.doesNotMatch(readFileSync(new URL(`../../web/member/lang/${l}.js`, import.meta.url), 'utf8'), /It switches back on when an admin confirms/);
   const said = [...app.matchAll(/t\('((?:[^'\\]|\\.)*72-hour gap(?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
-  assert.strictEqual(said.length, 4, '2.77.0: and "The 72-hour gap", a step of the way back on Home');
+  assert.strictEqual(said.length, 7, '2.77.0: and "The 72-hour gap", a step of the way back on Home; 2.94.0: three on a request rejected for a hold');
   assert.ok(said.some((s) => s.includes('if your payment reaches us on a Monday, support is back from Friday.')), 'the weekday example fits 72 hours');
   assert.doesNotMatch(app, /48-hour gap|back from Thursday/, 'no 48-hour line left');
   // The translations: 72 and Friday, in the weekday names the files already use (2.24.0).
@@ -287,4 +290,76 @@ test('admin pages: each hold in words, the current one last, and the rebuild cou
   const html = holdsList(list, (s) => s, 8, now);
   assert.ok(html.indexOf('L-0004') < html.indexOf('L-0003'), 'newest first');
   assert.match(readFileSync(new URL('../../web/admin/sw.js', import.meta.url), 'utf8'), /'holds\.js'/);
+});
+
+/* ---------- 2.94.0: a request rejected because of a hold: who gets its dates, and when (the owner, 26 Dec 2026) ---------- */
+
+const HOLD_WHY = rules.HOLD_REASON;
+const mine = async () => (await memberRequests({ auth: { token: { role: 'member', sid: SID, bp: 'BP-0901' } }, data: {} })).requests[0];
+/** A death reported on that day, not rejected yet; the request's number. */
+const asked = async (dod) => { await report(dod); return requests().find((x) => x.status !== 'rejected').no; };
+const reject = (no, reason) => adminUpdateRequest(as(B, { no, status: 'rejected', reason }));
+const noHold = (r, why) => { for (const k of ['why', 'hold', 'died']) assert.ok(!(k in r), `${why}: ${k} is not sent`); assert.doesNotMatch(JSON.stringify(r), /hold|2026-12-1[24]/i, why); };
+
+test('2.94.0: the hold reason is one text on the admin page and the server', () => {
+  assert.strictEqual(REASONS.rejectRequest[0], rules.HOLD_REASON);
+});
+
+test('2.94.0: nothing new while the request is open; rejected because of the hold: the dates, and only the dates', async () => {
+  const no = await asked('2026-12-14');
+  noHold(await mine(), 'pending');
+  const out = await reject(no, HOLD_WHY);
+  assert.strictEqual(out.forHold, true, 'the admin is told the family can see it');
+  assert.strictEqual(requests()[0].rejectedFor, 'hold');
+  const r = await mine();
+  assert.deepStrictEqual([r.status, r.why, r.died, r.hold], ['rejected', 'hold', '2026-12-14', { since: ON.toISOString(), until: '', again: '' }]);
+  assert.doesNotMatch(JSON.stringify(r), /L-0003|P-0900|contribution|Pretend Relative/i, 'no contribution, payment or full name');
+  // Worked out when the member looks: the payment is confirmed, so the hold has ended.
+  await adminDecidePayment(as(A, { no: 'P-0900', decision: 'confirmed' }));
+  assert.strictEqual((await mine()).hold.until, PAID.toISOString());
+  // The hold was our mistake: its dates and words go.
+  member().holds[0].void = true;
+  noHold(await mine(), 'void hold');
+});
+
+test('2.94.0: rejected for another reason, or with no hold on that day: the member is not told it was a hold', async () => {
+  const no = await asked('2026-12-14');
+  const out = await reject(no, 'Reported by mistake');
+  assert.ok(!out.forHold);
+  assert.strictEqual(requests()[0].rejectedFor, undefined);
+  noHold(await mine(), 'another reason');
+  docs = world(); env.db = memDb(docs);
+  const two = await asked('2026-12-11'); // the day before the hold
+  assert.ok(!(await reject(two, HOLD_WHY)).forHold, 'the reason alone is not enough');
+  noHold(await mine(), 'no hold on that day');
+});
+
+test('2.94.0: every other status, an old rejection and a names rejection: no hold on the request', () => {
+  const m = { holds: [{ callId: 'L-0003', since: ON, until: PAID }] }, x = { no: 'C-0001', person: 'Pretend Relative', dateOfDeath: '2026-12-14', receivedAt: PAID, holdClash: { lines: [] } };
+  for (const status of ['pending', 'approved', 'paid', 'disputed']) noHold(rules.memberRequestView({ ...x, status, rejectedFor: 'hold' }, null, 0, m), status);
+  noHold(rules.memberRequestView({ ...x, status: 'pending', firstApproval: { by: 'A' }, firstReject: { by: 'A' } }, null, 0, m), 'waiting for a second admin');
+  noHold(rules.memberRequestView({ ...x, status: 'rejected', rejectedReason: HOLD_WHY }, null, 0, m), 'rejected before 2.94.0');
+  assert.strictEqual(rules.memberRequestView({ ...x, status: 'rejected', rejectedFor: rules.NAME_MISMATCH }, null, 0, m).why, 'name');
+  noHold(rules.memberRequestView({ ...x, status: 'rejected', rejectedFor: 'hold' }, null), 'no member record');
+  assert.strictEqual(rules.memberRequestView({ ...x, status: 'rejected', rejectedFor: 'hold' }, null, 0, m).hold.until, PAID.toISOString());
+});
+
+test('2.94.0: the hold that began last is shown; a new hold before support was back is said', () => {
+  const two = { holds: [{ callId: 'L-0003', since: ON, until: PAID }, { callId: 'L-0004', since: SA('2026-12-18 09:00'), until: SA('2026-12-21 09:00') }] };
+  assert.strictEqual(rules.holdDates(two, '2026-12-18').since, SA('2026-12-18 09:00').getTime(), 'both stop it');
+  assert.deepStrictEqual(rules.holdDates(two, '2026-12-14'), { since: ON.getTime(), until: PAID.getTime(), again: SA('2026-12-18 09:00').getTime() });
+  assert.strictEqual(rules.holdDates({ holds: [two.holds[0], { ...two.holds[1], void: true }] }, '2026-12-14').again, 0);
+  assert.strictEqual(rules.holdDates({ holds: [two.holds[0], { since: SA('2026-12-21 09:00'), until: SA('2026-12-22 09:00') }] }, '2026-12-14').again, 0, 'after support was back');
+  for (const dod of ['', 'x', null]) assert.strictEqual(rules.holdDates(two, dod), null);
+});
+
+test('2.94.0: the public lookup and the WhatsApp message never say it was a hold', async () => {
+  const no = await asked('2026-12-14');
+  await reject(no, HOLD_WHY);
+  const x = requests()[0], other = { ...x, rejectedFor: undefined, rejectedReason: 'Reported by mistake' };
+  assert.strictEqual(rules.requestStatusText('rejected', x), rules.requestStatusText('rejected', other), 'the same words as for any other reason');
+  assert.doesNotMatch(rules.requestStatusText('rejected', x), /hold|72/i);
+  assert.match(requestStatus.toString() + readFileSync(new URL('../../supabase/functions/api/lib/member.js', import.meta.url), 'utf8'), /return \{ no, person: x\.person, status: rules\.requestStatusText\(x\.status, x, c\), received:/, 'and nothing else is sent');
+  const msg = (r) => JSON.stringify(familyWaMsg(r, {}, {}));
+  assert.strictEqual(msg(x), msg(other));
 });
