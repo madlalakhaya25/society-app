@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **26 Dec 2026**, evening. Live: **2.99.1** (PR #385, two small faults), merged 26 Dec 2026. Open: **2.99.2** (PR #386, probably: the bank line of an undone copy).
+Last updated: **26 Dec 2026**, evening. Live: **2.99.2** (PR #386, the bank line of an undone copy), merged 26 Dec 2026. No release is open.
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
@@ -28,7 +28,7 @@ Last updated: **26 Dec 2026**, evening. Live: **2.99.1** (PR #385, two small fau
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
-| 2.99.2 | #386 | The bank line of an undone copy goes to the payment it is a copy of (open) |
+| 2.99.2 | #386 | The bank line of an undone copy goes to the payment it is a copy of |
 | 2.99.1 | #385 | Pay that could not load shows only the card; Back returns to the exact place |
 | 2.99.0 | #384 | The member site on a computer: a menu, Home in two parts, Pay side by side |
 | 2.98.0 | #383 | The admin site has its own layout on a laptop |
@@ -59,10 +59,10 @@ Last updated: **26 Dec 2026**, evening. Live: **2.99.1** (PR #385, two small fau
   P-0490, copies P-0997 and P-0998 undone, Q-0168 to Q-0171 confirmed.
   - Waiting for two admins: bank fees R7.28 (Money out); the top-up of P-0289 (R75, suggested by Claude). With both, and P-0283's R15, the
     app is about R57 above the bank: expected.
-  - P-0283 needs R15 more, but its bank line is still held by the undone copy P-0998 (so is P-0289's by P-0997). Once 2.99.2 is live: Money >
-    Bank and fixes > Match offers each line to its payment; one admin ticks both, a different one approves; then Put the amount right on P-0283
-    (R15). P-0289: decide its waiting top-up first, then tie the line (to P-0289 and the top-up when it was confirmed). Never "Bring it back" on
-    P-0997 or P-0998: it counts the money twice.
+  - P-0283 needs R15 more and P-0289 R75 more. 2.99.2 is live, and Money > Bank and fixes > Match offers each its bank line, ticked: one admin
+    ties both, a different one approves; then Put the amount right on each (R15 and R75; no top-up of either waits now). Never "Bring it
+    back" on P-0997 or P-0998: it counts the money twice.
+  - "R685.37 apart" on Checks was an old run (a minute before R660 was confirmed): Run it now shows the real R25.37.
   - Q-0172 waits for two admins: P-0986 moves off P-0974's bank line onto its own (24 Dec, R40). Then tie P-0974 to the freed line. Never tie
     P-1054 to the 24 Dec R40 line: its slip is of 26 Dec, so look for it on the next statement.
   - P-0951 (R150) has only a picture of the screen before paying, and no bank line: ask for the real proof, else undo it.
