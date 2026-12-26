@@ -741,3 +741,38 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 @media (prefers-reduced-motion:no-preference){.mtile[open]>.mtbody,.bxd[open]>.bxbody{animation:accin var(--t-view) var(--ease)}}
 @media (min-width:700px){.mtiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media (max-width:359px){button.mtile,.mtile>summary{padding:var(--s2);gap:4px}.bxt,.bxlist summary .amt{font-size:var(--fs-small)}.bxd>summary,.bxsec>summary{gap:6px}.mtile .tl{font-size:var(--fs-small)}.bxchipsbar .chip2{padding:0 var(--s2)}.mbtns .btn{font-size:var(--fs-small)}}
+
+/* ---- approvals: start (approvals.js; the row look also on the ledger, Reference reminders and Record a payment) ---- */
+/* The page head: a round Back button and the title on one line. */
+.aphd{display:flex;align-items:center;gap:12px;margin:0 0 12px}.aphd h1{margin:0;min-width:0}
+.aphd .back{flex:none;width:var(--h-btn-s);min-width:44px;min-height:44px;height:var(--h-btn-s);margin:0;padding:0;justify-content:center;border-radius:50%}
+.aptabs button{flex:1 1 auto;min-height:44px}
+/* On the smallest phones the three tabs stay on one line (Done alone on a second line looked like a button of its own). */
+@media (max-width:359px){.aptabs{flex-wrap:nowrap;gap:6px}.aptabs button{padding:0 6px;gap:3px}.aptabs .tc{padding:0 6px;min-width:20px}}
+/* Rows in one card: a thin line between, the whole row to tap, no empty space where there is no tick box. */
+.aplist{padding:0 16px}.aplist>*+*{border-top:1px solid var(--line)}
+.aprow{padding:8px 0}.aprow>.mhead{margin:0}.aprow>.mdesc{margin:2px 0;font-size:var(--fs-small);overflow-wrap:anywhere}
+.aprow>.row{margin:8px 0 4px;gap:8px}.aplist>.urow{border-bottom:0;flex-wrap:nowrap}.aplist>.urow button.item{flex:1 1 0;min-width:0}.aplist>.urow .mini{flex:none}
+.aprb{display:block;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.aprb .mhead{margin:0;gap:4px 8px}
+.aprb .chev{width:20px;height:20px;align-self:center;color:var(--muted);transition:transform .15s}.aprb[aria-expanded=true] .chev{transform:rotate(90deg)}
+.aprb .mdesc{display:block;margin:2px 0;font-size:var(--fs-small);overflow-wrap:anywhere}
+.apdoor{padding:8px 0}
+.mbody .apwhy{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.apchip.stop{background:var(--bad-bg);color:var(--bad)}
+.apst .apchip+.apchip{margin-left:4px}
+.aptools{padding:8px 0 0}.aptools b{font-size:var(--fs-small);color:var(--muted)}.aptools+.aprow{border-top:0}
+/* The opened row: a navy edge, its evidence in a box, then its buttons. To do's own cards sit flat inside it. */
+.aplist .aprow.on{margin:8px -12px;padding:8px 10px;border:2px solid var(--navy);border-radius:var(--r-m)}.aplist .aprow.on+*{border-top:0}
+.apev{grid-column:1/-1;min-width:0;margin-bottom:8px}.apev[hidden]{display:none}.apev>.card{margin:0;padding:0;border:0;box-shadow:none;background:transparent}.apev>.card:not(.plink):not(.xtra)>h2:first-child{display:none}
+.apev>.card.plink{padding:8px 0;border-top:1px solid var(--line);border-radius:0}
+/* What is ticked: a bar over the menu only while something is ticked. Its own place is after the last row, so nothing stays covered. */
+.apbar{position:sticky;bottom:calc(59px + env(safe-area-inset-bottom));z-index:30;margin:16px -16px 0;padding:8px 16px;background:var(--card);border-top:1px solid var(--card-line);box-shadow:var(--shadow)}
+.apbar[hidden],.apbar .btn[hidden],.apbar .link[hidden]{display:none}
+.apfoot .link.inl,.apbar .link.inl,.empty .link.inl{background:none;border:0;padding:8px 0;color:var(--navy);font:inherit;font-weight:700;text-align:left;text-decoration:underline;cursor:pointer;min-height:44px}
+.apbrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px}.apbrow p{margin:0}
+.apbrow #ap-downgo{justify-self:start;min-height:44px;padding:0}
+.apbgo{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;gap:8px;min-width:152px}.apbgo .btn{margin:0;width:100%}
+.apchips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}.apchips .btn{margin:0;width:auto;flex:1 1 auto}
+@media (min-width:900px){.apbar{bottom:0;margin:16px 0 0;border:1px solid var(--card-line);border-radius:var(--r-m)}}
+/* ---- approvals: end ---- */

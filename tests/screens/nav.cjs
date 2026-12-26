@@ -126,9 +126,13 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await a.click('#botnav [data-go="more"]'); ok(await seen(a, '#app h2.mg') && await seen(a, '#out'), 'admin: More opens from the bottom bar, in groups, with Sign out');
   await a.click('#app [data-go="pin"]'); await seen(a, '#pn-go'); await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on a screen opened from More returns to More');
   // 2.47.0: More > Confirm with one tap opens the list itself; Back returns to More. Needs your approval goes back to To do.
-  await a.click('#app [data-go="othertasks"]'); ok(await seen(a, '#todolist'), 'admin: More opens Confirm with one tap');
+  // 2.91.0: both are the one Approvals page (#ap).
+  await a.click('#app [data-go="othertasks"]'); ok(await seen(a, '#ap #apsec-one'), 'admin: More opens Confirm with one tap (One admin is enough, on Approvals)');
   await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on Confirm with one tap returns to More');
-  await go(a, 'todo', { tab: 'second' }); await seen(a, '#todolist'); await a.click('#app .back'); ok(await seen(a, '#todorows'), 'admin: Back on Needs your approval returns to To do');
+  await go(a, 'todo', { tab: 'second' }); await seen(a, '#ap .aptabs'); await a.click('#app .back'); ok(await seen(a, '#todorows'), 'admin: Back on Needs your approval returns to To do');
+  // 2.91.0: a family payment on Approvals is a door to its card in Families to pay; Back returns to Approvals.
+  await go(a, 'inbox'); await a.click('#ap .apdoor', { timeout: 4000 }).catch(() => {}); ok(await seen(a, '#todolist details.req[open]'), 'admin: a family payment on Approvals opens its card in Families to pay');
+  await a.goBack(); ok(await seen(a, '#ap .aptabs'), "admin: the phone's Back returns to Approvals");
   // The phone's Back button: To do, then Find, then Money; Back returns to Find, then to To do.
   await go(a, 'todo'); await seen(a, '#todorows');
   await a.click('#botnav [data-go="find"]'); await a.waitForSelector('#fq', { timeout: 4000 }).catch(() => {});
