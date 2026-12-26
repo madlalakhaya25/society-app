@@ -11,7 +11,7 @@ import { SOCIETY_NAME } from './config.js';
 import { readProof, compare, slipNote } from './proofread.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js'; // 2.67.0: photos over 250 KB made smaller
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
-import { holdsList, CLASH_TOP } from './holds.js';
+import { holdsList, badLines } from './holds.js';
 import { PAY_REASONS, payReasonText } from './payreasons.js';
 import { reasonHtml, reasonPicked, reasonEl } from './reasons.js';
 import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, cardBlock, stuckWith, overrideTopUp, amountStop, withdrawBlock, WITHDRAW_MIN } from './claim.js';
@@ -921,9 +921,9 @@ const holdsHtml = (x) => (Array.isArray(x.holds) && x.holds.length ? `<div class
  * the hold is the first ✗, so it cannot be scrolled past.
  */
 function checksHtml(x) {
-  // 2.23.0: a hold stop (holdClash, from the report or the rebuild) is the first ✗, above the rest.
-  const bad = [...(x.holdClash ? [CLASH_TOP] : []), ...(x.waitBlock ? [waitBlockText(x)] : []), ...(x.nameHold ? ['Names on the certificate do not match the family list (see below)'] : []), ...(x.checks ? x.checks.split('; ').map(checkWords) : [])]; // 2.56.1: in plain words
-  return `${bad.length ? `<ul class="checks bad il">${bad.map((c, k) => `<li class="no${(x.nameHold || x.waitBlock || x.holdClash) && !k ? ' top' : ''}">${esc(c)}</li>`).join('')}</ul>` : ''}
+  // 2.23.0: a hold stop is the first ✗, above the rest; 2.93.4: each stop once (holds.js badLines). 2.56.1: in plain words (checkWords).
+  const bad = badLines(x, x.waitBlock ? waitBlockText(x) : '');
+  return `${bad.length ? `<ul class="checks bad il">${bad.map((c) => `<li class="no${c.top ? ' top' : ''}">${esc(checkWords(c.t))}</li>`).join('')}</ul>` : ''}
     ${x.passed ? `<ul class="checks ok il">${x.passed.split('; ').map((c) => `<li class="yes">${esc(c)}</li>`).join('')}</ul>` : ''}`;
 }
 /**
@@ -963,7 +963,7 @@ export function reqCard(x, i) {
       ${stoppedNote(x)}${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
       ${x.nameHold ? '<p class="msg err lock lockln">Locked: Approved is not possible while the names do not match.</p>' : ''}
       ${x.waitBlock && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. The death is in the waiting period.</p>' : ''}
-      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Support was on hold on the date of death, or the hold ended less than 72 hours before the death. Approved is refused. The app checks again when you save.</p>' : ''}
+      ${x.holdClash && st !== 'approved' ? '<p class="msg err lock lockln">Locked: Approved is not possible. Support was on hold (see the red line above). The app checks again when you save.</p>' : ''}
       ${st !== 'approved' && !x.nameHold && reportedByMe(x, S.me) ? '<p class="msg warn lock lockln">You reported this death, so a different full admin approves it.</p>' : ''}
       ${(x.parts || []).length ? '<p class="muted lockln">Part of the money was already paid, so this stays Approved until the final part. To stop further payments, use Stop further payments below.</p>' : x.callId && st === 'approved' ? `<p class="muted lockln">Members are paying ${esc(x.callId)}, so this stays Approved. If something is wrong, do not pay the family: use Approved by mistake? below.</p>` : ''}
       ${st === 'pending' && x.firstApproval && !x.nameHold ? `<div class="card infocard"><p><b>First approval by ${esc(x.firstApproval.by)}</b>${x.firstApproval.at ? ', ' + esc(fmtWhen(x.firstApproval.at)) : ''}: ${esc(x.firstApproval.reason)}</p>

@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.93.4] - 2026-12-26
+
+**A support request says each stop once** (the owner, 26 Dec 2026: the red box showed the same hold twice). Admins only; members see
+nothing new. No rule, stored check or server word changed, nor what can be approved.
+
+### Changed
+- **To do > Support requests, the red box:** a death while support was on hold has one bold line per hold, with its contribution and dates
+  ("Support was on hold on the date of death, … (L-0003: on hold 12 Dec to 16 Dec 09:08). This cannot be approved."). The general line
+  shows only when the request does not say which hold.
+- A death in the waiting period was said twice too, once a request reported with that check was marked again: now one line.
+- The line above the buttons is shorter: "Locked: Approved is not possible. Support was on hold (see the red line above). …"
+- The words in the red and green boxes no longer touch the edge.
+
 ## [2.93.3] - 2026-12-26
 
 **Claude's seen marks: only the ones that need a decision, and several at once** (the owner: 96 "Claude saw it in the bank" rows, each to
