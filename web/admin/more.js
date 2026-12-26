@@ -252,8 +252,8 @@ export function noticeView() {
 }
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
 const HOW = [['a-payment', 'Check a payment', 47], ['a-line', 'One contribution at a time', 49], ['a-holds', 'Members on hold: talk to them', 83], ['a-extra', 'Give a member extra time', 64],
-  ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Bank and fixes: choose the statement', 61], ['a-bankgap', 'Bank and fixes: fix the gap', 160],
-  ['a-fix', 'Bank and fixes: lines on the wrong payment', 81], ['a-doubles', 'Undo a payment recorded twice', 74], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 71],
+  ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Choose the bank statement', 61], ['a-bankgap', 'Bank and fixes: fix the gap', 160],
+  ['a-fix', 'Lines on the wrong payment', 81], ['a-doubles', 'Undo a payment recorded twice', 74], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 71],
   ['a-family', 'Approve a family change', 37], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 90], ['a-boost', 'Help to finish a family', 79],
   ['a-death', 'Approve a death report', 90], ['a-names', 'Names that do not match', 92], ['a-left', 'A member leaves or comes back', 96], ['a-kin', 'When the main member dies', 90],
   ['a-pot', 'The boost pot', 91], ['a-remind', 'Remind members who still owe', 90], ['a-early', 'Mark a payment as early help', 94], ['a-buddy', 'When a buddy pays for a member', 90]];

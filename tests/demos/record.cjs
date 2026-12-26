@@ -667,7 +667,7 @@ const ADMIN = {
     await d.end('Tip: open the admin site in Chrome, tap the three dots, then Install app. On most phones Admin then shows in the Share list. If it does not, keep saving the slip.');
   } },
   // A made-up statement, read by a stand-in for the PDF reader (as in tests/screens/nav.cjs), against the made-up app figures.
-  'a-bank': { title: 'Bank and fixes: choose the statement', init: statementReader, run: async (d) => {
+  'a-bank': { title: 'Choose the bank statement', init: statementReader, run: async (d) => {
     await d.say('Tap Money, then Bank and fixes.'); await d.tap('#botnav [data-nav="calls"]');
     await d.tap('#app [data-go="bankgap"]');
     await d.say('Choose the statement (the PDF or the CSV file) from Capitec. It is read on this phone.', 3200);
@@ -763,7 +763,7 @@ const ADMIN = {
     await d.say('Last, add the bank\'s proof. The held money is paid the same way, once 7 days pass after collection ends with no payment undone.', 5200);
     await d.end('Never fill in, approve or pay for your own family.');
   } },
-  'a-fix': { title: 'Bank and fixes: lines on the wrong payment', me: 'two@example.com', docs: () => { sentFix = false; return { ...NO_FIXES, [`${P}/fixes/F-0015`]: undefined }; }, actions: FIX_ACTIONS, run: async (d) => {
+  'a-fix': { title: 'Lines on the wrong payment', me: 'two@example.com', docs: () => { sentFix = false; return { ...NO_FIXES, [`${P}/fixes/F-0015`]: undefined }; }, actions: FIX_ACTIONS, run: async (d) => {
     await d.say('Tap Money, Bank and fixes, then Checks on all records. It shows money problems the app found.', 3000); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]'); await d.tap('.bxtabs [data-go="fixmoney"]');
     await d.tap('[data-fmrow="t-bankLines"] > summary, .fmrow > summary'); await d.see('.fmrow'); await d.say('Here, bank lines sit on the wrong payment. Claude only suggests the fix.', 3000);
     await d.scroll('[data-fmcheck]'); await d.say('A super admin taps Check. Nothing is saved yet.', 2400); await d.tap('[data-fmcheck]');
