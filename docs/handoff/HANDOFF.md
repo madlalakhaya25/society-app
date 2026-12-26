@@ -5,7 +5,7 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **26 Dec 2026**, evening. Live: **2.99.0** (PR #384, laptop layout for the member site), merged 26 Dec 2026. Open: **2.99.1** (PR #385, two small faults).
+Last updated: **26 Dec 2026**, evening. Live: **2.99.1** (PR #385, two small faults), merged 26 Dec 2026. Open: **2.99.2** (PR #386, probably: the bank line of an undone copy).
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
@@ -18,7 +18,7 @@ Last updated: **26 Dec 2026**, evening. Live: **2.99.0** (PR #384, laptop layout
   when all tests are green; the new words (Home, Choose a file, Drop the slip here) are checked. All in `web/member/wide.css` (from 900px
   only) and `wide.js`; browser checks in `tests/screens/navwide.cjs`. A new member page needs nothing there unless it wants more than one
   column. Side by side on Pay, a step waits (`inert`) until Next, and a change after Next closes step 3 again (`app.js payGo`, `paySaid`).
-- 2.99.1 (`claude/pay-cannot-load`): PR #385, on top of 2.99.0. Pay that could not load is only the card with Try again (`app.js payReady`,
+- 2.99.1 (`claude/pay-cannot-load`): merged, PR #385. Pay that could not load is only the card with Try again (`app.js payReady`,
   `payFail`; `PAY_READ` is the member whose Pay has loaded on this visit, who keeps the steps with no signal); Back lands on the pixel
   (`keepplace.js` switches scroll anchoring off while it puts a page back).
 - 2.97.0 seven pages with a clear stop (`claude/seven-pages`): merged, PR #382, with the zu, xh, st and tn words (drafts).
@@ -28,7 +28,8 @@ Last updated: **26 Dec 2026**, evening. Live: **2.99.0** (PR #384, laptop layout
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
-| 2.99.1 | #385 | Pay that could not load shows only the card; Back returns to the exact place (open) |
+| 2.99.2 | #386 | The bank line of an undone copy goes to the payment it is a copy of (open) |
+| 2.99.1 | #385 | Pay that could not load shows only the card; Back returns to the exact place |
 | 2.99.0 | #384 | The member site on a computer: a menu, Home in two parts, Pay side by side |
 | 2.98.0 | #383 | The admin site has its own layout on a laptop |
 | 2.97.0 | #382 | Seven pages say what is wrong, why, and what to do |
@@ -58,12 +59,17 @@ Last updated: **26 Dec 2026**, evening. Live: **2.99.0** (PR #384, laptop layout
   P-0490, copies P-0997 and P-0998 undone, Q-0168 to Q-0171 confirmed.
   - Waiting for two admins: bank fees R7.28 (Money out); the top-up of P-0289 (R75, suggested by Claude). With both, and P-0283's R15, the
     app is about R57 above the bank: expected.
-  - P-0283 needs R15 more, but its bank line is still held by the undone copy P-0998 (so is P-0289's by P-0997), so it cannot be tied or topped up
-    from the line. Fix being built: 2.99.2 (`claude/undone-copy-line`). Never "Bring it back" on P-0997 or P-0998: it counts the money twice.
+  - P-0283 needs R15 more, but its bank line is still held by the undone copy P-0998 (so is P-0289's by P-0997). Once 2.99.2 is live: Money >
+    Bank and fixes > Match offers each line to its payment; one admin ticks both, a different one approves; then Put the amount right on P-0283
+    (R15). P-0289: decide its waiting top-up first, then tie the line (to P-0289 and the top-up when it was confirmed). Never "Bring it back" on
+    P-0997 or P-0998: it counts the money twice.
+  - Q-0172 waits for two admins: P-0986 moves off P-0974's bank line onto its own (24 Dec, R40). Then tie P-0974 to the freed line. Never tie
+    P-1054 to the 24 Dec R40 line: its slip is of 26 Dec, so look for it on the next statement.
+  - P-0951 (R150) has only a picture of the screen before paying, and no bank line: ask for the real proof, else undo it.
   - By hand: P-0634's date to 4 Dec 2026 (typed as 2024); undo M-0006, M-0007 and M-0009; undo M-0003, record R380 and give BP-0267 R75
     credit back. M-0008: keep, but no refund to BP-0007 (its reason names BP-0139's line).
   - By hand, too much in the app: P-0904 R150 (same slip as P-0916's line, marked "both real"), P-0316 R75, P-0273 R75, P-0345 R75 (BP-0151, the bank
-    shows R75), P-0446 R75 (paid to another account; the owner decides). Look: P-0875 R75, P-0951 R150. P-0438 is BP-0139's line: undoing it
+    shows R75), P-0446 R75 (paid to another account; the owner decides). Look: P-0875 R75. P-0438 is BP-0139's line: undoing it
     makes BP-0007 owe L-0004, so the owner decides.
   - Admins only can close: 17 bank lines with no known owner (R1,705) and 21 "cash to an admin" payments with no bank line (R1,460).
 - Delete PR body footers on #362 and later by hand.
@@ -108,6 +114,7 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
+| 2.99.2 | #386 | **The bank line of an undone copy** (`lib/undoneline.js`). A line recorded as a payment that was undone as a copy of X is X's money: offered as a likely tie (two admins, never the app), or used in X's top-up; no other payment may take it. The approval moves the deposit to X; Put back returns it to the copy; Restore of the copy is then refused. No sum in the gap changed. |
 | 2.99.1 | #385 | **Two small faults** (looks only, no rule or server change). Pay that could not load shows only the card with Try again; a payment begun is never cleared by Try again. Back returns to the exact place on both sites. |
 | 2.99.0 | #384 | **The member site on a computer** (from 900px; looks only, no rule or server change; phones unchanged). A menu for a signed-in member, never for a grieving family; Home in two parts; Pay's three steps side by side from 1100px; a slip dropped on its box takes the same checks as a chosen one. Files and rules: "In progress: the new look", above. |
 | 2.98.0 | #383 | **The admin site has its own layout on a laptop** (from 900px; looks only, no rule or server change; phones unchanged). Left menu, wide or slim; lists with the opened one beside them; To do and Money in two columns. Files and rules: "In progress: the new look", above. |

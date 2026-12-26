@@ -24,6 +24,7 @@ import { creditsCol } from './credits.js';
 import { rand } from './fmt.js';
 import { topUpPlan, bankTies, copiesOf, handCredit, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, openBy, openByFor, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
 import { depositKeys, depositIds, handTied, HAND_TIED } from './banklines.js';
+import { copyOf, copyLinesOf, takeOver, fromOf } from './undoneline.js';
 
 const S = (sid) => `societies/${sid}`;
 // 2.88.2: whole-collection reads are kept while the collection does not change (ledger.keptAll), so a page and every row of a bulk
@@ -67,13 +68,15 @@ export async function topUpFacts(sid, no, key = '') {
     chosenTie = lines.find((x) => x.id === key) || null;
     chosenDeps = deposits.filter((d) => d.lineKey === key || bank.depKey.get(d.id) === key);
     payers = (await all(sid, 'payers', 'id').catch(() => [])).filter((x) => x && !x.removed);
+    // 2.99.2: the line of an undone copy: whose money it is (undoneline.js), so only that payment is topped up from it.
+    chosen.copy = (await copyLinesOf(sid, { ties: chosenTie ? [{ ...chosenTie, key }] : [], deposits: chosenDeps, depKey: new Map(chosenDeps.map((d) => [d.id, key])), payments })).get(key) || null;
   }
   const copies = ties.length ? ties.flatMap((t) => copiesOf({ key: t.key || '', day: t.day, amount: t.amount }, deposits, owners, bank.depKey))
     : chosen ? copiesOf({ key, day: chosen.d, amount: chosen.in }, deposits, owners, bank.depKey) : [];
   // Its bank lines parked in Bank vs app (the review of #326: never a top-up on a parked line).
   const tieKeys = [...new Set(ties.map((t) => t.key).filter((k) => LINE_KEY.test(String(k || ''))))];
   const parked = tieKeys.length ? (await db().getAll(...tieKeys.map((k) => db().doc(`${S(sid)}/bankLines/${k}`)))).filter((x) => x.exists && x.data().park).map((x) => x.id) : [];
-  return { p, pRef, payments: mine, owners, ties, loose, chosen, chosenTie, chosenDeps, payers, copies, deposits, lines, parked, bank };
+  return { p, pRef, payments: mine, owners, ties, loose, chosen, chosenTie, chosenDeps, payers, copies, deposits, lines, parked, bank, live: payments };
 }
 
 /**
@@ -112,15 +115,20 @@ export async function handWarn(sid, p, diff) {
   return handCredit(p, diff, lines, (c) => memberCreditLine(c).reason);
 }
 
-/** The free money-in lines that name this member near the payment's date, for its Top up form (only when it has no bank line). */
+/**
+ * The free money-in lines that name this member near the payment's date, for its Top up form (only when it has no bank line). 2.99.2: and
+ * the line of an undone copy of this payment (undoneline.js), which its records still show as used.
+ */
 async function freeLines(sid, f, now) {
   const tied = new Set(f.lines.filter((l) => /^L/.test(l.id)).map((l) => l.id));
   // 2.84.1: a line an old deposit (no lineKey) was recorded from is not free either (depositKeys, as Bank vs app).
   const viaDeposit = new Set(f.deposits.filter((d) => ['assigned', 'set aside'].includes(d.status)).map((d) => (d.lineKey || f.bank.depKey.get(d.id) || '')).filter(Boolean));
   const payers = (await all(sid, 'payers', 'id').catch(() => [])).filter((x) => x && !x.removed);
   const lines = f.bank.lines;
+  const copies = await copyLinesOf(sid, { ties: f.lines.map((l) => ({ ...l, key: l.id })), deposits: f.deposits, depKey: f.bank.depKey, payments: f.live });
+  const free = (k) => (copies.has(k) ? copies.get(k).to === f.p.no : !tied.has(k) && !viaDeposit.has(k));
   const near = (d) => f.p.paidOn && d && Math.abs(Date.parse(d) - Date.parse(f.p.paidOn)) / 864e5 <= LINE_DAYS;
-  return lines.filter((l) => Number(l.in) > now + CENT && !tied.has(l.key) && !viaDeposit.has(l.key) && !l.park && !handTied(l) && near(l.d) && !lineOfMember(l, f.p.bp, payers))
+  return lines.filter((l) => Number(l.in) > now + CENT && free(l.key) && !l.park && !handTied(l) && near(l.d) && !lineOfMember(l, f.p.bp, payers))
     .slice(0, 20).map((l) => ({ key: l.key, d: l.d, amount: Number(l.in), desc: String(l.desc || '').slice(0, 80) }));
 }
 
@@ -359,7 +367,7 @@ export async function topUpInTx(tx, sid, p, decision, pre = null) {
   if (extra.length) fail(`${o.no} was tied to a bank line meanwhile. Reject this top-up and ask again from that line.`);
   // Payments on those records, and records made from the chosen line.
   const onThem = [...new Set([...tieDocs, ...(heldRef ? [held.data()] : []), ...Object.entries(docs).filter(([path]) => (pre && pre.paths || {})[path] === 'copy').map(([, d]) => d)]
-    .filter(Boolean).flatMap((d) => [...(d.payNos || []), ...(d.status === 'assigned' ? [d.payNo, ...(d.alsoPays || [])] : [])]).filter(Boolean))];
+    .filter(Boolean).flatMap((d) => [...(d.payNos || []), ...((d.pendingBefore && d.pendingBefore.payNos) || []), ...(d.status === 'assigned' ? [d.payNo, ...(d.alsoPays || [])] : [])]).filter(Boolean))];
   const nos = [...new Set([o.no, ...(o.topUps || []), ...onThem])];
   const pays = [];
   for (const n of nos) { if (n === p.no) continue; const x = await tx.get(db().doc(`${S(sid)}/payments/${n}`)); if (x.exists) pays.push(x.data()); }
@@ -375,6 +383,11 @@ export async function topUpInTx(tx, sid, p, decision, pre = null) {
   const fee = Number(t.fee || 0);
   // A top-up asked while the same bank money was counted twice (before 2.84.1): it was worked out from more than the line holds.
   if (tieRefs.length && t.line != null && Number(t.line) > line + CENT) fail(`This top-up was worked out from ${rand(Number(t.line))}, but the bank line of ${o.no} holds ${rand(line)}: the same bank money was counted twice (an old deposit record and its statement line are one bank line). Reject this top-up.`);
+  // 2.99.2: a chosen line that was an undone copy's: its deposits are the first payment's from now, as when two admins tie the line.
+  const before = heldRef && held.data().pendingBefore, byNo = new Map([...pays, o].map((x) => [x.no, x]));
+  const deps = !heldRef ? [] : Object.entries(docs).filter(([path, d]) => d && /\/deposits\//.test(path) && d.status === 'assigned' && d.payNo !== o.no && (d.lineKey === t.key || (pre && pre.depKey || {})[path.split('/').pop()] === t.key));
+  const copy = heldRef ? copyOf({ tie: before && before.payNos.length ? { payNos: before.payNos } : null, deps: deps.map(([, d]) => d), payOf: (n) => byNo.get(n) || null }) : null;
+  if (copy && copy.to !== o.no) fail(`That bank line was recorded as ${copy.no}, undone as a copy of ${copy.to}: it is the money of ${copy.to}. Reject this top-up.`);
   if (sum > line - fee + CENT) fail(`${o.no} and its top-ups would be ${rand(sum)}, more than the ${t.basis === 'slip' ? 'slip shows' : 'bank line holds'} (${rand(line)}${fee ? `, less the cash deposit fee of ${rand(fee)}` : ''}). Reject this top-up.`);
   return {
     write: (tx2, by) => {
@@ -385,7 +398,9 @@ export async function topUpInTx(tx, sid, p, decision, pre = null) {
         if (/\/deposits\//.test(r.path)) tx2.update(r, { alsoPays: [...new Set([...(d.alsoPays || []), p.no])], tied: (d.tied || []).concat([note]).slice(-20) });
         else tx2.update(r, { payNos: [...new Set([...(d.payNos || []), p.no])], tied: (d.tied || []).concat([note]).slice(-20) });
       }
-      if (heldRef) tx2.update(heldRef, { pendingTopUp: null, pendingBefore: null, note: `Top-up of ${o.no} (${p.no}): asked by ${t.by || 'an admin'}, confirmed by ${by.name}`.slice(0, 160), by: by.name, byEmail: by.email || '', at });
+      if (heldRef) tx2.update(heldRef, { pendingTopUp: null, pendingBefore: null, note: `Top-up of ${o.no} (${p.no}): asked by ${t.by || 'an admin'}, confirmed by ${by.name}`.slice(0, 160), by: by.name, byEmail: by.email || '', at,
+        ...(copy ? { copyOf: copy.no, ...(before ? { was: { key: t.key, d: held.data().d, desc: held.data().desc || '', amount: held.data().amount, bp: o.bp, ...before } } : {}), fromCopy: deps.map(([path, d]) => fromOf(path.split('/').pop(), d)) } : {}) });
+      if (copy) for (const [path, d] of deps) tx2.update(db().doc(path), takeOver(d, copy, { reason: `The money of ${o.no}: ${copy.no} was undone as its copy`, by: by.name, byEmail: by.email || '', at }));
       clear(tx2, { topUps: [...new Set([...(o.topUps || []), p.no])] });
     },
   };

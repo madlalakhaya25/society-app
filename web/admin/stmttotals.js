@@ -24,7 +24,7 @@ export function gapWorklist(g, todo = (t) => t) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   const groups = [...((g && g.groups) || [])].sort((a, b) => rank(a.id) - rank(b.id));
   return groups.flatMap((x) => x.rows.map((r) => [sectionName(x.id), [ROW_TITLE[x.id] || x.title, r.hint && HINTS[r.hint] ? HINTS[r.hint][0] : ''].filter(Boolean).join(' · '),
-    r.d || '', r.desc || '', cell(r.amount), r.bp || '', (r.refs || []).join(' '), r.why || '', todo(x.todo || '')]));
+    r.d || '', r.desc || '', cell(r.amount), r.bp || '', (r.refs || []).join(' '), r.why || '', todo(r.todo || x.todo || '')]));
 }
 /** The old check's groups (reconcile.js) under This statement's names, for a file that could not be kept: [group, what is wrong]. */
 export const FILE_GROUPS = Object.freeze([

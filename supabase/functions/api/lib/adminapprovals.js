@@ -45,6 +45,7 @@ import { topUpFacts } from './admintopup.js';
 import { rand } from './fmt.js';
 import { recordIssue } from './errlog.js';
 import { timeBudget } from './budget.js';
+import { copyLinesOf, mayTake } from './undoneline.js';
 
 const S = (sid) => `societies/${sid}`;
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -77,8 +78,8 @@ async function collect(req, sid, admin) {
     kept('payments', 'inbox-confirmed', ledger.only(col('payments').where('status', '==', 'confirmed'), PAY_FIELDS), 'no', 'payments'),
     col('payments').where('status', '==', 'to-check').limit(1000).get().then((x) => x.docs.map((d) => d.data())),
     kept('bankLines', 'inbox', ledger.only(col('bankLines'), ['key', 'd', 'in', 'suggest']), 'key', 'bank lines'),
-    kept('statementLines', 'inbox', ledger.only(col('statementLines'), ['key']), 'key', 'statement lines'),
-    kept('deposits', 'inbox', ledger.only(col('deposits'), ['id', 'lineKey', 'status']), 'id', 'deposits'),
+    kept('statementLines', 'inbox', ledger.only(col('statementLines'), ['key', 'payNos', 'batch', 'pendingTopUp']), 'key', 'statement lines'),
+    kept('deposits', 'inbox', ledger.only(col('deposits'), ['id', 'lineKey', 'status', 'payNo', 'alsoPays', 'sameAs']), 'id', 'deposits'),
     col('bankRepairs').where('status', '==', 'open').limit(500).get().then((x) => x.docs.map((d) => ({ id: d.id, ...d.data() }))),
     A.adminClaudeFlags(sub(req, {})).catch(() => ({ flags: [] })),
     col('fixes').where('status', 'in', ['to-check', 'running']).limit(500).get().then((x) => x.docs.map((d) => d.data())),
@@ -107,9 +108,14 @@ async function collect(req, sid, admin) {
   const busy = new Set([...ties.map((t) => t.key), ...deps.filter((d) => d.lineKey && d.status !== 'deleted').map((d) => d.lineKey)]);
   const asked = new Set(fixes.filter((f) => f.kind === 'tieLines').flatMap((f) => ((f.data || {}).ties || []).flatMap((t) => t.keys || [])));
   const bpOf = new Map(confirmed.map((p) => [p.no, p.bp]));
-  for (const l of lines.filter((x) => x.suggest && !x.suggest.from && (x.suggest.payNos || []).length && (x.suggest.keys || [x.key])[0] === x.key)) {
+  const said = lines.filter((x) => x.suggest && !x.suggest.from && (x.suggest.payNos || []).length && (x.suggest.keys || [x.key])[0] === x.key);
+  // 2.99.2: the line of an undone copy is free for the payment it is a copy of (undoneline.js); only the lines Claude named are looked at, and accepting it
+  // checks the rest (checkTies).
+  const mine = new Set(said.flatMap((l) => l.suggest.keys || [l.key]).filter((k) => busy.has(k)));
+  const copies = !mine.size ? new Map() : await copyLinesOf(sid, { ties: ties.filter((t) => mine.has(t.key)), deposits: deps.filter((d) => mine.has(d.lineKey)), depKey: new Map(deps.map((d) => [d.id, d.lineKey])), payments: confirmed });
+  for (const l of said) {
     const keys = l.suggest.keys || [l.key];
-    if (keys.some((k) => busy.has(k) || asked.has(k))) continue;
+    if (keys.some((k) => (busy.has(k) && !(copies.has(k) && mayTake(copies.get(k), l.suggest.payNos, () => copies.get(k).to))) || asked.has(k))) continue;
     add(AP.tieSuggestRow(l, [...new Set(l.suggest.payNos.map((n) => bpOf.get(n)).filter(Boolean))], admin), l);
   }
   // Claude's repairs: the open rows, while no repair fix waits (then the fix is the row to confirm).

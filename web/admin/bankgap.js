@@ -190,7 +190,7 @@ const actsHtml = (btns, fix) => (btns.length ? `<div class="mcact bxacts">${dres
 const lineHtml = (title, sub, chips, amount, body) => `<details class="bxd"><summary><span class="bxt">${title}<small>${sub}</small>${chips ? `<small class="bxchips">${chips}</small>` : ''}</span><b class="amt">${amount < 0 ? '−' : ''}${rc(amount)}</b></summary><div class="bxbody">${body}</div></details>`;
 /**
  * One row of a group (2.71.0; 2.90.0: closed, one line of what is wrong): its tick (lines that can be recorded), and opened its facts,
- * then its buttons, one filled. What the group is about (x.todo from the server) is the last line.
+ * then its buttons, one filled. What to do (g.todo from the server, or the row's own x.todo) is the last line.
  */
 function rowHtml(gid, x, i, g = {}) {
   const main = MAIN[gid], btns = [];
@@ -210,7 +210,7 @@ function rowHtml(gid, x, i, g = {}) {
   const hint = HINTS[x.hint];
   const body = `<div class="fix">${facts([[inBank ? 'Bank line' : 'In the app', x.d ? `${nw(day(x.d))} · ${rc(x.amount)} ${x.amount < 0 ? 'out' : 'in'}` : ''], ['Reference', esc(x.desc || '')], ['Member', x.bp ? nw(x.bp) : ''], ['Number', refs],
     ['Bank date', x.bankDay && x.bankDay !== x.d ? nw(day(x.bankDay)) : ''], ['Paid date', x.paidOn && x.paidOn !== x.d ? nw(day(x.paidOn)) : ''], ['Why', esc(x.why || '')], ['Hint', hint ? esc(hint[1]) : ''], ['Note', note ? `${esc(note)}` : '']])}</div>
-    ${actsHtml(btns, g.fix || gid === 'parked')}${g.todo ? `<p class="muted bxtodo">${esc(todoWords(g.todo))}</p>` : ''}`;
+    ${actsHtml(btns, g.fix || gid === 'parked')}${x.todo || g.todo ? `<p class="muted bxtodo">${esc(todoWords(x.todo || g.todo))}</p>` : ''}`; // 2.99.2: x.todo, a row that is not like the rest of its group (an undone copy)
   return `<div class="bgrow bxr${tick ? ' tk' : ''}" data-bgrow="${gid}:${i}">${tick}${lineHtml(ROW_TITLE[gid] || esc(g.title || ''), [short(x.d), x.bp, ...(x.refs || [])].filter(Boolean).map(nw).concat(x.desc ? [esc(x.desc)] : []).join(' · '), `${x.cash ? CASH_CHIP : ''}${hint ? `<span class="chip warn">${esc(hint[0])}</span>` : ''}`, x.amount, body)}</div>`;
 }
 /** What a main button does: opens a page, or a job on this one (wired in wire()). */
@@ -257,7 +257,7 @@ function likelyHtml(r) {
     ${shown.map((t, i) => { const first = rows.get(t.keys[0]) || {};
     return `<div class="bgtiebox bxr${t.waiting ? '' : ' tk'}">${t.waiting ? '' : `<label class="bgtick"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}><span class="sr-only">Tick this tie</span></label>`}
     ${lineHtml(`${ROW_TITLE.likely} ${t.payNos.length > 1 ? `${t.payNos.length} payments` : t.payNos.map(nw).join('')}`, [short(first.d), ...(t.payNos.length > 1 ? t.payNos : []), ...(t.bps || [])].filter(Boolean).map(nw).concat(first.desc ? [esc(first.desc)] : []).join(' · '),
-      `${t.cash ? CASH_CHIP : ''}${t.keys.length > 1 ? chip(`${t.keys.length} lines, one payment`) : ''}${t.claude ? chip('Suggested by Claude') : ''}${t.check ? chip('From the money check') : ''}${t.other || t.check ? `<span class="bxwhy">${[t.other ? esc(t.why) : '', t.check ? 'Check it before you tick it' : ''].filter(Boolean).join('. ')}</span>` : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}`, t.bank,
+      `${t.cash ? CASH_CHIP : ''}${t.keys.length > 1 ? chip(`${t.keys.length} lines, one payment`) : ''}${t.copy ? chip(`Its copy ${nw(t.copy)} was undone`) : ''}${t.claude ? chip('Suggested by Claude') : ''}${t.check ? chip('From the money check') : ''}${t.other || t.check ? `<span class="bxwhy">${[t.other ? esc(t.why) : '', t.check ? 'Check it before you tick it' : ''].filter(Boolean).join('. ')}</span>` : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}`, t.bank,
       `<div class="fix">${facts([['Bank line', t.keys.map((k) => line(k, t.keys.length > 1)).join('<br>')], ['Payment', t.payNos.map(nw).join(', ')], ['Member', (t.bps || []).map(nw).join(', ')], ['Why', why(t)]])}</div>
       ${t.mem ? actsHtml([`<button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button>`], false) : ''}`)}</div>`; }).join('')}
     <p class="muted">${esc(todoWords(g.todo))} A tie is a note that the bank line is this payment's money: no money moves.</p></div>`;

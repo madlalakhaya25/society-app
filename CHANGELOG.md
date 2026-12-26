@@ -2,6 +2,35 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.99.2] - 2026-12-26
+
+**The bank line of an undone copy goes to the payment it is a copy of.** Two admins undid a payment as a copy of another one, but its bank
+line stayed held by the copy: the other payment could not be tied to it ("a bank line was recorded as another payment") nor put right from
+it ("Tie its bank line first"), and the page advised Bring it back, which counts the money twice. No amount or limit changed, and no check
+is weaker. No member sees anything new.
+
+### Changed
+- **Bank and fixes, Match:** such a line is offered to the payment it is a copy of, ticked, with why. One full admin ticks it, a different
+  one approves; the second admin reads whose line it is. When the line holds more, Put the amount right is there once it is tied. The app
+  never ties it by itself. Not ticked when it was put back from that payment before, when the line names another member, or while a top-up of
+  the payment waits for a check.
+- **Only that payment may take it** (with its top-ups that count), in a tie, a top-up or a repair. Any other payment is refused by name. Still
+  refused, as before: a parked line, a line tied to money added by hand, a payment not confirmed or with a bank line of its own, payments
+  worth more than the line, the admin's own membership.
+- **Put the amount right** on the payment also offers that line at once, held until a different admin confirms the top-up.
+- **Undone, but its money is in the bank:** a copy that cannot be linked yet says what is true and what to do first (confirm the other payment,
+  look at both lines, look at the slip). Bring it back is not offered for a copy; when the other payment was undone too, the button brings
+  back that one.
+- **Match:** a line that names another member (BP number or cellphone number) is no longer ticked because only the slip's amount and date fit.
+
+### Technical
+- New `lib/undoneline.js`: whose money such a line is, from its records (`undonePair`, `sameAs`, or "Same money as" in the reason); nothing when
+  any payment on the line counts or waits. The approval reads the line, its deposits and their payments again in its save, then moves the
+  deposit to the payment (its history kept), so Restore of the copy is refused: one line backs its money once. Put back gives the deposit and
+  the old tie back to the copy.
+- The gap's headline and sums are the same: only the group and the words of such a line change.
+- A bank line repair of a line that only a deposit holds says where to do it, not "not saved in the money check".
+
 ## [2.99.1] - 2026-12-26
 
 **Two small faults, found while building the laptop layout.** No rule, limit, amount or server call changed.

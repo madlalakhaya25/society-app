@@ -4,7 +4,8 @@
 // bankacts.js). Amounts from the server are cents; they are shown with rand(), as everywhere else.
 //   In the bank, not recorded (member known or not): tick lines, then one button: one line for one member (Record), one line for
 //   several members (Split), or 2 to 4 lines for one payment (one member paid in parts). Not known yet: Park it with a note.
-//   Parked: Unpark. Undone, but its money is in the bank: Restore (a super admin; a different full admin approves).
+//   Parked: Unpark. Undone, but its money is in the bank: Restore (a super admin; a different full admin approves). 2.99.2: never for a
+//   copy whose pair counts (the server leaves x.undone out): its line is the pair's, in Match.
 //   Money out in the app, not in the bank: Correct to the bank line (a different full admin approves); 2.92.6: to take it back, Undo M-…
 //   on its ledger row (Reject, recorded twice, is gone).
 //   Paid date far from the bank date: set it to the bank date (a super admin). And, for a super admin, the bank line keys once.

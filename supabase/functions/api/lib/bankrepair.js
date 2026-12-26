@@ -13,6 +13,7 @@
 import * as rules from './rules.js';
 import { isCash, bankLineNos, seenCounts } from './banked.js';
 import { byHand } from './payhistory.js';
+import { GONE, sameMoneyAs } from './undoneline.js';
 
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -107,6 +108,9 @@ const ok = (more) => ({ state: 'ok', ...more });
 const hand = (why) => ({ state: 'hand', why });
 const gone = (why) => ({ state: 'gone', why });
 
+/** 2.99.2: why a line that only a deposit holds is not moved here, and where it is done. pair: whose money it is when an undone copy's. */
+export const onlyDeposit = (r, pair = '') => `bank line ${shortKey(r.lineKey)} was recorded as ${r.fromPayNo}, not saved in the money check: ${pair === r.toPayNo ? `tie it to ${r.toPayNo} in Bank and fixes (Match)` : 'a super admin moves it (Move a bank statement line)'}`;
+
 /**
  * A move, checked again (pure). facts: { lines: every statementLines doc, deposits: every deposit, pays: Map(no => payment) }.
  * OK when: the line is saved and tied to fromPayNo; toPayNo is confirmed and has no bank line of its own; the line's amount covers
@@ -117,6 +121,11 @@ const gone = (why) => ({ state: 'gone', why });
 export function moveCheck(r, { lines = [], deposits = [], pays = new Map() } = {}) {
   const line = lines.find((l) => l && l.key === r.lineKey);
   const L = `bank line ${shortKey(r.lineKey)}`;
+  const from = pays.get(r.fromPayNo), pair = GONE.includes((from || {}).status) ? sameMoneyAs(from) : '';
+  // 2.99.2: the line of an undone copy (undoneline.js) is the money of the payment it is a copy of, and of no other.
+  if (pair && pair !== r.toPayNo) return hand(`${r.fromPayNo} was ${from.status} as the same money as ${pair}, so ${L} is not the money of ${r.toPayNo}`);
+  // Recorded from the statement, not saved in the money check: a tie of two admins moves the deposit too, a repair does not.
+  if (!line && deposits.some((d) => d && d.status === 'assigned' && d.lineKey === r.lineKey && d.payNo === r.fromPayNo)) return hand(onlyDeposit(r, pair));
   if (!line) return gone(`${L} is not saved any more`);
   const on = (line.payNos || []).map(String);
   if (!on.includes(r.fromPayNo)) return gone(`${L} is not tied to ${r.fromPayNo} any more (now ${on.join(', ') || 'no payment'})`);

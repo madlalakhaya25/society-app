@@ -24,6 +24,7 @@ import { ON_LINE } from './olddeposits.js'; // 2.92.8: a deposit typed by hand, 
 import { asideBlock } from './adminolddeposits.js'; // 2.92.8: never set aside a deposit that is a free bank line
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
+import { sameMoneyAs } from './undoneline.js';
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a super admin Claude works for confirms its top-up, held responsible
@@ -793,7 +794,7 @@ export function lineHeld(d, p, line = null) {
   if (moved) return moved;
   const copy = line && line.handTie && line.handTie.copy;
   if (copy) return `This bank line holds ${copy}, a copy two admins removed${line.handTie.prop ? ` (${line.handTie.prop})` : ''}: its money is counted already.`;
-  const same = d.sameAs || p.undonePair || (/^Same money as (P-\d{4,6}|hand credit [^(]+?)(?: \(|$)/.exec(p.undoneReason || '') || [])[1] || '';
+  const same = sameMoneyAs(p, d);
   return same ? `This statement line was recorded as ${no}, which was ${p.status} because it is the same money as ${same}.${/^P-/.test(same) ? ` A super admin can move the line to ${same}.` : ''}` : '';
 }
 

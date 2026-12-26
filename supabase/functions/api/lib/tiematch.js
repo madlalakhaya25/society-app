@@ -253,9 +253,12 @@ export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], peo
     if (x.p.wait) waits.push({ key: x.l.key, nos: [x.p.no], bp: x.p.bp, why: `In the bank: ${x.p.no} can be confirmed (${WHY[x.f.ev]})` });
     else {
       const memN = x.f.ev === 'memory' || x.f.ev === 'memref' ? ((who.get(x.l.key).mem.find((m) => m.bp === x.p.bp) || {}).n || 0) : 0;
-      const why = x.f.ev === 'slip' && !slipOnly(x.l, x.p) ? 'the amount and date read from the slip (another slip or line fits too)' : `${WHY[x.f.ev]}${memN ? ` (${memN} ${memN === 1 ? 'tie' : 'ties'})` : ''}`;
+      // 2.99.2: the slip alone never beats a line that names another member (their BP number or cellphone number): shown, not ticked.
+      const w = who.get(x.l.key), named = x.f.ev === 'slip' && w.bps.length + w.cells.length > 0;
+      const why = named ? 'the amount and date read from the slip, but the line names another member: look at the slip and the line'
+        : x.f.ev === 'slip' && !slipOnly(x.l, x.p) ? 'the amount and date read from the slip (another slip or line fits too)' : `${WHY[x.f.ev]}${memN ? ` (${memN} ${memN === 1 ? 'tie' : 'ties'})` : ''}`;
       likely.push(tie([x.l], [x.p], `${x.f.a === 'exact' ? 'Same amount' : x.f.a === 'cash' ? 'R5 more (the cash deposit fee, kept by the society)' : 'Within R5'}, ${Math.round(x.f.days)} ${Math.round(x.f.days) === 1 ? 'day' : 'days'} apart, ${why}`,
-        x.f.ev !== 'amount' && (x.f.ev !== 'slip' || slipOnly(x.l, x.p)), x.f.days, x.f.ev));
+        x.f.ev !== 'amount' && !named && (x.f.ev !== 'slip' || slipOnly(x.l, x.p)), x.f.days, x.f.ev));
     }
   }
   // One line split across members: the line names several BP numbers, and their payments add up to it exactly.

@@ -22,6 +22,7 @@ import { askFix, registerFix, waitingFix, FIX_DAYS } from './fixes.js';
 import { undoDry, undoPayment } from './admindoubles.js';
 import * as credits from './credits.js';
 import * as br from './bankrepair.js';
+import { sameMoneyAs } from './undoneline.js';
 import { dropWhyOf } from './approvals.js';
 
 const KEY = 'all';
@@ -72,7 +73,12 @@ async function suggestBlock(sid, r) {
   if (p.status !== 'confirmed') return `${r.payNo} is ${p.status || 'not confirmed'}: only a confirmed payment is in the bank check.`;
   if (r.kind === 'move') {
     const line = (await db().doc(`${S(sid)}/statementLines/${r.lineKey}`).get()).data();
-    if (!line) return `bank line ${br.shortKey(r.lineKey)} is not saved in the money check (save it with settle first).`;
+    if (!line) {
+      // 2.99.2: recorded from the statement (a deposit): said so, with where it is done (undoneline.js: an undone copy's line).
+      const d = (await db().collection(`${S(sid)}/deposits`).where('lineKey', '==', r.lineKey).limit(5).get()).docs.map((x) => x.data()).find((x) => x.status === 'assigned' && x.payNo === r.fromPayNo);
+      if (d) return `${br.onlyDeposit(r, sameMoneyAs((await payRef(sid, r.fromPayNo).get()).data(), d))}.`;
+      return `bank line ${br.shortKey(r.lineKey)} is not saved in the money check (save it with settle first).`;
+    }
     if (!(line.payNos || []).includes(r.fromPayNo)) return `bank line ${br.shortKey(r.lineKey)} is not tied to ${r.fromPayNo}.`;
     return '';
   }
