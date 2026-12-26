@@ -17,4 +17,6 @@ The owner: "not really structured or layered out properly, although its function
 5. Bank and fixes: one list by what to do, the checks below.
 6. The same rows and folded help on every money page.
 
-**The owner decides:** (a) the bead cloth on a tap or always; (b) Undoing money recorded twice: one full admin can do it from To do (his choice of 19 Dec 2026, 2.34.0), Approvals asks two. Two everywhere is advised.
+**The owner decides:** the bead cloth on a tap or always.
+
+**Decided 26 Dec 2026:** a super admin may be the only confirmer "for all money and app related", or two normal full admins, "for now... once done and everything is clean, two admins". Built first, as its own release (a switch the owner turns on, and off again when all is clean).
