@@ -82,6 +82,8 @@ const FORBIDDEN = [
   'adminSetPayoutApprovers', 'adminRefundPrepare', 'adminRefundPaid', 'adminUndoPayment', 'adminAddCredit', 'adminRecordCash', 'adminDepositAssign',
   // 2.22.0: it may suggest undoing a confirmed copy, never undo one (one at a time or the ticked list) or dismiss a suggestion
   'adminUndoRobotCopies', 'adminRobotUndoDismiss',
+  // 2.91.1: never asks to undo other money, never rejects several payments
+  'adminOtherUndo', 'adminRejectPayments',
   // 2.40.0: it may suggest bank line repairs, never check, ask, drop or approve them, and never open a file by itself
   'adminBankRepair', 'adminBankRepairDrop', 'adminFixDecide',
   'adminDepositAdd', 'adminOtherAdd', 'adminSaveProofFacts', 'adminSetPayMethod', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',

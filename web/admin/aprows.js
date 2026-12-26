@@ -27,7 +27,8 @@ const FIX = { undoPayment: 'Undo a payment', undoClosedPayment: 'Undo a payment'
   waitFrom: 'Start of the waiting period', restorePayment: 'Undone by mistake: put it back', usedLine: 'Missing "Used for" line', holdChain: 'Support holds to correct', bankRepair: 'Bank lines to put right',
   bookOut: 'Money out not in the books', takeCredit: 'Take credit off', earlyHelp: 'Keep early help', earlyBack: 'Give early help back', tieLines: 'Join to bank line', tieBatch: 'Join cash to its batch',
   kinTakeover: 'The next of kin takes over', kinUndo: 'Put a takeover back', leftUndo: 'Marked as left by mistake', otherCorrect: 'Money out to correct', stopCall: 'Stop a wrong request',
-  untieHand: 'Take a bank line off', overBanked: 'Pay more than the bank shows', paidDate: 'Wrong paid date', fixProof: 'Proof to add', memberLeft: 'Mark a member as left', closeRemove: 'Close a contribution' };
+  untieHand: 'Take a bank line off', overBanked: 'Pay more than the bank shows', paidDate: 'Wrong paid date', fixProof: 'Proof to add', memberLeft: 'Mark a member as left', closeRemove: 'Close a contribution',
+  undoOther: 'Undo other money' }; // 2.91.1: under Moves money (not a RECORD_FIX)
 export const fixTitle = (f) => FIX[(f || {}).kind] || String((f || {}).label || 'A fix');
 /** "R100 to R75" out of the server's one line about a proposal, or ''. */
 const fromTo = (what) => { const m = /(R[\d ,.]*\d) to (R[\d ,.]*\d)/.exec(String(what || '')); return m ? `${m[1]} to ${m[2]}` : ''; };

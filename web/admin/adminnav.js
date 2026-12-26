@@ -113,7 +113,7 @@ export const TODO_PARTS = [
  * the bank has shown, moving a bank line, the day a person was asked for and the start of the waiting period; 2.37.0: and restoring a
  * payment undone by mistake as a copy; 2.38.0: and the one-time repair of a missing "Used for" credit line; 2.39.1: and the one-time repair of holds after a restore; 2.40.0: and the bulk bank line repair; 2.41.0: and money out from the bank statement booked in the ledger; 2.55.1: and taking credit off a member; 2.56.0: and many likely bank line ties at once (tieLines); 2.76.0: and correcting money out that is not in the bank (otherCorrect); 2.76.0: and stopping a wrongly approved request before the family is paid (stopCall); 2.85.0: and untying a bank line from money added by hand (untieHand). A fix of another kind waiting from before 2.34.0 is for any full admin.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther']);
 /** A fix still for a different full admin than the one who asked. A fix with no kind is treated as one (the safe side). */
 export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.kind);
 /**
