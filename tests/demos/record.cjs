@@ -594,7 +594,7 @@ const ADMIN = {
     await d.top(); await d.tap('#app [data-go="topay"]'); await d.tap('#app summary:has-text("C-0013")');
     await d.say('An approved request says it waits its turn. There is nothing to pay the family from yet.', 3400);
     await d.say('It opens by itself when the one before it has had its 5 days. You do not have to open the app.', 3600);
-    await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app summary:has-text("More")');
+    await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app .mcall > summary'); await d.tap('#app .mcall summary:has-text("More")');
     await d.end('When it opens, share it with the group from Money, under More.');
   } },
   'a-boost': { title: 'Help to finish a family', docs: () => { boosted = 0; return { [P]: { ...docs[P], boost: { on: true } } }; }, actions: BOOST_ADMIN, run: async (d) => {
@@ -667,43 +667,42 @@ const ADMIN = {
     await d.end('Tip: open the admin site in Chrome, tap the three dots, then Install app. On most phones Admin then shows in the Share list. If it does not, keep saving the slip.');
   } },
   // A made-up statement, read by a stand-in for the PDF reader (as in tests/screens/nav.cjs), against the made-up app figures.
-  'a-bank': { title: 'Check the bank statement', init: statementReader, run: async (d) => {
-    await d.say('Tap Money, then Check the bank statement.'); await d.tap('#botnav [data-nav="calls"]');
-    await d.tap('#app [data-go="reconcile"]');
-    await d.say('Choose the statement PDF from Capitec. It is read on this phone.', 3200);
-    await d.tap('label[for="mc-f"]', { files: '#mc-f' });
+  'a-bank': { title: 'Bank and fixes: choose the statement', init: statementReader, run: async (d) => {
+    await d.say('Tap Money, then Bank and fixes.'); await d.tap('#botnav [data-nav="calls"]');
+    await d.tap('#app [data-go="bankgap"]');
+    await d.say('Choose the statement (the PDF or the CSV file) from Capitec. It is read on this phone.', 3200);
+    await d.tap('label[for="bg-f"]', { files: '#bg-f' }); await d.wait(900); await d.tap('#mc-fold > summary');
     await d.scroll('#mc-out >> text=/member known, not recorded/'); await d.say('The app compares it with what it has: money in the bank but not in the app, and the other way round.', 4600);
-    await d.scroll('#mc-seen'); await d.say('Payments it finds are marked "in the bank", so To do can confirm them in one go. Nothing changes until you save.', 5000);
-    await d.scroll('[data-link]'); await d.say('Under it: money in the bank that is not linked to a member.', 3000);
-    await d.tap('[data-link]'); await d.say('Tap Link to member, type the BP number, then Show.', 2800);
+    await d.scroll('#mc-seen'); await d.say('Payments it finds are marked "in the bank", so To do can confirm them in one go, when you save the check.', 5000);
+    await d.top(); await d.tap('.bxtabs [data-go="fixmoney"]'); await d.scroll('#dep .dep summary'); await d.say('Under Checks on all records: money in the bank that is not linked to a member.', 3000);
+    await d.tap('#dep .dep summary'); await d.tap('[data-link]'); await d.say('Tap Link to member, type the BP number, then Show.', 2800);
     await d.type('.rec input', '104'); await d.tap('.rec .row .mini');
     await d.scroll('.rec .plan'); await d.say('The app shows what they owe and where the money goes.', 3000);
     await d.scroll('.rec .btn'); await d.end('Link to this member files a payment to check. A different admin confirms it.');
   } },
   // 2.56.0: Bank vs app, on a made-up statement worked out by the server's own code (fixture.cjs adminBankGap).
-  'a-bankgap': { title: 'Bank vs app: fix the gap', run: async (d) => {
-    await d.say('Tap Money, then Bank vs app.'); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]');
-    await d.see('.bghead'); await d.say('At the top: what the bank has, what the app has, and the money still to explain.', 4200);
-    await d.scroll('.bgbar'); await d.say('The bar fills up as each group is explained.', 2600);
+  'a-bankgap': { title: 'Bank and fixes: fix the gap', run: async (d) => {
+    await d.say('Tap Money, then Bank and fixes.'); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]');
+    await d.see('.bghead'); await d.say('At the top: the money still to explain.', 3000);
     await d.see('label[for="bg-f"]'); await d.say('The statement can be the PDF, or the CSV file from the Capitec app.', 3400); // 2.59.0
-    await d.scroll('[data-bggrp="waiting"]'); await d.say('Below, the difference is split into groups. Each one says what it is, with one button.', 4200);
-    await d.tap('[data-bggrp="certain"] > summary'); await d.scroll('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.say('Lines the app is sure about: tap Tie now. A tie is only a note. No money moves.', 4000);
+    await d.scroll('[data-bggrp="waiting"]'); await d.say('Below, the difference is split by what you must do. Tap a line to see its facts and its buttons.', 4200);
+    await d.scroll('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.say('Lines the app is sure about: tap Tie now. A tie is only a note. No money moves.', 4000);
     await d.tap('[data-bggrp="certain"] [data-bgmain="tienow"]'); await d.wait(1200);
     // 2.59.0 (R3): where the likely ties come from.
-    await d.tap('[data-bggrp="likely"] > summary'); await d.scroll('[data-bgforget]');
+    await d.tap('.bgtiebox:has([data-bgforget]) summary'); await d.scroll('[data-bgforget]');
     await d.say('Likely ties can come from a member\'s cellphone number, a payer the app learned from your ties, or Claude. Wrong payer? Forget it.', 5200);
     await d.scroll('#bg-tieall'); await d.say('Check each tick against the statement. Then tap Tie the ticked ones.', 3600);
     await d.tap('#bg-tieall'); await d.pg.waitForSelector('#ask-ok'); await d.say('A different full admin approves them all in one tap.', 2800); await d.tap('#ask-ok'); await d.wait(900);
-    await d.tap('[data-bggrp="unrecorded"] > summary'); await d.scroll('[data-bggrp="unrecorded"] [data-bgrec]'); await d.say('Money a member paid that is not in the app: tap Record. A different admin confirms it.', 4200);
+    await d.tap('[data-bggrp="unrecorded"] .bxd > summary'); await d.scroll('[data-bggrp="unrecorded"] [data-bgrec]'); await d.say('Money a member paid that is not in the app: tap Record. A different admin confirms it.', 4200);
     // 2.58.0 (R2): the fixes inside the groups.
     await d.tap('[data-bggrp="unrecorded"] [data-bgtick]'); await d.tap('[data-bgticked="unrecorded"]'); await d.pg.waitForSelector('#ask');
     await d.say('Or tick lines, then Record the ticked lines. One line for several members? Split it. The amounts must add up to the bank line.', 5200);
     await d.tap('input[name="bg-one"][value="split"]'); await d.tap('#ask-ok'); await d.pg.waitForSelector('#bs-rows'); await d.say('Each member gets a payment for their share, for a different admin to confirm.', 3600); await d.tap('#ask-no');
-    await d.tap('[data-bggrp="unknown"] > summary'); await d.scroll('[data-bggrp="unknown"] [data-bgpark]'); await d.say('Payer not known yet? Park it with a note: who it might be, and who you asked. No money moves.', 4800);
-    await d.tap('[data-bggrp="outApp"] > summary'); await d.scroll('[data-bggrp="outApp"] [data-bgcorrect]'); await d.say('Money out typed twice: Reject. The wrong amount: Correct it to the bank line. A different full admin approves.', 5200);
-    await d.tap('[data-bggrp="outBank"] > summary'); await d.scroll('[data-bggrp="outBank"] [data-go="fixmoney"]'); await d.say('Money out not in the ledger is booked in Fix the money.', 3000);
-    await d.tap('[data-bggrp="app"] > summary'); await d.scroll('[data-bgback]'); await d.say('Tied by the app, but wrong? Tap Put back. The app then leaves that line to you.', 4000);
-    await d.end('When every group is explained, the top turns green: Bank and app agree.');
+    await d.tap('[data-bggrp="unknown"] .bxd > summary'); await d.scroll('[data-bggrp="unknown"] [data-bgpark]'); await d.say('Payer not known yet? Park it with a note: who it might be, and who you asked. No money moves.', 4800);
+    await d.tap('[data-bggrp="outApp"] .bxd > summary'); await d.scroll('[data-bggrp="outApp"] [data-bgcorrect]'); await d.say('Money out typed twice: Reject. The wrong amount: Correct it to the bank line. A different full admin approves.', 5200);
+    await d.tap('[data-bggrp="outBank"] .bxd > summary'); await d.scroll('[data-bggrp="outBank"] [data-go="fixmoney"]'); await d.say('Money out not in the ledger: tap Write it down.', 3000);
+    await d.tap('#bg-exp > summary'); await d.tap('[data-bggrp="app"] .bxd > summary'); await d.scroll('[data-bgback]'); await d.say('Tied by the app, but wrong? Tap Put back. The app then leaves that line to you.', 4000);
+    await d.scroll('#bg-sum .bgbar'); await d.end('The bar fills up as each group is explained. Then the top turns green: Bank and app agree.');
   } },
   'a-find': { title: 'Find a member, or add one', run: async (d) => {
     await d.say('Tap Find on the bottom bar.'); await d.tap('#botnav [data-nav="find"]');
@@ -764,8 +763,8 @@ const ADMIN = {
     await d.say('Last, add the bank\'s proof. The held money is paid the same way, once 7 days pass after collection ends with no payment undone.', 5200);
     await d.end('Never fill in, approve or pay for your own family.');
   } },
-  'a-fix': { title: 'Fix the money: bank lines', me: 'two@example.com', docs: () => { sentFix = false; return { ...NO_FIXES, [`${P}/fixes/F-0015`]: undefined }; }, actions: FIX_ACTIONS, run: async (d) => {
-    await d.say('Tap More, then Fix the money. It shows money problems the app found.', 3000); await d.tap('#botnav [data-nav="more"]'); await d.tap('#app [data-go="fixmoney"]');
+  'a-fix': { title: 'Bank and fixes: lines on the wrong payment', me: 'two@example.com', docs: () => { sentFix = false; return { ...NO_FIXES, [`${P}/fixes/F-0015`]: undefined }; }, actions: FIX_ACTIONS, run: async (d) => {
+    await d.say('Tap Money, Bank and fixes, then Checks on all records. It shows money problems the app found.', 3000); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]'); await d.tap('.bxtabs [data-go="fixmoney"]');
     await d.tap('[data-fmrow="t-bankLines"] > summary, .fmrow > summary'); await d.see('.fmrow'); await d.say('Here, bank lines sit on the wrong payment. Claude only suggests the fix.', 3000);
     await d.scroll('[data-fmcheck]'); await d.say('A super admin taps Check. Nothing is saved yet.', 2400); await d.tap('[data-fmcheck]');
     await d.see('.fmres'); await d.say('Compare each row with the slip and the bank statement.', 2600);

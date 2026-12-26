@@ -130,7 +130,7 @@ function audit() {
   // Admin, signed in as a full admin (the session is fake; every server call is answered by mock.js).
   const a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
   // 2.10.0: signing in lands on To do (the rows); Home is gone. reg, nofam and paused are Find filters, report is the ledger
-  // "By month", deposits are under the bank statement check: the old names still open those places.
+  // "By month", deposits are in Bank and fixes, Checks on all records (2.90.0): the old names still open those places.
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-todo');
   // 2.35.0: To do is the money line, one "Next thing to do" card with one button and "Also waiting". 2.47.0: Needs your approval is
   // one row above the card, and Confirm with one tap and what this admin asked for are quiet rows at the end.
@@ -142,7 +142,7 @@ function audit() {
   const ap = await a.evaluate(() => ({ approve: document.querySelectorAll('#todolist [data-fix][data-ok="1"]').length, mine: !!document.getElementById('part-mine') }));
   if (ap.approve !== 1 || !ap.mine) { payBad = true; console.log('NEEDS YOUR APPROVAL (2.47.0): expected one fix to approve and my own under Waiting for another admin; got ' + JSON.stringify(ap)); }
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap (Bank vs app); 2.64.0: problems (Errors and slow calls)
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'cash', 'payers', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap; 2.90.0: bankgap and reconcile are Bank and fixes, cash (Cash paid in together); 2.64.0: problems (Errors and slow calls)
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.87.0: Approvals with one line opened (its slip and bank line shown in place) and two ticked.
@@ -183,6 +183,18 @@ function audit() {
   const rec1 = await a.evaluate(() => { const b = document.querySelector('[data-bggrp="unknown"] [data-bgticked]'); return b ? { text: b.textContent, hide: b.classList.contains('hide'), each: !document.querySelector('[data-bggrp="unknown"] [data-bgeach]').classList.contains('hide') } : null; });
   await a.evaluate(() => document.querySelector('[data-bggrp="unknown"]').scrollIntoView()); await shot(a, 'a-bankgap-ticked');
   if (rec0 || !rec1 || rec1.hide || rec1.text !== 'Record 2 ticked as one payment' || rec1.each) { payBad = true; console.log('BANK VS APP (2.71.0): expected the record button hidden until a line is ticked, then "Record 2 ticked as one payment" (no "each" without members); got ' + JSON.stringify({ rec0, rec1 })); }
+  // 2.90.0: Bank and fixes. The list says it adds up to the gap; a row opens in place with one filled button, one row at a time; the
+  // money in and money out buttons only hide lines. Money: a contribution is one closed row that opens to its card with the bead cloth.
+  await go(a, 'bankgap'); await a.waitForTimeout(900);
+  await a.click('[data-bgrow="unknown:0"] summary').catch(() => {}); await a.click('[data-bgrow="notSeen:0"] summary').catch(() => {}); await a.waitForTimeout(200);
+  const bx = await a.evaluate(() => { const o = [...document.querySelectorAll('.bxd[open]')]; return { sum: !!document.getElementById('bg-sum') && !document.querySelector('#bg-sum .msg.err'), open: o.length, filled: o[0] ? o[0].querySelectorAll('.bxacts .btn:not(.alt)').length : 0, secs: document.querySelectorAll('[data-bxsec]').length }; });
+  await shot(a, 'a-bankgap-row'); await a.click('[data-bxdir="out"]').catch(() => {});
+  bx.out = await a.evaluate(() => [...document.querySelectorAll('[data-bxsec]')].filter((e) => !e.hidden).map((e) => e.dataset.dir).join('|'));
+  if (!bx.sum || bx.open !== 1 || bx.filled !== 1 || bx.secs < 5 || bx.out !== 'out|out') { payBad = true; console.log('BANK AND FIXES (2.90.0): expected a list that adds up, one row open with one filled button, and only money out after Money out; got ' + JSON.stringify(bx)); }
+  await go(a, 'calls'); await a.waitForTimeout(900);
+  const mt = await a.evaluate(() => { const d = document.querySelector('.mcall'), was = !!d && d.open; if (d) d.open = true; return { was, parts: [...document.querySelectorAll('#app h2.sec')].map((h) => h.textContent).filter((t) => /^(Money in|Families|Bank and fixes|Books)$/.test(t)).join('|'), cloth: !!(d && d.querySelector('.curcall .beadsvg.cloth')) }; });
+  await shot(a, 'a-calls-open');
+  if (mt.was || mt.parts !== 'Money in|Families|Bank and fixes|Books' || !mt.cloth) { payBad = true; console.log('MONEY (2.90.0): expected four parts and a closed contribution that opens to its bead cloth; got ' + JSON.stringify(mt)); }
   // The money check, on a made-up statement read by a stand-in for the PDF reader (as tests/demos/record.cjs statementReader).
   await go(a, 'reconcile'); await a.waitForTimeout(700);
   await a.evaluate(() => {
@@ -193,7 +205,7 @@ function audit() {
     const items = []; rows.forEach((r, i) => r.split('  ').forEach((t, j) => items.push({ str: t, transform: [1, 0, 0, 1, 20 + j * 120, 700 - i * 14] })));
     window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items }) }) }) }) };
   });
-  await a.setInputFiles('#mc-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 made up') }); await a.waitForSelector('#mc-out [data-mcgrp]', { timeout: 8000 }).catch(() => {});
+  await a.setInputFiles('#bg-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 made up') }); await a.waitForSelector('#mc-out [data-mcgrp]', { timeout: 8000 }).catch(() => {});
   const mc = await a.evaluate(() => {
     const grp = document.querySelector('[data-mcgrp="A"]'); if (!grp) return null;
     const card = grp.closest('details'); card.open = true;
@@ -371,8 +383,8 @@ function audit() {
   // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.
   await a.evaluate(() => { const d = document.getElementById('rec-fold'); if (d) d.open = true; }); await a.waitForTimeout(500);
   await a.click('.qbtns .mini >> nth=1').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-member-record');
-  // An unlinked deposit (under the bank statement check since 2.10.0): type the BP number, see what they owe and where the money goes before saving.
-  await go(a, 'deposits'); await a.waitForTimeout(700); await a.click('[data-link]').catch(() => {}); await a.waitForTimeout(200);
+  // An unlinked deposit (in Checks on all records since 2.90.0): type the BP number, see what they owe and where the money goes before saving.
+  await go(a, 'deposits'); await a.waitForTimeout(700); await a.click('#dep .dep summary').catch(() => {}); await a.click('[data-link]').catch(() => {}); await a.waitForTimeout(200);
   await a.fill('.rec input', '104').catch(() => {}); await a.click('.rec .row .mini').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-deposit-link');
   // A member with 14 people: the family list shows rows (no buttons), collapsed to 5 until "Show all 14"; tapping a row opens the sheet.
   await go(a, 'todo'); await a.waitForTimeout(500);

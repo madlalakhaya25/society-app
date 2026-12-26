@@ -101,7 +101,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
     ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
   }
   // 2.47.0: othertasks opens Confirm with one tap; Other tools is a page of its own (super admins).
-  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'reftip', 'look', 'how', 'othertasks', 'problems', 'storage']) { // 2.64.0: problems (Errors and slow calls); 2.70.0: reftip; 2.84.0: proposals
+  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'cash', 'reftip', 'look', 'how', 'othertasks', 'problems', 'storage']) { // 2.64.0: problems (Errors and slow calls); 2.70.0: reftip; 2.84.0: proposals
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }
@@ -116,8 +116,8 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // Old screen names (2.9.0 and 2.10.0) still open the place where that job is now, so old links and Back keep working.
   // tools comes after ideas (More draws at once): after money, Money draws when its data comes and would cover Fix the money.
   for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#wk-more', 'This week'], ['errors', '#wk-more', 'This week'], ['usage', '#wk-more', 'This week (with Insights)'], ['waiting', '#wf-go', 'Society settings'], ['ideas', '#out', 'More'], ['tools', '#fm', 'Fix the money (2.41.0, was Repair tools)'],
-    ['bank', '#mc-f', 'the bank statement check'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
-    ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#dep', 'the bank money under the bank statement check'],
+    ['bank', '#mc-fold[open]', 'Bank and fixes at the line by line check'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
+    ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#dep', 'the bank money not linked to a member, in Checks on all records'],
     ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {
     await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);
   }
@@ -152,10 +152,10 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
     window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items }) }) }) }) };
   }, ROWS);
   await mc.goto(`${BASE}/admin/index.html`); await mc.waitForTimeout(1200);
-  await go(mc, 'reconcile'); await mc.waitForSelector('#mc-f', { state: 'attached', timeout: 4000 });
-  await mc.setInputFiles('#mc-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
-  // 2.56.0: the totals are folded away under a "See Bank vs app" button (Bank vs app explains the difference).
-  ok(await seen(mc, '#mc-out [data-go="bankgap"]'), 'money check: the statement is read and the comparison is shown');
+  await go(mc, 'reconcile'); await mc.waitForSelector('#bg-f', { state: 'attached', timeout: 4000 });
+  await mc.setInputFiles('#bg-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
+  // 2.90.0: one upload, on Bank and fixes: the check is under the statement's list.
+  ok(await seen(mc, '#mc-out #mc-seen'), 'money check: the statement is read and the comparison is shown');
   const txt = await mc.textContent('#mc-out').catch(() => '');
   ok(/Everything received/.test(txt) && /Balance when cover started/.test(txt), 'money check: shows what came in and the balance when cover started');
   ok(/In the bank, member known, not recorded\s*1 /.test(txt), 'money check: a bank payment the app does not have is listed');
