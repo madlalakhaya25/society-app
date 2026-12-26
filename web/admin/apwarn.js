@@ -10,6 +10,8 @@
 // for Turn down only (stuckOf, skipNote).
 // 2.88.8 (the owner, 26 Dec 2026: three repairs the server refused, and no Dismiss): Dismiss on Claude's bank line repairs asks for one
 // reason (DROP_WHY to start with, the admin can change it) and drops the row, or every repair row that cannot go ahead (dropRows).
+// 2.88.9 (26 Dec 2026: the owner accepted Q-0150 to Q-0167, and only the away third admin could confirm them): the admin who accepted one
+// of Claude's proposals may take the accept back (mineOf, UNACCEPT_STEP); a row of theirs nobody else can confirm says so.
 // Pure (no page access): the unit tests check it.
 import { longNumber } from './propwait.js';
 
@@ -50,9 +52,16 @@ export function stuckNote(r) {
   const over = !!(r.onlyOverride || r.overridable);
   if (n === 1) return over ? WAIT_EITHER : WAIT_ONE;
   if (over) return WAIT_SUPER;
-  if (r.state === 'yours') return 'No other admin can confirm it now.';
+  if (r.state === 'yours') return r.tick === 'unaccept' ? YOURS_BACK : 'No other admin can confirm it now.';
   return `Stuck? No admin can confirm this now. Please ${AGAIN}`;
 }
+
+/** 2.88.9: the note on a row this admin accepted that nobody else can confirm: the way out is theirs. */
+export const YOURS_BACK = 'No other admin can confirm it now. Take back your accept, so another admin can accept it.';
+/** 2.88.9: the line on a row this admin accepted and may take back. */
+export const UNACCEPT_STEP = 'You accepted it. To let another admin accept it instead, tick it and tap Take back my accept.';
+/** 2.88.9: the rows this admin accepted and may take back ("Tick the ones you accepted"; never by "Tick all"). */
+export const mineOf = (rows) => (rows || []).filter((r) => r && r.group === 'prop' && r.state === 'yours' && r.tick === 'unaccept');
 
 /** The rows of a bulk Accept that carry a warning (only one other admin, or nobody, could confirm them). */
 export const warnedOf = (rows) => (rows || []).filter((r) => !!acceptWarn(r));

@@ -2,6 +2,35 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.88.9] - 2026-12-26
+
+**Take back your accept, and mark an admin away** (under the owner's standing "build and merge all strong improvements that are
+necessary": 18 rows are stuck live). Admins only; members see nothing new. No money rule changed: every two-admin rule still holds.
+At 07:07 UTC on 26 Dec 2026 the owner accepted Q-0150 to Q-0167 himself, about payments the second admin recorded. Then only the
+third admin could confirm them, and he is away for days; the warning was only amber ("Only one other admin can confirm this") because
+he counted. It was the second time, and the only way out was to turn each down on its card and have Claude propose it again.
+
+### Added
+- **Take back my accept** (Claude's proposals only). The admin who accepted a proposal that is still waiting for its second admin (not
+  being confirmed, not confirmed, not turned down) can take the accept back: it goes back to "Waiting for a first admin", and any full
+  admin may accept it again, the second admin too. A super admin can also take back another admin's accept, with a reason of at least
+  10 letters (never a cellphone, ID or account number). Never Claude. The server checks it again in the save, clears the accept and
+  every opening kept for it (so the next second admin opens the slip and the bank line again), keeps a short history on the proposal
+  and logs "Took back their accept" with the Q number. That history is never sent to a page or to Claude (a page gets a count only),
+  and a take-back never counts against Claude (it is not a turn-down). A put-back keeps Not right only.
+  - In To do > Approvals, each row you accepted has a tick for this only, and its group has "Tick the ones you accepted (N)"; "Take back
+    my accept" sends them in the usual batches (25 a call, the same time budget). Tick all, Accept, Confirm and Turn down leave them
+    out. A row of yours that nobody else can confirm says "No other admin can confirm it now. Take back your accept, so another admin
+    can accept it."
+  - On the proposal's card (More > Fix the money > Claude's proposals): "Take back my accept", or for a super admin "Take back this
+    accept" with the reason.
+- **Mark an admin away** (More > Admins and PINs, where the owner manages admins; a super admin only). Choose a full admin and the last day they are away (today to 30 days
+  ahead); "Back now" ends it at once, and it ends by itself after that day. While marked, Claude's proposals do not count them as an
+  admin who can confirm (the warnings before accepting, and "stuck"), so the warnings say how it really is: the owner would have seen
+  red, "Nobody else can confirm this if you accept it." It is only a count: an admin marked away still signs in and does everything
+  as before. The admins page shows "(away until Mon, 28 Dec)"; Approvals shows only the numbers. Kept on the admin's record and
+  logged ("Marked an admin away", "Marked an admin back"). Only a super admin sets it; no code ever does.
+
 ## [2.88.8] - 2026-12-26
 
 **Approvals: drop a bank-line repair that can't go ahead, and "stuck" only when nobody can confirm** (under the owner's standing

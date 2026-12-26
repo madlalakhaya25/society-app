@@ -111,6 +111,14 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   An accepted one that nobody can confirm (2.88.8: not even with the override) says "Stuck?": turn it down as Not sure so Claude can
   propose it again for another admin to accept ("Not sure" never counts against Claude). The override counts as a way to confirm
   (amber, never red). Bulk Accept asks first and can leave those out. Counts only, never names.
+  Since 2.88.9 (under the owner's standing "build and merge all strong improvements that are necessary", 26 Dec 2026: he accepted
+  Q-0150 to Q-0167 himself and only the away third admin could confirm them): the admin who accepted one of Claude's proposals can
+  **take the accept back** while it still waits for its second admin (on its card, or several in Approvals, 25 a tap); it then waits to
+  be accepted again, by any full admin. A super admin can take back another admin's accept, with a reason. Never Claude; never once it
+  is confirmed or being confirmed. The second admin opens the slip and the bank line again. It never counts against Claude. And a super
+  admin can **mark a full admin away** until a day (at most 30 days ahead, More > Admins and PINs; it ends by itself after that day): the
+  warnings and "stuck" then do not count that admin as one who can confirm. Only a count: an admin marked away still signs in and does
+  everything. Admins only; never in a post.
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.
 - **An approved death request with a contribution stays approved** (2.55.6). A request that is not approved can be reported again.

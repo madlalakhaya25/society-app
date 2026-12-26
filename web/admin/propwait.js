@@ -67,3 +67,12 @@ export function overrideProblem(why, own) {
   if (longNumber(why)) return OVERRIDE_LONG;
   return '';
 }
+/**
+ * 2.88.9: a super admin taking back another admin's accept says why (at least 10 letters, never a cellphone, ID or account number: it goes
+ * in the log), the same as the server's proposals.js unacceptBlock. '' when it may be sent.
+ */
+export function unacceptProblem(why) {
+  if ((String(why || '').match(/[A-Za-z]/g) || []).length < OVERRIDE_MIN) return `Say why you take back another admin's accept, in at least ${OVERRIDE_MIN} letters (it is kept in the log).`;
+  if (longNumber(why)) return OVERRIDE_LONG;
+  return '';
+}

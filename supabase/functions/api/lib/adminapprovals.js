@@ -14,6 +14,8 @@
 //                         went through and why the others did not.
 //                         2.88.8: Turn down with a typed reason (why) instead of a chip, for Claude's bank line repairs only (Dismiss on
 //                         a repair row, one reason for one or several): each row is dropped by adminBankRepairDrop with that reason.
+//                         2.88.9: 'unaccept', Take back my accept: each of Claude's proposals this admin accepted goes back to proposed
+//                         through adminProposalDecide (which checks it again in the save); 25 a call, the same time budget.
 //   adminClaudeAsk        "Ask Claude to fix this" on a payment or a bank line (full admins): kept as claudeAsks/{A-…} (never read from a
 //                         browser), for Claude to read on its next run.
 //   adminClaudeAsks       full admins and Claude: the asks (only reads); Claude (the robot) only: op 'answer' marks one answered with the
@@ -462,7 +464,7 @@ async function recordOf(sid, key) {
 }
 
 const ok = (key, status, text = '') => ({ key, ok: true, status, ...(text ? { text } : {}) });
-const notStep = (key, step) => fail(`${AP.idOfKey(key)}: ${step === 'accept' ? 'there is nothing to accept' : step === 'confirm' ? 'there is nothing to confirm' : 'it cannot be turned down'} here.`);
+const notStep = (key, step) => fail(`${AP.idOfKey(key)}: ${step === 'accept' ? 'there is nothing to accept' : step === 'confirm' ? 'there is nothing to confirm' : step === 'unaccept' ? 'only an accept of one of Claude\'s proposals can be taken back' : 'it cannot be turned down'} here.`);
 /** One result of a route that answers { results: [...] } for a list of one; a result that is not ok fails with its own reason. */
 const first = (r) => {
   const x = ((r && r.results) || [])[0];
@@ -554,6 +556,17 @@ async function confirmOne(req, sid, admin, row, bossEmail, ov = null) {
 }
 
 /**
+ * 2.88.9: take back this admin's accept of one of Claude's proposals (back to proposed: any full admin may accept it again). The proposal's
+ * own route decides (proposals.unacceptBlock, checked again in its save); a super admin taking back another admin's accept does it on
+ * the proposal's card, with a reason. Nothing else has an accept to take back here.
+ */
+async function unacceptOne(req, row) {
+  if (row.group !== 'prop') return notStep(row.key, 'unaccept');
+  const x = first(await A.adminProposalDecide(sub(req, { step: 'unaccept', no: AP.idOfKey(row.key) })));
+  return ok(row.key, x.status || 'proposed', 'it waits to be accepted again');
+}
+
+/**
  * Turn one row down with the reason chip (each route keeps its own words: the chip, and that it came from here). 2.88.8: typed, the
  * reason an admin typed for Claude's bank line repairs (Dismiss), checked once for the call (approvals.dropWhyOf); a repair row is
  * dropped by adminBankRepairDrop, which checks it again with every rule of the drop on Fix the money (open rows only, a person, a reason).
@@ -598,7 +611,7 @@ async function rejectOne(req, sid, admin, row, chip, note, typed = '') {
 }
 
 /**
- * Full admins (people): { step: 'accept' | 'confirm' | 'reject', keys, chip?, note? } -> { results: [{ key, ok, status, text? } or { key,
+ * Full admins (people): { step: 'accept' | 'confirm' | 'reject' | 'unaccept', keys, chip?, note? } -> { results: [{ key, ok, status, text? } or { key,
  * ok: false, error, harmless?, already? }], done (how many), doneKeys, notDone (keys), stoppedForTime?, remaining? (keys) }. Each row on
  * its own: one that cannot be done says why and the others go on. The limits are checked first (approvals.js bulkBlock: at most 10 that
  * change money in one Confirm, 25 in all).
@@ -636,7 +649,8 @@ export const adminApprovalsDecide = onCall(async (req) => {
     const already = AP.alreadyDone(step, row, recs.get(row.key), admin);
     if (already) { results.push({ key: row.key, ok: false, already: true, harmless: true, error: already }); continue; }
     try {
-      results.push(step === 'accept' ? await acceptOne(req, sid, admin, row) : step === 'confirm' ? await confirmOne(req, sid, admin, row, bossEmail, ov && ov.ok ? ov : null) : await rejectOne(req, sid, admin, row, chip, note, typed));
+      results.push(step === 'accept' ? await acceptOne(req, sid, admin, row) : step === 'confirm' ? await confirmOne(req, sid, admin, row, bossEmail, ov && ov.ok ? ov : null)
+        : step === 'unaccept' ? await unacceptOne(req, row) : await rejectOne(req, sid, admin, row, chip, note, typed));
     } catch (e) { results.push({ key: row.key, ok: false, error: ov && ov.bad && BOSS_RULE.test(errText(e)) ? `${AP.idOfKey(row.key)}: ${ov.bad}` : errText(e) }); }
     budget.row();
   }
@@ -648,7 +662,7 @@ export const adminApprovalsDecide = onCall(async (req) => {
   // 2.88.3: a row already done is neither a refusal nor a problem: only the others are kept on the row and in errors/.
   await keepRefusals(sid, admin, step, bad); // 2.88.2: the row says why the next time the inbox is read
   await keepInErrors(req, sid, step, bad);
-  const word = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down' }[step];
+  const word = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down', unaccept: 'taken back' }[step];
   // 2.88.2: why each was not done is in the log line too (record numbers and the reason's first sentence; never an admin's name).
   // 2.88.6: the batch confirmed with one reason has one more line, its Q numbers only (each row has its own line with the reason).
   const over = done.filter((r) => r.over).map((r) => AP.idOfKey(r.key));

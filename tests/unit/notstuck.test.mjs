@@ -24,8 +24,9 @@ const REASON = 'bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as 
 let docs;
 
 /**
- * owner: the super admin Claude works for; two: the second admin, who accepts; three: the third admin, away (an admin away still counts:
- * there is no away mark). recBy: who recorded P-0101 (R150 where the bank shows R75; Claude proposes R75). gone: admins not active now.
+ * owner: the super admin Claude works for; two: the second admin, who accepts; three: the third admin, away (he still counts: not
+ * marked away here; 2.88.9's mark is in unaccept.test.mjs). recBy: who recorded P-0101 (R150 where the bank shows R75; Claude proposes
+ * R75). gone: admins not active now.
  */
 function world(recBy, gone = []) {
   docs = {
@@ -60,7 +61,7 @@ test('the live case: the third admin recorded it, the second admin accepts, the 
   world('three');
   const key = await acceptedBy('two');
   const two = await rowFor('two', key);
-  assert.deepStrictEqual(view(two), { state: 'yours', tick: '', stuck: false, confirmers: 0, over: true, note: WAIT_SUPER }, 'no reject tick, no advice for who accepted it');
+  assert.deepStrictEqual(view(two), { state: 'yours', tick: 'unaccept', stuck: false, confirmers: 0, over: true, note: WAIT_SUPER }, 'no reject tick, no advice for who accepted it (2.88.9: a take-back tick)');
   const three = await rowFor('three', key);
   assert.deepStrictEqual(view(three), { state: 'waiting', tick: '', stuck: false, confirmers: 0, over: true, note: WAIT_SUPER });
   assert.deepStrictEqual(stuckOf([two, three]), [], '"Tick the stuck ones" finds none');
@@ -73,7 +74,7 @@ test('the second admin recorded and accepted it, the away third admin is the one
   world('two');
   const key = await acceptedBy('two');
   const two = await rowFor('two', key);
-  assert.deepStrictEqual(view(two), { state: 'yours', tick: '', stuck: false, confirmers: 1, over: true, note: WAIT_EITHER });
+  assert.deepStrictEqual(view(two), { state: 'yours', tick: 'unaccept', stuck: false, confirmers: 1, over: true, note: WAIT_EITHER });
   const three = await rowFor('three', key);
   assert.strictEqual(three.tick, 'confirm', 'the third admin can confirm it when back');
   assert.strictEqual(stuckNote(three), '');
@@ -93,7 +94,7 @@ test('nobody, not even with the override, can confirm it: still stuck (Turn down
   assert.match(note, /^Stuck\? No admin can confirm this now\. Please turn it down as Not sure/);
   assert.strictEqual(stuckOf([owner]).length, 1);
   const two = await rowFor('two', key);
-  assert.deepStrictEqual([two.state, two.tick, !!two.stuck], ['yours', '', false]);
+  assert.deepStrictEqual([two.state, two.tick, !!two.stuck], ['yours', 'unaccept', false]);
   assert.ok(!/turn it down/.test(stuckNote(two)), 'who accepted it is never told to turn it down');
   const r = await adminApprovalsDecide(as('owner', { step: 'reject', keys: [key], chip: 'unsure' }));
   assert.strictEqual(r.done, 1, JSON.stringify(r.results));
