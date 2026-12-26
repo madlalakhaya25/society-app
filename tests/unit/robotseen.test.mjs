@@ -108,7 +108,7 @@ test('"Yes, seen in the bank": any full admin; the mark then counts and the conf
   assert.deepStrictEqual((await adminSeenPending(as(B, {}))).list, []);
 });
 
-test('"Not seen" takes the mark off, is logged, and Claude does not mark that payment again (a person still can)', async () => {
+test('"Not seen" takes the mark off, is logged, and Claude does not mark that payment again (a person cannot mark it either, since 2.92.4)', async () => {
   await adminSeenDecide(as(B, { no: 'P-0051', seen: false }));
   assert.strictEqual(P('P-0051').seenOnStatement, null);
   assert.deepStrictEqual([P('P-0051').seenNot.by, P('P-0051').seenNot.from], ['Admin B', '2026-12-01']);
@@ -116,6 +116,8 @@ test('"Not seen" takes the mark off, is logged, and Claude does not mark that pa
   assert.strictEqual((await adminMarkSeen(robot({ nos: ['P-0051', 'P-0054'], from: '2026-12-01', to: '2026-12-05' }))).marked, 1, 'only P-0054');
   assert.strictEqual(P('P-0051').seenOnStatement, null);
   assert.ok(seenPending(P('P-0054').seenOnStatement), "Claude's new mark waits for a person");
-  await adminMarkSeen(as(B, { nos: ['P-0051', 'P-0054'], from: '2026-12-01', to: '2026-12-05' }));
-  assert.ok(seenCounts(P('P-0051').seenOnStatement) && seenCounts(P('P-0054').seenOnStatement), "a person's mark counts at once, and replaces Claude's");
+  // 2.92.4: "Save this check" was removed (the owner's decision): a person's mark is refused, and nothing changes. A tie is the proof now.
+  await assert.rejects(adminMarkSeen(as(B, { nos: ['P-0051', 'P-0054'], from: '2026-12-01', to: '2026-12-05' })), /taken away with "Save this check"/);
+  assert.strictEqual(P('P-0051').seenOnStatement, null);
+  assert.ok(seenPending(P('P-0054').seenOnStatement), "Claude's mark still waits for a person's Yes");
 });

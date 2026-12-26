@@ -17,13 +17,21 @@
 // 2.90.0 (the owner's plan for the money pages): part 1 of Bank and fixes. One upload (PDF or CSV) keeps the lines and does the line by
 // line check of the old Check the bank statement (moneycheck.js), which is closed under the list. The groups are one list, by what the
 // admin must do (bankplaces.js); each row says what is wrong first and opens in place, with the same buttons as before.
+// 2.92.4 (one statement, one list; the owner's order of 26 Dec 2026, release 4): this list is the one list of a statement. The 18 groups
+// are 6 action groups (Confirm, Say who paid, Match, Put right, Money out, then Explained, folded); every row keeps its buttons. What only
+// the line by line check had is here now: "Paid twice?" and "Odd amount" on Say who paid rows (the server's stmthints.js), lines that make
+// one payment marked in Match, "Add a note" on any line or payment it had "Dealt with…" on, and the totals and the Excel work list in
+// Totals and Excel (stmttotals.js), for any saved statement. "Save this check" is gone (the owner's decision): bank proof for a confirmed
+// payment comes only from a tie two admins make (or the app makes itself).
 import { esc } from './format.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
 import { S, full, $, superAdmin } from './state.js';
 import { busy, toast, view, run, roster, loading, waitSlot } from './shell.js';
 import { askSure, askText, recDeps } from './todoitems.js';
-import { pdfRows, saveOutLines, withSecond, statementOf, renderMoney } from './moneycheck.js';
+import { pdfRows, saveOutLines, withSecond, statementOf } from './moneycheck.js';
+import { totalsHtml, gapWorklist, fileWorklist, WORK_HEAD, notKeptHtml } from './stmttotals.js';
+import { downloadCsv } from './members.js';
 import { parseStatement } from './reconcile.js';
 import { icon } from './ui.js';
 import { markSvg } from './beads.js';
@@ -32,7 +40,7 @@ import { tickBarHtml, tieLabel, wireTicks } from './ticks.js';
 import { wireFixes } from './bankacts.js';
 import { parseCsvStatement, isCsvFile } from './bankcsv.js';
 import { byAppHtml, wireByApp } from './autoties.js'; // 2.72.0: "N tied by the app"
-import { sectionsOf, chipCounts, bankHead, sectionOf, dressBtns, ROW_TITLE, todoWords } from './bankplaces.js';
+import { sectionsOf, chipCounts, bankHead, sectionOf, dressBtns, ROW_TITLE, todoWords, HINTS, noteKey } from './bankplaces.js';
 
 /** Cents as "R1,344.30", always with the cents (the server sends cents, so nothing is rounded twice; as lib/banklines.js rands). */
 export const rc = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
@@ -56,48 +64,47 @@ export function shareExplained(g) {
 const span = (g) => `${day(g.from)} to ${day(g.to)}`;
 
 /**
- * The line by line check of the last file chosen (moneycheck.js renderMoney), kept while the admin works on the list, which draws the
- * page again after every fix: { who, box (its element, with its buttons), open }. null: none chosen yet (or by another admin).
+ * 2.92.4: Totals and Excel (stmttotals.js), kept while the admin works on the list, which draws the page again after every fix:
+ * { who, id (the saved statement its totals are of), file (a file that could not be kept: { res, fig }), html, open }. null: not
+ * worked out yet. Never kept for another admin.
  */
-let CMP = null;
+let TOT = null;
 /** The sections an admin opened, so they are open again when the page is drawn after a fix. Emptied when another statement is chosen. */
 const OPEN = new Set();
 // The quick wins (26 Dec 2026): it is called "Totals and Excel", and it has no upload button of its own (one upload, at the top).
-const lineCheck = `<details class="acc grp" id="mc-fold"><summary><span>Totals and Excel</span></summary><p class="muted accnote">The whole statement against the app: totals, paid twice, odd amounts, and the work list for Excel. "Save this check" is here too.</p>
-    <div id="mc-out"><div class="card"><p class="muted">Upload a statement at the top of this page: its totals and the Excel list show here.</p></div></div></details>`;
+// 2.92.4 (one statement, one list): it is only the totals and the work list now; every line is in the list above, with its buttons.
+const totalsFold = `<details class="acc grp" id="mc-fold"><summary><span>Totals and Excel</span></summary><p class="muted accnote">Joining fees and contributions, bank against the app, and every line of this statement for Excel.</p>
+    <div id="mc-out"></div></details>`;
 
 /**
- * Bank and fixes, This statement. at 'compare': open at the line by line check (old links to Check the bank statement); a section or a
- * group ('match', 'likely'): open there.
+ * Bank and fixes, This statement. at: a section or a group ('match', 'likely'), or an old name of either ('find', 'twice'), opens
+ * there; 'explained' (or one of its groups) opens Explained; 'totals' (and the old line by line check's names) opens Totals and Excel.
  */
 export async function bankGapView(id, at = '') {
   if (!full()) return todoView();
-  if (CMP && $('mc-fold')) CMP.open = $('mc-fold').open;
-  view(`<section>${bankHead('bankgap')}${waitSlot()}<div id="bg-out">${loading('Adding up…')}</div>${lineCheck}
+  if (TOT && $('mc-fold')) TOT.open = $('mc-fold').open;
+  view(`<section>${bankHead('bankgap')}${waitSlot()}<div id="bg-out">${loading('Adding up…')}</div>${totalsFold}
     <input id="bg-f" type="file" accept=".csv,text/csv,text/comma-separated-values,application/pdf,.pdf" class="sr-only" aria-label="Choose the statement: the PDF, or the CSV file from Capitec"></section>`);
   S.cur = 'bankgap';
   $('bg-f').onchange = () => { const f = $('bg-f').files[0]; $('bg-f').value = ''; upload(f); }; // emptied, so the same file can be chosen again
-  if (CMP && CMP.who !== S.me.email) CMP = null;
-  if (CMP) { $('mc-out').replaceWith(CMP.box); $('mc-fold').open = !!CMP.open; }
-  if (at === 'compare') $('mc-fold').open = true;
+  if (TOT && TOT.who !== S.me.email) TOT = null;
+  const sec = sectionOf(at);
   let r;
   try { r = await run('adminBankGap', id ? { id } : {}, false); } catch (e) { if (!$('bg-out')) return; $('bg-out').innerHTML = `<p class="msg err">${esc(e.message)}</p><button class="btn alt" type="button" id="bg-again">Try again</button>`; $('bg-again').onclick = () => bankGapView(id, at); return; }
   if (!$('bg-out')) return; // another page was opened while it was adding up
-  const sec = sectionOf(at);
-  if (sec) OPEN.add(sec);
+  if (sec && sec !== 'totals' && sec !== 'explained') OPEN.add(sec);
   paint(r, id);
-  const el = sec && document.querySelector(`[data-bxsec="${sec}"]`);
-  if (el) el.scrollIntoView({ block: 'start' });
-  if (at === 'compare') $('mc-fold').scrollIntoView({ block: 'start' });
+  totals(r, sec === 'totals');
+  const el = sec === 'totals' ? $('mc-fold') : sec === 'explained' ? $('bg-exp') : sec && document.querySelector(`[data-bxsec="${sec}"]`);
+  if (el) { if (sec === 'explained') el.open = true; el.scrollIntoView({ block: 'start' }); }
 }
 
-/** The red box when a statement is not kept (the reason names the line or row; never its words). */
-const notKept = (msg) => $('bg-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}The statement was not kept</h2><p>${esc(msg)}</p></div>`);
+/** The red box when a statement is not kept: why, and what to do (stmttotals.js notKeptHtml; the reason names the line or row, never its words). */
+const notKept = (msg) => { if ($('bg-out')) $('bg-out').insertAdjacentHTML('afterbegin', notKeptHtml(msg, icon('warn'))); };
 /**
  * Read the statement on this phone (the PDF, or since 2.59.0 the CSV from Capitec) and keep every line (refused when the lines do not
- * add up from the opening to the closing balance). 2.90.0: one upload for both pages it replaces. It is first checked line by line
- * (read only, as Check the bank statement did, so before the app ties anything), then kept. The check is shown even when the lines
- * cannot be kept.
+ * add up from the opening to the closing balance). 2.92.4: it is kept first; the list and its totals are of the kept statement. When it
+ * cannot be kept, the file is still compared on the server (read only) so its totals and work list are under Totals and Excel.
  */
 async function upload(file) {
   if (!file) return;
@@ -109,29 +116,61 @@ async function upload(file) {
     try { parsed = parseStatement(await pdfRows(file)); } catch (e) { return toast(e.message, 'err'); }
     if (!parsed.lines.length) return toast('No transactions were found in that PDF.', 'err');
   }
-  await check(parsed);
   let r;
   try { busy(true, 'Saving the statement…'); r = await run('adminSaveBankLines', { statement: statementOf(parsed) }, false); } catch (e) {
     busy(false);
     notKept(e.message);
-    if ($('mc-fold')) $('mc-fold').open = true;
+    await fileTotals(parsed);
     return;
   } finally { busy(false); }
-  // Its money-out lines too, for Money out not in the ledger (a line already saved is left as it is).
+  // Its money-out lines too, for Money out (a line already saved is left as it is).
   await saveOutLines(parsed).catch(() => null);
   toast(`Statement kept: ${r.lines} lines${r.tied ? `, ${r.tied} tied by the app` : ''}${r.marked ? `, ${r.marked} payments waiting for a check are in the bank` : ''}.`);
+  const open = !!($('mc-fold') && $('mc-fold').open); // Totals and Excel stays open (for the new statement) when it was open
+  TOT = null;
   await bankGapView(r.id);
+  if (open && $('mc-fold')) $('mc-fold').open = true;
   if (r.warnings && r.warnings.length && $('bg-out')) $('bg-out').insertAdjacentHTML('afterbegin', `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}This statement does not carry on from the last one</h2>${r.warnings.map((w) => `<p>${esc(w)}</p>`).join('')}<p class="muted">Check that no statement is missing, and that the balance was not changed.</p></div>`);
 }
-/** The line by line check: compared on the server, where the member list is, and drawn in its fold. It never stops the upload. */
-async function check(parsed) {
-  const box = document.createElement('div'); box.id = 'mc-out';
-  if ($('mc-out')) $('mc-out').replaceWith(box);
-  CMP = { who: S.me.email, box, open: false };
+/** A file that could not be kept: compared on the server (where the member list is; nothing saved) for its totals and work list. */
+async function fileTotals(parsed) {
   try {
-    const r = await roster('reconcile', { parsed }, 'Comparing…');
-    if (box.isConnected) renderMoney(r.result, parsed, r.figures);
-  } catch (e) { box.innerHTML = `<p class="msg err">The totals could not be worked out: ${esc(e.message)}</p>`; CMP.open = true; toast('The totals could not be worked out. See why under Totals and Excel.', 'err'); }
+    const x = await roster('reconcile', { parsed }, 'Adding up…');
+    TOT = { who: S.me.email, file: { res: x.result, fig: x.figures }, open: true };
+  } catch (e) { TOT = { who: S.me.email, file: null, html: `<p class="msg err">The totals of this file could not be worked out: ${esc(e.message)}</p>`, open: true }; }
+  drawTotals();
+  if ($('mc-fold')) $('mc-fold').open = true;
+}
+/** Draws Totals and Excel from TOT, and wires its Excel button. g: the gap shown (its lines are the work list of a kept statement). */
+function drawTotals(g = null) {
+  const box = $('mc-out'); if (!box || !TOT) return;
+  const f = TOT.file;
+  const csv = () => `<div class="card"><button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button><p class="muted">${f ? "This file's lines, by what to do. Nothing was saved." : 'Every line of this statement, by what to do.'}</p></div>`;
+  box.innerHTML = f ? `<p class="msg err">From the file that was not kept, not from a saved statement.</p>${csv()}${totalsHtml(f.res, f.fig)}` : `${g ? csv() : ''}${TOT.html || ''}`;
+  if ($('mc-csv')) $('mc-csv').onclick = () => downloadCsv(f ? 'Bank statement not kept' : `Bank statement ${g.from} to ${g.to}`, WORK_HEAD, f ? fileWorklist(f.res) : gapWorklist(g, todoWords));
+}
+/**
+ * The fold for the statement shown (r): its Excel button at once, and its totals once the fold is opened (one heavier read, so only
+ * then; kept while the admin works). open: open it now (an old link to the line by line check).
+ */
+function totals(r, open) {
+  const g = r.gap, fold = $('mc-fold'); if (!fold) return;
+  if (TOT && TOT.file) { drawTotals(); fold.open = TOT.open !== false; return; }
+  if (!g) { $('mc-out').innerHTML = '<div class="card"><p class="muted">Upload a statement at the top of this page: its totals and the Excel list show here.</p></div>'; return; }
+  if (!TOT || TOT.id !== g.id) TOT = { who: S.me.email, id: g.id, html: '', open: false };
+  drawTotals(g);
+  const t = TOT; // this statement's (another statement chosen meanwhile has its own)
+  const load = async () => {
+    if (t.html || t.loading) return;
+    t.loading = true;
+    $('mc-out').insertAdjacentHTML('beforeend', `<div id="mc-wait">${loading('Adding up…')}</div>`);
+    try { const x = await roster('reconcile', { id: g.id }, false); t.html = totalsHtml(x.result, x.figures); } catch (e) { t.html = `<p class="msg err">The totals could not be worked out: ${esc(e.message)}</p>`; }
+    t.loading = false;
+    if ($('mc-out') && TOT === t) drawTotals(g);
+  };
+  fold.addEventListener('toggle', () => { t.open = fold.open; if (fold.open) load(); });
+  fold.open = open || !!TOT.open;
+  if (fold.open) load();
 }
 
 /** 2.75.0: a cash deposit row or tie says so (depositmatch.js). */
@@ -156,17 +195,20 @@ function rowHtml(gid, x, i, g = {}) {
   const pay = gid === 'waiting' ? (x.refs || []).find((n) => /^P-\d+$/.test(n)) : '';
   if (main && main[0]) btns.push(`<button class="link inl" type="button" ${mainAct(main[2])}${pay ? ` data-openpay="${esc(pay)}"` : ''}>${esc(main[0])}</button>`);
   if (['unrecorded', 'unknown'].includes(gid) && x.keys.length === 1 && x.line) btns.push(`<button class="link inl" type="button" data-bgrec="${gid}:${i}">${gid === 'unknown' ? 'Record' : `Record for ${esc(x.bp)}`}</button>`);
-  if (gid === 'unknown' && x.keys.length === 1) btns.push(`<button class="link inl" type="button" data-bgnote="${gid}:${i}">Add a note</button>`);
+  // 2.92.4: "Add a note" on every line or payment the line by line check had "Dealt with…" on (a note only: the line moves to Explained).
+  if (noteKey(gid, x)) btns.push(`<button class="link inl" type="button" data-bgnote="${gid}:${i}">Add a note</button>`);
+  if (gid === 'noted' && x.noted && x.noted.key) btns.push(`<button class="link inl" type="button" data-bgunnote="${esc(x.noted.key)}">Take the note off</button>`);
   if ((gid === 'app' || gid === 'differs') && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="link inl" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
   btns.push(...rowFixButtons(gid, x, i, { super: superAdmin() }));
   if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="link inl" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
   // 2.87.0: Ask Claude to fix this (a saved bank line, full admins): Claude answers in Approvals with a proposal, or why it cannot.
   if (full() && x.keys.length === 1 && /^L[0-9a-f]{16}$/.test(String(x.keys[0])) && !['out', 'app'].includes(gid)) btns.push(`<button class="link inl" type="button" data-askclaude="line" data-ref="${esc(x.keys[0])}">Ask Claude to fix this</button>`);
-  const note = rowNote(gid, x, { super: superAdmin() }), tick = tickHtml(gid, x, i), inBank = x.keys.length > 0, refs = (x.refs || []).map(nw).join(', ');
+  const note = rowNote(gid, x, { super: superAdmin() }) || (x.noted && x.noted.text) || '', tick = tickHtml(gid, x, i), inBank = x.keys.length > 0, refs = (x.refs || []).map(nw).join(', ');
+  const hint = HINTS[x.hint];
   const body = `<div class="fix">${facts([[inBank ? 'Bank line' : 'In the app', x.d ? `${nw(day(x.d))} · ${rc(x.amount)} ${x.amount < 0 ? 'out' : 'in'}` : ''], ['Reference', esc(x.desc || '')], ['Member', x.bp ? nw(x.bp) : ''], ['Number', refs],
-    ['Bank date', x.bankDay && x.bankDay !== x.d ? nw(day(x.bankDay)) : ''], ['Paid date', x.paidOn && x.paidOn !== x.d ? nw(day(x.paidOn)) : ''], ['Why', esc(x.why || '')], ['Note', note ? `${esc(note)}` : '']])}</div>
+    ['Bank date', x.bankDay && x.bankDay !== x.d ? nw(day(x.bankDay)) : ''], ['Paid date', x.paidOn && x.paidOn !== x.d ? nw(day(x.paidOn)) : ''], ['Why', esc(x.why || '')], ['Hint', hint ? esc(hint[1]) : ''], ['Note', note ? `${esc(note)}` : '']])}</div>
     ${actsHtml(btns, g.fix || gid === 'parked')}${g.todo ? `<p class="muted bxtodo">${esc(todoWords(g.todo))}</p>` : ''}`;
-  return `<div class="bgrow bxr${tick ? ' tk' : ''}" data-bgrow="${gid}:${i}">${tick}${lineHtml(ROW_TITLE[gid] || esc(g.title || ''), [short(x.d), x.bp, ...(x.refs || [])].filter(Boolean).map(nw).concat(x.desc ? [esc(x.desc)] : []).join(' · '), x.cash ? CASH_CHIP : '', x.amount, body)}</div>`;
+  return `<div class="bgrow bxr${tick ? ' tk' : ''}" data-bgrow="${gid}:${i}">${tick}${lineHtml(ROW_TITLE[gid] || esc(g.title || ''), [short(x.d), x.bp, ...(x.refs || [])].filter(Boolean).map(nw).concat(x.desc ? [esc(x.desc)] : []).join(' · '), `${x.cash ? CASH_CHIP : ''}${hint ? `<span class="chip warn">${esc(hint[0])}</span>` : ''}`, x.amount, body)}</div>`;
 }
 /** What a main button does: opens a page, or a job on this one (wired in wire()). */
 const mainAct = (what) => { const [k, go, tab] = what.split(':'); return `data-bxmain="${what}" ${k === 'go' ? `data-go="${go}"${tab ? ` data-tab="${tab}"` : ''}` : `data-bgmain="${what}"`}`; };
@@ -212,7 +254,7 @@ function likelyHtml(r) {
     ${shown.map((t, i) => { const first = rows.get(t.keys[0]) || {};
     return `<div class="bgtiebox bxr${t.waiting ? '' : ' tk'}">${t.waiting ? '' : `<label class="bgtick"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}><span class="sr-only">Tick this tie</span></label>`}
     ${lineHtml(`${ROW_TITLE.likely} ${t.payNos.length > 1 ? `${t.payNos.length} payments` : t.payNos.map(nw).join('')}`, [short(first.d), ...(t.payNos.length > 1 ? t.payNos : []), ...(t.bps || [])].filter(Boolean).map(nw).concat(first.desc ? [esc(first.desc)] : []).join(' · '),
-      `${t.cash ? CASH_CHIP : ''}${t.claude ? chip('Suggested by Claude') : ''}${t.check ? chip('From the money check') : ''}${t.other || t.check ? `<span class="bxwhy">${[t.other ? esc(t.why) : '', t.check ? 'Check it before you tick it' : ''].filter(Boolean).join('. ')}</span>` : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}`, t.bank,
+      `${t.cash ? CASH_CHIP : ''}${t.keys.length > 1 ? chip(`${t.keys.length} lines, one payment`) : ''}${t.claude ? chip('Suggested by Claude') : ''}${t.check ? chip('From the money check') : ''}${t.other || t.check ? `<span class="bxwhy">${[t.other ? esc(t.why) : '', t.check ? 'Check it before you tick it' : ''].filter(Boolean).join('. ')}</span>` : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}`, t.bank,
       `<div class="fix">${facts([['Bank line', t.keys.map((k) => line(k, t.keys.length > 1)).join('<br>')], ['Payment', t.payNos.map(nw).join(', ')], ['Member', (t.bps || []).map(nw).join(', ')], ['Why', why(t)]])}</div>
       ${t.mem ? actsHtml([`<button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Wrong payer? Forget it</button>`], false) : ''}`)}</div>`; }).join('')}
     <p class="muted">${esc(todoWords(g.todo))} A tie is a note that the bank line is this payment's money: no money moves.</p></div>`;
@@ -288,7 +330,7 @@ function paint(r, id) {
       <p class="muted bxba"><span class="nw">Bank ${rc(g.bank)}</span> · <span class="nw">App ${rc(g.app)}</span> · <span class="nw">${g.apart ? `${rc(g.apart)} apart` : 'the same'}</span></p>
       ${look ? `<p class="bxn"><b>${look} to look at</b> in this statement</p>` : ''}<label for="bg-f" class="btn sm">Upload a newer statement</label><p class="muted bxsmall">The PDF or the CSV file from Capitec. It is read on this phone.</p></div>
     ${listHtml(r)}
-    <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. The list is in the order of what you must do; tap a line to see its facts and its buttons.</p><p>"Explained" lines are fine as they are (a date in another statement, a bank fee, a note an admin saved). To fix and Explained together are always the whole gap.</p><p>A tie says which payment a bank line is. It never moves money and never confirms a payment. The app ties a line itself only when it is certain: the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits; or the same member paid the same amount more than once and the lines and payments pair up in date order; or a cash batch's code and exact total are on the line. Put back takes a tie off; the app then leaves that line to you. A super admin can switch this off.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Cash deposits (marked "Cash deposit") are looked for on the slip's date, one day either side, at exactly the slip's amount. The app ties one itself only when the BP number or the reference typed on the slip is in the line and nothing else fits. The depositor's name, or the times on several slips of the same amount and day (the bank lists a day's lines in order), only suggest a tie: two admins decide.</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>`;
+    <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into 6 groups, in the order you work them: Confirm, Say who paid, Match, Put right, Money out, and Explained. Tap a line to see its facts and its buttons.</p><p>"Paid twice?" and "Odd amount" on a line to record are hints only: ask the member. "2 lines, one payment" in Match: those lines add up to one payment. Totals and Excel, under the list, has the joining fees and contributions against the bank, and every line for Excel.</p><p>"Explained" lines are fine as they are (a date in another statement, a bank fee, a note an admin saved). To fix and Explained together are always the whole gap.</p><p>A tie says which payment a bank line is. It never moves money and never confirms a payment. The app ties a line itself only when it is certain: the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits; or the same member paid the same amount more than once and the lines and payments pair up in date order; or a cash batch's code and exact total are on the line. Put back takes a tie off; the app then leaves that line to you. A super admin can switch this off.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Cash deposits (marked "Cash deposit") are looked for on the slip's date, one day either side, at exactly the slip's amount. The app ties one itself only when the BP number or the reference typed on the slip is in the line and nothing else fits. The depositor's name, or the times on several slips of the same amount and day (the bank lists a day's lines in order), only suggest a tie: two admins decide.</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>`;
   wire(r, id);
 }
 
@@ -306,7 +348,7 @@ function wire(r, id) {
     box.querySelectorAll('[data-bxsec]').forEach((e) => { e.hidden = !!b.dataset.bxdir && !!e.dataset.dir && e.dataset.dir !== b.dataset.bxdir; if (b.dataset.bxdir && !e.hidden) e.open = true; });
   }; });
   oneOpen(box);
-  if ($('bg-st')) $('bg-st').onchange = () => { OPEN.clear(); bankGapView($('bg-st').value); };
+  if ($('bg-st')) $('bg-st').onchange = () => { OPEN.clear(); TOT = null; bankGapView($('bg-st').value); };
   box.querySelectorAll('[data-bgmain]').forEach((b) => { b.onclick = async () => {
     const what = b.dataset.bgmain;
     if (what === 'upload') return $('bg-f').click();
@@ -355,10 +397,16 @@ function wireRows(r, again) {
     run('adminTiePutBack', { key: b.dataset.bgback }, 'Saving…').then(() => { toast('Put back.'); again(); }, (e) => toast(e.message, 'err'));
   }; });
   box.querySelectorAll('[data-bgnote]').forEach((b) => { b.onclick = async () => {
-    const x = rowOf(b.dataset.bgnote); if (!x) return;
-    const note = await askText('What is this bank line?', { label: `${rc(x.amount)} · ${x.desc}. Your note is kept, and the line moves to Explained.`, ok: 'Save note' });
+    const [gid] = b.dataset.bgnote.split(':'), x = rowOf(b.dataset.bgnote), key = x && noteKey(gid, x); if (!key) return;
+    const pay = key.startsWith('pay-') ? key.slice(4) : '';
+    const note = await askText(pay ? `Why is ${pay} not in the bank?` : 'What is this bank line?', { label: `${rc(x.amount)} · ${pay ? `${pay}${x.bp ? ` for ${x.bp}` : ''}` : x.desc}. Your note is kept, and it moves to Explained. No money moves.`, ok: 'Save note', value: !pay && x.bp ? `${x.bp}: ` : '' });
     if (!note) return;
-    run('adminSettleLines', { lines: [{ key: x.keys[0], d: x.d, desc: x.desc, amount: x.amount / 100, note }] }, 'Saving…').then(() => { toast('Saved.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminSettleLines', { lines: [{ key, d: x.d, desc: pay ? `App payment ${pay}` : x.desc, amount: x.amount / 100, bp: x.bp || '', note }] }, 'Saving…').then(() => { toast('Saved.'); again(); }, (e) => toast(e.message, 'err'));
+  }; });
+  // 2.92.4: a note taken off (was the line by line check's "Put back on the list"): the line or payment is back on the list. No money moves.
+  box.querySelectorAll('[data-bgunnote]').forEach((b) => { b.onclick = async () => {
+    if (!(await askSure('Take this note off? The line goes back on the list, under what to do. No money moves.', 'Take it off'))) return;
+    run('adminSettleLines', { undo: b.dataset.bgunnote }, 'Saving…').then(() => { toast('Taken off.'); again(); }, (e) => toast(e.message, 'err'));
   }; });
   box.querySelectorAll('[data-bgrec]').forEach((b) => { b.onclick = () => {
     const x = rowOf(b.dataset.bgrec); if (!x || !x.line) return;

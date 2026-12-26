@@ -2,6 +2,35 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.92.4] - 2026-12-26
+
+**One statement, one list** (release 4 of the owner's order of 26 Dec 2026). Admins only; members see nothing new. No rule, limit or
+money calculation changed, apart from removing "Save this check" (the owner's decision). The statement's total is the same, to the cent.
+
+### Changed
+- **This statement is the one list of a bank statement.** Its 18 groups are now 6 action groups, in the order they are worked: Confirm,
+  Say who paid, Match, Put right, Money out, and Explained (folded). Every row keeps its own buttons (Record, Split, Park, Note, Restore,
+  Reject, Correct, Use bank date, Untie, Put back, Ask Claude), with the same reasons, tap-twice steps and warnings. The groups still add
+  up to the gap, to the cent.
+- **What only the line by line check had is in This statement now**, for every saved statement (not only right after an upload):
+  "Paid twice?" (the joining fee again, when it is paid already) and "Odd amount" on Say who paid lines; "2 lines, one payment" on a Match
+  line that adds up to one payment; and "Add a note" (was "Dealt with…") on a line to record, a payer not known and a payment not in the
+  bank, with "Take the note off" under Explained. A note moves no money and is never bank proof.
+- **Totals and Excel** (under the list) shows the totals of the statement chosen (joining fees and contributions, bank against the app,
+  since going live, contributions and money paid ahead) and downloads every line of it for Excel, in the 6 group names. A file that could
+  not be kept shows what to do, with its totals and work list from the file (nothing saved).
+- **Old names still work.** Links to the money check, the line by line check, and the old group names (find, undone, twice, again) open
+  the right group, and Back works.
+
+### Removed
+- **"Save this check."** Bank proof for a confirmed payment comes only from a tie: two admins, or the app when it is certain. A person can
+  no longer mark payments as seen (the server refuses it). Marks already saved stay and still count where they counted (family payment
+  amounts, the nightly check). Claude's marks still wait for a person's Yes.
+- **A person naming a payment on a bank line outside a tie.** The server now refuses it (it was "Save this check"'s way in), refuses a
+  payment on an app payment's line for everyone, never writes a note over a tie, a booking or a link, and "Take the note off" removes
+  a note only: anything else needs Put back (two admins).
+- **The line by line check's duplicate list:** its groups, Record all, Tick all and "Dealt with N ticked…". Each line is in This statement.
+
 ## [2.92.3] - 2026-12-26
 
 **Tidier admin screens, part 2: the member page fix picker** (release 6 of the owner's order of 26 Dec 2026; the UX review's item 9).

@@ -52,8 +52,9 @@ test('a check\'s fold: no "What happens", "About this fix" or "Tap a line"; the 
 });
 
 test('the line by line fold is "Totals and Excel" with no upload of its own, and avoids the words members never read', () => {
-  const bg = src('web/admin/bankgap.js'), mc = src('web/admin/moneycheck.js');
-  const fold = bg.slice(bg.indexOf('const lineCheck'), bg.indexOf('</details>`;', bg.indexOf('const lineCheck')));
+  // 2.92.4: the fold is all that is left of the line by line check (its words in stmttotals.js).
+  const bg = src('web/admin/bankgap.js'), mc = src('web/admin/stmttotals.js') + src('web/admin/moneycheck.js');
+  const fold = bg.slice(bg.indexOf('const totalsFold'), bg.indexOf('</details>`;', bg.indexOf('const totalsFold')));
   assert.match(fold, /<span>Totals and Excel<\/span>/);
   assert.doesNotMatch(fold, /Choose the statement|for="bg-f"/);
   const shown = mc.split('\n').filter((l) => !/^\s*(\/\/|\/\*\*|\*)/.test(l)).join('\n');

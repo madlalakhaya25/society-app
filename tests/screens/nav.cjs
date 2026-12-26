@@ -117,7 +117,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // tools comes after ideas (More draws at once): after money, Money draws when its data comes and would cover Fix the money.
   for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#wk-tiles', 'This week'], ['errors', '#hl-problems[open]', 'App health at Errors and slow calls (2.91.2)'], ['usage', '#hl-numbers[open]', 'App health at the owner\'s numbers (2.91.2)'],
     ['problems', '#hl-problems[open]', 'App health at Errors and slow calls'], ['storage', '#hl-storage[open]', 'App health at Storage and backups'], ['notice', '#fm-notice[open]', 'Society settings at Member notice (2.91.2)'], ['helpcell', '#fm-help[open]', 'Society settings at Help number (2.91.2)'], ['waiting', '#wf-go', 'Society settings'], ['ideas', '#out', 'More'], ['tools', '#fm', 'Fix the money (2.41.0, was Repair tools)'],
-    ['bank', '#mc-fold[open]', 'Bank and fixes at the line by line check'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
+    ['bank', '#mc-fold[open]', 'Bank and fixes at Totals and Excel (2.92.4)'], ['moneycheck', '#mc-fold[open]', 'Bank and fixes at Totals and Excel (2.92.4)'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
     ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#dep', 'the bank money not linked to a member, in Checks on all records'],
     ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {
     await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);
@@ -159,13 +159,19 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await mc.goto(`${BASE}/admin/index.html`); await mc.waitForTimeout(1200);
   await go(mc, 'reconcile'); await mc.waitForSelector('#bg-f', { state: 'attached', timeout: 4000 });
   await mc.setInputFiles('#bg-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
-  // 2.90.0: one upload, on Bank and fixes: the check is under the statement's list.
-  ok(await seen(mc, '#mc-out #mc-seen'), 'money check: the statement is read and the comparison is shown');
+  // 2.92.4 (one statement, one list): the statement is kept and This statement is its one list; Totals and Excel (open: the old
+  // check's name) has the totals of the saved statement and the work list. No second list and no "Save this check".
+  ok(await seen(mc, '#bg-out .bghead'), 'statement upload: This statement shows the kept statement');
+  ok(await seen(mc, '#mc-out #mc-csv'), 'Totals and Excel: the work list for Excel');
+  await mc.waitForFunction(() => /Everything received/.test((document.getElementById('mc-out') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
   const txt = await mc.textContent('#mc-out').catch(() => '');
-  ok(/Everything received/.test(txt) && /Balance when the society went live/.test(txt), 'money check: shows what came in and the balance when the society went live');
-  ok(/In the bank, member known, not recorded\s*1 /.test(txt), 'money check: a bank payment the app does not have is listed');
-  ok(/In the app, not found in the bank\s*1 /.test(txt), 'money check: an app payment with no bank line is listed');
-  ok(/Save this check \(3 matched lines\)/.test(await mc.textContent('#mc-seen').catch(() => '')), 'money check: three matched lines can be saved as dealt with');
+  ok(/Everything received/.test(txt) && /Balance when the society went live/.test(txt), 'Totals and Excel: what came in, bank against the app, and the balance when the society went live');
+  ok(!/\b(cover|claim|advance|calls)\b/i.test(txt), 'Totals and Excel: the society\'s words (never cover, claim, advance or calls)');
+  ok(!(await mc.$('#mc-seen')) && !(await mc.$('[data-mcgrp]')), 'Totals and Excel: no second list and no "Save this check"');
+  // Old names of This statement's groups open the action group they are in now, and Back comes back to it.
+  await go(mc, 'bankgap', { tab: 'twice' }); ok(await seen(mc, '[data-bxsec="out"][open]'), 'the old group name twice opens Money out');
+  await go(mc, 'bankgap', { tab: 'find' }); ok(await seen(mc, '[data-bxsec="right"][open]'), 'the old group name find opens Put right');
+  await go(mc, 'bankgap', { tab: 'noted' }); ok(await seen(mc, '#bg-exp[open]'), 'a group of Explained opens Explained');
   await mc.screenshot({ path: require('path').join(__dirname, 'out', 'nav-money-check.png'), fullPage: true });
 
   await browser.close();

@@ -15,7 +15,7 @@
 // corrects and, for a corrected amount, with the bank line it was matched to. Still exact: every item is in one bundle, as before.
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
-import { cents, rands } from './banklines.js';
+import { cents, rands, pureNote } from './banklines.js';
 import { tieMatch, payRow } from './tiematch.js';
 import { payoutsOf, payoutFor, otherFor, inLedger, refundsOf, bookedBy, othersAfterFixes, pinnedOther } from './moneyout.js';
 import { lineRest } from './bankexplain.js';
@@ -152,9 +152,11 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
         // 2.88.1: a payment moved to a cash deposit line up to R10 more than it (linemove.MOVE_CASH_EXTRA, the owner's decision of 25 Dec
         // relayed for his confirmation): the extra is the deposit fee the society keeps, as two admins saw on the line.
         if (Number(t.keptFee) > 0 && lineBy.has(t.key)) flag(t.key, { kept: cents(t.keptFee) });
-      } else if (lineBy.has(t.key)) flag(t.key, { note: true });
+      } else if (lineBy.has(t.key)) flag(t.key, { note: true, ...(pureNote(t) ? { noted: { key: t.key, text: String(t.note || '') } } : {}) });
     } else if (/^pay-P-/.test(t.key)) {
-      for (const e of byRef.get(t.key.slice(4)) || []) if (items.has(e.id)) flag(e.id, { note: true });
+      // A "pay-P-…" line with a payment named on it is bank proof (banked.js): it is never offered to be taken off as a note (pureNote,
+      // the same test the server's undo makes).
+      for (const e of byRef.get(t.key.slice(4)) || []) if (items.has(e.id)) flag(e.id, { note: true, ...(pureNote(t) ? { noted: { key: t.key, text: String(t.note || '') } } : {}) });
     }
   }
   for (const d of deposits || []) {
@@ -263,6 +265,9 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', ...(b.f.rule ? { rule: b.f.rule } : {}), why,
       // 2.58.0, for the buttons in the groups: the bank's date (a paid date set to it), the payment undone, a fee line.
       bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone } : {}), ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}),
+      // 2.92.4: an admin's note (a statement line or "pay-P-…" with no payment: what "Dealt with…" saved), so its row shows it and can
+      // take it off. Not a set-aside deposit or a tie whose payments were withdrawn: those are noted too, but have no note of their own.
+      ...(b.f.noted ? { noted: b.f.noted } : {}),
       // 2.75.0: a cash deposit: the screen shows "Cash deposit" on the row. With a payment, only its method decides ("Cash deposit";
       // never "Bank deposit", what a payment recorded from a statement line is saved as); a line with no payment, by its words.
       ...((p ? isDepositMethod(p.method) : l && cents(l.in) > 0 && CASH_LINE.test(String(l.desc || ''))) ? { cash: true } : {}) };

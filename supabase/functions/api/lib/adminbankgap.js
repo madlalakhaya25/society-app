@@ -37,6 +37,7 @@ import { batchMatch, codesIn } from './cashbatch.js';
 import { tiesToLook } from './tielook.js';
 import { loadMemory, memoryLearnTies, memoryUnlearnTie } from './adminpayers.js';
 import { cleanEvidence } from './bankrepair.js';
+import { withHints } from './stmthints.js';
 
 const S = (sid) => `societies/${sid}`;
 const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`${S(sid)}/${c}`)), key, c);
@@ -274,7 +275,7 @@ export async function gapFor(sid, id, society = null) {
     .filter((l) => (l.suggest.keys || [l.key]).every((k) => !busy.has(k)) && (l.suggest.keys || [l.key])[0] === l.key)
     .map((l) => ({ key: l.key, keys: l.suggest.keys || [l.key], payNos: l.suggest.payNos, by: l.suggest.by || 'Claude', why: l.suggest.why || '', ...(l.suggest.from ? { from: l.suggest.from } : {}) }));
   // 2.72.0: the money check's matches sent to the likely list (routeChecked) are suggestions too, marked "From the money check".
-  return { statements, gap, suggest, byKey, noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), auto };
+  return { statements, gap, suggest, byKey, noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), auto, members };
 }
 
 /**
@@ -288,7 +289,7 @@ export function forScreen(g, robot, byKey = new Map(), noAuto = new Set(), auto 
   // 2.72.0: "N tied by the app" (the rows for "See them"; Claude gets numbers only).
   const byApp = { ...rest.byApp, rows: rest.byApp.rows.slice(0, 300).map((r) => (robot ? { ...r, desc: '' } : r)) };
   return { ...rest, byApp, head: headline(g), groups: g.groups.map((x) => ({ ...x, more: Math.max(0, x.rows.length - 300),
-    rows: x.rows.slice(0, 300).map((r) => ({ ...r, ...(robot ? { desc: '', ...(r.park ? { park: { note: '', who: '', asked: '', by: '' } } : {}) } : {}), line: r.keys.length === 1 ? bankOf(r) : null })) })),
+    rows: x.rows.slice(0, 300).map((r) => ({ ...r, ...(robot ? { desc: '', ...(r.park ? { park: { note: '', who: '', asked: '', by: '' } } : {}), ...(r.noted ? { noted: { ...r.noted, text: '' } } : {}) } : {}), line: r.keys.length === 1 ? bankOf(r) : null })) })),
     auto, // 2.72.0: false while a super admin has switched automatic tying off (then nothing is certain: two admins tie every line)
     ties: [...match.certain.map((t) => ({ ...t, tier: !auto || t.keys.some((k) => noAuto.has(k)) ? 'likely' : 'certain' })), ...match.likely.map((t) => ({ ...t, tier: 'likely' }))]
       .map(({ mem, ...t }) => (mem && !robot ? { ...t, mem } : t)) }; // 2.59.0: which payer memory made a tie: for the admins' Forget only
@@ -300,6 +301,8 @@ export const adminBankGap = onCall(async (req) => {
   if (id && !STATEMENT_ID.test(String(id))) fail('Unknown statement.');
   const r = await gapFor(sid, id ? String(id) : '', society);
   const gap = forScreen(r.gap, admin.robot, r.byKey, r.noAuto, r.auto);
+  // 2.92.4 (one statement, one list): "Paid twice?" and "Odd amount" on Say who paid rows (stmthints.js; words only, no money moves).
+  if (gap) gap.groups = withHints(gap.groups, r.members, society || {});
   // 2.88.2: a likely tie whose line or payment is already asked says so (no tick box on the page; adminTieAsk refuses it too).
   if (gap && !admin.robot) {
     const busy = await waitingTies(sid);

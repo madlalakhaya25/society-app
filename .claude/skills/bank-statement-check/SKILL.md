@@ -266,7 +266,7 @@ When the nightly check "The ledger matches the last bank statement" is apart, li
 2. Write rows.json in the scratchpad (format at the top of `tools/money/robot.mjs`): each line exactly as the statement shows it
    (date, in, out, fee, balance after), the amount exactly the line's (charges: exactly the sum), and a reason in numbers and plain
    words only (never a name). Try `node tools/money/robot.mjs book-out rows.json --dry-run` first, then without `--dry-run`. The
-   statement must be saved first (Save this check), or the lines are refused.
+   statement must be saved first (an admin uploads it in Money > Bank and fixes, This statement), or the lines are refused.
 3. Nothing is booked. Tell the owner: "N money-out bookings (R…) are ready in More > Fix the money > Money out". A super admin
    taps Check, sends the OK ones for approval with one reason, and a **different** full admin approves, one who did not suggest
    them (you count as the super admin you work for). Then run the money check again: say how far apart it still is, and why

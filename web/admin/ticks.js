@@ -4,6 +4,8 @@
 // bar says how many are ticked, and the list's one button carries the count ("Tie 12 ticked"). Ticking only chooses: each ticked
 // item still goes through the same call and the same approvals as when it is done on its own. The words are pure, so the unit tests
 // check them; wireTicks keeps the bar and the button in step on the page.
+// 2.92.4 (one statement, one list): the money check's own "Dealt with…" ticks and "Record all" are gone with its list; This statement
+// ticks its lines to record, and "Add a note" is on each line (bankgap.js).
 
 /** "3 of 5 ticked" (or "None ticked"). */
 export const tickWords = (n, total) => (n ? `${n} of ${total} ticked` : 'None ticked');
@@ -24,7 +26,6 @@ export const undoLabel = (n) => (n ? `Undo ${n} ticked` : 'Undo the ticked ones'
  * two different full admins are needed, so the first press accepts and the second one undoes.
  */
 export const copiesLabel = (accept, undo) => (accept && undo ? `Accept ${accept} and undo ${undo}` : accept ? `Accept ${accept}: a second admin confirms` : undo ? undoLabel(undo) : 'Accept or undo the ticked ones');
-export const dealtLabel = (n) => (n ? `Dealt with ${n} ticked…` : 'Dealt with the ticked…');
 
 /**
  * On the page: the boxes of one list (box: the element holding it; sel: the boxes' selector) and its bar. Tick all ticks every box that
@@ -44,35 +45,4 @@ export function wireTicks(box, id, sel, paint) {
   if (bar) bar.querySelector('[data-tickall]').onclick = () => { const all = boxes(), on = all.some((c) => !c.checked); all.forEach((c) => { c.checked = on; }); draw(); };
   draw();
   return draw;
-}
-
-/* ---------- The money check (moneycheck.js): "Dealt with…" on several lines ---------- */
-/** A money check group's lines get ticks when there are 2 or more to deal with (not "waiting for a check", not "dealt with before"). */
-export const mcTickable = (k, n) => !['W', 'S'].includes(k) && n > 1;
-/** What "Dealt with…" saves for one line (adminSettleLines), the same for one line or for each ticked line. */
-export const dealtLine = (x, note) => ({ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note });
-/** What it says after the ticked lines were saved (ok: how many; failed: why each was not). */
-export const dealtWords = (ok, failed) => `Note saved on ${ok} ${ok === 1 ? 'line' : 'lines'}.${failed.length ? ` ${failed.length} not saved: ${failed[0]}` : ''}`;
-
-/* ---------- The money check's "Record all" (2.72.2, a hands-on test: it recorded lines just marked "Dealt with") ---------- */
-/**
- * The lines "Record all" still records (pure): a member shown, not recorded yet (done), no note saved on it with "Dealt with…" (noted)
- * and not sent on with "Yes, this is it" (done too), nor refused by the server on an earlier tap (skip: recorded by hand). The server refuses a noted or tied line as well (adminRecordFromStatement).
- */
-export const recallLeft = (list) => (list || []).filter((x) => x && x.bp && !x.done && !x.noted && !x.skip);
-/** Its words for those lines, or '' when fewer than 2 are left (then each line's own Record is enough). money: how a rand amount is written. */
-export function recallLabel(left, money = (v) => `R${v}`) {
-  const list = left || [];
-  if (list.length < 2) return '';
-  const total = Math.round(list.reduce((t, x) => t + Math.round(Number(x.amount || 0) * 100), 0)) / 100;
-  return `Record all ${list.length} (${money(total)})`;
-}
-/**
- * What the record-from-statement call needs for one money check line (pure). x: the money check line; l: its line on the statement as
- * read on this phone (or none). 2.72.2: with the line's key (and fee), so the server can see the line was dealt with or tied already and
- * refuse it, as Bank vs app's Record does. A line that also has money out is sent without the key (the server's key has none).
- */
-export function mcRecordSend(x, l) {
-  const keyed = l && Number(l.out || 0) === 0 && /^L[0-9a-f]{16}$/.test(String(x.key || ''));
-  return { bp: x.bp, amount: x.amount, date: x.date, line: x.line, amounts: l ? [l.in, l.bal] : [x.amount], ...(keyed ? { key: x.key, fee: Number(l.fee || 0) } : {}) };
 }

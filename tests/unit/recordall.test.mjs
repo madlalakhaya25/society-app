@@ -22,32 +22,15 @@ const file = (f) => readFileSync(new URL(`../../web/${f}`, import.meta.url), 'ut
 
 /* ---------------- the page's rules (pure) ---------------- */
 
-test('Record all leaves out a line marked "Dealt with…", one sent on, one recorded and one refused; its words follow', () => {
-  const xs = [
-    { bp: 'BP-0001', amount: 75 }, { bp: 'BP-0002', amount: 150, noted: 'Kept by the fund' }, { bp: 'BP-0003', amount: 75, done: 'P-0009' },
-    { bp: 'BP-0004', amount: 80.25 }, { bp: 'BP-0005', amount: 75, done: 'paired' }, { bp: 'BP-0006', amount: 75, skip: true }, { bp: '', amount: 40 },
-  ];
-  assert.deepStrictEqual(T.recallLeft(xs).map((x) => x.bp), ['BP-0001', 'BP-0004']);
-  assert.strictEqual(T.recallLabel(T.recallLeft(xs), (v) => `R${v.toFixed(2)}`), 'Record all 2 (R155.25)');
-  assert.strictEqual(T.recallLabel([{ bp: 'BP-0001', amount: 75 }]), '', 'one line left: its own Record (the button goes)');
-  assert.strictEqual(T.recallLabel([]), '');
-  // Tick all, then "Dealt with 3 ticked…" (the hands-on test): nothing is left for Record all.
-  const three = [{ bp: 'BP-0001', amount: 100 }, { bp: 'BP-0002', amount: 100 }, { bp: 'BP-0003', amount: 100 }];
-  three.forEach((x) => { x.noted = 'Paid in cash to an admin'; });
-  assert.deepStrictEqual(T.recallLeft(three), []);
-});
+// 2.92.4 (one statement, one list): the money check's "Record all", its ticks and its "Dealt with…" are gone with its list. This
+// statement records one line at a time (or the ticked ones, bankfix.js) and "Add a note" saves the same note, so the server's own
+// refusals below are what keeps a noted or tied line from being recorded. What the money check sent for one line, and for one note:
+const send = (x, l) => ({ bp: x.bp, amount: x.amount, date: x.date, line: x.line, amounts: [l.in, l.bal], key: x.key, fee: Number(l.fee || 0) });
+const noteLine = (x, note) => ({ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note });
 
-test('the money check sends each line with its key and fee (only when the line has no money out)', () => {
-  const x = { key: 'L0123456789abcdef', bp: 'BP-0001', amount: 75, date: '2026-12-03', line: 'PAYMENT RECEIVED BP0001 INVENTED' };
-  assert.deepStrictEqual(T.mcRecordSend(x, { in: 75, bal: 1075, out: 0, fee: 2.5 }), { bp: 'BP-0001', amount: 75, date: '2026-12-03', line: x.line, amounts: [75, 1075], key: x.key, fee: 2.5 });
-  assert.strictEqual('key' in T.mcRecordSend(x, { in: 75, bal: 1075, out: 10, fee: 0 }), false, 'money out on the line: the server\'s key would not match');
-  assert.deepStrictEqual(T.mcRecordSend(x, undefined), { bp: 'BP-0001', amount: 75, date: '2026-12-03', line: x.line, amounts: [75] });
-  const mc = file('admin/moneycheck.js');
-  assert.match(mc, /const lineFor = \(x, parsed\) => mcRecordSend\(x, parsed\.lines\.find\(\(y\) => lineKey\(y\) === x\.key\)\);/);
-  assert.match(mc, /const todo = recallLeft\(g\.A\);/, 'Record all records only what is left');
-  assert.match(mc, /ok\+\+; x\.noted = note; settle\(/, 'Dealt with N ticked… marks each saved line');
-  assert.match(mc, /\.then\(\(\) => \{ x\.noted = note; settle\(/, 'the single Dealt with… too');
-  assert.match(mc, /const draws = \[paintRecall\]/, 'the button is counted again after every line done');
+test('2.92.4: no Record all, no ticks and no "Dealt with…" of the money check left', () => {
+  for (const gone of ['recallLeft', 'recallLabel', 'mcRecordSend', 'dealtLine', 'dealtWords', 'mcTickable']) assert.strictEqual(gone in T, false, gone);
+  assert.doesNotMatch(file('admin/moneycheck.js').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, ''), /mc-recall|Record all|data-mcdealt/);
 });
 
 const row = (bp, n = 1) => ({ bp, keys: [`L${String(n).padStart(16, '0')}`], d: '2026-12-06', amount: 7500, desc: `PAYMENT RECEIVED ${bp} INVENTED`, line: { in: 75, bal: 900, fee: 0 } });
@@ -121,25 +104,24 @@ test.beforeEach(() => {
   env.db = memDb(docs);
 });
 
-test('the hands-on test: Tick all, "Dealt with 3 ticked…", then Record all records nothing (page and server)', async () => {
+test('the hands-on test: 3 lines with a note, then each sent to be recorded: nothing is recorded (the server)', async () => {
   const xs = LINES.slice(0, 3).map((l, i) => mcLine(l, BPS[i]));
-  for (const x of xs) { await adminSettleLines(as('two', { lines: [T.dealtLine(x, 'Paid in cash to an admin, invented')] })); x.noted = 'Paid in cash to an admin, invented'; }
-  assert.deepStrictEqual(T.recallLeft(xs), [], 'the page sends nothing');
+  for (const x of xs) await adminSettleLines(as('two', { lines: [noteLine(x, 'Paid in cash to an admin, invented')] }));
   // An older page (or a quick second tap) still sends them: the server refuses each one by itself, naming the note.
-  for (const [i, x] of xs.entries()) await assert.rejects(adminRecordFromStatement(as('three', T.mcRecordSend(x, LINES[i]))), /already has a note \(dealt with: "Paid in cash to an admin, invented"\)/);
+  for (const [i, x] of xs.entries()) await assert.rejects(adminRecordFromStatement(as('three', send(x, LINES[i]))), /already has a note \(dealt with: "Paid in cash to an admin, invented"\)/);
   assert.strictEqual(pick('payments').length, 0, 'no payment recorded');
   assert.strictEqual(pick('deposits').length, 0);
 });
 
 test('Record all with some lines noted or tied: those are refused and named, the rest are recorded', async () => {
   const xs = LINES.map((l, i) => mcLine(l, BPS[i]));
-  await adminSettleLines(as('two', { lines: [T.dealtLine(xs[1], 'Kept by the fund, invented')] }));
+  await adminSettleLines(as('two', { lines: [noteLine(xs[1], 'Kept by the fund, invented')] }));
   // Line 3 is already tied to a confirmed payment (by the app or two admins).
   docs[`${S}/payments/P-0001`] = { no: 'P-0001', bp: 'BP-0003', amount: 100, status: 'confirmed', paidOn: '2026-12-05', method: 'EFT' };
   docs[`${S}/statementLines/${xs[2].key}`] = { key: xs[2].key, d: xs[2].date, amount: 100, payNos: ['P-0001'], bp: 'BP-0003', note: 'Tied by the app' };
   const done = [], refused = [];
   for (const [i, x] of xs.entries()) { // as the page's loop, if every line were sent
-    try { done.push((await adminRecordFromStatement(as('three', T.mcRecordSend(x, LINES[i])))).payNo); } catch (e) { refused.push([x.bp, e.message]); }
+    try { done.push((await adminRecordFromStatement(as('three', send(x, LINES[i])))).payNo); } catch (e) { refused.push([x.bp, e.message]); }
   }
   assert.strictEqual(done.length, 2);
   assert.deepStrictEqual(refused.map((r) => r[0]), ['BP-0002', 'BP-0003']);
@@ -149,11 +131,11 @@ test('Record all with some lines noted or tied: those are refused and named, the
   assert.deepStrictEqual(pays.map((p) => [p.bp, p.amount, p.status]).sort(), [['BP-0001', 100, 'to-check'], ['BP-0004', 75, 'to-check']]);
   // Put back on the list (a person, on purpose): then the line can be recorded.
   await adminSettleLines(as('two', { undo: xs[1].key }));
-  const r = await adminRecordFromStatement(as('three', T.mcRecordSend(xs[1], LINES[1])));
+  const r = await adminRecordFromStatement(as('three', send(xs[1], LINES[1])));
   assert.match(r.payNo, /^P-\d{4,6}$/);
 });
 
 test('a key that is not this line\'s is refused (the line cannot be swapped)', async () => {
   const x = mcLine(LINES[0], 'BP-0001');
-  await assert.rejects(adminRecordFromStatement(as('three', { ...T.mcRecordSend(x, LINES[0]), key: LINES[1].key })), /does not match its key/);
+  await assert.rejects(adminRecordFromStatement(as('three', { ...send(x, LINES[0]), key: LINES[1].key })), /does not match its key/);
 });
