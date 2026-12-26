@@ -38,7 +38,8 @@ Last updated: **26 Dec 2026**. Live: **2.93.3** (PR #371, seen marks in bulk), m
   - By hand, too much in the app: P-0904 R150 (same slip as P-0916's line, marked "both real"), P-0316 R75, P-0273 R75, P-0345 R75 (BP-0151, the bank
     shows R75), P-0446 R75 (paid to another account; the owner decides). Look: P-0875 R75, P-0951 R150. P-0438 is BP-0139's line: undoing it
     makes BP-0007 owe L-0004, so the owner decides.
-  - The owner decides: 25 Dec deposits not in the app, R620 (R40 each BP-0360, 0288, 0115, 0194, 0300, 0301, 0302, 0303; R300 BP-0078). Nobody owes.
+  - The nine 25 Dec deposits (R620) are recorded as money paid ahead, the owner's yes: P-1045 to P-1053 (R40 each BP-0360, 0288, 0115, 0194, 0300,
+    0301, 0302, 0303; R300 BP-0078). They wait: a different full admin (not the owner) confirms them.
   - Admins only can close: 17 bank lines with no known owner (R1,705) and 21 "cash to an admin" payments with no bank line (R1,460).
 - Delete PR body footers on #362 and later by hand.
 - Close the 38 old deposits (Old deposits screen).
