@@ -185,16 +185,17 @@ export async function callsView() {
   const rem = full() && S.todo ? ((rowsNow().find((r) => r.key === 'talk') || {}).parts || {}).remind || 0 : 0; // 2.93.0: Remind today is a part of Talk to them today
   // 2.93.0 (fewer money tools): no "Cash paid in together" tile (no batch was ever made; one payment tied to several bank lines does the
   // same job, in Bank and fixes). Its page (cashbatch.js, view 'cash') and any batch stay readable; nothing was deleted.
-  view(`<section><h1>Money</h1>
+  // 2.98.0: each part in a box of its own (.mpart), two beside each other on a laptop (wide.css).
+  view(`<section><h1>Money</h1><div class="mparts"><div class="mpart">
     <h2 class="sec">Money in</h2>
     <div class="card mopen">${open.length ? open.map(row).join('') : '<p class="muted">No contribution is open now. One opens when a support request is approved.</p>'}
       <div class="row fin mbtns"><button class="btn sm" type="button" data-go="quick">Record a payment</button><button class="btn alt sm" type="button" data-go="todo" data-tab="remind">${rem ? `Remind ${rem}` : 'Remind'}</button></div></div>
     ${lineCard()}
     <div class="mtiles fin">${tile('payers', 'Who pays for whom')}</div>
-    <h2 class="sec fin">Families</h2><div class="mtiles fin">${tile('topay', 'Families to pay', toPay)}${adv ? aheadCard(adv) : ''}${adv ? boostCard(adv.boost) : ''}</div>
-    <h2 class="sec fin">Bank and fixes</h2><div class="card mlist fin" id="mbank">${bankRows(null, dep)}</div>
-    <h2 class="sec">Books</h2><div class="mtiles">${full() ? `${tile('ledger', 'Money ledger')}${tile('report', 'By month')}` : ''}${adv ? todayLine(adv) : ''}
-      ${closed.length ? foldTile('closedcalls', 'Closed', String(closed.length), closed.map(card).join('')) : ''}</div></section>`);
+    </div><div class="mpart"><h2 class="sec fin">Families</h2><div class="mtiles fin">${tile('topay', 'Families to pay', toPay)}${adv ? aheadCard(adv) : ''}${adv ? boostCard(adv.boost) : ''}</div>
+    </div><div class="mpart"><h2 class="sec fin">Bank and fixes</h2><div class="card mlist fin" id="mbank">${bankRows(null, dep)}</div>
+    </div><div class="mpart"><h2 class="sec">Books</h2><div class="mtiles">${full() ? `${tile('ledger', 'Money ledger')}${tile('report', 'By month')}` : ''}${adv ? todayLine(adv) : ''}
+      ${closed.length ? foldTile('closedcalls', 'Closed', String(closed.length), closed.map(card).join('')) : ''}</div></div></div></section>`);
   S.cur = 'calls';
   // 2.32.0: no "Remind all" here: "Remind today ›" opens To do > Remind today (day 3 or 4); each "Still to pay" row keeps its Remind.
   $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} still to pay`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });

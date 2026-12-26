@@ -30,6 +30,9 @@ import { pageCounts } from './aprows.js'; // the quick wins: one Approvals numbe
 import { inWaves } from './todowaves.js';
 import { undoPop, dropPop, sayOnly, TWO_ADMIN } from './popup.js';
 import { waitingMine } from './waitfor.js';
+import { paneRow } from './wide.js'; // 2.98.0: the laptop layout
+import { panes, onPanes, beside, freshPane, paneHtml, showPane } from './beside.js';
+import { twoCols, nextPayHtml, openCallHtml, shownPayHtml } from './todowide.js';
 
 /* ---------- to do ---------- */
 // 2.80.0: each row of work has its bead icon (beads.js); a support request is the muted candle.
@@ -46,12 +49,16 @@ export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S
 export async function todoView(tab, at) {
   const to = todoTab(tab || '', !!full());
   S.tab = to.tab; S.at = at || to.at || '';
+  payOpened.clear(); // 2.98.0: beside the list, the first one is only shown until the admin opens one
+  // 2.95.1: by Back, the row that was open is beside the list again; a payment is then only shown (its slip and its claim need a tap).
+  const back1 = S.was ? S.was.page || {} : null; if (!back1) freshPane(S.tab);
   S.copyRes = null; // the results of the last "Undo Claude's copies" press show only until the list is opened again
   if (!S.tab) { S.filter = ''; return rowsView(); } // as Home did, the first screen clears the Find filter
   const label = TODO_ROWS.find((r) => r[0] === S.tab)[1];
   view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
+  if (S.tab === 'payments') S.keep = () => ({ pay: ((S.todo.payments || [])[S.sel] || {}).no });
   const here = stillHere();
   const extras = ['doubles', 'requests', 'talk'].includes(S.tab);
   // 2.63.1: the lists first (with the possible doubles), then the extras: never both heavy reads at the same moment.
@@ -59,6 +66,7 @@ export async function todoView(tab, at) {
   const bad = await loadTodo().then(() => null, (e) => e);
   if (bad) { if (here()) readFailed($('todolist'), bad, () => todoView(tab, at)); return; }
   if (extras) await loadExtras();
+  if (back1 && back1.pay) S.sel = Math.max(0, (S.todo.payments || []).findIndex((x) => x.no === back1.pay));
   renderTodo();
   showPart();
 }
@@ -77,7 +85,7 @@ export function openPay(no) { foldSave('p:' + no, true); S.payAt = no; }
 export async function toPayView() {
   view(`<section>${back('calls', 'Money')}<h1>Families to pay</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div></section>`);
-  S.cur = 'todo'; S.tab = 'topay'; S.at = '';
+  S.cur = 'todo'; S.tab = 'topay'; S.at = ''; if (!S.was) freshPane(S.tab);
   const here = stillHere(), bad = await Promise.all([loadTodo(), loadFinished()]).then(() => null, (e) => e);
   if (bad) { if (here()) readFailed($('todolist'), bad, toPayView); return; }
   renderTodo();
@@ -122,8 +130,10 @@ async function loadOpenCalls() {
   if (S.openCalls && Date.now() - S.openCalls.at < CALLS_MS) return;
   try {
     // 2.78.0: one call: the server knows which are open (before, they were read here and then asked about).
-    const fig = (await roster('calls', { open: true })).calls || {};
-    S.openCalls = { at: Date.now(), list: Object.keys(fig).sort().map((id) => ({ id, amount: fig[id].amount, owe: fig[id].oweN })) };
+    // 2.98.0: on a laptop the open contribution has its own card, with who it is for and when it is due (as Money reads them).
+    const [figs, docs] = await Promise.all([roster('calls', { open: true }), panes() ? getDocs(query(collection(db, sp() + '/calls'), where('open', '==', true))).then((r) => r.docs.map((d) => d.data()), () => []) : []]);
+    const fig = figs.calls || {}, of = (id) => docs.find((c) => c.id === id) || {};
+    S.openCalls = { at: Date.now(), list: Object.keys(fig).sort().map((id) => ({ id, amount: fig[id].amount, owe: fig[id].oweN, done: fig[id].done, liable: fig[id].liable, stopped: !!fig[id].stopped, person: of(id).person || '', due: of(id).due || null })) };
   } catch (e) { S.openCalls = { at: Date.now(), list: [] }; }
 }
 /**
@@ -152,6 +162,13 @@ export function approvalTabs() {
   if (!full() || !S.approvals || !S.approvals.rows || !S.todo) return null;
   return pageCounts(S.approvals.rows, approvalParts(), S.todo.requests, approvers(), { email: String(S.me.email || '').toLowerCase() });
 }
+/** 2.98.0: the same for the left menu, which goes on with the rows read last while they wait to be read again, so its number does not jump. */
+export function menuTabs() {
+  if (S.approvals && S.approvals.rows) { apKept = { sid: S.sid, rows: S.approvals.rows }; return approvalTabs(); }
+  if (!full() || !S.todo || !apKept.rows || apKept.sid !== S.sid) return null;
+  return pageCounts(apKept.rows, approvalParts(), S.todo.requests, approvers(), { email: String(S.me.email || '').toLowerCase() });
+}
+let apKept = { sid: '', rows: null };
 /** "2 for you · 3 with other admins", under Approvals on To do and Money. */
 export const approvalsSub = (c) => [c.me ? `${c.me} for you` : 'Nothing for you now', c.others ? `${c.others} with other admins` : ''].filter(Boolean).join(' · ');
 /** 2.89.0: the doors (adminnav.js doorsOf): links to approvals that are only on their own page. They open it, nothing more. */
@@ -173,9 +190,9 @@ function approvalsLine() {
   return `<button type="button" data-go="inbox"${c.me ? '' : ' data-tab="others"'} aria-label="${esc(`Approvals${c.me ? `: ${c.me} for you` : ''}. ${sub}`)}"><span class="tic" aria-hidden="true">${beadIcon('check')}</span><span class="tl">Approvals<small>${esc(sub)}</small></span>${c.me ? `<span class="badge">${c.me}</span>` : ''}</button>`;
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
-function callLines() {
+function callLines(only = () => true) {
   if (!full() || !S.openCalls) return '';
-  return S.openCalls.list.map((c) => `<button type="button" class="callline" data-go="todo" data-tab="remind"><span class="tic" aria-hidden="true">${beadIcon('coin')}</span><span class="tl">${esc(R(c.amount))} · ${esc(c.id)}${c.owe != null ? ` · ${c.owe} still owe` : ''}<small>Remind today</small></span></button>`).join('');
+  return S.openCalls.list.filter(only).map((c) => `<button type="button" class="callline" data-go="todo" data-tab="remind"><span class="tic" aria-hidden="true">${beadIcon('coin')}</span><span class="tl">${esc(R(c.amount))} · ${esc(c.id)}${c.owe != null ? ` · ${c.owe} still owe` : ''}<small>Remind today</small></span></button>`).join('');
 }
 // 2.32.0: the red labels say what they mean ("Support was on hold", "Names do not match"); the same counts as before.
 const pills = (r) => `${r.clash ? `<span class="pill">Support was on hold${r.clash > 1 ? ` (${r.clash})` : ''}</span> ` : ''}${r.hold ? `<span class="pill">Names do not match${r.hold > 1 ? ` (${r.hold})` : ''}</span> ` : ''}`;
@@ -209,6 +226,7 @@ function paintRows() {
       <button class="btn nxgo" type="button" data-go="todo" data-tab="${r0.key}">Start with the next one${icon('chev', 'i ich')}</button></div>`
     : S.restWait ? `<div class="card">${loading('Checking what else is waiting…')}</div>`
     : `<div class="card alldone">${markSvg()}<b>${more ? 'Your lists are done' : 'All done for today'}</b><p class="muted">${more ? 'Only what is named on this page still waits.' : 'Nothing is waiting.'} Thank you, ${esc(first(S.me.name))}.${more ? '' : ' Go and rest.'}</p></div>`;
+  if (panes()) return paintWide(box, { line, main, r0, appr, asked, quiet, a, nextCard });
   const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines();
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
@@ -223,6 +241,32 @@ function paintRows() {
     ${full() ? certsNote(a) : ''}
     ${rejectedHtml()}`;
   wireGuard(rowsView);
+}
+/** 2.98.0: the same parts in two columns on a laptop (todowide.js); p: what paintRows worked out. */
+function paintWide(box, p) {
+  const { line, main, r0, appr, a } = p, pays = S.todo.payments || [];
+  const wcall = (c) => !c.stopped && c.owe != null && c.done != null; // a stopped one keeps its line
+  const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines((c) => !wcall(c));
+  let next = p.nextCard;
+  if (r0 && r0.key === 'payments' && pays.length) {
+    S.nxAt = (S.nxAt || 0) % pays.length;
+    const x = pays[S.nxAt];
+    next = nextPayHtml(x, { n: pays.length, top: `<p class="nxk">Next thing to do</p><h2>${esc(r0.label)}</h2><p class="muted nxn">${pills(r0)}${esc(S.nxAt ? `${r0.n} waiting. This is number ${S.nxAt + 1}.` : nextCount(r0))}</p>`,
+      chip: checkingNow(x) ? `<p><span class="chip warn" data-chk="${esc(x.no)}">${esc(claimNow(x).chip)}</span></p>` : '', chev: icon('chev', 'i ich'), pic: icon('receipt', 'i') });
+  }
+  box.innerHTML = twoCols({ above: guardHtml(),
+    left: `${next}
+      ${also ? `<div class="card walso"><h2 class="sec">Also waiting</h2><div class="today">${also}</div></div>` : ''}
+      ${S.restWait && r0 ? '<p class="muted" role="status">Checking what else is waiting…</p>' : ''}
+      ${p.asked ? p.quiet('others', 'i-check', `With another admin (${p.asked})`, 'You asked for these. A different full admin decides.') : ''}
+      ${doorsHtml()}
+      ${full() ? certsNote(a) : ''}
+      ${rejectedHtml()}`,
+    side: `${line}${appr && appr.n && appr !== r0 ? rowHtml(appr) : ''}${moneyLineHtml()}${superAdmin() ? backupLineHtml(a) : ''}`,
+    calls: full() && S.openCalls ? S.openCalls.list.filter(wcall).map((c) => openCallHtml(c, Number(S.soc.payout || 15000))).join('') : '' });
+  wireGuard(rowsView);
+  // Skip only shows the next one here: the payment it leaves still waits.
+  const skip = $('nx-skip'); if (skip) skip.onclick = () => { S.nxAt += 1; paintRows(); const b = $('nx-skip'); if (b) b.focus({ preventScroll: true }); };
 }
 /**
  * 2.56.1 (item 9 of the admin review): a family change this admin keyed in was rejected: why, once, until they tap OK (kept on this
@@ -247,8 +291,8 @@ export function renderTodo() {
   const pre = $('todopre'), post = $('todopost');
   if (pre) pre.innerHTML = ''; if (post) post.innerHTML = '';
   if (S.tab !== 'payments') box.classList.remove('splitmode');
-  if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); stopWire(box, reopenRequests); return; }
-  if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); wireRejectBar(box, 'dbl'); flagsInto(box, { place: 'doubles' }); return; } // 2.84.2: flags under the pairs
+  if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); stopWire(box, reopenRequests); beside(box, { page: 'topay', label: 'Families to pay', cards: ':scope>.card' }); return; }
+  if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); wireRejectBar(box, 'dbl'); beside(box, { page: 'doubles', label: 'Possible doubles', cards: '.card.dbl,.card.dup' }); flagsInto(box, { place: 'doubles' }); return; } // 2.84.2: flags under the pairs
   // 2.93.0 (fewer money tools): one "Talk to them today": Remind today (2.26.0, todomore.js), On hold: talk to them (2.51.0, holdtalk.js),
   // then Reference reminders (its own page, read only when opened: one read less on a phone). Every mark and WhatsApp link stays.
   if (S.tab === 'talk') {
@@ -267,6 +311,7 @@ export function renderTodo() {
     // 2.34.0: family payment proof is back here, after the requests (full admins; adminAlerts).
     const a = (S.extra && S.extra.alerts) || {}, onward = full() ? a.onward || [] : [], kin = full() ? ((S.extra && S.extra.more) || {}).kin || [] : [];
     box.innerHTML = supportHtml(S.todo.requests || [], !phone.length && !onward.length && !kin.length); wireFolds(box);
+    beside(box, { page: 'requests', label: 'Support requests', cards: ':scope>.card', pre });
     if (post) post.innerHTML = (onward.length ? partHead('onward', 'Family payment proof', onward.length) + onwardHtml(a) : '')
       + (kin.length ? partHead('kin', 'Main member passed away', kin.length) + kinTodo(kin) : '')
       + (!full() ? `<button class="btn alt" type="button" data-go="topay">Approved and finished requests${icon('chev', 'i ich')}</button>` : '');
@@ -284,7 +329,13 @@ export function renderTodo() {
   // 2.78.0: this admin's own payments wait for a different admin: one button to tell the others (waitfor.js).
   const waitBar = S.tab === 'payments' ? waitCard(waitingMine(list, S.me.email, aloneNow())) : '';
   const rejBar = S.tab === 'payments' ? rejectBar('pay') : ''; // 2.91.1: Reject several, under the list (the first payment stays where it was)
-  if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + waitBar + paySplit(list) + rejBar; wireRejectBar(box, 'pay'); seenWire(); loadThumbs(); autoReadProofs(); loadHist(S.sel); loadPayWarns(); return; }
+  if (S.tab === 'payments' && wide()) {
+    const at = list.findIndex((x) => x.no === S.payAt); if (at >= 0) { S.sel = at; payOpened.add(S.payAt); } // "Open this payment", and links to one payment
+    box.innerHTML = bankBar + waitBar + paySplit(list) + rejBar; wireRejectBar(box, 'pay'); seenWire(); loadPayWarns();
+    // Only shown: no slip, no reading and no history yet. After a decision the next one is only shown too, with Enter on its button.
+    if (payOpened.has((list[S.sel] || {}).no)) { loadThumbs(); autoReadProofs(); loadHist(S.sel); } else if (payOpened.size && document.activeElement === document.body && $('pay-open')) $('pay-open').focus({ preventScroll: true });
+    return;
+  }
   box.innerHTML = bankBar + waitBar + list.map((x, i) => (S.tab === 'payments' ? payFold(x, i) : codeCard(x, i))).join('') + rejBar;
   if (S.tab === 'payments') { wireRejectBar(box, 'pay'); seenWire(); wirePayFolds(box); loadThumbs(); autoReadProofs(); loadPayWarns(); }
 }
@@ -455,14 +506,22 @@ async function confirmSeen() {
 const WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : null;
 const wide = () => !!(WIDE && WIDE.matches);
 if (WIDE && WIDE.addEventListener) WIDE.addEventListener('change', () => { if (S.cur === 'todo' && $('todolist')) renderTodo(); });
+// 2.98.0: with or without the opened one beside the list (1100 px).
+onPanes(() => { if (S.cur === 'inbox' && S.apPaint) S.apPaint(true); else if (S.cur === 'todo' && $('todolist')) renderTodo(); else if (S.cur === 'todo' && $('todorows')) paintRows(); });
 S.sel = 0;
+/**
+ * 2.98.0: the payments this admin opened on this visit (a tap on its row, "Open this payment", the arrow keys, C or R). The first one on the
+ * right is only shown (wide.js paneRow): before, it was claimed for this admin and its slip was read (and logged as opened) by itself.
+ */
+const payOpened = new Set();
 function paySplit(list) {
   S.sel = Math.max(0, Math.min(S.sel, list.length - 1));
-  const x = list[S.sel];
-  claimPay(x);
-  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ' on' : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span><span data-wno="${esc(p.no)}">${warnChip(histCount(p))}</span>${p.seenOnStatement ? '<span class="chip ok">In the bank</span>' : ''}${checkingNow(p) ? `<span class="chip warn" data-chk="${esc(p.no)}">${esc(claimNow(p).chip)}</span>` : ''}</button>`;
-  return `<div class="split"><div class="slist" aria-label="Payments to check">${list.map(row).join('')}</div>
-    <div class="sdetail">${payCard(x, S.sel)}${histSection(x, S.sel)}<p class="muted keys">Keys: <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd aria-label="Up arrow">${icon('up')}</kbd> <kbd aria-label="Down arrow">${icon('down')}</kbd> another payment</p></div></div>`;
+  const x = list[S.sel], mine = paneRow(list.map((p) => p.no), x.no, payOpened).opened;
+  if (mine) claimPay(x); else if (claimPay.last) { releaseClaim(claimPay.last); claimPay.last = ''; }
+  const row = (p, i) => `<button type="button" class="srow${i === S.sel ? ` on${mine ? '' : ' shown'}` : ''}" data-sel="${i}" aria-current="${i === S.sel}"><b>${esc(p.no)} · ${R(p.amount)}</b><span class="muted">${esc(p.bp)} · ${esc(p.member)}</span><span data-wno="${esc(p.no)}">${warnChip(histCount(p))}</span>${p.seenOnStatement ? '<span class="chip ok">In the bank</span>' : ''}${checkingNow(p) ? `<span class="chip warn" data-chk="${esc(p.no)}">${esc(claimNow(p).chip)}</span>` : ''}</button>`;
+  const card = mine ? payCard(x, S.sel) + histSection(x, S.sel) : shownPayHtml(x, S.sel, checkingNow(x) ? `<p><span class="chip warn" data-chk="${esc(x.no)}">${esc(claimNow(x).chip)}</span></p>` : '');
+  return `<div class="split"><div class="slist" data-scrolls="payments" role="group" aria-label="Payments to check">${list.map(row).join('')}</div>
+    ${paneHtml('paypane', `${card}<p class="muted keys">Keys: <kbd>Enter</kbd> open · <kbd>C</kbd> confirm · <kbd>R</kbd> reject · <kbd>Z</kbd> undo · <kbd aria-label="Up arrow">${icon('up')}</kbd> <kbd aria-label="Down arrow">${icon('down')}</kbd> another payment</p>`)}</div>`;
 }
 /**
  * One admin, one decision (2.6.0): showing a payment on the right claims it (the server refuses everyone else's Confirm or Reject
@@ -506,7 +565,7 @@ document.addEventListener('pointerdown', (ev) => {
 }, true);
 export function selPay(i) {
   const n = S.todo.payments.length; if (!n) return;
-  S.sel = Math.max(0, Math.min(i, n - 1)); renderTodo();
+  S.sel = Math.max(0, Math.min(i, n - 1)); payOpened.add(S.todo.payments[S.sel].no); renderTodo(); showPane($('paypane'));
   const r = document.querySelector('.srow.on'); if (r) r.scrollIntoView({ block: 'nearest' });
 }
 document.addEventListener('keydown', (ev) => {
@@ -516,6 +575,8 @@ document.addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
   if (k === 'arrowdown' || k === 'j') { ev.preventDefault(); selPay(S.sel + 1); }
   else if (k === 'arrowup' || k === 'k') { ev.preventDefault(); selPay(S.sel - 1); }
+  // 2.98.0: Enter opens the one that is only shown, when no button or link has the focus.
+  else if (k === 'enter' && !ev.target.closest('button, a, summary') && !payOpened.has((S.todo.payments[S.sel] || {}).no)) { ev.preventDefault(); selPay(S.sel); }
 });
 /** Waiting family changes, grouped by member; a group of two or more gets one "Approve all N" swipe. */
 function appGroups(list) {
@@ -687,6 +748,8 @@ export function updateTitle() { const n = todoCount(); document.title = (n ? `($
  * (2.25.0), only when another admin holds a payment on the list, just the payments to check are read again (one small read), so
  * "checking now (active 20 s ago)", "has not been active for 2 min" and the chip going away when it is free stay right.
  */
+/** Is the admin in the middle of something in the list? 2.98.0: the opened one's own frame having the focus is not that. */
+const busyIn = (box) => { const f = document.activeElement; return !!box && box.contains(f) && !f.matches('.sdetail, #pay-open'); };
 let tick = 0;
 setInterval(async () => {
   // 2.56.1: never while a sheet is open (its answer is for the item as it was shown).
@@ -699,7 +762,7 @@ setInterval(async () => {
       await loadClaims();
     } else await loadTodo({ poll: true }); // 2.63.1: the possible doubles at most every 5 minutes here (shell.js loadDoubles)
     if (!S.tab) paintRows();
-    else if (!($('todolist') && $('todolist').contains(document.activeElement))) {
+    else if (!busyIn($('todolist'))) {
       // Redraw when new items arrive, or when another admin starts or stops checking a payment.
       if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (checkingMarks() !== marks) renderTodo(); else paintClaims();
     } else paintClaims();
@@ -741,6 +804,7 @@ document.addEventListener('keydown', (ev) => {
   const k = ev.key.toLowerCase();
   if (k === 'z') return doUndo();
   if (!$('todolist') || (S.tab !== 'payments' && S.tab !== 'approvals')) return;
+  if (S.tab === 'payments' && wide() && /^[cr]$/.test(k) && full() && !payOpened.has((S.todo.payments[S.sel] || {}).no)) return selPay(S.sel); // 2.98.0: only shown: the first C or R opens it
   const at = S.tab === 'payments' && wide() ? S.sel : 0; // on a laptop, the payment shown on the right; on a phone, the first one
   if (k === 'c') { if (S.tab === 'payments') { if (full()) decidePay(at, 'confirmed'); } else decideApp(0, true); }
   if (k === 'r') { if (S.tab === 'payments') { if (full()) decidePay(at, 'rejected'); } else decideApp(0, false); }

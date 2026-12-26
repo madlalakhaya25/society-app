@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.98.0] - 2026-12-26
+
+**The admin site has its own layout on a laptop** (the owner, 26 Dec 2026: "big screen or laptop looks not proper, like small screen just
+enlarged"). Admins only; members see nothing new. Phones, and anything under 900 px wide, look and work as before. No rule, limit, sum or
+two-admin step changed.
+
+### Changed
+- **The menu is down the left, navy with the gold zigzag on its edge**, and a round button there makes it slim or opens it. That computer
+  remembers the choice; the first time it is open from 1100 px wide and slim under that. The logo, the society's name, your name and Sign out
+  are in it, so the strip at the top is gone there. Under To do are its pages with their counts, only the ones you may open.
+- **To do has two columns** (from 1100 px): the next thing to do, with who, how much, when and what for, and what else waits; beside it
+  Approvals, Checks and the open contribution (so far, how many paid and still owe, when it is due). Skip shows the next waiting payment
+  in the card; the one skipped still waits.
+- **A list keeps the opened one beside it** (from 1100 px): Approvals, Support requests, Possible doubles, Families to pay and Find, as
+  Payments to check already did. In Approvals the slip and the bank line are next to each other.
+- **The first row is only shown, never opened by itself.** On Payments to check it is no longer claimed for you, and its slip is not read,
+  until you open it (a tap, Enter, the arrow keys, or C or R, which first only open it). In Approvals nothing is kept as opened until you
+  open it.
+- **Back works the same with a list and the opened one:** Back on a member closes it and Find has the same words, results and place in the
+  list. A row of Approvals is never asked for again, and a payment is only shown again, not claimed.
+- Buttons are as wide as their words, forms and lines of text are not too long, amounts are near their names; Money shows its four parts
+  two beside each other.
+
 ## [2.97.0] - 2026-12-26
 
 **Seven pages say what is wrong, why, and what to do** (the owner, 26 Dec 2026: "not have generic warning and errors"). The clear stop of

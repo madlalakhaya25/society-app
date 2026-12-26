@@ -72,6 +72,8 @@ import { extraCard } from './flags.js';
 import { approvers } from './payouts.js';
 import { TABS, SECTIONS, placeOf, allItems, familyDoors, familyFixes, doorHtml, tabCounts, rowTitle, rowCode, rowSection, othersChip, cardActs } from './aprows.js';
 import { doneHere, noteDone } from './apdone.js';
+import { paneRow } from './wide.js';
+import { panes, paneHtml, showPane } from './beside.js'; // 2.98.0: on a laptop the opened row is beside the list
 import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from './propwait.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
@@ -101,7 +103,7 @@ export function approvalsView({ at = '', from = '' } = {}) {
   const was = (S.was || {}).page; keptRow = null;
   if (was) { tab = was.tab; goTo = ''; keptRow = was.key ? was : null; }
   S.keep = () => ({ tab, key: openKey, ev: evs.get(openKey) || '', at: evAt });
-  const mine = S.apPaint = () => { S.approvals = null; if ($('ap')) paint(last || {}); };
+  const mine = S.apPaint = (same) => { if (same !== true) S.approvals = null; if ($('ap')) paint(last || {}); };
   return readAll(() => S.cur === 'inbox' && S.apPaint === mine);
 }
 /** The inbox with To do's lists, then the extras (2.63.1: never the heavy reads at the same moment), then the members' names. */
@@ -372,11 +374,11 @@ function paint(o) {
     <div id="ap-res" aria-live="polite"></div>
     ${loadErr ? '<p><b>What Claude left could not be read.</b></p><div id="ap-fail"></div>' : ''}
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
-    ${tab === 'done' ? doneHtml() : `${lists.join('')}
+    ${tab === 'done' ? doneHtml() : `${panes() ? '<div class="split beside"><div class="slist" data-scrolls="inbox" role="group" aria-label="Approvals">' : ''}${lists.join('')}
     ${reading ? '<p class="muted" role="status">Checking what else is waiting…</p>' : ''}
     ${none ? `<div class="empty"><span class="eic ok" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><p>${tab === 'me' ? 'Nothing waiting for you. Well done.' : 'Nobody is waiting on another admin.'}</p>${tab === 'me' && c.others ? `<button class="link inl" type="button" data-aptab="others">See the ${c.others} with others</button>` : ''}</div>` : ''}
     <details class="fold aphow"><summary>How this works</summary><p class="muted">Everything Claude left for a person, and what another admin asked for. Claude only suggests. A full admin accepts; ${o.alone ? 'you, or a different full admin, open' : 'a different full admin opens'} it (tap it: the slip and the bank line show here) and ${o.alone ? 'confirm. "Super admin confirms alone" is on, so you may confirm what you accepted' : 'confirms'}. A proposal that moves no money can show its bank line and slip on its row, so there is nothing to open. A row that moves money is opened first; then it can be ticked. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money, or 10 that Claude saw in the bank). A family payment is approved on its own card, always by two people.</p></details>
-    <div class="mlinks apfoot"><button class="link inl" type="button" data-go="proposals">Claude's proposals: switch, limits, history</button><button class="link inl" type="button" data-go="payers">Payer register</button></div>`}
+    <div class="mlinks apfoot"><button class="link inl" type="button" data-go="proposals">Claude's proposals: switch, limits, history</button><button class="link inl" type="button" data-go="payers">Payer register</button></div>${panes() ? `</div>${paneHtml('ap-pane')}</div>` : ''}`}
     <div class="apbar" id="ap-bar" hidden>
       <div class="apbrow"><p><b id="ap-n"></b><span class="muted" id="ap-n2"></span></p><button class="link inl" type="button" id="ap-downgo" aria-expanded="false" aria-controls="ap-down">Turn down</button>
       <div class="apbgo"><button class="btn alt" type="button" id="ap-unaccept">Take back my accept</button><button class="btn" type="button" id="ap-accept">Accept</button><button class="btn" type="button" id="ap-confirm">Confirm</button></div></div>
@@ -385,6 +387,7 @@ function paint(o) {
     </div>`;
   if (loadErr) readFailed($('ap-fail'), loadErr, load); // 2.97.0
   wire(o);
+  placeOpen();
   count();
   if (tab === 'me') paintNext(); else if ($('todonext')) $('todonext').innerHTML = '';
   if (!reading) readNames();
@@ -396,7 +399,33 @@ function paintRow(key) {
   el.outerHTML = rowHtml(it);
   const now = document.querySelector(`#ap [data-aprow="${CSS.escape(key)}"]`);
   wireRows(now, last || {});
+  placeOpen();
   return now;
+}
+/**
+ * 2.98.0, on a laptop: the opened row's slip, bank line and buttons (already wired) move from the row to the right of the list, under its
+ * name. With none opened, the first row is only shown there: its words and one button to open it. Showing it asks the server nothing, so
+ * it is never kept as opened, has no tick box and nothing to accept (wide.js paneRow); a tap opens it, by the same call as its row.
+ */
+function placeOpen() {
+  const pane = $('ap-pane'); if (!pane) return;
+  const here = items.filter((x) => x.tab === tab), rowOf = (key) => document.querySelector(`#ap [data-aprow="${CSS.escape(key)}"]`);
+  const first = [...document.querySelectorAll('#ap .slist [data-aprow]')].map((el) => el.dataset.aprow);
+  const { key, opened: isOpen } = paneRow(first, openKey, new Set(openKey ? [openKey] : [])), it = here.find((x) => x.key === key), row = it && rowOf(key);
+  document.querySelectorAll('#ap .apline.shown').forEach((el) => el.classList.remove('shown'));
+  document.querySelectorAll('#ap [data-apopen]').forEach((b) => b.setAttribute('aria-current', String(isOpen && b.dataset.apopen === key)));
+  if (!row) { pane.innerHTML = ''; pane.hidden = true; return; }
+  pane.hidden = false;
+  const who = [it.name ? esc(nameCase(it.name)) : it.who ? `<span data-apwho="${esc(it.who)}">${esc(names.get(it.who) || it.who)}</span>` : '', esc(it.code)].filter(Boolean).join(' · ');
+  const ev = isOpen && (row.querySelector('.apev') || $(idOf(key))); // drawn just now, or here already
+  pane.setAttribute('aria-label', it.title);
+  pane.innerHTML = `<div class="card appane"><div class="aphead"><div><h2>${esc(it.title)}</h2><p class="muted">${who}</p></div>${it.amount ? `<b class="amt">${esc(R(it.amount))}</b>` : ''}</div></div>`;
+  const card = pane.firstChild;
+  if (isOpen) { if (ev) card.append(ev); return; }
+  row.classList.add('shown');
+  const words = it.r ? `<p>${esc(it.r.what)}</p>${it.r.why ? `<p class="mwhy">Why: ${esc(it.r.why)}</p>` : ''}` : '';
+  card.insertAdjacentHTML('beforeend', `${words}<button class="btn" type="button">${it.src === 'inbox' ? 'Open the slip and the bank line' : 'Open this one'}</button>${it.src === 'inbox' ? '<p class="muted">It counts as opened by you only when you open it.</p>' : ''}`);
+  card.querySelector('.btn').onclick = () => toggle(key);
 }
 
 /** A row to confirm whose slip and bank line this admin has not opened. 2.93.3: a seen mark has neither; it is looked for on the statement. */
@@ -429,6 +458,11 @@ function openDown(on) {
 
 /** Show a row's slip and bank line (the server keeps that this admin opened it). */
 function evHtml(ev) {
+  if (panes()) { // 2.98.0: the slip and the bank line side by side, the slip as a picture when it is one
+    const l = (ev.lines || []).map((x) => `<dl class="wtab"><div><dt>Date</dt><dd>${esc(x.d)}</dd></div><div><dt>Words</dt><dd>${esc(x.desc)}</dd></div><div><dt>Amount</dt><dd>${esc(R(x.in))} in</dd></div><div><dt>Balance</dt><dd>${esc(R(x.bal))}</dd></div></dl>`).join('');
+    const f = (ev.facts || []).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('');
+    return `<div class="evcols"><div><h3 class="sec">The slip</h3>${(ev.slips || []).map((x) => slipThumb({ ...x, image: !!x.url && !/\.pdf(\?|$)/i.test(x.url) })).join('') || '<p class="muted">No slip.</p>'}</div><div><h3 class="sec">The bank line</h3>${l || '<p class="muted">No saved bank line.</p>'}</div></div>${f ? `<dl class="wtab">${f}</dl>` : ''}`;
+  }
   const slips = (ev.slips || []).map((s) => `<p><a class="btn alt sm" href="${esc(s.url || s.drive)}" target="_blank" rel="noopener">Slip of ${esc(s.payNo)}${s.drive ? ' (Google Drive)' : ''}</a></p>`).join('');
   const lines = (ev.lines || []).map((l) => `<p class="muted">Bank line ${esc(l.d)}: ${esc(R(l.in))} in, balance ${esc(R(l.bal))}. ${esc(l.desc)}</p>`).join('');
   const facts = (ev.facts || []).map(([k, v]) => `<p class="muted">${esc(k)}: ${esc(v)}</p>`).join('');
@@ -597,6 +631,7 @@ async function takeBack(key) {
 /** Open a row in place (the one that was open closes), or close it. */
 function toggle(key) {
   const was = openKey, it = items.find((x) => x.key === key);
+  if ($('ap-pane') && was === key) return showPane($('ap-pane')); // 2.98.0: beside the list it stays open until another is opened
   const show = () => {
     openKey = was === key ? '' : key;
     if (was && was !== key) paintRow(was);
@@ -604,7 +639,7 @@ function toggle(key) {
     const k = it && it.r && groupKey(it.r), more = k && (last.rows || []).filter((r) => groupKey(r) === k && inAll(r)).length > 1 && !document.querySelector(`#ap [data-aptickall="${CSS.escape(k)}"]`);
     if (more) paint(last || {});
     const el = more ? document.querySelector(`#ap [data-aprow="${CSS.escape(key)}"]`) : paintRow(key), b = el && el.querySelector('[data-apopen]');
-    if (b) b.focus({ preventScroll: true });
+    if ($('ap-pane')) showPane($('ap-pane')); else if (b) b.focus({ preventScroll: true });
     count();
   };
   if (!it || it.src !== 'inbox' || was === key) return show(); // To do's own cards and Claude's seen marks have everything on them already

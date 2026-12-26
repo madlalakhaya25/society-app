@@ -13,6 +13,7 @@ import { remindMsg } from './remindmsg.js';
 import { tapAgain, formProblems } from './adminux.js';
 import { reasonEl } from './reasons.js';
 import { lostWords } from './deathform.js';
+import { paintMenu } from './sidemenu.js';
 import { onlyReads, doublesFrom, needsOf } from './todowaves.js';
 import { waitingMine, waitText, todoLink } from './waitfor.js';
 import { slipKeeper } from './slipkeep.js';
@@ -103,7 +104,17 @@ window.__sid = () => S.sid;
 export function view(html) {
   dropLoads(); // 2.96.0: "It did not load" about a page they have left
   flushUndo(); S.cur = ''; S.keep = null; S.drawn = S.navN; $('app').innerHTML = html; nameBack(); $('app').focus(); window.scrollTo(0, 0); paintNav(); setTimeout(claimCheck, 0);
-  if (S.was) { const was = S.was; putBack($('app'), was, { ended: () => { if (S.was === was) S.was = null; } }); } else stopPutBack();
+  if (S.was) giveBack(); else stopPutBack();
+}
+let given = null; // the kept place that is being given back now
+function giveBack() { const was = given = S.was; putBack($('app'), was, { ended: () => { if (S.was === was) S.was = null; } }); }
+/**
+ * 2.98.0: a page shown in a part of the one that is open (a member beside the list in Find, members.js memberIn): the same as view() for
+ * Back (its words, and how it was left), but the rest of the screen stays as it is.
+ */
+export function viewIn(box, html) {
+  dropLoads(); flushUndo(); S.keep = null; S.drawn = S.navN; box.innerHTML = html; nameBack();
+  if (S.was && S.was !== given) giveBack();
 }
 /** 2.95.1: for a page that reads before it draws: false once another page was opened meanwhile (Back pressed twice), so it draws nothing. */
 export function stillHere() { const n = S.navN; return () => n === S.navN; }
@@ -134,6 +145,7 @@ function paintNav() {
   paintNavBadge();
 }
 export function paintNavBadge() {
+  paintMenu(); // 2.98.0: the same buttons as a menu down the left on a laptop
   const b = $('nb-todo'); if (!b || !S.todo) return;
   const n = todoCount(); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('zero', !n);
   b.setAttribute('aria-label', n ? `${n} waiting` : 'nothing waiting');
