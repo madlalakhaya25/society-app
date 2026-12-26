@@ -323,8 +323,8 @@ document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.
 /** The buttons on the Pay the family panel. */
 export async function payoutAct(d, t) {
   const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank ?? d.ppot ?? d.pboost ?? d.pback), x = S.todo.requests[i]; if (!x) return;
-  const back2 = (msg) => () => { toast(msg); reopenRequests(); };
-  const err = (e) => toast(e.message, 'err');
+  const back2 = (msg, kind = 'done') => () => { toast(msg, kind); reopenRequests(); };
+  const err = (e) => toast(e);
   if (d.pp != null) {
     // 2.56.1: the amount, who is paid and the account are checked here first, with the words under each box (the server again).
     if (!pageCheck([['pa' + i, 'amount', 'Type the amount for the family.'], ['pt' + i, 'reason', 'Type the name of the person who receives the money.'], ['pk' + i, 'min:6', 'Type the bank and the account number.']])) return;
@@ -332,19 +332,19 @@ export async function payoutAct(d, t) {
     let ask;
     if (f) { try { ask = { file: await fileForUpload(f), how: $('pah' + i).value, fromCell: $('pac' + i).checked }; } catch (e) { return err(e); } }
     return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...(ask ? { ask } : {}), ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…')
-      .then((r) => back2(r.locked ? 'Sent. The account is not the account on file: a different admin must phone the claimant before anyone can approve.' : 'Sent to the approvers')(), err);
+      .then((r) => back2(r.locked ? 'Sent. The account is not the account on file: a different admin must phone the claimant before anyone can approve.' : 'Sent to the approvers', 'sent')(), err);
   }
   if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version, part: x.payout.part || undefined }, 'Saving…').then((r) => back2(r.agreed ? `Approved. ${Who()} have approved: it can be paid.` : 'Approved')(), err));
   if (d.pback != null) return twoStep(t, () => run('adminPayoutWithdraw', { no: x.no, version: x.payout.version }, 'Saving…').then(back2('Taken back. Nothing is waiting on this request now.'), err));
   if (d.pcallrec != null) return run('adminPayoutCall', { no: x.no, version: x.payout.version, answer: $('pcr' + i).value, note: $('pcn' + i).value }, 'Saving…').then((r) => back2(r.unlocked ? 'Saved. Approval is unlocked.' : 'Saved. Approval stays locked.')(), err);
-  if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved')(), err));
-  if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.held > 0 ? `Finished. ${R(r.held)} is held back for ${parts.HOLD_DAYS} days, then released to the family.` : 'Finished. The thank-you can now be sent from Money.')(), err));
+  if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved', r.asked ? 'sent' : 'done')(), err));
+  if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.held > 0 ? `Finished. ${R(r.held)} is held back for ${parts.HOLD_DAYS} days, then released to the family.` : 'Finished. The thank-you can now be sent from Money.', r.asked ? 'sent' : 'done')(), err));
   if (d.ppot != null) return twoStep(t, () => run('adminPot', { op: d.op, no: x.no }, 'Saving…').then((r) => back2(r.amount ? `${R(r.amount)} added from the boost pot.` : 'Taken off.')(), err));
   if (d.pboost != null) { // 2.55.0, help to finish
     if (d.op === 'check') return run('adminBoost', { op: 'check', no: x.no }, 'Checking…').then((r) => { S.boostCheck = { ...(S.boostCheck || {}), [x.no]: r }; reopenRequests(); }, err);
     if (d.op === 'start') return twoStep(t, () => run('adminBoost', { op: 'start', no: x.no }, 'Saving…').then((r) => { delete (S.boostCheck || {})[x.no]; back2(`Started: ${r.asked} members are asked ${R(r.each)} each.${r.early && r.early.amount > 0 ? ` ${R(r.early.amount)} came from the early help of ${r.early.members} ${r.early.members === 1 ? 'member' : 'members'}.` : ''}`)(); }, err));
-    if (d.op === 'back') return run('adminBoost', { op: 'back', no: x.no }, 'Saving…').then((r) => back2(r.added > 0 ? `${R(r.added)} given back to ${r.members} members.` : 'Nothing new to give back yet.')(), err);
-    if (d.op === 'early') return run('adminBoost', { op: 'early', no: x.no }, 'Saving…').then((r) => back2(r.amount > 0 ? `${R(r.amount)} given from the early help of ${r.members} ${r.members === 1 ? 'member' : 'members'}.` : 'No early help to use for this family now.')(), err);
+    if (d.op === 'back') return run('adminBoost', { op: 'back', no: x.no }, 'Saving…').then((r) => back2(r.added > 0 ? `${R(r.added)} given back to ${r.members} members.` : 'Nothing new to give back yet.', r.added > 0 ? 'done' : 'hint')(), err);
+    if (d.op === 'early') return run('adminBoost', { op: 'early', no: x.no }, 'Saving…').then((r) => back2(r.amount > 0 ? `${R(r.amount)} given from the early help of ${r.members} ${r.members === 1 ? 'member' : 'members'}.` : 'No early help to use for this family now.', r.amount > 0 ? 'done' : 'hint')(), err);
     const why = $('pbsr' + i) ? $('pbsr' + i).value.trim() : '';
     if (!pageCheck([['pbsr' + i, 'reason', 'Choose why, or type it (it is kept in the log).']])) return;
     return twoStep(t, () => run('adminBoost', { op: 'stop', no: x.no, why }, 'Saving…').then(back2('Stopped. What members gave stays with the family.'), err));
@@ -359,7 +359,7 @@ export async function payoutAct(d, t) {
   if (!t.dataset.armed && !pageCheck([['br' + i, 'reason', "Type the bank's payment reference first."]])) return;
   return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then((r) => {
     toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.release ? 'Paid: the held amount was released. It is in the money ledger. Add the bank\'s proof under Money.'
-      : r.final ? `Paid. It is in the money ledger. Add the bank's proof under Money.${r.held > 0 ? ` ${R(r.held)} is held back for ${parts.HOLD_DAYS} days.` : ''}` : `Part ${r.part} paid. Add the bank's proof here before the next part.`);
+      : r.final ? `Paid. It is in the money ledger. Add the bank's proof under Money.${r.held > 0 ? ` ${R(r.held)} is held back for ${parts.HOLD_DAYS} days.` : ''}` : `Part ${r.part} paid. Add the bank's proof here before the next part.`, 'done');
     return r.final || r.release ? doneTo('calls') : reopenRequests();
   }, err));
 }

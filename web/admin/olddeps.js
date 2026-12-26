@@ -18,12 +18,12 @@ import { askSure, askText } from './todoitems.js';
 async function aside(id, again) {
   const reason = await askText('Set this deposit aside', { label: 'Why? (kept in the activity log)', reasons: 'aside', ok: 'Set aside' });
   if (!reason) return;
-  run('adminDepositAssign', { id, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside.'); again(); }, (e) => toast(e.message, 'err'));
+  run('adminDepositAssign', { id, ignore: true, reason }, 'Saving…').then(() => { toast('Set aside.', 'done'); again(); }, (e) => toast(e));
 }
 async function link(d, key, again) {
   const l = d.lines.find((x) => x.key === key); if (!l) return;
   if (!(await askSure(`Link the deposit typed for ${fmtDate(d.date)} (${rr(d.amount)}) to the bank line of ${fmtDate(l.d)}? The deposit is closed. The line stays in Say who paid, where you record it for the member. No money moves.`, 'Link to this line'))) return;
-  run('adminOldDepositLink', { id: d.id, key }, 'Saving…').then(() => { toast('Linked. Record the line in Say who paid.'); again(); }, (e) => toast(e.message, 'err'));
+  run('adminOldDepositLink', { id: d.id, key }, 'Saving…').then(() => { toast('Linked. Record the line in Say who paid.', 'done'); again(); }, (e) => toast(e));
 }
 
 /**
@@ -45,7 +45,7 @@ export async function oldDepsInto(box, open, again) {
   el.querySelectorAll('[data-odpick]').forEach((b) => {
     const id = b.dataset.odpick, pick = () => el.querySelector(`input[name="od-${CSS.escape(id)}"]:checked`);
     el.querySelectorAll(`input[name="od-${CSS.escape(id)}"]`).forEach((i) => { i.onchange = () => { b.textContent = pick() && !pick().value ? 'Set aside' : 'Link to the ticked line'; }; });
-    b.onclick = () => { const p = pick(); if (!p) return toast('Tick a line first.', 'err'); return p.value ? link(byId.get(id), p.value, again) : aside(id, again); };
+    b.onclick = () => { const p = pick(); if (!p) return toast('Tick a line first.', 'hint'); return p.value ? link(byId.get(id), p.value, again) : aside(id, again); };
   });
   if (open) { el.open = true; el.scrollIntoView({ block: 'start' }); }
 }

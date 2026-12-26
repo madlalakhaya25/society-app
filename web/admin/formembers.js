@@ -56,18 +56,18 @@ export function forMembersWire(only = '') {
   const want = (k) => (!only || only === k);
   if (want('notice') && $('nt-go')) {
     const cnt = () => { $('nt-c').textContent = `${$('nt-t').value.length} of 400 characters`; }; $('nt-t').oninput = cnt; cnt();
-    const save = (text, msg) => run('adminSetNotice', { text }, 'Saving…').then(() => { S.soc.notice = text ? { text, at: new Date(), by: S.me.name } : null; toast(msg); again('notice'); }, (e) => toast(e.message, 'err'));
+    const save = (text, msg) => run('adminSetNotice', { text }, 'Saving…').then(() => { S.soc.notice = text ? { text, at: new Date(), by: S.me.name } : null; toast(msg, 'done'); again('notice'); }, (e) => toast(e));
     $('nt-go').onclick = () => { if ($('nt-t').value.trim()) save($('nt-t').value.trim(), 'Members now see this notice.'); };
     if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
   }
   if (want('help') && $('hc-go')) {
-    $('hc-go').onclick = () => run('adminSetHelpCell', { cell: $('hc-c').value }, 'Saving…').then((r) => { S.soc.helpCell = r.helpCell || null; toast(r.helpCell ? 'Saved' : 'Removed'); again('help'); }, (e) => { $('hc-e').textContent = e.message; });
+    $('hc-go').onclick = () => run('adminSetHelpCell', { cell: $('hc-c').value }, 'Saving…').then((r) => { S.soc.helpCell = r.helpCell || null; toast(r.helpCell ? 'Saved' : 'Removed', 'done'); again('help'); }, (e) => { $('hc-e').textContent = e.message; });
   }
   if (want('loader') && $('ld-pick')) paintLoaderPicker();
 }
 /** 2.60.0: the society's loader (super admins only; the server checks too). Phones remember it, so the next loader already uses it. */
 function paintLoaderPicker() {
-  loaderPicker($('ld-pick'), (l) => { $('ld-e').textContent = ''; run('adminSetLoader', { loader: l }, 'Saving…').then((r) => { S.soc.loader = r.loader; setSocietyLoader(r.loader); toast('Saved'); }, (e) => { $('ld-e').textContent = e.message; paintLoaderPicker(); }); }, S.soc.loader || DEFAULT_LOADER);
+  loaderPicker($('ld-pick'), (l) => { $('ld-e').textContent = ''; run('adminSetLoader', { loader: l }, 'Saving…').then((r) => { S.soc.loader = r.loader; setSocietyLoader(r.loader); toast('Saved', 'done'); }, (e) => { $('ld-e').textContent = e.message; paintLoaderPicker(); }); }, S.soc.loader || DEFAULT_LOADER);
 }
 
 /** Society settings for an admin who is not a super admin: only the parts for members. */

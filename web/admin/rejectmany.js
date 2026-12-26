@@ -56,7 +56,7 @@ export function wireRejectBar(box, kind) {
 async function send(kind, memberWhy, note) {
   const rows = rowsOf(kind).filter((r) => ticked[kind].has(r.key));
   const bad = tickProblem(rows.map((r) => r.key), memberWhy, note);
-  if (bad) return toast(bad, 'err');
+  if (bad) return toast(bad, 'hint');
   if (!(await askSure(`Reject ${rows.length} ${rows.length === 1 ? 'payment' : 'payments'}: ${rows.map((r) => r.no).join(', ')}? Each member reads: "${payReasonText(memberWhy)}"`, `Reject ${rows.length}`))) return;
   const pairs = Object.fromEntries(rows.filter((r) => r.pair).map((r) => [r.no, r.pair]));
   const out = await sendInBatches('reject', rows.map((r) => ({ key: r.key })), { step: BULK_MAX },
@@ -65,6 +65,6 @@ async function send(kind, memberWhy, note) {
   try { await loadTodo(); waitingNow = [...(S.todo.payments || []).map((p) => p.no), ...(S.todo.doubles || []).flatMap((x) => [x.a, x.b]).filter((p) => p && p.status === 'to-check').map((p) => p.no)]; } catch { /* the summary says it could not tell */ }
   const s = rejectSummary(out, waitingNow);
   for (const r of out.results.filter((x) => x.ok)) ticked[kind].delete(r.key);
-  toast(s.bad.length ? `${s.text} ${s.bad.join(' · ')}` : s.text, s.bad.length || out.stopped ? 'err' : 'ok');
+  toast(s.bad.length ? `${s.text}\n${s.bad.join(' · ')}` : s.text, s.bad.length || out.stopped ? 'problem' : 'done');
   renderTodo(); updateTitle();
 }

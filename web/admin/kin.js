@@ -25,7 +25,7 @@ export function kinCard(m) {
 
 /** Wire the card. again: draw the member page again. */
 export function kinWire(m, again) {
-  const err = (e) => toast(e.message, 'err');
+  const err = (e) => toast(e);
   if ($('kin-link')) $('kin-link').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp: m.bp, op: 'link' }, 'Making a link…').then((r) => { $('kin-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy($('kin-out')); }, err));
   if ($('kin-undo')) $('kin-undo').onclick = () => pageCheck([['kin-u', 'reason', 'Choose why, or type it.']]) && run('adminKin', { op: 'undo', bp: m.bp, reason: $('kin-u').value }, 'Sending…').then((r) => { sentToSecond(r); again(); }, err);
   const box = $('kin-box');
@@ -41,9 +41,9 @@ function paint(box, m, r, again) {
     ${reasonHtml('kin-r', 'kinTake', { label: 'Why' })}<button class="btn" type="button" id="kin-go">Ask to make ${esc(first(k.name))} the main member</button>
     <p class="muted">A different full admin approves it. Then the old secret code stops working, and you send ${esc(first(k.name))} a sign-in link.</p>`;
   $('kin-go').onclick = () => {
-    if (!$('kin-ok').checked) return toast('Speak to them first, then tick the box.', 'err');
+    if (!$('kin-ok').checked) return toast('Speak to them first, then tick the box.', 'hint');
     if (!pageCheck([['kin-r', 'reason', 'Choose why, or type it.']])) return;
-    run('adminKin', { op: 'ask', bp: m.bp, personId: k.id, agreed: true, reason: $('kin-r').value }, 'Sending…').then((x) => { sentToSecond(x); again(); }, (e) => toast(e.message, 'err'));
+    run('adminKin', { op: 'ask', bp: m.bp, personId: k.id, agreed: true, reason: $('kin-r').value }, 'Sending…').then((x) => { sentToSecond(x); again(); }, (e) => toast(e));
   };
 }
 

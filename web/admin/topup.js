@@ -34,7 +34,7 @@ export async function topUpSection(box) {
 async function dismiss(no, after) {
   const why = await askText(`Dismiss Claude's top-up suggestion for ${no}?`, { label: 'Why (the log keeps it)', ok: 'Dismiss' });
   if (!why) return;
-  try { await run('adminTopUpDismiss', { no, why }); toast('Dismissed.'); after(); } catch (e) { toast(e.message, 'err'); }
+  try { await run('adminTopUpDismiss', { no, why }); toast('Dismissed.', 'done'); after(); } catch (e) { toast(e); }
 }
 
 /**
@@ -44,17 +44,17 @@ async function dismiss(no, after) {
  */
 export async function topUpAsk(no, after = () => {}, f0 = null) {
   let f = f0; // 2.93.0: amountright.js has read the facts already (one read on a phone)
-  if (!f) try { f = await run('adminTopUps', { no }); } catch (e) { toast(e.message, 'err'); return; }
+  if (!f) try { f = await run('adminTopUps', { no }); } catch (e) { toast(e); return; }
   const p = f.pay;
-  if (p.status !== 'confirmed' || p.topUpOf) { toast(p.topUpOf ? `${no} is a top-up. Top up ${p.topUpOf} instead.` : 'Only a confirmed payment can be topped up.', 'err'); return; }
-  if (f.open) { toast(`${f.open}, a top-up of ${no}, is already asked${f.openBy ? ` by ${f.openBy}` : ''}: waiting for a second admin to confirm or reject it.`, 'err'); return; }
+  if (p.status !== 'confirmed' || p.topUpOf) { toast(p.topUpOf ? `${no} is a top-up. Top up ${p.topUpOf} instead.` : 'Only a confirmed payment can be topped up.', 'hint'); return; }
+  if (f.open) { toast(`${f.open}, a top-up of ${no}, is already asked${f.openBy ? ` by ${f.openBy}` : ''}\nWaiting for a second admin to confirm or reject it.`, 'hint'); return; }
   let total = 0, key = '', why = '';
   // 2.84.1: a bank record that is no saved bank line (an old key, a deposit with no line): no top-up from a line, a chosen line or a slip.
-  if (!f.line && f.preview && f.preview.stop) { toast(f.preview.stop, 'err'); return; }
+  if (!f.line && f.preview && f.preview.stop) { toast(f.preview.stop, 'problem'); return; }
   if (f.line) {
     total = f.line.total;
     const pv = f.preview || {};
-    if (pv.stop) { toast(pv.stop, 'err'); return; }
+    if (pv.stop) { toast(pv.stop, 'problem'); return; }
     const sug = f.suggest ? ` Suggested by Claude${f.suggest.why ? `: ${f.suggest.why}` : ''}.` : '';
     const fee = pv.fee ? `, less the cash deposit fee (${R(pv.fee)}, kept by the society)` : '';
     if (!await askSure(`Top up ${no} by ${R(pv.diff)}? Its bank line${f.line.d ? ` (${f.line.d})` : ''} shows ${R(total)}; ${no} counts ${R(p.now)}${fee}.${sug} A different full admin confirms it.`, 'Ask for the top-up')) return;
@@ -67,7 +67,7 @@ export async function topUpAsk(no, after = () => {}, f0 = null) {
     else {
       // The review of #326: only an amount read on the slip (by the phone, or by Claude when it was sure); otherwise tie the line first.
       const read = (p.slips || []).filter((v) => v > p.now);
-      if (!p.slip || !read.length) { toast(`No read of the slip of ${no} shows more than ${R(p.now)}. Tie its bank line first (Money > Bank and fixes), then top up from the line.`, 'err'); return; }
+      if (!p.slip || !read.length) { toast(`No read of the slip of ${no} shows more than ${R(p.now)}. Tie its bank line first (Money > Bank and fixes), then top up from the line.`, 'hint'); return; }
       const t = read.length === 1 ? String(read[0]) : await askText(`Which amount on the slip of ${no}? (it counts ${R(p.now)})`, { label: `Read on the slip: ${read.map(R).join(' or ')}`, value: String(read[0]), ok: 'Next' });
       if (t == null) return;
       total = Number(String(t).replace(/[^\d.]/g, ''));
@@ -79,15 +79,15 @@ export async function topUpAsk(no, after = () => {}, f0 = null) {
   let r;
   try { r = await send(); } catch (e) {
     const m = String(e.message || '');
-    if (!/^Possible (double|duplicate):/.test(m)) { toast(m, 'err'); return; }
+    if (!/^Possible (double|duplicate):/.test(m)) { toast(e); return; }
     if (!await askSure(`${m} Ask for the top-up anyway?`, 'It is not the same money')) return;
     try { r = await send(/^Possible double:/.test(m) ? { handOk: true } : { allowDup: true }); } catch (e2) {
       const m2 = String(e2.message || '');
-      if (!/^Possible duplicate:/.test(m2) || !await askSure(`${m2} Ask for the top-up anyway?`, 'It is not the same money')) { if (!/^Possible duplicate:/.test(m2)) toast(m2, 'err'); return; }
-      try { r = await send({ handOk: true, allowDup: true }); } catch (e3) { toast(e3.message, 'err'); return; }
+      if (!/^Possible duplicate:/.test(m2) || !await askSure(`${m2} Ask for the top-up anyway?`, 'It is not the same money')) { if (!/^Possible duplicate:/.test(m2)) toast(e2); return; }
+      try { r = await send({ handOk: true, allowDup: true }); } catch (e3) { toast(e3); return; }
     }
   }
-  toast(`${r.payNo}: a top-up of ${R(r.diff)} for ${no}. A different full admin confirms it in To do.`);
+  toast(`${r.payNo}: a top-up of ${R(r.diff)} for ${no}. A different full admin confirms it in To do.`, 'sent');
   after(r);
 }
 

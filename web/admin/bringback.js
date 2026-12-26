@@ -43,7 +43,7 @@ const reopenText = (no) => `${no} goes back to Payments to check. Its money coun
 async function reopen(no, again, given = '') {
   const why = given || await askText(`${LABEL}: ${no}?`, { label: `Why? ${reopenText(no)}`, reasons: 'reopen', ok: 'Re-open: back to To do' });
   if (!why) return;
-  run('adminReopenPayment', { no, reason: why }, 'Saving…').then((r) => { if (!sentToSecond(r)) toast(`${no} is back in Payments to check. A different admin confirms it.`, 'ok'); if (again) again(); }, (e) => toast(e.message, 'err'));
+  run('adminReopenPayment', { no, reason: why }, 'Saving…').then((r) => { if (!sentToSecond(r)) toast(`${no} is back in Payments to check. A different admin confirms it.`, 'done'); if (again) again(); }, (e) => toast(e));
 }
 
 /** Restore (super admins), checked first (a dry run). slipShowsAll: the tick; asked when the app cannot see both amounts itself. */
@@ -51,14 +51,14 @@ async function restore(no, again, why, slipShowsAll = false) {
   const args = { no, reason: why, slipShowsAll };
   let r; try { r = await run('adminRestorePayment', { ...args, dryRun: true }, 'Checking…'); } catch (e) {
     if (notACopy(e.message) && await askSure(`${no} was not undone as a copy of another payment. ${reopenText(no)}`, 'Re-open: back to To do')) return reopen(no, again, why);
-    return toast(e.message, 'err');
+    return toast(e);
   }
   if (r.dry.proof.error) {
     if (r.dry.proof.needsTick && !slipShowsAll && await askSure(`${r.dry.proof.error} Does the slip show the full amount? Write the slip's amount in the reason too.`, 'The slip shows the full amount')) return restore(no, again, why, true);
-    return toast(r.dry.proof.error, 'err');
+    return toast(r.dry.proof.error, 'problem');
   }
   if (!(await askRestore(r.dry))) return;
-  run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'ok'); if (again) again(); }, (e) => toast(e.message, 'err'));
+  run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'done'); if (again) again(); }, (e) => toast(e));
 }
 
 /**
@@ -69,9 +69,9 @@ async function restore(no, again, why, slipShowsAll = false) {
 export async function bringBack(p, again, given = '') {
   const no = p && p.no; if (!no) return;
   const way = p.status ? backWay(p) : 'restore';
-  if (!way) return toast(backOff(p, { isSuper: superAdmin() }), 'err');
+  if (!way) return toast(backOff(p, { isSuper: superAdmin() }), 'hint');
   if (way === 'reopen') return reopen(no, again, given);
-  if (!superAdmin()) return toast(backOff(p, { isSuper: false }) || 'A super admin brings it back.', 'err');
+  if (!superAdmin()) return toast(backOff(p, { isSuper: false }) || 'A super admin brings it back.', 'hint');
   const why = given || await askText(`${LABEL}: ${no}?`, { label: 'Why was the undo a mistake? (kept in the log) A different full admin approves it.', reasons: 'superFix', value: 'Undone or rejected by mistake', ok: 'Check it' });
   if (!why) return;
   return restore(no, again, why);

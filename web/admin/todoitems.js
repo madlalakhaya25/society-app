@@ -25,7 +25,7 @@ import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
 import { fixTwo, asksOther, tapTwice } from './adminnav.js';
 import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
-import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
+import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond, notLoaded, stillHere } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
@@ -55,15 +55,15 @@ export function dblList(list) {
 export async function dblUndo(i, side) {
   const x = (S.todo.doubles || [])[i]; if (!x) return;
   const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
-  let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
+  let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e); }
   // 2.22.3: while the other one is still waiting, the question repeats the card's warning (reject that one instead).
   const got = await askUndo(p.no, r, { reason: sameMoney(other.no), pair: other.no, warn: undoWarnFor(p, other) }); if (!got) return;
   let file = null;
-  if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
+  if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e); } }
   run('adminUndoPayment', { no: p.no, reason: got.reason, ...(got.again ? { again: true } : { pair: other.no, memberWhy: got.memberWhy }), file }, 'Undoing…').then((res) => {
-    if (!sentToSecond(res)) toast(`${undoneWhere(p.no, res)}${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok');
+    if (!sentToSecond(res)) toast(`${undoneWhere(p.no, res)}${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`, 'done');
     return loadTodo().then(renderTodo);
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
 }
 /**
  * Reject the waiting payment of a pair (2.22.3): the same rejection as Reject in Payments to check (adminDecidePayment, full
@@ -79,9 +79,9 @@ export async function dblReject(i, side) {
   if (!got) return;
   if (got.withdraw) return withdrawSend(p, got.withdraw).then((ok) => ok && loadTodo().then(renderTodo)); // 2.93.0: recorded by mistake
   run('adminDecidePayment', { no: p.no, decision: 'rejected', ...got }, 'Rejecting…').then(() => {
-    toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'ok');
+    toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'done');
     return loadTodo().then(renderTodo);
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
 }
 /**
  * 2.55.6: the reason the member reads, chosen from the short list (payreasons.js), with the sentence under it. What the admin types
@@ -185,8 +185,8 @@ export function dblProof(key) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*,application/pdf';
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
-    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message, 'err'); }
-    run('adminDoubleProof', { key, file }, 'Saving…').then(() => { toast('Proof saved.'); return loadTodo().then(renderTodo); }, (e) => toast(e.message, 'err'));
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e); }
+    run('adminDoubleProof', { key, file }, 'Saving…').then(() => { toast('Proof saved.', 'done'); return loadTodo().then(renderTodo); }, (e) => toast(e));
   };
   inp.click();
 }
@@ -196,7 +196,7 @@ export async function dblKeep(i) {
   const got = x.line ? await askReasonLine(`${x.a.no} and ${x.b.no} are both real?`)
     : await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Why (if you like)', reasons: 'bothReal', ok: 'Both are real', required: false }).then((note) => (note == null ? null : { note }));
   if (got == null) return;
-  run('adminDoubleKeep', { a: x.a.no, b: x.b.no, ...got }, 'Saving…').then(() => { toast('Kept both'); return loadTodo().then(renderTodo); }, (e) => toast(e.message, 'err'));
+  run('adminDoubleKeep', { a: x.a.no, b: x.b.no, ...got }, 'Saving…').then(() => { toast('Kept both', 'done'); return loadTodo().then(renderTodo); }, (e) => toast(e));
 }
 /** Why both are real, and the bank statement line of the second payment. Resolves to { note, line } or null. */
 function askReasonLine(title) {
@@ -335,8 +335,8 @@ export async function payKind(i, method, btn) {
   try {
     await run('adminSetPayMethod', { no: x.no, method }, 'Saving…');
     x.method = method; x.methodChecked = { by: (S.me && S.me.name) || '', was: 'EFT' };
-    toast(method === 'EFT' ? `${x.no} stays EFT.` : `${x.no} is now a cash deposit.`);
-  } catch (e) { toast(e.message, 'err'); if (btn) btn.disabled = false; return; }
+    toast(method === 'EFT' ? `${x.no} stays EFT.` : `${x.no} is now a cash deposit.`, 'done');
+  } catch (e) { toast(e); if (btn) btn.disabled = false; return; }
   const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i);
   const l = $('pl' + i); if (l) l.innerHTML = slipLineHtml(x);
   const w = document.querySelector(`.card.pay[data-i="${i}"] .pwho`); if (w) w.innerHTML = `${esc(x.bp)}${!isDeposit(x.method) ? ' · ' + esc(methodLabel(x.method)) : ''} ${depositChip(x.method)}<span id="pwh${i}">${histPointer(histCount(x), i)}</span>`;
@@ -428,8 +428,8 @@ export async function robotAsk(i, btn) {
   try {
     const r = await run('adminRobotAsk', { no: x.no }, false);
     x.robotAsk = r.robotAsk;
-    toast(`${x.no} is first in the robot's list. Claude reads it at the next robot run.`);
-  } catch (e) { toast(e.message, 'err'); if (btn) { btn.disabled = false; btn.textContent = 'Robot, read this'; } return; }
+    toast(`${x.no} is first in the robot's list. Claude reads it at the next robot run.`, 'done');
+  } catch (e) { toast(e); if (btn) { btn.disabled = false; btn.textContent = 'Robot, read this'; } return; }
   const box = $('rb' + i); if (box) box.innerHTML = robotAskHtml(x, i, full());
   const f = document.querySelector(`details.payf[data-fold="p:${x.no}"] .robotasked`); if (f) f.hidden = false;
 }
@@ -466,16 +466,16 @@ export async function askClaude(t) {
   try {
     const r = await run('adminClaudeAsk', what === 'line' ? { what, key: ref, note } : { what, no: ref, note }, 'Asking…');
     t.disabled = true; t.textContent = `Asked (${r.no})`;
-    toast(`Asked (${r.no}). Claude answers in Approvals after its next run.`, 'ok');
-  } catch (e) { toast(e.message, 'err'); }
+    toast(`Asked (${r.no}). Claude answers in Approvals after its next run.`, 'done');
+  } catch (e) { toast(e); }
 }
 /** 2.93.0: withdraw it, the reason already given in the Reject box ("I recorded this by mistake"). */
 export async function withdrawSend(x, why) {
   try {
     const r = await run('adminWithdrawPayment', { no: x.no, why }, 'Withdrawing…');
-    toast(`${x.no} is withdrawn.${r.freed ? ` Its bank ${r.freed === 1 ? 'line is' : 'lines are'} free again.` : ''}`);
+    toast(`${x.no} is withdrawn.${r.freed ? ` Its bank ${r.freed === 1 ? 'line is' : 'lines are'} free again.` : ''}`, 'done');
     return true;
-  } catch (e) { toast(e.message, 'err'); return false; }
+  } catch (e) { toast(e); return false; }
 }
 /** The payments a pair on the Doubles page holds back from Confirm (adminDoubles stops), for this payment; null when none. */
 export function heldNow(x) {
@@ -491,9 +491,9 @@ export async function superConfirm(i) {
   const other = stuckWith(S.me.email, x); if (!other) return;
   const why = await askText(`Confirm ${x.no} (${R(x.amount)}) as super admin? You and ${other} both handled it, so neither of you can confirm it the normal way. Compare the slip and the bank line first.`, { label: 'Why, at least 10 letters (it goes in the log)', ok: 'Confirm it' });
   if (why == null) return;
-  if (why.trim().length < 10) return toast('Say why, in at least 10 letters.', 'err');
+  if (why.trim().length < 10) return toast('Say why, in at least 10 letters.', 'hint');
   const amountWhy = await askAmount(x); if (amountWhy == null) return;
-  try { await confirmNow(x, { superWhy: why.trim(), ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`); } catch (e) { toast(e.message, 'err'); }
+  try { await confirmNow(x, { superWhy: why.trim(), ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`, 'done'); } catch (e) { toast(e); }
   await loadTodo(); renderTodo();
 }
 /**
@@ -505,9 +505,9 @@ export async function bossConfirm(i) {
   const why = await askText(`Confirm top-up ${x.no} (${R(x.amount)}) yourself? Claude suggested it for you, so normally a different admin confirms it. Open the bank line and the slip and compare them first. Your name and reason are kept, and you are responsible for it.`,
     { label: `Why you confirm it yourself, at least ${OVERRIDE_MIN} letters (it goes in the log)`, ok: 'Confirm it', tick: OVERRIDE_TICK });
   if (why == null) return;
-  const bad = overrideProblem(why, true); if (bad) return toast(bad, 'err');
+  const bad = overrideProblem(why, true); if (bad) return toast(bad, 'hint');
   const amountWhy = await askAmount(x); if (amountWhy == null) return;
-  try { await confirmNow(x, { override: { why: why.trim(), own: true }, ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`); } catch (e) { toast(e.message, 'err'); }
+  try { await confirmNow(x, { override: { why: why.trim(), own: true }, ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`, 'done'); } catch (e) { toast(e); }
   await loadTodo(); renderTodo();
 }
 /**
@@ -518,7 +518,7 @@ export async function askAmount(x, said = '') {
   const wrong = said || amountStop(x); if (!wrong) return '';
   const why = await askText(`Check the amount of ${x.no}`, { label: `${wrong} If the slip is right, cancel and use "Slip shows a different amount?" on the payment. If ${R(x.amount)} is right, say why, in at least 10 letters (it goes in the log)`, ok: `${R(x.amount)} is right`, danger: true });
   if (why == null) return null;
-  if (why.trim().length < 10) { toast('Say why, in at least 10 letters. Nothing was confirmed.', 'err'); return null; }
+  if (why.trim().length < 10) { toast('Say why, in at least 10 letters. Nothing was confirmed.', 'hint'); return null; }
   return why.trim();
 }
 /** Confirm on the server; when it finds another amount this page did not know of (the bank line), ask why and send it once more. */
@@ -554,17 +554,17 @@ export async function claimFor(x, extra = {}) {
     if (r && r.by) {
       x.checking = { by: r.by, email: '(another admin)', at: r.at, until: r.until, seen: r.seen || null }; delete (S.mine || {})[x.no];
       const line = claimNow(x).line || `${r.by} is checking it`;
-      toast(`${x.no}: ${/[.!?]$/.test(line) ? line : line + '.'} Pick a different one.`);
+      toast(`${x.no}: ${/[.!?]$/.test(line) ? line : line + '.'} Pick a different one.`, 'hint');
       if ($('todolist')) renderTodo();
       return false;
     }
     if (r && r.mine) {
       (S.mine = S.mine || {})[x.no] = msOf(r.until); x.checking = { by: S.me.name || 'You', email: S.me.email, at: new Date(), until: r.until, seen: r.seen || null };
       beatStart(x.no);
-      if (r.tookOver) { toast(`${x.no} is yours now.`); if ($('todolist')) renderTodo(); }
+      if (r.tookOver) { toast(`${x.no} is yours now.`, 'done'); if ($('todolist')) renderTodo(); }
     }
     return true;
-  } catch (e) { if (extra.takeOver) toast(e.message, 'err'); return !extra.takeOver; }
+  } catch (e) { if (extra.takeOver) toast(e); return !extra.takeOver; }
 }
 /** Give back this admin's claim (moving to another payment, or leaving the list): the other admins can take it at once. */
 export function releaseClaim(no) {
@@ -608,7 +608,7 @@ async function beat() {
   if (r && r.by) {
     // Another admin took it after this admin's claim ended: it stays theirs, and this admin is told.
     x.checking = { by: r.by, email: '(another admin)', at: r.at, until: r.until, seen: r.seen || null };
-    toast(`${no}: ${r.text || `${r.by} is checking this now.`} Pick a different one.`);
+    toast(`${no}: ${r.text || `${r.by} is checking this now.`} Pick a different one.`, 'hint');
     if ($('todolist')) renderTodo();
   }
 }
@@ -655,7 +655,7 @@ export async function readProofFor(i, btn) {
     // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
     if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: proofFacts(x.read) }, (r) => {
       const m = [sameSlipMsg(x.no, r), ...((r && r.flags) || [])].filter(Boolean).join('; '); if (!m) return;
-      x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m, 'err'); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
+      x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m, 'problem'); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
     });
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
@@ -718,8 +718,8 @@ export async function decideCredit(i, ok) {
   if (note == null) return;
   run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
     noteDone({ key: `credit:${x.no}`, title: 'Money paid ahead', amount: Math.abs(x.amount), who: x.member || x.bp, code: x.no, how: ok ? 'Confirmed' : 'Rejected' });
-    S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Rejected'); renderTodo(); updateTitle();
-  }, (e) => toast(e.message, 'err'));
+    S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Rejected', 'done'); renderTodo(); updateTitle();
+  }, (e) => toast(e));
 }
 /** 2.89.0: on a cellphone change or a fix this super admin asked for and may confirm alone now. */
 const ALONE_ASK = '<p class="muted">You asked for this. You may confirm it alone: "Super admin confirms alone" is on. It is kept in the log.</p>';
@@ -740,8 +740,8 @@ export async function decideCell(i, ok) {
   const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCell', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCellDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
-    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; noteDone({ key: `cell:${x.no}`, title: 'New cellphone number', who: x.member || x.bp, code: x.no, how: ok ? 'Confirmed' : 'Rejected' }); toast(ok ? 'Changed' : 'Rejected'); renderTodo(); updateTitle();
-  }, (e) => toast(e.message, 'err'));
+    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; noteDone({ key: `cell:${x.no}`, title: 'New cellphone number', who: x.member || x.bp, code: x.no, how: ok ? 'Confirmed' : 'Rejected' }); toast(ok ? 'Changed' : 'Rejected', 'done'); renderTodo(); updateTitle();
+  }, (e) => toast(e));
 }
 /**
  * 2.31.0: a fix asked by one full admin, waiting for a different full admin (adminFixDecide). 2.34.0 (the owner's trim of 19 Dec
@@ -785,13 +785,13 @@ export async function decideFix(i, ok, btn) {
   if (ok) return sendFix(x, true, '');
   const note = await askText(`Reject ${x.no}?`, { label: 'Why? (the admin who asked sees this)', reasons: 'notFix', ok: 'Reject', danger: true });
   if (note == null) return;
-  if (!ok && note.trim().length < 3) return toast('Say why it is rejected.');
+  if (!ok && note.trim().length < 3) return toast('Say why it is rejected.', 'hint');
   return sendFix(x, ok, note);
 }
 function sendFix(x, ok, note) {
   return run('adminFixDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note, ...(ok && x.status === 'running' ? { again: true } : {}) }, 'Saving…').then((r) => {
-    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; noteDone({ key: `fix:${x.no}`, title: x.label || 'A fix', who: x.bp || '', code: x.no, how: ok ? 'Approved' : 'Rejected' }); toast(ok ? 'Approved and done' : 'Rejected'); renderTodo(); updateTitle();
-  }, (e) => { toast(e.message, 'err'); loadTodo().then(renderTodo, () => {}); });
+    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; noteDone({ key: `fix:${x.no}`, title: x.label || 'A fix', who: x.bp || '', code: x.no, how: ok ? 'Approved' : 'Rejected' }); toast(ok ? 'Approved and done' : 'Rejected', 'done'); renderTodo(); updateTitle();
+  }, (e) => { toast(e); loadTodo().then(renderTodo, () => {}); });
 }
 /**
  * What an approved fix answered, in a line (contributions owed again after an undo, what was undone from Claude's copies). 2.41.0:
@@ -837,11 +837,11 @@ export function codeCard(x, i) {
 }
 export function sendCode(i) {
   const x = S.todo.codes[i]; if (!x || x.sent) return;
-  run('adminMember', { bp: x.bp, op: 'link' }, 'Making a link…').then((r) => { x.sent = true; x.wa = r.wa; renderTodo(); updateTitle(); }, (e) => toast(e.message, 'err'));
+  run('adminMember', { bp: x.bp, op: 'link' }, 'Making a link…').then((r) => { x.sent = true; x.wa = r.wa; renderTodo(); updateTitle(); }, (e) => toast(e));
 }
 export function dismissCode(i) {
   const x = S.todo.codes[i]; if (!x) return;
-  run('adminMember', { bp: x.bp, op: 'dismissCodeRequest' }, 'Closing…').then(() => { S.todo.codes.splice(i, 1); renderTodo(); updateTitle(); }, (e) => toast(e.message, 'err'));
+  run('adminMember', { bp: x.bp, op: 'dismissCodeRequest' }, 'Closing…').then(() => { S.todo.codes.splice(i, 1); renderTodo(); updateTitle(); }, (e) => toast(e));
 }
 /** How long the member's family list would be once this change (and the ones before it for the same member) is approved. */
 /**
@@ -1213,13 +1213,13 @@ export function openReplace(i) {
 export function replaceCert(i) {
   const x = S.todo.requests[i]; if (!x) return;
   const f = $('rcfile' + i) && $('rcfile' + i).files[0], v = (id) => ($(id + i) ? $(id + i).value.trim() : '');
-  if (!f) return toast('Choose the new certificate first (a photo or PDF).');
-  if (!v('rcs') || !v('rcn')) return toast('Type the surname and the first names exactly as printed on the new certificate.');
-  if (v('rcr').length < 3) return toast('Say why the certificate is replaced.');
+  if (!f) return toast('Choose the new certificate first (a photo or PDF).', 'hint');
+  if (!v('rcs') || !v('rcn')) return toast('Type the surname and the first names\nExactly as printed on the new certificate.', 'hint');
+  if (v('rcr').length < 3) return toast('Say why the certificate is replaced.', 'hint');
   return fileForUpload(f).then((file) => run('adminReplaceCert', { no: x.no, file, certSurname: v('rcs'), certNames: v('rcn'), reason: v('rcr') }, 'Saving…')).then((r) => {
-    toast(`${r.text}${(r.same || []).length ? ` Look: ${r.same.join('; ')}.` : ''}`, r.held || (r.same || []).length ? 'err' : 'ok');
+    toast(`${r.text}${(r.same || []).length ? ` Look: ${r.same.join('; ')}.` : ''}`, r.held || (r.same || []).length ? 'problem' : 'done');
     return loadTodo().then(() => todoView('requests'));
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
 }
 /**
  * Reject, confirm, "Claude misread" or "I don't agree" on a name hold (adminNameHold). An ask to reject carries a reason for the
@@ -1231,18 +1231,18 @@ export function nameHoldAct(i, action) {
   const p = action === 'reject' ? 'hr' : 'h', box = (k) => ($(p + k + i) ? $(p + k + i).value : '');
   const certSurname = box('s'), certNames = box('n');
   const val = (id) => ($(id + i) ? $(id + i).value.trim() : '');
-  if (action === 'reject' && val('hrw').length < 5) { toast('Say why, for the second admin (for example what the family said).'); return $('hrw' + i) && reasonEl('hrw' + i).focus(); }
+  if (action === 'reject' && val('hrw').length < 5) { toast('Say why, for the second admin\nFor example what the family said.', 'hint'); return $('hrw' + i) && reasonEl('hrw' + i).focus(); }
   if (action === 'disagree') {
     const w = $('hdw' + i);
     if (w && w.hidden) { w.hidden = false; return reasonEl('hd' + i).focus(); }
-    if (val('hd').length < 5) { toast('Say why you do not agree.'); return $('hd' + i) && reasonEl('hd' + i).focus(); }
+    if (val('hd').length < 5) { toast('Say why you do not agree.', 'hint'); return $('hd' + i) && reasonEl('hd' + i).focus(); }
   }
   const extra = action === 'reject' ? { reason: val('hrw') } : action === 'disagree' ? { reason: val('hd') } : {};
   const go = () => run('adminNameHold', { no: x.no, action, certSurname, certNames, ...extra }, 'Saving…').then((r) => {
     toast(r.rejected ? `${x.no}: not accepted (two admins). The member can report the death again. Phone the family.` : r.cleared ? `${x.no}: the hold is cleared. A different full admin gives the final approval.`
-      : r.kept ? `${x.no}: kept on hold. The ask to reject is taken off.` : `${x.no}: a different full admin must confirm.`, 'ok');
+      : r.kept ? `${x.no}: kept on hold. The ask to reject is taken off.` : `${x.no}: a different full admin must confirm.`, r.rejected || r.cleared || r.kept ? 'done' : 'sent');
     return loadTodo().then(() => todoView('requests'));
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
   if (action !== 'confirm') return go();
   return askSure(`Confirm that the names on ${x.no} do not match? The member is then told, and can report the death again.`, 'Confirm').then((ok) => ok && go());
 }
@@ -1310,13 +1310,13 @@ function triedHtml(x, rej) {
 export function familyWa(i) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
   runBg('adminNameHold', { no: x.no, action: 'call', answer: 'whatsapp' }, () => {
-    toast(`${x.no}: WhatsApp saved. It stays here until the family answers.`, 'ok');
+    toast(`${x.no}: WhatsApp saved. It stays here until the family answers.`, 'done');
     return loadTodo().then(() => { if (S.tab === 'requests') renderTodo(); }, () => {});
   });
 }
 export function phonedDone(i) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
-  run('adminNameHold', { no: x.no, action: 'phoned' }, 'Saving…').then(() => { toast('Done', 'ok'); return loadTodo().then(() => todoView('phone')); }, (e) => toast(e.message, 'err'));
+  run('adminNameHold', { no: x.no, action: 'phoned' }, 'Saving…').then(() => { toast('Done', 'done'); return loadTodo().then(() => todoView('phone')); }, (e) => toast(e));
 }
 /**
  * What the family said on the phone (2.18.0, adminNameHold 'call'). "No answer" keeps the item here to try again. The other two
@@ -1326,13 +1326,13 @@ export function phonedDone(i) {
 export function phoneCall(i, answer) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
   return run('adminNameHold', { no: x.no, action: 'call', answer }, 'Saving…').then(async () => {
-    if (answer === 'no-answer') { toast('Saved: no answer. It stays here to try again later.', 'ok'); return loadTodo().then(() => todoView('phone')); }
+    if (answer === 'no-answer') { toast('Saved: no answer. It stays here to try again later.', 'done'); return loadTodo().then(() => todoView('phone')); }
     const newCert = answer === 'new-cert';
-    toast(newCert ? 'Saved. When the new certificate comes, put it on the request here: Replace the death certificate.' : 'Saved. Ask to reject it here: a different full admin confirms.', 'ok');
+    toast(newCert ? 'Saved. When the new certificate comes, put it on the request here: Replace the death certificate.' : 'Saved. Ask to reject it here: a different full admin confirms.', 'done');
     await todoView('requests');
     const k = (S.todo.requests || []).findIndex((y) => y.no === x.no);
     if (k >= 0) { if (newCert) openReplace(k); else openReject(k); }
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
 }
 /** A common reason chosen in any list (reasons.js): its words go in the text box, or Other shows the box to type in. */
 document.addEventListener('change', (ev) => {
@@ -1390,7 +1390,7 @@ export function slipLink(x) {
 }
 /** A chosen photo or PDF as { type, data } (base64). Photos over 250 KB are made smaller like on the member page (slipsize.js). */
 /** What the shared record form (record.js) needs from this page. */
-export const recDeps = { run: (...a) => run(...a), toast: (m, k) => toast(m, k), askSure: (...a) => askSure(...a), fileForUpload: (f) => fileForUpload(f) };
+export const recDeps = { run: (...a) => run(...a), toast: (...a) => toast(...a), askSure: (...a) => askSure(...a), fileForUpload: (f) => fileForUpload(f) };
 export function fileForUpload(f) {
   return new Promise((ok, bad) => {
     if (!/^(image\/(jpeg|png|webp|heic|heif)|application\/pdf)$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
@@ -1436,6 +1436,7 @@ export function checkingNow(x) {
 export async function openFile(path) {
   // Opening a payment's proof on To do claims it (app.js: phoneClaim; on a laptop the payment shown is claimed already).
   // 2.78.0: the link and the picture this page already has are used (slipkeep.js); a link near its end is asked again.
+  const here = stillHere();
   busy(true, 'Opening…');
   try {
     const r = await slips.link(path);
@@ -1444,7 +1445,7 @@ export async function openFile(path) {
     const src = await slips.picture(path);
     if (!src) { window.open(r.url, '_blank', 'noopener'); return; } // dropped while it was downloading
     openLightbox(src, path, r.url);
-  } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  } catch (e) { notLoaded(here, e, () => openFile(path)); } finally { busy(false); }
 }
 /** 2.66.0: a slip kept only in Google Drive: say so, with the link (a new tab opened after a wait is often blocked by the phone). */
 function driveNote(url) {

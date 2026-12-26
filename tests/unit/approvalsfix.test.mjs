@@ -53,12 +53,12 @@ test('a batch that does not reach the server stops the run and says what was don
   let calls = 0;
   const out = await sendInBatches('accept', rows, LIMITS, async (keys) => {
     calls++;
-    if (calls === 2) throw new Error('Could not reach the system. Check your signal.');
+    if (calls === 2) throw new Error('We could not reach the system. Check your signal.');
     return { results: keys.map((key) => ({ key, ok: true })) };
   });
   assert.strictEqual(calls, 2, 'nothing after the failed batch is sent');
   assert.deepStrictEqual([out.sent, out.n, out.stopped.from, out.stopped.to], [25, 60, 26, 50]);
-  assert.match(summaryText('accept', out), /^25 of 60 accepted\. Stopped at 26–50: Could not reach the system\. Check your signal\. Nothing after that was sent/);
+  assert.match(summaryText('accept', out), /^25 of 60 accepted\. Stopped at 26–50: We could not reach the system\. Check your signal\. Nothing after that was sent/);
   const all = await sendInBatches('accept', rows, LIMITS, async (keys) => ({ results: keys.map((key) => ({ key, ok: true })) }));
   assert.strictEqual(summaryText('accept', all), '60 of 60 accepted');
 });

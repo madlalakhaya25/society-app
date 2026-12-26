@@ -87,7 +87,7 @@ function audit() {
   // Nothing may sit on top of something else: two buttons, links, fields or labels whose boxes overlap (unless one is inside the other, or it is a count badge or a fixed bar).
   {
     const label = (e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '')) + ':' + (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 18);
-    const els = [...document.querySelectorAll('button,a,input,select,textarea,label,summary')].filter((e) => visible(e) && !e.closest('.badge,.nudge,.nb,[aria-hidden=true],.sr,.sr-only') && getComputedStyle(e).position !== 'fixed' && !e.closest('#botnav,#toast,#undo,#failnote,#ap-bar') && !(e.tagName === 'SUMMARY' ? (e.parentElement && e.parentElement.parentElement && e.parentElement.parentElement.closest('details:not([open])')) : e.closest('details:not([open])')) && !e.classList.contains('pwbtn') && e.getBoundingClientRect().width > 2 && e.getBoundingClientRect().height > 2);
+    const els = [...document.querySelectorAll('button,a,input,select,textarea,label,summary')].filter((e) => visible(e) && !e.closest('.badge,.nudge,.nb,[aria-hidden=true],.sr,.sr-only') && getComputedStyle(e).position !== 'fixed' && !e.closest('#botnav,#pops,#ap-bar') && !(e.tagName === 'SUMMARY' ? (e.parentElement && e.parentElement.parentElement && e.parentElement.parentElement.closest('details:not([open])')) : e.closest('details:not([open])')) && !e.classList.contains('pwbtn') && e.getBoundingClientRect().width > 2 && e.getBoundingClientRect().height > 2);
     const rects = els.map((e) => e.getBoundingClientRect());
     let found = 0;
     for (let i = 0; i < els.length && found < 3; i++) for (let j = i + 1; j < els.length && found < 3; j++) {
@@ -293,7 +293,7 @@ function audit() {
     const moved = await a.evaluate(() => (document.querySelector('.srow.on') || {}).dataset?.sel);
     await a.keyboard.press('r'); await a.waitForSelector('#ask-w', { timeout: 3000 }).catch(() => {}); // 2.55.6: the reason the member reads, first
     await a.selectOption('#ask-w', 'slip').catch(() => {}); await shot(a, 'a-reject-why'); await a.click('#ask-ok').catch(() => {}); await a.waitForTimeout(200);
-    const after = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, undo: !!document.getElementById('undo') }));
+    const after = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, undo: !!document.querySelector('#pops .pop.undo') }));
     await a.click('[data-undo]').catch(() => {}); await a.waitForTimeout(200);
     const back = await a.evaluate(() => document.querySelectorAll('.srow').length);
     if (!(k.rows >= 2 && k.on === '0' && moved === '1' && after.rows === k.rows - 1 && after.undo && back === k.rows)) { payBad = true; console.log('LAPTOP KEYS: expected rows, arrow to move, R to reject with Undo; got ' + JSON.stringify({ k, moved, after, back })); }

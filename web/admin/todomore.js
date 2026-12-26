@@ -32,7 +32,7 @@ const who = (r) => ({ n: r.n, bp: r.bp, hold: !!r.hold, link: S.payLinks[r.bp] }
 export const scoreLine = (s) => (s && s.reminded ? `${s.reminded} reminded, ${s.paid} paid (last 7 days)` : '');
 const msgFor = (r) => callRemindMsg(r.call, who(r), r.owesCalls);
 /** Reload the extra lists and draw the list again. */
-async function again() { try { await loadExtras(true); } catch (e) { toast(e.message, 'err'); } renderTodo(); }
+async function again() { try { await loadExtras(true); } catch (e) { toast(e); } renderTodo(); }
 
 /** The list for one of the parts (remind, extra, payerlinks), or null for another. */
 export function moreHtml(tab) {
@@ -60,33 +60,33 @@ export function moreWire(box, tab) {
     (e) => run('adminMarkReminded', { callId: e.r.callId, bp: e.r.bp }, false).then(() => { e.r.reminded = true; }, () => {}));
   // 2.81.0: "+ Pay link": their own pay link (a new one stops the one before); the row's Remind then carries it.
   box.querySelectorAll('[data-rpl]').forEach((b) => { b.onclick = () => run('adminPayLink', { op: 'make', bp: b.dataset.rpl }, 'Making a link…')
-    .then((l) => { S.payLinks[b.dataset.rpl] = l; renderTodo(); }, (e) => toast(e.message, 'err')); });
+    .then((l) => { S.payLinks[b.dataset.rpl] = l; renderTodo(); }, (e) => toast(e)); });
   box.querySelectorAll('[data-xtra]').forEach((b) => { b.onclick = async () => {
     const a = m.extra[Number(b.dataset.xtra)]; if (!a) return;
     const give = b.dataset.d === 'give';
     // 2.34.0: one tap to give it (any full admin); refusing asks why, as before.
     const note = give ? '' : await askText(`Refuse extra time for ${a.bp}?`, { label: 'Why? (kept in the activity log)', reasons: 'notExtra', ok: 'Refuse', required: false });
     if (note === null) return;
-    run('adminExtraTime', { op: give ? 'give' : 'refuse', id: a.id, note }, 'Saving…').then(() => { toast(give ? `Extra time given: no hold for ${a.callId} until ${fmtWhen(a.until)}.` : 'Saved.'); noteDone({ key: `extra:${a.id}`, title: 'Extra days to pay', who: a.bp, code: a.callId, how: give ? 'Given' : 'Refused' }); again(); }, (e) => toast(e.message, 'err'));
+    run('adminExtraTime', { op: give ? 'give' : 'refuse', id: a.id, note }, 'Saving…').then(() => { toast(give ? `Extra time given: no hold for ${a.callId} until ${fmtWhen(a.until)}.` : 'Saved.', 'done'); noteDone({ key: `extra:${a.id}`, title: 'Extra days to pay', who: a.bp, code: a.callId, how: give ? 'Given' : 'Refused' }); again(); }, (e) => toast(e));
   }; });
   // 2.36.0: one payer at a time. Yes: every BP number waiting goes into one payer (one tap). Not this one: that BP number, asks why.
   const item = (i) => (m.payerLinks || [])[Number(i)];
   box.querySelectorAll('[data-pyes]').forEach((b) => { b.onclick = () => {
     const it = item(b.dataset.pyes); if (!it) return;
     const keys = (it.bps || []).flatMap((r) => r.keys || []);
-    run('adminPayerDecide', { keys, decision: 'confirm' }, 'Saving…').then((r) => { toast(`Saved: ${r.id} pays for ${(it.bps || []).map((x) => x.bp).join(', ')}.`); noteDone({ key: `payer:${r.id}`, title: 'Who pays for whom', who: (it.bps || []).map((x) => x.bp).join(', '), code: r.id, how: 'Confirmed' }); again(); }, (e) => toast(e.message, 'err'));
+    run('adminPayerDecide', { keys, decision: 'confirm' }, 'Saving…').then((r) => { toast(`Saved: ${r.id} pays for ${(it.bps || []).map((x) => x.bp).join(', ')}.`, 'done'); noteDone({ key: `payer:${r.id}`, title: 'Who pays for whom', who: (it.bps || []).map((x) => x.bp).join(', '), code: r.id, how: 'Confirmed' }); again(); }, (e) => toast(e));
   }; });
   box.querySelectorAll('[data-pnot]').forEach((b) => { b.onclick = async () => {
     const [i, j] = b.dataset.pnot.split(':'), it = item(i), r = it && (it.bps || [])[Number(j)];
     if (!r || !(r.keys || []).length) return;
     const note = await askText(`${it.label} does not pay for ${r.bp}?`, { label: 'Why? (optional)', reasons: 'notPayer', ok: 'Not this member', required: false });
     if (note === null) return;
-    run('adminPayerDecide', { keys: r.keys, decision: 'reject', note }, 'Saving…').then(() => { toast('Saved: it will not be suggested again.'); noteDone({ key: `payer:${r.bp}`, title: 'Who pays for whom', who: r.bp, code: '', how: 'Not this member' }); again(); }, (e) => toast(e.message, 'err'));
+    run('adminPayerDecide', { keys: r.keys, decision: 'reject', note }, 'Saving…').then(() => { toast('Saved: it will not be suggested again.', 'done'); noteDone({ key: `payer:${r.bp}`, title: 'Who pays for whom', who: r.bp, code: '', how: 'Not this member' }); again(); }, (e) => toast(e));
   }; });
   const tidy = box.querySelector('#py-tidy');
   if (tidy) tidy.onclick = () => twoStep(tidy, () => run('adminPayerTidy', {}, 'Saving…').then((r) => {
-    toast(`Linked ${r.linked}, closed ${r.closed}.${r.left ? ` ${r.left} left: tap again.` : ''}`); again();
-  }, (e) => toast(e.message, 'err')));
+    toast(`Linked ${r.linked}, closed ${r.closed}.${r.left ? ` ${r.left} left: tap again.` : ''}`, 'done'); again();
+  }, (e) => toast(e)));
 }
 
 /* ---------- 2.84.2: Claude's flags on the cards they are about (claudeflags.js draws them) ---------- */
@@ -128,8 +128,8 @@ async function dismiss(id, box) {
     S.cflags = null; S.cflagsAll = null;
     const card = box.querySelector(`[data-flag="${id}"]`);
     if (card) card.outerHTML = `<p class="msg ok">${esc(id)} dismissed. It is kept in the activity log.</p>`;
-    toast(`${id} dismissed.`);
-  } catch (e) { toast(e.message, 'err'); }
+    toast(`${id} dismissed.`, 'done');
+  } catch (e) { toast(e); }
 }
 
 /* ---------- the member page (full admins): Paid by, Claude's warnings, extra time ---------- */
@@ -166,6 +166,6 @@ export async function memberMore(bp, m, box) {
   const go = $('xt-go');
   // 2.56.1: the reason is checked here first (the server asks for a few words), with the words under the box.
   if (go) go.onclick = () => pageCheck([['xt-r', 'letters:5', 'Choose why, or type it in a few words.']]) && run('adminExtraTime', { op: 'ask', bp, callId: $('xt-c').value, days: Number($('xt-d').value), reason: $('xt-r').value }, 'Saving…')
-    .then((r) => { toast(`Extra time given: no hold for it until ${fmtWhen(r.until)}.`); memberMore(bp, m, box); }, (e) => toast(e.message, 'err'));
+    .then((r) => { toast(`Extra time given: no hold for it until ${fmtWhen(r.until)}.`, 'done'); memberMore(bp, m, box); }, (e) => toast(e));
 }
 

@@ -61,7 +61,7 @@
 import { esc, R, nameCase, fmtDate } from './format.js';
 import { S, $ } from './state.js';
 import { icon } from './ui.js';
-import { view, loading, run, toast, twoStep, loadTodo, loadExtras, roster } from './shell.js';
+import { view, loading, run, toast, twoStep, loadTodo, loadExtras, roster, notLoaded } from './shell.js';
 import { sendInBatches, summaryText, afterStopText, isMark } from './apbatch.js';
 import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, skipNote, DROP_WHY, dropProblem, dropRows, dropAsk, mineOf, UNACCEPT_STEP } from './apwarn.js';
 import { askText, fixCard, cellCard, creditCard } from './todoitems.js';
@@ -106,12 +106,12 @@ export function approvalsView({ at = '', from = '' } = {}) {
 }
 /** The inbox with To do's lists, then the extras (2.63.1: never the heavy reads at the same moment), then the members' names. */
 async function readAll(still) {
-  await Promise.all([load(), loadTodo().catch((e) => toast(e.message, 'err'))]);
+  await Promise.all([load(), loadTodo().catch((e) => notLoaded(still, e, () => approvalsView({ at: tab, from: S.tab === 'confirm' ? 'confirm' : '' })))]);
   if (!still()) return;
   paint(last || {});
   await loadWaitMoney(true); // 2.92.6: Claude's seen marks and other money waiting (two small reads, after the heavy ones)
   if (!still()) return;
-  await loadExtras().catch((e) => toast(e.message, 'err'));
+  await loadExtras().catch((e) => toast(e));
   if (!still()) return;
   reading = false; paint(last || {});
   const el = goTo && $(`apsec-${goTo}`); goTo = '';
@@ -432,7 +432,7 @@ function evHtml(ev) {
   return `${slips || '<p class="muted">No slip.</p>'}${lines || '<p class="muted">No saved bank line.</p>'}${facts}`;
 }
 
-const failed = (e) => toast(e.message, 'err');
+const failed = (e) => toast(e);
 /** Which went through and why the others did not. */
 /**
  * 2.88.2 (the owner, 25 Dec 2026: "so many errors"): after a run, one tidy line ("18 accepted · 7 not done") and a fold with each row
@@ -450,7 +450,7 @@ function said(out, word, stopText = '') {
     ${bad.length ? `<details class="fold"><summary>${esc(`Why ${bad.length} ${bad.length === 1 ? 'was' : 'were'} not done`)}</summary>
       ${real.length ? `<ul class="msg err">${real.map(row).join('')}</ul>` : ''}${bad.length > real.length ? `<ul class="muted">${bad.filter((x) => x.harmless).map(row).join('')}</ul>` : ''}</details>` : ''}
     ${good.length ? `<details class="fold"><summary>${esc(`The ${good.length} ${word}`)}</summary><p class="muted">${esc(good.map((x) => x.key.split(':')[1]).join(', '))}</p></details>` : ''}</div>`;
-  toast(head, out.stopped || real.length ? 'err' : 'ok');
+  toast(head, out.stopped || real.length ? 'problem' : good.length ? 'done' : 'hint');
 }
 /** How a decided row reads in Done. */
 const HOW = { accept: 'Accepted', confirm: 'Confirmed', reject: 'Turned down', unaccept: 'Accept taken back' };
@@ -461,7 +461,7 @@ const batchWords = (word, good, bad, already = 0) => `${good} ${word}${already ?
  * A batch that does not reach the server (or is refused as a whole) stops it: the page says what was done. Then the inbox is read again.
  */
 function send(step, keys, b, extra = {}, { asked = false } = {}) {
-  if (!keys.length) return toast('Tick at least one.');
+  if (!keys.length) return toast('Tick at least one.', 'hint');
   const word = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down', unaccept: 'taken back' }[step];
   const byKey = new Map(tickRows().map((r) => [r.key, r]));
   const rows = [...keys.filter((k) => !isMark(k)), ...keys.filter(isMark)].map((k) => byKey.get(k) || { key: k, changes: 'money' }); // 2.93.3: seen marks last, so the calls are few
@@ -479,7 +479,7 @@ function send(step, keys, b, extra = {}, { asked = false } = {}) {
           count();
           const rest = keys.filter((k) => !out.has(k));
           if (rest.length) send(step, rest, b, extra, { asked: true });
-          else toast(`Left out ${out.size}. Nothing was accepted.`);
+          else toast(`Left out ${out.size}. Nothing was accepted.`, 'hint');
         }
       });
       return;
@@ -548,7 +548,7 @@ async function confirmOver(keys, k, b) {
   const why = await askText(`${q.title} ${q.text}`, { label: `Why you confirm them yourself, at least ${OVERRIDE_MIN} letters (it goes in the log)`, ok: 'Confirm', tick: OVERRIDE_TICK });
   if (why == null) return;
   // 2.88.7: also refused here, before anything is sent, when the reason holds a cellphone, ID or account number (the server's words).
-  const bad = overrideProblem(why, true); if (bad) return toast(bad, 'err');
+  const bad = overrideProblem(why, true); if (bad) return toast(bad, 'hint');
   send('confirm', keys, b, { ov: { why: why.trim(), own: true } }, { asked: true });
 }
 
@@ -561,7 +561,7 @@ async function dropRepairs(rows, b) {
   const q = dropAsk(rows);
   const why = await askText(q.title, { label: 'Why? (kept in the log)', value: DROP_WHY, ok: q.ok });
   if (why == null) return;
-  const bad = dropProblem(why); if (bad) return toast(bad, 'err');
+  const bad = dropProblem(why); if (bad) return toast(bad, 'hint');
   send('reject', rows.map((r) => r.key), b, { why: why.trim() }, { asked: true });
 }
 
@@ -577,19 +577,19 @@ function turnDown(key) {
   document.querySelectorAll('#ap [data-aptick]').forEach((c) => { c.checked = ticked.has(c.dataset.aptick); });
   count(); openDown(true);
   const n = $('ap-down').querySelector('button'); if (n) n.focus({ preventScroll: true });
-  toast('Choose why it is turned down: Wrong record, Already fixed or Not sure.');
+  toast('Choose why it is turned down\nWrong record, Already fixed or Not sure.', 'hint');
 }
 /** 2.88.9: a super admin takes back another admin's accept, with a reason (the question is the second step); the inbox is then read again. */
 async function takeBack(key) {
   const why = await askText('Take back this accept?', { label: `Why, at least ${OVERRIDE_MIN} letters (it goes in the log)`, ok: 'Take back' });
   if (why == null) return;
-  const bad = unacceptProblem(why); if (bad) return toast(bad, 'err');
+  const bad = unacceptProblem(why); if (bad) return toast(bad, 'hint');
   let r;
   try { r = await run('adminProposalDecide', { step: 'unaccept', no: key.split(':')[1], why: why.trim() }, 'Saving…'); } catch (e) { return failed(e); }
   const no = ((r && r.results) || []).find((x) => !x.ok);
   ticked.clear(); openKey = '';
   await load();
-  toast(no ? no.error : 'Accept taken back. It waits to be accepted again.', no ? 'err' : 'ok');
+  toast(no ? no.error : 'Accept taken back. It waits to be accepted again.', no ? 'problem' : 'done');
 }
 /** Open a row in place (the one that was open closes), or close it. */
 function toggle(key) {
@@ -649,10 +649,10 @@ function wireRows(box, o) {
   box.querySelectorAll('[data-apother]').forEach((b) => {
     const no = b.dataset.apother, it = () => items.find((x) => x.key === `other:${no}`);
     b.onclick = b.dataset.step === 'confirm'
-      ? () => twoStep(b, () => run('adminOtherDecide', { no, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); if (it()) decidedHere(it(), 'Confirmed'); }, (e) => toast(e.message, 'err')))
+      ? () => twoStep(b, () => run('adminOtherDecide', { no, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.', 'done'); if (it()) decidedHere(it(), 'Confirmed'); }, (e) => toast(e)))
       : async () => {
         const note = await askText('Reject this?', { label: 'Why? (the admin who recorded it sees this)', reasons: 'notOther', ok: 'Reject', danger: true }); if (!note) return;
-        run('adminOtherDecide', { no, decision: 'rejected', note }, 'Saving…').then(() => { toast('Rejected'); if (it()) decidedHere(it(), 'Rejected'); }, (e) => toast(e.message, 'err'));
+        run('adminOtherDecide', { no, decision: 'rejected', note }, 'Saving…').then(() => { toast('Rejected', 'done'); if (it()) decidedHere(it(), 'Rejected'); }, (e) => toast(e));
       };
   });
 }
@@ -673,16 +673,16 @@ function wire(o) {
   const acc = $('ap-accept');
   if (acc) acc.onclick = () => {
     const keys = [...ticked].filter((k) => tickRows().some((r) => r.key === k && r.tick === 'accept')), note = skipped();
-    if (note) toast(note);
+    if (note) toast(note, 'hint');
     if (keys.length || !note) send('accept', keys, acc);
   };
   const conf = $('ap-confirm');
   if (conf) conf.onclick = () => {
     const keys = [...ticked].filter((k) => tickRows().some((r) => r.key === k && r.tick === 'confirm'));
     const notOpen = keys.filter(unopened), note = skipped();
-    if (notOpen.length) return toast(`Open ${notOpen.map((k) => k.split(':')[1]).slice(0, 5).join(', ')} first: tap each line.`);
-    if (note) toast(note);
-    if (!keys.length) { if (!note) toast('Tick at least one.'); return; }
+    if (notOpen.length) return toast(`Open ${notOpen.map((k) => k.split(':')[1]).slice(0, 5).join(', ')} first\nTap each line.`, 'hint');
+    if (note) toast(note, 'hint');
+    if (!keys.length) { if (!note) toast('Tick at least one.', 'hint'); return; }
     const k = keys.filter((x) => (o.rows || []).some((r) => r.key === x && r.over)).length;
     if (!k) return send('confirm', keys, conf);
     // 2.88.6: one reason and one tick for every row confirmed as the admin Claude works for; the others go through as usual.
@@ -696,7 +696,7 @@ function wire(o) {
   const unacc = $('ap-unaccept');
   if (unacc) unacc.onclick = () => {
     const keys = [...ticked].filter((k) => (o.rows || []).some((r) => r.key === k && r.tick === 'unaccept'));
-    if (!keys.length) return toast('Tick the ones you accepted first ("Tick the ones you accepted").');
+    if (!keys.length) return toast('Tick the ones you accepted first\nUse "Tick the ones you accepted".', 'hint');
     send('unaccept', keys, unacc);
   };
   box.querySelectorAll('[data-apdropall]').forEach((b) => {

@@ -19,12 +19,12 @@ export function wireOtherUndo(root, again) {
     const no = b.dataset.ou;
     // 2.91.1, the review of #356: checked first, so the box says which bank lines it explains (or why it cannot be undone).
     let bank = '';
-    try { bank = (await run('adminOtherUndo', { no, dry: true }, 'Checking…')).bank || ''; } catch (e) { return toast(e.message, 'err'); }
+    try { bank = (await run('adminOtherUndo', { no, dry: true }, 'Checking…')).bank || ''; } catch (e) { return toast(e); }
     const why = await askText(`Undo ${no}? A new entry takes its money back out of the ledger; ${no} stays in the history as undone. ${bank ? `${bank} ` : ''}${aloneNow() ? 'You approve it next in Approvals.' : 'A different full admin approves it in Approvals. Nothing changes before that.'}`,
       { label: 'Why? (kept in the log; no phone, ID or account numbers)', reasons: 'undoOther', ok: `Ask to undo ${no}`, danger: true });
     if (why == null) return;
     const bad = undoWhyError(why);
-    if (bad) return toast(bad, 'err');
-    run('adminOtherUndo', { no, reason: why }, 'Sending…').then((r) => { toast(r.note || `Asked (${r.no}).`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+    if (bad) return toast(bad, 'hint');
+    run('adminOtherUndo', { no, reason: why }, 'Sending…').then((r) => { toast(r.note || `Asked (${r.no}).`, 'sent'); again(); }, (e) => toast(e));
   }; });
 }

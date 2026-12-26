@@ -38,8 +38,8 @@ export async function payersView() {
   S.cur = 'payers';
   $('py-q').oninput = () => paint();
   $('pa-go').onclick = () => run('adminPayerSave', { op: 'add', bp: $('pa-bp').value, payer: { name: $('pa-n').value, bank: $('pa-b').value, last4: $('pa-l').value, ref: $('pa-r').value } }, 'Saving…')
-    .then((r) => { toast(`Added ${r.id}.`); payersView(); }, (e) => toast(e.message, 'err'));
-  try { ALL = await run('adminPayers', {}, false); } catch (e) { ALL = null; toast(e.message, 'err'); }
+    .then((r) => { toast(`Added ${r.id}.`, 'done'); payersView(); }, (e) => toast(e));
+  try { ALL = await run('adminPayers', {}, false); } catch (e) { ALL = null; toast(e); }
   paint();
   $('py-mem').ontoggle = () => { if ($('py-mem').open && !$('py-memlist').innerHTML) memory(); };
 }
@@ -58,7 +58,7 @@ async function memory() {
   box.innerHTML = memoryHtml(r.rows) + (r.more ? `<p class="muted">And ${r.more} more.</p>` : '');
   box.querySelectorAll('[data-forget]').forEach((b) => { b.onclick = () => {
     const m = r.rows[Number(b.dataset.forget)], bp = b.dataset.bp;
-    twoStep(b, () => run('adminPayerForget', { key: m.key, bp }, 'Saving…').then(() => { toast(`Forgotten: ${bp}.`); memory(); }, (e) => toast(e.message, 'err')));
+    twoStep(b, () => run('adminPayerForget', { key: m.key, bp }, 'Saving…').then(() => { toast(`Forgotten: ${bp}.`, 'done'); memory(); }, (e) => toast(e)));
   }; });
 }
 
@@ -88,12 +88,12 @@ function paint() {
   const P = (b, k) => ALL.payers[Number(b.dataset[k])];
   box.querySelectorAll('[data-link]').forEach((b) => { b.onclick = () => {
     const p = P(b, 'link'), i = b.dataset.link;
-    run('adminPayerSave', { op: 'link', id: p.id, bp: $('pl-bp' + i).value }, 'Saving…').then(() => { toast('Saved'); payersView(); }, (e) => toast(e.message, 'err'));
+    run('adminPayerSave', { op: 'link', id: p.id, bp: $('pl-bp' + i).value }, 'Saving…').then(() => { toast('Saved', 'done'); payersView(); }, (e) => toast(e));
   }; });
   box.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => {
     const p = P(b, 'edit'), i = b.dataset.edit, lines = (id) => $(id).value.split('\n').map((x) => x.trim()).filter(Boolean);
     run('adminPayerSave', { op: 'edit', id: p.id, payer: { bank: $('pe-b' + i).value, last4: $('pe-l' + i).value, names: lines('pe-n' + i), refs: lines('pe-r' + i) } }, 'Saving…')
-      .then(() => { toast('Saved'); payersView(); }, (e) => toast(e.message, 'err'));
+      .then(() => { toast('Saved', 'done'); payersView(); }, (e) => toast(e));
   }; });
   // Taking a member off a payer: asked twice (twoStep), with the reason kept on the payer.
   box.querySelectorAll('[data-unlink]').forEach((b) => { b.onclick = (ev) => {
@@ -102,7 +102,7 @@ function paint() {
     twoStep(b, async () => {
       const why = await askText(`Take ${bp} off ${p.id}?`, { label: 'Why (kept with the payer)', reasons: 'unlink', ok: 'Take off', danger: true });
       if (!why) return;
-      run('adminPayerSave', { op: 'unlink', id: p.id, bp, reason: why }, 'Saving…').then(() => { toast('Taken off'); payersView(); }, (e) => toast(e.message, 'err'));
+      run('adminPayerSave', { op: 'unlink', id: p.id, bp, reason: why }, 'Saving…').then(() => { toast('Taken off', 'done'); payersView(); }, (e) => toast(e));
     });
   }; });
 }
@@ -123,5 +123,5 @@ export function extraTimeHtml() {
 
 export function extraTimeWire() {
   if ($('t-xs')) $('t-xs').onclick = () => run('adminSetExtraTime', { on: $('t-xon').value === '1', maxDays: Number($('t-xmax').value) }, 'Saving…')
-    .then((r) => { S.soc.extraTime = r.settings; toast('Saved'); $('ss-extra').querySelector('summary small').textContent = extraState($('t-xon').value === '1', Number($('t-xmax').value)); }, (e) => toast(e.message, 'err'));
+    .then((r) => { S.soc.extraTime = r.settings; toast('Saved', 'done'); $('ss-extra').querySelector('summary small').textContent = extraState($('t-xon').value === '1', Number($('t-xmax').value)); }, (e) => toast(e));
 }

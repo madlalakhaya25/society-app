@@ -111,7 +111,7 @@ test('item 2: the phone\'s Back closes an open sheet and the page stays; a sheet
   }
   assert.match(src('app.js'), /const sheet = SHEETS\.pop\(\);\n\s*if \(sheet === 'sheet'\) \{ cancelSheet\(\); return; \}/);
   assert.match(src('todo.js'), /findIndex\(\(p\) => p\.no === x\.no\)/);
-  assert.match(src('todo.js'), /toast\(goneWords\(x\.no\), 'err'\)/);
+  assert.match(src('todo.js'), /toast\(goneWords\(x\.no\), 'problem'\)/);
   assert.match(src('todo.js'), /S\.cur !== 'todo' \|\| \$\('ask'\)\) return;/, 'the list is not read again under an open sheet');
   assert.match(src('sw.js'), /'adminux\.js', 'sheet\.js'/);
 });

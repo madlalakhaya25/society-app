@@ -18,11 +18,12 @@ export async function bookIn(x, again) {
   const why = await askText('Book this line in Money out, as money in with no member?', { label: 'What is it? For example: bank interest. Kept in the log.', ok: 'Suggest' });
   if (why == null) return;
   const row = inRow(x, why);
-  if (!row) return toast('Only one line of money in can be booked this way.', 'err');
+  if (!row) return toast('Only one line of money in can be booked this way.', 'hint');
   run('adminBookOutSuggest', { rows: [row] }, 'Saving…').then((r) => {
     const no = (r && r.refused) || [];
-    if (no.length) return toast(no[0].why, 'err');
-    toast(((r && r.skipped) || []).length ? 'Already suggested.' : 'Suggested. In Checks on all records, Money out: check it, then send it for approval.', 'info');
+    if (no.length) return toast(no[0].why, 'problem');
+    const old = ((r && r.skipped) || []).length > 0;
+    toast(old ? 'Already suggested.' : 'Suggested. In Checks on all records, Money out: check it, then send it for approval.', old ? 'hint' : 'done');
     if (again) again();
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
 }

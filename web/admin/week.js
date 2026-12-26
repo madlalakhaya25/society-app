@@ -49,7 +49,7 @@ export async function weekView() {
     ${w.admins.length ? w.admins.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b><br><span class="muted">${a.d7.decided} decided (${a.d30.decided}) · ${mins(a.d7.medianMinutes)} (${mins(a.d30.medianMinutes)}) · ${a.d7.takeovers} take-overs (${a.d30.takeovers}) · ${a.d7.reminders} reminders (${a.d30.reminders})</span></span></div>`).join('') : '<p class="muted">Nothing decided yet.</p>'}</details>
     ${S.me && S.me.owner ? '<p class="muted">Admin workload, busy hours, funnels, most used screens and refusals are in More, App health.</p>' : ''}`;
   $('wk-copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(w.text); toast('Copied. Paste it in WhatsApp.'); } catch (e) { toast('Could not copy: use Share on WhatsApp.', 'err'); }
+    try { await navigator.clipboard.writeText(w.text); toast('Copied. Paste it in WhatsApp.', 'done'); } catch (e) { toast('Could not copy: use Share on WhatsApp.', 'problem'); }
   };
   // 2.84.2: Claude's month in numbers (adminClaudeFlags op month), read only when the fold is opened or the month changes.
   const cm = $('wk-cm'), cmm = $('wk-cmm');

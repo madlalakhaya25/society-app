@@ -8,7 +8,7 @@
 import { db, collection, query, where, orderBy, limit, getDocs, admin } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, nameCase, first } from './format.js';
 import { $, sp, S, full, superAdmin } from './state.js';
-import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck, loadExtras, stillHere } from './shell.js';
+import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck, loadExtras, stillHere, notLoaded } from './shell.js';
 import { addMemberAsk, roleWord, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
 import { ring, rowsNow, loadApprovals, approvalTabs, approvalsSub } from './todo.js';
 import { loadMoneyCheck, moneyLine } from './nightcheck.js';
@@ -167,7 +167,7 @@ export async function callsView() {
     calls = (await getDocs(query(collection(db, sp() + '/calls'), orderBy('openedAt', 'desc'), limit(30)))).docs.map((d) => d.data());
     // Who owes each contribution is worked out on the server (the member list stays there).
     if (calls.length) fig = (await roster('calls', { ids: calls.map((c) => c.id), owing: true })).calls;
-  } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  } catch (e) { toast(e); } finally { busy(false); }
   // Full admins: money paid ahead and the bank lines not linked to a member (the number on "Check the bank statement"). 2.32.0:
   // payouts with no proof after 7 days are in To do > Support requests (Family payment proof, 2.34.0); the families to pay are counted from
   // the To do lists (approved requests), read now if they were not read yet.
@@ -226,7 +226,7 @@ export async function logView() {
   busy(true);
   let rows = [], more = false;
   const page = async (before) => (await getDocs(query(collection(db, sp() + '/log'), ...(before ? [where('at', '<', { $date: new Date(before).toISOString() })] : []), orderBy('at', 'desc'), limit(LOG_PAGE)))).docs.map((d) => d.data());
-  try { rows = await page(); more = rows.length >= LOG_PAGE; } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  try { rows = await page(); more = rows.length >= LOG_PAGE; } catch (e) { notLoaded(here, e, logView); } finally { busy(false); }
   if (!here()) return;
   view(`<section>${backMore()}<h1>Activity log</h1>
     <div class="card logf"><label for="lg-q">Find</label><input id="lg-q" type="search" placeholder="Payment number or action" autocomplete="off">
@@ -249,7 +249,7 @@ export async function logView() {
   $('lg-more').onclick = async () => {
     const last = rows[rows.length - 1], at = last && last.at && (last.at.toMillis ? last.at.toMillis() : Date.parse(last.at));
     if (!at) return;
-    try { const older = await page(at); rows = rows.concat(older); more = older.length >= LOG_PAGE; who(); paint(); } catch (e) { toast(e.message, 'err'); }
+    try { const older = await page(at); rows = rows.concat(older); more = older.length >= LOG_PAGE; who(); paint(); } catch (e) { notLoaded(here, e, () => { if ($('lg-more')) $('lg-more').onclick(); }); }
   };
   who();
   ['lg-q', 'lg-bp'].forEach((id) => { $(id).oninput = paint; }); $('lg-a').onchange = paint; $('lg-k').onchange = paint; paint();
@@ -285,7 +285,7 @@ export async function adminsView() {
   const here = stillHere();
   busy(true);
   let rows = [];
-  try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { notLoaded(here, e, adminsView); } finally { busy(false); }
   if (!here()) return;
   const self = rows.find((a) => a.email === S.me.email); // 2.89.0: my own BP number as it is now (alone.js)
   if (self) { S.me.bp = self.bp || ''; S.me.notMember = !!self.notMember; }
@@ -315,22 +315,22 @@ export async function adminsView() {
     <p class="muted">They then never confirm or approve anything for their own membership. Leave it empty to keep it as it is.</p>
     <button class="btn" type="button" id="ad-go">Save</button></details></section>`);
   if ($('ap-go')) $('ap-go').onclick = () => run('adminSetPayoutApprovers', { emails: [...document.querySelectorAll('[data-appr]:checked')].map((c) => c.dataset.appr) }, 'Saving…')
-    .then((r) => { S.soc.payoutApprovers = r.approvers; toast(r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message, 'err'));
-  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value, ...($('ad-bp').value.trim() ? { bp: $('ad-bp').value.trim() } : {}) }, 'Saving…').then((r) => { toast(r && r.waiting ? waitMsg(r) : 'Saved'); adminsView(); }, (e) => toast(e.message, 'err'));
-  if ($('cm-go')) $('cm-go').onclick = () => run('adminSetCertMonths', { months: Number($('cm-m').value) }, 'Saving…').then((r) => { S.soc.certMonths = r.months; toast('Saved'); }, (e) => toast(e.message, 'err'));
+    .then((r) => { S.soc.payoutApprovers = r.approvers; toast(r.waiting ? waitMsg(r) : 'Saved', r.waiting ? 'sent' : 'done'); adminsView(); }, (e) => toast(e));
+  $('ad-go').onclick = () => run('adminSetAdmin', { email: $('ad-e').value, name: $('ad-n').value, role: $('ad-r').value, ...($('ad-bp').value.trim() ? { bp: $('ad-bp').value.trim() } : {}) }, 'Saving…').then((r) => { toast(r && r.waiting ? waitMsg(r) : 'Saved', r && r.waiting ? 'sent' : 'done'); adminsView(); }, (e) => toast(e));
+  if ($('cm-go')) $('cm-go').onclick = () => run('adminSetCertMonths', { months: Number($('cm-m').value) }, 'Saving…').then((r) => { S.soc.certMonths = r.months; toast('Saved', 'done'); }, (e) => toast(e));
   $('app').querySelectorAll('[data-pin]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminNewPin', { email: b.dataset.pin }, 'Saving…').then((r) => {
     if (r.pin) { $('pin-out').innerHTML = `<div class="card"><p class="msg ok">Your new PIN: <b>${esc(r.pin)}</b>. It is shown only now. Your old PIN no longer works, and your other phones were signed out.</p><p class="muted">Keep it to yourself. You can change it on More, Change my PIN.</p></div>`; return; }
     const url = `${location.origin}${location.pathname}?s=${encodeURIComponent(S.sid)}&pin=${encodeURIComponent(r.link)}`;
     const text = `Hello ${first(b.dataset.name)}. Your admin PIN for ${S.soc.name || 'the society'} was reset. Open this link to choose a new PIN. It works once, for ${r.hours || 48} hours. Do not share it. ${url}`;
     $('pin-out').innerHTML = linkOut({ text, link: url, note: `${b.dataset.name}'s old PIN stopped working and their phones were signed out. Send them this link to choose a new PIN. You never see it.` });
     wireCopy($('pin-out'));
-  }, (e) => toast(e.message, 'err'))); });
-  $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message, 'err'))); });
+  }, (e) => toast(e))); });
+  $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.', 'done'); adminsView(); }, (e) => toast(e))); });
   // 2.88.9: a super admin marks a full admin away until a day, or back now (the server checks the day and logs it).
   if ($('aw-go')) $('aw-go').onclick = () => {
     const until = $('aw-d').value;
-    if (!until) return toast('Choose the last day they are away.');
-    twoStep($('aw-go'), () => run('adminSetAway', { email: $('aw-e').value, until }, 'Saving…').then(() => { toast('Marked away. They can still sign in and act.'); adminsView(); }, (e) => toast(e.message, 'err')));
+    if (!until) return toast('Choose the last day they are away.', 'hint');
+    twoStep($('aw-go'), () => run('adminSetAway', { email: $('aw-e').value, until }, 'Saving…').then(() => { toast('Marked away. They can still sign in and act.', 'done'); adminsView(); }, (e) => toast(e)));
   };
-  $('app').querySelectorAll('[data-awayback]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAway', { email: b.dataset.awayback, until: null }, 'Saving…').then(() => { toast('Marked back.'); adminsView(); }, (e) => toast(e.message, 'err'))); });
+  $('app').querySelectorAll('[data-awayback]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAway', { email: b.dataset.awayback, until: null }, 'Saving…').then(() => { toast('Marked back.', 'done'); adminsView(); }, (e) => toast(e))); });
 }
