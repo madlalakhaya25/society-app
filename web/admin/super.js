@@ -16,6 +16,7 @@ import { extraTimeHtml, extraTimeWire } from './payers.js';
 import { aloneOn, ownKnown } from './alone.js';
 import { offWhy } from './superwhy.js'; // the quick wins: why a fix is off
 import { pickHtml, pickWire, topUpWhy } from './fixpick.js'; // tidier screens part 2: what is wrong first, one tool
+import { backWay, backOff } from './bringback.js'; // 2.93.0: one Bring it back (Re-open or Restore)
 import { autoTieHtml, autoTieWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically
 import { forMembersHtml, forMembersWire } from './formembers.js'; // 2.91.2: the member notice, help number and loading picture
 
@@ -35,15 +36,14 @@ export function superHtml(m, pays) {
     <div data-fx="date" hidden><label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the paid date</button></div>
     <div data-fx="proof" hidden><label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button></div>
     <div data-fx="move" hidden><label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button></div>
-    <div data-fx="reopen" hidden><button class="btn alt" type="button" id="su-reopen">Re-open: back to To do</button><p class="muted offwhy" id="su-reopen-why"></p></div>
     <div data-fx="undo" hidden><button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button><p class="muted offwhy" id="su-undo-why"></p></div>
     <div data-fx="reopenClosed" hidden><p class="muted">It goes back to Payments to check: you set the right amount there, and the admin who approves this confirms it.</p>
     <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button><p class="muted offwhy" id="su-reopen-closed-why"></p></div>
-    <div data-fx="topup" hidden><p class="muted">Confirmed for less than the bank shows? Ask for a top-up of the difference.</p>
-    <button class="btn alt" type="button" id="su-topup">Top up this payment</button><p class="muted offwhy" id="su-topup-why"></p></div>
-    <div data-fx="restore" hidden><p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in the reason.</p>
+    <div data-fx="topup" hidden><p class="muted">Its bank line shows another amount? More in the bank: a top-up of the difference. Less: the payment is set to what the bank shows. A different full admin confirms it.</p>
+    <button class="btn alt" type="button" id="su-topup">Put the amount right</button><p class="muted offwhy" id="su-topup-why"></p></div>
+    <div data-fx="back" hidden><p class="muted">Bring it back: a rejected or undone payment goes back to Payments to check (Re-open); one undone as the same money as another is restored, and a different full admin approves it. To restore, the bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in the reason.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
-    <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button><p class="muted offwhy" id="su-restore-why"></p></div>
+    <button class="btn alt" type="button" id="su-back">Bring it back</button><p class="muted offwhy" id="su-back-why"></p></div>
     <button class="link inl" type="button" id="su-all">Show all tools</button>` : '<p class="muted">No payments to fix.</p>'}
   </details>`;
 }
@@ -112,10 +112,10 @@ export function superWire(bp, pays, again, m = null) {
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
   const named = pickWire($, $('su-fold')); // tidier screens part 2: the list shows only the chosen case's tool (fixpick.js)
   const topBtn = () => document.querySelector(`[data-topup="${sel().no}"]`); // members.js's own Top up button, with its own rules
-  const paint = () => { const p = sel(); named(p.no); $('su-topup').disabled = !!topUpWhy(p, !!topBtn()); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to fix this'; } $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
-    const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can;
-    // The quick wins (26 Dec 2026): a greyed button says why, in one line under it (superwhy.js).
-    const off = offWhy(p); [['su-reopen', off.reopen], ['su-undo', off.undo], ['su-reopen-closed', off.reopenClosed], ['su-restore', off.restore], ['su-topup', topUpWhy(p, !!topBtn())]].forEach(([id, t]) => { const w = $(`${id}-why`); if (w) { w.textContent = $(id).disabled ? t : ''; w.hidden = !$(id).disabled; } }); };
+  const paint = () => { const p = sel(); named(p.no); $('su-topup').disabled = !!topUpWhy(p, !!topBtn()); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to fix this'; } $('su-d').value = p.paidOn || ''; $('su-back').disabled = !backWay(p); $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
+    $('su-full').disabled = backWay(p) !== 'restore';
+    // The quick wins (26 Dec 2026): a greyed button says why, in one line under it (superwhy.js). 2.93.0: one Bring it back (bringback.js).
+    const off = offWhy(p); [['su-back', backOff(p, { isSuper: true })], ['su-undo', off.undo], ['su-reopen-closed', off.reopenClosed], ['su-topup', topUpWhy(p, !!topBtn())]].forEach(([id, t]) => { const w = $(`${id}-why`); if (w) { w.textContent = $(id).disabled ? t : ''; w.hidden = !$(id).disabled; } }); };
   $('su-p').onchange = paint; paint();
   $('su-topup').onclick = () => { const b = topBtn(); if (b) b.click(); }; // the same ask as under the payment (topup.js): a different full admin confirms
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
@@ -138,7 +138,13 @@ export function superWire(bp, pays, again, m = null) {
     if (!need()) return;
     run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(r), (e) => toast(e.message, 'err'));
   };
-  $('su-reopen').onclick = (ev) => { if (!need()) return; const no = sel().no; twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in Payments to check. A different admin confirms it.`), (e) => toast(e.message, 'err'))); };
+  // 2.93.0 (fewer money tools): one "Bring it back": Re-open (rejected, or undone for another reason) or Restore (undone as a double).
+  $('su-back').onclick = (ev) => {
+    if (!need()) return;
+    const p = sel(), no = p.no;
+    if (backWay(p) === 'reopen') return twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in Payments to check. A different admin confirms it.`), (e) => toast(e.message, 'err')));
+    return restoreNow(no);
+  };
   $('su-undo').onclick = async () => {
     if (!need()) return;
     const no = sel().no;
@@ -178,9 +184,8 @@ export function superWire(bp, pays, again, m = null) {
     run('adminUndoClosedPayment', { no, reason, reopen: true, ...(verifiedBefore ? { partBefore: verifiedBefore } : {}) }, 'Sending…')
       .then((res) => { if (!sentToSecond(res)) toast(`${no} will return to Payments to check after approval; correct the amount from the slip before a different admin confirms it.`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
   };
-  $('su-restore').onclick = async () => {
-    if (!need()) return;
-    const no = sel().no, args = { no, reason: why(), slipShowsAll: $('su-full').checked };
+  const restoreNow = async (no) => {
+    const args = { no, reason: why(), slipShowsAll: $('su-full').checked };
     let r; try { r = await run('adminRestorePayment', { ...args, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
     if (r.dry.proof.error) { toast(r.dry.proof.error, 'err'); return (r.dry.proof.needsTick && !args.slipShowsAll ? $('su-full') : reasonEl('su-r')).focus(); }
     if (!(await askRestore(r.dry))) return;

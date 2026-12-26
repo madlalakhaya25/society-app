@@ -202,8 +202,8 @@ function hintsHtml(hints) {
   if (!h.lines.length) return '';
   return `<h3>Not suggested yet (${h.lines.length})</h3>
     ${h.months.map((m, i) => `<div class="mcrow"><p>${esc(m.text)}</p><div class="mcact"><button class="mini" type="button" data-fmchg="${i}">Suggest these charges</button></div></div>`).join('')}
-    ${h.lines.map((l, i) => `<div class="mcrow"><p>${esc(l.text)}${l.fee ? `<br><span class="muted">${esc(l.fee.note)}</span>` : ''}</p><div class="mcact">${l.fee ? `<button class="mini" type="button" data-fmfee="${i}">${esc(l.fee.text)}</button>` : ''}${l.cost ? `<button class="mini alt" type="button" data-fmcost="${i}">Society cost…</button>` : ''}</div></div>`).join('')}
-    <details class="mhow"><summary>How this works</summary><p>A suggestion is checked against the bank line when you tap Check: the amount must be exactly the line's. A payment to a family is not booked here: it is in the ledger when it is marked paid (Money, Families to pay).</p></details>`;
+    ${h.lines.map((l, i) => `<div class="mcrow"><p>${esc(l.text)}${l.fee ? `<br><span class="muted">${esc(l.fee.note)}</span>` : ''}</p><div class="mcact">${l.fee ? `<button class="mini" type="button" data-fmfee="${i}">${esc(l.fee.text)}</button>` : ''}${l.interest ? `<button class="mini" type="button" data-fmin="${i}">Bank interest</button>` : ''}${l.cost ? `<button class="mini alt" type="button" data-fmcost="${i}">Society cost…</button>` : ''}</div></div>`).join('')}
+    <details class="mhow"><summary>How this works</summary><p>A suggestion is checked against the bank line when you tap Check: the amount must be exactly the line's. A payment to a family is not booked here: it is in the ledger when it is marked paid (Money, Families to pay). Money in with no member (bank interest) is booked here too; Record other money in the ledger is only for money not on a bank statement.</p></details>`;
 }
 
 function suggest(row) {
@@ -220,6 +220,7 @@ function wireHints(hints) {
   const h = hintRows(hints);
   out.querySelectorAll('[data-fmchg]').forEach((b) => { b.onclick = () => { const m = h.months[Number(b.dataset.fmchg)]; if (m) twoStep(b, () => suggest(m.row)); }; });
   out.querySelectorAll('[data-fmfee]').forEach((b) => { b.onclick = () => { const l = h.lines[Number(b.dataset.fmfee)]; if (l && l.fee) twoStep(b, () => suggest(l.fee.row)); }; });
+  out.querySelectorAll('[data-fmin]').forEach((b) => { b.onclick = () => { const l = h.lines[Number(b.dataset.fmin)]; if (l && l.interest) twoStep(b, () => suggest(l.interest)); }; }); // 2.93.0
   out.querySelectorAll('[data-fmcost]').forEach((b) => { b.onclick = async () => {
     const l = h.lines[Number(b.dataset.fmcost)]; if (!l || !l.cost) return;
     const why = await askText('What was this cost?', { label: `${l.text}. For example: airtime for the help number, printing. Kept in the log.`, ok: 'Suggest' });

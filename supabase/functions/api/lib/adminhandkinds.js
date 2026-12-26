@@ -176,8 +176,8 @@ P.registerKind('declinePending', {
 const OTHERS_MAX = 2000;
 const lineDeps = (bf, key) => bf.deposits.filter((d) => (d.lineKey || bf.bank.depKey.get(d.id)) === key);
 
-/** Everything bookBankLine checks (handkinds.bookPlan). */
-async function bookFacts(sid, society, prop) {
+/** Everything bookBankLine checks (handkinds.bookPlan). 2.93.0: Money out reads the same for money in with no member (adminmoneyin.js). */
+export async function bookFacts(sid, society, prop) {
   const key = (prop.change || {}).lineKey, r = H.BOOK_REASONS[(prop.change || {}).reasonCode] || { dir: 'in' };
   const [line, bf, outLine, others, roster] = await Promise.all([savedLine(sid, key), bankFacts(sid), data(ref(sid, `bankOut/${key}`)),
     ledger.allData(db().collection(`${S(sid)}/others`), 'no', 'other money'), data(ref(sid, 'stats/roster'))]);

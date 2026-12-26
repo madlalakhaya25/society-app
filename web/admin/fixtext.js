@@ -35,7 +35,8 @@ export const PLACEHOLDER = Object.freeze({
 /** What each fix does, in one line under its title. */
 export const ABOUT = Object.freeze({
   bankLines: 'Claude suggests, for each payment it can explain, a bank line to move to the right payment, or a payment to undo that is the same money as another.',
-  moneyOut: 'Money that left the bank (society costs, bank charges, a bank fee on a payment to a family) but is not in the ledger yet. Each bank line is booked once, for its exact amount. A payment to a family is not booked here: it is in the ledger when it is marked paid.',
+  // 2.93.0 (fewer money tools): the one place for any bank line that is no member's money, money in with no member (bank interest) too.
+  moneyOut: 'Bank lines that are no member\'s money and not in the ledger yet: money that left the bank (society costs, bank charges, a bank fee on a payment to a family) and money in with no member (bank interest). Each bank line is booked once, for its exact amount. A payment to a family is not booked here: it is in the ledger when it is marked paid.',
   usedLine: 'Credit paid a contribution, but the credit history has no "Used for" line. One line is added for each; nobody\'s credit changes.',
   holdChain: 'After a payment was restored, a later support hold is checked again with all of the member\'s payments. No money or credit changes.',
 });
@@ -94,11 +95,13 @@ const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 export function hintRows(hints) {
   const list = Array.isArray(hints) ? hints : [];
   const lines = list.map((h) => {
-    const what = `${fmtDate(h.d)} · ${R(h.amount)}${h.part === 'fee' ? ' (the fee column)' : ''}${h.desc ? ` · ${h.desc}` : ''}`;
+    const what = `${fmtDate(h.d)} · ${R(h.amount)}${h.part === 'fee' ? ' (the fee column)' : h.part === 'in' ? ' in' : ''}${h.desc ? ` · ${h.desc}` : ''}`;
     const fee = h.fee && h.part === 'out' ? { text: `Bank fee on ${h.fee.part ? `${h.fee.request} part ${h.fee.part}` : h.fee.request} (${R(h.fee.amount)})`,
       note: `It looks like ${h.fee.part ? `part ${h.fee.part} of ${h.fee.request}` : `the payment to the family for ${h.fee.request}`} plus a bank fee of ${R(h.fee.amount)}${h.fee.waiting ? ' (not marked paid yet: the fee can be booked once it is)' : ''}.`,
       row: { kind: 'payoutFee', lineKey: h.key, request: h.fee.request, part: h.fee.part || 0, amount: c2(h.fee.amount), reason: `Bank fee on the payment to the family for ${h.fee.request}, from the bank statement` } } : null;
-    return { key: h.key, part: h.part, text: what, ...(fee ? { fee } : {}), cost: h.part === 'out' ? { kind: 'cost', lineKey: h.key, amount: c2(h.amount) } : null };
+    // 2.93.0: money in with no member (the bank's interest wording): one tap suggests it as bank interest.
+    const interest = h.part === 'in' ? { kind: 'moneyIn', lineKey: h.key, amount: c2(h.amount), reason: 'Bank interest, from the bank statement' } : null;
+    return { key: h.key, part: h.part, text: what, ...(fee ? { fee } : {}), ...(interest ? { interest } : {}), cost: h.part === 'out' ? { kind: 'cost', lineKey: h.key, amount: c2(h.amount) } : null };
   });
   const byMonth = new Map();
   for (const h of list.filter((x) => x.looksLikeCharge)) {

@@ -69,22 +69,27 @@ const otherNo = (x) => (x.refs || []).find((r) => /^M-\d{4,6}$/.test(r)) || '';
 export function rowFixButtons(gid, x, i, me = {}) {
   const b = [], code = `${gid}:${i}`;
   if (gid === 'unknown' && x.keys.length === 1 && x.line) b.push(`<button class="link inl" type="button" data-bgpark="${code}">Park it</button>`);
+  // 2.93.0 (fewer money tools): money in that is no member's (bank interest) is booked with Money out, by a super admin (bookin.js).
+  if (gid === 'unknown' && x.keys.length === 1 && x.line && me.super && Number(x.amount) > 0) b.push(`<button class="link inl" type="button" data-bgbookin="${code}" aria-label="No member: book it with Money out">Money out</button>`);
   if (gid === 'parked' && x.keys.length === 1) b.push(`<button class="link inl" type="button" data-bgunpark="${esc(x.keys[0])}">Unpark</button>`);
   // 2.85.0 (the security review of #331): a line tied to money added by hand, untied by two admins (a super admin asks), at any time.
   if (x.how === 'hand' && x.keys.length === 1 && me.super) b.push(`<button class="link inl" type="button" data-bguntie="${esc(x.keys[0])}">Untie from money added by hand</button>`);
-  if (gid === 'undone' && x.undone && me.super) b.push(`<button class="link inl" type="button" data-bgrestore="${esc(x.undone)}" aria-label="Restore ${esc(x.undone)}">Restore</button>`);
+  // 2.93.0: Bring it back (bringback.js): Restore for an undone copy (super admins), Re-open for any other undone payment (full admins).
+  if (gid === 'undone' && x.undone && (me.super || !x.undoneCopy)) b.push(`<button class="link inl" type="button" data-bgrestore="${esc(x.undone)}" data-copy="${x.undoneCopy ? '1' : ''}" aria-label="Bring ${esc(x.undone)} back">Bring it back</button>`);
   if (gid === 'outApp' && otherNo(x)) {
     // 2.92.6 (the owner, 26 Dec 2026): no "Reject (recorded twice)" here: Undo M-… on its ledger row is the one way to take it back.
     b.push(`<button class="link inl" type="button" data-bgcorrect="${code}">Correct</button>`);
     b.push(`<button class="link inl" type="button" data-go="ledger">Undo it in the ledger</button>`);
   }
   const pays = (x.refs || []).filter((r) => /^P-\d{4,6}$/.test(r));
+  // 2.93.0 (fewer money tools): a line tied to one payment of another amount: one "Put the amount right" (amountright.js: less or more).
+  if (gid === 'differs' && pays.length === 1) b.push(`<button class="link inl" type="button" data-bgright="${esc(pays[0])}" aria-label="Put the amount of ${esc(pays[0])} right">Put the amount right</button>`);
   if (gid === 'dateFar' && me.super && pays.length === 1 && x.bankDay && x.bankDay !== x.paidOn) b.push(`<button class="link inl" type="button" data-bgdate="${code}" aria-label="Set the paid date to ${esc(day(x.bankDay))}">Use bank date</button>`);
   return b;
 }
 /** What a row's group says when the fix is someone else's (a full admin who is not a super admin sees why there is no button). */
 export function rowNote(gid, x, me = {}) {
-  if (gid === 'undone' && x.undone && !me.super) return 'A super admin restores it here.';
+  if (gid === 'undone' && x.undone && x.undoneCopy && !me.super) return 'A super admin restores it here.'; // 2.93.0: any other undone payment a full admin re-opens
   if (gid === 'dateFar' && !me.super) return 'A super admin can set the paid date to the bank date here.';
   if (gid === 'parked' && x.park) return [x.park.note, x.park.who ? `Might be: ${x.park.who}` : '', x.park.asked ? `Asked: ${x.park.asked}` : '', x.park.by ? `Parked by ${x.park.by}` : ''].filter(Boolean).join(' · ');
   return '';

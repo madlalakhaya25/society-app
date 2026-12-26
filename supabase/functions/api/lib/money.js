@@ -14,6 +14,7 @@ import { seenCounts, seenPending, seenStep, seenStepBlock } from './banked.js';
 import { pureNote, NOT_A_NOTE } from './banklines.js';
 import { robotFor } from './robot.js'; // 2.92.6: the admin Claude works for never confirms its seen marks
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { bookedAs } from './moneyin.js'; // 2.93.0: money in Money out already booked from its bank line is not recorded again
 import { undoOtherBlock } from './otherundo.js'; // 2.91.1: which confirmed other money can be undone (Undo M-… on its row)
 
 // 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
@@ -362,12 +363,17 @@ export const adminOtherAdd = onCall(async (req) => {
   if (why.length < 3) fail('Say what the money was for, for example "Admin costs".');
   const ref = String(bankRef || '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (ref.length < 2) fail('Type the reference on the bank statement.');
+  const booked = bookedAs(dir, amt, on, dir === 'in' ? await inOthers(sid) : []);
+  if (booked) fail(booked);
   const no = await nextNo(sid, 'nextOther', 'M-');
   await db().doc(`societies/${sid}/others/${no}`).create({ no, dir, amount: amt, day: on, reason: why, bankRef: ref, status: 'to-check',
     recordedBy: admin.name, recordedByEmail: admin.email, at: new Date() });
   await log(sid, admin, dir === 'out' ? 'Recorded money out' : 'Recorded money in', `${no} ${rand(amt)} ${why} (${ref}), waiting for a second admin`);
   return { no };
 });
+
+/** Other money in (2.93.0: to see whether Money out already booked the same money from its bank line, moneyin.js bookedAs). */
+const inOthers = (sid) => ledger.allData(db().collection(`societies/${sid}/others`).where('dir', '==', 'in'), 'no', 'other money');
 
 /** A different full admin confirms other money (it then goes into the ledger) or turns it down. 2.89.0: or a super admin alone (alone.js), kept as alone. */
 export const adminOtherDecide = onCall(async (req) => {
@@ -378,12 +384,14 @@ export const adminOtherDecide = onCall(async (req) => {
   const why = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (decision === 'rejected' && why.length < 3) fail('Say why it is not accepted.');
   const ref = db().doc(`societies/${sid}/others/${no}`);
+  const inList = decision === 'confirmed' ? await inOthers(sid) : []; // 2.93.0: read before the save (a booking adds one, never takes one away)
   const o = await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();
     if (!cur) fail('Entry not found.');
     if (cur.status !== 'to-check') fail('Another admin already dealt with this entry.');
     const own = rules.sameAdmin(admin.email, cur.recordedByEmail);
     if (own && !isAlone(admin)) fail('You recorded this yourself. A different admin must confirm it.');
+    if (decision === 'confirmed') { const booked = bookedAs(cur.dir, cur.amount, cur.day, inList); if (booked) fail(`${no}: ${booked} Turn ${no} down instead.`); }
     tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why, ...(own && decision === 'confirmed' ? { alone: aloneMark(admin) } : {}) });
     if (decision === 'confirmed') tx.create(ledger.ledgerRef(sid, ledger.otherEntryId(no)), ledger.otherEntry(cur, { by: admin.name, byEmail: admin.email, at: new Date() }));
     log(sid, admin, decision === 'confirmed' ? 'Confirmed money ' + cur.dir : 'Did not accept money ' + cur.dir, `${no} ${rand(cur.amount)} ${cur.reason}${why ? ': ' + why : ''}${own && decision === 'confirmed' ? ` · ${ALONE_WORDS}` : ''}`, tx);

@@ -52,6 +52,7 @@ export { adminRejectPayments } from './adminrejectmany.js'; // 2.91.1, reject se
 export * from './adminhistory.js';
 export * from './withdraw.js'; // 2.82.0, an admin withdraws a payment they recorded
 export * from './adminproposals.js'; // 2.84.0, Claude proposes, two admins approve
+export { adminAmountRight } from './amountright.js'; // 2.93.0, Put the amount right (less: a person asks, a different full admin confirms)
 export { adminUntieHand } from './adminbanktools.js'; // 2.85.0 (the security review of #331): a super admin asks, a second admin approves
 export { adminFlagAdd, adminClaudeFlags, adminFlagDismiss } from './adminclaudeflags.js'; // 2.84.2, Claude flags for admins
 export { adminConfirmChange, adminStopChange } from './guard.js';

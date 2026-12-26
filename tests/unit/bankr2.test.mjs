@@ -292,9 +292,12 @@ test('the page: ticks and one button in the groups to record from; each fix butt
   const b = (gid, x, me) => w.rowFixButtons(gid, x, 0, me).join('');
   assert.match(b('unknown', row()), /data-bgpark="unknown:0">Park it/);
   assert.match(b('parked', row()), /data-bgunpark="Labc123">Unpark/);
-  assert.match(b('undone', row({ undone: 'P-0101' }), { super: true }), /data-bgrestore="P-0101" aria-label="Restore P-0101">Restore</);
-  assert.strictEqual(b('undone', row({ undone: 'P-0101' }), { super: false }), '', 'a super admin restores');
-  assert.match(w.rowNote('undone', row({ undone: 'P-0101' }), {}), /A super admin restores it here/);
+  // 2.93.0, the review of #366: an undone copy (undoneCopy) a super admin restores; any other undone payment a full admin re-opens.
+  assert.match(b('undone', row({ undone: 'P-0101', undoneCopy: true }), { super: true }), /data-bgrestore="P-0101" data-copy="1" aria-label="Bring P-0101 back">Bring it back</);
+  assert.strictEqual(b('undone', row({ undone: 'P-0101', undoneCopy: true }), { super: false }), '', 'a super admin restores');
+  assert.match(w.rowNote('undone', row({ undone: 'P-0101', undoneCopy: true }), {}), /A super admin restores it here/);
+  assert.match(b('undone', row({ undone: 'P-0101' }), { super: false }), /data-bgrestore="P-0101" data-copy="" aria-label="Bring P-0101 back">Bring it back</, 'a full admin re-opens');
+  assert.strictEqual(w.rowNote('undone', row({ undone: 'P-0101' }), {}), '');
   assert.match(b('outApp', row({ refs: ['M-0003'], amount: -40000 })), /data-bgcorrect="outApp:0">Correct<\/button>.*data-go="ledger">Undo it in the ledger</);
   assert.strictEqual(b('outApp', row({ refs: ['C-0001'] })), '', 'a payout is fixed on its own page');
   assert.match(b('dateFar', row({ refs: ['P-0101'], paidOn: '2026-11-01', bankDay: '2026-12-06' }), { super: true }), /data-bgdate="dateFar:0" aria-label="Set the paid date to 6 Dec 2026">Use bank date</);
@@ -314,7 +317,10 @@ test('the page: ticks and one button in the groups to record from; each fix butt
   assert.match(page('bankgap.js'), /rowFixButtons\(gid, x, i, \{ super: superAdmin\(\) \}\)/);
   assert.match(page('bankgap.js'), /\$\{esc\(note\)\}/, 'the parked note is escaped');
   assert.match(page('sw.js'), /'bankfix\.js', 'bankacts\.js'/);
-  for (const call of ['adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminRestorePayment', 'adminFixPaidDate', 'adminBankKeys']) assert.match(page('bankacts.js'), new RegExp(`'${call}'`), call);
+  for (const call of ['adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminFixPaidDate', 'adminBankKeys']) assert.match(page('bankacts.js'), new RegExp(`'${call}'`), call);
+  // 2.93.0: one Bring it back (bringback.js): Restore, or Re-open for a payment not undone as a copy.
+  for (const call of ['adminRestorePayment', 'adminReopenPayment']) assert.match(page('bringback.js'), new RegExp(`'${call}'`), call);
+  assert.match(page('bankacts.js'), /on\('data-bgrestore', \(b\) => bringBack\(\{ no: b\.dataset\.bgrestore, status: 'undone', undonePair: b\.dataset\.copy \? 'a copy' : '' \}, again\)\)/);
 });
 
 test('the doubles page: a pair with two bank lines shows why, with no Undo, and Both are real first', async () => {

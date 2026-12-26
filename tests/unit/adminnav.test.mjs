@@ -69,12 +69,15 @@ test('2.32.0: the old To do list names open their group at that part, so old lin
   assert.deepStrictEqual(at('check'), { v: 'todo', tab: '' });
   assert.deepStrictEqual(at('copies'), { v: 'todo', tab: 'payments', at: 'copies' });
   assert.deepStrictEqual(at('phone'), { v: 'todo', tab: 'requests', at: 'phone' });
-  for (const g of ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'remind']) assert.deepStrictEqual(at(g), { v: 'todo', tab: g }, g);
+  for (const g of ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'talk']) assert.deepStrictEqual(at(g), { v: 'todo', tab: g }, g);
+  // 2.93.0: Remind today and On hold are one group, Talk to them today; the old names open their part (Reference reminders is its last part).
+  assert.deepStrictEqual([at('remind'), at('holds')], [{ v: 'todo', tab: 'talk', at: 'remind' }, { v: 'todo', tab: 'talk', at: 'holds' }]);
+  assert.deepStrictEqual(partsOf('talk').map(([p]) => p), ['remind', 'holds', 'refs']);
   assert.deepStrictEqual(at('notseen'), { v: 'todo', tab: '' }, 'a list that is gone opens the rows');
   assert.deepStrictEqual(todoTab('dups'), { tab: '' });
   assert.deepStrictEqual(moved('todo', FULL), { v: 'todo' }, 'no list: the rows');
   // Every part belongs to one of the 8 groups, and every group has its own part first or only named ones.
-  assert.strictEqual(TODO_ROWS.length, 9, '2.51.0: On hold');
+  assert.strictEqual(TODO_ROWS.length, 8, '2.51.0: On hold; 2.93.0: Remind today and On hold are one row');
   for (const [g] of TODO_ROWS) assert.ok(partsOf(g).length >= 1, g);
   assert.deepStrictEqual(partsOf('second').map(([p]) => p), ['fixes', 'cells', 'payouts'], '2.56.1: family payments to approve');
   assert.deepStrictEqual(partsOf('confirm').map(([p]) => p), ['payerlinks', 'oldfixes', 'credits', 'extra']);
@@ -109,7 +112,7 @@ const extra = { alerts: { notSeen: [{ no: 'P-0009' }], notSeenBy: [{ name: 'Admi
 test('To do rows: counts, the grey line, and the order they are worked', () => {
   const rows = todoRows(todo, extra, true);
   const n = Object.fromEntries(rows.map((r) => [r.key, r.n]));
-  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 1, second: 0, confirm: 0, doubles: 4, codes: 1, remind: 0, holds: 0 });
+  assert.deepStrictEqual(n, { payments: 3, approvals: 1, requests: 1, second: 0, confirm: 0, doubles: 4, codes: 1, talk: 0 });
   assert.strictEqual(rows[0].sub, '2 already seen in the bank');
   assert.strictEqual(waitingCount(rows), 10, 'an old server answer with notSeen adds nothing (2.11.2)');
   assert.strictEqual(nextList(rows), 'payments', 'Start with the next one: the first row with something waiting');
@@ -117,7 +120,7 @@ test('To do rows: counts, the grey line, and the order they are worked', () => {
   assert.strictEqual(nextList(rows, 'approvals'), 'requests', 'Phone the family (2.17.0) is part of Support requests (2.32.0)');
   assert.strictEqual(nextList(rows, 'requests'), 'doubles', 'rows with nothing waiting are skipped');
   assert.strictEqual(nextList(rows, 'doubles'), 'codes');
-  assert.strictEqual(nextList(rows, 'remind'), 'payments', 'after the last row, back to the top');
+  assert.strictEqual(nextList(rows, 'talk'), 'payments', 'after the last row, back to the top');
   const one = todoRows({ approvals: [{ id: 'a' }] }, null, true);
   assert.strictEqual(nextList(one, 'approvals'), '', 'nothing else waiting');
   assert.strictEqual(waitingCount(todoRows({}, null, true)), 0);
@@ -127,8 +130,8 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   const rows = todoRows(todo, extra, true);
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
-  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'remind', 'holds'], '2.32.0: 15 rows became 8 groups (2.34.0: Confirm with one tap, no Check these)');
-  assert.deepStrictEqual(rows.map((r) => r.label), ['Payments to check', 'Family changes', 'Support requests', 'Needs your approval', 'Confirm with one tap', 'Possible doubles', 'Sign-in links to send', 'Remind today', 'On hold: talk to them']);
+  assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'talk'], '2.32.0: 15 rows became 8 groups (2.34.0: Confirm with one tap, no Check these; 2.93.0: one Talk to them today)');
+  assert.deepStrictEqual(rows.map((r) => r.label), ['Payments to check', 'Family changes', 'Support requests', 'Needs your approval', 'Confirm with one tap', 'Possible doubles', 'Sign-in links to send', 'Talk to them today']);
 });
 
 test('2.32.0: a request on a name hold is in Support requests and in Phone the family, and is counted once', () => {
@@ -161,14 +164,15 @@ test('2.26.0: Remind today, Extra time and Payer links count from adminTodoMore 
   const more = { remind: [{ bp: 'BP-0001', reminded: false }, { bp: 'BP-0002', reminded: true }], extra: [{ askedByEmail: 'me@example.org' }, { askedByEmail: 'other@example.org' }],
     payerLinks: [{ key: 'pl1' }], flags: [{ status: 'open' }, { status: 'kept' }, { status: 'open' }] };
   const rows = todoRows({}, { more }, true, 'me@example.org'), r = (k) => rows.find((x) => x.key === k);
-  assert.deepStrictEqual([r('remind').n, r('confirm').parts.extra, r('confirm').parts.payerlinks], [1, 2, 1], 'my own ask from before 2.34.0 is mine to confirm too');
+  assert.deepStrictEqual([r('talk').n, r('talk').parts.remind, r('confirm').parts.extra, r('confirm').parts.payerlinks], [1, 1, 2, 1], 'my own ask from before 2.34.0 is mine to confirm too');
+  assert.strictEqual(r('talk').sub, 'Remind today 1', '2.93.0: the part with something waiting, by name');
   assert.deepStrictEqual([r('second').n, r('confirm').n], [0, 3]);
   assert.strictEqual(r('confirm').sub, 'Who pays for whom 1 · Extra days asked before this update 2');
   // 2.34.0: Claude's warnings feed no To do count, even when an old server still sends them.
   assert.ok(rows.every((x) => !('flags' in x.parts)), 'no part counts flags');
   assert.strictEqual(waitingCount(rows), 4, 'remind 1 + extra 2 + payer link 1; the 3 flags add nothing');
   const lim = todoRows({}, { more }, false, 'me@example.org').map((x) => x.key);
-  assert.ok(!lim.includes('remind') && !lim.includes('second') && !lim.includes('confirm'), 'limited admins: none of these');
+  assert.ok(!lim.includes('talk') && !lim.includes('second') && !lim.includes('confirm'), 'limited admins: none of these');
 });
 
 test('limited admins get no money rows, and their doubles are only people listed twice', () => {
@@ -274,7 +278,7 @@ test('2.47.0: Needs your approval is on To do; only Confirm with one tap is off 
   const fixes = [{ no: 'F-0001', kind: 'undoPayment', askedByEmail: 'b@example.test' }];
   const more = { payerLinks: [{ key: 'pl1' }], extra: [{ askedByEmail: 'a@example.test' }] };
   const rows = todoRows({ ...todo, fixes, cells: [{ no: 'N-0001', askedByEmail: 'b@example.test' }] }, { ...extra, more }, true, 'a@example.test');
-  assert.deepStrictEqual(mainRows(rows).map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'doubles', 'codes', 'remind', 'holds']);
+  assert.deepStrictEqual(mainRows(rows).map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'doubles', 'codes', 'talk']);
   assert.deepStrictEqual(otherRows(rows).map((r) => [r.key, r.n]), [['confirm', 2]]);
   assert.strictEqual(waitingCount(mainRows(rows)), 12, 'To do counts the two approvals too');
   assert.strictEqual(waitingCount(otherRows(rows)), 2, 'the number on the More button');
@@ -282,7 +286,7 @@ test('2.47.0: Needs your approval is on To do; only Confirm with one tap is off 
   // The "Next thing to do" card: payments first (the oldest is first in the list), then down To do's rows.
   assert.strictEqual(nextList(rows), 'payments');
   assert.strictEqual(nextList(todoRows({ fixes }, null, true, 'a@example.test')), 'second', 'only an approval waiting: it is the next thing to do');
-  assert.strictEqual(nextList(rows, 'remind'), 'payments', 'To do wraps to its own top');
+  assert.strictEqual(nextList(rows, 'talk'), 'payments', 'To do wraps to its own top');
   assert.strictEqual(nextList(rows, 'confirm'), '', 'Confirm with one tap has no next list: it goes back to More');
   // Old links still open: the two groups, the old Other tasks page, and the tools that were at the end of Fix the money.
   assert.deepStrictEqual(moved('todo', FULL, 'second'), { v: 'todo', tab: 'second' });

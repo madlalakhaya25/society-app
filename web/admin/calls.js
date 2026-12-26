@@ -180,13 +180,15 @@ export async function callsView() {
   const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0, c.open && !c.stopped);
   const row = (c) => callRow(c, tally(adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0), card(c), full());
   // "Remind 5": the members on To do's Remind today list now; without a number when there are none, or the list was not read yet.
-  const rem = full() && S.todo ? (rowsNow().find((r) => r.key === 'remind') || {}).n || 0 : 0;
+  const rem = full() && S.todo ? ((rowsNow().find((r) => r.key === 'talk') || {}).parts || {}).remind || 0 : 0; // 2.93.0: Remind today is a part of Talk to them today
+  // 2.93.0 (fewer money tools): no "Cash paid in together" tile (no batch was ever made; one payment tied to several bank lines does the
+  // same job, in Bank and fixes). Its page (cashbatch.js, view 'cash') and any batch stay readable; nothing was deleted.
   view(`<section><h1>Money</h1>
     <h2 class="sec">Money in</h2>
     <div class="card mopen">${open.length ? open.map(row).join('') : '<p class="muted">No contribution is open now. One opens when a support request is approved.</p>'}
       <div class="row fin mbtns"><button class="btn sm" type="button" data-go="quick">Record a payment</button><button class="btn alt sm" type="button" data-go="todo" data-tab="remind">${rem ? `Remind ${rem}` : 'Remind'}</button></div></div>
     ${lineCard()}
-    <div class="mtiles fin">${tile('cash', 'Cash paid in together')}${tile('payers', 'Who pays for whom')}</div>
+    <div class="mtiles fin">${tile('payers', 'Who pays for whom')}</div>
     <h2 class="sec fin">Families</h2><div class="mtiles fin">${tile('topay', 'Families to pay', toPay)}${adv ? aheadCard(adv) : ''}${adv ? boostCard(adv.boost) : ''}</div>
     <h2 class="sec fin">Bank and fixes</h2><div class="card mlist fin" id="mbank">${bankRows(null, dep)}</div>
     <h2 class="sec">Books</h2><div class="mtiles">${full() ? `${tile('ledger', 'Money ledger')}${tile('report', 'By month')}` : ''}${adv ? todayLine(adv) : ''}

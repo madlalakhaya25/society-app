@@ -88,7 +88,9 @@ test('a greyed fix on the member page says why, in one line', () => {
   assert.deepStrictEqual(offWhy({ status: 'undone', undonePair: 'P-0001' }), { reopen: 'Undone as the same money as another: use Restore instead.', undo: 'Only for a confirmed payment.', reopenClosed: 'Only for a confirmed payment.', restore: '' });
   assert.strictEqual(offWhy({ status: 'undone', undonePair: 'P-0001', restored: true }).restore, 'Restored already: a payment is restored only once.');
   assert.strictEqual(offWhy({ status: 'undone' }).restore, 'Only for a payment undone as the same money as another.');
-  for (const id of ['su-reopen', 'su-undo', 'su-reopen-closed', 'su-restore']) assert.match(src('web/admin/super.js'), new RegExp(`id="${id}-why"`));
+  // 2.93.0: Re-open and Restore are one Bring it back (bringback.js says why it is off).
+  for (const id of ['su-back', 'su-undo', 'su-reopen-closed']) assert.match(src('web/admin/super.js'), new RegExp(`id="${id}-why"`));
+  assert.match(src('web/admin/super.js'), /\['su-back', backOff\(p, \{ isSuper: true \}\)\]/);
 });
 
 test('the screen counter counts every screen of today', () => {

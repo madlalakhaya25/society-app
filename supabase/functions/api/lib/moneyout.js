@@ -27,6 +27,7 @@
 import * as rules from './rules.js';
 import { lineKey } from './reconcile.js';
 import { EVIDENCE_WORDS } from './bankrepair.js';
+import { KIND as IN_KIND, inWords } from './moneyin.js'; // 2.93.0: money in with no member (bank interest), booked here too
 
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -429,6 +430,7 @@ export const monthWords = (m) => shortDay(`${m}-01`).replace(/^1 /, '');
 
 /** What the booking does, in plain words (numbers only, never a bank line's words). */
 export function rowWords(r) {
+  if (r.kind === IN_KIND) return inWords({ ...r, day: r.day ? shortDay(r.day) : '' }); // 2.93.0
   const when = r.day ? `${shortDay(r.day)}: ` : '';
   if (r.kind === 'charges') return `${monthWords(r.month)}: bank charges ${R(r.amount)} (${(r.items || []).length} ${(r.items || []).length === 1 ? 'line' : 'lines'}) · ${r.reason}`;
   if (r.kind === 'payoutFee') return `${when}bank fee ${R(r.amount)} on ${r.part ? `part ${r.part} of ${r.request}` : `the payment to the family for ${r.request}`} · ${r.reason}`;
@@ -443,12 +445,16 @@ export function summaryOf(plan) {
   const ok = plan.ok || [];
   const sum = (rs) => R(rs.reduce((t, r) => t + c2(r.amount), 0));
   const costs = ok.filter((r) => r.kind === 'cost'), chg = ok.filter((r) => r.kind === 'charges'), fees = ok.filter((r) => r.kind === 'payoutFee');
+  // 2.93.0: money in with no member (bank interest) is booked here too; said apart, so money out is never added to money in.
+  const ins = ok.filter((r) => r.kind === IN_KIND), outs = ok.filter((r) => r.kind !== IN_KIND);
   const parts = [];
   if (costs.length) parts.push(`${costs.length} society ${costs.length === 1 ? 'cost' : 'costs'} (${sum(costs)})`);
   if (chg.length) parts.push(`bank charges for ${[...new Set(chg.map((r) => monthWords(r.month)))].join(' and ')} (${sum(chg)})`);
   if (fees.length) parts.push(`${fees.length} bank ${fees.length === 1 ? 'fee' : 'fees'} on a family's payment (${fees.map((r) => (r.part ? `${r.request} part ${r.part}` : r.request)).join(', ')}, ${sum(fees)})`);
+  if (ins.length) parts.push(`${ins.length} money in with no member (${sum(ins)})`);
   const left = (plan.hand || []).length + (plan.wait || []).length;
-  return `Book ${sum(ok)} of money out in the ledger: ${parts.join(', ') || 'nothing'}${left ? ` · ${left} not booked yet (by hand or waiting)` : ''}`;
+  const head = [outs.length || !ins.length ? `${sum(outs)} of money out` : '', ins.length ? `${sum(ins)} of money in` : ''].filter(Boolean).join(' and ');
+  return `Book ${head} in the ledger: ${parts.join(', ') || 'nothing'}${left ? ` · ${left} not booked yet (by hand or waiting)` : ''}`;
 }
 
 /**

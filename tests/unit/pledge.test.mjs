@@ -121,14 +121,14 @@ test('2.55.3: everyone on hold is on the list from the first day, with no choice
   setup();
   const list = [on(3), on(2), on(4, { family: [{ name: 'A', surname: 'B', deceasedAt: ago(5) }] }), on(5), on(6, { calls: { 'L-0001': 'paid' } }), on(7, { onHold: null })];
   docs[`${S}/requests/C-0001`] = { no: 'C-0001', bp: 'BP-0005', status: 'pending' };
-  const rows = () => pledgeRows('demo', society, list, [docs[L1]], NOW), todo = async () => todoRows({}, { more: { holds: await rows() } }, true).find((r) => r.key === 'holds');
+  const rows = () => pledgeRows('demo', society, list, [docs[L1]], NOW), todo = async () => todoRows({}, { more: { holds: await rows() } }, true).find((r) => r.key === 'talk'); // 2.93.0: On hold is a part of Talk to them today
   assert.deepStrictEqual((await rows()).map((r) => [r.bp, r.kind, r.amount]), [['BP-0002', 'silent', 75], ['BP-0003', 'silent', 75]]);
   assert.deepStrictEqual([(await todo()).n, noChoice(await rows())], [1, 2], 'one job on the To do button, however many');
-  assert.strictEqual((await todo()).sub, '2 not contacted yet'); // 2.56.1: in plain words
+  assert.strictEqual((await todo()).sub, 'On hold: 2 not contacted yet'); // 2.56.1: in plain words
   docs[`${S}/pledges/BP-0002`] = { bp: 'BP-0002', toldAt: new Date(NOW + 1), toldBy: 'Admin One', toldFor: 'silent' };
   assert.deepStrictEqual((await rows()).map((r) => [r.bp, !!r.told]), [['BP-0003', false], ['BP-0002', true]], 'contacted ones come last');
-  assert.strictEqual((await todo()).sub, '1 not contacted yet');
-  assert.strictEqual(todoRows({}, { more: { holds: await rows() } }, false).some((r) => r.key === 'holds'), false, 'full admins only');
+  assert.strictEqual((await todo()).sub, 'On hold: 1 not contacted yet');
+  assert.strictEqual(todoRows({}, { more: { holds: await rows() } }, false).some((r) => r.key === 'talk'), false, 'full admins only');
 });
 
 test('2.55.3: an admin saves an agreed day for a member who made no choice: at most 28 days, not while the family mourns', async () => {

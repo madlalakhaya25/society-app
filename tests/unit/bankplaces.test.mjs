@@ -122,7 +122,8 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   const page = fn('calls.js', 'callsView') + fn('calls.js', 'bankRows');
   const parts = ['>Money in<', '>Families<', '>Bank and fixes<', '>Books<'].map((x) => page.indexOf(x));
   assert.ok(parts.every((x, i) => x > 0 && (!i || x > parts[i - 1])), parts.join());
-  for (const x of ["tile('cash'", "tile('payers'", "tile('topay'", "tile('ledger'", "tile('report'", "listRow('bankgap'", "listRow('fixmoney'", "listRow('inbox'", "listRow('reftip'", 'data-go="quick"', 'data-tab="remind"']) assert.strictEqual(times(page, x), 1, x);
+  assert.strictEqual(times(page, "tile('cash'"), 0, '2.93.0: Cash paid in together is hidden (its page stays)');
+  for (const x of ["tile('payers'", "tile('topay'", "tile('ledger'", "tile('report'", "listRow('bankgap'", "listRow('fixmoney'", "listRow('inbox'", "listRow('reftip'", 'data-go="quick"', 'data-tab="remind"']) assert.strictEqual(times(page, x), 1, x);
   assert.match(page, /open\.map\(row\)/, 'all open contributions');
   const c = { id: 'L-0001', person: 'made up', amount: 75, due: '2026-12-21' }, t = { done: 3, total: 8 };
   assert.match(callRow(c, t, '<b>CARD</b>', true), /3 of 8 paid · R225 · due [\s\S]*<b>CARD<\/b><\/details>$/);

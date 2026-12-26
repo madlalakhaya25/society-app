@@ -15,7 +15,7 @@ import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, page
 import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { seenDecide } from './nightcheck.js';
-import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, bossConfirm, withdrawNow, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
+import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, bossConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
 import { takeShared, quickView, findView, memberView, endQueue } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, pinView, popiaStatsView, howView } from './more.js';
@@ -281,7 +281,6 @@ document.addEventListener('click', (ev) => {
   if (d.superpay != null) return superConfirm(Number(d.superpay));
   if (d.bosspay != null) return bossConfirm(Number(d.bosspay)); // 2.85.2: a top-up Claude suggested for this super admin
   // 2.82.0: "Withdraw my recording" on a payment card in To do (the member page wires its own).
-  if (d.withdraw) { const x = ((S.todo && S.todo.payments) || []).find((p) => p.no === d.withdraw); return x && withdrawNow(x).then((ok) => ok && loadTodo().then(() => todoView('payments'))); }
   if (d.dproof) return dblProof(d.dproof);
   if (d.notsame != null) return notSamePerson(Number(d.notsame));
   if (d.nd) return notDuplicate(d.nd);

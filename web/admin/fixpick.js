@@ -8,7 +8,8 @@ import { esc } from './format.js';
 import { REASONS } from './reasons.js';
 
 /** Every tool block of Fix a payment, by its data-fx name in super.js. Each one is reachable from at least one case (a test checks). */
-export const TOOLS = Object.freeze(['claude', 'date', 'proof', 'move', 'reopen', 'undo', 'reopenClosed', 'restore', 'topup']);
+// 2.93.0 (fewer money tools): Re-open and Restore are one 'back' (Bring it back); 'topup' is Put the amount right (less or more).
+export const TOOLS = Object.freeze(['claude', 'date', 'proof', 'move', 'back', 'undo', 'reopenClosed', 'topup']);
 
 /**
  * The cases, in the order the list shows them: [key, what is wrong (also the words put in the reason box), the tools it shows,
@@ -20,8 +21,8 @@ export const CASES = Object.freeze([
   ['line', 'On the wrong bank line', ['move'], [REASONS.superFix[2], REASONS.bankLines[0], REASONS.bankLines[2]]],
   ['notyet', 'Should not have been confirmed', ['reopenClosed'], [REASONS.undoOther[2], REASONS.undo[2], 'The slip is not clear']],
   ['counted', 'Counted wrongly', ['undo', 'reopenClosed'], REASONS.undo.slice(0, 4)],
-  ['back', 'Undone or rejected by mistake', ['restore', 'reopen'], [REASONS.superFix[5], REASONS.reopen[1], REASONS.reopen[2]]],
-  ['amount', 'Wrong amount', ['reopenClosed', 'topup'], ['The bank statement shows another amount', 'The slip shows another amount', REASONS.reopen[3]]],
+  ['back', 'Undone or rejected by mistake', ['back'], [REASONS.superFix[5], REASONS.reopen[1], REASONS.reopen[2]]],
+  ['amount', 'Wrong amount', ['topup'], ['The bank statement shows another amount', 'The slip shows another amount', REASONS.reopen[3]]],
   ['claude', 'Not sure: ask Claude', ['claude'], []],
 ].map((c) => Object.freeze(c)));
 
