@@ -384,7 +384,8 @@ export function openedBy(prop, email) {
  * admins: the society's admin records (read once a call); only full admins count, and not one marked active: false (there is no away
  * or sick mark on an admin, so an admin who is away still counts). ctx: { bosses, recorders, recorderNames } as for confirmBlock.
  * -> { confirmers: how many other full admins could confirm it, onlyOverride: nobody could, but a super admin could with the override
- * (with a reason; 2.88.6: also several with one reason in Approvals) }. Numbers only: never who.
+ * (with a reason; 2.88.6: also several with one reason in Approvals), overridable (2.88.8, only when true): a super admin who is not A
+ * and did not record it could confirm it with the override, whatever the count }. Numbers and flags only: never who.
  */
 export function confirmersOf(prop, admins, aEmail, ctx = {}) {
   const a = low(aEmail);
@@ -399,7 +400,7 @@ export function confirmersOf(prop, admins, aEmail, ctx = {}) {
     if (!confirmBlock(p, x, c)) confirmers += 1;
     else if (x.super && !confirmBlock(p, x, { ...c, override: true })) override = true;
   }
-  return { confirmers, onlyOverride: confirmers === 0 && override };
+  return { confirmers, onlyOverride: confirmers === 0 && override, ...(override ? { overridable: true } : {}) };
 }
 
 /* ---------------- the switch ---------------- */

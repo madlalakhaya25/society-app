@@ -12,6 +12,8 @@
 //                         (unless a super admin's 2.85.2 override: on the proposal's own card, or since 2.88.6 several of Claude's
 //                         proposals here with one reason, ov), never their own membership, the caps, the switch. The answer says which
 //                         went through and why the others did not.
+//                         2.88.8: Turn down with a typed reason (why) instead of a chip, for Claude's bank line repairs only (Dismiss on
+//                         a repair row, one reason for one or several): each row is dropped by adminBankRepairDrop with that reason.
 //   adminClaudeAsk        "Ask Claude to fix this" on a payment or a bank line (full admins): kept as claudeAsks/{A-…} (never read from a
 //                         browser), for Claude to read on its next run.
 //   adminClaudeAsks       full admins and Claude: the asks (only reads); Claude (the robot) only: op 'answer' marks one answered with the
@@ -387,8 +389,9 @@ async function rowFacts(sid, key) {
  * row so it never goes to the page), for approvals.alreadyDone.
  */
 async function rowFactsAll(sid, keys) {
-  const need = keys.filter((k) => ['prop', 'fix'].includes(AP.kindOfKey(k)));
-  const snaps = need.length ? await db().getAll(...need.map((k) => db().doc(`${S(sid)}/${AP.kindOfKey(k) === 'prop' ? 'proposals' : 'fixes'}/${AP.idOfKey(k)}`))) : [];
+  // 2.88.8: a repair row's record too (a row dropped already is skipped as "already done", approvals.alreadyDone).
+  const need = keys.filter((k) => ['prop', 'fix', 'rep'].includes(AP.kindOfKey(k)));
+  const snaps = need.length ? await db().getAll(...need.map((k) => db().doc(`${S(sid)}/${RECORD_OF[AP.kindOfKey(k)]}/${AP.idOfKey(k)}`))) : [];
   const got = new Map(need.map((k, i) => [k, snaps[i].data() || null]));
   const rows = keys.map((key) => {
     const kind = AP.kindOfKey(key), x = got.get(key);
@@ -550,9 +553,13 @@ async function confirmOne(req, sid, admin, row, bossEmail, ov = null) {
   return notStep(row.key, 'confirm');
 }
 
-/** Turn one row down with the reason chip (each route keeps its own words: the chip, and that it came from here). */
-async function rejectOne(req, sid, admin, row, chip, note) {
-  const id = AP.idOfKey(row.key), why = AP.chipWhy(chip, note);
+/**
+ * Turn one row down with the reason chip (each route keeps its own words: the chip, and that it came from here). 2.88.8: typed, the
+ * reason an admin typed for Claude's bank line repairs (Dismiss), checked once for the call (approvals.dropWhyOf); a repair row is
+ * dropped by adminBankRepairDrop, which checks it again with every rule of the drop on Fix the money (open rows only, a person, a reason).
+ */
+async function rejectOne(req, sid, admin, row, chip, note, typed = '') {
+  const id = AP.idOfKey(row.key), why = typed || AP.chipWhy(chip, note);
   if (row.group === 'prop') { await A.adminProposalDecide(sub(req, { step: 'reject', no: id, chip, note: String(note || '') })); return ok(row.key, 'rejected'); }
   if (row.group === 'tus') { await A.adminTopUpDismiss(sub(req, { no: id, why })); return ok(row.key, 'dismissed'); }
   if (row.group === 'tuw') fail(`${id}: turn a top-up down in To do, where you choose the reason the member reads.`);
@@ -600,11 +607,14 @@ async function rejectOne(req, sid, admin, row, chip, note) {
  * (remaining), which the page sends in its next call. A row whose step is already done is skipped at once (approvals.alreadyDone).
  */
 export const adminApprovalsDecide = onCall(async (req) => {
-  const { sid, step, keys, chip, note, ov: ovSent } = req.data || {};
+  const { sid, step, keys, chip, note, ov: ovSent, why: whySent } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true }); // never Claude (the robot): it can never send ov either
   const list = (Array.isArray(keys) ? keys : []).map(String);
   if (!list.every((k) => AP.KEY_RE.test(k))) fail('Not found.');
-  if (step === 'reject' && !(chip in AP.CHIPS)) fail('Choose why: Wrong record, Already fixed or Not sure.');
+  // 2.88.8: a typed reason (Dismiss on Claude's bank line repairs) goes with Turn down of repair rows only, and is the drop's own reason
+  // (3 to 160 letters, never 9 or more digits in a row). Without it, Turn down needs a chip as before.
+  const typed = whySent == null ? '' : dropWhy(step, list, whySent);
+  if (step === 'reject' && !typed && !(chip in AP.CHIPS)) fail('Choose why: Wrong record, Already fixed or Not sure.');
   if (step === 'reject' && AP.noteBlock(note)) fail(AP.noteBlock(note)); // 2.87.2: never a cellphone, ID or account number in a note
   // The security review of #343: the list is capped before anything is read (bulkBlock checks the rows again with what they change).
   if (list.length > Math.max(AP.STEP_MAX, AP.RECORDS_MAX)) fail(`At most ${Math.max(AP.STEP_MAX, AP.RECORDS_MAX)} at a time. Untick some and tap again for the rest.`);
@@ -626,7 +636,7 @@ export const adminApprovalsDecide = onCall(async (req) => {
     const already = AP.alreadyDone(step, row, recs.get(row.key), admin);
     if (already) { results.push({ key: row.key, ok: false, already: true, harmless: true, error: already }); continue; }
     try {
-      results.push(step === 'accept' ? await acceptOne(req, sid, admin, row) : step === 'confirm' ? await confirmOne(req, sid, admin, row, bossEmail, ov && ov.ok ? ov : null) : await rejectOne(req, sid, admin, row, chip, note));
+      results.push(step === 'accept' ? await acceptOne(req, sid, admin, row) : step === 'confirm' ? await confirmOne(req, sid, admin, row, bossEmail, ov && ov.ok ? ov : null) : await rejectOne(req, sid, admin, row, chip, note, typed));
     } catch (e) { results.push({ key: row.key, ok: false, error: ov && ov.bad && BOSS_RULE.test(errText(e)) ? `${AP.idOfKey(row.key)}: ${ov.bad}` : errText(e) }); }
     budget.row();
   }
@@ -647,6 +657,14 @@ export const adminApprovalsDecide = onCall(async (req) => {
   return { ok: true, results, done: done.length, doneKeys: done.map((r) => r.key), notDone: [...already, ...bad].map((r) => r.key),
     ...(remaining.length ? { stoppedForTime: true, remaining } : {}), ...(ov && ov.ok ? { batch: ov.batch } : {}) };
 });
+
+/** 2.88.8: the typed reason for dropping Claude's bank line repairs from the inbox, checked once for the call: the reason, or it fails. */
+function dropWhy(step, keys, sent) {
+  if (step !== 'reject' || !keys.length || !keys.every((k) => AP.kindOfKey(k) === 'rep')) fail('A typed reason goes with dropping bank line repairs only. Untick the other rows.');
+  const w = AP.dropWhyOf(sent);
+  if (w.error) fail(w.error);
+  return w.why;
+}
 
 /** The refusal of the one rule a super admin's override lifts (proposals.js confirmBlock): with a bad reason, the reason's words say why. */
 const BOSS_RULE = /^Claude works for you, so you can accept its proposals but never confirm them\./;

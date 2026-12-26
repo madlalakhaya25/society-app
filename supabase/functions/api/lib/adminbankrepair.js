@@ -4,7 +4,9 @@
 //                           already there (in any status) is never overwritten, and the robot can never drop, apply or approve one.
 //   adminBankRepair         super admins: check every open row again now (dryRun: OK, by hand, gone) or ask for the OK rows with one
 //                           reason: one F-… fix of kind bankRepair, for a different full admin (fixes.js, TWO_ADMIN_FIXES).
-//   adminBankRepairDrop     a full admin (a person, never the robot): drop an open row, with why.
+//   adminBankRepairDrop     a full admin (a person, never the robot): drop an open row, with why. 2.88.8: also from Approvals (Dismiss
+//                           on a repair row, one reason for several: each row is still dropped here, in its own save with its own log
+//                           line); the reason never holds 9 or more digits in a row (approvals.js dropWhyOf, the same for both ways).
 // Once a different full admin approves it in To do > Needs your approval, the plan is worked out again; when its OK
 // rows are not exactly what was asked, nothing changes. Then each row is made in its own transaction: a move changes that one
 // statementLines doc (payNos, bp, and its moved history, as adminMoveBankLine does); an undo is the normal undo (admindoubles.js
@@ -19,6 +21,7 @@ import { askFix, registerFix, waitingFix, FIX_DAYS } from './fixes.js';
 import { undoDry, undoPayment } from './admindoubles.js';
 import * as credits from './credits.js';
 import * as br from './bankrepair.js';
+import { dropWhyOf } from './approvals.js';
 
 const KEY = 'all';
 const S = (sid) => `societies/${sid}`;
@@ -84,12 +87,15 @@ export const adminBankRepairDrop = onCall(async (req) => {
   const { sid, id, reason } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
   if (!/^(move-L[0-9a-f]{16}-P-\d{4,6}|undo-P-\d{4,6})$/.test(String(id || ''))) fail('Row not found.');
-  const why = reasonOf(reason);
+  const w = dropWhyOf(reason);
+  if (w.error) fail(w.error);
+  const why = w.why;
   const ref = rowRef(sid, id);
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();
     if (!cur) fail('Row not found.');
-    if (cur.status !== 'open') fail(`${id} is ${cur.status} already.`);
+    // 2.88.8: said as "was already" so the inbox shows a row dropped meanwhile as harmless (approvals.js HARMLESS).
+    if (cur.status !== 'open') fail(`${id} was already ${cur.status === 'dropped' ? 'dropped' : 'done'}.`);
     tx.update(ref, { status: 'dropped', droppedBy: admin.name, droppedByEmail: admin.email, droppedAt: new Date(), dropReason: why });
     log(sid, admin, 'Bank line repair dropped', `${id} (${br.rowWords(cur)}): ${why}`, tx);
   });

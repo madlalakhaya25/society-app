@@ -30,11 +30,19 @@
 // checks each row again (one reason kept on every one, a log line each). The rest after a stop for time goes with the same reason. And a
 // stuck row (accepted; only one admin or nobody can confirm it, and not this admin) can be ticked for Turn down only: "Tick the stuck
 // ones (N)" in its group; Accept and Confirm leave it out with a short note; "Tick all" does not take it.
+// 2.88.8 (the owner, 26 Dec 2026: three of Claude's bank line repairs the server refused, "Nothing to ask for: no row is OK now", and no
+// Dismiss): a repair row that cannot go ahead has Dismiss, as every other group. It asks for one reason (it starts with "No longer
+// needed: the bank line is already in order"; the admin can change it) and drops the row through the drop on Fix the money
+// (adminBankRepairDrop: open rows only, a person, a reason). "Dismiss the N that cannot go ahead" drops them all with one reason, each
+// in its own save with its own log line. A row only a super admin can accept keeps no Dismiss (a super admin deals with it).
+// 2.88.8 (26 Dec 2026: the second admin turned down 18 rows the owner was to confirm with the override, because "Stuck?" told her to):
+// a row is stuck only when nobody can confirm it, not even a super admin with the override (the server's rowState and overridable);
+// one admin or the override is a grey "Waiting for…" (apwarn.js stuckNote), and the admin who accepted a row is never told to turn it down.
 import { esc, R } from './format.js';
 import { S, $ } from './state.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
 import { sendInBatches, summaryText, afterStopText } from './apbatch.js';
-import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, skipNote } from './apwarn.js';
+import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, skipNote, DROP_WHY, dropProblem, dropRows, dropAsk } from './apwarn.js';
 import { askText } from './todoitems.js';
 import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js';
 
@@ -156,12 +164,14 @@ function groupHtml(g, rows) {
   const all = mine.some(goesNow);
   const show = Math.min(25, inlineWaiting(g.key).length); // 2.88.3: what one tap shows on the rows
   const stuck = stuckOf(mine.filter((r) => tickable(r))).length; // 2.88.6: only by this link, never by Tick all
+  const drops = dropRows(mine.filter((r) => !doneNow.has(r.key))).length; // 2.88.8: repairs that cannot go ahead, one reason for all
   return `<details class="acc grp" open data-apgroup="${esc(g.key)}"><summary><span>${esc(g.label)} <small class="muted">${g.n}</small></span></summary>
     <div class="card"><p class="muted">${esc(counts)}</p>
     <div class="mlinks">${all ? `<button class="link inl" type="button" data-aptickall="${esc(g.key)}">Tick all</button>` : ''}
     ${n ? `<button class="link inl" type="button" data-apacceptkind="${esc(g.key)}">Accept all ${n}</button>` : ''}
     ${show ? `<button class="link inl" type="button" data-apshow="${esc(g.key)}">Show these on the rows (${show})</button>` : ''}
-    ${stuck ? `<button class="link inl" type="button" data-aptickstuck="${esc(g.key)}">Tick the stuck ones (${stuck})</button>` : ''}</div>
+    ${stuck ? `<button class="link inl" type="button" data-aptickstuck="${esc(g.key)}">Tick the stuck ones (${stuck})</button>` : ''}
+    ${drops > 1 ? `<button class="link inl" type="button" data-apdropall="${esc(g.key)}">Dismiss the ${drops} that cannot go ahead</button>` : ''}</div>
     ${mine.map(rowHtml).join('')}
     ${page ? `<details class="acc"><summary><span>Do it by hand instead</span></summary><div class="mlinks"><button class="link inl" type="button" data-go="${esc(page[0])}">Open ${esc(page[1])}</button></div></details>` : ''}
   </div></details>`;
@@ -312,6 +322,19 @@ async function confirmOver(keys, k, b) {
   send('confirm', keys, b, { ov: { why: why.trim(), own: true } }, { asked: true });
 }
 
+/**
+ * 2.88.8: drop Claude's bank line repairs with one reason (the question is the second step). The server checks the reason again and
+ * drops each row on its own (adminBankRepairDrop), with its own log line.
+ */
+async function dropRepairs(rows, b) {
+  if (!rows.length) return;
+  const q = dropAsk(rows);
+  const why = await askText(q.title, { label: 'Why? (kept in the log)', value: DROP_WHY, ok: q.ok });
+  if (why == null) return;
+  const bad = dropProblem(why); if (bad) return toast(bad, 'err');
+  send('reject', rows.map((r) => r.key), b, { why: why.trim() }, { asked: true });
+}
+
 function wire(o) {
   const box = $('ap');
   box.querySelectorAll('[data-aptick]').forEach((c) => { c.onchange = () => { if (c.checked) ticked.add(c.dataset.aptick); else ticked.delete(c.dataset.aptick); count(); }; });
@@ -375,9 +398,15 @@ function wire(o) {
     confirmOver(keys, k, conf);
   };
   box.querySelectorAll('[data-apreject]').forEach((b) => { b.onclick = () => send('reject', [...ticked], b, { chip: b.dataset.apreject, note: ($('ap-note') || {}).value || '' }); });
+  box.querySelectorAll('[data-apdropall]').forEach((b) => {
+    b.onclick = () => dropRepairs(dropRows((o.rows || []).filter((r) => groupKey(r) === b.dataset.apdropall && !doneNow.has(r.key))), b);
+  });
   // 2.88.2: Dismiss on a row that cannot go ahead as it is: only that row is ticked and the reasons to turn it down open.
   box.querySelectorAll('[data-apdismiss]').forEach((b) => {
     b.onclick = () => {
+      // 2.88.8: a bank line repair is dropped with a reason box (the drop on Fix the money), not with the chips.
+      const r = (o.rows || []).find((x) => x.key === b.dataset.apdismiss);
+      if (r && r.group === 'rep') return dropRepairs([r], b);
       ticked.clear(); ticked.add(b.dataset.apdismiss);
       box.querySelectorAll('[data-aptick]').forEach((c) => { c.checked = ticked.has(c.dataset.aptick); });
       count();

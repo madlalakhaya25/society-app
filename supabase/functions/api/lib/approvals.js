@@ -172,6 +172,24 @@ export function countFresh(cache, cleared, now = Date.now()) {
   return !!from && now - from < COUNT_MS && now >= from && from > toMs(cleared && cleared.at);
 }
 
+/**
+ * 2.88.8: Dismiss on Claude's bank line repairs (one or several, one reason for all) drops each row as Drop on Fix the money does
+ * (adminBankRepairDrop). The reason box starts with these words; the admin can change them.
+ */
+export const DROP_WHY = 'No longer needed: the bank line is already in order';
+export const DROP_LONG = 'The reason may not hold a cellphone, ID or account number (9 or more digits). Nothing was dropped.';
+/**
+ * The reason for dropping a repair row, cleaned: { why } or { error } (pure). The rule of the drop on Fix the money (adminsuper.reasonOf:
+ * spaces made single, at most 160 letters, at least 3) and, as every reason the log keeps from the inbox, never 9 or more digits in a row
+ * (a cellphone, ID or account number). adminBankRepairDrop uses it too, so the two ways are the same.
+ */
+export function dropWhyOf(v) {
+  const why = String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (why.length < 3) return { error: 'Say why (it is kept in the log).' };
+  if (longNumber(why)) return { error: DROP_LONG };
+  return { why };
+}
+
 /** The words a turned-down row keeps (the reason each route needs): the chip, and that it came from the inbox. */
 export const chipWhy = (chip, note = '') => `${CHIPS[chip] || 'Not sure'} (Approvals)${String(note || '').trim() ? `: ${String(note).replace(/\s+/g, ' ').trim().slice(0, 120)}` : ''}`;
 
@@ -296,7 +314,8 @@ export function propRow(p) {
  * 2.88.5: how many other full admins could confirm a proposal (if this admin accepts it now, or as it was accepted) and whether only a
  * super admin's override could (adminProposals works it out: proposals.js confirmersOf). Numbers and a flag only, never who.
  */
-export const whoCanConfirm = (p) => (Number.isInteger(p && p.confirmers) && p.confirmers >= 0 ? { confirmers: p.confirmers, ...(p.onlyOverride === true ? { onlyOverride: true } : {}) } : {});
+export const whoCanConfirm = (p) => (Number.isInteger(p && p.confirmers) && p.confirmers >= 0 ? { confirmers: p.confirmers, ...(p.onlyOverride === true ? { onlyOverride: true } : {}),
+  ...(p.overridable === true ? { overridable: true } : {}) } : {}); // 2.88.8: a super admin could confirm it with the override
 /** Claude's top-up suggestion kept on a confirmed payment (topUpSuggest). */
 export function topUpSuggestRow(p, admin) {
   const s = p.topUpSuggest || {};
@@ -390,11 +409,15 @@ export function refusedFresh(list, email, version, now = Date.now()) {
 }
 /**
  * 2.88.6 (the owner, 25 Dec 2026: 17 accepted rows only the away third admin could confirm, turned down one card at a time): one of
- * Claude's proposals, accepted, that only one admin or nobody can confirm (2.88.5's count). For an admin who cannot confirm it, it may
+ * Claude's proposals, accepted, that nobody can confirm (2.88.8; 2.88.6 counted one admin as stuck too). For an admin who cannot confirm it, it may
  * be ticked for Turn down only (as Not right on its card: any full admin, P.WAITING); never for Accept or Confirm, never by "Tick all".
  */
-export const stuckRow = (row) => !!row && row.group === 'prop' && row.next === 'confirm' && Number.isInteger(row.confirmers) && row.confirmers >= 0 && row.confirmers <= 1;
-/** Refusals of these rows that are about who the admin is (no Dismiss for them: a different admin deals with the row). */
+// 2.88.8 (26 Dec 2026, 06:47 UTC: the second admin accepted 18 re-proposed rows, Q-0132 to Q-0149, for the owner to confirm with the
+// override, and 33 seconds later turned all 18 down as Not sure because "Stuck?" told her to; for her one admin, the away third, could
+// confirm, and the owner could with the override): stuck only when nobody can confirm it, not even a super admin with the override.
+export const stuckRow = (row) => !!row && row.group === 'prop' && row.next === 'confirm' && row.confirmers === 0 && !row.onlyOverride && !row.overridable;
+/** Refusals of these rows that are about who the admin is (no Dismiss for them: a different admin deals with the row). 2.88.8: also a
+ * repair row's "Only a super admin accepts bank line repairs" (a super admin deals with it). */
 const WHO = /your own membership|Claude works for you|You accepted|You asked|You recorded|Only a super admin|Only full admins/;
 /**
  * What a row shows this admin, and what it may be ticked for: { state, tick, chip, why, dismiss, skipAll }.
@@ -407,7 +430,8 @@ const WHO = /your own membership|Claude works for you|You accepted|You asked|You
  *   dismiss a Dismiss (turn down) button on the row: a row that cannot go ahead as it is
  *   skipAll "Tick all" and "Accept all" leave it out (it can still be ticked by itself)
  *   over    2.88.6: this super admin confirms it as the admin Claude works for (the page asks once for the reason and the tick)
- *   stuck   2.88.6: accepted, this admin cannot confirm it, and only one admin or nobody can: it may be ticked to turn it down
+ *   stuck   2.88.6: accepted, this admin cannot confirm it, and nobody can (2.88.8: not one admin, not a super admin with the override):
+ *           it may be ticked to turn it down; never for the admin who accepted it
  * a: stepAOf (or null); email: this admin; refused: refusedFresh (or null).
  */
 export function rowState(row, a, email, refused = null) {
@@ -415,7 +439,8 @@ export function rowState(row, a, email, refused = null) {
   if (row.next === 'dismiss') return { state: 'look', tick: 'dismiss', chip: '', whyNot: '', dismiss: false, skipAll: false };
   if (row.next === 'confirm') {
     const verb = (a && a.verb) || 'Accepted', name = (a && a.name) || '';
-    if (a && me && a.email === me) return { state: 'yours', tick: stuckRow(row) ? 'reject' : '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true, ...(stuckRow(row) ? { stuck: true } : {}) };
+    // 2.88.8: the admin who accepted it is never told to turn it down here (no tick for it, no advice): it waits for another admin.
+    if (a && me && a.email === me) return { state: 'yours', tick: '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true };
     // 2.88.6 (the owner's decision of 25 Dec 2026): a super admin Claude works for ticks it with the others; Confirm asks once for the
     // reason and the tick. Its own card still confirms it alone (2.85.2).
     if (row.mayOverride) {
@@ -430,10 +455,12 @@ export function rowState(row, a, email, refused = null) {
   }
   if (row.mayAccept !== 'yes') {
     const why = row.mayAccept || '';
-    return { state: 'blocked', tick: '', chip: '', whyNot: why, dismiss: row.group !== 'rep' && !WHO.test(why), skipAll: true };
+    return { state: 'blocked', tick: '', chip: '', whyNot: why, dismiss: !WHO.test(why), skipAll: true };
   }
   // calm (2.88.2): the reason is expected and harmless (already done, waiting for another admin): the page shows it neutral, not red.
-  if (refused) return { state: 'refused', tick: 'accept', chip: '', whyNot: refused.why, calm: harmless(refused.why), dismiss: row.group !== 'rep' && !harmless(refused.why), skipAll: true };
+  // 2.88.8 (the owner, 26 Dec 2026: no Dismiss for three repairs the server refused, "Nothing to ask for: no row is OK now"): Claude's
+  // bank line repairs get Dismiss as every other group does. Dismiss drops the row (adminBankRepairDrop, with a reason: dropWhyOf).
+  if (refused) return { state: 'refused', tick: 'accept', chip: '', whyNot: refused.why, calm: harmless(refused.why), dismiss: !harmless(refused.why), skipAll: true };
   return { state: 'accept', tick: 'accept', chip: '', whyNot: '', dismiss: false, skipAll: false };
 }
 
@@ -504,7 +531,7 @@ export function refusalGroups(bad) {
  * 2.88.2 (the owner, 25 Dec 2026: "so many errors"): a row that was not done because it is already done, or waits for another admin,
  * is expected and harmless. The page shows it in a neutral colour, not as an error. Anything else (a rule said no) stays red.
  */
-export const HARMLESS = /\b(was|were|is|are) already (accepted|confirmed|decided|done|asked|dismissed|turned down|tied)\b|waiting for a second admin|\bYou accepted\b|\bYou asked\b|^[A-Z]{1,2}-\d{4,6} is (accepted|confirmed|rejected|dismissed|decided|turned down|undone|withdrawn) now\b|\bopen the list again\b|\b(has no|is not on the bank line) [\w -]*any more\b|\bwas already answered\b/i;
+export const HARMLESS = /\b(was|were|is|are) already (accepted|confirmed|decided|done|asked|dismissed|turned down|tied|dropped)\b|waiting for a second admin|\bYou accepted\b|\bYou asked\b|^[A-Z]{1,2}-\d{4,6} is (accepted|confirmed|rejected|dismissed|decided|turned down|undone|withdrawn) now\b|\bopen the list again\b|\b(has no|is not on the bank line) [\w -]*any more\b|\bwas already answered\b/i;
 // "Out of date: P-… changed since Claude proposed this" is not harmless: the suggestion is wrong now and is turned down.
 export const harmless = (text) => !/^Out of date\b/.test(String(text || '')) && HARMLESS.test(String(text || ''));
 /** "18 accepted · 2 already done · 5 not done" (pure): the one line the page shows after a batch (2.88.3: rows already done apart). */
@@ -521,6 +548,8 @@ export function batchLine(word, results) {
  * proposals are read this way (rowFacts reads them anyway); every other row goes to its own route, which refuses a repeat itself.
  */
 export function alreadyDone(step, row, rec, admin) {
+  // 2.88.8: a bank line repair turned down (dropped) that is no longer open: dropped by someone already, or made.
+  if (row && row.group === 'rep' && step === 'reject' && rec && rec.status && rec.status !== 'open') return `${idOfKey(row.key)} was already ${rec.status === 'dropped' ? 'dropped' : 'done'}.`;
   if (!row || row.group !== 'prop' || !rec || !rec.status) return '';
   const no = rec.no || idOfKey(row.key), mine = (x) => x && String(x.byEmail || '').toLowerCase() === String((admin && admin.email) || '').toLowerCase();
   const who = (x) => (mine(x) ? 'you' : (x && x.by) || 'an admin'); // as proposals.acceptBlock says it

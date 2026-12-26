@@ -215,20 +215,26 @@ test('stopped for time: the rest goes in the next call with the same reason and 
 
 /* ---------------- stuck rows: turned down together ---------------- */
 
-test('a stuck row (accepted, only one admin or nobody can confirm it) can be ticked and turned down in bulk as Not sure', async () => {
-  // The owner accepted them; rec recorded them: only two could confirm. For the owner they are stuck (1 confirmer, not him).
+test('a stuck row (accepted, nobody can confirm it) can be ticked and turned down in bulk as Not sure', async () => {
+  // The owner accepted them; rec recorded them: only two could confirm. 2.88.8: one admin is not stuck, and the owner (who accepted
+  // them) is never told to turn them down.
   const docs = world(3);
   const keys = await propose(1, 3);
   const a = await adminApprovalsDecide(as('owner', { step: 'accept', keys }));
   assert.strictEqual(a.done, 3);
-  const rows = (await adminApprovals(as('owner', {}))).rows.filter((r) => keys.includes(r.key));
-  assert.deepStrictEqual(rows.map((r) => [r.state, r.tick, r.stuck, r.skipAll, r.confirmers]), keys.map(() => ['yours', 'reject', true, true, 1]));
-  assert.strictEqual(stuckOf(rows).length, 3);
-  assert.match(stuckNote(rows[0]), /^Stuck\? Only one admin can confirm this\./);
+  const mine = (await adminApprovals(as('owner', {}))).rows.filter((r) => keys.includes(r.key));
+  assert.deepStrictEqual(mine.map((r) => [r.state, r.tick, !!r.stuck, r.confirmers]), keys.map(() => ['yours', '', false, 1]));
+  assert.strictEqual(stuckNote(mine[0]), 'Waiting for the one admin who can confirm it.');
   // two can confirm them: not stuck for two (a Confirm tick).
   const forTwo = (await adminApprovals(as('two', {}))).rows.filter((r) => keys.includes(r.key));
   assert.ok(forTwo.every((r) => r.tick === 'confirm' && !r.stuck));
-  const r = await adminApprovalsDecide(as('owner', { step: 'reject', keys, chip: 'unsure' }));
+  // two is no longer an admin (active: false): nobody can confirm them now, not even with the override (the owner accepted them).
+  docs[`${S}/admins/two@test.local`].active = false;
+  const rows = (await adminApprovals(as('rec', {}))).rows.filter((r) => keys.includes(r.key));
+  assert.deepStrictEqual(rows.map((r) => [r.state, r.tick, r.stuck, r.skipAll, r.confirmers]), keys.map(() => ['waiting', 'reject', true, true, 0]));
+  assert.strictEqual(stuckOf(rows).length, 3);
+  assert.match(stuckNote(rows[0]), /^Stuck\? No admin can confirm this now\./);
+  const r = await adminApprovalsDecide(as('rec', { step: 'reject', keys, chip: 'unsure' }));
   assert.strictEqual(r.done, 3, JSON.stringify(r.results));
   assert.ok(keys.every((k) => prop(docs, k).status === 'rejected' && prop(docs, k).rejected.chip === 'unsure'));
   // "Not sure" never switches the kind off (only "Wrong record" counts against Claude).
@@ -260,10 +266,12 @@ test('Accept and Confirm skip a stuck row; the robot cannot turn one down', asyn
   assert.match(page, /const goesNow = \(r\) => tickable\(r\) && !r\.skipAll;/);
 });
 
-test('rowState (pure): a stuck row only for 0 or 1 confirmers; an override row ticks for Confirm; the words of the question', () => {
+test('rowState (pure): a stuck row only when nobody can confirm it (2.88.8); an override row ticks for Confirm; the words of the question', () => {
   const row = (extra) => ({ key: 'prop:Q-0001', group: 'prop', next: 'confirm', mayConfirm: 'Claude works for you…', ...extra });
   const a = { name: 'Admin two', email: 'two@test.local', verb: 'Accepted' };
-  assert.deepStrictEqual([AP.rowState(row({ confirmers: 0 }), a, 'owner@test.local').tick, AP.rowState(row({ confirmers: 1 }), a, 'owner@test.local').tick], ['reject', 'reject']);
+  assert.deepStrictEqual([AP.rowState(row({ confirmers: 0 }), a, 'owner@test.local').tick, AP.rowState(row({ confirmers: 1 }), a, 'owner@test.local').tick], ['reject', '']);
+  assert.deepStrictEqual([AP.rowState(row({ confirmers: 0, onlyOverride: true }), a, 'owner@test.local').tick, AP.rowState(row({ confirmers: 0, overridable: true }), a, 'owner@test.local').tick], ['', '']);
+  assert.strictEqual(AP.rowState(row({ confirmers: 0 }), a, 'two@test.local').tick, '', 'never for the admin who accepted it');
   assert.strictEqual(AP.rowState(row({ confirmers: 2 }), a, 'owner@test.local').tick, '');
   assert.strictEqual(AP.rowState(row({}), a, 'owner@test.local').tick, '', 'no count: no tick');
   assert.strictEqual(AP.rowState({ ...row({ confirmers: 0 }), group: 'undo' }, a, 'owner@test.local').tick, '', "only Claude's proposals");

@@ -63,9 +63,9 @@ test('the recorder is the other admin and the boss accepts: only the third admin
   assert.strictEqual(bossOf(ADMINS).email, 'owner@test.local');
   assert.deepStrictEqual(P.confirmersOf(PROP, ADMINS, 'owner@test.local', CTX), { confirmers: 1, onlyOverride: false });
   // two accepts instead: three can, and the owner too (Claude works for them, but as a super admin with a reason): 1 plain confirmer.
-  assert.deepStrictEqual(P.confirmersOf(PROP, ADMINS, 'two@test.local', CTX), { confirmers: 1, onlyOverride: false });
+  assert.deepStrictEqual(P.confirmersOf(PROP, ADMINS, 'two@test.local', CTX), { confirmers: 1, onlyOverride: false, overridable: true }, '2.88.8: overridable');
   // three accepts: two recorded it, the owner only with the override.
-  assert.deepStrictEqual(P.confirmersOf(PROP, ADMINS, 'three@test.local', CTX), { confirmers: 0, onlyOverride: true });
+  assert.deepStrictEqual(P.confirmersOf(PROP, ADMINS, 'three@test.local', CTX), { confirmers: 0, onlyOverride: true, overridable: true });
   // Whatever the capitals; a limited admin, an admin marked active: false and one with no email never count.
   assert.deepStrictEqual(P.confirmersOf(PROP, [...ADMINS, adm('four', { role: 'limited' }), adm('five', { active: false }), { role: 'full', name: 'No email' }], 'OWNER@test.local', { ...CTX, recorders: ['TWO@TEST.LOCAL'] }),
     { confirmers: 1, onlyOverride: false });
@@ -78,7 +78,7 @@ test('with only two full admins, the same case leaves nobody; the override is ne
   // The boss accepts: B is never A (the override does not lift that), and two recorded it. Nobody: "let another admin accept it".
   assert.deepStrictEqual(P.confirmersOf(PROP, two, 'owner@test.local', CTX), { confirmers: 0, onlyOverride: false });
   // two accepts it instead: only the owner, as a super admin, with a reason.
-  assert.deepStrictEqual(P.confirmersOf(PROP, two, 'two@test.local', CTX), { confirmers: 0, onlyOverride: true });
+  assert.deepStrictEqual(P.confirmersOf(PROP, two, 'two@test.local', CTX), { confirmers: 0, onlyOverride: true, overridable: true });
   // An owner who is not a super admin cannot use the override at all.
   assert.deepStrictEqual(P.confirmersOf(PROP, [adm('owner'), adm('two')], 'two@test.local', CTX), { confirmers: 0, onlyOverride: false });
 });
@@ -106,7 +106,7 @@ test('the inbox counts who could confirm each proposal: if you accept it now, th
   const three = await rowFor('three', q.no);
   assert.strictEqual(three.tick, 'confirm');
   assert.strictEqual(stuckNote(three), '', 'not stuck for the one who can confirm it');
-  assert.match(stuckNote(await rowFor('two', q.no)), /^Stuck\? Only one admin can confirm this\./);
+  assert.strictEqual(stuckNote(await rowFor('two', q.no)), 'Waiting for the one admin who can confirm it.', '2.88.8: one admin is not stuck');
   // three leaves: nobody can confirm it now.
   delete docs[`${S}/admins/three@test.local`];
   const two = await rowFor('two', q.no);
@@ -166,9 +166,9 @@ test('the warnings on a row you can accept, and the note on one already accepted
   assert.strictEqual(acceptWarn({ group: 'tus', next: 'accept', tick: 'accept', confirmers: 0 }), null, "only Claude's proposals");
   assert.strictEqual(acceptWarn(r(undefined)), null, 'no count from the server: no warning');
   const a = (n, extra = {}) => ({ group: 'prop', next: 'confirm', tick: '', confirmers: n, ...extra });
-  assert.strictEqual(stuckNote(a(1)), 'Stuck? Only one admin can confirm this. If they cannot, turn it down as Not sure, so Claude can propose it again for another admin to accept.');
+  assert.strictEqual(stuckNote(a(1)), 'Waiting for the one admin who can confirm it.', '2.88.8: neutral, no turn-down advice');
   assert.strictEqual(stuckNote(a(0)), 'Stuck? No admin can confirm this now. Please turn it down as Not sure, so Claude can propose it again for another admin to accept.');
-  assert.match(stuckNote(a(0, { onlyOverride: true })), /^Stuck\? Only a super admin can confirm this, with a reason\. Or turn it down as Not sure/);
+  assert.strictEqual(stuckNote(a(0, { onlyOverride: true })), 'Waiting for a super admin to confirm it, with a reason.');
   assert.strictEqual(stuckNote(a(2)), '');
   assert.strictEqual(stuckNote(a(1, { tick: 'confirm' })), '', 'not for the admin who can confirm it');
   assert.strictEqual(acceptWarn(a(0)), null);
