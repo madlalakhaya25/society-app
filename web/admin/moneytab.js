@@ -1,0 +1,27 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.90.0, the Money tab in four parts (Money in, Families, Bank and fixes, Books): the look of its rows and tiles. Pure HTML, nothing is
+// read here (calls.js reads and draws the page). An open contribution is one row (who for, how many paid, the bar) that opens in place to
+// its full card, with its bead cloth and every button; a tile that has more to show opens in place too.
+import { esc, R, nameCase, fmtDate } from './format.js';
+
+/** One row of a list that opens a page: its name, a grey line, a number and the arrow. */
+export const listRow = (go, label, sub = '', n = 0, attrs = '') => `<button type="button" class="mrowgo" data-go="${go}"${attrs}><span class="tl">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${n ? `<span class="badge">${n}</span>` : ''}<svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
+/** A tile that opens a page. */
+export const tile = (go, label, n = 0, attrs = '') => `<button type="button" class="mtile" data-go="${go}"${attrs}><span class="tl">${esc(label)}</span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
+/** A tile that opens in place, over the whole width: its name, a number or an amount, and what is in it. */
+export const foldTile = (id, label, value, body) => `<details class="mtile" id="${id}"><summary><span class="tl">${esc(label)}</span>${value ? `<b>${esc(value)}</b>` : ''}</summary><div class="mtbody">${body}</div></details>`;
+
+/**
+ * One open contribution, closed: "For the late …", how many paid, the amount (full admins only) and when it is due, and the bar. Opened:
+ * card, the full card (calls.js callCard). t: { done, total } (members).
+ */
+export function callRow(c, t, card, money) {
+  const pct = t.total ? Math.round(100 * t.done / t.total) : 0;
+  const sub = c.stopped ? 'Stopped: nobody owes it' : [`${t.done} of ${t.total} paid`, money ? R(t.done * c.amount) : '', c.due ? `due ${fmtDate(c.due)}` : ''].filter(Boolean).join(' · ');
+  return `<details class="mcall" data-callrow="${esc(c.id)}"><summary><span class="tl">For the late ${esc(nameCase(c.person))}<small>${esc(sub)}</small>${c.stopped ? '' : `<span class="bar" aria-hidden="true"><i style="width:${pct}%"></i></span>`}</span></summary>${card}</details>`;
+}
+/** The grey line of the Bank and fixes row (pure): what the last nightly check says of the bank, and the money not linked to a member. */
+export function bankSub(line, unlinked) {
+  const gap = line && line.gap ? `${line.gap} to explain` : line && line.red ? 'The nightly check found something' : '';
+  return [gap, unlinked ? `${unlinked} not linked to a member` : ''].filter(Boolean).join(' · ') || 'The statement, and every check on the money';
+}

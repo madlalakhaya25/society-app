@@ -13,7 +13,7 @@ import { rand as R } from './fmt.js';
  * page to show.
  *   2.9.0: send (WhatsApp messages), ideas, bank (Match bank statement).
  *   2.10.0: home (To do is the first screen); reg, nofam and paused (Find filters); dups (Possible doubles in To do);
- *   deposits (under the bank statement check); report (the ledger's "By month" view); money (the Money button).
+ *   deposits (2.90.0: in Bank and fixes, Checks on all records); report (the ledger's "By month" view); money (the Money button).
  *   2.32.0: week, errors, usage (Insights) and thisweek are one page, This week (full admins); waiting is Society settings (super
  *   admins); the old To do lists are parts of the 8 groups (todoTab), so an old list name opens its group at that part.
  */
@@ -23,12 +23,14 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'send') return { v: 'find' };
   if (['week', 'errors', 'usage', 'thisweek'].includes(v)) return { v: full ? 'thisweek' : 'more' }; // 2.32.0: one page, This week
   if (v === 'ideas') return { v: 'more' };
-  if (v === 'bank') return { v: full ? 'reconcile' : 'todo' };
+  // 2.90.0: the statement is one page, Bank and fixes (bankgap): the old check opens it at its line by line check, and Bank deposits is
+  // on its second part, Checks on all records (fixmoney).
+  if (v === 'bank' || v === 'reconcile') return full ? { v: 'bankgap', at: 'compare' } : { v: 'todo' };
   if (v === 'reg') return { v: 'find', filter: 'fee' };
   if (v === 'nofam') return { v: 'find', filter: 'nofam' };
   if (v === 'paused') return { v: 'find', filter: 'paused' };
   if (v === 'dups') return { v: 'todo', tab: 'doubles' };
-  if (v === 'deposits') return full ? { v: 'reconcile', at: 'deposits' } : { v: 'todo' };
+  if (v === 'deposits') return full ? { v: 'fixmoney', at: 'deposits' } : { v: 'todo' };
   if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
   if (v === 'money') return { v: 'calls' };
   // 2.21.0: the start of the waiting period is for super admins; 2.32.0: with Extra time, on one page, Society settings.
@@ -44,15 +46,15 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
   // 2.41.0: Repair tools is Fix the money now; the old name (links, Back) opens it.
   if (v === 'tools') v = 'fixmoney';
-  if (['quick', 'reconcile', 'bankgap', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'inbox', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['fixmoney', 'proposals', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do)
+  if (['quick', 'bankgap', 'cash', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'inbox', 'helpcell', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['proposals', 'helpcell', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do; 2.90.0: Fix the money too, it is in Money now)
   return { v };
 }
 
-/** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. 2.32.0: Families to pay (topay) is in Money. */
+/** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. 2.32.0: Families to pay (topay) is in Money. 2.90.0: so are the fixes, Claude's proposals and Payers. */
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'todo', inbox: 'todo', find: 'find', add: 'find', member: 'find',
-  calls: 'calls', quick: 'calls', reconcile: 'calls', bankgap: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', othertasks: 'more', how: 'more', log: 'more', problems: 'more', storage: 'more', thisweek: 'more', payers: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more', fixmoney: 'more', proposals: 'more',
+  calls: 'calls', quick: 'calls', bankgap: 'calls', fixmoney: 'calls', cash: 'calls', proposals: 'calls', payers: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
+  more: 'more', othertasks: 'more', how: 'more', log: 'more', problems: 'more', storage: 'more', thisweek: 'more', pin: 'more', look: 'more', notice: 'more', helpcell: 'more', society: 'more', othertools: 'more', admins: 'more', popiastats: 'more',
 };
 
 /**

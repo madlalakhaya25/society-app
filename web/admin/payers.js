@@ -10,7 +10,7 @@
 // 2.71.0: Forget and Take off are small red outlined buttons beside the member (were full-width), as on the money screens.
 import { esc, R, fmtDate } from './format.js';
 import { S, $, superAdmin } from './state.js';
-import { view, backMore, loading, run, toast, twoStep, empty } from './shell.js';
+import { view, backMoney, loading, run, toast, twoStep, empty } from './shell.js';
 import { askText } from './todoitems.js';
 import { fromText } from './flags.js';
 
@@ -21,7 +21,7 @@ const bankSelect = (id, v = '') => `<select id="${id}">${BANK_LIST.map((b) => `<
 const fits = (p, q) => !q || [p.id, p.label, ...(p.pays || []), ...(p.names || []), ...(p.refs || []), p.last4].join(' ').toUpperCase().includes(q);
 
 export async function payersView() {
-  view(`<section>${backMore()}<h1>Payers</h1><p class="muted">Who pays for which member: the bank account, the name the bank or slip shows, and the reference. Claude suggests links in More, Confirm with one tap; an admin confirms each one.</p>
+  view(`<section>${backMoney()}<h1>Who pays for whom</h1><p class="muted">Who pays for which member: the bank account, the name the bank or slip shows, and the reference. Claude suggests links in More, Confirm with one tap; an admin confirms each one.</p>
     <label for="py-q">Search (BP number, name, reference or last digits)</label><input id="py-q" autocomplete="off" placeholder="BP-0939">
     <div id="py-list">${loading()}</div>
     <details class="card fold" id="py-mem"><summary><h2>Learned from bank ties</h2></summary>

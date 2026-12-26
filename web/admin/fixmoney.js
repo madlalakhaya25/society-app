@@ -9,9 +9,10 @@
 // 2.71.0: the buttons of a money-out line sit side by side at their own width (were stretched), its note folded under "How this works".
 // 2.84.0: a line to Claude's proposals (proposals.js): Claude proposes, a full admin accepts, a different full admin confirms.
 // 2.84.2: Claude's flags (claudeflags.js), warnings only: a full admin dismisses each with why.
+// 2.90.0: it is part 2 of Money > Bank and fixes, "Checks on all records"; every row, step and call is the same.
 import { esc, fmtWhen } from './format.js';
 import { S, $, superAdmin } from './state.js';
-import { view, backMore, loading, run, toast, twoStep, sentToSecond } from './shell.js';
+import { view, backMore, loading, run, toast, twoStep, sentToSecond, waitSlot } from './shell.js';
 import { icon } from './ui.js';
 import { recountText } from './robotread.js';
 import { WHAT_TO_DO } from './nightcheck.js';
@@ -22,24 +23,47 @@ import { casesHtml, affected, affectedHtml } from './casetext.js';
 import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount } from './fixtext.js';
 import { topUpSection } from './topup.js';
 import { flagsInto } from './todomore.js';
+import { bankHead } from './bankplaces.js'; // 2.90.0
+import { listRow } from './moneytab.js';
+import { depositsBox } from './moneycheck.js';
+import { lookHtml, wireLook } from './autoties.js';
+import { keysHtml } from './bankfix.js';
+import { wireKeys } from './bankacts.js';
 
 const tool = (id) => TOOLS.find((t) => t[0] === id);
 
-export function fixMoneyView() {
-  // 2.83.0: Payments smaller than their bank line (topup.js), full admins only, under the list.
-  view(`<section>${backMore()}<h1>Fix the money</h1><div id="fm">${loading()}</div><div id="fm-tu"></div><div id="fm-cf"></div></section>`);
+/**
+ * 2.90.0: part 2 of Bank and fixes, "Checks on all records" (it was More > Fix the money): everything that looks at every record and not
+ * at one statement, so its numbers are never added to the statement's. Read only when it is opened, and one after another, never all at
+ * once (heavy reads together timed out on 23 December 2026): the checks and repairs, payments smaller than their bank line, Claude's
+ * flags, then money not linked to a member. Old ties and the bank line keys are read when their fold is opened.
+ * at: a row to open ('t-moneyOut'), or 'deposits' (the old Bank deposits): that box first.
+ */
+export async function fixMoneyView(at = '') {
+  view(`<section>${bankHead('fixmoney')}${waitSlot()}<p class="muted lead0">About every record, not only this statement. Not part of the statement's total.</p>
+    <div id="fm">${loading()}</div><div id="fm-tu"></div><div id="fm-cf"></div><div id="dep"></div>
+    ${superAdmin() ? `<h2 class="sec">Once in a while</h2>${lookHtml()}${keysHtml()}` : ''}
+    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('nightcheck', 'Nightly check', 'Every check, and run it now')}${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('proposals', "Claude's proposals", 'One card each, the switch, and the ones decided')}</div></section>`);
   S.cur = 'fixmoney';
-  load();
-  if (S.me && S.me.role === 'full') topUpSection($('fm-tu'));
+  const here = $('fm'), again = () => fixMoneyView(), left = () => !here.isConnected;
+  wireLook(again); wireKeys(again);
+  if (at === 'deposits') { await depositsBox(); if (left()) return; $('dep').scrollIntoView({ block: 'start' }); }
+  await load(at); if (left()) return;
+  await topUpSection($('fm-tu')); if (left()) return;
   // 2.84.2: every flag Claude left (open, and dismissed in the last 30 days), with Dismiss (claudeflags.js).
-  flagsInto($('fm-cf'), { dismissed: true });
+  await flagsInto($('fm-cf'), { dismissed: true }); if (left()) return;
+  if (at !== 'deposits') await depositsBox();
+  else $('dep').scrollIntoView({ block: 'start' });
 }
 
 async function load(openKey = '') {
   const box = $('fm'); if (!box) return;
   let o;
   try { o = await run('adminFixMoney', {}, false); } catch (e) { box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
-  if ($('fm')) paint(o || {}, openKey);
+  if (!box.isConnected) return;
+  paint(o || {}, openKey);
+  const row = openKey && [...box.querySelectorAll('[data-fmrow]')].find((r) => r.dataset.fmrow === openKey);
+  if (row) row.scrollIntoView({ block: 'start' });
 }
 
 /**
@@ -54,10 +78,7 @@ function paint(o, openKey) {
     ${rows.length ? `<div class="fmlist">${rows.map((r) => rowHtml(r, r.key === openKey)).join('')}</div>` : ''}
     ${waiting.length ? `<button type="button" class="othert" data-go="todo" data-tab="second"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${forMe ? `Needs your approval (${forMe})` : `Waiting for another admin (${waiting.length})`}<small>Fixes already sent, in To do</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
     ${fine ? `<details class="acc grp" id="fm-fine"><summary><span>${icon('check')} ${fine} ${fine === 1 ? 'check is' : 'checks are'} fine</span></summary>${[...(o.clear || []), ...(o.clearNotes || [])].map((t) => `<p>${esc(t)}</p>`).join('')}${c && c.passed ? `<p>${c.passed} of the nightly checks</p>` : ''}</details>` : ''}
-    ${c && c.unchecked ? `<p class="msg warn">${c.unchecked} nightly ${c.unchecked === 1 ? 'check' : 'checks'} could not run.</p>` : ''}
-    <button class="btn alt" type="button" data-go="nightcheck">Open the nightly check</button>
-    <button type="button" class="othert" data-go="inbox"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>Everything Claude suggests or proposes, in one place: accept, then a different full admin confirms</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>
-    <button type="button" class="othert" data-go="proposals"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Claude's proposals<small>One card each, the switch, and the ones decided</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`; // 2.84.0; 2.87.0: Approvals first
+    ${c && c.unchecked ? `<p class="msg warn">${c.unchecked} nightly ${c.unchecked === 1 ? 'check' : 'checks'} could not run.</p>` : ''}`;
   $('fm').querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
 }
 
@@ -83,7 +104,7 @@ function checkBody(c) {
 /** Inside a fix: its line, Check (super admins), and that a different full admin approves it. */
 function toolBody(t) {
   const act = t.waiting ? `<p>Nothing now. ${esc(t.waiting)} was sent and waits in To do, Needs your approval.</p>`
-    : t.needLines ? '<button class="btn" type="button" data-go="reconcile">Open the bank statement check</button>'
+    : t.needLines ? '<button class="btn" type="button" data-go="bankgap">Upload the statement</button>'
       : superAdmin() ? `<p>See each one first. Nothing is saved.</p><button class="btn" type="button" data-fmcheck="${esc(t.id)}">Check</button>` : '<p>Ask a super admin to check and send this fix.</p>';
   return `<div id="fm-${esc(t.id)}">${part('What is wrong', `<p>${esc(t.line || ABOUT[t.id] || '')}</p>${t.error ? `<p class="msg err">${esc(t.error)}</p>` : ''}`)}${(t.bps || []).length ? affectedHtml(t.bps) : ''}${part('What to do', act)}
     <div id="fmr-${esc(t.id)}"></div>${part('What happens', `<p>${t.waiting ? 'A' : 'You send it with a reason, then a'} different full admin must approve it. Nothing changes before that.</p>`)}<details><summary>About this fix</summary><p class="muted">${esc(ABOUT[t.id] || '')}</p></details></div>`;

@@ -122,7 +122,7 @@ async function loadOpenCalls() {
  * 2.87.0: Approvals (approvals.js, the screen 'inbox'), full admins: how many things Claude left for a person, kept for 2 minutes like
  * the contributions. A failed read leaves the line out. The page itself is loaded only when it is opened.
  */
-async function loadApprovals() {
+export async function loadApprovals() {
   if (!full()) return;
   if (S.approvals && Date.now() - S.approvals.at < CALLS_MS) return;
   try { S.approvals = { at: Date.now(), counts: (await run('adminApprovals', { op: 'count' }, false)).counts || {} }; } catch (e) { S.approvals = { at: Date.now(), counts: null }; }

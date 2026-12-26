@@ -11,7 +11,7 @@ import { casesHtml, affected, affectedHtml } from './casetext.js';
 /** What an admin does about each check that failed: calm, plain steps. */
 export const WHAT_TO_DO = {
   ledger: 'Open Money, Ledger: its check lists the same numbers. Entries are never changed; a developer puts a mistake right with a new entry.',
-  credit: 'Fix the money, Credit: it finds credit used with no "Used for" line. Otherwise open the member (Find) and look at the credit history: a credit change (with a reason) puts it right.',
+  credit: 'Money, Bank and fixes, Checks on all records: it finds credit used with no "Used for" line. Otherwise open the member (Find) and look at the credit history: a credit change (with a reason) puts it right.',
   calls: 'Open the member and the payment. If the payment was undone or never confirmed, the contribution is owed again. Ask a developer if it is not clear.',
   fee: 'Open the member: a joining fee marked paid should have a confirmed payment.',
   collected: 'Compare who paid the contribution (Money) with its confirmed payments. Ask a developer if the numbers do not add up.',
@@ -20,8 +20,8 @@ export const WHAT_TO_DO = {
   parts: 'A super admin: More, Super admin, Other tools, Part payments: type the member number and tap Check part payments. It counts them again from the confirmed payments and saves only after you look. A payment undone by hand: ask a developer.',
   // 2.41.0: money out (costs, bank charges, a bank fee on a payout) is booked from the statement in Fix the money.
   // 2.56.0: Bank vs app explains the gap group by group, each with one button.
-  statement: 'Open Money, Bank vs app: it shows what makes up the gap, group by group, with one button for each. If its lines are not saved, upload the statement there.',
-  bank: 'Open Money, Bank vs app: these are in "In the app, not seen in the bank", or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": look for it on the bank statement and tap Yes, seen in the bank or Not seen at the top of this page.',
+  statement: 'Open Money, Bank and fixes: it shows what makes up the gap, line by line, by what you must do. If its lines are not saved, upload the statement there.',
+  bank: 'Open Money, Bank and fixes: these are in "In the app, not in the bank", or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": look for it on the bank statement and tap Yes, seen in the bank or Not seen at the top of this page.',
   twoOpen: 'Close the extra contribution, or ask a developer.',
   stopped: 'The app tries again by itself. If it is still here tomorrow, open the members named, and ask a developer. Do not pay the family.',
   robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
@@ -39,18 +39,20 @@ const rands = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R
 /**
  * The line on the first screen (pure): { text, red, serious, go, count } from the last check (adminMoneyCheck; null when it has never
  * run). red: something to look at (a check found something or could not run); serious: one of SERIOUS found something. go: the page
- * the row opens: Bank vs app when the bank statement is the only thing ("Bank vs app: R1,344.30 to explain").
+ * the row opens: Bank and fixes when the bank statement is the only thing ("Bank and fixes: R1,344.30 to explain").
  */
 export function moneyLine(c) {
   if (!c) return { text: 'Not run yet. It runs every night.', red: false, serious: false, go: 'nightcheck', count: 0 };
   const total = (c.checks || []).length, when = c.day ? ` (${fmtDate(c.day) || c.day})` : ''; // 2.56.1: "Mon, 21 Dec", never 2026-12-21
   const bad = (c.checks || []).filter((x) => x.status === 'fail'), count = Number(c.failed || 0) + Number(c.unchecked || 0);
+  // 2.90.0: gap, the last statement's gap in rand, for the Money tab (only when that check found one).
+  const st = bad.find((x) => x.id === 'statement'), gap = st && Number.isFinite(Number(st.gap)) ? { gap: rands(st.gap) } : {};
   if (c.failed || c.unchecked) {
     const serious = bad.some((x) => SERIOUS.includes(x.id));
     if (!c.unchecked && bad.length === 1 && bad[0].id === 'statement' && Number.isFinite(Number(bad[0].gap))) {
-      return { text: `Bank vs app: ${rands(bad[0].gap)} to explain${when}`, red: true, serious: false, go: 'bankgap', count };
+      return { text: `Bank and fixes: ${rands(bad[0].gap)} to explain${when}`, red: true, serious: false, go: 'bankgap', count, ...gap };
     }
-    return { text: `Money check: ${count} ${count === 1 ? 'thing' : 'things'} to look at${when}`, red: true, serious, go: 'nightcheck', count };
+    return { text: `Money check: ${count} ${count === 1 ? 'thing' : 'things'} to look at${when}`, red: true, serious, go: 'nightcheck', count, ...gap };
   }
   return { text: `All ${total} checks passed${when}.`, red: false, serious: false, go: 'nightcheck', count: 0 };
 }
@@ -73,7 +75,7 @@ export function moneyLineHtml() {
   if (!full() || !S.moneyCheck || S.moneyCheck.failedToLoad) return '';
   const l = moneyLine(S.moneyCheck.check);
   if (!l.red) return '';
-  return `<button type="button" data-go="${l.go}" class="mcline"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(l.go === 'bankgap' ? 'Bank vs app' : 'Money check')}<small>${esc(l.text.replace(/^(Money check|Bank vs app): /, ''))}</small></span><span class="badge ${l.serious ? 'red' : 'amber'}"${l.serious ? ` aria-label="${l.count}, serious"` : ''}>${l.count}</span></button>`;
+  return `<button type="button" data-go="${l.go}" class="mcline"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(l.go === 'bankgap' ? 'Bank and fixes' : 'Money check')}<small>${esc(l.text.replace(/^(Money check|Bank and fixes): /, ''))}</small></span><span class="badge ${l.serious ? 'red' : 'amber'}"${l.serious ? ` aria-label="${l.count}, serious"` : ''}>${l.count}</span></button>`;
 }
 
 /** The page: every check that found something, with its numbers and what to do; the ones that passed in one card. */
@@ -127,7 +129,7 @@ function paint() {
   if (!c) { box.innerHTML = `<div class="card"><p>Not run yet. It runs every night after the hold check.</p>${runBtn}</div>${seenCardHtml(S.seenPending)}`; wire(); return; }
   const bad = c.checks.filter((x) => x.status === 'fail'), un = c.checks.filter((x) => x.status === 'unchecked'), ok = c.checks.filter((x) => x.status === 'ok');
   // 2.41.0: when a check found something, Fix the money shows it with the fixes for it.
-  const fixBtn = bad.length ? '<button class="btn alt" type="button" data-go="fixmoney">Fix the money</button>' : '';
+  const fixBtn = bad.length ? '<button class="btn alt" type="button" data-go="fixmoney">Open the fixes</button>' : '';
   const head = `<div class="card"><p><b>${c.passed} of ${c.checks.length} checks passed.</b></p><p class="muted">Last run ${esc(fmtWhen(c.at))} by ${esc(c.by || 'the app')} · ${c.counts ? `${c.counts.payments} payments, ${c.counts.members} members, ${c.counts.entries} ledger entries` : ''}</p>${runBtn}${fixBtn}</div>`;
   const found = (x) => x.cases || x.items.map((text) => ({ text })); // a check saved before 2.49.0 has only the words
   const card = (x) => `<div class="card"><h2 style="margin-top:0">${esc(x.title)}</h2>

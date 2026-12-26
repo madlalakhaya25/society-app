@@ -67,7 +67,7 @@ export async function topUpAsk(no, after = () => {}) {
     else {
       // The review of #326: only an amount read on the slip (by the phone, or by Claude when it was sure); otherwise tie the line first.
       const read = (p.slips || []).filter((v) => v > p.now);
-      if (!p.slip || !read.length) { toast(`No read of the slip of ${no} shows more than ${R(p.now)}. Tie its bank line first (Money > Bank vs app), then top up from the line.`, 'err'); return; }
+      if (!p.slip || !read.length) { toast(`No read of the slip of ${no} shows more than ${R(p.now)}. Tie its bank line first (Money > Bank and fixes), then top up from the line.`, 'err'); return; }
       const t = read.length === 1 ? String(read[0]) : await askText(`Which amount on the slip of ${no}? (it counts ${R(p.now)})`, { label: `Read on the slip: ${read.map(R).join(' or ')}`, value: String(read[0]), ok: 'Next' });
       if (t == null) return;
       total = Number(String(t).replace(/[^\d.]/g, ''));

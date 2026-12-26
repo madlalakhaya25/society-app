@@ -4,11 +4,12 @@
 // reference at the bank. When the statement shows the code and exactly the total, the app ties that line to all the batch's payments
 // by itself. A line with exactly the total but no code is only likely: one admin asks, a different full admin approves. A batch can
 // be changed until it is tied, or deleted, with a reason; everything is in the activity log. No money moves. Full admins only.
+// 2.90.0: a page of its own, Money > Cash paid in together (it was at the end of Bank vs app).
 // The HTML builders are pure (the unit tests read them); wireCash talks to the server.
 import { esc } from './format.js';
 import { rr, day } from './bankfix.js';
-import { $ } from './state.js';
-import { run, toast, sentToSecond } from './shell.js';
+import { S, $ } from './state.js';
+import { run, toast, sentToSecond, view, backMoney, loading } from './shell.js';
 import { askSure, askText } from './todoitems.js';
 
 /** What the reference at the bank must be: the code without the dash ("CB1001"), which banks always accept. */
@@ -19,7 +20,7 @@ const today = () => new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
 export function stateOf(b) {
   if (b.status === 'tied') return b.tie && b.tie.how === 'app' ? 'Tied by the app ✓' : 'Tied ✓';
   if (b.status === 'deleted') return 'Deleted';
-  if (b.certain) return 'On the statement: the app ties it tonight, or tap Tie now in Bank vs app';
+  if (b.certain) return 'On the statement: the app ties it tonight, or tap Tie now in Bank and fixes';
   if ((b.waiting || []).length) return `On the statement: tied once ${b.waiting[0].nos.join(', ')} ${b.waiting[0].nos.length === 1 ? 'is' : 'are'} confirmed`;
   if ((b.likely || []).length) return 'A line looks like it (no code): ask a second admin';
   if ((b.issues || []).length) return b.issues[0];
@@ -65,6 +66,12 @@ export function pickHtml(r, mine = null) {
 export const madeHtml = (b) => `<div class="card ok cbmade" role="status"><p class="muted">Your batch code</p><p class="bgbig cbcode">${esc(b.no)}</p>
   <p>Pay in exactly <b>${rr(b.total)}</b> and type <b>${esc(refOf(b.no))}</b> as the reference.</p><button class="btn alt" type="button" data-copy="${esc(refOf(b.no))}" id="cb-copy">Copy ${esc(refOf(b.no))}</button></div>`;
 
+/** Money > Cash paid in together. */
+export function cashView() {
+  view(`<section>${backMoney()}<h1>Cash paid in together</h1><div id="bg-cash">${loading()}</div></section>`);
+  S.cur = 'cash';
+  return paintCash();
+}
 export async function paintCash(again) {
   const box = $('bg-cash');
   if (!box) return;

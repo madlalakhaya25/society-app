@@ -31,8 +31,8 @@ import { payersView } from './payers.js';
 // A file that does not load is left as a problem of its own (Promise.reject), whatever the caller does with it (Back ignores
 // errors): backend.js shows the usual message and reports it to Errors and slow calls as a page file that did not load.
 const later = (file, name) => (...a) => import(file).then((m) => m[name](...a), (e) => { Promise.reject(e); });
-const reconcileView = later('./moneycheck.js', 'reconcileView');
-const bankGapView = later('./bankgap.js', 'bankGapView'); // 2.56.0, Bank vs app
+const bankGapView = later('./bankgap.js', 'bankGapView'); // 2.56.0; 2.90.0: Bank and fixes, This statement (and the old bank statement check)
+const cashView = later('./cashbatch.js', 'cashView'); // 2.90.0: Cash paid in together
 const refTipView = later('./reftip.js', 'refTipView'); // 2.70.0, Reference reminders
 const weekView = later('./week.js', 'weekView');
 const problemsView = later('./problems.js', 'problemsView'); // 2.64.0: Errors and slow calls (super admins and the owner)
@@ -144,7 +144,7 @@ function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoV
  * a while (they were at the end of Fix the money) are in Super admin.
  */
 const MORE = [
-  ['Tasks', [['othertasks', 'Confirm with one tap', 'fin'], ['fixmoney', 'Fix the money', 'fin']]], // 2.41.0: Fix the money (was Repair tools, in Super admin)
+  ['Tasks', [['othertasks', 'Confirm with one tap', 'fin']]], // 2.90.0: Fix the money is in Money (Bank and fixes, Checks on all records)
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   ['For members', [['notice', 'Member notice', 'all'], ['helpcell', 'Help number', 'fin']]],
@@ -157,7 +157,7 @@ export function moreView() {
     : `<button type="button" data-go="${go}">${esc(label)}${go === 'notice' && S.soc.notice ? ' <span class="badge">On</span>' : ''} <span>›</span></button>`);
   const groups = MORE.map(([title, items]) => {
     const shown = items.filter(([, , who]) => mayOpen(who));
-    // A full admin who is not a super admin only has This week in the last group (2.41.0: Fix the money is in Tasks): call it what it is.
+    // A full admin who is not a super admin only has This week in the last group (2.90.0: Fix the money is in Money): call it what it is.
     const name = title === 'Super admin' && !S.me.owner && !superAdmin() ? 'Weekly' : title;
     const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button><p class="hint hide" id="inst-help"></p>${samsungNet() ? `<a href="${esc(chromeLink())}">Open Admin in Chrome <span>›</span></a>` : ''}` : '';
     return shown.length || extra ? `<h2 class="mg">${esc(name)}</h2><div class="menu">${shown.map(item).join('')}${extra}</div>` : '';
@@ -196,13 +196,13 @@ function navTo(name, tabIn) {
     if (v === 'storage') return storageView(); // 2.66.0: files, slips in Google Drive and backups (super admins)
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
-    if (v === 'fixmoney') return fixMoneyView(); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this)
+    if (v === 'fixmoney') return fixMoneyView(to.at || tab); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this); tab: the row to open
     if (v === 'othertools') return otherToolsView(); // 2.47.0
     if (v === 'proposals') return proposalsView(); // 2.84.0: Claude proposes, two admins approve (full admins; adminnav.js moved)
     if (v === 'inbox') return approvalsView(); // 2.87.0: everything Claude left for a person, in one place (full admins)
     if (v === 'ledger') return ledgerView(undefined, to.mode);
-    if (v === 'reconcile') return reconcileView(to.at);
-    if (v === 'bankgap') return bankGapView(to.at); // 2.56.0
+    if (v === 'bankgap') return bankGapView('', to.at); // 2.56.0
+    if (v === 'cash') return cashView(); // 2.90.0
     if (v === 'reftip') return refTipView(); // 2.70.0
     if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();

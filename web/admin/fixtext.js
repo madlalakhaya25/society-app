@@ -119,9 +119,9 @@ export function hintRows(hints) {
 export const CHECK_ROW = Object.freeze({
   ledger: ['Ledger and records differ', 'The money ledger does not match a payment, a payment to a family, other money or a refund.', 'Open the money ledger', 'ledger'],
   // 2.56.0: the bank and the app over the last statement, explained group by group, is Bank vs app.
-  statement: ['Bank vs app: a gap to explain', 'The bank and the money ledger did not go up by the same amount over the last bank statement.', 'Open Bank vs app', 'bankgap'],
-  bank: ['Payments not seen in the bank', 'These payments were confirmed, but no bank line is linked to them.', 'Open Bank vs app', 'bankgap'],
-  robotLines: ['Bank lines Claude set aside', 'Claude marked these bank lines as dealt with. An admin should look at them.', 'Open the bank statement check', 'reconcile'],
+  statement: ['The bank and the app do not agree', 'The bank and the money ledger did not go up by the same amount over the last bank statement.', 'Open the statement', 'bankgap'],
+  bank: ['Payments not seen in the bank', 'These payments were confirmed, but no bank line is linked to them.', 'Open the statement', 'bankgap'],
+  robotLines: ['Bank lines Claude set aside', 'Claude marked these bank lines as dealt with. An admin should look at them.', 'Open the line by line check', 'reconcile'],
   credit: ['Credit does not add up', 'A member\'s money paid ahead is not the same as their credit history.', 'Find the member', 'find'],
   calls: ['Paid, but no payment behind it', 'A contribution is marked paid with no confirmed payment or credit for it.', 'Find the member', 'find'],
   fee: ['Joining fee with no payment', 'A joining fee is marked paid with no confirmed payment for it.', 'Find the member', 'find'],

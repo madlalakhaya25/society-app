@@ -30,7 +30,7 @@ const STATUS = { proposed: 'Waiting for a first admin', accepted: 'Waiting for a
 const ticked = new Set();
 
 export function proposalsView() {
-  view(`<section>${back('fixmoney', 'Fix the money')}<h1>Claude's proposals</h1><div id="qp">${loading()}</div></section>`);
+  view(`<section>${back('fixmoney', 'Bank and fixes')}<h1>Claude's proposals</h1><div id="qp">${loading()}</div></section>`);
   S.cur = 'proposals';
   S.propWait = null; // 2.85.2: To do asks again what waits for this admin once they come back
   ticked.clear();
