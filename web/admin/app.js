@@ -158,11 +158,11 @@ const MORE = [
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin()) || (who === 'superOrOwner' && (superAdmin() || S.me.owner));
 export function moreView() {
   const other = otherCount();
-  const item = ([go, label]) => (go === 'othertasks' ? `<button type="button" data-go="${go}"><span>${esc(label)} <span class="badge${other ? '' : ' zero'}">${other}</span></span> <span>›</span></button>`
-    : `<button type="button" data-go="${go}">${esc(label)}${go === 'society' && S.soc.notice ? ' <span class="badge">Notice on</span>' : ''} <span>›</span></button>`);
+  const item = ([go, label]) => (go === 'othertasks' ? `<button type="button" data-go="${go}"><span>${esc(label)} <span class="badge${other ? '' : ' zero'}">${other}</span></span>${icon('chev', 'i ich')}</button>`
+    : `<button type="button" data-go="${go}">${esc(label)}${go === 'society' && S.soc.notice ? ' <span class="badge">Notice on</span>' : ''}${icon('chev', 'i ich')}</button>`);
   const groups = MORE.map(([title, items]) => {
     const shown = items.filter(([, , who]) => mayOpen(who));
-    const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span> <span>›</span></button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen <span>›</span></button><p class="hint hide" id="inst-help"></p>${samsungNet() ? `<a href="${esc(chromeLink())}">Open Admin in Chrome <span>›</span></a>` : ''}` : '';
+    const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span>${icon('chev', 'i ich')}</button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen${icon('chev', 'i ich')}</button><p class="hint hide" id="inst-help"></p>${samsungNet() ? `<a href="${esc(chromeLink())}">Open Admin in Chrome${icon('chev', 'i ich')}</a>` : ''}` : '';
     return shown.length || extra ? `<h2 class="mg">${esc(title)}</h2><div class="menu">${shown.map(item).join('')}${extra}</div>` : '';
   }).join('');
   view(`<section><h1>More</h1>${groups}<p class="muted ver">Version ${esc(VERSION)}</p><button class="btn alt" id="out" type="button">Sign out</button></section>`);
@@ -240,7 +240,7 @@ function openForTopUp(t) {
   return run('adminProposalOpen', { no: t.dataset.qtopen, what: t.dataset.what }, 'Opening…').then((r) => {
     if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener');
     if (r && r.line) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = `Bank line ${r.line.d}: ${R(r.line.in)} in, balance ${R(r.line.bal)}. ${r.line.desc}`; t.after(p); }
-    t.textContent = t.textContent.replace(/ ✓$/, '') + ' ✓';
+    t.dataset.done = '1'; // 2.91.6: a drawn tick after its words (style.css), no longer a ✓ typed in
   }, (e) => toast(e.message, 'err'));
 }
 

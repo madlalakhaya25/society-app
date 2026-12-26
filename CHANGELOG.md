@@ -31,6 +31,36 @@ database was touched. Every record these actions once made is kept and read as b
   finds nothing new compared with 2.91.1; the unused `levelOfRow` import in `usage.js` is gone.
 - A unit test keeps the old crd-… ledger entries covered: they count in the totals and are never reported as extra.
 
+## [2.91.6] - 2026-12-26
+
+**The warm look ("Warm hands")** (the owner's decisions of 26 Dec 2026: the warm look on the admin and member sites, a new
+Evening look by choice, bead icons lead). Only how the pages look: no rule, amount, check, server step or flow changed.
+
+### Changed
+- **Warm paper, softer text.** Shweshwe (the default) has warm paper and cards, softer dark text, warm lines and slightly rounder
+  cards. Night is gentler (warm dark blue, not black; softer white text). Shweshwe gold, Indigo and Night ember keep their colours.
+  **Big and clear is untouched**: every new rule skips it.
+- **Admin pages:** a slimmer header, cards with a hairline and a soft shadow, more room between rows, soft tabs and chips, bolder
+  amounts, quiet secondary buttons. The bottom menu has a warm pill behind the chosen item and three small beads under it.
+- **Bead icons lead on To do:** Approvals, Remind today (each contribution), the money check and the backup line now have bead icons
+  like the other tiles. Count badges are gold beads (not on family, death, hold or warning counts, which keep their colours).
+  Small bead dots before the section headings on To do and More, a bead string on "Next thing to do" (not when it is about a
+  family, a death or a hold), a ring of beads round an empty list's tick, three beads while a list loads, and a soft glow on
+  "All done". Never on money rows, forms, warnings, deaths, families, name holds, on hold or rejections.
+- **One set of line icons** (Lucide, a little bolder) for both sites, made by `ui.js`; the second copy in each `index.html` is gone.
+  Drawn icons in place of typed ✓ ✗ ⚠ › on admin pages (More, family rows, buttons that go on, checks, warnings).
+- **Friendlier empty lines (admins only):** "Nothing waiting for you. Well done.", "Every payment is checked. Siyabonga.",
+  "Nothing to fix. Nice work.", "Go and rest." under All done, and Find says "No one by that name. Try the BP number."
+- **Secret codes and PINs** show as round gold dots while typed (both sites).
+- **Members:** the same warm paper and softer Night; bolder amounts on Home and Pay. The quiet Home for a grieving family is unchanged.
+- Movement (the bead loader, the ring, the glow) only runs when the phone allows motion.
+
+### Added
+- **Evening**, a new look in Colours and writing (admins and members): warm, dim paper for after sunset, for eyes that find dark
+  screens hard. The server accepts it as a saved look. Member word for it in zu, xh, st and tn (drafts for the translator).
+- Contrast tests for the new colour pairs in every look, and a test that every warm-look rule skips Big and clear and only moves
+  when motion is allowed.
+
 ## [2.91.2] - 2026-12-26
 
 **Tidier admin screens (part A)** (the owner's plan of 26 Dec 2026, from the review of every feature: "quick wins, look, checks").

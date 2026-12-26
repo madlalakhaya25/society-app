@@ -1140,7 +1140,7 @@ function rejectAskHtml(x, i) {
       <div id="hdw${i}" hidden>${reasonHtml('hd' + i, 'keepHold', { label: 'Why you do not agree (needed)', attrs: 'maxlength="200" placeholder="Claude misread the first name"' })}</div>
       <button class="btn alt" type="button" data-nhdisagree="${i}">I don't agree: keep it on hold</button>`;
   return `<div class="card nhbad nhask"><div class="nhhead">${icon('warn')}<p><b>Reject: 1 of 2 admins</b><small>${esc(ask.by)} asked to reject it${ask.at ? ', ' + esc(fmtWhen(ask.at)) : ''}.</small></p></div>
-    <ol class="nsteps"><li class="done"><i>✓</i>${esc(first(ask.by))} asked</li><li class="now"><i>2</i>${mine ? 'Another admin confirms' : 'You confirm'}</li><li><i></i>Member told</li></ol>
+    <ol class="nsteps"><li class="done"><i>${icon('check')}</i>${esc(first(ask.by))} asked</li><li class="now"><i>2</i>${mine ? 'Another admin confirms' : 'You confirm'}</li><li><i></i>Member told</li></ol>
     <p>${why}</p>${ask.reason && read && read !== cert ? `<p class="muted">They read: ${esc(read)}.</p>` : ''}
     ${act}</div>`;
 }

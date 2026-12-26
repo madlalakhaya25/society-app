@@ -4,6 +4,7 @@
 // payment history with its warnings (from adminPayHistory: worked out on the server), and the "Robot, read this" line.
 // Warnings only advise: the card's Reject and Slide to confirm are the same with or without them.
 import { esc, fmtDate, fmtWhen, R, itemText } from './format.js';
+import { icon } from './ui.js';
 
 /** The status chips of the history, in the site's colours. */
 const STATUS = { confirmed: 'ok', restored: 'ok', waiting: 'warn', undone: 'bad', rejected: 'bad' };
@@ -14,10 +15,10 @@ export function paidWords(row) {
   if (Number(row.credit) > 0) items.push(`${R(row.credit)} credit`);
   return items.join(', ');
 }
-/** The warning badge on a closed fold-out: "⚠ 2" (nothing when there are none or they are not counted yet). */
+/** The warning badge on a closed fold-out: a drawn warning sign and "2" (2.91.6: no longer the ⚠ symbol, an emoji on some phones; nothing when there are none or they are not counted yet). */
 export function warnChip(n) {
   if (!(n > 0)) return '';
-  return `<span class="chip warn" title="${n} ${n === 1 ? 'warning' : 'warnings'} in Payment history"><span aria-hidden="true">⚠</span> ${n}<span class="sr-only"> ${n === 1 ? 'warning' : 'warnings'}</span></span>`;
+  return `<span class="chip warn" title="${n} ${n === 1 ? 'warning' : 'warnings'} in Payment history">${icon('warn', 'i iw')}${n}<span class="sr-only"> ${n === 1 ? 'warning' : 'warnings'}</span></span>`;
 }
 /**
  * The closed fold-out (its summary): the P number, BP number and amount, then the paid date and the badges the card would show:
@@ -39,7 +40,7 @@ export function foldSummary(x, b = {}) {
 export function histPointer(n, i) {
   if (!(n > 0)) return '';
   const words = `${n} ${n === 1 ? 'warning' : 'warnings'}`;
-  return ` · <button class="link inl phgo" type="button" data-histgo="${i}" aria-label="${words}: see Payment history">⚠ ${words}</button>`;
+  return ` · <button class="link inl phgo" type="button" data-histgo="${i}" aria-label="${words}: see Payment history">${icon('warn', 'i iw')}${words}</button>`;
 }
 /** The warnings at the top of the history, or one calm line that there are none. */
 export function warningsHtml(list) {

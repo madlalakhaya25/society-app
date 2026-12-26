@@ -54,6 +54,7 @@
 // call changed.
 import { esc, R, nameCase } from './format.js';
 import { S, $ } from './state.js';
+import { icon } from './ui.js';
 import { view, loading, run, toast, twoStep, loadTodo, loadExtras, roster } from './shell.js';
 import { sendInBatches, summaryText, afterStopText } from './apbatch.js';
 import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, skipNote, DROP_WHY, dropProblem, dropRows, dropAsk, mineOf, UNACCEPT_STEP } from './apwarn.js';
@@ -272,7 +273,7 @@ function sectionHtml(key, label, list, doors = [], groups = []) {
 function doneHtml() {
   return `${doneHere.length ? `<h2 class="sec">Decided on this visit <small>${doneHere.length}</small></h2><div class="card aplist">${doneHere.map((d) => `<div class="mrow apline nt"><div class="mbody"><p class="mhead"><span>${esc(d.title)}</span>${d.amount ? `<b class="amt">${esc(R(d.amount))}</b>` : ''}</p><p class="muted mdesc">${esc([d.who, d.code].filter(Boolean).join(' · '))}</p><p class="apst"><span class="apchip done">${esc(d.how)}</span></p></div></div>`).join('')}</div>`
     : '<p class="muted">Nothing decided on this visit yet.</p>'}
-    <button class="btn alt" type="button" data-go="log">Activity log ›</button><button class="btn alt" type="button" data-go="proposals">Claude's history ›</button>`;
+    <button class="btn alt" type="button" data-go="log">Activity log${icon('chev', 'i ich')}</button><button class="btn alt" type="button" data-go="proposals">Claude's history${icon('chev', 'i ich')}</button>`;
 }
 
 function paint(o) {
@@ -291,7 +292,7 @@ function paint(o) {
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
     ${tab === 'done' ? doneHtml() : `${lists.join('')}
     ${reading ? '<p class="muted" role="status">Checking what else is waiting…</p>' : ''}
-    ${none ? `<div class="empty"><span class="eic ok" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><p>${tab === 'me' ? 'Nothing waiting for you.' : 'Nothing waits for another admin.'}</p>${tab === 'me' && c.others ? `<button class="link inl" type="button" data-aptab="others">See the ${c.others} with others</button>` : ''}</div>` : ''}
+    ${none ? `<div class="empty"><span class="eic ok" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><p>${tab === 'me' ? 'Nothing waiting for you. Well done.' : 'Nobody is waiting on another admin.'}</p>${tab === 'me' && c.others ? `<button class="link inl" type="button" data-aptab="others">See the ${c.others} with others</button>` : ''}</div>` : ''}
     <details class="fold aphow"><summary>How this works</summary><p class="muted">Everything Claude left for a person, and what another admin asked for. Claude only suggests. A full admin accepts; ${o.alone ? 'you, or a different full admin, open' : 'a different full admin opens'} it (tap it: the slip and the bank line show here) and ${o.alone ? 'confirm. "Super admin confirms alone" is on, so you may confirm what you accepted' : 'confirms'}. A proposal that moves no money can show its bank line and slip on its row, so there is nothing to open. A row that moves money is opened first; then it can be ticked. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money). A family payment is approved on its own card, always by two people.</p></details>
     <div class="mlinks apfoot"><button class="link inl" type="button" data-go="proposals">Claude's proposals: switch, limits, history</button><button class="link inl" type="button" data-go="payers">Payer register</button></div>`}
     <div class="apbar" id="ap-bar" hidden>

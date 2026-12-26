@@ -62,8 +62,33 @@
   --bd-hl:rgba(255,255,255,.45);--glow:rgba(255,214,140,.22);
   --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
   --hero-ink:#fff;--head-bg:#fff;--head-ink:var(--navy);--head-sub:var(--muted);
+  /* 2.91.6, the warm look: the second button's outline (the warm looks make it lighter), the soft lift over the bottom menu, the
+     light on a bead (gold count badges), and the ring of twelve beads round an empty list's tick (gold, blue, silver, orange) */
+  --alt-line:var(--navy);--shadow-up:0 -4px 16px rgba(0,47,87,.06);--bd-shine:rgba(255,255,255,.5);
+  --bd-ring:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 92 92'%3E%3Ccircle cx='46' cy='5' r='4' fill='%23EBB963'/%3E%3Ccircle cx='66.5' cy='10.5' r='4' fill='%232B70A4'/%3E%3Ccircle cx='81.5' cy='25.5' r='4' fill='%23A7D0ED'/%3E%3Ccircle cx='87' cy='46' r='4' fill='%23CC842C'/%3E%3Ccircle cx='81.5' cy='66.5' r='4' fill='%23EBB963'/%3E%3Ccircle cx='66.5' cy='81.5' r='4' fill='%232B70A4'/%3E%3Ccircle cx='46' cy='87' r='4' fill='%23A7D0ED'/%3E%3Ccircle cx='25.5' cy='81.5' r='4' fill='%23CC842C'/%3E%3Ccircle cx='10.5' cy='66.5' r='4' fill='%23EBB963'/%3E%3Ccircle cx='5' cy='46' r='4' fill='%232B70A4'/%3E%3Ccircle cx='10.5' cy='25.5' r='4' fill='%23A7D0ED'/%3E%3Ccircle cx='25.5' cy='10.5' r='4' fill='%23CC842C'/%3E%3C/svg%3E");
 }
 @media (min-width:600px){:root{--pad-card:24px}}
+/* 2.91.6: "Warm hands", the owner's decision of 26 Dec 2026 ("easy on the eyes, warm and fun"). Shweshwe navy, the default look,
+   on warm paper: warm white cards (less glare), soft ink words, a navy header like the letterhead, calmer status colours whose boxes
+   have no frame (the colour says what kind it is), and the logo's gold as the one warm accent. Every pair is checked
+   (tests/unit/contrast.test.mjs). Before ui.js sets data-look, the page already paints in it. */
+:root:not([data-look]),:root[data-look="shweshwe"]{
+  --text:#2A3242;--muted:#5E584F;--link:#1D5488;
+  --page:#F6F1E8;--card:#FFFCF7;--card-line:#EAE1D2;--line:#EEE7DB;--border:#857B6E;--soft:#F1EADF;--soft-ink:#463E34;
+  --overlay:rgba(246,241,232,.88);
+  --shadow:0 1px 2px rgba(74,52,20,.05),0 6px 18px rgba(74,52,20,.06);--shadow-big:0 8px 28px rgba(54,38,14,.18);--shadow-up:0 -4px 16px rgba(40,30,10,.06);
+  --info:#2C5A85;--info-bg:#E9EFF5;--info-line:#E9EFF5;
+  --ok:#2E6845;--ok-bg:#E6F0E7;--ok-line:#E6F0E7;
+  --warn:#7A5210;--warn-bg:#FAEFD9;--warn-line:#FAEFD9;
+  --bad:#A3362B;--bad-bg:#FAEAE5;--bad-ink:#8A2C22;--bad-line:#FAEAE5;
+  --note-bg:#FAEFD9;--note-ink:#7A5210;
+  --goldtext:#8A5512;--goldtint:#F8ECD6;--tic-bg:#F8ECD6;
+  --accent:#D69A3E;--alt-line:#6E7C90;
+  --focus:#1D5488;--focus-soft:#D6E3F1;--sheet:#FFFCF7;
+  --head-bg:#002F57;--head-ink:#FFF8EC;--head-sub:#EBCB8E;
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232A3242' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --r-m:18px;--r-l:22px;
+}
 :root[data-look="shweshwe-gold"]{
   /* card edges a little darker than before, so a card stands out from the warm page */
   --page:#FBF6EC;--card:#FFFDF8;--card-line:#DCC596;--line:#EFE3CB;--soft:#F6EEDD;--soft-ink:#4A3A16;
@@ -73,30 +98,59 @@
   --hero-ink:#002F57;
 }
 :root[data-look="night"]{
-  /* Night sky is the dark look: dark page and cards, light words, and the logo's silver-blue for buttons and the main tile (navy
-     words). Gold only for small labels. Picked by itself when the phone is in dark mode and no look was chosen (ui.js). */
+  /* Night sky is the dark look: a deep blue-grey page and cards (2.91.6: softer, not near-black blue), warm off-white words, and a
+     mid-blue button with light words (2.91.6: a big pale button glows at night). Gold only for small labels. Picked by itself when
+     the phone is in dark mode and no look was chosen (ui.js). */
   color-scheme:dark;
-  --navy:#CFE4F6;--navy2:#A9C7E2;--goldtext:#F3CE8A;--goldtint:#1C2E42;--gold:#EBB963;
-  --text:#E3EAF2;--muted:#A9B6C6;--link:#8FC1EA;--on-dark:#fff;
-  --page:#0E1A27;--card:#152536;--card-line:#33496A;--line:#22364B;--border:#8496AE;--soft:#1C2E42;--soft-ink:#C9D4E2;
-  --overlay:rgba(14,26,39,.86);--scrim:rgba(0,0,0,.6);--shadow:none;--shadow-big:0 6px 24px rgba(0,0,0,.5);
-  /* message boxes: calm dark blue for waiting/owed (gold words), not brown */
-  --info:#8FC1EA;--info-bg:#12263A;--info-line:#2E4D6E;
-  --ok:#6FD39A;--ok-bg:#12301F;--ok-line:#2A6A45;
-  --warn:#F3C46B;--warn-bg:#1C2B3D;--warn-line:#6B5530;
-  --bad:#FF8A80;--bad-bg:#3A1512;--bad-ink:#FFB4AB;--bad-line:#7A2E27;
-  --note-bg:#1C2E42;--note-ink:#F3CE8A;
+  --navy:#D6E2EE;--navy2:#BCCDDE;--goldtext:#E8C27F;--goldtint:#2A2619;--gold:#E2B466;
+  --text:#E6E1D8;--muted:#ABA59A;--link:#9EC4E6;--on-dark:#fff;
+  --page:#131A23;--card:#1A2330;--card-line:#28323F;--line:#252E3A;--border:#87919F;--soft:#222C39;--soft-ink:#D2CDC3;
+  --overlay:rgba(19,26,35,.88);--scrim:rgba(0,0,0,.6);--shadow:none;--shadow-big:0 6px 24px rgba(0,0,0,.5);--shadow-up:0 -4px 16px rgba(0,0,0,.3);
+  /* message boxes: colour only, no frame */
+  --info:#9EC4E6;--info-bg:#18273A;--info-line:#18273A;
+  --ok:#86CFA2;--ok-bg:#172A20;--ok-line:#172A20;
+  --warn:#E8C27F;--warn-bg:#2A2619;--warn-line:#2A2619;
+  --bad:#F0A094;--bad-bg:#331C1B;--bad-ink:#F5B8AE;--bad-line:#331C1B;
+  --note-bg:#2A2619;--note-ink:#E8C27F;
   --owe-line:#3A5470;
-  --accent:#EBB963;--tic-bg:#1C2E42;--stat:#A7D0ED;
-  --fill:#A7D0ED;--fill-ink:#002F57;--fill-press:#8FC1EA;--fill-sub:#21486C;--main-tic:#002F57;--main-tic-ink:#A7D0ED;--fill-badge:#002F57;--fill-badge-ink:#EBB963;
-  --focus:#A7D0ED;--focus-soft:#28496B;--sheet:#1C2E42;--deep-line:#2E4D6E;
-  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E3EAF2' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  --tickmark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23002F57' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
-  --bead-h:8px;--bead:radial-gradient(circle,#A7D0ED 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#EBB963 1px,transparent 1.6px) 8px 0/16px 8px,#002F57;
+  --accent:#E2B466;--tic-bg:#2A2619;--stat:#D6E2EE;--alt-line:#7F8EA2;
+  --fill:#3D6A93;--fill-ink:#F6F2EA;--fill-press:#335C82;--fill-sub:#E3ECF5;--main-tic:#F6F2EA;--main-tic-ink:#3D6A93;--fill-badge:#E2B466;--fill-badge-ink:#1B1A14;
+  --focus:#9EC4E6;--focus-soft:#24405D;--sheet:#1E2835;--deep-line:#2E4D6E;
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E6E1D8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --tickmark:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F6F2EA' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  --bead-h:8px;--bead:radial-gradient(circle,#B5C4D4 1px,transparent 1.6px) 0 0/16px 8px,radial-gradient(circle,#E2B466 1px,transparent 1.6px) 8px 0/16px 8px,#0F1D2E;
   --hero:radial-gradient(1px 1px at 12% 28%,#fff,transparent),radial-gradient(1.5px 1.5px at 30% 62%,#A7D0ED,transparent),radial-gradient(1px 1px at 46% 22%,#fff,transparent),radial-gradient(1.5px 1.5px at 60% 74%,#fff,transparent),radial-gradient(1px 1px at 88% 46%,#A7D0ED,transparent),linear-gradient(180deg,#00213F,#002F57 60%,#1F5F94);
-  --hero-ink:#fff;--head-bg:#002F57;--head-ink:#fff;--head-sub:#A7D0ED;
+  --hero-ink:#fff;--head-bg:#0F1D2E;--head-ink:#F1ECE3;--head-sub:#B5C4D4;
   --bd-n:#4F7FAE;--bd-b:#6FA8D8;--bd-s:#D6EAF9;--bd-k:#2F9E5F;
+  --r-m:18px;--r-l:22px;
 }
+/* 2.91.6: Evening, a look to choose (never by itself): warm, dim paper for the hours after sunset, for eyes that find light words on
+   a dark screen hard to read for long. Less bright and less blue than the day look; pictures a little dimmer. */
+:root[data-look="evening"]{
+  color-scheme:light;
+  --navy:#22395A;--navy2:#182B45;--goldtext:#7A4C10;--goldtint:#EEDDBD;--gold:#B87A28;--gold2:#E0B064;
+  --text:#2F2820;--muted:#5C5145;--link:#22507F;
+  --page:#E8DFCF;--card:#F1EADD;--card-line:#DCCFBA;--line:#E0D5C2;--border:#7C705F;--soft:#E5DAC7;--soft-ink:#41372B;
+  --overlay:rgba(232,223,207,.9);
+  --shadow:0 1px 2px rgba(60,40,10,.06),0 6px 16px rgba(60,40,10,.07);--shadow-big:0 8px 28px rgba(40,26,8,.22);--shadow-up:0 -4px 16px rgba(60,40,10,.08);
+  --info:#2A5479;--info-bg:#DFE3E2;--info-line:#DFE3E2;
+  --ok:#2C6040;--ok-bg:#DCE6D5;--ok-line:#DCE6D5;
+  --warn:#6F4A0D;--warn-bg:#EFDDB9;--warn-line:#EFDDB9;
+  --bad:#963226;--bad-bg:#F0D8CE;--bad-ink:#7E2A20;--bad-line:#F0D8CE;
+  --note-bg:#EFDDB9;--note-ink:#6F4A0D;
+  --owe-line:#C9A566;
+  --accent:#B87A28;--tic-bg:#EEDDBD;--stat:#22395A;--alt-line:#6E6A64;
+  --fill:#2B4868;--fill-ink:#F8F1E4;--fill-press:#203A56;--fill-sub:#E7D7B8;--main-tic:#E0B064;--main-tic-ink:#22395A;--fill-badge:#E0B064;--fill-badge-ink:#22395A;
+  --deep:#22395A;--deep2:#182B45;
+  --focus:#22507F;--focus-soft:#D2D9DF;--sheet:#F1EADD;
+  --head-bg:#22395A;--head-ink:#F8F1E4;--head-sub:#E7D2A6;
+  --bead:radial-gradient(circle,#E0B064 1.2px,transparent 1.6px) 0 0/8px 8px,#22395A;
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232F2820' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  --hero:radial-gradient(circle,rgba(224,176,100,.35) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B4868,#22395A);
+  --r-m:18px;--r-l:22px;
+  --bd-w:#F1EADD;
+}
+:root[data-look="evening"] img{filter:brightness(.94) sepia(.06)}
 :root[data-look="indigo"]{
   /* Shweshwe indigo (2.63.0): indigo cloth, the white shweshwe print in the header and a gold zig-zag hem under it. Light, like
      Shweshwe navy: dark words on white cards. --head-base is the plain colour under the header's print (the words' background). */
@@ -325,6 +379,7 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 .look.lk-ember i{background:radial-gradient(1px 1px at 25% 30%,#F3CE8A,transparent),radial-gradient(1px 1px at 55% 70%,#AEB8C4,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#10161E}
 .look.lk-clear i{background:linear-gradient(#0A0A0A,#0A0A0A) 8px 9px/40% 4px no-repeat,linear-gradient(#0A0A0A,#0A0A0A) 8px 17px/25% 4px no-repeat,#fff;border:2px solid #0A0A0A}
 .look.lk-night i{background:radial-gradient(1px 1px at 25% 30%,#fff,transparent),radial-gradient(1px 1px at 55% 70%,#A7D0ED,transparent),radial-gradient(circle at 80% 40%,#EBB963 0 4px,transparent 5px),#002F57}
+.look.lk-evening i{background:radial-gradient(circle,#E0B064 1.2px,transparent 1.6px) 0 0/6px 6px,linear-gradient(#22395A 0 45%,#E8DFCF 45%)}
 @media (prefers-reduced-motion:reduce){.ldlogo::before{animation-duration:6s}.tick circle,.tick path{animation:none;stroke-dashoffset:0}}
 /* Asked for less motion: the loaders stand still (still showing their beads, rings, dots and bar); only the ring of a page with no class turns, slowly. */
 @media (prefers-reduced-motion:reduce){
@@ -448,3 +503,43 @@ details.acc-in[open]>:not(summary){animation:accin var(--t-view) var(--ease)}
 /* 2.53.0: "A new version is ready": a quiet bar at the bottom that waits to be tapped. */
 .newver{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:80;max-width:440px;margin:0 auto;min-height:48px;padding:12px 16px;border:0;border-radius:var(--r-s);background:var(--fill);color:var(--fill-ink);font:inherit;font-weight:700;box-shadow:var(--shadow-big);cursor:pointer}
 .newver.hide{display:none}
+
+/* ---------- warm look: start (2.91.6, "Warm hands", both sites) ---------- */
+/* The shared pieces of the warm look, for every look but Big and clear (which keeps its thick lines and heavy words on purpose).
+   :where() keeps each rule as light as the one it softens, so a site's own rules still win. Each site's style.css has its own
+   "warm look" block for its pages. Movement only when the phone allows it (prefers-reduced-motion: no-preference); nothing moves
+   otherwise. */
+/* Words for long reading: more space between lines, headings a little lighter so they do not shout. */
+:where(:root:not([data-look="clear"])) body{line-height:1.55;-webkit-font-smoothing:antialiased}
+:where(:root:not([data-look="clear"])) h1{font-weight:750;letter-spacing:-.01em;line-height:1.2}
+:where(:root:not([data-look="clear"])) h2{font-weight:700;line-height:1.25}
+:where(:root:not([data-look="clear"])) p{line-height:1.55}
+:where(:root:not([data-look="clear"])) .muted{line-height:1.5}
+/* One line set (ui.js icon(), Lucide shapes) at one weight, 2.2, so the lines hold beside the chunky bead icons. */
+:where(:root:not([data-look="clear"])) .i{stroke-width:2.2}
+/* Message boxes: the colour says what kind it is (the warm looks give them no frame); normal words, a bold first line only (a whole
+   bold green paragraph is tiring to read). */
+:where(:root:not([data-look="clear"])) .msg{font-weight:500;border-radius:14px}
+:where(:root:not([data-look="clear"])) .msg .mh{font-weight:700}
+/* Small labels: soft rounded pills, so a label that wraps still looks right. Numbers calm, not heavy. */
+:where(:root:not([data-look="clear"])) .chip{border-radius:10px;padding:2px 10px;font-weight:600}
+:where(:root:not([data-look="clear"])) .fact b{font-weight:750;letter-spacing:-.01em}
+/* Empty and loading: a softer card, a bigger circle, the words in the page's own colour. */
+:where(:root:not([data-look="clear"])) .empty{border-color:transparent;padding:var(--s6) var(--s4)}
+:where(:root:not([data-look="clear"])) .empty .eic{width:64px;height:64px}
+:where(:root:not([data-look="clear"])) .empty p{color:var(--text)}
+/* Waiting for a list (bead loader): three beads, the gold one moving along; still (all gold) when the phone asks for less motion. */
+:where(:root:not([data-look="clear"])) .empty.loading .eic{background:transparent}
+:where(:root:not([data-look="clear"])) .empty.loading .eic::after{width:10px;height:10px;border:0;border-radius:50%;margin-left:-28px;background:var(--bd-g);box-shadow:14px 0 0 var(--bd-g),28px 0 0 var(--bd-g);animation:none}
+@keyframes bd-wait{0%{background:var(--bd-g);box-shadow:14px 0 0 var(--bd-b),28px 0 0 var(--bd-b)}33%{background:var(--bd-b);box-shadow:14px 0 0 var(--bd-g),28px 0 0 var(--bd-b)}66%{background:var(--bd-b);box-shadow:14px 0 0 var(--bd-b),28px 0 0 var(--bd-g)}}
+/* The PIN and the secret code: each digit typed shows as a big gold-brown bead (the browser's own dots, coloured and spaced). Only
+   while hidden: shown with Show, the digits are plain again. */
+:where(:root:not([data-look="clear"])) input[type=password][inputmode=numeric]{font-size:24px;letter-spacing:.3em;color:var(--goldtext);font-weight:700}
+:where(:root:not([data-look="clear"])) input[type=password][inputmode=numeric]::placeholder{font-size:var(--fs-body);letter-spacing:0;font-weight:400;color:var(--muted)}
+/* A done tick settles in once (fades in and grows to full size, no bounce past it). */
+@keyframes lk-settle{from{opacity:0;transform:scale(.86) translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:no-preference){
+  :where(:root:not([data-look="clear"])) .empty.loading .eic::after{animation:bd-wait 1.2s steps(1) infinite}
+  :where(:root:not([data-look="clear"])) .empty .eic.ok{animation:lk-settle .42s var(--ease) both}
+}
+/* ---------- warm look: end ---------- */

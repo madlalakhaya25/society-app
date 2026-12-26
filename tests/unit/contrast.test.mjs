@@ -18,14 +18,17 @@ function block(sel) {
   return out;
 }
 const base = block(':root');
+// 2.91.6: Shweshwe navy is the warm look ("Warm hands"): its own block over :root (the other looks still start from :root).
 const LOOKS = {
-  shweshwe: base,
+  shweshwe: { ...base, ...block(':root:not([data-look]),:root[data-look="shweshwe"]') },
   'shweshwe-gold': { ...base, ...block(':root[data-look="shweshwe-gold"]') },
   night: { ...base, ...block(':root[data-look="night"]') },
   // 2.63.0: three more, beside the first three
   indigo: { ...base, ...block(':root[data-look="indigo"]') },
   ember: { ...base, ...block(':root[data-look="ember"]') },
   clear: { ...base, ...block(':root[data-look="clear"]') },
+  // 2.91.6: Evening, warm dim paper for after sunset (a look to choose, never by itself)
+  evening: { ...base, ...block(':root[data-look="evening"]') },
 };
 // The header's words sit on --head-bg; a look whose header has a print says the plain colour under it in --head-base (2.63.0).
 for (const vars of Object.values(LOOKS)) vars['--head-base'] ??= vars['--head-bg'];
@@ -56,6 +59,12 @@ const PAIRS = [
   ['--focus', '--card', 3], ['--focus', '--page', 3],
   // 2.63.0: headings and amounts (--navy), the main tile's small line, and the header's words
   ['--navy', '--card', 4.5], ['--fill-sub', '--fill', 4.5], ['--head-ink', '--head-base', 4.5], ['--head-sub', '--head-base', 4.5],
+  // 2.91.6, the warm look: words on the soft fills (tabs, chips, Back, the evidence box) and the gold tint (the menu pill, the Next
+  // card's glow), gold labels and links on the page, red and green words on a card, the lighter second-button outline and the typing
+  // boxes' line on the page, the figure on a gold bead badge, and the PIN's gold beads on a card
+  ['--navy', '--page', 4.5], ['--navy', '--soft', 4.5], ['--text', '--soft', 4.5], ['--muted', '--soft', 4.5], ['--navy', '--goldtint', 4.5], ['--muted', '--goldtint', 4.5],
+  ['--goldtext', '--page', 4.5], ['--goldtext', '--card', 4.5], ['--link', '--page', 4.5], ['--bad', '--card', 4.5], ['--ok', '--card', 4.5],
+  ['--alt-line', '--card', 3], ['--border', '--page', 3], ['--deep', '--gold2', 4.5],
 ];
 
 for (const [look, vars] of Object.entries(LOOKS)) {
@@ -65,9 +74,18 @@ for (const [look, vars] of Object.entries(LOOKS)) {
   });
 }
 
-test('six looks: the first three and, since 2.63.0, Shweshwe indigo, Night ember and Big and clear (Sunrise went in 2.14.0)', () => {
+test('seven looks: the first three, since 2.63.0 Shweshwe indigo, Night ember and Big and clear, since 2.91.6 Evening (Sunrise went in 2.14.0)', () => {
   assert.ok(!css.includes('data-look="sunrise"'));
-  assert.deepStrictEqual([...css.matchAll(/:root\[data-look="([\w-]+)"\]\{/g)].map((m) => m[1]), ['shweshwe-gold', 'night', 'indigo', 'ember', 'clear']);
+  assert.deepStrictEqual([...css.matchAll(/:root\[data-look="([\w-]+)"\]\{/g)].map((m) => m[1]), ['shweshwe', 'shweshwe-gold', 'night', 'evening', 'indigo', 'ember', 'clear']);
+});
+
+test('2.91.6: the warm look leaves Big and clear as it was, and nothing in it moves for less motion', () => {
+  const raw = readFileSync(new URL('../../web/member/theme.css', import.meta.url), 'utf8');
+  const warm = raw.slice(raw.indexOf('/* ---------- warm look: start'), raw.indexOf('/* ---------- warm look: end')).replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.ok(warm.length > 100, 'the shared warm block is there');
+  for (const m of warm.matchAll(/([^{}@]+)\{[^{}]*\}/g)) if (!/keyframes|^\s*(from|to|\d+%)/.test(m[1])) assert.match(m[1], /:root:not\(\[data-look="clear"\]\)/, `${m[1].trim()}: not for Big and clear`);
+  assert.doesNotMatch(warm.replace(/@media \(prefers-reduced-motion:no-preference\)\{[\s\S]*?\n\}/g, ''), /animation:(?!none)[^;}]*(infinite|settle)/, 'movement only when the phone allows it');
+  assert.deepStrictEqual(block(':root[data-look="clear"]')['--text'], '#0A0A0A');
 });
 
 test('2.63.0: the looks are the same in the CSS, on both sites and on the server; Big and clear has the bigger sizes', async () => {
@@ -78,7 +96,7 @@ test('2.63.0: the looks are the same in the CSS, on both sites and on the server
   assert.deepStrictEqual(ui.LOOKS.find(([k]) => k === 'ember'), ['ember', 'Night ember']);
   assert.strictEqual(LOOKS.clear['--fs-body'], '18px');
   assert.strictEqual(LOOKS.clear['--h-btn'], '58px');
-  for (const k of ['indigo', 'ember', 'clear']) assert.ok(css.includes(`.look.lk-${k} i{`), `${k}: a swatch in the picker`);
+  for (const k of ['indigo', 'ember', 'clear', 'evening']) assert.ok(css.includes(`.look.lk-${k} i{`), `${k}: a swatch in the picker`);
 });
 
 test('the contrast sum is right (black on white is 21)', () => {

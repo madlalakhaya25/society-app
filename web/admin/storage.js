@@ -4,6 +4,7 @@
 // script copied it to Google Drive and checked the copy (supabase/functions/api/lib/slipstore.js). Admin-only English, counts only.
 import { esc, fmtWhen } from './format.js';
 import { run, loading } from './shell.js';
+import { beadIcon } from './beads.js';
 
 /** "today", "1 day ago", "5 days ago" (pure). */
 export const daysAgo = (d) => (d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`);
@@ -43,5 +44,5 @@ export async function storageInto(box) {
 export function backupLineHtml(a) {
   const b = a && a.backup;
   if (!b || !b.late) return '';
-  return `<button type="button" data-go="storage" class="mcline"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Backup<small>${esc(backupWords(b))}. Check the backup script in Google.</small></span><span class="badge red" aria-label="${esc(b.at ? daysAgo(b.days) : 'no backup found')}">!</span></button>`;
+  return `<button type="button" data-go="storage" class="mcline"><span class="tic" aria-hidden="true">${beadIcon('document')}</span><span class="tl">Backup<small>${esc(backupWords(b))}. Check the backup script in Google.</small></span><span class="badge red" aria-label="${esc(b.at ? daysAgo(b.days) : 'no backup found')}">!</span></button>`;
 }
