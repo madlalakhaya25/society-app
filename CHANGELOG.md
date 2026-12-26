@@ -11,14 +11,18 @@ now", "for all money and app related"; "once done and everything is clean.. two 
 - **Super admin confirms alone** (More > Society settings). It is **off** until a super admin switches it on, with a reason; only a super
   admin can change it, never Claude, and no code switches it on. While it is on, a super admin can confirm alone what otherwise needs a
   different full admin: payments to check (also ones they recorded, and top-ups), Claude's proposals, everything in Approvals, fixes
-  waiting for a second admin, and cellphone changes. The typed reason of 2.85.2 and 2.88.6 is not asked while it is on. Everyone else
-  still needs two different full admins. While it is off, nothing is different from before.
+  waiting for a second admin, cellphone changes, other money in or out (M- numbers), and paying back the credit of a member who left. The
+  typed reason of 2.85.2 and 2.88.6 is not asked while it is on. Everyone else still needs two different full admins. While it is off,
+  nothing is different from before.
+- **Their own membership first.** It cannot be switched on until the super admin's own BP number is filled in (on the same screen, saved as
+  under Admins and PINs), or they tick in the same step that they are not a member of this society, which is kept on their admin record and
+  logged. Without one of the two the app could not stop them confirming something about their own membership. If the BP number is cleared
+  later, they need a second admin again at once. The server checks all of this.
 - It is still two steps: accept or ask, then open and confirm. Nobody confirms anything about their own membership, a row that moves money
   is opened first, and the R500, the R2,000 a day, the batch limits and the 7 days all stay. Claude still confirms nothing.
 - Every confirm that needed the setting is kept on the record (who and when) and says "confirmed alone by a super admin" in the log.
 - **Always two people, also while it is on:** approving and paying a family, death reports and name holds, changes to family lists, the next
-  of kin taking over, paying a family more than the bank has shown, stopping an approved request, other money in or out, and paying back
-  the credit of a member who left.
+  of kin taking over, paying a family more than the bank has shown, stopping an approved request, and who is an admin.
 
 ### Changed
 - **Payments recorded twice** (To do) need two different full admins, as in Approvals (one was enough since 2.34.0). The first press accepts

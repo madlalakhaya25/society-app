@@ -2,6 +2,8 @@
 // Giving back credit to a member who left (2.2), with two admins: one full admin fills in the refund (the bank account),
 // a different full admin pays it at the bank and types the reference. 2.55.13: neither may be the member themselves (notOwnBp). Then the credit is taken off the member and the
 // money that went out is in the ledger, in the same transaction. 2.57.2: what they still owed when they left is kept back (refundSplit).
+// 2.89.0: while "Super admin confirms alone" is on (alone.js), a super admin may also pay one they filled in: still two steps, kept as
+// refund.alone, and never for their own membership.
 // Also here: how long death certificates are kept after the family was paid (the owner chooses; the nightly check deletes them).
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
@@ -9,6 +11,7 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, withMember, notOwnBp } from './adminauth.js';
 import { accountEnd } from './checks.js';
 import { releaseInTx } from './earlyrules.js';
+import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -58,16 +61,17 @@ export const adminRefundPaid = onCall(async (req) => {
   await withMember(sid, String(bp || ''), async (m, tx) => {
     const r = m.refund;
     if (!r || r.paidAt) fail('There is no refund waiting to be paid for this member.');
-    if (rules.sameAdmin(r.preparedByEmail, admin.email)) fail(`${r.preparedBy} filled in this refund, so a different full admin records that it was paid.`);
+    const own = rules.sameAdmin(r.preparedByEmail, admin.email);
+    if (own && !isAlone(admin)) fail(`${r.preparedBy} filled in this refund, so a different full admin records that it was paid.`);
     if (Math.abs(Number(m.credit || 0) - r.amount - Number(r.kept || 0)) > 0.009) fail('The credit changed since the refund was filled in. Fill it in again.');
     m.credit = r2(Number(r.kept || 0)); // 2.57.2: what they owe stays (refundSplit); 0 when they owed nothing
     rules.creditNote(m, { amount: -r.amount, reason: `Given back after leaving (${ref})`, ref, by: admin.name, at: now }); // kept for good (2.30.0)
-    m.refund = { ...r, paidBy: admin.name, paidByEmail: admin.email, paidAt: now, bankRef: ref };
+    m.refund = { ...r, paidBy: admin.name, paidByEmail: admin.email, paidAt: now, bankRef: ref, ...(own ? { alone: aloneMark(admin, now) } : {}) };
     tx.create(ledger.ledgerRef(sid, ledger.refundEntryId(m.bp, now.getTime())), {
       id: ledger.refundEntryId(m.bp, now.getTime()), dir: 'out', kind: 'refund', amount: r.amount, day: new Date(now.getTime() + 2 * 3600e3).toISOString().slice(0, 10),
       ref: m.bp, bp: m.bp, note: `Credit given back to ${m.name} ${m.surname} (left) · ${ref}`.slice(0, 160), by: admin.name, byEmail: admin.email, at: now,
     });
-    log(sid, admin, 'Gave back credit', `${m.bp} ${rand(r.amount)} to ${accountEnd(r.account)} (${ref}); filled in by ${r.preparedBy}${r.kept ? `; ${rand(r.kept)} kept back for what they owe` : ''}`, tx);
+    log(sid, admin, 'Gave back credit', `${m.bp} ${rand(r.amount)} to ${accountEnd(r.account)} (${ref}); filled in by ${r.preparedBy}${r.kept ? `; ${rand(r.kept)} kept back for what they owe` : ''}${own ? ` · ${ALONE_WORDS}` : ''}`, tx);
   });
   return { ok: true };
 });

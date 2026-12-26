@@ -7,7 +7,7 @@ import { esc, fmtDate, R, wa, first, sc, nameCase } from './format.js';
 import { holdsList, memberHolds } from './holds.js';
 import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
-import { PZ, S, $, sp, full, superAdmin } from './state.js';
+import { PZ, S, $, sp, full, superAdmin, aloneNow } from './state.js';
 import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck, waitSlot } from './shell.js';
 import { findCounts } from './adminnav.js';
@@ -384,7 +384,7 @@ export async function memberView(bp) {
   };
   if ($('id-go')) $('id-go').onclick = () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: $('id-n').value } }, 'Saving…').then((r) => { toast(r.same && r.same.length ? `Saved. The same ID number is on ${r.same.join(', ')}: check before going on.` : r.leftOwing && r.leftOwing.length ? `Saved. The same ID number is on ${r.leftOwing[0].bp}, who left owing ${R(r.leftOwing[0].amount)}: they should come back there (Bring back) and pay it.` : 'Saved', r.leftOwing ? 'info' : undefined); again(); }, (e) => toast(e.message, 'err'));
   if ($('id-rm')) $('id-rm').onclick = () => twoStep($('id-rm'), () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: '' } }, 'Removing…').then(() => { toast('Removed'); again(); }, (e) => toast(e.message, 'err')));
-  if ($('rf-go')) $('rf-go').onclick = () => run('adminRefundPrepare', { bp, account: $('rf-a').value }, 'Saving…').then(() => { toast('Filled in. A different full admin pays it and records the reference.'); again(); }, (e) => toast(e.message, 'err'));
+  if ($('rf-go')) $('rf-go').onclick = () => run('adminRefundPrepare', { bp, account: $('rf-a').value }, 'Saving…').then(() => { toast(aloneNow() ? 'Filled in. Pay it at the bank, then record the reference here.' : 'Filled in. A different full admin pays it and records the reference.'); again(); }, (e) => toast(e.message, 'err'));
   if ($('rf-paid')) $('rf-paid').onclick = () => run('adminRefundPaid', { bp, bankRef: $('rf-r').value }, 'Saving…').then(() => { toast('Recorded: the credit is given back.'); again(); }, (e) => toast(e.message, 'err'));
   // 2.56.1: names and a 10-digit cellphone are checked here first, with the words under the box (the server checks them again).
   $('ed-go').onclick = () => pageCheck([['ed-n', 'text', 'Type the name.'], ['ed-s', 'text', 'Type the surname.'], ['ed-c', 'cell']]) && run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then((r) => { toast(r && r.second ? r.note : 'Saved'); again(); }, (e) => toast(e.message, 'err'));
@@ -561,7 +561,8 @@ export async function quickView() {
   if (!S.shared) $('qk-q').focus();
 }
 
-/** Giving back the credit of a member who left: one full admin fills it in, a different one pays it and types the reference. */
+/** Giving back the credit of a member who left: one full admin fills it in, a different one pays it and types the reference. 2.89.0: a
+ * super admin who confirms alone now (state.js aloneNow) may pay the one they filled in, never for their own membership (the server). */
 function refundHtml(m) {
   const r = m.refund;
   // 2.57.2: what they still owed when they left is kept back from the credit (the server's refundSplit); only the rest goes.
@@ -570,12 +571,12 @@ function refundHtml(m) {
   // 2.55.2: what they were kept owing from closed contributions, for the admin who fills it in and the one who pays it.
   const owes = refundOwes(m), owesHtml = owes ? `<p class="msg warn">${esc(owes)}</p>` : '';
   if (r) {
-    const mine = r.preparedByEmail === S.me.email;
+    const own = r.preparedByEmail === S.me.email, mine = own && !aloneNow();
     return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p><b>${R(r.amount)}</b> to ${esc(r.account)}${keptHtml}<br><span class="muted">Filled in by ${esc(r.preparedBy)} · ${esc(fmtDate(r.at))}</span></p>${owesHtml}
-      ${mine ? '<p class="muted">A different full admin pays it at the bank and records the reference.</p>' : '<label for="rf-r">Bank payment reference</label><input id="rf-r" autocomplete="off"><button class="btn" type="button" id="rf-paid">I paid it</button>'}</div></div>`;
+      ${mine ? '<p class="muted">A different full admin pays it at the bank and records the reference.</p>' : `${own ? '<p class="msg infonote">You filled this in, and record it alone. It is kept in the log as confirmed alone by a super admin.</p>' : ''}<label for="rf-r">Bank payment reference</label><input id="rf-r" autocomplete="off"><button class="btn" type="button" id="rf-paid">I paid it</button>`}</div></div>`;
   }
   return `<div class="fin"><h2 class="sec">Give back credit</h2><div class="card"><p>${esc(first(m.name))} left with <b>${R(m.credit)}</b> credit (money paid ahead).</p>${owesHtml}
-    <label for="rf-a">Name, bank and account number to pay</label><input id="rf-a" autocomplete="off" placeholder="e.g. N Dube, Capitec, 1234567890"><p class="muted">What they still owed when they left is kept back; the rest is given back. A different full admin then pays it and records the reference. The credit comes off and the payment shows in the money ledger.</p>
+    <label for="rf-a">Name, bank and account number to pay</label><input id="rf-a" autocomplete="off" placeholder="e.g. N Dube, Capitec, 1234567890"><p class="muted">What they still owed when they left is kept back; the rest is given back. ${aloneNow() ? 'You, or a different full admin, then pay it and record the reference.' : 'A different full admin then pays it and records the reference.'} The credit comes off and the payment shows in the money ledger.</p>
     <button class="btn" type="button" id="rf-go">Fill in the refund</button></div></div>`;
 }
 

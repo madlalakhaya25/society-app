@@ -33,12 +33,12 @@ export async function asAdmin(req, sid, { full = false, popia = true, robot = fa
   // A PIN session is only good while the admin's PIN version is the one it was signed with (a new PIN signs out every phone).
   if (t.via === 'pin' && (Number(t.pv) || 0) !== (Number(a.data().pv) || 0)) throw new HttpsError('unauthenticated', 'Your PIN was changed. Please sign in again.');
   // bp (2.29.0): the admin's own BP number when they are also a member (set by the owner). They never confirm or approve for it.
-  const admin = { email, name: a.data().name || email, role: a.data().role, popia: a.data().popia || null, super: a.data().role === 'full' && a.data().super === true, bp: a.data().bp || '', signedIn: t.via === 'pin' ? 'pin' : 'google' };
+  const admin = { email, name: a.data().name || email, role: a.data().role, popia: a.data().popia || null, super: a.data().role === 'full' && a.data().super === true, bp: a.data().bp || '', notMember: !!a.data().notMember, signedIn: t.via === 'pin' ? 'pin' : 'google' };
   const society = s.data() || {};
   if (full && admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can do this.');
   if (popia && !(admin.popia && admin.popia.version === (society.popiaVersion || '1'))) fail('POPIA');
   // 2.89.0: may this super admin confirm alone (alone.js)? Worked out here, from the records as they are now, and nowhere else. Never set
-  // for Claude (asRobot), and not set at all while the setting is off.
+  // for Claude (asRobot), and not set at all while the setting is off, or while the app does not know this admin's own membership (ownKnown).
   if (mayAlone(society, admin)) admin.alone = true;
   return { admin, society };
 }

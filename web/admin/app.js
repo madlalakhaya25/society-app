@@ -92,7 +92,7 @@ async function activate() {
     const mine = r.societies.find((s) => s.sid === S.sid) || r.societies[0];
     if (!mine) { await admin.signOut(); return loginView('This account is not an admin. Ask a super admin to add you.'); }
     S.sid = mine.sid; S.societies = r.societies;
-    S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk, super: mine.super === true };
+    S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk, super: mine.super === true, bp: mine.bp || '', notMember: mine.notMember === true }; // 2.89.0: bp, notMember (alone.js)
     S.soc = ((mine.sid === sid0 && soc0) || await getDoc(doc(db, sp()))).data() || {};
     S.socAt = Date.now(); // To do does not read it again at once (alerts.js reloadSociety)
     setName(S.soc.name || SOCIETY_NAME || 'Society admin');

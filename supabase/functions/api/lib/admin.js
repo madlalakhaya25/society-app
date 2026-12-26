@@ -69,7 +69,7 @@ export const adminActivate = onCall(async (req) => {
     if (!['full', 'limited'].includes(a.role)) continue;
     if (t.via === 'pin' && (t.sid !== sid || (Number(t.pv) || 0) !== (Number(a.pv) || 0))) continue;
     const s = (await db().doc(`societies/${sid}`).get()).data() || {};
-    list.push({ sid, name: s.name || sid, role: a.role, adminName: a.name || '', popiaOk: !!(a.popia && a.popia.version === (s.popiaVersion || '1')), owner: (s.owners || []).includes(email), super: a.role === 'full' && a.super === true });
+    list.push({ sid, name: s.name || sid, role: a.role, adminName: a.name || '', popiaOk: !!(a.popia && a.popia.version === (s.popiaVersion || '1')), owner: (s.owners || []).includes(email), super: a.role === 'full' && a.super === true, bp: a.bp || '', notMember: !!a.notMember }); // 2.89.0: bp and notMember (alone.js)
   }
   for (const s of list) { await applyIfDue(s.sid); await maybeApplyHolds(s.sid); }
   return { societies: list };
@@ -111,8 +111,10 @@ export const adminSetAdmin = onCall(async (req) => {
       const c = await propose(sid, admin, { kind: 'admin', admin: { email: e, name: clean, role, ...(own !== null ? { bp: own } : {}) } });
       return { ok: true, waiting: true, applyAtMs: c.applyAtMs };
     }
-    await ref.set({ email: e, name: clean, role, ...(own !== null ? { bp: own } : {}) }, { merge: true });
+    // 2.89.0: with a BP number they are a member, so an earlier "I am not a member" (alone.js) is gone: clearing the number never brings it back.
+    await ref.set({ email: e, name: clean, role, ...(own !== null ? { bp: own } : {}), ...(own ? { notMember: null } : {}) }, { merge: true });
     await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}${own ? `, own membership ${own}` : own === '' ? ', not a member' : ''}`);
+    if (own) return { ok: true, bp: own };
   }
   return { ok: true };
 });

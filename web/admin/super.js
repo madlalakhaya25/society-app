@@ -12,7 +12,7 @@ import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } f
 import { fileForUpload, askSure, askUndo, askText, undoneWhere } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
-import { aloneOn } from './alone.js';
+import { aloneOn, ownKnown } from './alone.js';
 import { autoTieHtml, autoTieWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically
 
 /** The "Super admin" fold on the member page. */
@@ -329,27 +329,45 @@ async function paintEarlySet() {
 }
 
 /* ---------- 2.89.0: Super admin confirms alone (alone.js; the server's adminSetSuperAlone) ---------- */
-const aloneState = (on) => (on ? 'On: a super admin confirms alone' : 'Off: always two different full admins');
-function aloneHtml() {
+// It cannot be switched on, and does nothing for a super admin, until the app knows their own membership: their BP number (the same call as
+// Admins and PINs, adminSetAdmin), or a tick that they are not a member (kept and logged). The server checks both again.
+const aloneState = () => (!aloneOn(S.soc) ? 'Off: always two different full admins' : ownKnown(S.me) ? 'On: a super admin confirms alone' : 'On, but not for you yet: your own BP number is missing');
+/** Their own membership, and the ways to fill it in: the society owner saves it here, another super admin asks the owner. */
+function aloneOwnHtml() {
+  if (S.me.bp) return `<p class="muted">Your own membership: <b>${esc(S.me.bp)}</b>. You never confirm anything about it.</p>`;
+  return `<p class="msg warn">Your own BP number is not filled in, so the app cannot stop you from confirming something about your own membership. Fill it in, or tick that you are not a member. Without one of the two this cannot be switched on.</p>
+    ${S.me.owner ? '<label for="sa-bp">Your own BP number</label><input id="sa-bp" inputmode="numeric" autocomplete="off" placeholder="For example BP-0012"><button class="btn alt" type="button" id="sa-bpgo">Save my BP number</button>' : '<p class="muted">The society owner fills it in under Admins and PINs.</p>'}
+    <label class="check"><input type="checkbox" id="sa-nm"><span>I am not a member of this society (kept in the log)</span></label>`;
+}
+function aloneHtml(open = false) {
   const on = aloneOn(S.soc), set = (S.soc && S.soc.superAlone) || null;
-  return `<details class="card fold" id="ss-alone"><summary><span class="fold-t"><h2>Super admin confirms alone</h2><small class="muted">${aloneState(on)}</small></span></summary>
+  return `<details class="card fold" id="ss-alone"${open ? ' open' : ''}><summary><span class="fold-t"><h2>Super admin confirms alone</h2><small class="muted">${aloneState()}</small></span></summary>
     <p>While this is on, a super admin can confirm money and app work alone. Everyone else still needs two different full admins. Switch it off when everything is clean.</p>
+    ${aloneOwnHtml()}
     <label for="sa-on">Super admin confirms alone</label><select id="sa-on"><option value="1"${on ? ' selected' : ''}>On</option><option value="0"${on ? '' : ' selected'}>Off</option></select>
     <label for="sa-w">Why (kept in the log)</label><input id="sa-w" maxlength="160" autocomplete="off" placeholder="e.g. While we balance the records">
     <p class="msg err" id="sa-e" role="alert"></p><button class="btn alt" type="button" id="sa-go">Save</button>
-    <details><summary>How this works</summary><p>It covers payments to check (also top-ups and payments you recorded), Claude's proposals, everything in Approvals, payments recorded twice, fixes waiting for a second admin, and cellphone changes. You still accept or ask first, then open and confirm. Each one is kept in the log as "confirmed alone by a super admin".</p>
-    <p>Always two people, also while it is on: approving and paying a family, death reports and name holds, changes to family lists, the next of kin taking over, paying more than the bank has shown, stopping an approved request, and other money in or out. Nobody confirms anything about their own membership: fill in every super admin's own BP number under Admins and PINs, so the app knows it.</p>
+    <details><summary>How this works</summary><p>It covers payments to check (also top-ups and payments you recorded), Claude's proposals, everything in Approvals, payments recorded twice, fixes waiting for a second admin, cellphone changes, other money in or out, and paying back the credit of a member who left. You still accept or ask first, then open and confirm. Each one is kept in the log as "confirmed alone by a super admin".</p>
+    <p>Always two people, also while it is on: approving and paying a family, death reports and name holds, changes to family lists, the next of kin taking over, paying a family more than the bank has shown, stopping an approved request, and who is an admin. Nobody confirms anything about their own membership.</p>
     ${set && set.by ? `<p>Last changed by ${esc(set.by)}${set.at ? `, ${esc(fmtWhen(set.at))}` : ''}${set.why ? `. Why: ${esc(set.why)}` : ''}.</p>` : ''}</details></details>`;
 }
 function aloneWire() {
   if (!$('sa-go')) return;
+  const err = (t) => { $('sa-e').textContent = t; }, again = () => { $('ss-alone').outerHTML = aloneHtml(true); aloneWire(); };
+  if ($('sa-bpgo')) $('sa-bpgo').onclick = () => {
+    const bp = $('sa-bp').value.trim();
+    if (!bp) { err('Type your own BP number.'); $('sa-bp').focus(); return; }
+    run('adminSetAdmin', { email: S.me.email, name: S.me.name, role: 'full', bp }, 'Saving…').then((r) => { S.me.bp = r.bp || ''; S.me.notMember = false; S.approvals = null; toast('Saved'); again(); }, (e) => err(e.message));
+  };
   $('sa-go').onclick = () => {
-    const on = $('sa-on').value === '1', reason = $('sa-w').value.trim();
-    if (on && reason.length < 3) { $('sa-e').textContent = 'Say why (it is kept in the log).'; $('sa-w').focus(); return; }
-    run('adminSetSuperAlone', { on, reason }, 'Saving…').then(() => {
-      S.soc.superAlone = { on, by: S.me.name || '', at: new Date(), why: reason }; S.approvals = null; $('sa-e').textContent = ''; toast('Saved');
-      $('ss-alone').querySelector('summary small').textContent = aloneState(on);
-    }, (e) => { $('sa-e').textContent = e.message; });
+    const on = $('sa-on').value === '1', reason = $('sa-w').value.trim(), notMember = on && !!($('sa-nm') && $('sa-nm').checked);
+    if (on && !S.me.bp && !notMember) return err('Fill in your own BP number first, or tick that you are not a member of this society.');
+    if (on && reason.length < 3) { err('Say why (it is kept in the log).'); $('sa-w').focus(); return; }
+    run('adminSetSuperAlone', { on, reason, ...(notMember ? { notMember } : {}) }, 'Saving…').then(() => {
+      if (on !== aloneOn(S.soc)) S.soc.superAlone = { on, by: S.me.name || '', at: new Date(), why: reason };
+      if (notMember) S.me.notMember = true;
+      S.approvals = null; toast('Saved'); again();
+    }, (e) => err(e.message));
   };
 }
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */

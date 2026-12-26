@@ -92,10 +92,11 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   Approvals and (since 2.89.0) on To do. Members see nothing new; never in a post.
 - **Super admin confirms alone** (2.89.0, admins only, **the owner's decision of 26 Dec 2026**: "super admin can do it alone.. or two normal
   admins... for now"): a switch under More > Society settings, **off** until a super admin switches it on, and to be switched off again when
-  all is clean. While on, a super admin alone confirms payments, top-ups, Claude's proposals, Approvals, fixes and cellphone changes, in
-  two steps (accept or ask, then confirm); each is logged as "confirmed alone by a super admin". Everyone else still needs two different
+  all is clean. While on, a super admin alone confirms payments, top-ups, Claude's proposals, Approvals, fixes, cellphone changes,
+  other money in or out and refunds of credit, in two steps (accept or ask, then confirm); each is logged as "confirmed alone by a super admin". Everyone else still needs two different
   full admins. **Always two people, on or off:** approving and paying a family, death reports and name holds, family lists, the next of kin
-  taking over, stopping an approved request, other money in or out, refunds. Never about their own membership. Never in a post.
+  taking over, stopping an approved request, who is an admin. Never about their own membership: it needs the super admin's own BP number,
+  or their logged statement that they are not a member. Never in a post.
   Since 2.88.3 (**the owner's decision of 25 Dec 2026**, "yes build the first option"): Claude's proposals that move no money (set the
   method, set the paid date, take a payment off its second bank line) show their bank line, the payment as it is and the change on the
   row when the second admin taps "Show these on the rows" (25 a tap), and (**the owner's decision of 25 Dec 2026**, "show slips inline too") the payment's slip

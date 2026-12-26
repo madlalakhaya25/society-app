@@ -254,10 +254,11 @@ export const refundsWaiting = (members) => (members || []).filter((m) => m && m.
  * 2.89.0: doors on To do: plain links to approvals that are only on their own page, so nobody waits for an admin who does not know: a
  * family's payments to stop, restart or finish (the request's card on Families to pay), and credit to pay back (the member's page). A
  * door only opens that page: nothing is approved from it, and it is never counted. Only full admins (the caller asks full()). todo: To
- * do's lists; refunds: refundsWaiting's list; me: this admin's email. Each: { label, sub, go, open } or { label, sub, bp }.
+ * do's lists; refunds: refundsWaiting's list; me: this admin's email; alone: they confirm alone now
+ * (state.js aloneNow), which covers paying back credit, never a family's payments. Each: { label, sub, go, open } or { label, sub, bp }.
  * Not here, as To do has no cheap way to know they wait: other money (M- numbers) and "Claude saw these in the bank".
  */
-export function doorsOf(todo, refunds, me = '') {
+export function doorsOf(todo, refunds, me = '', alone = false) {
   const who = (email, name) => (me && String(email || '').toLowerCase() === String(me).toLowerCase() ? 'You asked. A different full admin confirms.' : `Asked by ${name || 'another admin'}. Open it to decide.`);
   const out = [];
   for (const x of ((todo && todo.requests) || []).filter((r) => r && r.status === 'approved')) {
@@ -267,7 +268,7 @@ export function doorsOf(todo, refunds, me = '') {
   }
   for (const r of refunds || []) {
     const mine = !!me && r.byEmail === String(me).toLowerCase();
-    out.push({ label: `Pay back credit · ${r.bp}`, sub: mine ? 'You filled it in. A different full admin pays it.' : `Filled in by ${r.by || 'another admin'}. Open it to pay.`, bp: r.bp });
+    out.push({ label: `Pay back credit · ${r.bp}`, sub: mine ? (alone ? 'You filled it in. Open it to pay.' : 'You filled it in. A different full admin pays it.') : `Filled in by ${r.by || 'another admin'}. Open it to pay.`, bp: r.bp });
   }
   return out;
 }

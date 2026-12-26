@@ -205,6 +205,8 @@ function hideForMember(p, data, token) {
     if (own.early) own.early = memberEarly(own.early);
     // 2.76.0: a contribution that was stopped: what they had paid for it, told once (callstop.js). Nothing else.
     if (Array.isArray(own.callStops)) own.callStops = own.callStops.map((x) => ({ callId: x && x.callId, amount: x && x.amount, at: (x && x.at) || null }));
+    // 2.89.0: that credit was given back by one super admin (alone.js) is how the admins work: never sent.
+    if (own.refund && own.refund.alone) { const { alone, ...refund } = own.refund; own.refund = refund; }
     return { ...own, ...extra, ...(Array.isArray(data.family) ? { family: data.family.map(plain) } : {}), ...(Array.isArray(data.removed) ? { removed: data.removed.map(takenOff) } : {}) };
   }
   return data;

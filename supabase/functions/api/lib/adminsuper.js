@@ -32,7 +32,7 @@ import * as holds from './holds.js';
 import * as credits from './credits.js';
 import { askFix, registerFix, noWaitingFix } from './fixes.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
-import { aloneOn, ALONE_WORDS } from './alone.js';
+import { aloneOn, ALONE_WORDS } from './alone.js'; // 2.89.0
 import { longNumber } from './proposals.js';
 
 /** The calling admin, who must be a super admin. */
@@ -71,19 +71,28 @@ export const adminViewAs = onCall(async (req) => {
  * 2.89.0 (the owner's decision of 26 Dec 2026): "Super admin confirms alone" on or off (More > Society settings; the rule is in alone.js).
  * Off unless a super admin switched it on here: a person, never Claude (asAdmin refuses the robot), never from code. Switching it on needs
  * a reason, as it is the standing reason for every confirm made alone; both ways are logged. The kept Approvals counts are read again.
+ * Switching it on also needs the app to know their own membership, or "never your own membership" protects nothing: their own BP number on
+ * their admin record (Admins and PINs), or notMember: true in this same step, "I am not a member of this society", which is kept on their
+ * admin record and logged. Another super admin with no BP number states it the same way while it is on already (then only that is saved).
  */
 export const adminSetSuperAlone = onCall(async (req) => {
-  const { sid, on, reason } = req.data || {};
+  const { sid, on, reason, notMember } = req.data || {};
   const { admin } = await asSuper(req, sid);
   if (typeof on !== 'boolean') fail('Say whether a super admin confirms alone.');
   const why = on ? reasonOf(reason) : String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (longNumber(why)) fail('The reason may not hold a cellphone, ID or account number (9 or more digits).');
-  const ref = db().doc(`societies/${sid}`), at = new Date();
+  const ref = db().doc(`societies/${sid}`), meRef = db().doc(`societies/${sid}/admins/${admin.email}`), at = new Date();
   await db().runTransaction(async (tx) => {
-    const was = aloneOn((await tx.get(ref)).data());
-    if (was === on) fail(on ? 'It is already on.' : 'It is already off.');
+    const [soc, me] = await Promise.all([tx.get(ref), tx.get(meRef)]);
+    const was = aloneOn(soc.data()), mine = me.data() || {}, bp = String(mine.bp || '').trim(), says = on && notMember === true;
+    if (says && bp) fail(`Your own BP number is filled in (${bp}), so you are a member. Take the tick off.`);
+    if (on && !bp && !says) fail('Fill in your own BP number first (More, Admins and PINs), or tick that you are not a member of this society. Without it the app cannot stop you from confirming something about your own membership.');
+    if (was === on && !(says && !mine.notMember)) fail(on ? 'It is already on.' : 'It is already off.');
+    if (says) tx.update(meRef, { notMember: { by: admin.name, at } });
+    const own = !on ? '' : says ? `. ${admin.name} states: not a member of this society` : `. Own membership of ${admin.name}: ${bp}`;
+    if (was === on) return log(sid, admin, 'Super admin confirms alone', `It was on already${own}, so they may confirm alone too. Why: ${why}`, tx);
     tx.set(ref, { superAlone: { on, by: admin.name, at, ...(why ? { why } : {}) } }, { merge: true });
-    log(sid, admin, 'Super admin confirms alone', `${on ? `On: a super admin may confirm alone; each one is logged as "${ALONE_WORDS}". Everyone else still needs two full admins` : 'Off: two different full admins again, super admins too'}${why ? `. Why: ${why}` : ''}`, tx);
+    log(sid, admin, 'Super admin confirms alone', `${on ? `On: a super admin may confirm alone; each one is logged as "${ALONE_WORDS}". Everyone else still needs two full admins${own}` : 'Off: two different full admins again, super admins too'}${why ? `. Why: ${why}` : ''}`, tx);
   });
   await db().doc(`societies/${sid}/private/approvalCounts`).set({ at: new Date() }).catch(() => {});
   return { ok: true, on };

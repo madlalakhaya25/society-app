@@ -234,8 +234,10 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
 - **Confirm alone** (2.89.0, `adminSetSuperAlone`, More > Society settings; `alone.js`): `society.superAlone` { on, by, at, why? }, off
   unless `on` is exactly true, never sent to members. While on, `asAdmin` gives a super admin `admin.alone` and the "a different admin"
   rules are lifted for them (never own membership, Open before Confirm, caps or versions; never what `ALONE_NOT` names). Where a rule was
-  lifted the record keeps `alone` { by, byEmail, at } (payments, proposals, fixes, cellphone changes; `undoneAlone` on an undone
-  payment) and the log line says "confirmed alone by a super admin".
+  lifted the record keeps `alone` { by, byEmail, at } (payments, proposals, fixes, cellphone changes, others/M-, a member's `refund`, never
+  sent to the member; `undoneAlone` on an undone payment) and the log line says "confirmed alone by a super admin". Only for a super admin
+  whose own membership is known (`ownKnown`): `admins/{email}.bp`, or `admins/{email}.notMember` { by, at }, "I am not a member", stated in
+  the step that switches it on (`notMember: true`) and set to null when a BP number is saved.
 - **Re-open** a rejected payment (back to "to check"). Undoing a confirmed payment is `adminUndoPayment`, as for full admins.
 - **Ask members to accept the updated rules** (2.27.0, `adminSetRulesVersion`, More > Privacy and rules): saves
   `rules.RULES_VERSION` (the version of the rules box the member page shows now: `2026-12-19` since 2.28.0, `2026-12-17` in 2.27.0;

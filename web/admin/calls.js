@@ -261,6 +261,8 @@ export async function adminsView() {
   busy(true);
   let rows = [];
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  const self = rows.find((a) => a.email === S.me.email); // 2.89.0: my own BP number as it is now (alone.js)
+  if (self) { S.me.bp = self.bp || ''; S.me.notMember = !!self.notMember; }
   // 2.29.0: an admin makes only their own new PIN (signed in with Google, so a stolen PIN cannot make another); the owner resets
   // another admin's PIN with a one-time link that admin uses to choose a new one. Nobody else ever sees a PIN.
   const google = !(admin.session && admin.session.pin);
