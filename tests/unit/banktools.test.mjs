@@ -18,7 +18,7 @@ import { ROBOT_EMAIL, robotWhat } from '../../supabase/functions/api/lib/robot.j
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { hiddenFromMember } from '../../supabase/functions/api/lib/reads.js';
 import { depositKeys } from '../../supabase/functions/api/lib/banklines.js';
-import { adminDepositAdd, adminDepositAssign, adminDeposits, lineHeld } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminDepositAssign, adminDeposits, lineHeld } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminUntieHand } from '../../supabase/functions/api/lib/adminbanktools.js';
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
@@ -541,8 +541,10 @@ test('review 2: a removed copy of money added by hand ties its line to that mone
   assert.strictEqual(pay('P-0005').status, 'withdrawn');
   const l = docs[`${S}/bankLines/${K5}`];
   assert.deepStrictEqual([l.handTie.entry, l.handTie.prop, l.handTie.copy, docs[`${S}/private/handTies`].ties[ENTRY].key], [ENTRY, r.no, 'P-0005', K5]);
-  // The line is used: never recorded again by hand, and the hand entry never tied to another line.
-  assert.match(await err(adminDepositAdd(as('one', { date: HAND_DAY, desc: 'BP0002 PAYMENT RECEIVED', amount: 150 }))), /tied to money paid ahead/);
+  // The line is used: never linked again from a deposit typed by hand, and the hand entry never tied to another line.
+  docs[`${S}/deposits/dep0099`] = { id: 'dep0099', date: HAND_DAY, desc: 'BP0002 PAYMENT RECEIVED', amount: 150, status: 'open', addedBy: 'Admin one' };
+  assert.match(await err(adminDepositAssign(as('one', { id: 'dep0099', bp: 'BP-0002', items: ['L-0002'] }))), /tied to money paid ahead/);
+  delete docs[`${S}/deposits/dep0099`];
   docs[`${S}/bankLines/${K3}`] = { key: K3, d: day(19), desc: 'BP0002 PAYMENT RECEIVED', in: 150, out: 0, fee: 0, bal: 225 };
   assert.match(await err(proposeTie()), /already used for bank line|tied to bank line/);
   // Put back: the copy waits again and the line and the entry are untied in the same save.
@@ -577,13 +579,12 @@ test('review 3: removeCopy checks the copy\'s dates: within 3 days of the line, 
   assert.deepStrictEqual(B.payDays({ paidOn: day(3), robotRead: { date: 'not a day' }, proofRead: { dates: [day(3), day(4)] } }), [day(3), day(4)]);
 });
 
-test('review 4: a hand-tied line is never recorded by hand: deposits by date and amount skip it; adding or linking one is refused', async () => {
+test('review 4: a hand-tied line is never recorded by hand: deposits by date and amount skip it; linking one is refused', async () => {
   const tied = { key: K3, d: day(19), in: 150, handTie: { entry: ENTRY } }, free = { key: K2, d: day(19), in: 150 };
   assert.strictEqual(depositKeys([{ id: 'd1', date: day(19), amount: 150 }], [tied]).size, 0);
   assert.strictEqual(depositKeys([{ id: 'd1', date: day(19), amount: 150 }], [tied, free]).get('d1'), K2, 'the free line of that day');
   world();
   docs[`${S}/bankLines/${K3}`].handTie = { entry: ENTRY, bp: 'BP-0002', prop: 'Q-0009' };
-  assert.match(await err(adminDepositAdd(as('one', { date: day(19), desc: 'BP0002 PAYMENT RECEIVED', amount: 150 }))), /tied to money paid ahead/);
   docs[`${S}/deposits/dep0009`] = { id: 'dep0009', date: day(19), desc: 'BP0002 PAYMENT RECEIVED', amount: 150, status: 'open', addedBy: 'Admin one' };
   assert.match(await err(adminDepositAssign(as('one', { id: 'dep0009', bp: 'BP-0002', items: ['L-0002'] }))), /tied to money paid ahead/);
   // Tied while the link was being saved: refused in the save.

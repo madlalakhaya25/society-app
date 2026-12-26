@@ -13,7 +13,7 @@ import { rand as R } from './fmt.js';
  * page to show.
  *   2.9.0: send (WhatsApp messages), ideas, bank (Match bank statement).
  *   2.10.0: home (To do is the first screen); reg, nofam and paused (Find filters); dups (Possible doubles in To do);
- *   deposits (2.90.0: in Bank and fixes, Checks on all records); report (the ledger's "By month" view); money (the Money button).
+ *   deposits (2.90.0: in Bank and fixes, Checks on all records; 2.92.8: its open deposits, on This statement); report (the ledger's "By month" view); money (the Money button).
  *   2.32.0: week, errors, usage (Insights) and thisweek are one page, This week (full admins); waiting is Society settings (super
  *   admins); the old To do lists are parts of the 8 groups (todoTab), so an old list name opens its group at that part.
  *   2.91.2 (tidier screens): notice and helpcell are parts of Society settings (every admin opens it and sees what they may change);
@@ -35,7 +35,8 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'nofam') return { v: 'find', filter: 'nofam' };
   if (v === 'paused') return { v: 'find', filter: 'paused' };
   if (v === 'dups') return { v: 'todo', tab: 'doubles' };
-  if (v === 'deposits') return full ? { v: 'fixmoney', at: 'deposits' } : { v: 'todo' };
+  // 2.92.8: the old deposits list is retired: its open deposits are rows on This statement, under Say who paid.
+  if (v === 'deposits') return full ? { v: 'bankgap', at: 'olddeps' } : { v: 'todo' };
   if (v === 'report') return full ? { v: 'ledger', mode: 'month' } : { v: 'todo' };
   if (v === 'money') return { v: 'calls' };
   // 2.21.0: the start of the waiting period is for super admins; 2.32.0: with Extra time, on one page, Society settings.

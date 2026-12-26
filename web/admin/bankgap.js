@@ -41,6 +41,7 @@ import { wireFixes } from './bankacts.js';
 import { parseCsvStatement, isCsvFile } from './bankcsv.js';
 import { byAppHtml, wireByApp } from './autoties.js'; // 2.72.0: "N tied by the app"
 import { sectionsOf, chipCounts, bankHead, sectionOf, dressBtns, ROW_TITLE, todoWords, HINTS, noteKey } from './bankplaces.js';
+import { oldDepsInto } from './olddeps.js'; // 2.92.8: the old deposits typed by hand, under Say who paid
 
 /** Cents as "R1,344.30", always with the cents (the server sends cents, so nothing is rounded twice; as lib/banklines.js rands). */
 export const rc = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
@@ -97,6 +98,8 @@ export async function bankGapView(id, at = '') {
   totals(r, sec === 'totals');
   const el = sec === 'totals' ? $('mc-fold') : sec === 'explained' ? $('bg-exp') : sec && document.querySelector(`[data-bxsec="${sec}"]`);
   if (el) { if (sec === 'explained') el.open = true; el.scrollIntoView({ block: 'start' }); }
+  // 2.92.8: read after the page is drawn (at 'olddeps': the old Bank deposits link, opened there). Not there when none is open.
+  await oldDepsInto($('bg-out'), at === 'olddeps', () => bankGapView((r.gap && r.gap.id) || id));
 }
 
 /** The red box when a statement is not kept: why, and what to do (stmttotals.js notKeptHtml; the reason names the line or row, never its words). */

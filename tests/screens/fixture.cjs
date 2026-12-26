@@ -142,6 +142,15 @@ const actions = {
     if (!(m.calls || {})['L-0007'] || typeof m.calls['L-0007'] === 'object') owed.push({ no: 'L-0007', label: 'Bereavement contribution for the late Mavis Ndlovu', amount: 75, full: 75, part: 0 });
     return { bp: m.bp, name: `${m.name} ${m.surname}`, status: m.status, owed, credit: m.credit || 0, room: 450 - (m.credit || 0), advanceRoom: 6 - Math.floor((m.credit || 0) / 75), levy: 75, regFee: 65, waiting: [] };
   },
+  // 2.92.8: the old deposits typed by hand, each with the saved line(s) it can be (lib/adminolddeposits.js adminOldDeposits). Invented.
+  adminOldDeposits: (d) => ({ counts: { certain: 1, possible: 1, none: 1 }, total: 220, closed: 2,
+    open: [{ id: 'od1', date: '2026-11-15', desc: 'PAYSHAP BP0103 MADEUP', amount: 75, was: '', covered: true, answer: 'certain', aside: false, taken: [],
+      lines: [{ key: 'L00000000000000b1', d: '2026-11-16', desc: 'PAYSHAP PAYMENT RECEIVED BP0103 MADEUP', in: 75, bal: 1200, why: 'the same BP number, the same name, 1 day apart' }] },
+    { id: 'od2', date: '2026-11-18', desc: 'CASH DEP TOWN', amount: 80, was: 'P-0450', covered: true, answer: 'possible', aside: true, taken: [{ key: 'L00000000000000b6', d: '2026-11-18', what: 'P-0452', why: 'the same name, the same day' }],
+      lines: [{ key: 'L00000000000000b2', d: '2026-11-18', desc: 'ATM CASH DEPOSIT TOWN', in: 80, bal: 1280, why: 'the same name, the same day' }, { key: 'L00000000000000b3', d: '2026-11-18', desc: 'CASH DEPOSIT TOWN', in: 80, bal: 1360, why: 'the same name, the same day' }] },
+    { id: 'od3', date: '2026-11-21', desc: 'PAYMENT INVENTED', amount: 65, was: '', covered: true, answer: 'none', aside: true, lines: [], taken: [{ key: 'L00000000000000b4', d: '2026-11-21', what: 'P-0461' }] }],
+    ...(d.closed ? { closedList: [{ id: 'oc1', date: '2026-11-17', desc: 'PAYSHAP BP0104', amount: 75, status: 'on statement', payNo: '', bp: '', before: [], note: '', line: { key: 'L00000000000000b5', d: '2026-11-17' }, by: 'Admin Two', at: Date.parse('2026-12-26T09:00:00Z') },
+      { id: 'oc2', date: '2026-11-19', desc: 'BANK INTEREST', amount: 3.12, status: 'set aside', payNo: '', bp: '', before: [], note: 'Bank interest or money back from the bank', line: null, by: 'Admin One', at: Date.parse('2026-12-26T09:05:00Z') }] } : {}) }),
   adminDeposits: { open: [{ id: 'd1', date: '2026-11-21', desc: 'PAYSHAP ZULU', amount: 65, group: 'PayShap', hint: 'BP-0103?', status: 'open' }, { id: 'd2', date: '2026-11-22', desc: 'CASH DEP VOSLOORUS', amount: 280, group: 'Cash', hint: '', status: 'open' }], total: 345, done: 1 },
   // People listed twice (the server's shape: lib/messages.js adminDuplicates): a child on two family lists.
   adminDuplicates: { pairs: [{ key: 'BP-0102:f3~BP-0108:f2', name: 'thandeka sample', a: { bp: 'BP-0102', member: 'Sipho Dlamini', personId: 'f3', name: 'Thandeka Sample', role: 'dependent', relationship: 'Parent' }, b: { bp: 'BP-0108', member: 'Lerato Mahlangu', personId: 'f2', name: 'Thandeka Sample', role: 'dependent', relationship: 'Child' } }], total: 1 },

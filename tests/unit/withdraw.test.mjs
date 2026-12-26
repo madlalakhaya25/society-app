@@ -8,7 +8,7 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { adminRecordFromStatement, adminRecordCash, adminDecidePayment, adminDepositAdd, adminDepositAssign } from '../../supabase/functions/api/lib/adminpay.js';
+import { adminRecordFromStatement, adminRecordCash, adminDecidePayment, adminDepositAssign } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminWithdrawPayment, bankUndo } from '../../supabase/functions/api/lib/withdraw.js';
 import { withdrawBlock, WITHDRAW_MIN, WITHDRAW_SOURCES, CASH_SLIP_NO } from '../../supabase/functions/api/lib/claim.js';
 import { read } from '../../supabase/functions/api/lib/reads.js';
@@ -162,7 +162,8 @@ test('after a confirm or a reject it cannot be withdrawn; Claude\'s recording fo
 });
 
 test('a deposit added by hand and linked: withdrawn, it is back on the list as before it was linked', async () => {
-  const { id } = await adminDepositAdd(as('two', { date: '2026-12-08', desc: 'CASH DEPOSIT INVENTED', amount: 75 }));
+  const id = 'hand0001'; // typed by hand before 2.92.8 (made up)
+  docs[`${S}/deposits/${id}`] = { id, date: '2026-12-08', desc: 'CASH DEPOSIT INVENTED', amount: 75, status: 'open', addedBy: 'Admin two' };
   const r = await adminDepositAssign(as('one', { id, bp: 'BP-0002' }));
   const no = r.payNo || r.no;
   assert.strictEqual(pay(no).source, 'deposit');

@@ -15,7 +15,7 @@ test('old screen names open their new place', () => {
   assert.deepStrictEqual(moved('nofam', LIMITED), { v: 'find', filter: 'nofam' });
   assert.deepStrictEqual(moved('paused', FULL), { v: 'find', filter: 'paused' });
   assert.deepStrictEqual(moved('dups', LIMITED), { v: 'todo', tab: 'doubles' });
-  assert.deepStrictEqual(moved('deposits', FULL), { v: 'fixmoney', at: 'deposits' }); // 2.90.0: Bank and fixes, Checks on all records
+  assert.deepStrictEqual(moved('deposits', FULL), { v: 'bankgap', at: 'olddeps' }); // 2.92.8: its open deposits are rows on This statement
   assert.deepStrictEqual(moved('report', FULL), { v: 'ledger', mode: 'month' });
   assert.deepStrictEqual(moved('money', FULL), { v: 'calls' });
   // 2.9.0 names still work.
