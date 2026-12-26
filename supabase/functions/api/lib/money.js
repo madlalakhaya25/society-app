@@ -11,6 +11,7 @@ import { earlyLeft } from './earlyrules.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 import { routeChecked } from './adminbankgap.js';
 import { seenCounts, seenPending } from './banked.js';
+import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 // 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
@@ -244,7 +245,8 @@ export const adminLedger = onCall(async (req) => {
   return {
     totals: ledger.ledgerTotals(entries), held, early, check: ledger.ledgerCheck(entries, pays, reqs, { others, members, bookings }), complete: true,
     entries: rows,
-    waiting: others.filter((o) => o.status === 'to-check').map((o) => ({ ...otherRow(o), mine: rules.sameAdmin(admin.email, o.recordedByEmail) }))
+    // 2.89.0: mine: they recorded it, so another admin confirms; own: they recorded it and confirm it alone (alone.js).
+    waiting: others.filter((o) => o.status === 'to-check').map((o) => { const own = rules.sameAdmin(admin.email, o.recordedByEmail), alone = isAlone(admin); return { ...otherRow(o), mine: own && !alone, ...(own && alone ? { own: true } : {}) }; })
       .sort((a, b) => (a.no < b.no ? -1 : 1)),
     rejected: others.filter((o) => o.status === 'rejected').map(otherRow).sort((a, b) => (a.no < b.no ? 1 : -1)).slice(0, 20),
   };
@@ -270,7 +272,7 @@ export const adminOtherAdd = onCall(async (req) => {
   return { no };
 });
 
-/** A different full admin confirms other money (it then goes into the ledger) or turns it down. */
+/** A different full admin confirms other money (it then goes into the ledger) or turns it down. 2.89.0: or a super admin alone (alone.js), kept as alone. */
 export const adminOtherDecide = onCall(async (req) => {
   const { sid, no, decision, note } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
@@ -283,10 +285,11 @@ export const adminOtherDecide = onCall(async (req) => {
     const cur = (await tx.get(ref)).data();
     if (!cur) fail('Entry not found.');
     if (cur.status !== 'to-check') fail('Another admin already dealt with this entry.');
-    if (rules.sameAdmin(admin.email, cur.recordedByEmail)) fail('You recorded this yourself. A different admin must confirm it.');
-    tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
+    const own = rules.sameAdmin(admin.email, cur.recordedByEmail);
+    if (own && !isAlone(admin)) fail('You recorded this yourself. A different admin must confirm it.');
+    tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why, ...(own && decision === 'confirmed' ? { alone: aloneMark(admin) } : {}) });
     if (decision === 'confirmed') tx.create(ledger.ledgerRef(sid, ledger.otherEntryId(no)), ledger.otherEntry(cur, { by: admin.name, byEmail: admin.email, at: new Date() }));
-    log(sid, admin, decision === 'confirmed' ? 'Confirmed money ' + cur.dir : 'Did not accept money ' + cur.dir, `${no} ${rand(cur.amount)} ${cur.reason}${why ? ': ' + why : ''}`, tx);
+    log(sid, admin, decision === 'confirmed' ? 'Confirmed money ' + cur.dir : 'Did not accept money ' + cur.dir, `${no} ${rand(cur.amount)} ${cur.reason}${why ? ': ' + why : ''}${own && decision === 'confirmed' ? ` · ${ALONE_WORDS}` : ''}`, tx);
     return cur;
   });
   return { ok: true, no: o.no };

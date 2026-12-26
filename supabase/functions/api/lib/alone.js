@@ -10,6 +10,10 @@
 // possible doubles, the amount check, the version checks, or "Claude (the robot) can never confirm". Asking and approving stay two steps.
 // Some things always keep two people, whatever the setting says: ALONE_NOT below.
 //
+// "Never your own membership" (adminauth.js notOwnBp) can only work when the app knows which membership is theirs. So a super admin confirms
+// alone only with their own BP number on their admin record (admins/{email}.bp, set under Admins and PINs), or after stating, in the step
+// that switches it on, that they are not a member of this society (admins/{email}.notMember { by, at }; logged). See ownKnown.
+//
 // The server decides (adminauth.js asAdmin sets admin.alone with mayAlone, from the records as they are now); the admin site shows the same
 // words with the same rule. Kept the same in two places: supabase/functions/api/lib/alone.js and web/admin/alone.js
 // (tests/unit/copies.test.mjs). Pure rules, no page or store access.
@@ -17,18 +21,23 @@
 /** Is the setting on for this society? Only exactly on: absent, off or anything else is off. */
 export const aloneOn = (society) => !!(society && society.superAlone && society.superAlone.on === true);
 
+/** Does the app know whose membership is theirs: their own BP number is filled in, or they stated that they are not a member? */
+export const ownKnown = (admin) => !!admin && (!!String(admin.bp || '').trim() || !!admin.notMember);
+
 /**
  * May this admin confirm alone in this society? The setting is on, and the admin is a super admin, a full admin and a person: never Claude
- * (role 'robot', robot, or via: Claude for an admin). society: the society's record; admin: the admin's record or session.
+ * (role 'robot', robot, or via: Claude for an admin). And the app knows their own membership (ownKnown): a BP number cleared later, with no
+ * statement that they are not a member, ends it for them at once. society: the society's record; admin: the admin's record or session.
  */
-export const mayAlone = (society, admin) => aloneOn(society) && !!admin && admin.super === true && admin.role === 'full' && !!admin.email && !admin.robot && !admin.via;
+export const mayAlone = (society, admin) => aloneOn(society) && !!admin && admin.super === true && admin.role === 'full' && !!admin.email && !admin.robot && !admin.via && ownKnown(admin);
 
 /** The same answer, for an admin asAdmin already worked it out for (admin.alone). The rules files use this one. */
 export const isAlone = (admin) => !!admin && admin.alone === true && admin.super === true && admin.role === 'full' && !admin.robot && !admin.via;
 
 /**
- * What always needs two people, also while the setting is on (the owner's decision of 26 Dec 2026 is about confirming payments, Claude's
- * proposals, Approvals, fixes and cellphone changes; a family's money and who is on a list stay with two).
+ * What always needs two people, also while the setting is on. The owner's decision of 26 Dec 2026 is "for all money and app related", and he
+ * then agreed the same day that a family's money stays with two people; so do deaths, family lists and who is an admin. Other money in and
+ * out (money.js) and paying back the credit of a member who left (refunds.js) are not here: the setting covers them.
  *   fixes   kinds of fixes.js: paying a family more than the bank has shown, stopping an approved request, the next of kin taking over a
  *           membership and putting that back
  *   areas   the files whose own two-person rules are not touched, and what they are about
@@ -41,8 +50,6 @@ export const ALONE_NOT = Object.freeze({
     'adminfamily.js': 'changes to family lists',
     'kin.js': 'the next of kin taking over a membership',
     'callstop.js': 'stopping an approved request',
-    'money.js': 'other money in and out (M- numbers)',
-    'refunds.js': 'money paid back to a member who left',
     'guard.js': 'who is an admin, and who approves family payments',
   }),
 });

@@ -16,4 +16,4 @@ The owner: "not really structured or layered out properly, although its function
 
 **The owner decides:** the bead cloth on a tap or always.
 
-**Decided 26 Dec 2026:** a super admin may be the only confirmer "for all money and app related", or two normal full admins, "for now... once done and everything is clean, two admins". Built in PR 1 (a switch the owner turns on, and off again when all is clean). Approving and paying a family stays with two people (confirmed by the owner the same day).
+**Decided 26 Dec 2026:** a super admin may be the only confirmer "for all money and app related", or two normal full admins, "for now... once done and everything is clean, two admins". Built in PR 1 (a switch the owner turns on, and off again when all is clean). Approving and paying a family stays with two people (confirmed by the owner the same day); other money in or out and paying back credit are covered by the switch.

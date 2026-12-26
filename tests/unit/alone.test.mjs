@@ -14,7 +14,7 @@ import { adminProposalAdd } from '../../supabase/functions/api/lib/adminproposal
 import { ROBOT_ACTIONS, ROBOT_EMAIL, robotMay } from '../../supabase/functions/api/lib/robot.js';
 import { ACTION_NAMES } from '../../supabase/functions/api/lib/app.js';
 
-import { mayAlone, aloneOn, isAlone, aloneFix, aloneMark, ALONE_NOT, ALONE_WORDS } from '../../supabase/functions/api/lib/alone.js';
+import { mayAlone, aloneOn, isAlone, ownKnown, aloneFix, aloneMark, ALONE_NOT, ALONE_WORDS } from '../../supabase/functions/api/lib/alone.js';
 import * as P from '../../supabase/functions/api/lib/proposals.js';
 import { adminProposalDecide, adminProposals, adminProposalOpen } from '../../supabase/functions/api/lib/adminproposals.js';
 import { adminSetSuperAlone } from '../../supabase/functions/api/lib/adminsuper.js';
@@ -23,10 +23,14 @@ import { adminDoubles, adminUndoRobotCopies, adminUndoPayment } from '../../supa
 import { undoStep } from '../../supabase/functions/api/lib/undorules.js';
 import { askCellChange, adminCellDecide } from '../../supabase/functions/api/lib/admincells.js';
 import { askFix, adminFixDecide, approveBlock, TWO_ADMIN_FIXES } from '../../supabase/functions/api/lib/fixes.js';
-import '../../supabase/functions/api/lib/admin.js'; // registers every kind of fix
+import { adminSetAdmin } from '../../supabase/functions/api/lib/admin.js'; // also registers every kind of fix
+import { adminOtherAdd, adminOtherDecide, adminLedger } from '../../supabase/functions/api/lib/money.js';
+import { adminRefundPrepare, adminRefundPaid } from '../../supabase/functions/api/lib/refunds.js';
+import { asAdmin } from '../../supabase/functions/api/lib/adminauth.js';
+import { read } from '../../supabase/functions/api/lib/reads.js';
 import { confirmBlock, proposalTopUpBlock, cardBlock } from '../../supabase/functions/api/lib/claim.js';
 import * as site from '../../web/admin/alone.js';
-import { todoRows, waitingForOther, asksOther } from '../../web/admin/adminnav.js';
+import { todoRows, waitingForOther, asksOther, doorsOf } from '../../web/admin/adminnav.js';
 import { waitingMine } from '../../web/admin/waitfor.js';
 import { acceptWarn } from '../../web/admin/apwarn.js';
 import { copiesLabel } from '../../web/admin/ticks.js';
@@ -94,7 +98,7 @@ const row = (r, key) => r.rows.find((x) => x.key === key);
 
 /** The setting, as the owner's tap saves it (never switched on anywhere in the code). */
 const on = (v = true) => { docs[S].superAlone = { on: v, by: 'Admin owner', at: new Date(), why: 'While we balance the records' }; };
-const OWNER = { email: 'owner@test.local', name: 'Admin owner', role: 'full', super: true };
+const OWNER = { email: 'owner@test.local', name: 'Admin owner', role: 'full', super: true, bp: 'BP-0009' };
 const ALONE = { ...OWNER, alone: true };
 const alonelogs = () => Object.entries(docs).filter(([p, d]) => p.startsWith(`${S}/log/`) && String(d.details).includes(ALONE_WORDS)).map(([, d]) => d);
 const waiting = (no, extra = {}) => { docs[`${S}/payments/${no}`] = { no, bp: 'BP-0050', member: 'Third Pretend', amount: 75, items: ['L-0002'], paidOn: '2026-12-11', status: 'to-check', receivedAt: t('2026-12-11T08:00:00Z'), ...extra }; };
@@ -107,6 +111,10 @@ test('mayAlone: only while the setting is exactly on, only a super admin who is 
   assert.strictEqual(mayAlone(soc, OWNER), true);
   for (const s of [null, undefined, {}, { superAlone: null }, { superAlone: true }, { superAlone: { on: false } }, { superAlone: { on: 'yes' } }, { superAlone: { on: 1 } }]) assert.strictEqual(mayAlone(s, OWNER), false, JSON.stringify(s));
   for (const a of [null, {}, { ...OWNER, super: false }, { ...OWNER, super: 'yes' }, { ...OWNER, role: 'limited' }, { ...OWNER, role: 'robot' }, { ...OWNER, robot: true }, { ...OWNER, via: 'Claude (robot)' }, { ...OWNER, email: '' }]) assert.strictEqual(mayAlone(soc, a), false, JSON.stringify(a));
+  // Their own membership must be known: a BP number, or the statement that they are not a member.
+  for (const bp of ['', '  ', undefined, null]) assert.strictEqual(mayAlone(soc, { ...OWNER, bp }), false, `no BP number (${bp})`);
+  assert.strictEqual(mayAlone(soc, { ...OWNER, bp: '', notMember: { by: 'Admin owner', at: new Date() } }), true);
+  assert.deepStrictEqual([ownKnown(null), ownKnown({}), ownKnown({ notMember: null }), ownKnown({ bp: 'BP-0009' }), ownKnown({ notMember: true })], [false, false, false, true, true]);
   assert.deepStrictEqual([aloneOn(soc), aloneOn({})], [true, false]);
   // The answer kept on the caller is never enough by itself: a super admin, a full admin and a person as well.
   assert.strictEqual(isAlone(ALONE), true);
@@ -117,11 +125,13 @@ test('mayAlone: only while the setting is exactly on, only a super admin who is 
 
 test('what always needs two people is one named list: a family\'s money, the next of kin, deaths and holds, family lists', () => {
   assert.deepStrictEqual([...ALONE_NOT.fixes], ['overBanked', 'stopCall', 'kinTakeover', 'kinUndo']);
-  assert.deepStrictEqual(Object.keys(ALONE_NOT.areas), ['payout.js', 'admincalls.js', 'adminfamily.js', 'kin.js', 'callstop.js', 'money.js', 'refunds.js', 'guard.js']);
+  assert.deepStrictEqual(Object.keys(ALONE_NOT.areas), ['payout.js', 'admincalls.js', 'adminfamily.js', 'kin.js', 'callstop.js', 'guard.js']);
   for (const k of ALONE_NOT.fixes) assert.ok(TWO_ADMIN_FIXES.includes(k) && !aloneFix(k), k);
   assert.ok(!aloneFix('') && !aloneFix(undefined), 'a fix with no kind: two people');
   // The setting reaches none of those files.
   for (const f of Object.keys(ALONE_NOT.areas)) assert.ok(!/isAlone|mayAlone|\.alone\b|superAlone/.test(src(`supabase/functions/api/lib/${f}`)), f);
+  // Other money in and out, and paying back credit, are covered ("for all money").
+  for (const f of ['money.js', 'refunds.js']) assert.match(src(`supabase/functions/api/lib/${f}`), /if \(own && !isAlone\(admin\)\) fail\(/, f);
   // And only one place works out who may (asAdmin); nothing in the code switches it on but the owner's own tap.
   assert.match(src('supabase/functions/api/lib/adminauth.js'), /if \(mayAlone\(society, admin\)\) admin\.alone = true;/);
 });
@@ -256,10 +266,136 @@ test('Claude\'s proposals: who can confirm counts a super admin alone only while
   const off = P.confirmersOf(p, admins, 'owner@test.local', ctx), now = P.confirmersOf(p, admins, 'owner@test.local', { ...ctx, aloneOn: true });
   assert.deepStrictEqual([off.confirmers, !!off.self], [0, false]);
   assert.deepStrictEqual([now.confirmers, now.self], [1, true]);
+  const noBp = [{ ...admins[0], bp: '' }, admins[1]];
+  assert.strictEqual(P.confirmersOf(p, noBp, 'owner@test.local', { ...ctx, aloneOn: true }).confirmers, 0, 'their own membership is not known: not counted');
   assert.strictEqual(P.confirmersOf(p, admins, 'a@test.local', { ...ctx, aloneOn: true }).self, undefined, 'a normal admin never counts for themselves');
   const row = { group: 'prop', next: 'accept', tick: 'accept', confirmers: 1 };
   assert.strictEqual(acceptWarn({ ...row, aloneSelf: true }), null);
   assert.strictEqual(acceptWarn(row).level, 'warn');
+});
+
+/* ---------------- their own membership must be known first ---------------- */
+
+const SOWN = `${S}/admins/owner@test.local`;
+const noBp = () => { world(); docs[SOWN].bp = ''; docs[`${S}/members/BP-0009`] = { bp: 'BP-0009', name: 'Own', surname: 'Invented', status: 'active', credit: 0, calls: {} }; docs[S].owners = ['owner@test.local']; };
+const caller = async () => (await asAdmin(as('owner', {}), SID)).admin;
+
+test('switching it on is refused until the super admin has their own BP number, filled in the way every admin\'s is', async () => {
+  noBp();
+  await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'balancing' })), /Fill in your own BP number first/);
+  for (const notMember of [false, 'yes', 1, null]) await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'balancing', notMember })), /Fill in your own BP number first/);
+  assert.ok(!docs[S].superAlone && !docs[SOWN].notMember && !logs('Super admin confirms alone').length, 'nothing kept');
+  // Also when the setting is on some other way (another super admin): nothing for one whose membership is not known.
+  on(); assert.strictEqual((await caller()).alone, undefined); on(false);
+  assert.deepStrictEqual(await adminSetAdmin(as('owner', { email: 'owner@test.local', name: 'Admin owner', role: 'full', bp: '9' })), { ok: true, bp: 'BP-0009' });
+  assert.deepStrictEqual([docs[SOWN].bp, docs[SOWN].super], ['BP-0009', true]);
+  await adminSetSuperAlone(as('owner', { on: true, reason: 'balancing' }));
+  assert.strictEqual((await caller()).alone, true);
+  assert.match(logs('Super admin confirms alone')[0].details, /Own membership of Admin owner: BP-0009/);
+  assert.match(src('supabase/functions/api/lib/admin.js'), /bp: a\.bp \|\| '', notMember: !!a\.notMember \}\)/, 'the page knows both (tests/int/alone.test.mjs signs in)');
+});
+
+test('or states in the same step that they are not a member: kept on their record and logged; not with a BP number; asked again each time', async () => {
+  noBp();
+  await adminSetSuperAlone(as('owner', { on: true, reason: 'balancing', notMember: true }));
+  assert.deepStrictEqual([docs[S].superAlone.on, docs[SOWN].notMember.by], [true, 'Admin owner']);
+  assert.match(logs('Super admin confirms alone')[0].details, /Admin owner states: not a member of this society/);
+  assert.strictEqual((await caller()).alone, true);
+  await adminSetSuperAlone(as('owner', { on: false }));
+  await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'balancing' })), /Fill in your own BP number first/, 'in the same step');
+  // With a BP number the statement is untrue, and it is taken off the record.
+  await adminSetAdmin(as('owner', { email: 'owner@test.local', name: 'Admin owner', role: 'full', bp: 'BP-0009' }));
+  assert.strictEqual(docs[SOWN].notMember, null);
+  await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'balancing', notMember: true })), /so you are a member/);
+  assert.strictEqual(docs[S].superAlone.on, false);
+});
+
+test('the BP number cleared later, with no statement: not alone any more, at once, also after an earlier statement', async () => {
+  noBp();
+  await adminSetSuperAlone(as('owner', { on: true, reason: 'balancing', notMember: true }));
+  await adminSetAdmin(as('owner', { email: 'owner@test.local', name: 'Admin owner', role: 'full', bp: 'BP-0009' }));
+  assert.strictEqual((await caller()).alone, true);
+  await adminSetAdmin(as('owner', { email: 'owner@test.local', name: 'Admin owner', role: 'full', bp: '' }));
+  assert.deepStrictEqual([docs[S].superAlone.on, docs[SOWN].bp, (await caller()).alone], [true, '', undefined]);
+  waiting('P-0601', { recordedBy: 'owner@test.local' });
+  await assert.rejects(decide('owner', 'P-0601'));
+  assert.strictEqual(pay('P-0601').status, 'to-check');
+  // It is on already: the statement alone is kept and logged, and nothing else changes.
+  const was = docs[S].superAlone;
+  await adminSetSuperAlone(as('owner', { on: true, reason: 'I left the society', notMember: true }));
+  assert.deepStrictEqual([docs[S].superAlone, (await caller()).alone], [was, true]);
+  assert.ok(logs('Super admin confirms alone').some((l) => /It was on already\. Admin owner states: not a member/.test(l.details)));
+  await assert.rejects(adminSetSuperAlone(as('owner', { on: true, reason: 'again', notMember: true })), /already on/);
+});
+
+test('the settings screen shows whose membership it is, saves the BP number the usual way, and has the tick', () => {
+  const s = src('web/admin/super.js');
+  assert.match(s, /run\('adminSetAdmin', \{ email: S\.me\.email, name: S\.me\.name, role: 'full', bp \}/);
+  assert.match(s, /id="sa-nm"><span>I am not a member of this society/);
+  assert.match(s, /if \(on && !S\.me\.bp && !notMember\) return err/);
+  assert.match(src('web/admin/app.js'), /bp: mine\.bp \|\| '', notMember: mine\.notMember === true/);
+});
+
+/* ---------------- other money in and out, and paying back credit ---------------- */
+
+const other = async (who) => (await adminOtherAdd(as(who, { dir: 'out', amount: 7.5, day: '2026-12-08', reason: 'Bank charges', bankRef: 'FEE 1' }))).no;
+
+test('other money, off and on: the one who recorded it is refused, then a super admin alone; the mark, the log and the ledger', async () => {
+  world();
+  const no = await other('owner'), o = () => docs[`${S}/others/${no}`], okay = (who, n = no) => adminOtherDecide(as(who, { no: n, decision: 'confirmed' }));
+  await assert.rejects(okay('owner'), /You recorded this yourself/);
+  on();
+  assert.deepStrictEqual((await adminLedger(as('owner', {}))).waiting.map((x) => [x.no, x.mine, x.own]), [[no, false, true]]);
+  assert.deepStrictEqual((await adminLedger(as('a', {}))).waiting.map((x) => [x.mine, x.own]), [[false, undefined]]);
+  await okay('owner');
+  assert.deepStrictEqual([o().status, o().alone.byEmail, o().alone.by], ['confirmed', 'owner@test.local', 'Admin owner']);
+  assert.ok(Object.values(docs).some((d) => d && d.kind === 'other' && d.ref === no), 'in the ledger');
+  assert.deepStrictEqual(alonelogs().map((l) => l.action), ['Confirmed money out']);
+  // Everyone else, and Claude: as before.
+  const n2 = await other('a');
+  await assert.rejects(okay('a', n2), /You recorded this yourself/);
+  await assert.rejects(adminOtherDecide(robot({ no: n2, decision: 'confirmed' })), /Claude \(the robot\)/);
+  await assert.rejects(okay('look', n2), /Only full admins/);
+  await okay('owner', n2);
+  assert.strictEqual(docs[`${S}/others/${n2}`].alone, undefined, 'a second admin anyway: not marked');
+});
+
+const left = (bp, extra = {}) => { docs[`${S}/members/${bp}`] = { bp, name: 'Gone', surname: 'Invented', status: 'left', leftAt: t('2026-12-01'), credit: 75, creditLog: [], calls: {}, ...extra }; };
+const fill = (who, bp) => adminRefundPrepare(as(who, { bp, account: 'G Invented, Bank, 0000' }));
+const paid = (who, bp) => adminRefundPaid(as(who, { bp, bankRef: 'REF-01' }));
+
+test('paying back credit, off and on: two steps by the same super admin only while on, marked and logged; never their own membership', async () => {
+  world(); left('BP-0060'); left('BP-0061'); left('BP-0009');
+  await fill('owner', 'BP-0060');
+  await assert.rejects(paid('owner', 'BP-0060'), /a different full admin records that it was paid/);
+  on();
+  await paid('owner', 'BP-0060');
+  const m = docs[`${S}/members/BP-0060`];
+  assert.deepStrictEqual([m.credit, m.refund.bankRef, m.refund.alone.byEmail], [0, 'REF-01', 'owner@test.local']);
+  assert.deepStrictEqual(alonelogs().map((l) => l.action), ['Gave back credit']);
+  await assert.rejects(paid('owner', 'BP-0061'), /no refund waiting/, 'still filled in first');
+  // Their own membership: neither step, on or off.
+  await assert.rejects(fill('owner', 'BP-0009'), /your own membership/);
+  await fill('a', 'BP-0009');
+  await assert.rejects(paid('owner', 'BP-0009'), /your own membership/);
+  assert.strictEqual(docs[`${S}/members/BP-0009`].credit, 75);
+  // A normal admin needs somebody else, as before; with one, nothing is marked.
+  await fill('a', 'BP-0061');
+  await assert.rejects(paid('a', 'BP-0061'), /a different full admin/);
+  await paid('owner', 'BP-0061');
+  assert.strictEqual(docs[`${S}/members/BP-0061`].refund.alone, undefined);
+});
+
+test('the pages: the door and the member\'s page offer it only to a super admin who confirms alone; the member never sees the mark', async () => {
+  const mine = [{ bp: 'BP-0060', amount: 75, by: 'Admin owner', byEmail: 'owner@test.local' }];
+  assert.match(doorsOf({}, mine, 'owner@test.local')[0].sub, /A different full admin pays it/);
+  assert.match(doorsOf({}, mine, 'owner@test.local', true)[0].sub, /Open it to pay/);
+  const stop = { requests: [{ no: 'C-0001', status: 'approved', finishAsk: { by: 'Admin owner', byEmail: 'owner@test.local' } }] };
+  assert.match(doorsOf(stop, [], 'owner@test.local', true)[0].sub, /A different full admin confirms/, 'a family\'s payments: always two');
+  assert.match(src('web/admin/members.js'), /own = r\.preparedByEmail === S\.me\.email, mine = own && !aloneNow\(\)/);
+  world(); left('BP-0001', { refund: { amount: 75, bankRef: 'REF-01', alone: { by: 'Admin owner' } } });
+  const got = await read({ role: 'member', member: true, bp: 'BP-0001', sid: SID }, { path: `${S}/members/BP-0001` });
+  assert.deepStrictEqual([got.data.refund.bankRef, 'alone' in got.data.refund], ['REF-01', false]);
 });
 
 /* ---------------- Approvals ---------------- */

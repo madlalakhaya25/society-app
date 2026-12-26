@@ -41,7 +41,7 @@ import { EVIDENCE_WORDS } from './bankrepair.js';
 import { mourning } from './pledge.js';
 import { rand } from './fmt.js';
 import { hasSlip } from './topup.js';
-import { isAlone } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { isAlone, mayAlone } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DAY = 864e5;
@@ -390,13 +390,14 @@ export function openedBy(prop, email) {
  * -> { confirmers: how many other full admins could confirm it, onlyOverride: nobody could, but a super admin could with the override
  * (with a reason; 2.88.6: also several with one reason in Approvals), overridable (2.88.8, only when true): a super admin who is not A
  * and did not record it could confirm it with the override, whatever the count }. Numbers and flags only: never who.
- * 2.89.0: ctx.aloneOn (the setting "Super admin confirms alone" is on): every super admin counts, A too, unless it is about their own
+ * 2.89.0: ctx.aloneOn (the setting "Super admin confirms alone" is on): every super admin who may confirm alone (alone.js mayAlone) counts, A too, unless it is about their own
  * membership; self (only when true): A can confirm it alone after accepting it.
  */
 export function confirmersOf(prop, admins, aEmail, ctx = {}) {
   const a = low(aEmail), now = Number.isFinite(ctx.now) ? ctx.now : Date.now();
-  const people = (admins || []).filter((x) => x && x.role === 'full' && x.active !== false && x.email && (low(x.email) !== a || (ctx.aloneOn === true && x.super === true)) && !awayNow(x, now))
-    .map((x) => ({ email: low(x.email), name: String(x.name || x.email), role: 'full', super: x.super === true, bp: x.bp || '', ...(ctx.aloneOn === true && x.super === true ? { alone: true } : {}) }));
+  const sole = (x) => mayAlone({ superAlone: { on: ctx.aloneOn === true } }, x); // 2.89.0: the same rule asAdmin uses (alone.js)
+  const people = (admins || []).filter((x) => x && x.role === 'full' && x.active !== false && x.email && (low(x.email) !== a || sole(x)) && !awayNow(x, now))
+    .map((x) => ({ email: low(x.email), name: String(x.name || x.email), role: 'full', super: x.super === true, bp: x.bp || '', ...(sole(x) ? { alone: true } : {}) }));
   // As if each of them had opened everything: only who they are counts here (the page asks them to open it).
   const p = { ...(prop || {}), status: 'accepted', accepted: { ...((prop || {}).accepted || {}), byEmail: a },
     opened: people.map((x) => ({ email: x.email, slip: true, line: true, from: true, statement: true })) };

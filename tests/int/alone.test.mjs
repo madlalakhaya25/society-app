@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.89.0, "Super admin confirms alone" (the owner's decision of 26 Dec 2026), against the real api: off by default, only a super admin
 // switches it, never Claude; while it is on a super admin confirms alone what they recorded, everyone else still needs a second admin;
-// a payment recorded twice is undone by the super admin at once; each is marked on the record and in the log. Made-up data only.
+// a payment recorded twice is undone by the super admin at once; other money and paying back credit too; each is marked on the record and in
+// the log. It cannot be switched on before the super admin's own BP number is filled in (or they state they are not a member). Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, codeHash, newSid, adminToken, errOf } from './helpers.mjs';
@@ -28,6 +29,8 @@ test.before(async () => {
     [`societies/${SID}/members/BP-0002`]: member(2),
     // P-0032 is the same bank line as P-0031 recorded again and confirmed, so it became R75 credit.
     [`societies/${SID}/members/BP-0003`]: member(3, { calls: { 'L-0001': 'paid' }, credit: 75 }),
+    [`societies/${SID}/members/BP-0004`]: member(4, { status: 'left', leftAt: new Date('2026-12-01'), calls: { 'L-0001': 'paid' }, credit: 75 }),
+    [`societies/${SID}/members/BP-0005`]: member(5), // the super admin's own membership
     [`societies/${SID}/private/codes/members/BP-0001`]: { hash: await codeHash(SID, 'BP-0001', '4821') },
     [`societies/${SID}/payments/P-0031`]: conf('P-0031'),
     [`societies/${SID}/payments/P-0032`]: conf('P-0032', { items: ['ADV1'], receivedAt: new Date(Date.now() - 36e5), applied: { paid: [], credit: 75, short: {}, parts: { reg: 0, contrib: 0, ahead: 75, extra: 0 } } }),
@@ -50,6 +53,12 @@ test('off by default: a super admin cannot confirm what they recorded; only a su
   assert.match(await errOf(set(L, true)), /Only full admins/);
   assert.match(await errOf(set(R, true)), /Claude \(the robot\) cannot do this/);
   assert.match(await errOf(set(S, true, '')), /Say why/);
+  // Their own membership first: the app must know it, or "never your own membership" protects nothing.
+  assert.match(await errOf(set(S, true)), /Fill in your own BP number first/);
+  assert.strictEqual((await S.call('adminSetAdmin', { sid: SID, email: E.s, name: 'Sipho Super', role: 'full', bp: 'BP-0005' })).bp, 'BP-0005');
+  const me = (await S.call('adminActivate', {})).societies.find((x) => x.sid === SID);
+  assert.deepStrictEqual([me.bp, me.notMember, me.super], ['BP-0005', false, true]);
+  assert.match(await errOf(S.call('adminSetSuperAlone', { sid: SID, on: true, reason: 'balancing', notMember: true })), /so you are a member/);
   assert.deepStrictEqual(await set(S, true), { ok: true, on: true });
   // On: the same press goes through, kept on the payment and in the log.
   await S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
@@ -80,6 +89,37 @@ test('a payment recorded twice: another admin only accepts it, the super admin u
   assert.deepStrictEqual([p.status, p.undoneBy, p.undoneAlone.by], ['undone', 'Sipho Super', 'Sipho Super']);
   assert.strictEqual((await doc('members/BP-0003')).credit, 0);
   assert.ok((await logged()).some((l) => WORDS.test(l.details) && l.details.includes('P-0032')));
+});
+
+test('other money and paying back credit: the super admin records and confirms alone, marked; never for their own membership', async () => {
+  const { no } = await S.call('adminOtherAdd', { sid: SID, dir: 'out', amount: 7.5, day: '2026-12-08', reason: 'Bank charges', bankRef: 'FEE 1' });
+  assert.deepStrictEqual((await S.call('adminLedger', { sid: SID })).waiting.map((x) => [x.no, x.mine, x.own]), [[no, false, true]]);
+  await S.call('adminOtherDecide', { sid: SID, no, decision: 'confirmed' });
+  const o = await doc(`others/${no}`);
+  assert.deepStrictEqual([o.status, o.alone.byEmail], ['confirmed', E.s]);
+  const n2 = (await B.call('adminOtherAdd', { sid: SID, dir: 'in', amount: 10, day: '2026-12-08', reason: 'Interest', bankRef: 'INT 1' })).no;
+  assert.match(await errOf(B.call('adminOtherDecide', { sid: SID, no: n2, decision: 'confirmed' })), /You recorded this yourself/);
+  await S.call('adminRefundPrepare', { sid: SID, bp: 'BP-0004', account: 'M Four, Bank, 0000' });
+  await S.call('adminRefundPaid', { sid: SID, bp: 'BP-0004', bankRef: 'REF123' });
+  const m = await doc('members/BP-0004');
+  assert.deepStrictEqual([m.credit, m.refund.alone.by], [0, 'Sipho Super']);
+  assert.match(await errOf(S.call('adminRefundPrepare', { sid: SID, bp: 'BP-0005', account: 'Own, Bank, 0000' })), /your own membership/);
+  const lines = await logged();
+  assert.ok(lines.some((l) => WORDS.test(l.details) && l.details.includes(no)) && lines.some((l) => WORDS.test(l.details) && l.details.includes('BP-0004')));
+});
+
+test('the BP number cleared while it is on: two admins again for them, until they state they are not a member', async () => {
+  const admin = (bp) => S.call('adminSetAdmin', { sid: SID, email: E.s, name: 'Sipho Super', role: 'full', bp });
+  await admin('');
+  const r = await S.call('adminRecordCash', { sid: SID, bp: 'BP-0001', amount: 150, paidOn: '2026-12-07', allowDup: true });
+  const yes = () => S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
+  assert.match(await errOf(yes()), /You recorded this cash yourself/);
+  assert.deepStrictEqual(await S.call('adminSetSuperAlone', { sid: SID, on: true, reason: 'I am not a member', notMember: true }), { ok: true, on: true });
+  assert.strictEqual((await doc(`admins/${E.s}`)).notMember.by, 'Sipho Super');
+  await yes();
+  assert.strictEqual((await doc(`payments/${r.payNo}`)).alone.by, 'Sipho Super');
+  await admin('BP-0005'); // a member after all: the statement is gone
+  assert.ok(!(await doc(`admins/${E.s}`)).notMember);
 });
 
 test('a member never sees the setting; switched off, it takes two admins again', async () => {

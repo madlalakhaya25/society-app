@@ -4,7 +4,7 @@
 // bank statement check in 2.10.0.)
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, fmtMonth, R, wa, first } from './format.js';
-import { $, S, sp, superAdmin, full } from './state.js';
+import { $, S, sp, superAdmin, full, aloneNow } from './state.js';
 import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep } from './shell.js';
 import { ring, barsSvg, todoView } from './todo.js';
 import { askText } from './todoitems.js';
@@ -66,7 +66,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   const sign = (e) => (e.kind === 'correction' ? R(0) : e.kind === 'otherFix' ? (Number(e.amount) < 0 ? '+' : '−') + R(Math.abs(Number(e.amount))) : (e.dir === 'in' ? '+' : '−') + R(e.amount));
   const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? `Money out corrected · ${e.ref}` : e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
   const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(fmtDate(e.day))}${e.dayWas ? ` (corrected, was ${esc(fmtDate(e.dayWas))})` : ''}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${(e.dir === 'in' && e.kind !== 'correction') || (e.kind === 'otherFix' && Number(e.amount) < 0) ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
-  const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(fmtDate(o.day))} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
+  const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(fmtDate(o.day))} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}${o.own ? '. You confirm this one alone; it is kept in the log as confirmed alone by a super admin' : ''}</span></span>
     ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Reject</button></span>`}</div>`;
   const checkHtml = c.ok
     ? '<p class="msg ok">Every confirmed payment, payout to a family, other money and refund is in the ledger.</p>'
@@ -78,7 +78,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
       <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>${r.early > 0 ? `<div class="wk"><div class="wkl">Kept for Help to finish (members' early help)</div><div class="wkv">${R(r.early)}</div></div>` : ''}
       <div class="wk"><div class="wkl">Money in</div><div class="wkv">${R(t.in)}</div></div><div class="wk"><div class="wkl">Money out</div><div class="wkv">${R(t.out)}</div></div></div>
     ${checkHtml}${pot ? potCard(pot) : ''}${boost && boost.list.length ? boostCard(boost) : ''}
-    ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
+    ${r.waiting.length ? `<h2 class="sec">${aloneNow() ? 'Waiting to be confirmed' : 'Waiting for a second admin'} <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
     <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
     <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>
     <div id="lg-entries"${m === 'entries' ? '' : ' class="hide"'}>
@@ -88,11 +88,11 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     <div class="card">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
     ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}</div>
     <details class="card fold"><summary><h2>Record other money</h2></summary>
-      <p class="muted">For money in or out that is not a member's payment or a family's payout: costs, bank charges, corrections. A different admin confirms it before it counts.</p>
+      <p class="muted">For money in or out that is not a member's payment or a family's payout: costs, bank charges, corrections. ${aloneNow() ? 'It counts once you, or a different admin, confirm it.' : 'A different admin confirms it before it counts.'}</p>
       <label>In or out<select id="lg-dir"><option value="out">Money out</option><option value="in">Money in</option></select></label>
       <label>Amount (R, with cents if any, for example 12.50)<input id="lg-amt" inputmode="decimal"></label><label>Date (as on the bank statement)<input id="lg-day" type="date"></label>
       <label>What was it for?<input id="lg-why" maxlength="120" placeholder="e.g. Admin costs"></label><label>Reference on the bank statement<input id="lg-ref" maxlength="60"></label>
-      <button class="btn" type="button" id="lg-add">Save: a different admin confirms</button></details>
+      <button class="btn" type="button" id="lg-add">${aloneNow() ? 'Save: then confirm it above' : 'Save: a different admin confirms'}</button></details>
     ${r.entries.length ? '<button class="btn alt" type="button" id="lg-csv">Download for Excel</button>' : ''}</section>`);
   const again = () => ledgerView(shown);
   $('app').querySelectorAll('[data-lv]').forEach((b) => { b.onclick = () => {
@@ -101,7 +101,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     $('lg-month').classList.toggle('hide', S.ledgerMode !== 'month'); $('lg-entries').classList.toggle('hide', S.ledgerMode === 'month');
   }; });
   $('lg-add').onclick = () => run('adminOtherAdd', { dir: $('lg-dir').value, amount: Number($('lg-amt').value), day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
-    .then((x) => { toast(`${x.no} saved. A different admin confirms it.`); again(); }, (e) => toast(e.message, 'err'));
+    .then((x) => { toast(`${x.no} saved. ${aloneNow() ? 'Confirm it under Waiting to be confirmed.' : 'A different admin confirms it.'}`); again(); }, (e) => toast(e.message, 'err'));
   $('app').querySelectorAll('[data-oc]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminOtherDecide', { no: b.dataset.oc, decision: 'confirmed' }, 'Saving…').then(() => { toast('Confirmed. It is in the ledger.'); again(); }, (e) => toast(e.message, 'err'))); });
   $('app').querySelectorAll('[data-or]').forEach((b) => { b.onclick = async () => {
     const note = await askText('Reject this?', { label: 'Why? (the admin who recorded it sees this)', reasons: 'notOther', ok: 'Reject', danger: true }); if (!note) return;

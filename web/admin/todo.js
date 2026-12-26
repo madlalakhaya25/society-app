@@ -141,7 +141,7 @@ async function loadRefunds() {
 }
 /** 2.89.0: the doors (adminnav.js doorsOf): links to approvals that are only on their own page. They open it, nothing more. */
 function doorsHtml() {
-  const list = full() ? doorsOf(S.todo, S.refunds && S.refunds.list, S.me.email) : [];
+  const list = full() ? doorsOf(S.todo, S.refunds && S.refunds.list, S.me.email, aloneNow()) : [];
   const to = (d) => (d.bp ? `data-bp="${esc(d.bp)}"` : `data-go="${esc(d.go)}" data-open="${esc(d.open)}"`);
   return list.length ? `<h2 class="sec">On other pages</h2>${list.map((d) => `<button type="button" class="othert" ${to(d)}><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(d.label)}<small>${esc(d.sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`).join('')}` : '';
 }
