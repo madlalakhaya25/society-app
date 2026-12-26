@@ -24,6 +24,7 @@ import { S, $, full, superAdmin, aloneNow } from './state.js';
 import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
 import { needsSecond, asksOther, tapTwice } from './adminnav.js';
+import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
 import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
@@ -709,6 +710,7 @@ export async function decideCredit(i, ok) {
   const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCredit', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
+    noteDone({ key: `credit:${x.no}`, title: 'Money paid ahead', amount: Math.abs(x.amount), who: x.member || x.bp, code: x.no, how: ok ? 'Confirmed' : 'Rejected' });
     S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
@@ -731,9 +733,11 @@ export async function decideCell(i, ok) {
   const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCell', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCellDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
-    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; toast(ok ? 'Changed' : 'Rejected'); renderTodo(); updateTitle();
+    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; noteDone({ key: `cell:${x.no}`, title: 'New cellphone number', who: x.member || x.bp, code: x.no, how: ok ? 'Confirmed' : 'Rejected' }); toast(ok ? 'Changed' : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
+/** A fix that needs a different full admin (or the super admin alone, alone.js): 2.89.0, an undo of Claude's copies too (fixes.js approveBlock). Approvals uses it for its sections. */
+export const fixTwo = (x) => needsSecond(x) || (x || {}).kind === 'undoCopies';
 /**
  * 2.31.0: a fix asked by one full admin, waiting for a different full admin (adminFixDecide). 2.34.0 (the owner's trim of 19 Dec
  * 2026): only undoing a confirmed payment, paying a family more than the bank has shown, moving a bank line, the day a person was
@@ -745,7 +749,7 @@ export function fixCard(x, i) {
   // 2.38.0: after the missing "Used for" line repair, offer to run the money check now (usedline.js runCheckBtn). 2.41.0: and after
   // money out is booked from the bank statement.
   if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Rejected. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && ['usedLine', 'bankRepair', 'bookOut'].includes(x.kind) ? runCheckBtn() : ''}</div>`;
-  const two = needsSecond(x) || x.kind === 'undoCopies'; // 2.89.0: an undo of Claude's copies needs a different admin again (fixes.js approveBlock)
+  const two = fixTwo(x);
   const me = String(S.me.email || '').toLowerCase(), mine = two && asksOther(x, me, aloneNow(), true), own = two && !mine && asksOther(x, me, false, true); // 2.89.0
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Reject.</p>` : '';
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
@@ -781,7 +785,7 @@ export async function decideFix(i, ok, btn) {
 }
 function sendFix(x, ok, note) {
   return run('adminFixDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note, ...(ok && x.status === 'running' ? { again: true } : {}) }, 'Saving…').then((r) => {
-    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; toast(ok ? 'Approved and done' : 'Rejected'); renderTodo(); updateTitle();
+    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; noteDone({ key: `fix:${x.no}`, title: x.label || 'A fix', who: x.bp || '', code: x.no, how: ok ? 'Approved' : 'Rejected' }); toast(ok ? 'Approved and done' : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => { toast(e.message, 'err'); loadTodo().then(renderTodo, () => {}); });
 }
 /**

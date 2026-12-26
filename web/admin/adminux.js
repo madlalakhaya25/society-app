@@ -30,6 +30,9 @@ export function mayApprovePayout(x, approvers, me = {}) {
   if (parts.enoughApproved(p, list) || parts.callLocked(p) || (x.partsStop || {}).stopped || letterChanged(x)) return false;
   return x.status === 'approved';
 }
+/** A fix about paying a family (more than the bank has shown): decided on Families to pay, with the family, never on Approvals (a door there). */
+export const FAMILY_FIX = Object.freeze(['overBanked']);
+export const isFamilyFix = (f) => !!f && FAMILY_FIX.includes(f.kind);
 /** Item 1: the family payments waiting for this admin's approval, counted in To do > Needs your approval. */
 export const payoutsForMe = (requests, approvers, me) => (requests || []).filter((x) => mayApprovePayout(x, approvers, me));
 

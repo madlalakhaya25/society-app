@@ -21,7 +21,7 @@ import { callsView, logView, addView, adminsView } from './calls.js';
 import { storageView } from './storage.js'; // 2.66.0: Storage and backups
 import { ledgerView, pinView, popiaStatsView, howView, noticeView } from './more.js';
 import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.js';
-import { moved } from './adminnav.js';
+import { moved, todoTab } from './adminnav.js';
 import { idChecks } from './deathform.js';
 import { reasonEl } from './reasons.js';
 import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.56.1: Back closes an open bottom sheet
@@ -186,6 +186,10 @@ function navTo(name, tabIn) {
     endQueue(); // 2.72.2: "Remind N one after another" ends when another screen opens (its bar was shared by every screen)
     const to = moved(name, { owner: !!S.me.owner, full: full(), super: superAdmin() }), v = to.v, tab = 'tab' in to ? to.tab : tabIn;
     S.navOn = v; trackView(S.sid, 'a', v);
+    // What needs a yes is on one page: Needs your approval and Confirm with one tap (and their old lists) open Approvals at that part.
+    if (v === 'inbox' && tab) return approvalsView({ at: tab });
+    const list = v === 'todo' && tab ? todoTab(tab, full()) : {};
+    if (['second', 'confirm'].includes(list.tab)) { S.navOn = list.tab === 'confirm' ? 'othertasks' : 'inbox'; return approvalsView({ at: to.at || list.at || list.tab, from: list.tab }); }
     if (v === 'todo') return todoView(tab, to.at);
     if (v === 'topay') return toPayView(); // 2.32.0: Families to pay, at the top of Money
     if (v === 'find') { if (to.filter) S.filter = to.filter; return findView(''); }

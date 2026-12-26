@@ -19,12 +19,12 @@ export async function refTipView() {
     S.cur = 'reftip'; return;
   }
   const rows = r.rows || [], due = rows.filter((x) => !x.lastHad && wa(x.c, ''));
-  const row = (x) => `<div class="urow"><button class="item" type="button" data-bp="${esc(x.bp)}"><span class="nm">${esc(x.bp)} · ${esc(x.n)} ${esc(x.s)}</span><span class="sub">${esc(rowLine(x))}</span></button>${wa(x.c, '') ? `<a class="mini" href="${esc(wa(x.c, refMsg(S.soc, x)))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>`;
+  const row = (x) => `<div class="urow"><button class="item" type="button" data-bp="${esc(x.bp)}"><span class="nm">${esc(x.n)} ${esc(x.s)}</span><span class="sub">${esc(x.bp)} · ${esc(rowLine(x))}</span></button>${wa(x.c, '') ? `<a class="mini" href="${esc(wa(x.c, refMsg(S.soc, x)))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</div>`;
   view(`<section>${backMoney()}<h1>Reference reminders</h1>
     <div class="card"><p style="margin:0"><b>${esc(shareLine(r.share))}</b></p><p class="muted" style="margin:6px 0 0">${esc(shareCount(r.share))}</p></div>
     <p class="muted">Members whose bank payments of the last 3 months came in without their BP number as the reference. With it, the app finds the payment in the bank by itself. Cash, a buddy's payment and one bank line for several members are left out.</p>
     ${due.length ? `<button class="btn" type="button" id="rt-all">${due.length === 1 ? 'Remind them on WhatsApp' : `Remind ${due.length} members one after another`}</button><p class="muted">Members whose last payment already had it are left out of this.</p>` : ''}
-    <div id="rt-list">${rows.length ? `<p class="muted">${rows.length} member${rows.length === 1 ? '' : 's'}</p>${rows.map(row).join('')}` : empty('Every bank payment of the last 3 months had the BP number.')}</div></section>`);
+    <div id="rt-list">${rows.length ? `<p class="muted">${rows.length} member${rows.length === 1 ? '' : 's'}</p><div class="card aplist">${rows.map(row).join('')}</div>` : empty('Every bank payment of the last 3 months had the BP number.')}</div></section>`);
   S.cur = 'reftip';
   if ($('rt-all')) $('rt-all').onclick = () => remindQueue(due, (e) => refMsg(S.soc, e));
 }

@@ -3,13 +3,13 @@
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin, aloneNow } from './state.js';
-import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, kv, waitCard } from './shell.js';
-import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
+import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard } from './shell.js';
+import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, fixTwo, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, approvalsLeft, doorsOf } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, approvalsLeft, doorsOf } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -23,7 +23,7 @@ import { payerWaiting } from './flags.js';
 import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
 import { backupLineHtml } from './storage.js'; // 2.66.0: the owner's nightly backup is late (super admins)
 import { goneWords } from './sheet.js';
-import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, payoutsForMe } from './adminux.js';
+import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, isFamilyFix } from './adminux.js';
 import { approvers, moneyNow } from './payouts.js';
 import { inWaves } from './todowaves.js';
 import { waitingMine } from './waitfor.js';
@@ -34,8 +34,8 @@ const ICON = { payments: 'hourglass', approvals: 'family', requests: 'candle-mut
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase(), { approvers: (S.soc || {}).payoutApprovers || [], alone: aloneNow() });
 /**
- * To do. With no list: the rows of work (the first screen). With a group (2.32.0: payments, approvals, requests, second, doubles,
- * codes, remind; 2.34.0: confirm, and no check): its parts, each under its own heading, then a button to the next group. An old
+ * To do. With no list: the rows of work (the first screen). With a group (2.32.0: payments, approvals, requests, doubles, codes,
+ * remind; second and confirm open Approvals: app.js navTo): its parts, each under its own heading, then a button to the next group. An old
  * list name (credits, extra, payerlinks, onward, copies, phone, cells, fixes) opens its group at that part (adminnav.js todoTab);
  * at: the part to show. A name the app does not know (notseen, before 2.11.2; check and flags, before 2.34.0), or a money group for
  * a limited admin, opens the rows.
@@ -46,12 +46,10 @@ export async function todoView(tab, at) {
   S.copyRes = null; // the results of the last "Undo Claude's copies" press show only until the list is opened again
   if (!S.tab) { S.filter = ''; return rowsView(); } // as Home did, the first screen clears the Find filter
   const label = TODO_ROWS.find((r) => r[0] === S.tab)[1];
-  // 2.35.0: Confirm with one tap is in More: More lights up and Back goes there.
-  if (isOther(S.tab)) S.navOn = 'othertasks';
-  view(`<section>${isOther(S.tab) ? back('more', 'More') : back()}<h1>${esc(label)}</h1>
+  view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
-  const extras = ['doubles', 'requests', 'confirm', 'remind', 'holds'].includes(S.tab);
+  const extras = ['doubles', 'requests', 'remind', 'holds'].includes(S.tab);
   // 2.63.1: the lists first (with the possible doubles), then the extras: never both heavy reads at the same moment.
   await loadTodo().catch((e) => toast(e.message, 'err'));
   if (extras) await loadExtras();
@@ -172,7 +170,7 @@ function paintRows() {
   const box = $('todorows'); if (!box) return;
   const rows = rowsNow(), main = mainRows(rows), next = nextList(rows), r0 = main.find((r) => r.key === next);
   const appr = main.find((r) => r.key === 'second'), asked = full() ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase(), aloneNow()) : 0;
-  const quiet = (tab, ic, label, sub) => `<button type="button" class="othert" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ic}"/></svg></span><span class="tl">${esc(label)}<small>${esc(sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
+  const quiet = (tab, ic, label, sub) => `<button type="button" class="othert" data-go="inbox" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ic}"/></svg></span><span class="tl">${esc(label)}<small>${esc(sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
   const a = (S.extra && S.extra.alerts) || null;
   const pre = r0 ? nextPreview(r0.key) : '', more = approvalsLine() || doorsHtml(); // 2.89.0: "Nothing is waiting" only when that is so
   const nextCard = r0 ? `<div class="card nextup"><p class="nxk">Next thing to do</p><h2>${esc(r0.label)}</h2><p class="muted nxn">${pills(r0)}${esc(nextCount(r0))}</p>
@@ -189,7 +187,7 @@ function paintRows() {
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
     ${S.restWait && r0 ? '<p class="muted" role="status">Checking what else is waiting…</p>' : ''}
-    ${asked ? quiet('second', 'i-check', `With another admin (${asked})`, 'You asked for these. A different full admin decides.') : ''}
+    ${asked ? quiet('others', 'i-check', `With another admin (${asked})`, 'You asked for these. A different full admin decides.') : ''}
     ${doorsHtml()}
     ${full() ? certsNote(a) : ''}
     ${rejectedHtml()}`;
@@ -213,15 +211,13 @@ export function rejectedSeen(id) {
 const partHead = (key, label, n) => `<h2 class="sec" id="part-${key}">${esc(label)} <small>${n}</small></h2>`;
 export function renderTodo() {
   const box = $('todolist');
-  if (!box) return; // the admin moved to another page while the list was loading
+  if (!box) { if (S.cur === 'inbox' && S.apPaint) S.apPaint(); return; } // the admin moved to another page while the list was loading (or decided it on Approvals: that page is drawn again)
   paintNext();
   const pre = $('todopre'), post = $('todopost');
   if (pre) pre.innerHTML = ''; if (post) post.innerHTML = '';
   if (S.tab !== 'payments') box.classList.remove('splitmode');
   if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); stopWire(box, reopenRequests); return; }
   if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); flagsInto(box, { place: 'doubles' }); return; } // 2.84.2: flags under the pairs
-  if (S.tab === 'second') { box.innerHTML = secondHtml(); return; }
-  if (S.tab === 'confirm') { box.innerHTML = confirmHtml(); moreWire(box, S.tab); return; }
   if (S.tab === 'remind') { box.innerHTML = moreHtml('remind'); moreWire(box, 'remind'); return; } // 2.26.0 (todomore.js)
   if (S.tab === 'holds') { box.innerHTML = holdsHtml(); holdsWire(box); return; } // 2.51.0 (holdtalk.js)
   if (S.tab === 'requests') {
@@ -286,41 +282,19 @@ function paintCopies(post) {
   copiesWire(post);
 }
 /**
- * Needs your approval (2.32.0, Second admin needed; 2.34.0, the owner's trim of 19 Dec 2026): only what still needs a different
- * full admin: undoing a confirmed payment, paying a family more than banked, moving a bank line, the day a person was asked for,
- * the start of the waiting period (adminnav.js TWO_ADMIN_FIXES) and cellphone numbers. Each card says who asked. A fix's buttons use
- * its place in S.todo.fixes, so the cards keep it. 2.47.0: what this admin asked for is apart, under Waiting for another admin.
+ * What waits for a yes in To do's own lists, for Approvals (approvals.js, which draws it since the one Approvals page; before, the pages
+ * Needs your approval and Confirm with one tap were drawn here). A card's buttons use its place (i) in S.todo, so each keeps it.
+ *   fixes, cells: what needs a different full admin (adminnav.js TWO_ADMIN_FIXES, and cellphone numbers); mine: this admin asked for it,
+ *     so it waits for another admin
+ *   old, credits, extra: asked of a second admin before 2.34.0, now for any full admin, the one who asked included; payers: how many
+ *     payers to check (2.36.0: with the "No check needed" card)
  */
-function secondHtml() {
-  const t = S.todo, me = String(S.me.email || '').toLowerCase(), mine = (x, k) => asksOther(x, me, aloneNow(), k === 'fixes'); // 2.89.0: asksOther
-  // 2.56.1 (item 1): the family payments waiting for this admin's approval, each with a way to it (approved on Families to pay).
-  const all = { fixes: (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => needsSecond(f)), cells: (t.cells || []).map((c, i) => [c, i]),
-    payouts: payoutsForMe(t.requests, approvers(), { email: me }).map((x) => [x, -1]) };
-  const card = { fixes: fixCard, cells: cellCard, payouts: payoutCard }, draw = (k, list) => list.map(([x, i]) => card[k](x, i)).join('');
-  const parts = partsOf('second');
-  const html = parts.map(([k, label]) => { const l = all[k].filter(([x]) => !mine(x, k)); return l.length ? partHead(k, label, l.length) + draw(k, l) : ''; }).join('');
-  const own = parts.map(([k]) => draw(k, all[k].filter(([x]) => mine(x, k)))).join(''), n = parts.reduce((s, [k]) => s + all[k].filter(([x]) => mine(x, k)).length, 0);
-  return (html || empty(own ? 'Nothing needs your approval.' : undefined)) + (own ? partHead('mine', 'Waiting for another admin', n) + own : '');
-}
-/** 2.56.1: a family payment waiting for this admin's approval, on Needs your approval: what it is, and a way to it. */
-function payoutCard(x) {
-  const p = x.payout || {}, st = payoutStage(x, approvers(), { email: String(S.me.email || '').toLowerCase() }) || { text: '' };
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>${kv([['Member', `${x.bp} · ${nameCase(x.member)}`], ['Amount', R(Number(p.amount || 0) + Number(p.fee || 0))], ['Filled in by', p.preparedBy || ''], ['Stage', st.text]])}
-    <button class="btn" type="button" data-go="topay" data-open="${esc(x.no)}">Open it in Families to pay ›</button></div>`;
-}
-/**
- * Confirm with one tap (2.34.0): Claude's payer links (one full admin confirms each), then what was asked of a second admin before
- * 2.34.0 and now needs only one full admin, the one who asked included: fixes of the other kinds, money paid ahead, extra days.
- * Then the payer register.
- */
-function confirmHtml() {
-  const t = S.todo, m = (S.extra && S.extra.more) || {}, old = (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => !needsSecond(f));
-  const pw = payerWaiting(m); // 2.36.0: the payers to check, and the "No check needed" card
-  const parts = { payerlinks: pw ? [moreHtml('payerlinks')] : [], oldfixes: old.map(([f, i]) => fixCard(f, i)),
-    credits: (t.credits || []).map(creditCard), extra: (m.extra || []).length ? [moreHtml('extra')] : [] };
-  const size = { payerlinks: pw, oldfixes: old.length, credits: (t.credits || []).length, extra: (m.extra || []).length };
-  const html = partsOf('confirm').filter(([k]) => size[k]).map(([k, label]) => partHead(k, label, size[k]) + parts[k].join('')).join('');
-  return (html || empty()) + '<button class="btn alt" type="button" data-go="payers">Payer register ›</button>';
+export function approvalParts() {
+  // 2.89.0: asksOther (adminnav.js): what this admin asked for waits for another admin, unless they confirm it alone now (state.js aloneNow).
+  const t = S.todo, me = String(S.me.email || '').toLowerCase(), mine = (x, k) => asksOther(x, me, aloneNow(), k === 'fixes');
+  const m = (S.extra && S.extra.more) || {}, all = (list) => (list || []).map((x, i) => ({ x, i }));
+  return { fixes: all(t.fixes).filter(({ x }) => fixTwo(x)).map((f) => ({ ...f, mine: mine(f.x, 'fixes') })), old: all(t.fixes).filter(({ x }) => !fixTwo(x)),
+    cells: all(t.cells).map((c) => ({ ...c, mine: mine(c.x, 'cells') })), credits: all(t.credits), extra: all(m.extra), payers: payerWaiting(m) };
 }
 /* ---------- Support requests in folds (2.20.2) ---------- */
 /**
@@ -362,7 +336,9 @@ function toPayHtml(list) {
   const done = (S.reqDone || []).filter((x) => x && !open.has(x.no));
   const groups = requestGroups(list.concat(done)).filter((g) => TO_PAY.includes(g.key));
   const approved = groups.some((g) => g.key === 'approved');
-  return (approved ? '' : empty('No family is waiting to be paid.')) + groups.map((g) => groupHtml(g, list.length, done.length)).join('');
+  // Paying a family more than the bank has shown waits for a different full admin: its card is here, with the family (Approvals has a door).
+  const over = full() ? approvalParts().fixes.filter((f) => isFamilyFix(f.x)) : [];
+  return (over.length ? partHead('famfix', 'Paying more than the bank shows', over.length) + over.map((f) => fixCard(f.x, f.i)).join('') : '') + (approved || over.length ? '' : empty('No family is waiting to be paid.')) + groups.map((g) => groupHtml(g, list.length, done.length)).join('');
 }
 /** One fold of requests; a row whose place is past the open list (n) is a finished request, drawn read-only. */
 function groupHtml(g, n, nDone = 0) {
@@ -388,7 +364,7 @@ function stagePill(x) {
 /** Remember each fold the admin opens or closes. */
 export function wireFolds(box) { box.querySelectorAll('details[data-fold]').forEach((d) => { d.addEventListener('toggle', () => foldSave(d.dataset.fold, d.open)); }); }
 /** At the end of each list: a button to the next list with something waiting (this replaces the row of tabs). */
-function paintNext() {
+export function paintNext() {
   const box = $('todonext'); if (!box) return;
   const rows = rowsNow(), next = nextList(rows, S.tab), r = rows.find((x) => x.key === next);
   box.innerHTML = r ? `<button class="btn alt" type="button" data-go="todo" data-tab="${r.key}">Next: ${esc(r.label)} (${r.n}) ›</button>`

@@ -79,7 +79,7 @@ function audit() {
   // Nothing may sit on top of something else: two buttons, links, fields or labels whose boxes overlap (unless one is inside the other, or it is a count badge or a fixed bar).
   {
     const label = (e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '')) + ':' + (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 18);
-    const els = [...document.querySelectorAll('button,a,input,select,textarea,label,summary')].filter((e) => visible(e) && !e.closest('.badge,.nudge,.nb,[aria-hidden=true],.sr,.sr-only') && getComputedStyle(e).position !== 'fixed' && !e.closest('#botnav,#toast,#undo,#failnote') && !(e.tagName === 'SUMMARY' ? (e.parentElement && e.parentElement.parentElement && e.parentElement.parentElement.closest('details:not([open])')) : e.closest('details:not([open])')) && !e.classList.contains('pwbtn') && e.getBoundingClientRect().width > 2 && e.getBoundingClientRect().height > 2);
+    const els = [...document.querySelectorAll('button,a,input,select,textarea,label,summary')].filter((e) => visible(e) && !e.closest('.badge,.nudge,.nb,[aria-hidden=true],.sr,.sr-only') && getComputedStyle(e).position !== 'fixed' && !e.closest('#botnav,#toast,#undo,#failnote,#ap-bar') && !(e.tagName === 'SUMMARY' ? (e.parentElement && e.parentElement.parentElement && e.parentElement.parentElement.closest('details:not([open])')) : e.closest('details:not([open])')) && !e.classList.contains('pwbtn') && e.getBoundingClientRect().width > 2 && e.getBoundingClientRect().height > 2);
     const rects = els.map((e) => e.getBoundingClientRect());
     let found = 0;
     for (let i = 0; i < els.length && found < 3; i++) for (let j = i + 1; j < els.length && found < 3; j++) {
@@ -133,20 +133,27 @@ function audit() {
   // "By month", deposits are in Bank and fixes, Checks on all records (2.90.0): the old names still open those places.
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-todo');
   // 2.35.0: To do is the money line, one "Next thing to do" card with one button and "Also waiting". 2.47.0: Needs your approval is
-  // one row above the card, and Confirm with one tap and what this admin asked for are quiet rows at the end.
+  // one row above the card, and what this admin asked for is a quiet row at the end. 2.91.0: that row opens Approvals, With others.
   const td = await a.evaluate(() => ({ next: document.querySelectorAll('#todorows .nextup .nxgo, #todorows .alldone').length, also: [...document.querySelectorAll('#todorows h2.sec')].map((h) => h.textContent).join('|'),
     appr: document.querySelectorAll('#todorows .tdtop [data-tab="second"]').length, quiet: [...document.querySelectorAll('#todorows .othert')].map((b) => b.dataset.tab).join('|') }));
-  if (td.next !== 1 || td.appr !== 1 || !/second/.test(td.quiet)) { payBad = true; console.log('TO DO (2.47.0): expected one next card, Needs your approval as one row above it, and Waiting for another admin at the end; got ' + JSON.stringify(td)); }
+  if (td.next !== 1 || td.appr !== 1 || !/others/.test(td.quiet)) { payBad = true; console.log('TO DO (2.47.0): expected one next card, Needs your approval as one row above it, and Waiting for another admin at the end; got ' + JSON.stringify(td)); }
   else console.log('ok: To do: ' + JSON.stringify(td));
   await go(a, 'todo', { tab: 'second' }); await a.waitForTimeout(500); await shot(a, 'a-approval');
-  const ap = await a.evaluate(() => ({ approve: document.querySelectorAll('#todolist [data-fix][data-ok="1"]').length, mine: !!document.getElementById('part-mine') }));
-  if (ap.approve !== 1 || !ap.mine) { payBad = true; console.log('NEEDS YOUR APPROVAL (2.47.0): expected one fix to approve and my own under Waiting for another admin; got ' + JSON.stringify(ap)); }
+  // 2.91.0: it is the one Approvals page. The family payment is a door only (no tick box, nothing to approve in it), and one fix opens
+  // to its own card with Approve; what this admin asked for is under With others.
+  const ap = await a.evaluate(() => ({ doors: document.querySelectorAll('#ap .apdoor[data-go="topay"]').length, tick: document.querySelectorAll('#apsec-family + .card [data-aptick], #apsec-family + .card input').length,
+    fixes: [...document.querySelectorAll('#ap [data-apopen^="fix:"]')].map((b) => b.dataset.apopen) }));
+  if (ap.fixes[0]) await a.click(`#ap [data-apopen="${ap.fixes[0]}"]`);
+  ap.approve = await a.evaluate(() => document.querySelectorAll('#ap [data-fix][data-ok="1"]').length); await shot(a, 'a-approval-fix');
+  await a.click('#ap [data-aptab="others"]'); ap.mine = await a.evaluate(() => !!document.getElementById('apsec-mine')); await shot(a, 'a-approval-others');
+  await a.click('#ap [data-aptab="done"]'); await shot(a, 'a-approval-done');
+  if (ap.doors < 1 || ap.tick || ap.approve !== 1 || !ap.mine) { payBad = true; console.log('APPROVALS (2.91.0): expected the family payment as a door without a tick box, one fix to approve, and my own under With others; got ' + JSON.stringify(ap)); }
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
   for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'cash', 'payers', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap; 2.90.0: bankgap and reconcile are Bank and fixes, cash (Cash paid in together); 2.64.0: problems (Errors and slow calls)
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.87.0: Approvals with one line opened (its slip and bank line shown in place) and two ticked.
-  await go(a, 'inbox'); await a.waitForTimeout(700); await a.click('#ap [data-apopen="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptick="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptick="prop:Q-0001"]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-inbox-open');
+  await go(a, 'inbox'); await a.waitForTimeout(700); await a.click('#ap [data-apopen="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptick="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptickall]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-inbox-open');
   // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.
   await go(a, 'thisweek'); await a.waitForTimeout(700);
   const wk = await a.evaluate(() => ({ share: ((document.getElementById('wk-wa') || {}).href || '').startsWith('https://wa.me/'), copy: !!document.getElementById('wk-copy'), more: !!document.getElementById('wk-more'), top: (document.querySelector('#wk .card pre.week') || {}).textContent || '' }));
