@@ -5,11 +5,12 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **26 Dec 2026**. Live: **2.93.2** (PR #370, "Not right" restored on the proposals page), merged 26 Dec 2026. Open: **2.93.3** (PR #371, seen marks in bulk).
+Last updated: **26 Dec 2026**. Live: **2.93.3** (PR #371, seen marks in bulk), merged 26 Dec 2026.
 
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
+| 2.93.3 | #371 | Claude's seen marks: only those that need a decision, several at once |
 | 2.93.2 | #370 | "Not right" back on Claude's proposals page |
 | 2.93.1 | #369 | Claude's proposals page: settings and history only |
 | 2.93.0 | #366 | Fewer money tools: Put the amount right, Money out, Withdraw inside Reject, Bring it back, one Talk to them today |
@@ -23,16 +24,18 @@ Last updated: **26 Dec 2026**. Live: **2.93.2** (PR #370, "Not right" restored o
 | 2.91.2 | #359 | Tidier admin screens part A: member page folds, More 11, App health |
 
 **Pending owner actions:**
-- Once 2.93.3 is live: about 16 "Claude saw it in the bank" rows are left in Approvals (81 of the 97 already had a bank line and are no
-  longer listed). Find them on the statement, then "Accept all" (tap twice); a **different** full admin, not the owner
-  (Claude works for him), ticks them and confirms, 10 a call.
-- Tie the 19 payments that have only a seen mark (no bank line).
+- Claude's 16 seen marks, checked against the statement to 26 Dec 2026 (read only; slips not opened, saved reads used). **Do not
+  "Accept all".** Accept: P-0381, P-0382. Not seen: P-0003 (accepted already: the second admin must not confirm), P-0273, P-0289, P-0316,
+  P-0446. Look at the slip first: P-0076, P-0091, P-0166, P-0266, P-0270, P-0422, P-0440, P-0447, P-0459 (for the last six the likely line
+  is tied to another payment). The confirm is by a different full admin, never the owner.
+- Upload the statement printed 26 Dec (two new lines). R300 of 26 Dec (balance after 39 006.54) is for a member on hold for L-0004: record it.
+- Likely counted twice, look before undoing: P-0289 with P-0997, P-0316 with P-0318, P-0283 with P-0998 (each pair confirmed; one line).
 - Delete PR body footers on #362–#367 by hand.
 - Close the 38 old deposits (Old deposits screen).
 - Delete Supabase secrets: FIRST_MIGRATORS, MIGRATE_ON, MIGRATE_CLIENT_IDS.
 - Reject 9 duplicate copies (Reject several).
 - P-1031: undo P-0738's R5 fee. M-0003: reject, record R380. Undo M-0006. Reject M-0007; check M-0008 and M-0009.
-- Approve Claude's proposals for P-0289, P-0283 top-ups and P-0533 move.
+- Approve Claude's proposal for the P-0533 move. **Not** the P-0289 and P-0283 top-ups (26 Dec: P-0997 and P-0998 already count those lines).
 - Switch off "Super admin confirms alone" once 2 clean statements in a row.
 
 **Coming:**
@@ -69,7 +72,7 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
-| 2.93.3 | #371 (open) | **Claude's seen marks: fewer, and several at once.** `money.js pendingMarks` (used by `adminWaitingMoney` and `adminSeenPending`) leaves out a mark whose confirmed payment `banked.seenIn` already counts by a bank line (`bankLineNos`); list only, the mark stays, so an untied payment is listed again; to-check payments always listed; lines and deposits read by `keptData` with a few fields, not at all without a confirmed mark. `adminSeenDecide` takes `nos` (Yes only, step required, `SEEN_MANY` accept 25 / confirm 10, a to-check payment refused in a list), each through `decideMark` (the same save, `seenStepBlock` and log line as one). Page: `aprows.markRow` gives a mark this admin can take a step on an inbox-shaped `r` (key `seen:P-…`), so the tick box, Tick all, Accept all and the bar work as for the inbox (`approvals.tickRows`); `apbatch.batchesOf` never puts marks and inbox rows in one call, `nightcheck.seenMany` sends them; never in Turn down. Tests: `unit/seenbulk` (runs the page itself with a small stand-in for the browser). **Known, not changed:** a confirmed mark on cash handed to an admin still does not count for the payout cap (`isCash`; it needs its deposit linked), though the page says it counts |
+| 2.93.3 | #371 | **Claude's seen marks: fewer, and several at once.** `money.js pendingMarks` (used by `adminWaitingMoney` and `adminSeenPending`) leaves out a mark whose confirmed payment `banked.seenIn` already counts by a bank line (`bankLineNos`); list only, the mark stays, so an untied payment is listed again; to-check payments always listed; lines and deposits read by `keptData` with a few fields, not at all without a confirmed mark. `adminSeenDecide` takes `nos` (Yes only, step required, `SEEN_MANY` accept 25 / confirm 10, a to-check payment refused in a list), each through `decideMark` (the same save, `seenStepBlock` and log line as one). Page: `aprows.markRow` gives a mark this admin can take a step on an inbox-shaped `r` (key `seen:P-…`), so the tick box, Tick all, Accept all and the bar work as for the inbox (`approvals.tickRows`); `apbatch.batchesOf` never puts marks and inbox rows in one call, `nightcheck.seenMany` sends them; never in Turn down. Tests: `unit/seenbulk` (runs the page itself with a small stand-in for the browser). **Known, not changed:** a confirmed mark on cash handed to an admin still does not count for the payout cap (`isCash`; it needs its deposit linked), though the page says it counts |
 | 2.93.2 | #370 | **"Not right" restored on proposals page** for waiting proposals (2.93.1 removed it; owner asked for it back). |
 | 2.93.1 | #369 | **Claude's proposals page: settings and history only** (screens only, admins only). `web/admin/proposals.js` has no Accept, Confirm, Open, Not right or Take back; waiting cards show their status and a link to Approvals; Put back stays. What only the cards had is on the opened row in Approvals (`aprows.js cardActs`): a super admin's take back with a reason (`adminProposalDecide` unaccept) and Turn down when the admin has no other step (own put-back or amountDown ask). Test: `unit/proposalsread`. |
 | 2.93.0 | #366 | **Fewer money tools** (release 5; no rule, limit or check weakened; review fixes in: amountDown is never "Claude works for you" and never un-accepted, Record other money refuses money in already booked from its line, Bring it back re-opens from Bank and fixes for full admins). Put the amount right: `web/admin/amountright.js` picks top-up (more, `topup.js`) or the new person-asked proposal kind `amountDown` (`lib/amountright.js`, `adminAmountRight`; `person: true` like putBack: never Claude, never frozen by the switch, accepted by the asker (`adminproposals.askAsPerson`), then confirmed by a different full admin after opening the line; the setAmount plan, apply, caps and put-back; Claude never reads its reason). Money in with no member (bank interest): kind `moneyIn` in Money out (`lib/moneyin.js` rules, `lib/adminmoneyin.js` save: an M- other money in with `line` and `booking`, its ledger entry has `line` and `bookedAs`, not `booking`; the statement line `how: 'booked'`; Undo M- refuses it); Checks "Bank interest" hint, Bank and fixes "Money out" (no member) (`bookin.js`). Withdraw is in the Reject dialog ("I recorded this by mistake", recorder only; `todoitems.askReject`, `withdrawSend`). Re-open and Restore are one "Bring it back" (`bringback.js`; Restore dry run first, Re-open when not a copy). Cash paid in together: tile hidden, page and records kept. To do: one "Talk to them today" row (`adminnav` key `talk`, parts remind, holds, refs). Tests `unit/amountright`, `unit/moneyin`, `int/amountright` |
@@ -322,7 +325,7 @@ undoInsideCopy and untieSecondLine are no longer proposed (one tool for each job
 **Live robot runs, 25 Dec (numbers only):** proposals Q-0001 to Q-0116 made. Q-0001 turned down "unsure"; P-0642 re-proposed as Q-0101;
 Q-0102 moves P-0254; Q-0004 to Q-0100 and Q-0103 to Q-0116 are setMethod. F-0001 is open. P-1011 is BP-0118's second 8 Dec R75, recorded
 with --allow-dup on the owner's yes; it waits for a second admin. Admins are to reject P-0997, P-0990, P-0995 and P-1008; after that
-Claude proposes the P-0289 top-up to R150, tieHandMoney for BP-0267, the P-0533 move, then the P-0903 undo. Clean-up limits are on until
+Claude proposes (not the P-0289 top-up any more, see Pending owner actions) tieHandMoney for BP-0267, the P-0533 move, then the P-0903 undo. Clean-up limits are on until
 24 Jan. Reasons may not contain the words "PayShap" or "plus" (not in the reason word list).
 
 **Approvals (2.87.2, the review of 2.87.0):** Open fails and keeps nothing when a slip could not load or a money row shows nothing; an
