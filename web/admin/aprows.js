@@ -72,6 +72,17 @@ export function rowTab(r) {
   return 'me';
 }
 
+/**
+ * 2.93.1: what only a proposal's card on Claude's proposals had, now on its opened row here: { takeBack, down }. takeBack: a super admin
+ * may take back another admin's accept (the server's mayUnaccept 'super'). down: this admin can take no step on it (their own ask, such
+ * as a put-back, or one for another admin) but, as every full admin, may still turn it down. Never for one they accepted: they take
+ * their accept back first.
+ */
+export function cardActs(r) {
+  const x = r || {}, prop = x.group === 'prop';
+  return { takeBack: prop && x.mayUnaccept === 'super', down: prop && !x.tick && !x.dismiss };
+}
+
 /** A row of the inbox that is about a family payment: never a row here, only a door (familyFixes, familyDoors). */
 const familyRow = (r) => !!r && r.group === 'fix' && isFamilyFix({ kind: r.fixKind });
 /** The requests to pay a family more than the bank shows, from To do's list and from the inbox, each once: [{ x, mine }]. */

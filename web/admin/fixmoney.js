@@ -53,7 +53,7 @@ export const HOW = 'Each line is a nightly check that found something, or a repa
 export async function fixMoneyView(at = '') {
   view(`<section>${bankHead('fixmoney')}${waitSlot()}<p class="muted lead0">About every record, not only this statement. Not part of the statement's total.</p>
     <div id="fm">${loading()}</div><div id="fm-tu"></div><div id="fm-cf"></div><div id="dep"></div>
-    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('proposals', "Claude's proposals", 'One card each, the switch, and the ones decided')}</div>
+    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('proposals', "Claude's proposals", 'The switch, the limits and the history')}</div>
     <details class="card fold"><summary><h2>How this works</h2></summary><p>${esc(HOW)}</p></details>
     ${superAdmin() ? toolsHtml(at === 'tools') : ''}</section>`);
   S.cur = 'fixmoney';

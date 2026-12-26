@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.93.1] - 2026-12-26
+
+**Claude's proposals page: settings and history only.** Every yes is in Approvals. Admins only; members see nothing new. No rule, limit,
+sum or server call changed.
+
+### Changed
+- **Claude's proposals** keeps the switch, the limits, the history and Put back. A waiting one shows where it stands and a link to
+  Approvals: Accept, Confirm, the Open buttons, Not right and Take back are gone from this page.
+- **Approvals, an opened proposal:** a super admin can take back another admin's accept there, with a reason; and an admin who cannot
+  take another step on it (their own ask to put a change back or to put an amount right, or one for another admin) can turn it down. Both
+  were only on the page's cards. "Confirm on its card" is gone: Confirm asks for the reason on the row, as before.
+
 ## [2.93.0] - 2026-12-26
 
 **Fewer money tools: one tool for each job** (release 5 of the owner's order of 26 Dec 2026; the owner: "tools that do the same job? ...
