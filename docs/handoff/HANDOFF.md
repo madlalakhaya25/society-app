@@ -10,7 +10,9 @@ Last updated: **26 Dec 2026**, evening. Live: **2.93.4** (PR #376, a support req
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline (`claude/hold-timeline`), 2.95.0 thread icons (`claude/thread-icons`), 2.96.0 navy pop-ups (`claude/popups`): being built in
   the first profile, which also merges them, in that order. No pull requests yet.
-- 2.97.0 seven pages with a clear stop, then 2.98.0 laptop layouts: for the second profile, not started. 2.97.0 needs 2.94.0 merged.
+- 2.98.0 laptop layout for the admin site (`claude/laptop-admin`) and 2.99.0 for the member site (`claude/laptop-member`): also in the first
+  profile (the owner, 26 Dec, evening).
+- 2.97.0 seven pages with a clear stop: for the second profile, not started; needs 2.94.0 merged. Take the next free version number.
 - The owner's standing yes: merge when all checks are green.
 
 **Releases live today (26 Dec 2026, newest first):**
