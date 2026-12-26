@@ -109,8 +109,9 @@ async function ticked(rowOf, again) {
     <label class="check"><input type="radio" name="bg-one" value="split"><span>Several members: split it</span></label>`, { ok: 'Next', read: (d) => d.querySelector('input[name="bg-one"]:checked').value });
   if (how === 'split') return split(x, again);
   if (how === 'one') {
-    const rec = boxes[0].closest('.bgrow').querySelector('[data-bgrec]');
-    if (rec) { rec.click(); rec.closest('.bgrow').scrollIntoView({ block: 'center' }); }
+    // 2.90.0: the row is taken before the tap: Record puts a form in the button's place, so the button is not on the page after it.
+    const row = boxes[0].closest('.bgrow'), rec = row.querySelector('[data-bgrec]');
+    if (rec) { rec.click(); row.scrollIntoView({ block: 'center' }); }
   }
 }
 
@@ -203,6 +204,9 @@ export function wireFixes(r, rowOf, again) {
   on('data-bgrestore', (b) => restore(b.dataset.bgrestore, again));
   on('data-bguntie', (b) => untie(b.dataset.bguntie, again));
   on('data-bgdate', (b) => { const x = rowOf(b.dataset.bgdate); if (x) paidDate(x, again); });
+}
+/** The bank line keys fold (2.90.0: on Checks on all records; bankfix.js keysHtml), super admins. */
+export function wireKeys(again) {
   if ($('bg-kdry') && superAdmin()) {
     let dry = null;
     $('bg-kdry').onclick = async () => { try { dry = await run('adminBankKeys', { dry: true }, 'Counting…'); } catch (e) { return toast(e.message, 'err'); } $('bg-kout').textContent = keysWords(dry); $('bg-krun').classList.toggle('hide', !dry.add); };

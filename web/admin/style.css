@@ -678,3 +678,62 @@ ol.steps{margin:8px 0 0;padding-left:20px}ol.steps li{margin:4px 0}
 .bgagree{text-align:center;margin-bottom:var(--s3)}
 .bgagree .beadsvg.mark{width:72px;height:72px;margin:0 auto var(--s3)}
 .bgagree h2{margin:0;color:var(--navy)}
+/* ==== money pages (2.90.0): the Money tab in four parts, and Bank and fixes ==== */
+/* The page's name beside a round Back button, on one line. */
+.phead{display:flex;align-items:center;gap:var(--s3);margin:0 0 var(--s3)}.phead h1{margin:0}
+.phead .back{margin:0;width:var(--h-btn-s);height:var(--h-btn-s);padding:0;justify-content:center;flex:none}
+.bxtabs{flex-wrap:nowrap}.bxtabs button{flex:1 1 0;white-space:normal;line-height:1.2;padding:4px 8px}
+/* A list of pages in one card: a name, a grey line, a number, the arrow. */
+.mlist{padding:0 var(--s4)}
+.mrowgo{display:flex;align-items:center;gap:var(--s3);width:100%;min-height:52px;padding:var(--s2) 0;border:0;border-top:1px solid var(--line);background:none;font:inherit;font-weight:700;color:var(--navy);text-align:left;cursor:pointer}
+.mrowgo:first-child{border-top:0}
+.mrowgo .tl,.mtile .tl,.mcall .tl{flex:1;min-width:0;overflow-wrap:break-word;line-height:1.3}
+.mrowgo small,.mcall .tl small{display:block;font-size:var(--fs-small);font-weight:500;color:var(--muted);line-height:1.35;margin-top:2px}
+.mrowgo .chev{width:18px;height:18px;color:var(--muted);flex:none}
+/* Tiles, two in a row; one that opens in place takes the whole width while it is open. */
+.mtiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s2);margin-top:var(--s2)}
+.sec+.mtiles{margin-top:0}
+.mtile{margin:0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow);font:inherit;font-weight:700;color:var(--navy);text-align:left}
+button.mtile,.mtile>summary{display:flex;align-items:center;gap:var(--s2);width:100%;min-height:52px;padding:var(--s2) var(--s3);cursor:pointer}
+.mtile>summary{border-radius:var(--r-m);height:100%}
+.mtile[open],.mtile:last-child:nth-child(odd){grid-column:1/-1}.mtile[open]>summary{height:auto}
+.mtile>summary b{white-space:nowrap}
+.mtile:not([open])>.mtbody{display:none}
+.mtbody{padding:0 var(--s3) var(--s3);font-weight:400;color:var(--text)}
+/* An open contribution: one row, then its full card (calls.js callCard) without a second frame. */
+.mopen{padding:0 var(--s4) var(--s4)}.mopen>.muted{padding-top:var(--s4);margin:0}
+.mcall{border-top:1px solid var(--line)}.mcall:first-child{border-top:0}
+.mcall>summary{min-height:60px;padding:var(--s2) 0;font-size:var(--fs-big)}
+.mcall .bar{margin-top:var(--s2)}.mcall[open]>summary small,.mcall[open]>summary .bar{display:none}
+.mcall>.card.curcall{margin:0;padding:0 0 var(--s4);border:0;box-shadow:none;background:none}
+.mcall .curcall .cch{font-size:var(--fs-small);font-weight:600;color:var(--muted)}
+.mbtns{margin-top:var(--s2)}.mbtns .btn{margin:0;padding:0 var(--s2)}.mbtns .btn:first-child{flex:1.6}
+/* Bank and fixes: one card of rows per job. A row is closed (what is wrong, the amount), and opens in place with a navy edge. */
+.bxsec[hidden]{display:none}
+.bxchipsbar{flex-wrap:nowrap;gap:6px;margin:var(--s3) 0 0}.bxchipsbar .chip2{padding:0 var(--s3);white-space:nowrap}.bxchipsbar .chip2 b{margin-left:6px}
+.bxsmall{font-size:var(--fs-small);margin:var(--s2) 0 0}
+.bxlist{padding:0 var(--s3)}
+.bxlist .bggrp+.bggrp{border-top:1px solid var(--line)}
+.bxlist .bggrp>.btn{margin:var(--s3) 0}
+.bxlist .bggrp>.tickbar,.bgties>.tickbar{border-top:0;margin-top:0}.bxlist .bggrp>.mhow{margin:0}
+.bxlist .bgties{margin:0}.bxlist .bgties>.btn{margin:4px 0 var(--s2)}
+.bgrow.bxr,.bgtiebox.bxr{margin:0;padding:0;border-top:1px solid var(--line)}
+.bggrp>.bxr:first-child{border-top:0}
+.bxr.tk{position:relative}.bxr.tk>.bgtick{position:absolute;left:0;top:4px}
+.bxr.tk .bxd>summary{margin-left:48px}.bxr.tk .bxd[open]>summary{margin-left:40px}
+.bxd>summary,.bxmany>summary{min-height:52px;padding:var(--s2) 0;gap:var(--s2)}
+.bxt{flex:1;min-width:0;font-weight:700;color:var(--navy);line-height:1.3;overflow-wrap:break-word}
+.bxt small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-size:var(--fs-small);font-weight:500;color:var(--muted);line-height:1.35;margin-top:1px}
+.bxchips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.bxlist summary .amt{font-weight:800;color:var(--navy);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bxd[open]{border:2px solid var(--navy);border-radius:var(--r-m);padding:0 var(--s3) var(--s3);margin:var(--s2) calc(-1*var(--s2))}
+.bxd[open]>summary small{-webkit-line-clamp:unset}
+.bxbody>.fix{margin-top:0;padding:var(--s2) var(--s3)}
+dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--text)}
+.bxacts{margin-top:var(--s3)}.bxacts .btn.sm{margin:0;width:auto;flex:1 1 40%;min-width:0}.bxacts .btn.sm:not(.alt){flex:1 1 100%}
+.bxtodo{font-size:var(--fs-small);margin:var(--s3) 0 0}
+.bxh{display:flex;justify-content:space-between;gap:var(--s2);margin:var(--s4) 2px var(--s1);font-size:var(--fs-body)}.bxh small{color:var(--muted);white-space:nowrap}
+.bxsum{margin-top:var(--s4)}.bxsum h2{margin-top:0}.bxsum dl.kv dd{text-align:right;font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:no-preference){.mtile[open]>.mtbody,.bxd[open]>.bxbody{animation:accin var(--t-view) var(--ease)}}
+@media (min-width:700px){.mtiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:359px){.bxchipsbar .chip2{padding:0 var(--s2)}.mbtns .btn{font-size:var(--fs-small)}}

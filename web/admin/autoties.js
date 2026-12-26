@@ -10,7 +10,7 @@ import { $, S, superAdmin } from './state.js';
 import { run, toast, sentToSecond } from './shell.js';
 import { askSure, askText } from './todoitems.js';
 
-// The switch is on Society settings, which loads at start: so the Bank vs app helpers (bankfix.js, loaded when Bank vs app is first
+// The switch is on Society settings, which loads at start: so the Bank vs app helpers (bankfix.js, loaded when Bank and fixes is first
 // opened) are not imported here; these two are the same as bankfix.js rr and day.
 const rr = (c) => { const n = Math.round(Number(c) || 0), r = R(Math.abs(n) / 100).replace(/^−/, ''); return (n < 0 ? '−' : '') + (/\.\d\d$/.test(r) ? r : `${r}.00`); };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -72,7 +72,7 @@ export function wireLook(again) {
     $('bg-lookbox').querySelectorAll('[data-lookback]').forEach((b) => { b.onclick = async () => {
       const x = rows[Number(b.dataset.lookback)]; if (!x) return;
       if (!(await askSure(`Put back the tie of ${x.no} to the line of ${day(x.tied.d)}? ${x.no} is then free for the line of ${day(x.better.d)}. No money moves.`, 'Put back'))) return;
-      run('adminTiePutBack', { key: x.tied.key }, 'Saving…').then(() => { toast('Put back. Tap Tie now in Bank vs app, or the app ties it tonight.'); again(); }, (e) => toast(e.message, 'err'));
+      run('adminTiePutBack', { key: x.tied.key }, 'Saving…').then(() => { toast('Put back. Tap Tie now in Bank and fixes, or the app ties it tonight.'); again(); }, (e) => toast(e.message, 'err'));
     }; });
     $('bg-lookbox').querySelectorAll('[data-lookmove]').forEach((b) => { b.onclick = async () => {
       const x = rows[Number(b.dataset.lookmove)]; if (!x) return;

@@ -3,12 +3,16 @@
 // open now with their progress bar (the card that was on Home), then the three money tools (Record a payment, Check the bank
 // statement, Money ledger), money paid ahead, today and the closed contributions in one fold. Also the activity log, Add a member
 // and Admins.
+// 2.90.0: the Money tab is in four parts (moneytab.js has its rows and tiles): Money in, Families, Bank and fixes, Books. An open
+// contribution is one row that opens to the card it always was, with its bead cloth; Fix the money moved here from More.
 import { db, collection, query, where, orderBy, limit, getDocs, admin } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, nameCase, first } from './format.js';
 import { $, sp, S, full, superAdmin } from './state.js';
 import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck } from './shell.js';
 import { addMemberAsk, roleWord, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
-import { ring } from './todo.js';
+import { ring, rowsNow, loadApprovals } from './todo.js';
+import { loadMoneyCheck, moneyLine } from './nightcheck.js';
+import { listRow, tile, foldTile, callRow, bankSub } from './moneytab.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
 import { icon } from './ui.js';
@@ -55,12 +59,16 @@ function clothBlock(c, collected) {
   return `${clothSvg(b.total, b.filled)}<p class="cltot"><b>${R(collected)}</b> collected</p>
       <p class="muted clnote">One bead is ${R(c.amount)}. Full at ${R(limit)}.${c.due ? `<br>Due ${esc(fmtWhen(c.due))}` : ''}</p>`;
 }
+/** Who paid a contribution, in members: themselves, from money paid ahead, and who still has to. */
+function tally(x, owe, liableN) {
+  const paidSelf = x ? x.paidLiable : liableN - owe.length, fromAhead = x ? x.creditLiable : 0;
+  return { paidSelf, fromAhead, still: owe.length, done: paidSelf + fromAhead, total: x ? x.liable : liableN };
+}
 /** One contribution: who owes it, who has contributed (paid themselves or from money paid ahead) and who still has to pay.
  *  beads: every open contribution is drawn with its own bead cloth (2.81.1, the owner: the cloth on each open one, not only the first). */
 function callCard(c, x, owe, liableN, beads) {
   if (c.stopped) return stoppedCard(c); // 2.76.0: stopped by two full admins: nobody owes it, no progress and no thank-you
-  const paidSelf = x ? x.paidLiable : liableN - owe.length, fromAhead = x ? x.creditLiable : 0, still = owe.length;
-  const done = paidSelf + fromAhead, total = x ? x.liable : liableN;
+  const { paidSelf, fromAhead, still, done, total } = tally(x, owe, liableN);
   const pct = total ? Math.round(100 * done / total) : 0;
   const noProof = c.paidAmount && !c.payoutProof; // the family was paid, the proof is not in yet
   // An open contribution: the progress card (it was on Home) with one main button (2.49.0: Remind today; Share for a limited admin),
@@ -106,8 +114,7 @@ function callCard(c, x, owe, liableN, beads) {
 /** Money members paid ahead: how much is held now, and a short sum showing how it got there. */
 function aheadCard(a) {
   const p = a.pot, lv = a.levy, used = a.calls.filter((c) => c.fromCredit > 0);
-  return `<details class="card fold" id="ahead"><summary><h2><span><b>${R(p.left)}</b> paid ahead by ${plural(p.holders, 'member')}</span></h2></summary>
-      <p class="lead2"><b>${R(p.left)}</b> is held for ${plural(p.holders, 'member')} to pay future contributions.</p>
+  return foldTile('ahead', 'Paid ahead', R(p.left), `<p class="lead2"><b>${R(p.left)}</b> is held for ${plural(p.holders, 'member')} to pay future contributions.</p>
       <p class="muted">That pays ${plural(p.whole, 'contribution')} (${R(p.whole * lv)}).${p.rest ? ` ${R(p.rest)} is in amounts too small to pay a contribution yet.` : ''} When a contribution opens, it is paid from this money first.</p>
       <h3>How we got to ${R(p.left)}</h3>
       <div class="clist">
@@ -123,7 +130,7 @@ function aheadCard(a) {
       </div>
       ${p.balanced ? '<p class="msg ok">This adds up with what each member holds.</p>' : `<p class="msg err">This does not add up with what each member holds (a difference of ${R(Math.abs(p.creditAll - p.expected))}). Check the members' credit histories.</p>`}
       ${a.holders.length ? `<details><summary>Who has money paid ahead (${a.holders.length})</summary>${a.holders.map((h) => person(h, `${R(h.credit)}${h.whole ? ` · pays ${plural(h.whole, 'contribution')}` : ''}${h.rest ? ` + ${R(h.rest)}` : ''}`)).join('')}</details>` : ''}
-      ${a.returning.length ? `<details><summary>To give back to members who left (${a.returning.length})</summary>${a.returning.map((h) => person(h, R(h.credit))).join('')}</details>` : ''}</details>`;
+      ${a.returning.length ? `<details><summary>To give back to members who left (${a.returning.length})</summary>${a.returning.map((h) => person(h, R(h.credit))).join('')}</details>` : ''}`);
 }
 /** One line about today. */
 function todayLine(a) {
@@ -131,7 +138,7 @@ function todayLine(a) {
   const parts = [`${plural(t.paidDirect, 'member')} paid a contribution (${R(t.paidDirectAmount)})`];
   if (t.fromAdvance) parts.push(`${plural(t.fromAdvance, 'member')} ${t.fromAdvance === 1 ? 'was' : 'were'} paid from money paid ahead (${R(t.fromAdvanceAmount)})`);
   if (t.newAdvance) parts.push(`${plural(t.newAdvance, 'contribution')} ${t.newAdvance === 1 ? 'was' : 'were'} paid ahead for later (${R(t.newAdvanceAmount)})`);
-  return `<h2 class="sec">Today · ${esc(fmtDate(t.date))}</h2><div class="card"><p style="margin:0">${parts.join('; ')}.</p></div>`;
+  return foldTile('today', 'Today', '', `<p><b>${esc(fmtDate(t.date))}</b></p><p>${parts.join('; ')}.</p>`);
 }
 /**
  * 2.47.0: Boost planning (2.56.1: "How much is short (estimate)", so it is not mixed up with the boost pot or Help to finish), with the open contributions (it was on This week): how far each is from what a family can receive, and an
@@ -140,11 +147,9 @@ function todayLine(a) {
 function boostCard(b) {
   const short = b && (b.open || []).filter((c) => c.short > 0);
   if (!short || !short.length) return '';
-  return `<details class="card fold" id="boost"><summary><h2>How much is short (estimate)</h2></summary>
-      <p class="muted">What is short of ${R(b.limit)}, shared equally by the ${plural(b.asked, 'active member')} who ${b.asked === 1 ? 'is' : 'are'} not on hold. An estimate for admins only: members have not been asked for anything.</p>
-      ${short.map((c) => `<div class="urow"><span><b>${esc(c.id)}</b><br><span class="muted">${R(c.short)} short</span></span><span>${c.share == null ? 'Nobody to ask' : `${R(c.share)} each`}</span></div>`).join('')}</details>`;
+  return foldTile('boost', 'How much is short', '', `<p class="muted">What is short of ${R(b.limit)}, shared equally by the ${plural(b.asked, 'active member')} who ${b.asked === 1 ? 'is' : 'are'} not on hold. An estimate for admins only: members have not been asked for anything.</p>
+      ${short.map((c) => `<div class="urow"><span><b>${esc(c.id)}</b><br><span class="muted">${R(c.short)} short</span></span><span>${c.share == null ? 'Nobody to ask' : `${R(c.share)} each`}</span></div>`).join('')}`);
 }
-const tile = (go, icon, label, n) => `<button type="button" class="tile" data-go="${go}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${icon}"/></svg></span>${esc(label)}${n ? ` <span class="badge">${n}</span>` : ''}</button>`;
 /** 2.50.0: approved deaths whose contribution waits its turn, first one first (one contribution at a time). */
 function lineCard() {
   const at = S.line || {}, list = ((S.todo && S.todo.requests) || []).filter(waitsInLine).sort((a, b) => (at[a.no] || Infinity) - (at[b.no] || Infinity));
@@ -173,24 +178,33 @@ export async function callsView() {
   S.openOldest = openOldest; S.oweOf = oweOf; S.callList = calls; S.callFig = { ...S.callFig, ...fig };
   const open = calls.filter((c) => c.open), closed = calls.filter((c) => !c.open);
   const card = (c) => callCard(c, adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0, c.open && !c.stopped);
+  const row = (c) => callRow(c, tally(adv && adv.calls.find((z) => z.id === c.id), oweOf(c), (fig[c.id] || {}).liable || 0), card(c), full());
+  // "Remind 5": the members on To do's Remind today list now; without a number when there are none, or the list was not read yet.
+  const rem = full() && S.todo ? (rowsNow().find((r) => r.key === 'remind') || {}).n || 0 : 0;
   view(`<section><h1>Money</h1>
-    <div class="today fin"><button type="button" data-go="topay"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-candle"/></svg></span><span class="tl">Families to pay<small>${toPay ? 'Approved support: fill in, approve, pay, add the proof' : 'No family is waiting to be paid'}</small></span>${toPay ? `<span class="badge">${toPay}</span>` : ''}</button></div>
-    <h2 class="sec">Contributions open now</h2>
-    ${open.length ? open.map(card).join('') : `<p class="muted">No contribution is open now. One opens when a support request is approved.</p>`}
+    <h2 class="sec">Money in</h2>
+    <div class="card mopen">${open.length ? open.map(row).join('') : '<p class="muted">No contribution is open now. One opens when a support request is approved.</p>'}
+      <div class="row fin mbtns"><button class="btn sm" type="button" data-go="quick">Record a payment</button><button class="btn alt sm" type="button" data-go="todo" data-tab="remind">${rem ? `Remind ${rem}` : 'Remind'}</button></div></div>
     ${lineCard()}
-    ${adv ? boostCard(adv.boost) : ''}
-    <h2 class="sec fin">Money work</h2><div class="grid one fin">
-      ${tile('quick', 'i-receipt', 'Record a payment')}
-      ${tile('ledger', 'i-chart', 'Money ledger')}
-      ${tile('bankgap', 'i-coins', 'Bank vs app')}
-      ${tile('reconcile', 'i-bank', 'Check the bank statement', dep && dep.open ? dep.open.length : 0)}
-      ${tile('reftip', 'i-chat', 'Reference reminders')}</div>
-    ${adv ? aheadCard(adv) : ''}
-    ${adv ? todayLine(adv) : ''}
-    ${closed.length ? `<details class="acc grp" id="closedcalls"><summary><span>Closed contributions <span class="accn">· ${closed.length}</span></span></summary>${closed.map(card).join('')}</details>` : ''}</section>`);
+    <div class="mtiles fin">${tile('cash', 'Cash paid in together')}${tile('payers', 'Who pays for whom')}</div>
+    <h2 class="sec fin">Families</h2><div class="mtiles fin">${tile('topay', 'Families to pay', toPay)}${adv ? aheadCard(adv) : ''}${adv ? boostCard(adv.boost) : ''}</div>
+    <h2 class="sec fin">Bank and fixes</h2><div class="card mlist fin" id="mbank">${bankRows(null, dep)}</div>
+    <h2 class="sec">Books</h2><div class="mtiles">${full() ? `${tile('ledger', 'Money ledger')}${tile('report', 'By month')}` : ''}${adv ? todayLine(adv) : ''}
+      ${closed.length ? foldTile('closedcalls', 'Closed', String(closed.length), closed.map(card).join('')) : ''}</div></section>`);
   S.cur = 'calls';
   // 2.32.0: no "Remind all" here: "Remind today ›" opens To do > Remind today (day 3 or 4); each "Still to pay" row keeps its Remind.
   $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} still to pay`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });
+  // The numbers on Bank and fixes come after the page: the last nightly check and the Approvals counts (both small, kept for 2 minutes).
+  if (full()) {
+    const check = await loadMoneyCheck(); await loadApprovals();
+    if (S.cur === 'calls' && $('mbank')) $('mbank').innerHTML = bankRows(check, dep);
+  }
+}
+/** The rows of Bank and fixes: the page (what the last nightly check found), Approvals (how many this admin may do) and the reminders. */
+function bankRows(check, dep) {
+  const l = check ? moneyLine(check) : null, c = (S.approvals && S.approvals.counts) || {}, mine = Number(c.toAccept || 0) + Number(c.toConfirm || 0);
+  const sub = [c.toAccept ? `${c.toAccept} to accept` : '', c.toConfirm ? `${c.toConfirm} to confirm` : ''].filter(Boolean).join(' · ') || (Number(c.n) ? `${c.n} waiting for another admin` : '');
+  return listRow('bankgap', 'Bank and fixes', bankSub(l, dep && dep.open ? dep.open.length : 0), l ? l.count : 0) + listRow('inbox', 'Approvals for me', sub, mine) + listRow('reftip', 'Reference reminders');
 }
 /**
  * The activity log (More > Activity log): the latest 400 lines, and 400 older at a time with "Show older". 2.64.0: filters by who
