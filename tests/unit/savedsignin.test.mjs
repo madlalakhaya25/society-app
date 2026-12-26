@@ -73,7 +73,7 @@ async function signedIn(bp, trusted, { old = false } = {}) {
   return token;
 }
 const loadMe = (bp) => web.getDoc(web.doc(web.db, `${S}/members/${bp}`)).then((s) => s.data() || null);
-const giveNewCode = (bp) => { docs[`${S}/members/${bp}`].cv += 1; }; // what adminMember op 'code', adminSendInvite and memberChangeCode do
+const giveNewCode = (bp) => { docs[`${S}/members/${bp}`].cv += 1; }; // what adminMember op 'code' and memberChangeCode do
 
 test('a kept sign-in that still works loads the member (no change)', async () => {
   await signedIn(BP, true);

@@ -18,9 +18,9 @@ const READS = [
   // members, and people who are not signed in
   'memberHold', 'memberRequests', 'requestStatus', 'findMyNumber', 'buddyInfo', 'payLinkInfo', 'helpInfo', 'joinInfo', 'memberRefTip',
   // admins
-  'adminAlerts', 'adminOwed', 'adminDeposits', 'adminUsage', 'adminIdeas', 'adminDoubles', 'adminPayers', 'adminPayerMemory', 'adminFlags',
+  'adminAlerts', 'adminOwed', 'adminDeposits', 'adminDoubles', 'adminPayers', 'adminPayerMemory', 'adminFlags',
   'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
-  'adminSendList', 'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
+  'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
   'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches', 'adminSeenPending',
   'adminProposals', // 2.84.0: Claude's proposals, the list
   'adminClaudeFlags', // 2.84.2: Claude's flags and the month in numbers
@@ -36,7 +36,7 @@ const MUST_LOG = [
   'memberBuddy', 'buddyPay', // buddy
   'adminPayLink', 'payLinkPay', // 2.81.0: each member's own pay link
   'adminRefundPrepare', 'adminRefundPaid', // refunds
-  'adminPledge', 'memberChoose', 'adminRunHoldCheck', 'adminRebuildHolds', 'adminSetExtraTime', // holds and pledges
+  'adminPledge', 'memberChoose', 'adminRunHoldCheck', 'adminSetExtraTime', // holds and pledges
   'adminMember', 'adminAddMember', 'adminFamily', 'adminDecideApproval', 'adminLeftUndo', 'adminKin', // members and families
   'adminSetLook', 'adminSetLoader', 'adminSetWaitFrom', 'adminSetRulesVersion', 'adminSetNotice', 'adminSetHelpCell', 'adminSetAdmin', 'adminSetPayoutApprovers', 'adminSetSuperAlone', // settings
   'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', // bank vs app

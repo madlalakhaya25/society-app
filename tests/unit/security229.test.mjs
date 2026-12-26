@@ -17,7 +17,7 @@ import { adminPinLinkSet, adminPinSignIn } from '../../supabase/functions/api/li
 import { addReset, resetBlock, RESET_DAYS } from '../../supabase/functions/api/lib/resets.js';
 import { notOwnBp } from '../../supabase/functions/api/lib/adminauth.js';
 import { noEmails, noAccounts } from '../../supabase/functions/api/lib/reads.js';
-import { audienceOk, migrateImport } from '../../supabase/functions/api/lib/migrate.js';
+import { audienceOk } from '../../supabase/functions/api/lib/migrate.js';
 import { handle, memberStillValid } from '../../supabase/functions/api/lib/app.js';
 import { memDb } from './memdb.mjs';
 
@@ -233,19 +233,20 @@ test('members never get an admin\'s email; limited admins never get a family\'s 
   assert.deepStrictEqual(r, { no: 'C-0901', payout: { amount: 1000, paidTo: 'Made Up' }, parts: [{ amount: 500 }], bankLetter: { file: 'f.pdf' }, cellNote: 'kept' });
 });
 
-/* ---------- 5. the backup script's Google client; the old import is off ---------- */
+/* ---------- 5. the backup script's Google client; the old import is gone ---------- */
 
 // 2.66.0: the second-owner rule for deleting slips was replaced by the owner's decision of 24 Dec 2026 (slipstore.test.mjs).
-test('backups and the slip archive accept only the configured Google client; the old import is switched off', async () => {
+test('backups and the slip archive accept only the configured Google client; the old import is gone', async () => {
   const ids = ['111-made-up.apps.googleusercontent.com'];
   assert.strictEqual(audienceOk({ aud: ids[0] }, ids), true);
   assert.strictEqual(audienceOk({ aud: ids[0], azp: ids[0] }, ids), true);
   assert.strictEqual(audienceOk({ aud: ids[0], azp: 'other-client' }, ids), false);
   assert.strictEqual(audienceOk({ aud: 'other-client' }, ids), false);
   assert.strictEqual(audienceOk({ aud: ids[0] }, []), false, 'nothing configured: refused');
-  env.migrateOn = false;
-  const r = await migrateImport('Bearer x.y.z', { sid: SID, mode: 'check' });
-  assert.deepStrictEqual([r.status, r.body.error], [403, 'The import from the old app is switched off.']);
+  // 2.91.8: /api/migrate is gone: what the old app's script sends is an unknown action, and no society is made.
+  const r = await handle(new Request('http://127.0.0.1/functions/v1/api/migrate', { method: 'POST', body: JSON.stringify({ sid: 'old-app-test', mode: 'write', data: { society: { name: 'Made up' } } }) }));
+  assert.deepStrictEqual([r.status, (await r.json()).error.message], [404, 'Unknown action.']);
+  assert.ok(!(await env.db.doc('societies/old-app-test').get()).exists);
 });
 
 /* ---------- 9. the midnight check needs its key ---------- */

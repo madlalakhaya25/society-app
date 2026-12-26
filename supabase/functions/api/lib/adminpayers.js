@@ -169,31 +169,8 @@ export const adminPayerSuggest = onCall(async (req) => {
   return { ok: true, key, saved: !!key };
 });
 
-/**
- * Super admins only, after 2.26.0 is deployed (it can be run again: nothing is suggested twice). The robot's backfill: works out from
- * the confirmed payments and their bank lines and slip reads which payer pays for which member (payers.backfillPlan) and saves each
- * as a suggestion for an admin to confirm. dryRun: true shows the counts only and saves nothing. Claude cannot run it.
- */
-export const adminPayerBackfill = onCall(async (req) => {
-  const { sid, dryRun } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
-  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can do this.');
-  const rows = async (c, q = (x) => x) => {
-    const docs = (await q(SID_COL(sid, c)).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-    return docs; // 2.68.0: every row (store.js reads on page by page past 5,000, or fails itself when it cannot)
-  };
-  const [payments, deposits, statementLines, payers, links] = await Promise.all([
-    rows('payments', (q) => q.where('status', '==', 'confirmed')), rows('deposits'), rows('statementLines'), loadPayers(sid), rows('payerLinks'),
-  ]);
-  const plan = backfillPlan({ payments, deposits, statementLines, payers, links });
-  if (dryRun) return { dryRun: true, counts: plan.counts };
-  let saved = 0;
-  for (const s of plan.suggestions) {
-    if (await saveSuggestion(sid, { ...s, status: 'suggested', by: PAYER_ROBOT.name, byEmail: '', ...BY_ROBOT, backfill: true, at: new Date() })) saved += 1;
-  }
-  await log(sid, admin, 'Payer register backfill', `${saved} payer links suggested from ${plan.counts.payments} confirmed payments (${plan.counts.lines} bank lines, ${plan.counts.slips} slips; ${plan.counts.unclear} could not be recognised, ${plan.counts.already} already in the register, ${plan.counts.refDiffers} with a reference that names another member). Advice only: an admin confirms each`);
-  return { dryRun: false, counts: { ...plan.counts, saved } };
-});
+// 2.91.8: adminPayerBackfill (the one-off backfill, run on 19 Dec 2026) is gone. Its suggestions (backfill: true) are read as
+// before; payerLearn still uses payers.backfillPlan for one payment.
 
 /** A link as kept on the payer: where it came from and who confirmed it when. */
 const linkRec = (bp, from, admin, suggestedBy = '') => ({ bp, from, suggestedBy, confirmedBy: admin.name, confirmedByEmail: admin.email, confirmedAt: new Date() });

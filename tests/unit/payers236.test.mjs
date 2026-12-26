@@ -8,7 +8,7 @@ import assert from 'node:assert';
 import * as P from '../../supabase/functions/api/lib/payers.js';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
-import { adminPayers, adminPayerDecide, adminPayerTidy, payerLearn, payerUnlearn, OWN_NAME } from '../../supabase/functions/api/lib/adminpayers.js';
+import { adminPayers, adminPayerDecide, adminPayerTidy, payerLearn, learnPayer, payerUnlearn, OWN_NAME } from '../../supabase/functions/api/lib/adminpayers.js';
 import { adminTodoMore } from '../../supabase/functions/api/lib/adminweek.js';
 import { parseStatement, reconcile, bpIn } from '../../web/admin/reconcile.js';
 import { payerItemCard, tidyCard, payerWaiting } from '../../web/admin/flags.js';
@@ -192,6 +192,26 @@ test('a payment confirmed: an own-name payer of no other member is linked at onc
   const after = payersNow().find((p) => p.id === own.id);
   assert.deepStrictEqual([after.pays, after.removedLinks[0].why], [[], 'P-0101 was undone']);
   assert.ok(logs().some((l) => l.action === 'Payer link removed'));
+});
+
+test('2.91.8 review: the own-name link refused in its save (another admin decided it first) stays a suggestion, and nothing throws', async () => {
+  docs = { ...docs };
+  for (const k of Object.keys(docs)) if (k.startsWith(`${S}/payerLinks/`) || k.startsWith(`${S}/payers/`)) delete docs[k];
+  docs[`${S}/payments/P-0101`] = { no: 'P-0101', bp: 'BP-0005', amount: 75, status: 'confirmed', paidOn: '2026-12-18', from: 'Bank statement: Payment Received: Bp0005 A Pretend' };
+  const base = memDb(docs);
+  // The first read of the suggestion in a save is the one that writes it (saveSuggestion); in every later save, another admin has
+  // already decided it, so decideOne refuses (an ApiError) and writes nothing. The store itself is not changed.
+  let reads = 0;
+  env.db = { ...base, runTransaction: (fn) => base.runTransaction((tx) => fn({ ...tx, get: async (r) => {
+    const snap = await tx.get(r);
+    if (!r.path.includes('/payerLinks/') || ++reads === 1) return snap;
+    return { ...snap, exists: true, data: () => ({ ...snap.data(), status: 'confirmed', decidedBy: 'Admin B' }) };
+  } })) };
+  assert.strictEqual(await learnPayer(SID, docs[`${S}/payments/P-0101`]), 1, 'the refusal is not thrown');
+  assert.ok(reads >= 2, 'the own-name confirm was tried');
+  assert.deepStrictEqual(links().map((l) => [l.bp, l.status]), [['BP-0005', 'suggested']], 'still a suggestion for an admin');
+  assert.deepStrictEqual(payersNow(), [], 'nothing in the register');
+  assert.ok(logs().some((l) => l.action === 'Payer link suggested'));
 });
 
 /* ---------- the money check: a BP number in the reference wins ---------- */

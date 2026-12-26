@@ -41,3 +41,19 @@ test('an undone payment re-opened and confirmed again (2.15.0): each round has i
   assert.ok(L.ledgerCheck([...all, back2], [{ ...p, status: 'undone' }], []).ok);
   assert.strictEqual(L.ledgerTotals([...all, back2]).balance, 0);
 });
+
+// 2.91.8 (the review of #357): adminLedgerCredits and creditEntry are gone, but the crd-… entries they wrote on 1 Dec 2026 stay. Made-up
+// entries in the shape creditEntry wrote: they count in the totals, and the ledger check never reports them as extra.
+test('old money-added-as-credit entries (crd-…) still count in the totals and are never extra', () => {
+  const at = new Date('2026-12-01T08:00:00Z');
+  const crd = (bp, ms, amount, kind, reason) => ({ id: L.creditEntryId(bp, ms), dir: 'in', kind: 'credit', amount,
+    parts: { reg: 0, contrib: 0, ahead: kind === 'ahead' ? amount : 0, extra: kind === 'ahead' ? 0 : amount },
+    day: '2026-11-26', ref: '', bp, note: `Added as credit by Admin Two: ${reason}`, by: 'Owner', byEmail: 'o@test.local', at });
+  const a = crd('BP-0904', 1764144000000, 150, 'ahead', 'Advance payments'), b = crd('BP-0906', 1764489600000, 25, 'extra', 'Slip shows R100 instead of R75');
+  assert.strictEqual(a.id, 'crd-BP-0904-1764144000000');
+  const pay = { id: 'pay-P-0950', dir: 'in', kind: 'payment', amount: 75, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } };
+  const t = L.ledgerTotals([pay, a, b]);
+  assert.deepStrictEqual([t.in, t.ahead, t.extra, t.contrib, t.otherIn, t.balance, t.count], [250, 150, 25, 75, 0, 250, 3]);
+  const check = L.ledgerCheck([pay, a, b], [{ no: 'P-0950', bp: 'BP-0950', amount: 75, status: 'confirmed' }], [], { others: [], members: [], bookings: [] });
+  assert.deepStrictEqual([check.ok, check.extra, check.missing, check.wrong], [true, [], [], []]);
+});

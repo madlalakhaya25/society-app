@@ -117,7 +117,6 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
     r.entries.map((e) => [e.day, e.id, e.dir === 'in' ? 'In' : 'Out', e.amount, e.ref, e.bp, ...(e.parts ? [e.parts.reg, e.parts.contrib, e.parts.ahead, e.parts.extra] : ['', '', '', '']), e.note, e.by]));
-  // 2.32.0: the one-off "Money added as credit" button is gone (run once, on 1 Dec 2026); adminLedgerCredits stays one more release.
   if ($('lg-fill')) $('lg-fill').onclick = async () => {
     let d; try { d = await run('adminLedgerBackfill', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
     const ok = await askText('Add the earlier money', { label: `This adds ${d.payments} confirmed payment${d.payments === 1 ? '' : 's'} (${R(d.totals.in)} in) and ${d.payouts} payout${d.payouts === 1 ? '' : 's'} (${R(d.totals.out)} out)${d.skipped.length ? `. Paid requests without an amount are left out: ${d.skipped.join(', ')}` : ''}. Type ADD to go ahead.`, ok: 'Add to the ledger' });

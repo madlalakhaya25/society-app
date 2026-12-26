@@ -9,7 +9,6 @@ const SID = newSid('feat');
 const tag = SID.slice(-6);
 const FULL = `full-${tag}@test.local`, LIM = `lim-${tag}@test.local`;
 const anon = client(), A = client(), L = client(), M = client();
-const linkFrom = (wa) => new URL(decodeURIComponent(wa.split('?text=')[1]).match(/https:\/\/\S+/)[0]).searchParams.get('k');
 
 test.before(async () => {
   await seed({
@@ -79,24 +78,7 @@ test('family list: members fill it in directly the first time; then it closes un
   assert.strictEqual((await readDoc(`societies/${SID}/stats/roster`)).list.find((e) => e.bp === 'BP-0001').fam, 3);
 });
 
-test('WhatsApp work list (2.29.0: full admins only): invites give a sign-in link that works, never a code; family reminders are ticked off', async () => {
-  assert.match(await errOf(L.call('adminSendList', { sid: SID, kind: 'invite' })), /Only full admins/, 'the list has members\' cellphone numbers');
-  assert.match(await errOf(L.call('adminSendInvite', { sid: SID, bp: 'BP-0002' })), /Only full admins/);
-  const inv = (await A.call('adminSendList', { sid: SID, kind: 'invite' })).list.map((x) => x.bp);
-  assert.ok(!inv.includes('BP-0001'), 'invite already sent (from the old app) is not repeated');
-  assert.ok(!inv.includes('BP-0004'), 'joined online: the code was shown on the join page');
-  assert.ok(inv.includes('BP-0002'));
-  assert.deepStrictEqual((await A.call('adminSendList', { sid: SID, kind: 'invite', group: 'D' })).list.map((x) => x.bp), []);
-  const r = await A.call('adminSendInvite', { sid: SID, bp: 'BP-0002' });
-  assert.ok(r.wa.startsWith('https://wa.me/27822222222'));
-  assert.ok(!('code' in r) && !/secret code is \d/.test(decodeURIComponent(r.wa)), 'no code in the invite');
-  assert.ok((await anon.call('memberLinkSignIn', { sid: SID, bp: 'BP-0002', k: linkFrom(r.wa), last4: '2222', newCode: '396184' })).token, 'the link in the invite works');
-  assert.ok(!(await A.call('adminSendList', { sid: SID, kind: 'invite' })).list.some((x) => x.bp === 'BP-0002'));
-  const fam = (await A.call('adminSendList', { sid: SID, kind: 'family' })).list.map((x) => x.bp);
-  assert.ok(fam.includes('BP-0004') && !fam.includes('BP-0001'));
-  await A.call('adminMarkSent', { sid: SID, bp: 'BP-0004' });
-  assert.ok(!(await A.call('adminSendList', { sid: SID, kind: 'family' })).list.some((x) => x.bp === 'BP-0004'), 'not again this week');
-});
+// 2.91.8: the WhatsApp work list (adminSendList, adminSendInvite, adminMarkSent) is gone; its screen went in 2.9.0.
 
 test('weekly summary and contribution reminder ticks', async () => {
   const { text } = await A.call('adminWeekly', { sid: SID });

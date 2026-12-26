@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.23.0: a death while support was on hold, or less than 72 hours after it ended (2.24.0; 48 hours in 2.23.0), is a hard stop.
 // Confirming a payment keeps the hold (ended when the payment reached the app), reporting the death marks a Hold clash at once,
-// approval is refused, and the super admin's rebuild adds past holds from the activity log once. All data is made up.
+// approval is refused. (2.91.8: the super admin's one-off rebuild of past holds is gone.) All data is made up.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, newSid, adminToken, errOf, PDF } from './helpers.mjs';
@@ -26,11 +26,6 @@ test.before(async () => {
     // BP-0001 is on hold; P-0900 reached the app 16 Dec 09:08 (the slip says 10 Dec) and waits for a check.
     [`${S}/members/BP-0001`]: member('BP-0001', { onHold: { since: ON, callId: 'L-0003' } }),
     [`${S}/payments/P-0900`]: { no: 'P-0900', bp: 'BP-0001', amount: 75, items: ['L-0003'], paidOn: '2026-12-10', status: 'to-check', receivedAt: PAID },
-    // BP-0002: a hold that ended before 2.23.0 (deleted when P-0901 was confirmed); only the log and the payment show it.
-    [`${S}/members/BP-0002`]: member('BP-0002', { calls: { 'L-0003': 'paid' } }),
-    [`${S}/payments/P-0901`]: { no: 'P-0901', bp: 'BP-0002', amount: 75, items: ['L-0003'], paidOn: '2026-12-15', status: 'confirmed', receivedAt: PAID,
-      decidedAt: SA('2026-12-16 12:00'), applied: { paid: ['L-0003'], credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 } } },
-    [`${S}/log/h1`]: { action: 'Support on hold', details: 'BP-0002: L-0003 not paid in 5 days', at: ON, admin: 'System', email: '' },
     // BP-0003: a hold that ended 4 Dec 09:00 (kept in holds). 72 hours later is 7 Dec 09:00: a death on 7 Dec is stopped, 8 Dec is fine.
     [`${S}/members/BP-0003`]: member('BP-0003', { calls: { 'L-0003': 'paid' },
       holds: [{ callId: 'L-0003', since: SA('2026-12-01 10:00'), until: SA('2026-12-04 09:00'), endedBy: 'payment', ref: 'P-0902' }],
@@ -69,15 +64,4 @@ test('72 hours: a death 3 days after the hold ended (just inside) is a Hold clas
   assert.ok(!(await readDoc(`${S}/requests/${outside.requestNo}`)).holdClash, '8 Dec: more than 72 hours after, no Hold clash');
 });
 
-test('the rebuild: super admin only, the dry run saves nothing, saving adds the past hold once', async () => {
-  assert.match(await errOf(B.call('adminRebuildHolds', { sid: SID, dryRun: true })), /Only a super admin/);
-  const dry = await A.call('adminRebuildHolds', { sid: SID, dryRun: true });
-  assert.deepStrictEqual([dry.dryRun, dry.added, dry.unsure], [true, 1, 0]);
-  assert.strictEqual((await mem('BP-0002')).holds, undefined);
-  const done = await A.call('adminRebuildHolds', { sid: SID });
-  assert.deepStrictEqual([done.dryRun, done.added], [false, 1]);
-  const m = await mem('BP-0002');
-  assert.deepStrictEqual(m.holds.map((h) => [h.callId, iso(h.since), iso(h.until), h.ref, h.rebuilt]), [['L-0003', ON.toISOString(), PAID.toISOString(), 'P-0901', true]]);
-  const again = await A.call('adminRebuildHolds', { sid: SID });
-  assert.deepStrictEqual([again.added, (await mem('BP-0002')).holds.length], [0, 1]);
-});
+// 2.91.8: the one-off rebuild of past holds (adminRebuildHolds, run on 16 Dec 2026) is gone, with its test.

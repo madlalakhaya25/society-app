@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The "How the app is doing" numbers: sign-ins that worked and failed are counted, and nothing personal is returned.
+// The owner's Insights numbers (2.91.8: the older "How the app is doing" page is gone): sign-ins that worked and failed are counted, and nothing personal is returned.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, codeHash, newSid, adminToken } from './helpers.mjs';
@@ -24,14 +24,10 @@ test('sign-ins are counted, and the report holds counts only', async () => {
   const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '0821230000', code: '1234' });
   assert.ok(token);
   A.asAdmin(await adminToken(EMAIL)); await A.call('adminActivate', {}); await A.call('adminAcceptPopia', { sid: SID, agree: true });
-  const r = await A.call('adminUsage', { sid: SID });
+  const r = await A.call('adminInsights', { sid: SID }); // 2.91.8: the older usage page (adminUsage) is gone; Insights counts the same
   assert.match(r.version, /^\d+\.\d+\.\d+$/);
-  assert.strictEqual(r.signIns.ok24h, 1);
-  assert.strictEqual(r.signIns.fail24h, 1);
-  assert.strictEqual(r.rates.signInSuccess7d, 50);
-  assert.strictEqual(r.members.active, 2);
-  assert.strictEqual(r.members.seenEver, 1);
-  assert.strictEqual(r.members.seen24h, 1);
+  assert.deepStrictEqual([r.signIn.ok, r.signIn.fail, r.signIn.ratePct], [1, 1, 50]);
+  assert.deepStrictEqual([r.used.active, r.used.everN, r.used.last7N], [2, 1, 1]);
   const text = JSON.stringify(r);
   assert.ok(!text.includes('0821230000') && !text.includes('Usagetest'), 'no cellphone numbers or names in the report');
 });

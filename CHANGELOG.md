@@ -2,6 +2,35 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.91.8] - 2026-12-26
+
+**Server clean-up: unused actions taken out** (the owner, 26 Dec 2026: cut what is not used; the feature audit, section 5).
+Nobody notices anything: no page, no tool and not Claude called these. No rule, limit, check or record changed, and nothing in the
+database was touched. Every record these actions once made is kept and read as before.
+
+### Removed
+- `adminUsage`, the old "How the app is doing" numbers (Insights and This week replaced it). Its tests now ask Insights.
+- `adminIdeaAdd`, `adminIdeas`, `adminIdeaSet` and `ideas.js`, the admins' suggestion box (its screen went in 2.9.0; no idea was ever
+  saved).
+- `adminSendList`, `adminSendInvite`, `adminMarkSent`, the WhatsApp work lists (their screen went in 2.9.0). Sign-in links and invites
+  work as before: the invite when a member is added, and "Send sign-in link" on a member's card.
+- One-offs that have run: `adminLedgerCredits` (money added as credit, 1 Dec; its button went in 2.32.0), `adminPayerBackfill`
+  (19 Dec) and `adminRebuildHolds` with `holds.js` (16 Dec). The ledger entries, payer suggestions and past holds they made stay.
+- `adminFlagReview`: warnings have been read only since 2.34.0. What admins said about a warning before is still shown.
+- `/api/migrate`, the import from the old Google Sheets app (off since 2.29.0), with its server settings (`FIRST_MIGRATORS`,
+  `MIGRATE_ON`, `MIGRATE_CLIENT_IDS`; those Supabase secrets are no longer read and can be deleted). The nightly backup and slip
+  archive are unchanged.
+- Kept on purpose: the one-time repairs `adminUsedLineRepair`, `adminHoldChainRepair`, `adminLedgerBackfill` and `adminBankKeys`
+  (they wait for the clean-up to finish), and `adminEarlySuggest` and `adminPayerSuggest` (Claude uses them).
+- The admin page's unused `rebuildText` (Past holds) and a comment about `adminLedgerCredits`. `tools/old-app/migrate.gs` says it no
+  longer works.
+
+### Fixed (the review of #357, before merge)
+- `adminpayers.js` keeps its `HttpsError` import: without it, an own-name payer link refused while it is saved (another admin decided
+  it first) would have thrown instead of staying a suggestion. A unit test covers it. An `eslint no-undef` run over every server file
+  finds nothing new compared with 2.91.1; the unused `levelOfRow` import in `usage.js` is gone.
+- A unit test keeps the old crd-… ledger entries covered: they count in the totals and are never reported as extra.
+
 ## [2.91.7] - 2026-12-26
 
 **One tool for each job: Claude's duplicate proposals retired** (the owner, 26 Dec 2026: "tools that do the same job? ... use one").

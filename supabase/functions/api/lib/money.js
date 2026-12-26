@@ -298,32 +298,8 @@ export const adminOtherDecide = onCall(async (req) => {
   return { ok: true, no: o.no };
 });
 
-/**
- * Owners, once: money that admins added as credit by hand (no payment behind it) goes into the ledger as money in.
- * With dry: true it only lists it. skip: entry ids the owner unticked. Entries are created, never overwritten.
- */
-export const adminLedgerCredits = onCall(async (req) => {
-  const { sid, dry, skip } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
-  const society = (await db().doc(`societies/${sid}`).get()).data() || {};
-  if (!(society.owners || []).includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can do this.');
-  // 2.30.0: the whole credit history of every member (credits.js), not only the last 20 lines.
-  const members = withFullCredit(await all(sid, 'members', 'bp'), await readCredits(sid));
-  const have = new Set((await all(sid, 'ledger', 'id')).map((e) => e.id));
-  const found = members.flatMap(ledger.creditMoneyIn).filter((c) => !have.has(c.id)).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
-  const leave = new Set(Array.isArray(skip) ? skip.map(String) : []);
-  const add = found.filter((c) => !leave.has(c.id));
-  if (!dry) {
-    const at = new Date();
-    for (let i = 0; i < add.length; i += 100) {
-      const b = db().batch();
-      add.slice(i, i + 100).forEach((c) => b.create(ledger.ledgerRef(sid, c.id), ledger.creditEntry(c, { by: admin.name, byEmail: admin.email, at })));
-      await b.commit();
-    }
-    await log(sid, admin, 'Added credit money to the ledger', `${add.length} entries, ${rand(add.reduce((t, c) => t + c.amount, 0))}${leave.size ? `; left out: ${[...leave].join(', ')}` : ''}`);
-  }
-  return { dry: !!dry, found: found.map(({ at, ...c }) => c), added: dry ? 0 : add.length, total: ledger.cents(add.reduce((t, c) => t + c.amount, 0)) };
-});
+// 2.91.8: adminLedgerCredits (the one-off "Money added as credit", run on 1 Dec 2026; its button went in 2.32.0) is gone. The
+// crd-… entries it made stay in the ledger and are read as before (ledger.creditEntryId, isCreditMoneyIn).
 
 /**
  * Owners, once: put the money from before the ledger into it (confirmed payments and paid requests that have no entry yet).

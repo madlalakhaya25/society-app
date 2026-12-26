@@ -6,7 +6,7 @@ import assert from 'node:assert';
 import * as F from '../../supabase/functions/api/lib/flags.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { adminFlags, adminFlagReview, syncFlags } from '../../supabase/functions/api/lib/adminflags.js';
+import { adminFlags, syncFlags } from '../../supabase/functions/api/lib/adminflags.js';
 import { memDb } from './memdb.mjs';
 
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
@@ -104,19 +104,16 @@ test.beforeEach(() => {
   env.db = memDb(docs);
 });
 
-test('adminFlags and adminFlagReview: full admins only; "fine" needs a note; both are logged and kept', async () => {
+test('adminFlags: full admins only; what an admin said before is still shown (2.91.8: saying it went with adminFlagReview)', async () => {
   await assert.rejects(adminFlags(as(L, {})), /full admin|Full admins|permission/i);
   const r = await adminFlags(as(A, {}));
   assert.deepStrictEqual(r.flags.map((f) => [f.key, f.status]), [['linked:BP-0901+BP-0902', 'open']]);
-  const key = r.flags[0].key;
-  await assert.rejects(adminFlagReview(as(A, { key, status: 'fine', note: '' })), /note/i);
-  await adminFlagReview(as(A, { key, status: 'fine', note: 'Husband and wife, one phone' }));
+  const id = `${S}/flags/linked_BP-0901+BP-0902`;
+  // A record from before 2.34.0, when admins could still say "Looked at: fine": kept, and read as before.
+  Object.assign(docs[id], { status: 'fine', note: 'Husband and wife, one phone', by: 'Admin A', byEmail: A, at: new Date(), whySeen: docs[id].why.join(' · '), history: [] });
   const after = await adminFlags(as(A, { bp: 'BP-0902' }));
   assert.deepStrictEqual(after.flags.map((f) => [f.status, f.note, f.by]), [['fine', 'Husband and wife, one phone', 'Admin A']]);
-  const logs = Object.entries(docs).filter(([p]) => p.startsWith(`${S}/log/`)).map(([, d]) => d.action);
-  assert.ok(logs.includes('Flag looked at: fine'));
   assert.strictEqual(docs[`${S}/members/BP-0901`].flags, undefined, 'nothing is written on the member');
-  assert.strictEqual(docs[`${S}/flags/linked_BP-0901+BP-0902`].status, 'fine', 'the record of what the admin said');
 });
 
 test('2.27.2: a flag sync that overlaps an admin\'s review never overwrites what the admin said', async () => {

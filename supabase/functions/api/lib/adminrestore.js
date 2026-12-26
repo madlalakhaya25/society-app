@@ -167,7 +167,7 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
 
 /**
  * The member's open support requests (waiting for a check or disputed, never approved) are checked against her holds as they are
- * now, as the past-holds rebuild does: a hold stop that no longer applies is taken off the card (holdClash), one that does is put on.
+ * now, as the past-holds rebuild did (2.23.0): a hold stop that no longer applies is taken off the card (holdClash), one that does is put on.
  * Approving reads the member's holds again anyway (admincalls). Returns how many changed.
  */
 export async function recheckRequests(sid, admin, bp, by = 'restore') {

@@ -7,7 +7,6 @@ import { asAdmin } from './adminauth.js';
 import { VERSION } from './version.js';
 import { digestHex } from './codes.js';
 import * as ledger from './ledger.js';
-import { levelOfRow } from './errlog.js';
 
 const DAY = 864e5;
 const dayKey = (ms) => new Date(ms + 2 * 3600e3).toISOString().slice(0, 10); // South African date
@@ -71,49 +70,6 @@ const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y)
 
 /** 2.68.0: the fields of a payment the two usage pages count with (when it came, who sent it, its status and when it was decided). */
 const USAGE_FIELDS = ['no', 'receivedAt', 'recordedBy', 'status', 'decidedAt'];
-
-/** Numbers for the admins' "How the app is doing" page. No money amounts and no names. */
-export const adminUsage = onCall(async (req) => {
-  const { sid } = req.data || {};
-  const { society } = await asAdmin(req, sid);
-  const now = Date.now(), d24 = now - DAY, d7 = now - 7 * DAY;
-  const col = async (c) => (await db().collection(`societies/${sid}/${c}`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
-  const pays = async () => (await ledger.readAll(ledger.only(db().collection(`societies/${sid}/payments`), USAGE_FIELDS), 'no', 'payments')).map((d) => ({ id: d.id, ...d.data() })); // 2.30.0: page by page; 2.68.0: these fields only
-  const [members, seen, usage, payments, errors] = await Promise.all([col('members'), col('seen'), col('usage'), pays(), col('errors')]);
-
-  const active = members.filter((m) => m.status === 'active');
-  const paused = active.filter((m) => rules.isPaused(society, m, now));
-  const activeSet = new Set(active.map((m) => m.bp));
-  const seenAt = (s) => rules.toMs(s.at);
-  const seenActive = seen.filter((s) => activeSet.has(s.id));
-  const day = (d) => usage.find((u) => u.id === d) || {};
-  const sum = (from, f) => usage.filter((u) => u.id >= dayKey(from)).reduce((n, u) => n + (u[f] || 0), 0);
-  const days = [...Array(7)].map((_, i) => { const k = dayKey(now - (6 - i) * DAY), u = day(k); return { day: k, signIns: u.signIn || 0, members: (u.bps || []).length, slips: u.slip || 0, cash: u.cash || 0 }; });
-
-  const recent = payments.filter((p) => p.status !== 'withdrawn' && rules.toMs(p.receivedAt) >= d7); // 2.82.0: a withdrawn recording is gone
-  const slips = recent.filter((p) => p.recordedBy == null || p.recordedBy === '').length;
-  const byAdmin = recent.length - slips;
-  const hours = recent.filter((p) => p.status === 'confirmed' && p.decidedAt && p.receivedAt)
-    .map((p) => (rules.toMs(p.decidedAt) - rules.toMs(p.receivedAt)) / 36e5).filter((h) => h >= 0);
-  const med = median(hours);
-
-  return {
-    version: VERSION,
-    at: now,
-    members: {
-      active: active.length, paused: paused.length, paid: active.filter((m) => rules.regPaid(m)).length,
-      withFamily: active.filter((m) => (m.family || []).length).length,
-      seenEver: seenActive.length, seen24h: seenActive.filter((s) => seenAt(s) >= d24).length, seen7d: seenActive.filter((s) => seenAt(s) >= d7).length,
-    },
-    signIns: { ok24h: sum(now - DAY, 'signIn'), fail24h: sum(now - DAY, 'signInFail'), ok7d: sum(d7, 'signIn'), fail7d: sum(d7, 'signInFail') },
-    payments: { week: recent.length, slips, byAdmin, waiting: payments.filter((p) => p.status === 'to-check').length, medianHoursToConfirm: med == null ? null : Math.round(med * 10) / 10 },
-    family: { saves7d: sum(d7, 'family') },
-    // 2.64.0: by level (errlog.js): faults are errors (the page's own too, which were counted as refused before); slow calls are neither.
-    problems: { refused24h: errors.filter((e) => rules.toMs(e.at) >= d24 && levelOfRow(e) === 'refusal').length, errors24h: errors.filter((e) => rules.toMs(e.at) >= d24 && levelOfRow(e) === 'fault').length },
-    days,
-    rates: { signInSuccess7d: pct(sum(d7, 'signIn'), sum(d7, 'signIn') + sum(d7, 'signInFail')), selfService7d: pct(slips, recent.length) },
-  };
-});
 
 /* ---------------- Insights: the owner's page ---------------- */
 

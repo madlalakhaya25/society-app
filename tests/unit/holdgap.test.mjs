@@ -2,21 +2,20 @@
 // 2.23.0, the owner's decision of 16 Dec 2026: a death while support was on hold, or less than 72 hours after the hold ended, is a
 // hard stop (48 hours in 2.23.0, 72 since 2.24.0, the same day), counted from the day the member was put on hold. Every hold is
 // kept (rules.endHold); it ends when the payment REACHED THE APP; holds the app lifted itself are void; an undone payment puts the hold back; the stop is found when the death is reported
-// (Hold clash); past holds are rebuilt from the log once (holds.js, adminRebuildHolds). The member pages say when support is back.
+// (Hold clash); past holds were rebuilt from the log once (2.23.0; the one-off and holds.js went in 2.91.8). The member pages say when
+// support is back.
 // All names, numbers and dates are made up.
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
-import * as holds from '../../supabase/functions/api/lib/holds.js';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminReportDeath, adminUpdateRequest, payOpenFromCredit } from '../../supabase/functions/api/lib/admincalls.js';
 import { adminUndoPayment } from '../../supabase/functions/api/lib/admindoubles.js';
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
-import { adminRebuildHolds } from '../../supabase/functions/api/lib/adminsuper.js';
 import * as holdtext from '../../web/member/holdtext.js';
-import { holdText, memberHolds, holdsList, rebuildText } from '../../web/admin/holds.js';
+import { holdText, memberHolds, holdsList } from '../../web/admin/holds.js';
 
 /** A South African time ("2026-12-12 20:21") as a Date. */
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
@@ -134,40 +133,6 @@ test('holdBack: an undone payment puts the hold back from when it began, and its
   assert.ok(rules.holdPaid({ ...m2, calls: { 'L-0004': 'paid', 'L-0003': 'paid' } }));
 });
 
-/* ---------- the rebuild, with no store ---------- */
-
-const START = (bp, c, at) => ({ action: 'Support on hold', details: `${bp}: ${c} not paid in 5 days`, at, admin: 'System', email: '' });
-test('pastHolds: from the log, ended by the payment that paid it (when it reached the app), by credit, or lifted (void)', () => {
-  assert.deepStrictEqual(holds.startOf('BP-0901: L-0003 not paid in 5 days'), { bp: 'BP-0901', callId: 'L-0003' });
-  assert.deepStrictEqual(holds.liftOf('BP-0901: joined after L-0003 was due, so does not owe it'), { bp: 'BP-0901', why: 'joined-late' });
-  assert.deepStrictEqual(holds.liftOf('BP-0901: Payment time is now 5 days, so L-0003 is not due until 2026-12-20 10:00'), { bp: 'BP-0901', why: 'not-due' });
-  const member = { bp: 'BP-0901', creditLog: [{ amount: -75, reason: 'Used for L-0005', at: SA('2026-12-17 08:00') }] };
-  const starts = [{ at: SA('2026-11-20 10:00'), callId: 'L-0001' }, { at: SA('2026-11-28 10:00'), callId: 'L-0002' }, { at: ON, callId: 'L-0003' },
-    { at: SA('2026-12-17 10:00'), callId: 'L-0005' }, { at: SA('2026-12-18 10:00'), callId: 'L-0006' }]; // one hold at a time, as the app puts them on
-  const lifts = [{ at: SA('2026-11-28 12:00'), why: 'not-due' }];
-  const payments = [
-    // L-0001: confirmed a day after it reached the app, with a slip date typed earlier: the end is when it reached the app.
-    { no: 'P-0801', bp: 'BP-0901', status: 'confirmed', items: ['L-0001'], applied: { paid: ['L-0001'] }, paidOn: '2026-11-18', receivedAt: SA('2026-11-21 09:00'), decidedAt: SA('2026-11-22 15:00') },
-    { no: 'P-0802', bp: 'BP-0901', status: 'confirmed', items: ['L-0003'], applied: { paid: ['L-0003'] }, receivedAt: PAID, decidedAt: SA('2026-12-16 18:00') },
-    { no: 'P-0803', bp: 'BP-0901', status: 'undone', items: ['L-0006'], receivedAt: SA('2026-12-18 11:00'), decidedAt: SA('2026-12-18 12:00') },
-  ];
-  const r = holds.pastHolds(member, starts, lifts, payments);
-  assert.deepStrictEqual(r.add.map((h) => [h.callId, h.since.getTime(), h.until.getTime(), h.endedBy, h.ref, !!h.void, h.rebuilt]), [
-    ['L-0001', SA('2026-11-20 10:00').getTime(), SA('2026-11-21 09:00').getTime(), 'payment', 'P-0801', false, true],
-    ['L-0002', SA('2026-11-28 10:00').getTime(), SA('2026-11-28 12:00').getTime(), 'not-due', '', true, true],
-    ['L-0003', ON.getTime(), PAID.getTime(), 'payment', 'P-0802', false, true],
-  ]);
-  // L-0005: the credit was used before the hold began, so it is not its end; L-0006: only an undone payment. Both unsure.
-  assert.deepStrictEqual(r.counts, { found: 5, already: 0, current: 0, added: 3, void: 1, unsure: 2 });
-  // Credit used after the start ends it, at that time.
-  const cr = holds.pastHolds({ bp: 'BP-0901', creditLog: [{ amount: -75, reason: 'Used for L-0005', at: SA('2026-12-17 18:00') }] }, [starts[3]], [], []);
-  assert.deepStrictEqual(cr.add.map((h) => [h.endedBy, h.until.getTime()]), [['credit', SA('2026-12-17 18:00').getTime()]]);
-  // Run again on the record as saved: nothing is added twice; the current hold is left alone.
-  const saved = { ...member, holds: holds.withPastHolds(member, r.add), onHold: { since: SA('2026-12-18 10:00'), callId: 'L-0006' } };
-  const again = holds.pastHolds(saved, starts, lifts, payments);
-  assert.deepStrictEqual([again.add, again.counts], [[], { found: 5, already: 3, current: 1, added: 0, void: 0, unsure: 1 }]);
-});
-
 /* ---------- the server, with a small in-memory store ---------- */
 
 /** A tiny document store: get/set/update/create, where ==/in, limit, getAll and transactions (writes at the end). The server's
@@ -277,30 +242,6 @@ test('a death the day before the hold began is received with no Hold clash, even
   assert.match(String(same.message || ''), /already received/);
 });
 
-test('adminRebuildHolds: super admins only; the dry run counts; saving adds the past holds once and marks an open request', async () => {
-  // Before 2.23.0: the hold was deleted when P-0900 was confirmed. Only the log, the payment and an open request show it.
-  delete docs[`${S}/members/BP-0901`].onHold;
-  docs[`${S}/members/BP-0901`].calls = { 'L-0003': 'paid' };
-  Object.assign(docs[`${S}/payments/P-0900`], { status: 'confirmed', applied: { paid: ['L-0003'], credit: 0 }, decidedAt: SA('2026-12-16 18:00') });
-  docs[`${S}/log/x1`] = START('BP-0901', 'L-0003', ON);
-  docs[`${S}/requests/C-0050`] = { no: 'C-0050', bp: 'BP-0901', personId: 'f1', person: 'Pretend Relative', dateOfDeath: '2026-12-15', status: 'pending', receivedAt: SA('2026-12-16 10:00') };
-  docs[`${S}/requests/C-0040`] = { no: 'C-0040', bp: 'BP-0901', personId: 'main', person: 'Invented Person', dateOfDeath: '2026-12-13', status: 'paid', approvedAt: SA('2026-12-14 10:00'), callId: 'L-0004' };
-  await assert.rejects(adminRebuildHolds(as(A, { dryRun: true })), /Only a super admin/);
-  const before = structuredClone(docs);
-  const dry = await adminRebuildHolds(as(OWNER, { dryRun: true }));
-  assert.deepStrictEqual(dry, { ok: true, dryRun: true, members: 1, found: 1, already: 0, current: 0, added: 1, void: 0, unsure: 0, flagged: 1, cleared: 0, approvedClash: 1 });
-  assert.deepStrictEqual(docs, before, 'a dry run saves nothing');
-  const done = await adminRebuildHolds(as(OWNER, {}));
-  assert.deepStrictEqual([done.added, done.flagged, done.dryRun], [1, 1, false]);
-  assert.deepStrictEqual(member().holds.map((h) => [h.callId, h.since.getTime(), h.until.getTime(), h.ref, h.rebuilt]), [['L-0003', ON.getTime(), PAID.getTime(), 'P-0900', true]]);
-  assert.match(docs[`${S}/requests/C-0050`].holdClash.lines[0], /L-0003: on hold 12 Dec to 16 Dec 09:08/);
-  assert.strictEqual(docs[`${S}/requests/C-0040`].holdClash, undefined, 'a paid request is never changed');
-  assert.ok(logs().some((l) => l.action === 'Past holds rebuilt' && /^1 past holds added for 1 members/.test(l.details)));
-  assert.ok(logs().some((l) => l.action === 'Hold clash found by the rebuild' && l.details.startsWith('C-0050 BP-0901')));
-  const again = await adminRebuildHolds(as(OWNER, {}));
-  assert.deepStrictEqual([again.added, again.already, again.flagged, member().holds.length], [0, 1, 0, 1], 'run twice: nothing added twice');
-});
-
 /* ---------- what members and admins read ---------- */
 
 test('member page: unpaid, paid and waiting for a check (back from the day after the 72 hours), and the gap after it ended', () => {
@@ -345,12 +286,5 @@ test('admin pages: each hold in words, the current one last, and the rebuild cou
   assert.deepStrictEqual(list.map((h) => h.callId), ['L-0003', 'L-0004']);
   const html = holdsList(list, (s) => s, 8, now);
   assert.ok(html.indexOf('L-0004') < html.indexOf('L-0003'), 'newest first');
-  assert.deepStrictEqual(rebuildText({ dryRun: true, found: 230, already: 0, current: 12, added: 210, members: 150, void: 30, unsure: 8, flagged: 1, cleared: 0, approvedClash: 0 }), [
-    '230 holds in the activity log: 0 already kept, 12 still on hold.',
-    'To add: 210 past holds for 150 members (30 lifted by the app, which never stop a death).',
-    '8 with no end found: not added. Check those members by hand.',
-    'Open support requests: 1 would get a "Hold clash".',
-    'Nothing was saved. Save to add them.',
-  ]);
   assert.match(readFileSync(new URL('../../web/admin/sw.js', import.meta.url), 'utf8'), /'holds\.js'/);
 });
