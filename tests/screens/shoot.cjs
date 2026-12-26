@@ -208,37 +208,30 @@ function audit() {
   // 2.90.0: Bank and fixes. The list says it adds up to the gap; a row opens in place with one filled button, one row at a time; the
   // money in and money out buttons only hide lines. Money: a contribution is one closed row that opens to its card with the bead cloth.
   await go(a, 'bankgap'); await a.waitForTimeout(900);
-  await a.evaluate(() => ['who', 'find'].forEach((x) => { document.querySelector(`[data-bxsec="${x}"]`).open = true; })); await a.waitForTimeout(200);
+  await a.evaluate(() => ['who', 'right'].forEach((x) => { document.querySelector(`[data-bxsec="${x}"]`).open = true; })); await a.waitForTimeout(200); // 2.92.4: Put right (was find)
   await a.click('[data-bgrow="unknown:0"] summary').catch(() => {}); await a.click('[data-bgrow="notSeen:0"] summary').catch(() => {}); await a.waitForTimeout(200);
   const bx = await a.evaluate(() => { const o = [...document.querySelectorAll('.bxd[open]')]; return { sum: !!document.getElementById('bg-sum') && !document.querySelector('#bg-sum .msg.err'), open: o.length, filled: o[0] ? o[0].querySelectorAll('.bxacts .btn:not(.alt)').length : 0, secs: document.querySelectorAll('[data-bxsec]').length }; });
   await shot(a, 'a-bankgap-row'); await a.click('[data-bxdir="out"]').catch(() => {});
   bx.out = await a.evaluate(() => [...document.querySelectorAll('[data-bxsec]')].filter((e) => !e.hidden).map((e) => e.dataset.dir).join('|'));
-  if (!bx.sum || bx.open !== 1 || bx.filled !== 1 || bx.secs < 5 || bx.out !== 'out|out') { payBad = true; console.log('BANK AND FIXES (2.90.0): expected a list that adds up, one row open with one filled button, and only money out after Money out; got ' + JSON.stringify(bx)); }
+  // 2.92.4 (one statement, one list): 6 action groups: Confirm, Say who paid, Match, Put right, Money out (one, for both money-out
+  // groups), then Explained, folded. Say who paid shows the old check's hints ("Paid twice?", "Odd amount"); Explained a note with Take the note off.
+  bx.names = await a.evaluate(() => [...document.querySelectorAll('[data-bxsec] > summary .bxt')].map((e) => e.firstChild.textContent.trim()).join('|'));
+  bx.hints = await a.evaluate(() => [...document.querySelectorAll('[data-bggrp="unrecorded"] .chip.warn')].map((e) => e.textContent).join('|'));
+  bx.unnote = await a.evaluate(() => document.querySelectorAll('#bg-exp [data-bgunnote]').length);
+  if (!bx.sum || bx.open !== 1 || bx.filled !== 1 || bx.secs !== 5 || bx.out !== 'out' || bx.names !== 'Confirm|Say who paid|Match|Put right|Money out' || bx.hints !== 'Paid twice?|Odd amount' || bx.unnote !== 1) { payBad = true; console.log('BANK AND FIXES (2.92.4): expected a list that adds up in 5 action groups and Explained, one row open with one filled button, one Money out, the hints and a note to take off; got ' + JSON.stringify(bx)); }
   await go(a, 'calls'); await a.waitForTimeout(900);
   const mt = await a.evaluate(() => { const d = document.querySelector('.mcall'), was = !!d && d.open; if (d) d.open = true; return { was, parts: [...document.querySelectorAll('#app h2.sec')].map((h) => h.textContent).filter((t) => /^(Money in|Families|Bank and fixes|Books)$/.test(t)).join('|'), cloth: !!(d && d.querySelector('.curcall .beadsvg.cloth')) }; });
   await shot(a, 'a-calls-open');
   if (mt.was || mt.parts !== 'Money in|Families|Bank and fixes|Books' || !mt.cloth) { payBad = true; console.log('MONEY (2.90.0): expected four parts and a closed contribution that opens to its bead cloth; got ' + JSON.stringify(mt)); }
-  // The money check, on a made-up statement read by a stand-in for the PDF reader (as tests/demos/record.cjs statementReader).
+  // 2.92.4 (one statement, one list): the old line by line check's name opens This statement at Totals and Excel: the work list for
+  // Excel at once, and the totals of the saved statement once it is open. No second list, no "Dealt with…", no "Save this check".
   await go(a, 'reconcile'); await a.waitForTimeout(700);
-  await a.evaluate(() => {
-    const rows = ['Opening Balance:  R0.00', 'Closing Balance:  R530.00', '10/11/2026  Payment Received: Bp 0101  Payment Received  65.00  65.00',
-      '26/11/2026  Payment Received: Bp 0104  Payment Received  75.00  140.00', '27/11/2026  Payment Received: Bp 0105  Payment Received  150.00  290.00',
-      '27/11/2026  Payment Received: Bp 0107  Payment Received  75.00  365.00', '29/11/2026  Payment Received: Bp 0106  Payment Received  40.00  405.00',
-      '29/11/2026  Payment Received: Bp 0110  Payment Received  50.00  455.00', '30/11/2026  Payment Received: Bp 0109  Payment Received  75.00  530.00'];
-    const items = []; rows.forEach((r, i) => r.split('  ').forEach((t, j) => items.push({ str: t, transform: [1, 0, 0, 1, 20 + j * 120, 700 - i * 14] })));
-    window.pdfjsLib = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => ({ items }) }) }) }) };
-  });
-  await a.setInputFiles('#bg-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 made up') }); await a.waitForSelector('#mc-out [data-mcgrp]', { timeout: 8000 }).catch(() => {});
-  const mc = await a.evaluate(() => {
-    const grp = document.querySelector('[data-mcgrp="A"]'); if (!grp) return null;
-    const card = grp.closest('details'); card.open = true;
-    const btn = card.querySelector('[data-mcdealt]'), before = btn.classList.contains('hide');
-    card.querySelector('[data-tickall]').click();
-    return { before, text: btn.textContent, hide: btn.classList.contains('hide'), n: card.querySelectorAll('[data-mctick]').length, all: !!document.getElementById('mc-recall') };
-  });
-  await a.evaluate(() => { const g = document.querySelector('[data-mcgrp="A"]'); if (g) g.closest('details').scrollIntoView(); }); await shot(a, 'a-reconcile-ticked');
-  if (!mc || !mc.before || mc.hide || mc.text !== `Dealt with ${mc.n} ticked…` || !mc.all) { payBad = true; console.log('MONEY CHECK (2.71.0): expected Record all, and "Dealt with N ticked…" once lines are ticked; got ' + JSON.stringify(mc)); }
-  else console.log('ok: money check: Tick all and "Dealt with ' + mc.n + ' ticked…"');
+  await a.waitForFunction(() => /Everything received/.test((document.getElementById('mc-out') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  const mc = await a.evaluate(() => ({ open: !!(document.getElementById('mc-fold') || {}).open, csv: !!document.getElementById('mc-csv'), totals: /Everything received/.test((document.getElementById('mc-out') || {}).textContent || ''),
+    old: document.querySelectorAll('[data-mcgrp], #mc-seen, [data-mcdone], #mc-recall').length }));
+  await a.evaluate(() => { const f = document.getElementById('mc-fold'); if (f) f.scrollIntoView(); }); await shot(a, 'a-reconcile-totals');
+  if (!mc.open || !mc.csv || !mc.totals || mc.old) { payBad = true; console.log('TOTALS AND EXCEL (2.92.4): expected the fold open with the Excel button and the totals, and none of the old check\'s lists or buttons; got ' + JSON.stringify(mc)); }
+  else console.log('ok: Totals and Excel: the totals and the work list, no second list');
   // Payments recorded twice (made up; only on this screen, so To do's other counts stay as they are).
   const dbl = require('./fixture.cjs').actions.adminDoubles;
   dbl.copies = [{ no: 'P-0461', bp: 'BP-0104', member: 'Jabu Nkosi', amount: 75, paidOn: '2026-11-27', items: ['L-0007'], copyOf: 'P-0459', copy: { no: 'P-0459', amount: 75, paidOn: '2026-11-27', status: 'confirmed' }, line: { date: '2026-11-27', amount: 75, bal: 3120 }, reason: 'Same bank line recorded twice', by: 'Claude for Owner', at: Date.parse('2026-11-28T02:00Z'), block: '', step: 'undo', notYou: '', accepted: { by: 'Admin B', at: Date.parse('2026-11-28T06:00Z'), you: false } },

@@ -14,6 +14,16 @@
 import { lineKey } from './reconcile.js';
 
 /**
+ * 2.92.4 (the review of #362): a statement record (statementLines/{key}) that is only a note an admin or Claude saved, with nothing
+ * else on it: no payment (so it is never bank proof), not booked, no cash batch, no other money or proposal, no hand tie and no seen
+ * mark. Only such a record may be taken off by one admin ("Take the note off") or written over by a new note; anything else is a tie
+ * or a booking, which only Put back (two admins) or its own undo changes. Its fields must all be a note's (an unknown field is not).
+ */
+const NOTE_FIELDS = new Set(['key', 'd', 'desc', 'amount', 'payNos', 'bp', 'note', 'rest', 'reasonCode', 'why', 'by', 'byEmail', 'at', 'robot']);
+export const pureNote = (t) => !!t && typeof t === 'object' && !(Array.isArray(t.payNos) && t.payNos.length) && Object.keys(t).every((k) => NOTE_FIELDS.has(k));
+/** What one admin reads when the record is more than a note. */
+export const NOT_A_NOTE = 'This line is tied, booked or linked, not only a note. Use Put back (two admins).';
+/**
  * 2.85.0 (banktools.js, tieHandMoney): is this saved bank line tied to money paid ahead an admin added by hand? Then it is used, as a line
  * tied to a payment is: Bank vs app counts it with that money, and it is never recorded, tied, chosen for a top-up or flagged again.
  */

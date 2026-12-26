@@ -235,28 +235,24 @@ test('the switch: off, the app ties nothing (save, night, Tie now) and nothing i
   assert.strictEqual((await asRobot('adminSetAutoTie', { on: false, reason: 'robot try' })).status, 403);
 });
 
-test('"Save this check" goes through the tiers: certain ones are tied by the app, the rest wait in the likely list, never one tap', async () => {
+// 2.92.4: "Save this check" was removed, and with it a person naming a payment on a bank line here (the review of #362): bank proof for
+// a payment comes only from a tie two admins make (adminTieAsk), or the app's own certain tie. Before 2.92.4 a person's match went
+// through the tiers (2.72.0); now the server refuses it, and nothing is tied or suggested.
+test('a person cannot name a payment in adminSettleLines (no tie, no suggestion); a payment on an app payment\'s line is refused for everyone', async () => {
   await adminSetAutoTie(as(OWNER, { on: false, reason: 'Save the statement first' }));
   await adminSaveBankLines(as(B, { statement: STATEMENT }));
   await adminSetAutoTie(as(OWNER, { on: true }));
-  // The money check matched L1 (certain), L4 by the name (loose) and L2 to P-0003 (the loose rule: closest first).
-  const s = await adminSettleLines(as(B, { lines: [{ key: L1.key, payNos: ['P-0001'], bp: 'BP-0001' }, { key: L4.key, payNos: ['P-0004'], bp: 'BP-0004' }, { key: L2.key, payNos: ['P-0003'], bp: 'BP-0002' }] }));
-  assert.deepStrictEqual([s.tied, s.suggested], [1, 2]);
-  assert.deepStrictEqual([tieOf(L1).how, tieOf(L1).rule], ['app', 't0']);
-  assert.ok(!tieOf(L4) && !tieOf(L2), 'the loose ones are not tied');
-  assert.deepStrictEqual([docs[`${S}/bankLines/${L4.key}`].suggest.payNos, docs[`${S}/bankLines/${L4.key}`].suggest.from], [['P-0004'], 'check']);
-  const r = await adminBankGap(as(B, {}));
-  assert.ok(r.suggest.some((x) => x.key === L4.key && x.from === 'check'), 'in the likely list, marked From the money check');
-  moneyAsWas();
-  // A note with no payment is saved as before; a line not on a saved statement is not tied.
-  const n = await adminSettleLines(as(B, { lines: [{ key: 'L00000000000000ff', payNos: ['P-0004'] }, { key: 'pay-P-0004', note: 'EFT arrives tomorrow' }] }));
-  assert.deepStrictEqual([n.saved, n.notSaved, n.tied, n.suggested], [1, 1, 0, 0]);
-  assert.ok(!docs[`${S}/statementLines/L00000000000000ff`]);
-  // Switched off: even a certain match only goes to the likely list.
-  await adminTiePutBack(as(C, { key: L1.key }));
-  await adminSetAutoTie(as(OWNER, { on: false, reason: 'Checking' }));
-  const off = await adminSettleLines(as(B, { lines: [{ key: L3.key, payNos: ['P-0002'], bp: 'BP-0002' }] }));
-  assert.deepStrictEqual([off.tied, off.suggested], [0, 1]);
+  // Even a certain match (L1, t0) and a loose one: refused, nothing written.
+  await assert.rejects(adminSettleLines(as(B, { lines: [{ key: L1.key, payNos: ['P-0001'], bp: 'BP-0001' }, { key: L4.key, payNos: ['P-0004'], bp: 'BP-0004' }] })), /Tie a bank line to a payment in Bank and fixes, This statement/);
+  assert.ok(!tieOf(L1) && !tieOf(L4), 'nothing tied');
+  assert.ok(!docs[`${S}/bankLines/${L4.key}`].suggest, 'nothing suggested');
+  // A payment on an app payment's line would count it as seen in the bank: refused for a person too.
+  await assert.rejects(adminSettleLines(as(B, { lines: [{ key: 'pay-P-0004', payNos: ['P-0004'], note: 'In the bank' }] })), /cannot be named on an app payment's line/);
+  assert.ok(!docs[`${S}/statementLines/pay-P-0004`]);
+  // A note with no payment is saved as before.
+  const n = await adminSettleLines(as(B, { lines: [{ key: 'pay-P-0004', note: 'EFT arrives tomorrow' }] }));
+  assert.strictEqual(n.saved, 1);
+  assert.deepStrictEqual(docs[`${S}/statementLines/pay-P-0004`].payNos, []);
 });
 
 test('2.72.1, "make claude suggest only": Claude\'s settle never writes a tie, even a certain one; each is its suggestion for two admins', async () => {
@@ -266,7 +262,8 @@ test('2.72.1, "make claude suggest only": Claude\'s settle never writes a tie, e
   await adminSetAutoTie(as(OWNER, { on: true }));
   const why = 'Same amount and date, the reference 4471 on slip and line';
   // L1 is certain (t0), L4 only likely; L2 already has a person's match from the money check; one line is not on a saved statement.
-  await adminSettleLines(as(B, { lines: [{ key: L2.key, payNos: ['P-0003'], bp: 'BP-0002' }] }));
+  // (A person's match from the money check, saved before 2.92.4, when a person could still send one.)
+  docs[`${S}/bankLines/${L2.key}`].suggest = { keys: [L2.key], payNos: ['P-0003'], by: 'Admin B', from: 'check', why: 'The money check matched it (a BP number or a name, within R5 and 10 days)', at: new Date() };
   const r = await asRobot('adminSettleLines', { lines: [{ key: L1.key, payNos: ['P-0001'], bp: 'BP-0001', why }, { key: L4.key, payNos: ['P-0004'], bp: 'BP-0004' },
     { key: L2.key, payNos: ['P-0002'], bp: 'BP-0002', why }, { key: 'L00000000000000ee', payNos: ['P-0004'], why }] });
   assert.strictEqual(r.status, 200, JSON.stringify(r.body));
@@ -291,7 +288,7 @@ test('2.72.1, "make claude suggest only": Claude\'s settle never writes a tie, e
   assert.ok(!docs[`${S}/bankLines/${L3.key}`].suggest);
   const pk = await asRobot('adminSettleLines', { lines: [{ key: 'pay-P-0004', payNos: ['P-0004'] }] });
   assert.strictEqual(pk.status, 400);
-  assert.match(pk.body.error.message, /Claude cannot name a payment on an app payment's line/);
+  assert.match(pk.body.error.message, /A payment cannot be named on an app payment's line/);
   // Its notes (no payment, a reason from the list) are saved as before.
   const L7 = 'L00000000000000a7';
   const n = await asRobot('adminSettleLines', { lines: [{ key: L7, d: '2026-12-09', desc: 'MONTHLY FEE', amount: -7.5, reason: 'bank-charges' }] });

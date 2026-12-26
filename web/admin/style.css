@@ -445,9 +445,11 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 .bad-t{color:var(--bad)}
 @media (min-width:600px){.dpair{grid-template-columns:1fr 1fr}}
 
-/* Payments the bank statement shows arrived (money check, Save this check) */
+/* Payments the bank statement shows arrived (marked on upload, adminSaveBankLines; "Save this check" was removed in 2.92.4) */
 .onbank{margin:4px 0;color:var(--ok);font-weight:600}
 .onbankbar{border-left:4px solid var(--ok)}.onbankbar p{margin:0 0 8px}
+/* 2.92.4: Totals and Excel, the money out lines of a statement */
+.mcout{margin:8px 0}
 /* 2.78.0: this admin's own payments wait for a different admin (shell.js waitCard): the line, then the WhatsApp button */
 .waitc p{margin:0 0 8px}
 .logf input,.logf select{margin-bottom:8px}

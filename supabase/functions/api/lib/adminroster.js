@@ -10,6 +10,8 @@ import { asAdmin } from './adminauth.js';
 import { reconcile } from './reconcile.js';
 import { membersOn } from './slipfacts.js';
 import { moneyFigures } from './money.js';
+import { savedParsed } from './stmthints.js';
+import { STATEMENT_ID } from './banklines.js';
 
 const MAX = 60, QUICK = 8, BRIEF = 200, CALLS = 30;
 
@@ -169,6 +171,20 @@ export function statement(p) {
     lines: p.lines.map((l) => ({ d: text(l && l.d, 10), desc: text(l && l.desc, 200), in: num(l && l.in), out: num(l && l.out), fee: num(l && l.fee), bal: num(l && l.bal) })) };
 }
 
+/** 2.92.4: a saved statement's lines, in its order (stmthints.js savedParsed). Refused when its lines were not kept. */
+async function saved(sid, id) {
+  if (!STATEMENT_ID.test(String(id))) throw new HttpsError('invalid-argument', 'Unknown statement.');
+  const rec = (await db().doc(`societies/${sid}/bankStatements/${id}`).get()).data();
+  const keys = (rec && Array.isArray(rec.keys) ? rec.keys : []).slice(0, 5000), byKey = new Map();
+  for (let i = 0; i < keys.length; i += 300) {
+    const snaps = await db().getAll(...keys.slice(i, i + 300).map((k) => db().doc(`societies/${sid}/bankLines/${k}`)));
+    snaps.forEach((s, j) => { if (s.exists) byKey.set(keys[i + j], s.data()); });
+  }
+  const parsed = savedParsed(rec, byKey);
+  if (!parsed) throw new HttpsError('failed-precondition', 'The lines of this statement are not kept. Upload it again.');
+  return parsed;
+}
+
 export const adminRoster = onCall(async (req) => {
   const { sid, op } = req.data || {};
   const d = req.data || {};
@@ -189,7 +205,8 @@ export const adminRoster = onCall(async (req) => {
     }
     case 'slip': return slip(list, society, d); // the words read from a slip on the admin's phone; not kept
     case 'reconcile': { // the statement's lines, read on the admin's phone; compared here and not kept
-      const parsed = statement(d.parsed);
+      // 2.92.4 (one statement, one list): or a saved statement (id), for This statement's Totals and Excel at any time.
+      const parsed = d.id ? await saved(sid, d.id) : statement(d.parsed);
       const figures = await moneyFigures(sid, society);
       return { figures, result: reconcile({ parsed, figures, roster: list, coverFrom: figures.coverFrom || parsed.from }) };
     }

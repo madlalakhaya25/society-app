@@ -49,11 +49,16 @@ test('the advance pot and who contributed to each call', async () => {
   assert.match(a.today.date, /^\d{4}-\d{2}-\d{2}$/);
 });
 
-test('payments can be marked as seen on a statement (confirmed, and waiting for a check); nothing about the money changes', async () => {
-  assert.match(await errOf(A.call('adminMarkSeen', { sid: SID, nos: ['bad'], from: '2026-11-03', to: '2026-11-30' })), /Choose up to 600/);
-  assert.match(await errOf(A.call('adminMarkSeen', { sid: SID, nos: ['P-0001'], from: 'x', to: '2026-11-30' })), /statement dates/);
-  const r = await A.call('adminMarkSeen', { sid: SID, nos: ['P-0001', 'P-0002', 'P-0003', 'P-0099'], from: '2026-11-03', to: '2026-11-30' });
-  assert.strictEqual(r.marked, 3, 'the missing one is skipped');
+// 2.92.4: "Save this check" was removed (the owner's decision of 26 Dec 2026): a person cannot mark payments as seen any more (a tie
+// two admins make is the bank proof). Marks saved before still count, and nothing about the money changes.
+test('a person cannot mark payments as seen any more; marks saved before still count, and nothing about the money changes', async () => {
+  for (const nos of [['bad'], ['P-0001', 'P-0002', 'P-0003', 'P-0099']]) {
+    assert.match(await errOf(A.call('adminMarkSeen', { sid: SID, nos, from: '2026-11-03', to: '2026-11-30' })), /taken away with "Save this check"/);
+  }
+  assert.strictEqual((await readDoc(`societies/${SID}/payments/P-0001`)).seenOnStatement, undefined, 'nothing marked');
+  // Marks a person saved before 2.92.4 (made up here).
+  const mark = { at: new Date('2026-12-01'), from: '2026-11-03', to: '2026-11-30', by: 'Admin A' };
+  await seed({ [`societies/${SID}/payments/P-0001`]: { seenOnStatement: mark }, [`societies/${SID}/payments/P-0002`]: { seenOnStatement: mark }, [`societies/${SID}/payments/P-0003`]: { seenOnStatement: mark } }, true);
   const p1 = await readDoc(`societies/${SID}/payments/P-0001`);
   assert.strictEqual(p1.seenOnStatement.from, '2026-11-03');
   assert.strictEqual(p1.amount, 150);

@@ -2,28 +2,64 @@
 // 2.90.0, Bank and fixes: one page (Money > Bank and fixes) for what were Bank vs app, Check the bank statement and Fix the money. This
 // is its map: where every group of the statement goes, by what the admin must do, and the words of each row. Nothing here talks to the
 // server or the page, so the unit tests check that every group has exactly one place and that the amounts add up to the gap, to the cent.
-//   This statement (view 'bankgap'): the 18 groups of the server's lib/bankgap.js, over one saved statement. They add up to its gap.
+//   This statement (view 'bankgap'): the 18 groups of the server's lib/bankgap.js, over one saved statement, in 6 action groups (2.92.4).
+//   They add up to its gap. It is the one list of a statement: the old line by line check is only its Totals and Excel fold now.
 //   Checks on all records (view 'fixmoney'): the nightly checks, the repairs, small payments, Claude's flags, money not linked to a
 //   member, old ties and the bank line keys. They look at every record, so their numbers are never added to the statement's.
 import { esc } from './format.js';
 
-/** What the admin must do, in the order it is worked: [id, heading, 'in' or 'out' or '' (both), the groups in it]. */
+/**
+ * What the admin must do, in the order it is worked: [id, heading, 'in' or 'out' or '' (both), the groups in it]. 2.92.4 (one statement,
+ * one list; the finance review's "12 action groups become 6"): Confirm, Say who paid, Match, Put right, Money out, then Explained,
+ * folded. Every one of the server's 18 groups is in exactly one of them, so they still add up to the gap, to the cent; each row keeps
+ * its own buttons (they follow the row's group, never its section).
+ */
 export const ACTIONS = Object.freeze([
-  ['confirm', 'Confirm: it is in the bank', 'in', ['waiting']],
+  ['confirm', 'Confirm', 'in', ['waiting']],
   ['who', 'Say who paid', 'in', ['unrecorded', 'unknown', 'parked']],
-  ['match', 'Match to a payment', 'in', ['certain', 'likely']],
-  ['right', 'Put the amount or date right', 'in', ['differs', 'dateFar']],
-  ['find', 'In the app, not in the bank', 'in', ['notSeen']],
-  ['undone', 'Undone, but the money came', 'in', ['undone']],
-  ['out', 'Write down money that went out', 'out', ['outBank']],
-  ['twice', 'Money out, not in the bank', 'out', ['outApp']],
-  ['again', 'Upload this statement again', '', ['notSaved']],
+  ['match', 'Match', 'in', ['certain', 'likely']],
+  ['right', 'Put right', 'in', ['differs', 'dateFar', 'notSeen', 'undone', 'notSaved']],
+  ['out', 'Money out', 'out', ['outBank', 'outApp']],
 ]);
-/** The section a name opens: its own id or one of its groups ('likely' is in 'match'); '' for anything else. */
-export const sectionOf = (at) => (ACTIONS.find(([id, , , groups]) => at === id || groups.includes(at)) || [''])[0];
 /** Nothing to do: closed, under the list. */
 export const EXPLAINED = Object.freeze(['app', 'timing', 'spare', 'fees', 'noted']);
+/**
+ * Names from before 2.92.4 that links, the nightly check and Back may still use: the sections of 2.90.0 (find, undone, twice, again)
+ * and the old line by line check (reconcile, moneycheck, compare), which is the Totals and Excel fold now.
+ */
+const OLD = Object.freeze({ find: 'right', undone: 'right', twice: 'out', again: 'right' });
+const TOTALS = Object.freeze(['totals', 'compare', 'reconcile', 'moneycheck']);
+/**
+ * Where a name opens This statement (pure): a section's id ('match'), one of its groups ('likely'), an old section name ('find'),
+ * 'explained' for Explained and its groups ('noted'), 'totals' for Totals and Excel (and the old check's names), or '' for the top.
+ */
+export const sectionOf = (at) => {
+  const a = String(at || '');
+  if (TOTALS.includes(a)) return 'totals';
+  if (a === 'explained' || EXPLAINED.includes(a)) return 'explained';
+  if (OLD[a]) return OLD[a];
+  return (ACTIONS.find(([id, , , groups]) => a === id || groups.includes(a)) || [''])[0];
+};
 
+/**
+ * 2.92.4: the two hints the old line by line check had, on Say who paid rows (the server's lib/stmthints.js decides which): [the chip on
+ * the closed row, the words when it is opened]. Words only: no money moves.
+ */
+export const HINTS = Object.freeze({
+  twice: ['Paid twice?', 'The joining fee is paid already, so this may be a second joining fee. Ask the member: record it (it pays what they owe, the rest is money paid ahead), or give it back.'],
+  odd: ['Odd amount', 'Not a usual amount for a contribution or the joining fee. Check with the member: part of a payment, or more than they owe.'],
+});
+/**
+ * 2.92.4: the key a note is saved on for a row (adminSettleLines, as "Dealt with…" saved it), or '' when the row cannot have one: a bank
+ * line not recorded (its member known or not), or a confirmed payment with no bank line ("pay-P-…").
+ */
+export function noteKey(gid, x) {
+  if (['unknown', 'unrecorded'].includes(gid)) return x.keys.length === 1 ? x.keys[0] : '';
+  const pays = (x.refs || []).filter((n) => /^P-\d{4,6}$/.test(n));
+  return gid === 'notSeen' && !x.keys.length && pays.length === 1 ? `pay-${pays[0]}` : '';
+}
+/** The name of the action group a server group is in: 'Confirm' … 'Money out', 'Explained' (pure; Excel's first column). */
+export const sectionName = (gid) => (ACTIONS.find(([, , , groups]) => groups.includes(gid)) || [, 'Explained'])[1];
 /** What is wrong with one line, said first on its row. */
 export const ROW_TITLE = Object.freeze({
   waiting: 'In the bank, not confirmed yet', unrecorded: 'Paid, but not recorded', unknown: 'Payer not known', parked: 'Parked',
@@ -57,7 +93,8 @@ export function dressBtns(btns, fix) {
 export function sectionsOf(g, count = (x) => x.count) {
   const groups = (g && g.groups) || [], by = new Map(groups.map((x) => [x.id, x])), placed = new Set([...ACTIONS.flatMap((a) => a[3]), ...EXPLAINED]);
   const sum = (l) => l.reduce((t, x) => t + (x.net || 0), 0), fixes = (l) => l.filter((x) => x.fix).reduce((t, x) => t + count(x), 0);
-  const sec = (id, title, dir, l) => ({ id, title, dir, groups: l, n: fixes(l), net: sum(l) });
+  // Lines of this statement not saved (notSaved) are both money in and money out: Put right then shows under both buttons.
+  const sec = (id, title, dir, l) => ({ id, title, dir: l.some((x) => x.id === 'notSaved') ? '' : dir, groups: l, n: fixes(l), net: sum(l) });
   const other = groups.filter((x) => !placed.has(x.id) && x.fix);
   const sections = [...ACTIONS.map(([id, title, dir, ids]) => sec(id, title, dir, ids.map((x) => by.get(x)).filter(Boolean))), sec('other', 'Look at this', '', other)].filter((s) => s.groups.length);
   const done = [...EXPLAINED.map((x) => by.get(x)).filter(Boolean), ...groups.filter((x) => !placed.has(x.id) && !x.fix)];

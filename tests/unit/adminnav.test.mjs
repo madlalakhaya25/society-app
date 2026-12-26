@@ -20,8 +20,9 @@ test('old screen names open their new place', () => {
   assert.deepStrictEqual(moved('money', FULL), { v: 'calls' });
   // 2.9.0 names still work.
   assert.deepStrictEqual(moved('send', FULL), { v: 'find' });
-  assert.deepStrictEqual(moved('bank', FULL), { v: 'bankgap', at: 'compare' });
-  assert.deepStrictEqual(moved('reconcile', FULL), { v: 'bankgap', at: 'compare' }, '2.90.0: the bank statement check is in Bank and fixes');
+  assert.deepStrictEqual(moved('bank', FULL), { v: 'bankgap', at: 'totals' });
+  assert.deepStrictEqual(moved('reconcile', FULL), { v: 'bankgap', at: 'totals' }, '2.90.0: the bank statement check is in Bank and fixes');
+  assert.deepStrictEqual(moved('moneycheck', FULL), { v: 'bankgap', at: 'totals' }, '2.92.4: its Totals and Excel fold');
   // 2.32.0: This week and Insights are one page, for every full admin; old names open it. 2.91.2: the problems list (errors) and
   // the owner's numbers (usage) are in App health for super admins and the owner.
   for (const v of ['week', 'errors', 'usage', 'thisweek']) {

@@ -133,8 +133,9 @@ test('a proof the robot adds counts as added by the owner: the owner cannot conf
 test('the robot runs the money check: marks payments seen and saves lines, never over what a person saved, never taking one off', async () => {
   const a = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0005', amount: 75, paidOn: '2026-12-02' });
   const b = await B.call('adminRecordCash', { sid: SID, bp: 'BP-0006', amount: 75, paidOn: '2026-12-02' });
-  // A person marked b first: the robot leaves that mark as it is.
-  await Y.call('adminMarkSeen', { sid: SID, nos: [b.payNo], from: '2026-12-01', to: '2026-12-05' });
+  // A person marked b first (before 2.92.4, when a person still could: made up here): the robot leaves that mark as it is.
+  assert.match(await errOf(Y.call('adminMarkSeen', { sid: SID, nos: [b.payNo], from: '2026-12-01', to: '2026-12-05' })), /taken away with "Save this check"/);
+  await seed({ [`societies/${SID}/payments/${b.payNo}`]: { seenOnStatement: { at: new Date('2026-12-06'), from: '2026-12-01', to: '2026-12-05', by: 'Admin Y' } } }, true);
   const r = await R.call('adminMarkSeen', { sid: SID, nos: [a.payNo, b.payNo], from: '2026-12-01', to: '2026-12-05' });
   assert.strictEqual(r.marked, 1);
   const sa = (await doc(`payments/${a.payNo}`)).seenOnStatement, sb = (await doc(`payments/${b.payNo}`)).seenOnStatement;

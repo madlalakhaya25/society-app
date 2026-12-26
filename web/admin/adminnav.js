@@ -29,7 +29,8 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'ideas') return { v: 'more' };
   // 2.90.0: the statement is one page, Bank and fixes (bankgap): the old check opens it at its line by line check, and Bank deposits is
   // on its second part, Checks on all records (fixmoney).
-  if (v === 'bank' || v === 'reconcile') return full ? { v: 'bankgap', at: 'compare' } : { v: 'todo' };
+  // 2.92.4 (one statement, one list): the line by line check is This statement's Totals and Excel fold; its old names open it there.
+  if (v === 'bank' || v === 'reconcile' || v === 'moneycheck') return full ? { v: 'bankgap', at: 'totals' } : { v: 'todo' };
   if (v === 'reg') return { v: 'find', filter: 'fee' };
   if (v === 'nofam') return { v: 'find', filter: 'nofam' };
   if (v === 'paused') return { v: 'find', filter: 'paused' };

@@ -11,6 +11,7 @@ import { earlyLeft } from './earlyrules.js';
 import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 import { routeChecked } from './adminbankgap.js';
 import { seenCounts, seenPending } from './banked.js';
+import { pureNote, NOT_A_NOTE } from './banklines.js';
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { undoOtherBlock } from './otherundo.js'; // 2.91.1: which confirmed other money can be undone (Undo M-… on its row)
 
@@ -77,11 +78,16 @@ export const adminAdvanceFigures = onCall(async (req) => {
  * "Confirm the N on the statement", so a person opens each payment it matched.
  * 2.72.3 (the owner: Claude's "seen in the bank" marks must not count until a person confirms them): Claude's mark is a suggestion
  * (banked.js seenCounts) until a full admin taps "Yes, seen in the bank" (adminSeenDecide). Claude never marks again a payment a
- * person said was not seen (seenNot). A person's mark replaces Claude's and counts at once, as before.
+ * person said was not seen (seenNot).
+ * 2.92.4 (the owner's decision of 26 Dec 2026: "Save this check" is removed): a person no longer marks payments here. Bank proof for a
+ * confirmed payment comes only from a tie two admins made (or the app made itself), so this call is Claude's only, and its marks still
+ * wait for a person (adminSeenDecide). Marks already saved stay as they are and still count where they counted (banked.js seenCounts).
  */
+export const SEEN_GONE = 'Marking payments as seen was taken away with "Save this check" (2.92.4). Tie the bank line to the payment in Bank and fixes, This statement: a different full admin approves it.';
 export const adminMarkSeen = onCall(async (req) => {
   const { sid, nos, from, to } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  if (!admin.robot) fail(SEEN_GONE);
   const list = [...new Set((Array.isArray(nos) ? nos : []).map(String))];
   if (!list.length || list.length > 600 || !list.every((n) => /^P-\d{4,6}$/.test(n))) fail('Choose up to 600 payments.');
   if (!rules.validPastDate(String(from || ''), 2020) || !rules.validPastDate(String(to || ''), 2020)) fail('Please check the statement dates.');
@@ -161,15 +167,30 @@ export const adminSeenDecide = onCall(async (req) => {
  * admin to approve; nothing is tied, not even a certain line (the app ties those itself). Claude may not name a payment on an app
  * payment's line ("pay-P-…"): that would count the payment as seen in the bank. Its notes (no payment, a reason from the list) are
  * saved as before: they move no money and the nightly money check lists each one for a person.
+ * 2.92.4 (one statement, one list; the review of #362): only notes. A person never names a payment here any more ("Save this check"
+ * is gone: ties are made in This statement, two admins), nobody names one on an app payment's line, a note never writes over a tie, a
+ * booking or a link, and undo takes off a pure note only (banklines.js pureNote); anything else is "Use Put back (two admins)".
  */
 export const adminSettleLines = onCall(async (req) => {
   const { sid, lines, undo } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   const KEY = /^(L[0-9a-f]{16}|pay-P-\d{4,6})$/;
   if (undo && admin.robot) throw new HttpsError('permission-denied', 'Claude (the robot) cannot do this. A person must do it in the app.');
+  // 2.92.4 (the review of #362): one admin takes off a note only ("Take the note off"). A tie (a payment on it), a booked line, a cash
+  // batch, other money, a hand tie or a seen mark is refused: Put back (two admins) or its own undo is the way. In a transaction, so a
+  // tie made at the same moment is never deleted.
   if (undo) {
     if (!KEY.test(String(undo))) fail('Unknown line.');
-    await db().doc(`societies/${sid}/statementLines/${undo}`).delete();
+    const ref = db().doc(`societies/${sid}/statementLines/${undo}`);
+    const was = await db().runTransaction(async (tx) => {
+      const s = await tx.get(ref);
+      if (!s.exists) return 'gone';
+      if (!pureNote(s.data())) return 'tied';
+      tx.delete(ref);
+      return 'ok';
+    });
+    if (was === 'gone') fail('There is no note on this line any more.');
+    if (was === 'tied') fail(NOT_A_NOTE);
     await log(sid, admin, 'Money check: line back on the list', String(undo));
     return { ok: true, removed: 1 };
   }
@@ -184,16 +205,22 @@ export const adminSettleLines = onCall(async (req) => {
     ...(!admin.robot && String(l.rest || '').trim().length >= 10 ? { rest: String(l.rest).replace(/\s+/g, ' ').trim().slice(0, 160) } : {}),
   }));
   if (!clean.every((l) => KEY.test(l.key))) fail('Unknown line.');
+  // 2.92.4 (the review of #362): a payment on an app payment's line ("pay-P-…") would count as bank proof (banked.js bankLineNos):
+  // refused for everyone, as it already was for Claude. And since "Save this check" was removed, a person never names a payment here at
+  // all: a bank line is tied in Bank and fixes, This statement, where a different full admin approves (adminTieAsk). Claude may still
+  // send its matches, which are only ever suggestions (routeChecked).
+  const pk = clean.filter((l) => l.payNos.length && !l.key.startsWith('L'));
+  if (pk.length) fail(`A payment cannot be named on an app payment's line (${pk.slice(0, 5).map((l) => l.key).join(', ')}): that would count it as seen in the bank. Nothing was saved.`);
+  if (!admin.robot && clean.some((l) => l.payNos.length)) fail('Tie a bank line to a payment in Bank and fixes, This statement: a different full admin approves it. Nothing was saved.');
   // 2.31.0: Claude says why with a reason from the list (its words become the note, with Claude's own note after them).
   if (admin.robot) {
-    const pk = clean.filter((l) => l.payNos.length && !l.key.startsWith('L'));
-    if (pk.length) fail(`Claude cannot name a payment on an app payment's line (${pk.slice(0, 5).map((l) => l.key).join(', ')}). Nothing was saved.`);
     const bad = clean.filter((l) => !l.payNos.length && !l.reasonCode);
     if (bad.length) fail(`Claude must give a reason from the list for a line without a payment (${bad.slice(0, 5).map((l) => l.key).join(', ')}): ${Object.keys(ROBOT_LINE_REASONS).join(', ')}.`);
     clean.forEach((l) => { if (l.reasonCode) l.note = `${ROBOT_LINE_REASONS[l.reasonCode]}${l.note ? ` · ${l.note}` : ''}`.slice(0, 160); });
   }
   if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-0157 extra R125, kept by the fund".');
   let saved = 0, skipped = 0, over = [], routed = null;
+  const tiedKeys = []; // a person's note on a line that is more than a note: not saved
   // Every bank line with payments (a person's or Claude's) goes through the tiers; for Claude that means a suggestion only.
   if (clean.some((l) => l.payNos.length && l.key.startsWith('L'))) {
     const go = clean.filter((l) => l.payNos.length && l.key.startsWith('L'));
@@ -210,15 +237,22 @@ export const adminSettleLines = onCall(async (req) => {
     const done = await Promise.all(clean.slice(i, i + 20).map(async (l) => {
       const ref = db().doc(`societies/${sid}/statementLines/${l.key}`);
       const row = { ...l, by: admin.name, byEmail: admin.email, at: new Date(), ...(admin.robot ? { robot: true } : {}) };
-      if (!admin.robot) { await ref.set(row); return 1; }
-      return db().runTransaction(async (tx) => { if ((await tx.get(ref)).exists) return 0; tx.set(ref, row); return 1; });
+      // 2.92.4 (the review of #362): a person's note replaces only a note (pureNote); a line that is tied, booked or linked is never
+      // written over (refused below, with the others saved). Claude never writes over anything (as before).
+      return db().runTransaction(async (tx) => {
+        const s = await tx.get(ref);
+        if (s.exists && (admin.robot || !pureNote(s.data()))) return admin.robot ? 0 : -1;
+        tx.set(ref, row); return 1;
+      });
     }));
-    saved += done.reduce((a, b) => a + b, 0);
+    saved += done.filter((n) => n === 1).length;
+    tiedKeys.push(...clean.slice(i, i + 20).filter((l, j) => done[j] === -1).map((l) => l.key));
   }
-  skipped = clean.length - saved;
+  if (tiedKeys.length && !saved) fail(`${NOT_A_NOTE} (${tiedKeys.slice(0, 5).join(', ')})`);
+  skipped = clean.length - saved - tiedKeys.length;
   const notes = clean.filter((l) => l.note);
   await log(sid, admin, 'Money check: lines dealt with', `${saved} line(s)${skipped ? `, ${skipped} already saved` : ''}${notes.length === 1 ? `: ${rand(notes[0].amount)} ${notes[0].desc}: ${notes[0].note}` : ''}`);
-  return { ok: true, saved, ...tiers, ...(skipped ? { skipped } : {}), ...(over.length ? { over } : {}) };
+  return { ok: true, saved, ...tiers, ...(skipped ? { skipped } : {}), ...(over.length ? { over } : {}), ...(tiedKeys.length ? { notNotes: tiedKeys } : {}) };
 });
 
 /* ---------------- the money ledger ---------------- */

@@ -78,7 +78,7 @@ test('part 1 as drawn: each group once, every line of it, its amounts, and nothi
   assert.deepStrictEqual([gapWords(50000, 'in'), gapWords(-37500, 'in'), gapWords(-40000, 'out'), gapWords(20000, 'out'), gapWords(0, 'in')],
     ['in the bank only', 'in the app only', 'out in the bank only', 'out in the app only', '']);
   assert.ok(html.includes(`All<b>${chipCounts(s.sections).all}</b>`));
-  assert.deepStrictEqual(['match', 'likely', 'compare', ''].map(sectionOf), ['match', 'match', '', '']);
+  assert.deepStrictEqual(['match', 'likely', 'compare', ''].map(sectionOf), ['match', 'match', 'totals', '']);
   const sum = html.slice(html.indexOf('id="bg-sum"'));
   assert.ok(sum.includes(rc(r.gap.apart)));
   assert.doesNotMatch(html, /does not add up/);
@@ -101,14 +101,16 @@ test('part 2: every repair and every nightly check has one row, and each other t
   for (const f of ['bankgap.js', 'calls.js', 'more.js', 'cashbatch.js']) for (const part of ['topUpSection(', 'lookHtml(', 'keysHtml(', 'depositsBox(']) assert.strictEqual(times(src(f), part), 0, `${f}: ${part}`);
 });
 
-test('the line by line check keeps its groups, its save and its Excel list, behind the one upload', () => {
-  const mc = src('moneycheck.js');
-  assert.deepStrictEqual([...new Set([...mc.matchAll(/\['([A-Z])', '/g)].map((m) => m[1]))].sort(), ['A', 'B', 'C', 'D', 'E', 'S', 'W'], 'its seven groups');
-  for (const id of ['mc-seen', 'mc-csv', 'mc-recall', 'mc-outsave']) assert.ok(mc.includes(id), id);
+test('2.92.4: one statement, one list: the line by line check is only Totals and Excel (no groups, no save, no Record all)', () => {
+  const mc = src('moneycheck.js').replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, ''); // its code, not its comments
+  for (const gone of ['renderMoney', 'mc-seen', 'mc-recall', 'mcRow', 'adminMarkSeen', 'Save this check', 'data-mcdealt']) assert.ok(!mc.includes(gone), gone);
+  for (const kept of ['export async function pdfRows', 'export const outLinesOf', 'export const statementOf', 'export async function saveOutLines', 'export function withSecond', 'export async function depositsBox']) assert.ok(mc.includes(kept), kept);
   const up = fn('bankgap.js', 'upload');
-  assert.ok(up.indexOf('await check(parsed)') < up.indexOf("'adminSaveBankLines'"), 'compared before the lines are kept, as it was');
-  assert.ok(up.indexOf("'adminSaveBankLines'") < up.indexOf('saveOutLines(parsed)'));
-  assert.match(fn('bankgap.js', 'check'), /roster\('reconcile'/);
+  assert.ok(up.indexOf("'adminSaveBankLines'") < up.indexOf('saveOutLines(parsed)'), 'kept first, then its money out');
+  assert.ok(up.indexOf("'adminSaveBankLines'") < up.indexOf('fileTotals(parsed)'), 'a file that cannot be kept: its totals from the file');
+  assert.match(fn('bankgap.js', 'fileTotals'), /roster\('reconcile', \{ parsed \}/);
+  assert.match(fn('bankgap.js', 'totals'), /roster\('reconcile', \{ id: g\.id \}/, 'a kept statement: its totals from the saved lines');
+  for (const f of ['bankgap.js', 'moneycheck.js', 'stmttotals.js', 'ticks.js']) assert.doesNotMatch(src(f), /'adminMarkSeen'|Save this check \(/, `${f}: no Save this check`);
 });
 
 test('Money: four parts, each tool once, every contribution opens its full card, and the old names still open their place', () => {

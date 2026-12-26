@@ -5,6 +5,8 @@
 // call as when it is done on its own, so it goes through the same approvals. Checked here with the server's own code and the small
 // in-memory store (memdb.mjs): each line recorded for its member is its own payment that a different admin must confirm, and each
 // "Dealt with…" line is saved and logged on its own. Every name, number and amount is invented.
+// 2.92.4 (one statement, one list): the money check's list is gone with its "Dealt with N ticked…"; This statement's "Add a note"
+// (bankgap.js noteKey) saves the same note, one line at a time, so the server part is checked with that line's shape here.
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
@@ -29,9 +31,7 @@ test('Tick all: the bar says how many are ticked; the buttons carry the count', 
   assert.match(T.tickBarHtml('likely', 4, 2), /data-tickbar="likely".*2 of 4 ticked.*data-tickall="likely">Tick all</s);
   assert.deepStrictEqual([T.tieLabel(0), T.tieLabel(12)], ['Tie the ticked ones', 'Tie 12 ticked']);
   assert.deepStrictEqual([T.undoLabel(0), T.undoLabel(3)], ['Undo the ticked ones', 'Undo 3 ticked']);
-  assert.deepStrictEqual([T.dealtLabel(0), T.dealtLabel(4)], ['Dealt with the ticked…', 'Dealt with 4 ticked…']);
-  assert.deepStrictEqual(['A', 'B', 'C', 'D', 'E', 'W', 'S'].map((k) => T.mcTickable(k, 2)), [true, true, true, true, true, false, false], 'never "waiting for a check" or "dealt with before"');
-  assert.strictEqual(T.mcTickable('A', 1), false);
+  assert.strictEqual('dealtLabel' in T, false, '2.92.4: the money check\'s "Dealt with N ticked…" went with its list');
 });
 
 test('Tick all ticks every box that can be ticked (never a disabled one), Untick all unticks; the count follows', () => {
@@ -81,17 +81,13 @@ test('Bank vs app: the record buttons say what one tap does; "each for its membe
 });
 
 test('the pages send each ticked item with its own call, one by one (no new server call, no fewer approvals)', () => {
-  const acts = page('bankacts.js'), mc = page('moneycheck.js'), cp = page('copies.js');
+  const acts = page('bankacts.js'), cp = page('copies.js');
   assert.match(acts, /for \(const x of list\) \{\s*try \{ const r = await run\('adminRecordFromStatement', eachSend\(x\), false\)/, 'each line its own payment');
   assert.match(acts, /on\('data-bgeach', \(\) => recordEach\(rowOf, again\)\)/);
-  assert.match(mc, /try \{ await run\('adminSettleLines', \{ lines: \[dealtLine\(x, note\)\] \}, false\)/, 'each line saved and logged on its own');
-  assert.match(mc, /run\('adminSettleLines', \{ lines: \[dealtLine\(x, note\)\] \}, 'Saving…'\)/, 'the single "Dealt with…" sends the same');
+  assert.match(page('bankgap.js'), /run\('adminSettleLines', \{ lines: \[\{ key, d: x\.d, desc:/, '2.92.4: a note is saved one line at a time (This statement, Add a note)');
   assert.match(cp, /adminUndoRobotCopies', \{ nos, dryRun: true \}/, 'copies: the dry run first, as before');
   assert.match(page('bankgap.js'), /adminTieAsk', \{ ties: ticked\.map/, 'likely ties: one ask, a different full admin approves');
   assert.match(page('sw.js'), /'ticks\.js'/);
-  assert.deepStrictEqual(T.dealtLine({ key: 'L1', date: '2026-12-01', line: 'INVENTED', amount: 75, bp: 'BP-0001' }, 'Kept by the fund'), { key: 'L1', d: '2026-12-01', desc: 'INVENTED', amount: 75, bp: 'BP-0001', note: 'Kept by the fund' });
-  assert.strictEqual(T.dealtWords(3, []), 'Note saved on 3 lines.');
-  assert.strictEqual(T.dealtWords(1, ['Unknown line.']), 'Note saved on 1 line. 1 not saved: Unknown line.');
 });
 
 /* ---------------- with the server's own code ---------------- */
@@ -133,9 +129,11 @@ test('"Record each for its member": each line is its own payment, waiting for a 
   assert.strictEqual(pick('payments').length, 2);
 });
 
+// What This statement's "Add a note" sends for one bank line (bankgap.js; was the money check's dealtLine).
+const noteLine = (x, note) => ({ key: x.key, d: x.date, desc: x.line, amount: x.amount, bp: x.bp, note });
 test('"Dealt with…" on several ticked lines: each line saved with the note, and each logged on its own', async () => {
   const rows = [{ key: L1.key, date: L1.d, line: L1.desc, amount: 75, bp: 'BP-0001' }, { key: L2.key, date: L2.d, line: L2.desc, amount: 150, bp: '' }];
-  for (const x of rows) await adminSettleLines(as('two', { lines: [T.dealtLine(x, 'Kept by the fund, invented')] }));
+  for (const x of rows) await adminSettleLines(as('two', { lines: [noteLine(x, 'Kept by the fund, invented')] }));
   const saved = pick('statementLines');
   assert.deepStrictEqual(saved.map((l) => [l.key, l.note, l.by]).sort(), [[L1.key, 'Kept by the fund, invented', 'Admin two'], [L2.key, 'Kept by the fund, invented', 'Admin two']].sort());
   const logs = pick('log').filter((l) => /lines dealt with/.test(JSON.stringify(l)));

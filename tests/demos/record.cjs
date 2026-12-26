@@ -671,9 +671,10 @@ const ADMIN = {
     await d.say('Tap Money, then Bank and fixes.'); await d.tap('#botnav [data-nav="calls"]');
     await d.tap('#app [data-go="bankgap"]');
     await d.say('Choose the statement (the PDF or the CSV file) from Capitec. It is read on this phone.', 3200);
-    await d.tap('label[for="bg-f"]', { files: '#bg-f' }); await d.wait(900); await d.tap('#mc-fold > summary');
-    await d.scroll('#mc-out >> text=/member known, not recorded/'); await d.say('The app compares it with what it has: money in the bank but not in the app, and the other way round.', 4600);
-    await d.scroll('#mc-seen'); await d.say('Payments it finds are marked "in the bank", so To do can confirm them in one go, when you save the check.', 5000);
+    await d.tap('label[for="bg-f"]', { files: '#bg-f' }); await d.wait(900);
+    await d.see('.bghead'); await d.say('Every line is kept. The list shows what to do, line by line: Confirm, Say who paid, Match, Put right and Money out.', 5000);
+    await d.tap('#mc-fold > summary'); await d.scroll('#mc-out >> text=/Everything received/'); await d.say('Under the list, Totals and Excel: joining fees and contributions, the bank against the app.', 4600);
+    await d.scroll('#mc-csv'); await d.say('Download the work list: every line of the statement, for Excel.', 3400);
     await d.top(); await d.tap('.bxtabs [data-go="fixmoney"]'); await d.scroll('#dep .dep summary'); await d.say('Under Checks on all records: money in the bank that is not linked to a member.', 3000);
     await d.tap('#dep .dep summary'); await d.tap('[data-link]'); await d.say('Tap Link to member, type the BP number, then Show.', 2800);
     await d.type('.rec input', '104'); await d.tap('.rec .row .mini');
@@ -699,8 +700,8 @@ const ADMIN = {
     await d.say('Or tick lines, then Record the ticked lines. One line for several members? Split it. The amounts must add up to the bank line.', 5200);
     await d.tap('input[name="bg-one"][value="split"]'); await d.tap('#ask-ok'); await d.pg.waitForSelector('#bs-rows'); await d.say('Each member gets a payment for their share, for a different admin to confirm.', 3600); await d.tap('#ask-no');
     await d.tap('[data-bggrp="unknown"] .bxd > summary'); await d.scroll('[data-bggrp="unknown"] [data-bgpark]'); await d.say('Payer not known yet? Park it with a note: who it might be, and who you asked. No money moves.', 4800);
-    await d.tap('[data-bxsec="twice"] > summary'); await d.tap('[data-bggrp="outApp"] .bxd > summary'); await d.scroll('[data-bggrp="outApp"] [data-bgcorrect]'); await d.say('Money out typed twice: Reject. The wrong amount: Correct it to the bank line. A different full admin approves.', 5200);
-    await d.tap('[data-bxsec="out"] > summary'); await d.tap('[data-bggrp="outBank"] .bxd > summary'); await d.scroll('[data-bggrp="outBank"] [data-go="fixmoney"]'); await d.say('Money out not in the ledger: tap Write it down.', 3000);
+    await d.tap('[data-bxsec="out"] > summary'); await d.tap('[data-bggrp="outApp"] .bxd > summary'); await d.scroll('[data-bggrp="outApp"] [data-bgcorrect]'); await d.say('Money out typed twice: Reject. The wrong amount: Correct it to the bank line. A different full admin approves.', 5200);
+    await d.tap('[data-bggrp="outBank"] .bxd > summary'); await d.scroll('[data-bggrp="outBank"] [data-go="fixmoney"]'); await d.say('Money out not in the ledger: tap Write it down.', 3000);
     await d.tap('#bg-exp > summary'); await d.tap('[data-bggrp="app"] .bxd > summary'); await d.scroll('[data-bgback]'); await d.say('Tied by the app, but wrong? Tap Put back. The app then leaves that line to you.', 4000);
     await d.scroll('#bg-sum .bgbar'); await d.end('The bar fills up as each group is explained. Then the top turns green: Bank and app agree.');
   } },

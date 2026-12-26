@@ -170,7 +170,10 @@ const actions = {
     if (d.op === 'calls') return R.calls(list, (d.open ? Object.keys(docs).filter((k) => k.startsWith(`${P}/calls/`) && docs[k].open).map((k) => docs[k].id) : d.ids || []).map((id) => docs[`${P}/calls/${id}`]).filter(Boolean).map((c) => ({ ...c, openedAt: toD(c.openedAt), due: toD(c.due) })), soc, d);
     if (d.op === 'reconcile') {
       const { reconcile } = await import('../../supabase/functions/api/lib/reconcile.js');
-      const figures = actions.adminMoneyFigures, parsed = R.statement(d.parsed);
+      // 2.92.4: Totals and Excel of a saved statement (id): the made-up statement of adminBankGap below, as the server reads it back.
+      const { savedParsed } = await import('../../supabase/functions/api/lib/stmthints.js');
+      const saved = async () => { const { lines, closing } = await statementLines(); return savedParsed({ from: '2026-12-01', to: '2026-12-20', opening: 35818.82, closing, keys: lines.map((l) => l.key) }, new Map(lines.map((l) => [l.key, l]))); };
+      const figures = actions.adminMoneyFigures, parsed = d.id ? await saved() : R.statement(d.parsed);
       return { figures, result: reconcile({ parsed, figures, roster: list, coverFrom: figures.coverFrom || parsed.from }) };
     }
     return { ok: true };
@@ -277,16 +280,8 @@ const actions = {
   adminBankGap: async () => {
     const { bankGap } = await import('../../supabase/functions/api/lib/bankgap.js');
     const { forScreen } = await import('../../supabase/functions/api/lib/adminbankgap.js');
-    const { lineKey } = await import('../../supabase/functions/api/lib/reconcile.js');
-    let bal = 3581882;
-    const rows = [['2026-12-02', 75, 0, 0, 'PAYMENT RECEIVED BP0101 MADEUP'], ['2026-12-03', 80, 0, 5, 'CASH DEPOSIT BP0103 TOWN'], ['2026-12-04', 75, 0, 0, 'PAYMENT RECEIVED BP0101 MADEUP'],
-      ['2026-12-05', 75, 0, 0, 'PAYMENT RECEIVED S MADEUPNAME'], ['2026-12-06', 150, 0, 0, 'PAYMENT RECEIVED BP0105 MADEUP'], ['2026-12-07', 75, 0, 0, 'IMMEDIATE PAYMENT SOMEONE'],
-      ['2026-12-08', 0, 400, 0, 'TRANSFER PRINTING'], ['2026-12-09', 75, 0, 0, 'PAYMENT RECEIVED BP0104'], ['2026-12-10', 150, 0, 0, 'PAYMENT RECEIVED BP0106 BP0107'],
-      // 2.58.0 (R2): a line parked with a note, and a line whose payment was undone.
-      ['2026-12-11', 50, 0, 0, 'PAYMENT RECEIVED INVENTED COUSIN'], ['2026-12-13', 65, 0, 0, 'PAYMENT RECEIVED BP0109'],
-      // 2.59.0 (R3): a member's cellphone number, a payer the app learned, and a line only Claude tied (from the slip).
-      ['2026-12-14', 75, 0, 0, 'PAYMENT RECEIVED 072 555 0188'], ['2026-12-15', 75, 0, 0, 'IMMEDIATE PAYMENT N INVENTEDMOM'], ['2026-12-16', 225, 0, 0, 'CASH DEPOSIT TOWN']];
-    const lines = rows.map(([d, i, o, f, desc]) => { bal += Math.round(i * 100) - Math.round(o * 100) - Math.round(f * 100); const l = { d, in: i, out: o, fee: f, bal: bal / 100, desc }; return { ...l, key: lineKey(l) }; });
+    const { withHints } = await import('../../supabase/functions/api/lib/stmthints.js');
+    const { lines, closing } = await statementLines();
     lines[9].park = { note: 'Same surname as a member; not sure which one', who: 'A cousin of BP-0102?', asked: 'Admins group', by: 'Admin Two', at: new Date('2026-12-14T08:00:00Z') };
     const pay = (no, bp, amount, paidOn, status = 'confirmed') => ({ no, bp, amount, paidOn, status, method: 'EFT / app' });
     const ps = [pay('P-0501', 'BP-0101', 75, '2026-12-02'), pay('P-0502', 'BP-0103', 75, '2026-12-03'), pay('P-0503', 'BP-0101', 75, '2026-12-04', 'to-check'),
@@ -294,15 +289,16 @@ const actions = {
       pay('P-0507', 'BP-0106', 75, '2026-12-10'), pay('P-0508', 'BP-0107', 75, '2026-12-10'), pay('P-0509', 'BP-0109', 65, '2026-12-13', 'undone'),
       pay('P-0510', 'BP-0110', 75, '2026-12-14'), pay('P-0511', 'BP-0111', 75, '2026-12-15'), pay('P-0512', 'BP-0112', 225, '2026-12-11')];
     const ent = (p) => ({ id: `pay-${p.no}`, dir: 'in', kind: 'payment', amount: p.amount, day: p.paidOn, ref: p.no, bp: p.bp });
-    const g = bankGap({ statement: { id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', opening: 35818.82, closing: bal / 100 }, lines,
+    const g = bankGap({ statement: { id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', opening: 35818.82, closing }, lines,
       entries: ps.filter((p) => p.status !== 'to-check').map(ent).concat([{ id: 'pay-P-0509-undo', dir: 'in', kind: 'payment', amount: -65, day: '2026-12-14', ref: 'P-0509' },
         { id: 'oth-M-0009', dir: 'out', kind: 'other', amount: 200, day: '2026-12-12', ref: 'M-0009' }]),
       others: [{ no: 'M-0009', dir: 'out', amount: 200, day: '2026-12-12', status: 'confirmed' }],
-      payments: ps, ties: [{ key: lines[0].key, payNos: ['P-0501'], how: 'app', rule: 't0' }, { key: lines[1].key, payNos: ['P-0502'], how: 'admin' }, { key: lines[10].key, payNos: ['P-0509'], how: 'admin' }],
+      payments: ps, ties: [{ key: lines[0].key, payNos: ['P-0501'], how: 'app', rule: 't0' }, { key: lines[1].key, payNos: ['P-0502'], how: 'admin' }, { key: lines[10].key, payNos: ['P-0509'], how: 'admin' },
+        { key: lines[16].key, payNos: [], note: 'Bank interest, invented' }], // 2.92.4: a note an admin saved (Explained, with Take the note off)
       people: [{ bp: 'BP-0102', n: 'Sipho', s: 'Madeupname' }, { bp: 'BP-0110', n: 'Lindiwe', s: 'Madeup', c: '0725550188' }],
       memory: new Map([['INVENTEDMOM N', [{ bp: 'BP-0111', n: 3, last: '2026-11-15' }]]]) });
     return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: lines.length }, { id: '2026-11-01_2026-11-30', from: '2026-11-01', to: '2026-11-30', lines: 0 }],
-      gap: forScreen(g, false, new Map(lines.map((l) => [l.key, l]))),
+      gap: hinted(forScreen(g, false, new Map(lines.map((l) => [l.key, l]))), withHints),
       suggest: [{ key: lines[13].key, keys: [lines[13].key], payNos: ['P-0512'], by: 'Claude for Owner', why: 'R225 on the slip and the line, branch 4471 on both, 5 days apart' }] };
   },
   adminTieAsk: { ok: true, waiting: true, no: 'F-0014', asked: 1, refused: [] },
@@ -330,4 +326,25 @@ const actions = {
       { bp: 'BP-0102', n: 'Sipho', s: 'Ndlovu', c: '', lines: 2, without: 1, lastHad: false }, { bp: 'BP-0104', n: 'Jabu', s: 'Nkosi', c: '0721234563', lines: 5, without: 1, lastHad: true }] },
   adminPopiaStats: { version: '2026-11-20', rulesVersion: '2026-11-27', accepted: 214, rulesAccepted: 220, active: 337, waiting: 0, admins: [{ name: 'Owner', ok: true, when: Date.now() }, { name: 'Helper', ok: false }], missing: [{ bp: 'BP-0104', name: 'Jabu Nkosi', cell: '0721234563', privacy: true, rules: false }, { bp: 'BP-0105', name: 'Thandi Zulu', cell: '0721234564', privacy: false, rules: false }] },
 };
+/**
+ * The made-up statement of Bank and fixes (1 to 20 Dec 2026): its lines with their keys and the closing balance. 2.92.4: two lines for
+ * the hints of Say who paid (a second joining fee of BP-0108, whose fee is paid; R40 from BP-0113) and a line an admin saved a note on.
+ */
+async function statementLines() {
+  const { lineKey } = await import('../../supabase/functions/api/lib/reconcile.js');
+  let bal = 3581882;
+  const rows = [['2026-12-02', 75, 0, 0, 'PAYMENT RECEIVED BP0101 MADEUP'], ['2026-12-03', 80, 0, 5, 'CASH DEPOSIT BP0103 TOWN'], ['2026-12-04', 75, 0, 0, 'PAYMENT RECEIVED BP0101 MADEUP'],
+    ['2026-12-05', 75, 0, 0, 'PAYMENT RECEIVED S MADEUPNAME'], ['2026-12-06', 150, 0, 0, 'PAYMENT RECEIVED BP0105 MADEUP'], ['2026-12-07', 75, 0, 0, 'IMMEDIATE PAYMENT SOMEONE'],
+    ['2026-12-08', 0, 400, 0, 'TRANSFER PRINTING'], ['2026-12-09', 75, 0, 0, 'PAYMENT RECEIVED BP0104'], ['2026-12-10', 150, 0, 0, 'PAYMENT RECEIVED BP0106 BP0107'],
+    // 2.58.0 (R2): a line parked with a note, and a line whose payment was undone.
+    ['2026-12-11', 50, 0, 0, 'PAYMENT RECEIVED INVENTED COUSIN'], ['2026-12-13', 65, 0, 0, 'PAYMENT RECEIVED BP0109'],
+    // 2.59.0 (R3): a member's cellphone number, a payer the app learned, and a line only Claude tied (from the slip).
+    ['2026-12-14', 75, 0, 0, 'PAYMENT RECEIVED 072 555 0188'], ['2026-12-15', 75, 0, 0, 'IMMEDIATE PAYMENT N INVENTEDMOM'], ['2026-12-16', 225, 0, 0, 'CASH DEPOSIT TOWN'],
+    // 2.92.4: "Paid twice?" and "Odd amount" (lib/stmthints.js), and a line with an admin's note.
+    ['2026-12-17', 65, 0, 0, 'PAYMENT RECEIVED BP0108 MADEUP'], ['2026-12-18', 40, 0, 0, 'PAYMENT RECEIVED BP0113 MADEUP'], ['2026-12-19', 12.5, 0, 0, 'INTEREST RECEIVED']];
+  const lines = rows.map(([d, i, o, f, desc]) => { bal += Math.round(i * 100) - Math.round(o * 100) - Math.round(f * 100); const l = { d, in: i, out: o, fee: f, bal: bal / 100, desc }; return { ...l, key: lineKey(l) }; });
+  return { lines, closing: bal / 100 };
+}
+/** 2.92.4: the hints the server puts on Say who paid rows (adminBankGap), with made-up members: BP-0108's joining fee is paid. */
+const hinted = (gap, withHints) => ({ ...gap, groups: withHints(gap.groups, [{ bp: 'BP-0108', regFee: { status: 'paid' } }, { bp: 'BP-0113', regFee: { status: 'paid' } }], { regFee: 65, levy: 75 }) });
 module.exports = { docs, actions, SID, P };
