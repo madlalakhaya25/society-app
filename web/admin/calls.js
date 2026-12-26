@@ -5,9 +5,9 @@
 // and Admins.
 import { db, collection, query, where, orderBy, limit, getDocs, admin } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, nameCase, first } from './format.js';
-import { $, sp, S, full } from './state.js';
+import { $, sp, S, full, superAdmin } from './state.js';
 import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck } from './shell.js';
-import { addMemberAsk, roleWord, removedLabel } from './adminux.js';
+import { addMemberAsk, roleWord, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
 import { ring } from './todo.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
@@ -266,8 +266,15 @@ export async function adminsView() {
   const google = !(admin.session && admin.session.pin);
   const pinBtn = (a) => (a.email === S.me.email ? (google ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">New PIN</button>` : '')
     : S.me.owner ? `<button class="mini alt" type="button" data-pin="${esc(a.email)}" data-name="${esc(a.name)}">Reset PIN</button>` : '');
-  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b> · ${esc(a.email)} · ${esc(roleWord(a.role))}${a.bp ? ` · member ${esc(a.bp)}` : ''}${a.hasPin ? ' · has a PIN' : ''}</span><span>${pinBtn(a)}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
+  // 2.88.9: "(away until …)" next to a full admin a super admin marked away (only here; Approvals shows only the numbers).
+  const away = (a) => (a.role === 'full' ? awayUntil(a) : '');
+  const backBtn = (a) => (superAdmin() && away(a) ? ` <button class="mini alt" type="button" data-awayback="${esc(a.email)}">Back now</button>` : '');
+  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b>${away(a) ? ` <span class="muted">(away until ${esc(fmtDate(`${away(a)}T12:00:00`))})</span>` : ''} · ${esc(a.email)} · ${esc(roleWord(a.role))}${a.bp ? ` · member ${esc(a.bp)}` : ''}${a.hasPin ? ' · has a PIN' : ''}</span><span>${pinBtn(a)}${backBtn(a)}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
     <div id="pin-out"></div>
+    ${superAdmin() && rows.some((a) => a.role === 'full') ? `<details class="card fold"><summary><h2>Mark an admin away</h2></summary><p class="muted">While an admin is away, Claude's proposals do not count them as an admin who can confirm, so the warnings say who can really confirm. They can still sign in and do everything. It ends by itself after the day you choose (at most ${AWAY_MAX_DAYS} days ahead).</p>
+      <label for="aw-e">Admin</label><select id="aw-e">${rows.filter((a) => a.role === 'full').map((a) => `<option value="${esc(a.email)}">${esc(a.name)}</option>`).join('')}</select>
+      <label for="aw-d">Away until (the last day away)</label><input id="aw-d" type="date" min="${esc(saToday())}" max="${esc(awayLast())}">
+      <button class="btn" type="button" id="aw-go">Mark away</button></details>` : ''}
     ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Tick 2 to 5 full admins. Any 2 of the people ticked must approve a payout to a family before the money is sent (both, when 2 are ticked). A change to this list waits 48 hours, unless a second owner confirms it.</p>
       ${rows.filter((a) => a.role === 'full').map((a) => `<label class="check"><input type="checkbox" data-appr="${esc(a.email)}" ${approvers().some((x) => x.email === a.email) ? 'checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}
       <button class="btn" type="button" id="ap-go">Save</button></div>` : ''}
@@ -291,4 +298,11 @@ export async function adminsView() {
     wireCopy($('pin-out'));
   }, (e) => toast(e.message, 'err'))); });
   $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.'); adminsView(); }, (e) => toast(e.message, 'err'))); });
+  // 2.88.9: a super admin marks a full admin away until a day, or back now (the server checks the day and logs it).
+  if ($('aw-go')) $('aw-go').onclick = () => {
+    const until = $('aw-d').value;
+    if (!until) return toast('Choose the last day they are away.');
+    twoStep($('aw-go'), () => run('adminSetAway', { email: $('aw-e').value, until }, 'Saving…').then(() => { toast('Marked away. They can still sign in and act.'); adminsView(); }, (e) => toast(e.message, 'err')));
+  };
+  $('app').querySelectorAll('[data-awayback]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAway', { email: b.dataset.awayback, until: null }, 'Saving…').then(() => { toast('Marked back.'); adminsView(); }, (e) => toast(e.message, 'err'))); });
 }

@@ -9,6 +9,8 @@
 // go first in the next call, so one tap still sends every row. Claude's proposals go 10 at a time (each is checked against every bank
 // record again), so the page says how far it is more often. When a call fails all the same (no signal, or the server stopped), the page
 // reads the inbox again and says what really happened (afterStopText): "23 of 82 accepted before the server stopped; 59 left".
+// 2.88.9: Take back my accept (step 'unaccept') goes in batches of 25, as Accept and Turn down; it reads no bank record, so Claude's
+// proposals are not held to 10 a batch for it.
 // Pure (no page access): the unit tests check it.
 
 /** The limits the server sends with the inbox (adminApprovals limits), or the same numbers when they are missing. */
@@ -16,7 +18,7 @@ const lims = (l = {}) => ({ step: Number(l.step) > 0 ? Number(l.step) : 25, mone
   heavy: Number(l.heavy) > 0 ? Number(l.heavy) : HEAVY });
 /** 2.88.3: a batch with any of Claude's proposals in it holds at most this many (each one reads every bank record to be checked again). */
 export const HEAVY = 10;
-const isHeavy = (r) => !!r && r.group === 'prop';
+const isHeavy = (r, step = '') => !!r && r.group === 'prop' && step !== 'unaccept';
 
 /**
  * The keys to send, in batches the server accepts: [[key, ...], ...]. rows: [{ key, changes: 'money' | 'records' | 'notes' }], in the
@@ -29,18 +31,18 @@ export function batchesOf(step, rows, limits) {
   for (const r of rows || []) {
     if (!r || !r.key || seen.has(r.key)) continue;
     seen.add(r.key);
-    const m = step === 'confirm' && r.changes === 'money' ? 1 : 0, h = heavy || isHeavy(r);
+    const m = step === 'confirm' && r.changes === 'money' ? 1 : 0, h = heavy || isHeavy(r, step);
     const most = Math.min(step === 'confirm' ? l.records : l.step, h ? l.heavy : Infinity);
     const full = cur.length >= most || (step === 'confirm' && money + m > l.money);
     if (full && cur.length) { out.push(cur); cur = []; money = 0; heavy = false; }
-    cur.push(r.key); money += m; heavy = heavy || isHeavy(r);
+    cur.push(r.key); money += m; heavy = heavy || isHeavy(r, step);
   }
   if (cur.length) out.push(cur);
   return out;
 }
 
-const ING = { accept: 'Accepting', confirm: 'Confirming', reject: 'Turning down' };
-const ED = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down' };
+const ING = { accept: 'Accepting', confirm: 'Confirming', reject: 'Turning down', unaccept: 'Taking back' };
+const ED = { accept: 'accepted', confirm: 'confirmed', reject: 'turned down', unaccept: 'taken back' };
 /** "Accepting 26–50 of 82…" (one batch only: "Accepting 7…"). */
 export function busyText(step, from, to, n) {
   return n <= to - from + 1 ? `${ING[step] || 'Sending'} ${n}…` : `${ING[step] || 'Sending'} ${from}–${to} of ${n}…`;
@@ -96,6 +98,7 @@ export function doneNow(step, row) {
   if (!row) return true;
   if (step === 'accept') return row.next !== 'accept' || ['yours', 'waiting', 'confirm'].includes(row.state);
   if (step === 'confirm') return row.next !== 'confirm';
+  if (step === 'unaccept') return row.next === 'accept'; // 2.88.9: back to proposed
   return false; // turned down: the row is gone
 }
 

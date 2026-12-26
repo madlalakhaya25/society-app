@@ -12,6 +12,7 @@ import { asAdmin, log } from './adminauth.js';
 import { maybeApplyHolds } from './adminmembers.js';
 import { RULES_VERSION, RULES_NEW, RULES_WAIT_FROM, rulesAccepted } from './rules.js';
 import { adminChangeWaits, propose, applyIfDue } from './guard.js';
+import { cleanAwayUntil } from './proposals.js';
 
 export * from './adminauth.js';
 export * from './adminpay.js';
@@ -114,6 +115,37 @@ export const adminSetAdmin = onCall(async (req) => {
     await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}${own ? `, own membership ${own}` : own === '' ? ', not a member' : ''}`);
   }
   return { ok: true };
+});
+
+/**
+ * 2.88.9, "Mark an admin away" (26 Dec 2026: the third admin is away for days, and the warnings counted him as one who could confirm
+ * Claude's proposals). A super admin (a person) marks a full admin away until a day at most 30 days ahead, or back now:
+ * { email, until: 'yyyy-mm-dd' | null }. Kept on the admin's record as away: { until, by, at } and logged. While marked, that admin is
+ * not counted as one who could confirm (proposals.js confirmersOf, and so the stuck rule), so the warnings say how it really is. It is
+ * only a count: the admin still signs in and does everything as before. It ends by itself after that day. Only this call sets it: a
+ * super admin switches it; no code ever does.
+ */
+export const adminSetAway = onCall(async (req) => {
+  const { sid, email, until } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can mark an admin away.');
+  const e = String(email || '').trim().toLowerCase();
+  if (!/^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/.test(e)) fail('Choose the admin.');
+  const ref = db().doc(`societies/${sid}/admins/${e}`);
+  const back = until == null || until === '';
+  const day = back ? null : cleanAwayUntil(until);
+  if (day && day.error) fail(day.error);
+  const name = await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data();
+    if (!cur) fail('Admin not found.');
+    if (cur.role !== 'full') fail('Only a full admin can be marked away (limited admins never confirm anything).');
+    if (back && !cur.away) fail(`${cur.name || e} is not marked away.`);
+    tx.update(ref, { away: back ? null : { until: day.until, by: admin.name, at: new Date() } });
+    return cur.name || e;
+  });
+  await log(sid, admin, back ? 'Marked an admin back' : 'Marked an admin away', back ? `${name}: counted again as an admin who can confirm`
+    : `${name}: away until ${day.until}. Not counted as an admin who can confirm until then; they can still sign in and do everything`);
+  return { ok: true, until: back ? null : day.until };
 });
 
 /**

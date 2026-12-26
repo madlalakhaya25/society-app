@@ -17,9 +17,12 @@
 // done card says so (Claude proposes tying them next).
 // 2.87.1: setting a method has its own limits (300 waiting, 300 made a day), shown on their own line. Super admins can switch on the
 // clean-up limits next to the switch (higher limits for at most 30 days; they end by themselves).
+// 2.88.9 (26 Dec 2026: the owner accepted Q-0150 to Q-0167, and only the away third admin could confirm them): the admin who accepted one
+// can take the accept back ("Take back my accept"); a super admin can take back another admin's accept, with a reason. It waits to be
+// accepted again, by anyone. The server checks it again and logs it.
 import { esc, fmtWhen, fmtDate, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
-import { mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js';
+import { mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from './propwait.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
 
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
@@ -134,6 +137,13 @@ function cardHtml(p) {
       ${p.mayOverride ? overrideHtml(p, opened) : `<label class="check"><input type="checkbox" data-qptick="${esc(p.no)}"${opened ? '' : ' disabled'}><span>Tick to confirm with others</span></label>
         <button class="btn" type="button" data-qpconfirm="${esc(p.no)}"${opened ? '' : ' disabled'}>Confirm</button>`}`;
   }
+  // 2.88.9: take the accept back (the server's mayUnaccept: 'own', or 'super' with a reason).
+  if (p.statusNow === 'accepted' && p.mayUnaccept === 'own') acts += `<button class="btn alt" type="button" data-qpunaccept="${esc(p.no)}">Take back my accept</button><p class="muted">It waits to be accepted again, by any full admin.</p>`;
+  if (p.statusNow === 'accepted' && p.mayUnaccept === 'super') {
+    acts += `<details class="acc"><summary><span>Take back this accept</span></summary><p class="muted">As a super admin you can take back another admin's accept, so a different admin can accept it. Your reason is kept in the log.</p>
+      <label for="qpu-${esc(p.no)}">Why (at least ${OVERRIDE_MIN} letters)</label><input id="qpu-${esc(p.no)}" maxlength="160" autocomplete="off">
+      <button class="btn alt" type="button" data-qpunaccept="${esc(p.no)}" data-super="1">Take back this accept</button></details>`;
+  }
   if (['proposed', 'accepted'].includes(p.statusNow)) {
     acts += `<details class="acc"><summary><span>Not right</span></summary>${CHIPS.map(([k, label]) => `<button class="btn alt sm" type="button" data-qpreject="${esc(p.no)}" data-chip="${k}">${label}</button>`).join(' ')}
       <label for="qpn-${esc(p.no)}">Note (optional)</label><input id="qpn-${esc(p.no)}" maxlength="160" autocomplete="off"></details>`;
@@ -194,6 +204,13 @@ function wire(o) {
   box.querySelectorAll('[data-qpreject]').forEach((b) => {
     b.onclick = () => twoStep(b, () => run('adminProposalDecide', { step: 'reject', no: b.dataset.qpreject, chip: b.dataset.chip, note: ($(`qpn-${b.dataset.qpreject}`) || {}).value || '' }, 'Saving…')
       .then(() => { toast('Turned down. Nothing changed.', 'ok'); again(); }, failed));
+  });
+  box.querySelectorAll('[data-qpunaccept]').forEach((b) => {
+    b.onclick = () => {
+      const no = b.dataset.qpunaccept, why = b.dataset.super ? (($(`qpu-${no}`) || {}).value || '').trim() : '';
+      if (b.dataset.super) { const bad = unacceptProblem(why); if (bad) return toast(bad, 'err'); }
+      twoStep(b, () => run('adminProposalDecide', { step: 'unaccept', no, ...(why ? { why } : {}) }, 'Saving…').then(() => { toast('Accept taken back. It waits to be accepted again.', 'ok'); again(); }, failed));
+    };
   });
   box.querySelectorAll('[data-qpputback]').forEach((b) => {
     b.onclick = () => {

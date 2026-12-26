@@ -8,6 +8,8 @@
 //                        B's Confirm works only after B opened both (the bank line alone when there is no slip).
 //   adminProposalDecide  full admins (people): accept (A), confirm (B, at most 10 at once) or turn down (with a one-tap reason).
 //                        Everything is checked again at each step; a proposal whose record changed is "out of date" (stale).
+//                        2.88.9: 'unaccept', the admin who accepted it takes the accept back (or a super admin, with a reason): it
+//                        waits to be accepted again, by anyone.
 //   adminProposalPutBack full admins (people): ask to put a confirmed change back within 30 days; the asker is A, a different full
 //                        admin confirms it as B, the same steps.
 //   adminProposalSwitch  super admins: Claude's proposals on or off (why, to switch off), or one kind on or off; 2.87.1: the clean-up
@@ -446,8 +448,11 @@ function mayOf(p, pay, admin, boss, now, admins = null) {
   // 2.85.2: a super admin Claude works for may confirm with a reason, held responsible (mayOverride: the page asks for the reason and the tick).
   const mayOverride = statusNow === 'accepted' && P.mayOverride(asOpened(p, admin), admin, ctx);
   // 2.88.5: how many other full admins could confirm it: if this admin accepts it now (waiting), or as it was accepted. Numbers only.
-  const who = admins && ['proposed', 'accepted'].includes(statusNow) ? P.confirmersOf(p, admins, statusNow === 'proposed' ? admin.email : (p.accepted || {}).byEmail, ctx) : null;
-  return { statusNow, needSlip, mayOverride, who,
+  // 2.88.9: an admin a super admin marked away is not counted (ctx.now: the same time for every row of the list).
+  const who = admins && ['proposed', 'accepted'].includes(statusNow) ? P.confirmersOf(p, admins, statusNow === 'proposed' ? admin.email : (p.accepted || {}).byEmail, { ...ctx, now }) : null;
+  // 2.88.9: may this admin take the accept back: 'own' (they accepted it) or 'super' (a super admin, with a reason), or ''.
+  const mayUnaccept = statusNow === 'accepted' ? P.unacceptWho(p, admin) : '';
+  return { statusNow, needSlip, mayOverride, who, mayUnaccept,
     mayAccept: statusNow === 'proposed' ? P.acceptBlock(p, admin) || 'yes' : '', mayConfirm: statusNow === 'accepted' ? (mayOverride ? 'yes' : P.confirmBlock(asOpened(p, admin), admin, ctx) || 'yes') : '' }; // 'yes' once this admin opens them (the page asks)
 }
 
@@ -488,14 +493,16 @@ export const adminProposals = onCall(async (req) => {
   const payNos = [...new Set(recent.map((p) => (p.target || {}).payNo).filter(Boolean))];
   const pays = new Map((payNos.length ? await db().getAll(...payNos.map((no) => payRef(sid, no))) : []).map((d, i) => [payNos[i], d.data() || null]));
   const rows = recent.map((p) => {
-    const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride, who } = mayOf(p, pay, admin, boss, now, admins);
+    const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride, who, mayUnaccept } = mayOf(p, pay, admin, boss, now, admins);
     // 2.88.5: a count and a flag, never who. Claude (which never accepts) gets it only for accepted ones, so it sees one that is stuck.
     const confirmers = who && (!admin.robot || statusNow === 'accepted') ? { confirmers: who.confirmers, ...(who.onlyOverride ? { onlyOverride: true } : {}), ...(who.overridable ? { overridable: true } : {}) } : {}; // 2.88.8: overridable
     // Claude reads numbers and statuses: never who opened, accepted or decided (no admin's email or name).
     // A put-back's reason is a person's own words: never sent to Claude (the review of #327).
-    const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' ? { reason: p.reason } : {}), status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}), ...(p.result && p.result.tied ? { tied: p.result.tied } : {}), ...(p.result && p.result.held ? { held: p.result.held } : {}) } : p; // 2.86.0: what a move did with the old line
+    // 2.88.9: the take-backs a proposal keeps (unaccepted: when, and whose email) never go to a page or to Claude: a page gets a count.
+    const { unaccepted, ...kept } = p;
+    const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' ? { reason: p.reason } : {}), status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}), ...(p.result && p.result.tied ? { tied: p.result.tied } : {}), ...(p.result && p.result.held ? { held: p.result.held } : {}) } : { ...kept, ...(Array.isArray(unaccepted) && unaccepted.length ? { unacceptedN: unaccepted.length } : {}) }; // 2.86.0: what a move did with the old line
     return { ...shown, statusNow, needSlip, ...((p.change || {}).fromKey ? { needFrom: true } : {}), ...(p.needLine === false ? { needLine: false } : {}), ...(p.needStatement ? { needStatement: true } : {}), words: P.propWords(p), mine: P.openedBy(p, admin.email),
-      mayAccept, mayConfirm, ...(mayOverride ? { mayOverride: true } : {}), ...confirmers, // mayOf: 'yes' once this admin opens them (the page asks)
+      mayAccept, mayConfirm, ...(mayOverride ? { mayOverride: true } : {}), ...(mayUnaccept ? { mayUnaccept } : {}), ...confirmers, // mayOf: 'yes' once this admin opens them (the page asks)
       mayPutBack: p.status === 'confirmed' && (P.kindOf(p.kind) || {}).putBack ? P.putBackBlock(p, now) || 'yes' : '' };
   });
   return { ok: true, on: P.switchedOn(sw), sw: admin.robot ? { on: sw.on === true, kinds: Object.fromEntries(Object.entries(sw.kinds || {}).map(([k, v]) => [k, { on: v.on, auto: !!v.auto }])) } : { on: sw.on === true, by: sw.by || '', at: sw.at || null, why: sw.why || '', kinds: sw.kinds || {} }, kinds: P.kinds().filter((k) => !P.kindOf(k).person).map((k) => ({ kind: k, label: P.kindOf(k).label, on: P.switchedOn(sw, k), changes: P.kindOf(k).changes, ...(P.kindOf(k).defaultOff ? { defaultOff: true } : {}) })),
@@ -758,6 +765,38 @@ async function rejectOne(sid, admin, no, chip, note) {
   return { no, ok: true, status: 'rejected' };
 }
 
+/**
+ * 2.88.9, "Take back your accept" (26 Dec 2026: the owner accepted Q-0150 to Q-0167, which only the away third admin could then confirm).
+ * The admin who accepted one of Claude's proposals that is still accepted (not running, confirmed or turned down) puts it back to
+ * proposed, or a super admin does it for another admin's accept, with a reason. Checked again in the save: the accept and every opening
+ * kept for it are cleared (on the proposal, and the row's openings in Approvals), the take-back is kept on the proposal (unaccepted:
+ * when, and whose email; never sent to a page or to Claude) and logged with the Q number. Any full admin may accept it again, the one
+ * who took it back too. Nothing is made or turned down, so it never counts towards a kind switching itself off (autoOff), and the 7
+ * days it may wait still count from when Claude proposed it. Allowed while Claude's proposals are switched off, as turning one down is.
+ */
+async function unacceptOne(sid, admin, no, why) {
+  const found = (await propRef(sid, no).get()).data();
+  if (!found) fail('Proposal not found.');
+  const prop = await recoverStuck(sid, admin, found); // a confirm that stopped is put right first (made: confirmed; not made: accepted)
+  const first = P.unacceptBlock(prop, admin, why);
+  if (first) fail(first);
+  if (P.isExpired(prop)) await expire(sid, admin, prop);
+  const w = String(why || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  await db().runTransaction(async (tx) => {
+    const aRef = db().doc(`${S(sid)}/approvalOpens/prop_${no}`);
+    const [cur0, open0] = await Promise.all([tx.get(propRef(sid, no)), tx.get(aRef)]);
+    const cur = cur0.data();
+    const block = P.unacceptBlock(cur, admin, why);
+    if (block) fail(block);
+    const other = P.unacceptWho(cur, admin) === 'super', a = cur.accepted || {}, at = new Date();
+    tx.update(propRef(sid, no), { status: 'proposed', accepted: null, opened: [], unaccepted: P.unacceptedNext(cur, admin, at) });
+    // The row's openings in Approvals (approvalOpens) are cleared too; a refusal kept there stays (it is for the version it was about).
+    if (open0.exists) tx.set(aRef, { ...(open0.data() || {}), opened: [] });
+    log(sid, admin, P.UNACCEPT_ACTION, `${no} ${P.propWords(cur)}${other ? `. Accepted by ${a.by || 'an admin'}; taken back by a super admin. Why: ${w}` : ''}. Any full admin may accept it again`, tx);
+  });
+  return { no, ok: true, status: 'proposed' };
+}
+
 /** A kind switches itself off when too many of its changes were put back or turned down as wrong (proposals.js autoOff). Logged. */
 async function autoSwitch(sid, admin, kind) {
   if (!kind || kind === 'putBack') return;
@@ -777,16 +816,17 @@ async function autoSwitch(sid, admin, kind) {
 }
 
 /**
- * Full admins (people): { step: 'accept' | 'confirm' | 'reject', no or nos (confirm: at most 10), chip, note } -> { results: [{ no, ok,
- * status } or { no, ok: false, error }] }. Each one on its own: one that fails says why and the others go on.
+ * Full admins (people): { step: 'accept' | 'confirm' | 'reject' | 'unaccept', no or nos (confirm: at most 10), chip, note, why (2.88.9:
+ * a super admin taking back another admin's accept) } -> { results: [{ no, ok, status } or { no, ok: false, error }] }. Each one on its
+ * own: one that fails says why and the others go on.
  */
 export const adminProposalDecide = onCall(async (req) => {
-  const { sid, step, no, nos, chip, note, override } = req.data || {};
+  const { sid, step, no, nos, chip, note, override, why } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   person(admin);
   const list = [...new Set((Array.isArray(nos) ? nos : [no]).map(String))].filter(Boolean);
   if (!list.length || !list.every((n) => P.PROPOSAL_NO.test(n))) fail('Proposal not found.');
-  if (!['accept', 'confirm', 'reject'].includes(step)) fail('Choose Accept, Confirm or Not right.');
+  if (!['accept', 'confirm', 'reject', 'unaccept'].includes(step)) fail('Choose Accept, Confirm, Not right or Take back my accept.');
   if (list.length > (step === 'confirm' ? P.CONFIRM_MAX : 1)) fail(step === 'confirm' ? `Confirm at most ${P.CONFIRM_MAX} at a time.` : 'One at a time.');
   // 2.85.2: a super admin Claude works for confirms one at a time, with a reason and the tick (P.overrideBlock), held responsible.
   const ov = override != null ? { why: String((override && override.why) || ''), own: !!override && override.own === true } : null;
@@ -797,7 +837,8 @@ export const adminProposalDecide = onCall(async (req) => {
   const results = [];
   for (const n of list) {
     try {
-      results.push(step === 'accept' ? await acceptOne(sid, admin, society, n) : step === 'confirm' ? await confirmOne(sid, admin, society, n, ov, batch) : await rejectOne(sid, admin, n, chip, note));
+      results.push(step === 'accept' ? await acceptOne(sid, admin, society, n) : step === 'confirm' ? await confirmOne(sid, admin, society, n, ov, batch)
+        : step === 'unaccept' ? await unacceptOne(sid, admin, n, why) : await rejectOne(sid, admin, n, chip, note));
     } catch (e) {
       if (list.length === 1) throw e;
       results.push({ no: n, ok: false, error: String((e && e.message) || e).slice(0, 300) });

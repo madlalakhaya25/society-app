@@ -381,15 +381,15 @@ export function openedBy(prop, email) {
  * (A), by confirmBlock's rules about WHO confirms, never what they opened: not A, not the admin Claude works for (unless a super admin's
  * override), not who recorded or added what it corrects, not about their own membership. The owner accepted 17 proposals about payments
  * the second admin recorded, and only the third admin could confirm them; nothing said so before he accepted.
- * admins: the society's admin records (read once a call); only full admins count, and not one marked active: false (there is no away
- * or sick mark on an admin, so an admin who is away still counts). ctx: { bosses, recorders, recorderNames } as for confirmBlock.
+ * admins: the society's admin records (read once a call); only full admins count, and not one marked active: false, nor (2.88.9) one a
+ * super admin marked away until a day not yet past (awayNow). ctx: { bosses, recorders, recorderNames, now } as for confirmBlock.
  * -> { confirmers: how many other full admins could confirm it, onlyOverride: nobody could, but a super admin could with the override
  * (with a reason; 2.88.6: also several with one reason in Approvals), overridable (2.88.8, only when true): a super admin who is not A
  * and did not record it could confirm it with the override, whatever the count }. Numbers and flags only: never who.
  */
 export function confirmersOf(prop, admins, aEmail, ctx = {}) {
-  const a = low(aEmail);
-  const people = (admins || []).filter((x) => x && x.role === 'full' && x.active !== false && x.email && low(x.email) !== a)
+  const a = low(aEmail), now = Number.isFinite(ctx.now) ? ctx.now : Date.now();
+  const people = (admins || []).filter((x) => x && x.role === 'full' && x.active !== false && x.email && low(x.email) !== a && !awayNow(x, now))
     .map((x) => ({ email: low(x.email), name: String(x.name || x.email), role: 'full', super: x.super === true, bp: x.bp || '' }));
   // As if each of them had opened everything: only who they are counts here (the page asks them to open it).
   const p = { ...(prop || {}), status: 'accepted', accepted: { ...((prop || {}).accepted || {}), byEmail: a },
@@ -402,6 +402,78 @@ export function confirmersOf(prop, admins, aEmail, ctx = {}) {
   }
   return { confirmers, onlyOverride: confirmers === 0 && override, ...(override ? { overridable: true } : {}) };
 }
+
+/* ---------------- 2.88.9: an admin marked away, and taking back an accept ---------------- */
+// 26 Dec 2026, 07:07 UTC: the owner accepted Q-0150 to Q-0167 himself, about payments the second admin recorded. Then only the third
+// admin could confirm them, and he is away for days; the warning was amber ("Only one other admin can confirm this") because he counted.
+// It was the second time. His only way out was to turn each one down on its card and have Claude propose it again.
+
+/** A super admin marks a full admin away until a day at most this many days ahead (admins/{email}.away: { until, by, at }). */
+export const AWAY_MAX_DAYS = 30;
+const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * Is this admin marked away now? Until the end of the South African day away.until (a yyyy-mm-dd date); from the day after, the mark
+ * counts for nothing (it ends by itself; nothing needs to clear it). It is only a count (confirmersOf and the stuck rule): an admin
+ * marked away still signs in and does everything as before.
+ */
+export function awayNow(a, now = Date.now()) {
+  const u = String((a && a.away && a.away.until) || '');
+  return DAY_RE.test(u) && saDay(now) <= u;
+}
+/** The yyyy-mm-dd day n days after this one. */
+const plusDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+/**
+ * The day an admin is marked away until, as a super admin sent it: { until } or { error } (pure). A real date, today (South African) or
+ * later, and at most AWAY_MAX_DAYS days ahead.
+ */
+export function cleanAwayUntil(v, now = Date.now()) {
+  const u = String(v == null ? '' : v).trim();
+  if (!DAY_RE.test(u) || saDay(Date.parse(`${u}T12:00:00Z`) || 0) !== u) return { error: 'Choose the day they are back (a date).' };
+  const today = saDay(now), last = plusDays(today, AWAY_MAX_DAYS);
+  if (u < today) return { error: 'That day is past. Choose today or a later day.' };
+  if (u > last) return { error: `At most ${AWAY_MAX_DAYS} days ahead (until ${last}). Mark them away again later if they are still away.` };
+  return { until: u };
+}
+
+/** The activity log's action when an accept is taken back. */
+export const UNACCEPT_ACTION = 'Took back their accept';
+/** How many take-backs a proposal keeps (unaccepted: [{ at, byEmail }]): never sent to a page or to Claude, only counted. */
+export const UNACCEPT_KEEP = 10;
+/**
+ * Who may take back this accept now: 'own' (the admin who accepted it), 'super' (another super admin, with a reason) or ''. Only one of
+ * Claude's proposals that is accepted, not a put-back (its asker accepted it by asking: Not right turns it down).
+ */
+export function unacceptWho(prop, admin) {
+  if (!admin || admin.robot || admin.role !== 'full' || !prop || prop.status !== 'accepted' || prop.kind === 'putBack') return '';
+  const me = low(admin.email), a = low((prop.accepted || {}).byEmail);
+  if (me && a && me === a) return 'own';
+  return admin.super ? 'super' : '';
+}
+/**
+ * Why this admin may not take back the accept of this proposal (back to proposed, so any full admin may accept it again), or ''. The
+ * robot never; only while it is accepted (not running, confirmed, asked or turned down); the admin who accepted it; or a super admin,
+ * with a reason (at least OVERRIDE_MIN letters, never a cellphone, ID or account number: it goes in the log).
+ */
+export function unacceptBlock(prop, admin, why = '') {
+  if (!admin || admin.robot) return ROBOT_NO;
+  if (admin.role !== 'full') return 'Only full admins can do this.';
+  if (!prop) return 'Proposal not found.';
+  if (prop.kind === 'putBack') return `${prop.no} was accepted by the admin who asked for it. Turn it down (Not right) instead.`;
+  if (prop.status !== 'accepted') {
+    if (prop.status === 'proposed') return `${prop.no} was already taken back: it waits to be accepted.`;
+    return prop.status === 'running' ? `${prop.no} is being confirmed now.` : `${prop.no} is ${prop.status} now.`;
+  }
+  const who = unacceptWho(prop, admin);
+  if (who === 'own') return '';
+  if (who !== 'super') return `Only the admin who accepted ${prop.no}, or a super admin with a reason, can take the accept back.`;
+  const w = String(why || '').replace(/\s+/g, ' ').trim();
+  if ((w.match(/[A-Za-z]/g) || []).length < OVERRIDE_MIN) return `Say why you take back another admin's accept, in at least ${OVERRIDE_MIN} letters (it is kept in the log).`;
+  if (longNumber(w)) return OVERRIDE_LONG;
+  return '';
+}
+/** What the proposal keeps of a take-back (when, and who by email; never sent to a page or to Claude: the page gets a count). */
+export const unacceptedNext = (prop, admin, at) => [...(Array.isArray(prop && prop.unaccepted) ? prop.unaccepted : []), { at, byEmail: low(admin && admin.email) }].slice(-UNACCEPT_KEEP);
 
 /* ---------------- the switch ---------------- */
 

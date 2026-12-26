@@ -93,7 +93,7 @@ test('the limits: at most 10 that change money in one Confirm, 25 that change re
   assert.match(AP.bulkBlock('reject', records(26)), /At most 25 at a time/);
   assert.match(AP.bulkBlock('confirm', []), /Tick at least one/);
   assert.match(AP.bulkBlock('confirm', [...money(1), ...money(1)]), /ticked twice/);
-  assert.match(AP.bulkBlock('approve', money(1)), /Choose Accept, Confirm or Turn down/);
+  assert.match(AP.bulkBlock('approve', money(1)), /Choose Accept, Confirm, Turn down or Take back my accept/);
   // A proposal's kind says what it changes; an unknown kind counts as money.
   assert.strictEqual(AP.changesOf({ group: 'prop', kind: 'setAmount' }), 'money');
   assert.strictEqual(AP.changesOf({ group: 'prop', kind: 'removeCopy' }), 'records');

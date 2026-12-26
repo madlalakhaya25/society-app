@@ -137,3 +137,20 @@ export function rejectedForMe(list, seen = [], now = Date.now()) {
     .sort((a, b) => ms(b.decidedAt) - ms(a.decidedAt));
 }
 export const rejectedLine = (a) => `${a.bp}: ${a.person && a.person.name ? a.person.name : 'a family change'} was not approved by ${a.decidedBy || 'another admin'}${a.rejectedWhy ? `: ${a.rejectedWhy}` : '.'}`;
+
+/*
+ * 2.88.9, "Mark an admin away" (26 Dec 2026: the third admin is away for days, and Approvals counted him as one who could confirm). A
+ * super admin marks a full admin away until a day (at most 30 days ahead) on More > Admins, or back now; the server keeps it on the
+ * admin's record (away: { until, by, at }) and stops counting them as one who could confirm (proposals.js confirmersOf). It is only a
+ * count: they still sign in and act. Only the admins page shows it ("(away until Mon, 28 Dec)"); Approvals shows only the numbers.
+ */
+export const AWAY_MAX_DAYS = 30;
+/** Today in South Africa (yyyy-mm-dd), as the server counts the days. */
+export const saToday = (now = Date.now()) => new Date(now + 2 * 36e5).toISOString().slice(0, 10);
+/** The day an admin is marked away until (yyyy-mm-dd), while that day is not past (the server's proposals.awayNow), or ''. */
+export function awayUntil(a, now = Date.now()) {
+  const u = String((a && a.away && a.away.until) || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(u) && saToday(now) <= u ? u : '';
+}
+/** The last day a super admin may choose (today and AWAY_MAX_DAYS more), for the date box's max. */
+export const awayLast = (now = Date.now()) => new Date(Date.parse(`${saToday(now)}T00:00:00Z`) + AWAY_MAX_DAYS * 864e5).toISOString().slice(0, 10);

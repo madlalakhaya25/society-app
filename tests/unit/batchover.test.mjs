@@ -223,7 +223,8 @@ test('a stuck row (accepted, nobody can confirm it) can be ticked and turned dow
   const a = await adminApprovalsDecide(as('owner', { step: 'accept', keys }));
   assert.strictEqual(a.done, 3);
   const mine = (await adminApprovals(as('owner', {}))).rows.filter((r) => keys.includes(r.key));
-  assert.deepStrictEqual(mine.map((r) => [r.state, r.tick, !!r.stuck, r.confirmers]), keys.map(() => ['yours', '', false, 1]));
+  // 2.88.9: the owner's tick on them is for taking his accept back only (never Turn down).
+  assert.deepStrictEqual(mine.map((r) => [r.state, r.tick, !!r.stuck, r.confirmers]), keys.map(() => ['yours', 'unaccept', false, 1]));
   assert.strictEqual(stuckNote(mine[0]), 'Waiting for the one admin who can confirm it.');
   // two can confirm them: not stuck for two (a Confirm tick).
   const forTwo = (await adminApprovals(as('two', {}))).rows.filter((r) => keys.includes(r.key));

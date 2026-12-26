@@ -252,7 +252,8 @@ test('the owner\'s sequence: 18, 13, 1, 2, 10 and 1 accepted one batch at a time
   r = await adminApprovals(as('boss', {}));
   const mine = r.rows.filter((x) => x.group === 'prop');
   assert.strictEqual(mine.length, 45);
-  assert.ok(mine.every((x) => x.state === 'yours' && x.tick === '' && x.chip === 'Accepted by you · waiting for a second admin'), JSON.stringify(mine[0]));
+  // 2.88.9: a tick for taking his accept back only (Take back my accept), never for Accept, Confirm or Turn down.
+  assert.ok(mine.every((x) => x.state === 'yours' && x.tick === 'unaccept' && x.chip === 'Accepted by you · waiting for a second admin'), JSON.stringify(mine[0]));
   // Another admin: a tick for Confirm, and the chip names who accepted.
   const other = (await adminApprovals(as('two', {}))).rows.find((x) => x.key === `prop:${nos[0]}`);
   assert.deepStrictEqual([other.state, other.tick, other.chip], ['confirm', 'confirm', 'Accepted by Admin · open and confirm']);

@@ -8,7 +8,8 @@
 // rules, checked there again for every item). Nothing here moves money or changes a record.
 //   steps   Accept is step A (the first admin). Confirm is step B (a different admin): every ticked row must have been opened (expanded)
 //           by this admin first, so its slip and bank line were shown; at most 10 a tap for kinds that move money, at most 25 for kinds
-//           that change records or notes. Turn down (reject) takes one reason chip for every ticked row.
+//           that change records or notes. Turn down (reject) takes one reason chip for every ticked row. 2.88.9: Take back my accept
+//           (unaccept) puts Claude's proposals this admin accepted back to proposed, at most 25 a tap.
 //   never   Claude (the robot) never accepts, confirms or turns anything down here; members never read any of it.
 import * as P from './proposals.js';
 import { rand as R } from './fmt.js';
@@ -22,7 +23,7 @@ const HOUR = 36e5;
 /** Confirm at most this many in one tap when any of them moves money (proposals.js CONFIRM_MAX), and at most this many in all. */
 export const MONEY_MAX = P.CONFIRM_MAX;
 export const RECORDS_MAX = 25;
-/** Accept and turn down: at most this many in one tap. */
+/** Accept, turn down and (2.88.9) take back an accept: at most this many in one tap. */
 export const STEP_MAX = 25;
 /** An opened (expanded) row counts for its Confirm for this many hours. */
 export const OPEN_HOURS = 12;
@@ -112,7 +113,7 @@ export function countsOf(rows) {
  */
 export function bulkBlock(step, rows) {
   const list = rows || [];
-  if (!['accept', 'confirm', 'reject'].includes(step)) return 'Choose Accept, Confirm or Turn down.';
+  if (!['accept', 'confirm', 'reject', 'unaccept'].includes(step)) return 'Choose Accept, Confirm, Turn down or Take back my accept.';
   if (!list.length) return 'Tick at least one.';
   if (new Set(list.map((r) => r.key)).size !== list.length) return 'A row is ticked twice.';
   if (step !== 'confirm') return list.length > STEP_MAX ? `At most ${STEP_MAX} at a time. Untick some and tap again for the rest.` : '';
@@ -308,7 +309,7 @@ export function propRow(p) {
   return { key: `prop:${p.no}`, group: 'prop', kind: p.kind, no: p.no, bps: [t.bp, ...(t.bps || [])].filter(Boolean), payNo: t.payNo || '', amount,
     what: `${p.no} ${p.words || P.propWords(p)}`, why: String(p.reason || ''), next: p.statusNow === 'proposed' ? 'accept' : 'confirm',
     mayAccept: p.mayAccept || '', mayConfirm: p.mayConfirm || '', ...(p.mayOverride ? { mayOverride: true } : {}), slip: !!p.needSlip, opened: !!(p.mine && p.mine.line && (!p.needSlip || p.mine.slip)),
-    ...whoCanConfirm(p) };
+    ...(['own', 'super'].includes(p.mayUnaccept) ? { mayUnaccept: p.mayUnaccept } : {}), ...whoCanConfirm(p) }; // 2.88.9: who may take the accept back
 }
 /**
  * 2.88.5: how many other full admins could confirm a proposal (if this admin accepts it now, or as it was accepted) and whether only a
@@ -424,7 +425,8 @@ const WHO = /your own membership|Claude works for you|You accepted|You asked|You
  *   state   'accept' | 'confirm' | 'look' (a flag or an answer to look at) | 'yours' (step A was this admin's: waiting for a second
  *           admin) | 'waiting' (step A done; this admin may not confirm it) | 'blocked' (this admin may not accept it) | 'refused'
  *           (refused the last time this admin tried, as it is now)
- *   tick    'accept' | 'confirm' | 'dismiss' | 'reject' (2.88.6: a stuck row, for Turn down only) | '' (no tick box)
+ *   tick    'accept' | 'confirm' | 'dismiss' | 'reject' (2.88.6: a stuck row, for Turn down only) | 'unaccept' (2.88.9: one of Claude's
+ *           proposals this admin accepted, for Take back my accept only) | '' (no tick box)
  *   chip    the status words ('' when none)
  *   whyNot  why not (the server's own reason), or the last refusal
  *   dismiss a Dismiss (turn down) button on the row: a row that cannot go ahead as it is
@@ -440,7 +442,9 @@ export function rowState(row, a, email, refused = null) {
   if (row.next === 'confirm') {
     const verb = (a && a.verb) || 'Accepted', name = (a && a.name) || '';
     // 2.88.8: the admin who accepted it is never told to turn it down here (no tick for it, no advice): it waits for another admin.
-    if (a && me && a.email === me) return { state: 'yours', tick: '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true };
+    // 2.88.9: but they may take their accept back (one of Claude's proposals, the server's mayUnaccept): a tick for that only, never in
+    // "Tick all" ("Tick the ones you accepted" takes them).
+    if (a && me && a.email === me) return { state: 'yours', tick: row.group === 'prop' && row.mayUnaccept === 'own' ? 'unaccept' : '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true };
     // 2.88.6 (the owner's decision of 25 Dec 2026): a super admin Claude works for ticks it with the others; Confirm asks once for the
     // reason and the tick. Its own card still confirms it alone (2.85.2).
     if (row.mayOverride) {
@@ -531,7 +535,7 @@ export function refusalGroups(bad) {
  * 2.88.2 (the owner, 25 Dec 2026: "so many errors"): a row that was not done because it is already done, or waits for another admin,
  * is expected and harmless. The page shows it in a neutral colour, not as an error. Anything else (a rule said no) stays red.
  */
-export const HARMLESS = /\b(was|were|is|are) already (accepted|confirmed|decided|done|asked|dismissed|turned down|tied|dropped)\b|waiting for a second admin|\bYou accepted\b|\bYou asked\b|^[A-Z]{1,2}-\d{4,6} is (accepted|confirmed|rejected|dismissed|decided|turned down|undone|withdrawn) now\b|\bopen the list again\b|\b(has no|is not on the bank line) [\w -]*any more\b|\bwas already answered\b/i;
+export const HARMLESS = /\b(was|were|is|are) already (accepted|confirmed|decided|done|asked|dismissed|turned down|tied|dropped|taken back)\b|waiting for a second admin|\bYou accepted\b|\bYou asked\b|^[A-Z]{1,2}-\d{4,6} is (accepted|confirmed|rejected|dismissed|decided|turned down|undone|withdrawn) now\b|\bopen the list again\b|\b(has no|is not on the bank line) [\w -]*any more\b|\bwas already answered\b/i;
 // "Out of date: P-… changed since Claude proposed this" is not harmless: the suggestion is wrong now and is turned down.
 export const harmless = (text) => !/^Out of date\b/.test(String(text || '')) && HARMLESS.test(String(text || ''));
 /** "18 accepted · 2 already done · 5 not done" (pure): the one line the page shows after a batch (2.88.3: rows already done apart). */
@@ -557,6 +561,7 @@ export function alreadyDone(step, row, rec, admin) {
   if (step === 'accept' && rec.status === 'confirmed') return `${no} was already confirmed.`;
   if (step === 'confirm' && rec.status === 'confirmed') return `${no} was already confirmed${rec.confirmed && mine(rec.confirmed) ? ' by you' : ''}.`;
   if (step === 'reject' && rec.status === 'rejected') return `${no} was already turned down.`;
+  if (step === 'unaccept' && rec.status === 'proposed') return `${no} was already taken back: it waits to be accepted.`; // 2.88.9
   return '';
 }
 
