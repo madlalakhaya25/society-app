@@ -12,7 +12,9 @@ import { esc, R } from './format.js';
 import { $, superAdmin } from './state.js';
 import { run, toast, sentToSecond, busy } from './shell.js';
 import { askSure, askText } from './todoitems.js';
-import { askRestore } from './super.js';
+import { bringBack } from './bringback.js'; // 2.93.0: Restore or Re-open, one button
+import { bookIn } from './bookin.js'; // 2.93.0
+import { amountRightAsk } from './amountright.js'; // 2.93.0
 import { rr, day, splitSum, splitRowHtml, outLines, otherNo, keysWords, eachHasMember, eachSend, eachWords, MAX_SPLIT, MAX_GROUP } from './bankfix.js';
 
 /** A bottom sheet with a form (as askText): resolves to what read() gives on OK (a falsy value keeps it open), or null. */
@@ -167,15 +169,6 @@ async function untie(key, again) {
   run('adminUntieHand', { key, reason }, 'Sending…').then((r) => { if (!sentToSecond(r)) toast('Sent.'); again(); }, (e) => toast(e.message, 'err'));
 }
 /** Restore a payment undone by mistake (the existing restore, 2.37.0: a super admin asks, a different full admin approves). */
-async function restore(no, again) {
-  const reason = await askText(`Restore ${no}?`, { label: 'Its money is on this bank statement. Why was the undo a mistake? (kept in the log)', reasons: 'superFix', value: 'Undone or rejected by mistake', ok: 'Check it' });
-  if (!reason) return;
-  const args = { no, reason, slipShowsAll: false };
-  let r; try { r = await run('adminRestorePayment', { ...args, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-  if (r.dry.proof.error) return toast(`${r.dry.proof.error} Open ${r.dry.bp} (Super admin) to restore it with the slip.`, 'err');
-  if (!(await askRestore(r.dry))) return;
-  run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
-}
 
 /** A paid date set to the bank's date (the existing super admin fix, made at once, with the reason). */
 async function paidDate(x, again) {
@@ -192,9 +185,11 @@ export function wireFixes(r, rowOf, again) {
   on('data-bgticked', () => ticked(rowOf, again));
   on('data-bgeach', () => recordEach(rowOf, again));
   on('data-bgpark', (b) => { const x = rowOf(b.dataset.bgpark); if (x) park(x, again); });
+  on('data-bgright', (b) => amountRightAsk(b.dataset.bgright, again)); // 2.93.0: less or more, a different full admin confirms
+  on('data-bgbookin', (b) => { const x = rowOf(b.dataset.bgbookin); if (x) bookIn(x, again); }); // 2.93.0: money in, no member
   on('data-bgunpark', async (b) => { if (!(await askSure('Unpark this bank line? It goes back to "payer not known". The note is kept.', 'Unpark'))) return; run('adminBankUnpark', { key: b.dataset.bgunpark }, 'Saving…').then(() => { toast('Unparked.'); again(); }, (e) => toast(e.message, 'err')); });
   on('data-bgcorrect', (b) => { const x = rowOf(b.dataset.bgcorrect); if (x) correct(x, g, again); });
-  on('data-bgrestore', (b) => restore(b.dataset.bgrestore, again));
+  on('data-bgrestore', (b) => bringBack({ no: b.dataset.bgrestore, status: 'undone', undonePair: b.dataset.copy ? 'a copy' : '' }, again)); // 2.93.0: one Bring it back (Restore, or Re-open)
   on('data-bguntie', (b) => untie(b.dataset.bguntie, again));
   on('data-bgdate', (b) => { const x = rowOf(b.dataset.bgdate); if (x) paidDate(x, again); });
 }

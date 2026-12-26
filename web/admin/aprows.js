@@ -21,7 +21,7 @@ export const placeOf = (name) => PLACE[name] || ['me', ''];
 /* ---------------- titles: what is wrong first, in plain words ---------------- */
 
 // 2.91.7: topUp, undoInsideCopy and untieSecondLine are retired (none was made); their titles stay so an old row reads.
-const PROP = { setAmount: 'Wrong amount', topUp: 'Paid more than recorded', putBack: 'Put a change back', removeCopy: 'Recorded twice: remove one', tieHandMoney: 'Join to bank line',
+const PROP = { setAmount: 'Wrong amount', amountDown: 'Put the amount right', topUp: 'Paid more than recorded', putBack: 'Put a change back', removeCopy: 'Recorded twice: remove one', tieHandMoney: 'Join to bank line',
   setMethod: 'Wrong way of paying', moveToLine: 'On the wrong bank line', declinePending: 'Turn down a payment', bookBankLine: 'Not in the ledger yet',
   undoInsideCopy: 'Recorded twice: undo one', untieSecondLine: 'On two bank lines', setPaidDate: 'Wrong paid date' };
 const GROUP = { tus: 'Paid more than recorded', tuw: 'Paid more than recorded', tie: 'Join to bank line', undo: 'Recorded twice: undo one' };
@@ -38,7 +38,7 @@ const fromTo = (what) => { const m = /(R[\d ,.]*\d) to (R[\d ,.]*\d)/.exec(Strin
 export function rowTitle(r) {
   const x = r || {};
   if (x.group === 'prop') {
-    const t = PROP[x.kind], ft = ['setAmount', 'topUp'].includes(x.kind) ? fromTo(x.what) : '';
+    const t = PROP[x.kind], ft = ['setAmount', 'amountDown', 'topUp'].includes(x.kind) ? fromTo(x.what) : '';
     return t ? (ft ? `${t}: ${ft}` : t) : String(x.what || '');
   }
   if (x.group === 'rep') return /^Undo/.test(String(x.what)) ? 'Recorded twice: undo one' : 'On the wrong bank line';

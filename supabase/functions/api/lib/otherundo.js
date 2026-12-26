@@ -41,6 +41,8 @@ export function undoOtherBlock(o, entry) {
   if (!o || !/^M-\d{4,6}$/.test(String(o.no || ''))) return 'Entry not found.';
   if (o.status === 'undone') return `${o.no} was already undone.`;
   if (o.status !== 'confirmed') return `Only confirmed other money is undone. ${o.no} is ${o.status === 'to-check' ? 'still waiting for a second admin: reject it there' : 'not confirmed'}.`;
+  // 2.93.0: money in with no member booked with Money out (moneyin.js) keeps its bank line, as a money-out booking does: not undone here.
+  if (o.booking) return `${o.no} was booked from a bank line with Money out (${o.booking}). It stays with its bank line, as money out booked there does, so it is not undone here: ask a developer if it is wrong.`;
   if (o.line || o.prop) return `${o.no} was booked from a bank line by Claude's proposal${o.prop ? ` ${o.prop}` : ''}. Put it back from that proposal instead: the bank line is then free again in the same save.`;
   if (o.reverses) return `${o.no} puts back ${o.reverses}. The two belong together, so it is not undone on its own.`;
   if (o.reversedBy) return `${o.no} was already put back by ${o.reversedBy}.`;

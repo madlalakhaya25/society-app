@@ -494,7 +494,9 @@ export function unacceptBlock(prop, admin, why = '') {
   if (!admin || admin.robot) return ROBOT_NO;
   if (admin.role !== 'full') return 'Only full admins can do this.';
   if (!prop) return 'Proposal not found.';
-  if (prop.kind === 'putBack') return `${prop.no} was accepted by the admin who asked for it. Turn it down (Not right) instead.`;
+  // 2.93.0, the review of #366: also a kind a person asked (amountDown): once taken back nobody could accept it again (acceptOne refuses
+  // every person kind), so it would hold its payment. The asker withdraws it by turning it down.
+  if (prop.kind === 'putBack' || (kindOf(prop.kind) || {}).person) return `${prop.no} was accepted by the admin who asked for it. Turn it down (Not right) instead.`;
   if (prop.status !== 'accepted') {
     if (prop.status === 'proposed') return `${prop.no} was already taken back: it waits to be accepted.`;
     return prop.status === 'running' ? `${prop.no} is being confirmed now.` : `${prop.no} is ${prop.status} now.`;
@@ -683,7 +685,7 @@ export function setAmountPlan(prop, facts = {}) {
   if (!p) return stale(`${t.payNo} was not found`);
   if (!member || member.status !== 'active') return hand(`${(member && member.bp) || t.bp} is not an active member`);
   const moved = snapshotDiff(prop.before, p);
-  if (moved) return stale(`${p.no} changed since Claude proposed this: ${moved}`);
+  if (moved) return stale(`${p.no} changed since ${prop.kind === 'amountDown' ? 'this was asked' : 'Claude proposed this'}: ${moved}`); // 2.93.0: amountDown, a person asked it
   if (p.status !== 'confirmed') return stale(`${p.no} is ${p.status} now`);
   if (boss && String(p.bp).toUpperCase() === String(boss).toUpperCase()) return hand(`${p.no} is the membership of the admin Claude works for`);
   const from = c2(p.amount), to = c2(ch.to), diff = c2(from - to);
@@ -748,7 +750,7 @@ export const amountCorrected = (p) => Math.abs((Array.isArray(p && p.amountSets)
 /** A proposal in one line for the log and the cards: numbers only, never a name. */
 export function propWords(prop) {
   const t = prop.target || {}, ch = prop.change || {};
-  if (prop.kind === 'setAmount') return `${t.payNo} ${t.bp}: ${rand(ch.from)} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;
+  if (prop.kind === 'setAmount' || prop.kind === 'amountDown') return `${t.payNo} ${t.bp}: ${rand(ch.from)} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`; // 2.93.0: amountDown, a person's
   if (prop.kind === 'putBack' && !prop.ofKind) return `put back ${prop.of}: ${t.payNo} ${t.bp} ${rand(ch.from)} to ${rand(ch.to)}`;
   // 2.91.7: topUp, undoInsideCopy and untieSecondLine are retired (none was made); their words stay so an old record would still read.
   if (prop.kind === 'topUp') return `${t.payNo} ${t.bp}: top-up of ${rand(Math.abs(Number(ch.diff || 0)))} to ${rand(ch.to)} (bank line ${String(ch.lineKey || '').slice(0, 7)})`;

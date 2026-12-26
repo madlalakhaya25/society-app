@@ -158,6 +158,12 @@ test('each kind of difference is in its own group, with plain words', () => {
   assert.deepStrictEqual([by.timing.net, by.timing.count, by.timing.rows[0].why], [7500, 1, 'Tied to money in another statement, 2 days away']);
   assert.deepStrictEqual([by.notSeen.count, by.notSeen.net], [2, -37500]);
   assert.deepStrictEqual([by.outApp.net], [12000]);
+  // 2.93.0, the review of #366: the undone row says whether Bring it back restores it (an undone copy, super admins) or re-opens it.
+  assert.deepStrictEqual([by.undone.rows[0].undone, by.undone.rows[0].undoneCopy], ['P-0007', undefined], 'not undone as a copy: Re-open');
+  const copy = bankGap({ statement, lines, entries, payments: Object.values({ ...P, p7: { ...P.p7, undonePair: 'P-0005' } }), ties, people });
+  assert.strictEqual(copy.groups.find((x) => x.id === 'undone').rows[0].undoneCopy, true, 'undone as a copy: Restore');
+  const back = bankGap({ statement, lines, entries, payments: Object.values({ ...P, p7: { ...P.p7, undonePair: 'P-0005', restored: { by: 'Admin one' } } }), ties, people });
+  assert.strictEqual(back.groups.find((x) => x.id === 'undone').rows[0].undoneCopy, undefined, 'restored already: not again');
   assert.ok(FIX_GROUPS.includes('waiting') && !FIX_GROUPS.includes('app'));
   const h = headline(g);
   assert.match(h.text, /^Bank R\d[\d,]*\.\d\d · App R\d[\d,]*\.\d\d · R\d[\d,]*\.\d\d to explain$/);

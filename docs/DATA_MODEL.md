@@ -119,7 +119,10 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      saved twice); { id, kind: cost | charges | payoutFee, amount, reason (Claude's: numbers and plain words
                                      only), items [{ key, part: out | fee | auto }], month? (charges), request? and part? (payoutFee, 0 = paid in
                                      one go), by, byEmail, robot?, at, status: open | done | dropped, entry?, doneAt?, doneBy?, approvedBy?,
-                                     droppedBy?, droppedByEmail?, droppedAt?, dropReason? }. Created once; only a person drops one; only an
+                                     droppedBy?, droppedByEmail?, droppedAt?, dropReason? }. 2.93.0: kind moneyIn (id in-{hash8}, items
+                                     [{ key, part: in }]): money in with no member (bank interest) on one saved bank line; done makes an M-
+                                     other money in with line and booking (the id), its ledger entry has line and bookedAs (never booking),
+                                     and the row keeps other (the M- number) instead of entry. Created once; only a person drops one; only an
                                      approved bookOut fix marks one done. Checked again before asking and once more in each booking's
                                      transaction: every amount is exactly the bank line's (a cost: its money out; charges: the sum of the parts
                                      named, all in that month; a payout fee: the line less what the family received, at most R250, the part

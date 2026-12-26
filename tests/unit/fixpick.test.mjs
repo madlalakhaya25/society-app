@@ -15,7 +15,8 @@ test('every tool of Fix a payment is reachable from a case, and from Show all to
   for (const t of TOOLS) assert.ok(CASES.some(([k]) => shownFor(k).tools.includes(t)), t);
   assert.deepStrictEqual(shownFor('', true).tools, TOOLS.slice());
   // The buttons are the same ones as before, wired as before (super.js superWire).
-  for (const id of ['su-ask', 'su-date', 'su-proof', 'su-move', 'su-reopen', 'su-undo', 'su-reopen-closed', 'su-restore', 'su-topup']) {
+  // 2.93.0 (fewer money tools): Re-open and Restore are one Bring it back (su-back); su-topup is Put the amount right.
+  for (const id of ['su-ask', 'su-date', 'su-proof', 'su-move', 'su-back', 'su-undo', 'su-reopen-closed', 'su-topup']) {
     assert.match(sup, new RegExp(`id="${id}"`), id);
     assert.match(sup, new RegExp(`\\$\\('${id}'\\)\\.onclick|data-askclaude="payment"[^>]*id="${id}"|id="${id}" data-askclaude`), id);
   }
@@ -25,7 +26,8 @@ test('every tool of Fix a payment is reachable from a case, and from Show all to
 test('the cases from the owner, in the order asked', () => {
   assert.deepStrictEqual(CASES.map(([k, , tools]) => [k, tools]), [
     ['date', ['date']], ['proof', ['proof']], ['line', ['move']], ['notyet', ['reopenClosed']], ['counted', ['undo', 'reopenClosed']],
-    ['back', ['restore', 'reopen']], ['amount', ['reopenClosed', 'topup']], ['claude', ['claude']]]);
+    ['back', ['back']], ['amount', ['topup']], ['claude', ['claude']]]);
+  assert.match(sup, /id="su-topup">Put the amount right</, '2.93.0: one button for a wrong amount, less or more');
 });
 
 test('nothing chosen shows no tool; a case shows its tool, its words and its chips; Ask Claude needs no reason', () => {

@@ -26,7 +26,7 @@ export async function topUpSection(box) {
   box.innerHTML = `<details class="acc fmrow" id="tu-fold"><summary><span class="fmt">Payments smaller than their bank line</span><small class="chip warn">${rows.length}</small></summary><div class="fmbody">
     <p class="muted">Each payment was confirmed for less than the bank line tied to it (or the slip). Top up gives the difference to the member: it pays what they owe now, the rest is money paid ahead, from when a different full admin confirms it. ${R(o.fee)} or less more on a cash deposit is the cash deposit fee, kept by the society, so it is not listed.</p>
     ${rows.map((r) => `<div class="urow"><span><b>${esc(r.no)}</b> · ${esc(r.bp)} · ${R(r.amount)} confirmed, bank line ${R(r.line)}${r.d ? ` (${esc(r.d)})` : ''}<br><span class="muted">${R(r.diff)} more${r.cash ? ' · cash deposit (R5 fee kept by the society)' : ''}</span>${r.suggest ? `<br><small class="chip info">Suggested by Claude</small> <span class="muted">${R(r.suggest.total)}${r.suggest.why ? ` · ${esc(r.suggest.why)}` : ''}</span>` : ''}${r.open ? `<br><span class="apchip wait">${esc(openChip(r))}</span>` : ''}</span>
-      ${r.open ? '' : `<span><button type="button" class="btn alt sm" data-tu="${esc(r.no)}">Top up</button>${r.suggest ? `<button type="button" class="btn alt sm" data-tudrop="${esc(r.no)}">Dismiss</button>` : ''}</span>`}</div>`).join('')}</div></details>`;
+      ${r.open ? '' : `<span><button type="button" class="btn alt sm" data-tu="${esc(r.no)}">Put the amount right</button>${r.suggest ? `<button type="button" class="btn alt sm" data-tudrop="${esc(r.no)}">Dismiss</button>` : ''}</span>`}</div>`).join('')}</div></details>`;
   box.querySelectorAll('[data-tu]').forEach((b) => { b.onclick = () => topUpAsk(b.dataset.tu, () => topUpSection(box)); });
   box.querySelectorAll('[data-tudrop]').forEach((b) => { b.onclick = () => dismiss(b.dataset.tudrop, () => topUpSection(box)); });
 }
@@ -42,9 +42,9 @@ async function dismiss(no, after) {
  * with a reason), then asks the server. A possible double (credit added by hand that day, or a payment that looks the same) is shown,
  * and sent again only when the admin says it is not the same money.
  */
-export async function topUpAsk(no, after = () => {}) {
-  let f;
-  try { f = await run('adminTopUps', { no }); } catch (e) { toast(e.message, 'err'); return; }
+export async function topUpAsk(no, after = () => {}, f0 = null) {
+  let f = f0; // 2.93.0: amountright.js has read the facts already (one read on a phone)
+  if (!f) try { f = await run('adminTopUps', { no }); } catch (e) { toast(e.message, 'err'); return; }
   const p = f.pay;
   if (p.status !== 'confirmed' || p.topUpOf) { toast(p.topUpOf ? `${no} is a top-up. Top up ${p.topUpOf} instead.` : 'Only a confirmed payment can be topped up.', 'err'); return; }
   if (f.open) { toast(`${f.open}, a top-up of ${no}, is already asked${f.openBy ? ` by ${f.openBy}` : ''}: waiting for a second admin to confirm or reject it.`, 'err'); return; }

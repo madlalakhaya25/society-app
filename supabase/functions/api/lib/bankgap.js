@@ -40,7 +40,7 @@ export const GROUPS = Object.freeze([
   ['unrecorded', 'In the bank, member known, not recorded', true, 'Money a member paid that is not in the app. Record it for the member, split one line across members, or make one payment of up to 4 lines. A different admin confirms it.'],
   ['unknown', 'In the bank, payer not known', true, 'Find who paid (the reference, the payer list, the slips). Then record it, or split it across members. Not known yet? Park it with a note.'],
   ['notSeen', 'In the app, not seen in the bank', true, 'Confirmed money with no bank line in this statement. Look at the slip, or ask the member for it.'],
-  ['undone', 'Undone, but its money is in the bank', true, 'The payment was undone, but the bank shows its money. A super admin taps Restore; a different full admin approves.'],
+  ['undone', 'Undone, but its money is in the bank', true, 'The payment was undone, but the bank shows its money. A super admin taps Bring it back; a different full admin approves.'],
   ['outBank', 'Money out in the bank, not in the app', true, 'Costs and bank charges not in the ledger yet. Book them in Fix the money, Money out.'],
   ['outApp', 'Money out in the app, not in the bank', true, 'Recorded twice: Reject it. The wrong amount: Correct it to the bank line. A different full admin approves; the first entry stays.'],
   ['differs', 'Tied, but the amounts differ', true, 'A bank line is tied to payments of another amount. Check the payment, or put the line back.'],
@@ -222,6 +222,9 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   }
   // Matching for what is not tied: money-in lines alone, confirmed payments alone (tiematch.js).
   const loneLines = [], lonePays = [], payOf = new Map(payments.map((p) => [p.no, p]));
+  // 2.93.0 (fewer money tools, the review of #366): an undone payment Bring it back restores (undone as a copy, not restored yet); any
+  // other undone one is re-opened, which a full admin may ask.
+  const backCopy = (p) => !!(p && p.status === 'undone' && p.undonePair && !p.restored);
   for (const b of bundles.values()) {
     if (b.bank.length && !b.app.length && !b.f.note && !b.f.wait) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park && !m.line.handTie) loneLines.push(m.line); }
     if (!b.bank.length && b.app.length && !b.f.note) {
@@ -264,7 +267,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       amount: l ? cents(l.in) || -cents(l.out) || bank : app, refs: [...new Set(b.app.map((x) => x.e.ref).filter(Boolean))], ids: b.app.map((x) => x.id),
       bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', ...(b.f.rule ? { rule: b.f.rule } : {}), why,
       // 2.58.0, for the buttons in the groups: the bank's date (a paid date set to it), the payment undone, a fee line.
-      bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone } : {}), ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}),
+      bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone, ...(backCopy(payOf.get(b.f.undone)) ? { undoneCopy: true } : {}) } : {}), // 2.93.0: undoneCopy, Restore (bringback.js) ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}),
       // 2.92.4: an admin's note (a statement line or "pay-P-…" with no payment: what "Dealt with…" saved), so its row shows it and can
       // take it off. Not a set-aside deposit or a tie whose payments were withdrawn: those are noted too, but have no note of their own.
       ...(b.f.noted ? { noted: b.f.noted } : {}),

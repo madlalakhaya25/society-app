@@ -13,6 +13,9 @@
 // change: only the ledger (an entry added) and the saved bank lines (marked booked).
 // 2.42.1: a line that is part of other money already in the ledger (moneyout.js inLedger: several lines that add up to one entry booked
 // by hand) is refused when it is suggested, by a person or by Claude, and never booked (rowCheck: gone), with the entry's number.
+// 2.93.0 (fewer money tools, the owner, 26 Dec 2026): the one path for any line of a saved statement that is no member's money, so also
+// money IN with no member (bank interest; kind moneyIn, moneyin.js and adminmoneyin.js), which only Claude's bookBankLine booked before.
+// The same steps and the same two admins; made, it is other money in with its line, as bookBankLine made it.
 import { ownBps } from './alone.js'; // 2.89.1: also a BP number they took off themselves
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -21,6 +24,8 @@ import { asAdmin, log } from './adminauth.js';
 import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix, waitingFix, FIX_DAYS } from './fixes.js';
 import * as mo from './moneyout.js';
+import { cleanIn, KIND as IN_KIND } from './moneyin.js'; // 2.93.0
+import { isIn, planIn, makeIn, inHintsFor } from './adminmoneyin.js'; // 2.93.0
 
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const KEY = 'all';
@@ -29,7 +34,7 @@ const col = (sid, c) => db().collection(`${S(sid)}/${c}`);
 const lineRef = (sid, key) => db().doc(`${S(sid)}/bankOut/${key}`);
 const rowRef = (sid, id) => db().doc(`${S(sid)}/outBookings/${id}`);
 const R = (n) => rand(ledger.cents(n)); // 2.58.0: as on every page
-const ROW_ID = /^(cost|chg-20\d\d-\d\d|fee-C-\d{4,6}(-p\d)?)-[0-9a-f]{8}$/;
+const ROW_ID = /^(cost|chg-20\d\d-\d\d|fee-C-\d{4,6}(-p\d)?|in)-[0-9a-f]{8}$/; // 2.93.0: in- (money in with no member)
 
 /**
  * Other money, and credit given back to members who left (moneyout.refundsOf): the money out already in the ledger. 2.58.0: other
@@ -101,6 +106,15 @@ export const adminBookOutSuggest = onCall(async (req) => {
     return seen;
   };
   for (const [i, x] of list.entries()) {
+    // 2.93.0: money in with no member: one saved statement line (Bank and fixes keeps every line), checked fully when a super admin checks.
+    if (x && x.kind === IN_KIND) {
+      const c = cleanIn(x, mo.cleanReason(x.reason, { robot: !!admin.robot }), mo.hash8);
+      if (c.error) { refused.push({ i, why: c.error }); continue; }
+      if (!(await db().doc(`${S(sid)}/bankLines/${c.row.items[0].key}`).get()).exists) { refused.push({ i, id: c.row.id, why: `bank line ${mo.shortKey(c.row.items[0].key)} is not saved: upload the statement in Bank and fixes first.` }); continue; }
+      const was = await saveRow(sid, admin, c.row);
+      if (was) skipped.push({ id: c.row.id, status: was }); else saved.push(c.row.id);
+      continue;
+    }
     const c = mo.cleanRow(x, { robot: !!admin.robot });
     if (c.error) { refused.push({ i, why: c.error }); continue; }
     const r = c.row;
@@ -110,13 +124,7 @@ export const adminBookOutSuggest = onCall(async (req) => {
     if (r.kind === 'payoutFee' && !(await db().doc(`${S(sid)}/requests/${r.request}`).get()).exists) { refused.push({ i, id: r.id, why: `${r.request} was not found.` }); continue; }
     const now = await ledgerNow(), inL = mo.alreadyIn(r, now.lines, now.known);
     if (inL) { refused.push({ i, id: r.id, why: `${inL}.` }); continue; }
-    const ref = rowRef(sid, r.id);
-    const was = await db().runTransaction(async (tx) => {
-      const cur = await tx.get(ref);
-      if (cur.exists) return cur.data().status || 'open';
-      tx.create(ref, { ...r, status: 'open', by: admin.name, byEmail: admin.email, ...(admin.robot ? { robot: true } : {}), at: new Date() });
-      return '';
-    });
+    const was = await saveRow(sid, admin, r);
     if (was) skipped.push({ id: r.id, status: was }); else saved.push(r.id);
   }
   if (saved.length) {
@@ -125,6 +133,17 @@ export const adminBookOutSuggest = onCall(async (req) => {
   }
   return { ok: true, saved, skipped, refused };
 });
+
+/** Save a suggested booking (open), or the status of the one already there (an id is never written over). */
+async function saveRow(sid, admin, r) {
+  const ref = rowRef(sid, r.id);
+  return db().runTransaction(async (tx) => {
+    const cur = await tx.get(ref);
+    if (cur.exists) return cur.data().status || 'open';
+    tx.create(ref, { ...r, status: 'open', by: admin.name, byEmail: admin.email, ...(admin.robot ? { robot: true } : {}), at: new Date() });
+    return '';
+  });
+}
 
 /** A full admin (a person, never Claude): drop an open booking, with why. It stays (dropped) and is never suggested again as it was. */
 export const adminBookOutDrop = onCall(async (req) => {
@@ -198,15 +217,21 @@ async function recentlyDropped(sid) {
 export async function bookOutDry(sid, admin) {
   const before = Date.now();
   const d = await readFacts(sid);
-  const plan = mo.planRows(d.open, d.facts, { own: ownBps(admin) });
+  const plan = await planAll(sid, d, admin);
   const take = plan.ok.slice(0, mo.MAX_ROWS), later = plan.ok.slice(take.length);
-  const hints = hintsOf(d);
+  const hints = [...hintsOf(d), ...await inHintsFor(sid, d.open)]; // 2.93.0: and money-in lines with the bank's interest wording
   const st = mo.outState(d.lines, { requests: d.requests, others: d.others });
   return { before, plan, take, later,
     dry: { okRows: take.map(shown), hand: plan.hand.map(shown), wait: plan.wait.map(shown), gone: [...plan.gone, ...(await recentlyDropped(sid))].map(shown), later: later.length,
       summary: mo.summaryOf({ ok: take, hand: plan.hand, wait: plan.wait }), waiting: await waitingFix(sid, mo.KIND, KEY), hints,
       counts: { open: st.open.length, openTotal: ledger.cents(st.open.reduce((t, p) => t + p.amount, 0)), booked: st.booked, payout: st.payout, other: st.other, lines: d.lines.length,
         inLedger: st.groups } } };
+}
+
+/** 2.93.0: every open booking checked: money out by moneyout.planRows (unchanged), money in with no member by adminmoneyin.planIn. */
+async function planAll(sid, d, admin) {
+  const out = mo.planRows(d.open.filter((r) => !isIn(r)), d.facts, { own: ownBps(admin) }), ins = await planIn(sid, d.open.filter(isIn));
+  return { ok: [...out.ok, ...ins.ok], hand: [...out.hand, ...ins.hand], gone: [...out.gone, ...ins.gone], wait: [...out.wait, ...ins.wait] };
 }
 
 /**
@@ -236,7 +261,7 @@ export async function makeBookings(sid, admin, society, { items, left, before } 
   const asked = (Array.isArray(items) ? items : []).map(String).filter((k) => ROW_ID.test(k.split('|')[0]));
   if (!asked.length) fail('Nothing was asked. Ask again from Fix the money.');
   const d = await readFacts(sid, { before: Number(before) || 0 });
-  const plan = mo.planRows(d.open, d.facts, { own: ownBps(admin) });
+  const plan = await planAll(sid, d, admin);
   const now = plan.ok.map(mo.rowKey), want = [...asked, ...(Array.isArray(left) ? left.map(String) : [])];
   if (now.slice().sort().join(',') !== want.slice().sort().join(',')) {
     const gone = want.filter((k) => !now.includes(k)), extra = now.filter((k) => !want.includes(k));
@@ -250,12 +275,13 @@ export async function makeBookings(sid, admin, society, { items, left, before } 
   else if (mine) fail(`You suggested ${mine.id}${mine.robot ? ' (Claude works for you)' : ''}, so a different full admin must approve these. Nothing was changed.`);
   const at = new Date(), booked = [], skipped = [];
   for (const r of rows) {
-    try { booked.push(await makeOne(sid, admin, r, at)); } catch (e) { skipped.push({ id: r.id, why: String((e && e.message) || e).slice(0, 200) }); }
+    try { booked.push(await (isIn(r) ? makeIn(sid, admin, r, at) : makeOne(sid, admin, r, at))); } catch (e) { skipped.push({ id: r.id, why: String((e && e.message) || e).slice(0, 200) }); }
   }
-  const total = ledger.cents(booked.reduce((t, b) => t + b.amount, 0));
-  await log(sid, admin, 'Money out booked from the bank statement', `${booked.length} ${booked.length === 1 ? 'booking' : 'bookings'}, ${R(total)} in all (${booked.map((b) => `${b.entry} ${R(b.amount)}`).join(', ') || 'none'})`
+  // 2.93.0: total is money out, as before; money in with no member is said apart (never added to money out).
+  const total = ledger.cents(booked.filter((b) => b.dir !== 'in').reduce((t, b) => t + b.amount, 0)), totalIn = ledger.cents(booked.filter((b) => b.dir === 'in').reduce((t, b) => t + b.amount, 0));
+  await log(sid, admin, 'Money out booked from the bank statement', `${booked.length} ${booked.length === 1 ? 'booking' : 'bookings'}, ${R(total)} out${totalIn ? ` and ${R(totalIn)} in` : ''} in all (${booked.map((b) => `${b.entry} ${R(b.amount)}${b.dir === 'in' ? ' in' : ''}`).join(', ') || 'none'})`
     + `${skipped.length ? `; ${skipped.length} skipped (${skipped.map((s) => s.id).join(', ')})` : ''}. Run the money check to see it.`);
-  return { ok: true, booked, total, skipped };
+  return { ok: true, booked, total, ...(totalIn ? { totalIn } : {}), skipped };
 }
 registerFix(mo.KIND, { label: mo.LABEL, run: (sid, admin, society, d) => makeBookings(sid, admin, society, d) });
 

@@ -5,7 +5,7 @@ import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin, aloneNow } from './state.js';
 import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard } from './shell.js';
 import { rejectBar, wireRejectBar } from './rejectmany.js'; // 2.91.1: Reject several (Payments to check, Possible doubles)
-import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
+import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn, withdrawSend } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
@@ -32,7 +32,7 @@ import { waitingMine } from './waitfor.js';
 
 /* ---------- to do ---------- */
 // 2.80.0: each row of work has its bead icon (beads.js); a support request is the muted candle.
-const ICON = { payments: 'hourglass', approvals: 'family', requests: 'candle-muted', second: 'person', confirm: 'people', remind: 'bell', codes: 'chat', doubles: 'coin', holds: 'helping-hands' };
+const ICON = { payments: 'hourglass', approvals: 'family', requests: 'candle-muted', second: 'person', confirm: 'people', remind: 'bell', codes: 'chat', doubles: 'coin', holds: 'helping-hands', talk: 'bell' }; // 2.93.0: talk (Remind today and On hold)
 /** The rows as this admin sees them (money rows only for full admins). */
 export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase(), { approvers: (S.soc || {}).payoutApprovers || [], alone: aloneNow() });
 /**
@@ -51,7 +51,7 @@ export async function todoView(tab, at) {
   view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
-  const extras = ['doubles', 'requests', 'remind', 'holds'].includes(S.tab);
+  const extras = ['doubles', 'requests', 'talk'].includes(S.tab);
   // 2.63.1: the lists first (with the possible doubles), then the extras: never both heavy reads at the same moment.
   await loadTodo().catch((e) => toast(e.message, 'err'));
   if (extras) await loadExtras();
@@ -243,8 +243,14 @@ export function renderTodo() {
   if (S.tab !== 'payments') box.classList.remove('splitmode');
   if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); stopWire(box, reopenRequests); return; }
   if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); wireRejectBar(box, 'dbl'); flagsInto(box, { place: 'doubles' }); return; } // 2.84.2: flags under the pairs
-  if (S.tab === 'remind') { box.innerHTML = moreHtml('remind'); moreWire(box, 'remind'); return; } // 2.26.0 (todomore.js)
-  if (S.tab === 'holds') { box.innerHTML = holdsHtml(); holdsWire(box); return; } // 2.51.0 (holdtalk.js)
+  // 2.93.0 (fewer money tools): one "Talk to them today": Remind today (2.26.0, todomore.js), On hold: talk to them (2.51.0, holdtalk.js),
+  // then Reference reminders (its own page, read only when opened: one read less on a phone). Every mark and WhatsApp link stays.
+  if (S.tab === 'talk') {
+    const row = rowsNow().find((r) => r.key === 'talk') || { parts: {} };
+    box.innerHTML = partHead('remind', 'Remind today', row.parts.remind || 0) + moreHtml('remind') + partHead('holds', 'On hold: talk to them', row.parts.holds || 0) + holdsHtml()
+      + `<h2 class="sec" id="part-refs">Reference reminders</h2><p class="muted">Members whose bank payments came in without their BP number as the reference: a WhatsApp reminder each.</p><button class="btn alt" type="button" data-go="reftip">Open Reference reminders${icon('chev', 'i ich')}</button>`;
+    moreWire(box, 'remind'); holdsWire(box); return;
+  }
   if (S.tab === 'requests') {
     // 2.32.0: Phone the family first, then the requests to check (a name hold, pending, disputed).
     // 2.56.1 (item 11 of the admin review): a request on a name hold that is still open shows once, under Names do not match, with
@@ -596,6 +602,8 @@ export async function decidePay(i, d, onUndo) {
     if ($('ask')) return;
     const got = await askReject(x.no);
     if (!got) { if ($('todolist')) renderTodo(); return; }
+    // 2.93.0: "I recorded this by mistake" in the same box: withdrawn (the server's own rules), not rejected.
+    if (got.withdraw) return withdrawSend(x, got.withdraw).then(() => loadTodo()).then(() => { if ($('todolist')) renderTodo(); });
     const at = againAt(x); if (at < 0) return;
     return sendPay(at, d, onUndo, got);
   }

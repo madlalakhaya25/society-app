@@ -97,7 +97,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     <div class="card aplist">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
     ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}</div>
     <details class="card fold"><summary><h2>Record other money</h2></summary>
-      <p class="muted">For money in or out that is not a member's payment or a family's payout: costs, bank charges, corrections. ${aloneNow() ? 'It counts once you, or a different admin, confirm it.' : 'A different admin confirms it before it counts.'}</p>
+      <p class="muted">For money in or out that is not on a bank statement and not a member's payment or a family's payout: cash costs, corrections. A line on a bank statement (costs, bank charges, bank interest) is booked with Money out, in Bank and fixes. ${aloneNow() ? 'It counts once you, or a different admin, confirm it.' : 'A different admin confirms it before it counts.'}</p>
       <label>In or out<select id="lg-dir"><option value="out">Money out</option><option value="in">Money in</option></select></label>
       <label>Amount (R, with cents if any, for example 12.50)<input id="lg-amt" inputmode="decimal"></label><label>Date (as on the bank statement)<input id="lg-day" type="date"></label>
       <label>What was it for?<input id="lg-why" maxlength="120" placeholder="e.g. Admin costs"></label><label>Reference on the bank statement<input id="lg-ref" maxlength="60"></label>

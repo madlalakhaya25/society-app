@@ -13,7 +13,7 @@ import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoSt
 import { findCounts } from './adminnav.js';
 import { moneyRow } from './aprows.js';
 import { askCorrectForm, canPutBack } from './famchange.js';
-import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload, proofFacts, canWithdraw, withdrawNow } from './todoitems.js';
+import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload, proofFacts, canWithdraw } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
 import { feeMsg, payLinkMsg } from './remindmsg.js';
@@ -22,7 +22,9 @@ import { reporterBox } from './deathform.js';
 import { kinCard, kinWire } from './kin.js';
 import { leftCard, leftWire } from './leftundo.js';
 import { owesLine, refundOwes } from './owes.js';
-import { topUpAsk, topUpNote } from './topup.js'; // 2.83.0
+import { topUpNote } from './topup.js'; // 2.83.0
+import { amountRightAsk, LABEL as RIGHT } from './amountright.js'; // 2.93.0: one button, less or more
+import { backHtml, bringBack } from './bringback.js'; // 2.93.0: one button, Re-open or Restore
 import { waitOn, waitFor, listsLocked, sameEntry, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
 const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
@@ -119,20 +121,21 @@ function creditPaid(m) {
 /**
  * An undone payment on the member page (full admins): who undid it and why, and "Re-open: back to To do" (2.15.0), which sends it
  * back to Payments to check (adminReopenPayment). Not for one undone as a double of another payment: record a new payment instead.
+ * 2.93.0 (fewer money tools): one "Bring it back" (bringback.js): Re-open, or Restore for one undone as a double (a super admin asks).
  */
 function undoneHtml(p) {
   if (p.status !== 'undone') return '';
-  const who = `<br><span class="muted">Undone${p.undoneBy ? ' by ' + esc(p.undoneBy) : ''}${p.undoneAt ? ', ' + esc(fmtDate(p.undoneAt)) : ''}${p.undoneReason ? ': ' + esc(p.undoneReason) : ''}</span>`;
-  if (p.undonePair) return `${who}<br><span class="muted">Undone as a double of ${esc(p.undonePair)}. If it was real money, record a new payment.</span>`;
-  return `${who}<br><button class="btn alt" type="button" data-reopen="${esc(p.no)}">Re-open: back to To do</button>`;
+  const who = `<br><span class="muted">Undone${p.undoneBy ? ' by ' + esc(p.undoneBy) : ''}${p.undoneAt ? ', ' + esc(fmtDate(p.undoneAt)) : ''}${p.undoneReason ? ': ' + esc(p.undoneReason) : ''}${p.undonePair ? ` (the same money as ${esc(p.undonePair)})` : ''}</span>`;
+  return `${who}${backHtml(p)}`;
 }
 /**
  * 2.82.0: a payment the admin who recorded it withdrew (withdraw.js): who, when and why. The member does not see it and nothing counts
- * it. A payment this admin recorded that still waits for its first check has "Withdraw my recording" (todoitems.js withdrawNow).
+ * it. A payment this admin recorded that still waits for its first check is withdrawn from the Reject box in Payments to check (2.93.0, todoitems.js askReject).
  */
 function withdrawnHtml(p) {
   if (p.status === 'withdrawn') { const w = p.withdrawn || {}; return `<br><span class="muted">Withdrawn${w.by ? ' by ' + esc(w.by) : ''}${w.at ? ', ' + esc(fmtDate(w.at)) : ''}${w.why ? ': ' + esc(w.why) : ''}. The member does not see it.</span>`; }
-  return canWithdraw(p) ? `<br><button class="btn alt" type="button" data-wdmine="${esc(p.no)}">Withdraw my recording</button>` : '';
+  // 2.93.0 (fewer money tools): withdrawn from the Reject box in Payments to check ("I recorded this by mistake"), not a button of its own.
+  return canWithdraw(p) ? `<br><button class="btn alt sm" type="button" data-go="todo" data-tab="payments">Open in Payments to check</button>` : '';
 }
 /**
  * Support holds on the member page (2.23.0), folded: each hold, newest first, with when it ended (when the payment reached the app).
@@ -260,7 +263,7 @@ export async function memberView(bp) {
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Joining fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution)' : 'None']] : []), ...(full() && m.early && Number(m.early.left) > 0 ? [['Kept for Help to finish', `${R(m.early.left)} (early help: ${(m.early.marks || []).filter((x) => x.left > 0).map((x) => x.pay).join(', ')}; never pays contributions)`]] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}</div>
     ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' + waitSlot() : ''}
-    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Joining fee' : it)).join(', '))}</span>${topUpNote(p) ? `<br><span class="muted">${esc(topUpNote(p))}</span>` : ''}${undoneHtml(p)}${withdrawnHtml(p)}${full() && !own && p.status === 'confirmed' && !p.topUpOf ? `<br><button type="button" class="btn alt sm" data-topup="${esc(p.no)}">Top up this payment</button>` : ''}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : p.status === 'withdrawn' ? '' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
+    <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Joining fee' : it)).join(', '))}</span>${topUpNote(p) ? `<br><span class="muted">${esc(topUpNote(p))}</span>` : ''}${undoneHtml(p)}${withdrawnHtml(p)}${full() && !own && p.status === 'confirmed' && !p.topUpOf ? `<br><button type="button" class="btn alt sm" data-topup="${esc(p.no)}">${RIGHT}</button>` : ''}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : p.status === 'withdrawn' ? '' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
       ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}${countedLine(p)}</span></span>${icon('chev', 'i ich')}</button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added, and so is a main member who joined since then. When a member comes back after leaving, the whole family waits ${WAIT_DAYS} days again. A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.${mainWait(m)}</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
@@ -337,8 +340,9 @@ export async function memberView(bp) {
     else if (act === 'cell') { const c = await askText('Next of kin cellphone', { label: 'Cellphone number', value: p.cell || '', ok: 'Save number' }); if (c && c !== p.cell) famOp('cell', p.id, { person: { cell: c } }, 'Cellphone saved'); }
     else if (act === 'rm') { const r = await askText('Remove this person', { label: 'Why? (kept on record). If they passed away, do not remove them: use “Report a death” instead.', reasons: 'remove', ok: 'Remove', danger: true }); if (r) famOp('remove', p.id, { reason: r }, 'Removed'); }
   }; });
-  // 2.83.0: Top up this payment (topup.js): a different full admin confirms the top-up.
-  $('app').querySelectorAll('[data-topup]').forEach((b) => { b.onclick = () => topUpAsk(b.dataset.topup, () => memberView(bp)); });
+  // 2.83.0: Top up this payment (topup.js): a different full admin confirms the top-up. 2.93.0: one "Put the amount right" (amountright.js):
+  // less in the bank sets it to the bank line's amount, more is a top-up; a different full admin confirms either.
+  $('app').querySelectorAll('[data-topup]').forEach((b) => { b.onclick = () => amountRightAsk(b.dataset.topup, () => memberView(bp)); });
   $('app').querySelectorAll('[data-putback]').forEach((b) => { b.onclick = async () => {
     const r = await askText('Put this person back on the list', { label: 'Why? (kept on record; a different full admin approves it)', reasons: 'putBack', ok: 'Send for approval' });
     if (r) famOp('putback', b.dataset.putback, { reason: r }, 'Sent for approval');
@@ -366,14 +370,9 @@ export async function memberView(bp) {
   };
   if (!full()) return;
   // An undone payment goes back to Payments to check: a different admin confirms it, and only then does its money count again.
-  $('app').querySelectorAll('[data-reopen]').forEach((b) => { b.onclick = async () => {
-    const no = b.dataset.reopen;
-    const why = await askText(`Re-open ${no}?`, { label: 'Why? It goes back to Payments to check. Its money counts again only when a different admin confirms it, not you.', reasons: 'reopen', ok: 'Re-open: back to To do' });
-    if (!why) return;
-    run('adminReopenPayment', { no, reason: why }, 'Saving…').then(() => { toast(`${no} is back in Payments to check. A different admin confirms it.`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
-  }; });
+  // 2.93.0: one "Bring it back" (bringback.js): Re-open, or Restore for one undone as a double; the rules of both are the server's.
+  $('app').querySelectorAll('[data-back]').forEach((b) => { b.onclick = () => bringBack(pays.find((p) => p.no === b.dataset.back), again); });
   // 2.82.0: withdraw a payment this admin recorded, still waiting for its first check.
-  $('app').querySelectorAll('[data-wdmine]').forEach((b) => { b.onclick = async () => { const x = pays.find((p) => p.no === b.dataset.wdmine); if (x && await withdrawNow(x)) again(); }; });
   if (superAdmin()) superWire(bp, pays, again, m);
   const rf = $('rec-fold');
   if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };

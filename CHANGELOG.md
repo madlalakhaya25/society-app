@@ -2,6 +2,39 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.93.0] - 2026-12-26
+
+**Fewer money tools: one tool for each job** (release 5 of the owner's order of 26 Dec 2026; the owner: "tools that do the same job? ...
+use one"). The two-admin rules, reasons, tap-twice, caps and "Super admin confirms alone" are unchanged. No money sum changes, except
+that bank interest can now be booked from its bank line. Members see nothing new.
+
+### Changed
+- **One "Put the amount right" button** on a confirmed payment (member page) and on a bank row whose amount differs. Less money in the
+  bank than the payment counts: the admin says why, and a different full admin opens the bank line and confirms it in Approvals; it is
+  made exactly as Claude's "Wrong amount" (the same payment, a difference entry in the ledger, money paid ahead less; R500 at most, R2,000
+  a day, never the recorder or your own membership, put back the same way). It is not frozen when Claude's proposals are switched off.
+  More money in the bank: the top-up, as before.
+- **One "Money out" for bank statement lines**, money in included. A line of money in with no member (bank interest) is booked with
+  Money out: a super admin asks, a different full admin approves. It lands in the ledger as other money in, tied to its bank line, so Bank
+  vs app is right to the cent. "Bank interest" is a hint in Checks; "Money out" (no member) is on the bank row. Claude may suggest only
+  the bank's own interest lines, up to R100. Record other money is for money that is not on a bank statement. Claude's old "Not in the
+  books yet" proposals can still be decided until 24 Jan 2027.
+- **Withdraw is in the Reject dialog**: "I recorded this by mistake" (only the admin who recorded it; the member sees nothing; the bank
+  line is freed). Its own rules stay.
+- **One "Bring it back" button** on an undone payment: it restores one undone as a copy (a super admin asks, a different full admin
+  approves) or re-opens it for a check, whichever fits.
+- **Cash paid in together** is no longer on Money (none was ever made). Old records still open.
+- **To do: one "Talk to them today" row** with Remind today, On hold: talk to them, and a door to Reference reminders. Every mark and
+  WhatsApp link stays.
+
+### Fixed (the review of #366)
+- Put the amount right (less) is a person's ask, not Claude's: the super admin Claude works for may confirm one another admin asked
+  (every other confirm rule holds), and its log lines say "amount fix", never Claude. Its accept is not taken back (it would hold the
+  payment); the admin who asked turns it down instead.
+- Record other money refuses money in that Money out already booked from its bank line (the same amount, 3 days or less away), when it
+  is recorded and when it is confirmed. The other order was already refused.
+- Bring it back on a Bank and fixes row: a full admin re-opens an undone payment from there; only an undone copy needs a super admin.
+
 ## [2.92.9] - 2026-12-26
 
 **Claude's seen marks never confirmed alone** (the owner's decision of 26 Dec 2026: "seen marks always need a second admin"), and the

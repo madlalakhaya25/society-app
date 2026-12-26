@@ -77,6 +77,7 @@ export async function dblReject(i, side) {
   if (!p || p.status !== 'to-check') return;
   const got = await askReject(p.no, { text: rejectText(p, other), note: sameMoney(other.no), key: 'double' });
   if (!got) return;
+  if (got.withdraw) return withdrawSend(p, got.withdraw).then((ok) => ok && loadTodo().then(renderTodo)); // 2.93.0: recorded by mistake
   run('adminDecidePayment', { no: p.no, decision: 'rejected', ...got }, 'Rejecting…').then(() => {
     toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'ok');
     return loadTodo().then(renderTodo);
@@ -95,22 +96,41 @@ function wireWhy(d) {
 /**
  * Ask before rejecting a payment (2.55.6): the reason the member reads, and a note for the admins if they like. Resolves to
  * { memberWhy, note } or null.
+ * 2.93.0 (fewer money tools): on a payment this admin recorded that still waits for its first check (canWithdraw, the server's own
+ * rule), the same box offers "I recorded this by mistake": withdrawn, not rejected (only the recorder; the member sees nothing; the bank
+ * line is free again), with why (at least WITHDRAW_MIN letters, kept in the log). Then it resolves to { withdraw: why }.
  */
+export const MISTAKE = 'I recorded this by mistake (only the recorder; the member sees nothing; the bank line is freed)';
 export function askReject(no, { text = '', note = '', key = '' } = {}) {
+  const x = ((S.todo && S.todo.payments) || []).find((p) => p && p.no === no), mine = !!x && canWithdraw(x);
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
-    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Reject ${esc(no)}?</h2>${text ? `<p>${esc(text)}</p>` : ''}
-      ${whyPick(key)}
-      <label for="ask-i">Note (optional, only admins see it)</label><input id="ask-i" autocomplete="off" maxlength="120" value="${esc(note)}">
+    const how = mine ? `<fieldset class="plain"><legend class="sr-only">Reject or withdraw</legend><label class="check"><input type="radio" name="ask-how" value="reject" checked><span>Reject it: the member reads why</span></label>
+      <label class="check"><input type="radio" name="ask-how" value="mine"><span>${esc(MISTAKE)}</span></label></fieldset>` : '';
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Reject ${esc(no)}?</h2>${text ? `<p>${esc(text)}</p>` : ''}${how}
+      <div id="ask-rj">${whyPick(key)}
+      <label for="ask-i">Note (optional, only admins see it)</label><input id="ask-i" autocomplete="off" maxlength="120" value="${esc(note)}"></div>
+      ${mine ? `<div id="ask-wd" class="hide"><label for="ask-m">Why? At least ${WITHDRAW_MIN} letters (kept in the log)</label><input id="ask-m" autocomplete="off" maxlength="160"></div>` : ''}
       <p class="msg err hide" id="ask-e" role="alert"></p>
       <button type="button" class="btn bad" id="ask-ok">Reject ${esc(no)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const why = wireWhy(d), keyed = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
     const done = (v) => { document.removeEventListener('keydown', keyed, true); d.remove(); resolve(v); };
     document.addEventListener('keydown', keyed, true);
+    const isMine = () => mine && d.querySelector('input[name="ask-how"]:checked').value === 'mine';
+    const err = (m) => { const e = d.querySelector('#ask-e'); e.textContent = m; e.classList.remove('hide'); };
+    d.querySelectorAll('input[name="ask-how"]').forEach((r) => { r.onchange = () => {
+      d.querySelector('#ask-rj').classList.toggle('hide', isMine()); d.querySelector('#ask-wd').classList.toggle('hide', !isMine());
+      d.querySelector('#ask-ok').textContent = isMine() ? `Withdraw ${no}` : `Reject ${no}`; d.querySelector('#ask-e').classList.add('hide');
+    }; });
     d.querySelector('#ask-ok').onclick = () => {
-      if (!why()) { const e = d.querySelector('#ask-e'); e.textContent = 'Choose why. The member reads it.'; e.classList.remove('hide'); return; }
+      if (isMine()) {
+        const w = d.querySelector('#ask-m').value.trim();
+        if (w.length < WITHDRAW_MIN) { err(`Say why, in at least ${WITHDRAW_MIN} letters.`); return; }
+        done({ withdraw: w }); return;
+      }
+      if (!why()) { err('Choose why. The member reads it.'); return; }
       const t = d.querySelector('#ask-i').value.trim();
       done({ memberWhy: why(), ...(t ? { note: t } : {}) });
     };
@@ -420,20 +440,19 @@ export async function robotAsk(i, btn) {
 function payActions(x, i) {
   if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (super admin)</button>` : '';
   const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
-  if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>' + withdrawBtn(x);
+  if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
   const blocked = confirmBlocked(x);
   if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`
     + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '')
-    + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as super admin (you are responsible)</button>` : '') + withdrawBtn(x); // 2.85.2
+    + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as super admin (you are responsible)</button>` : ''); // 2.85.2
   return reject + aloneNote(x) + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /**
  * 2.82.0: "Withdraw my recording" on a payment this admin recorded (or Claude recorded for them) that still waits for its first check
  * (claim.js withdrawBlock, the server's own rule). It is never on anyone else's payment.
+ * 2.93.0 (fewer money tools): no button of its own: it is a choice in the Reject box (askReject, "I recorded this by mistake").
  */
 export const canWithdraw = (x) => full() && !!(S.me && S.me.email) && !withdrawBlock(S.me.email, x);
-// 2.87.0: withdrawing it yourself is folded under "Do it by hand instead" ("Ask Claude to fix this" is under the card, todo.js).
-export const withdrawBtn = (x) => (canWithdraw(x) ? `<details class="acc byhand"><summary><span>Do it by hand instead</span></summary><button class="btn alt" type="button" data-withdraw="${esc(x.no)}">Withdraw my recording</button></details>` : '');
 /**
  * 2.87.0: "Ask Claude to fix this" on a payment or a bank line (full admins): kept for Claude's next run (lib/adminapprovals.js
  * adminClaudeAsk). Claude answers with a proposal in Approvals, or says there why it cannot. what: 'payment' (ref P-…) or 'line' (L…).
@@ -450,20 +469,8 @@ export async function askClaude(t) {
     toast(`Asked (${r.no}). Claude answers in Approvals after its next run.`, 'ok');
   } catch (e) { toast(e.message, 'err'); }
 }
-/**
- * Ask before withdrawing (2.82.0): what it does, and why (at least WITHDRAW_MIN letters, kept in the log). Resolves to the reason, or
- * null when the admin cancelled or wrote too little.
- */
-export async function askWithdraw(x) {
-  const why = await askText(`Withdraw ${x.no} (${R(x.amount)})? It was recorded by mistake, so it goes: the member does not see it, nothing is counted, and its bank line is free again. The other admins see who withdrew it and why.`,
-    { label: `Why? At least ${WITHDRAW_MIN} letters (kept in the log)`, ok: 'Withdraw it', danger: true });
-  if (why == null) return null;
-  if (why.trim().length < WITHDRAW_MIN) { toast(`Say why, in at least ${WITHDRAW_MIN} letters.`, 'err'); return null; }
-  return why.trim();
-}
-/** Withdraw payment no (2.82.0). Resolves true when it was withdrawn. */
-export async function withdrawNow(x) {
-  const why = await askWithdraw(x); if (!why) return false;
+/** 2.93.0: withdraw it, the reason already given in the Reject box ("I recorded this by mistake"). */
+export async function withdrawSend(x, why) {
   try {
     const r = await run('adminWithdrawPayment', { no: x.no, why }, 'Withdrawing…');
     toast(`${x.no} is withdrawn.${r.freed ? ` Its bank ${r.freed === 1 ? 'line is' : 'lines are'} free again.` : ''}`);

@@ -94,11 +94,11 @@ export const TODO_ROWS = [
   ['doubles', 'Possible doubles', 'Money twice, a person on two lists, one member twice', false],
   // 2.34.0: "Check these" (Claude's warnings) is gone from To do; the warnings are on each member's page, read only.
   ['codes', 'Sign-in links to send', 'Members who asked for a new secret code', true],
-  // 2.26.0: members who still owe on day 3 or 4, before the hold on day 5 (the page writes each WhatsApp message). The way back
-  // (24 Dec 2026): also the last day before a hold, and days 1 and 3 of a new hold.
-  ['remind', 'Remind today', 'Still to pay: before a hold, and days 1 and 3 of one', true],
-  // 2.51.0: members on hold who chose I am staying, I need help or I want to leave, and those who have not chosen yet (pledge.js).
-  ['holds', 'On hold: talk to them', 'Asked for help, asked to leave, a day passed, or no choice yet', true],
+  // 2.93.0 (fewer money tools, the owner, 26 Dec 2026): one "Talk to them today" list: Remind today (2.26.0: members who still owe
+  // on day 3, the last day before a hold, and days 1 and 3 of a new hold) and On hold: talk to them (2.51.0: members on hold who chose
+  // I am staying, I need help or I want to leave, and those who have not chosen yet), with Reference reminders at the end. Every mark
+  // and WhatsApp link of both lists stays; the old names (remind, holds) open their part.
+  ['talk', 'Talk to them today', 'Remind before a hold, and members on hold', true],
 ];
 /**
  * The parts of a group (2.32.0), in the order they show on its page: [part, group, heading]. A part is one of the old To do lists;
@@ -121,8 +121,8 @@ export const TODO_PARTS = [
   ['payerlinks', 'confirm', 'Who pays for whom'], ['oldfixes', 'confirm', 'Fixes asked before this update'], ['credits', 'confirm', 'Money paid ahead'],
   ['extra', 'confirm', 'Extra days asked before this update'],
   ['doubles', 'doubles', 'Possible doubles'],
-  ['codes', 'codes', 'Sign-in links to send'], ['remind', 'remind', 'Remind today'],
-  ['holds', 'holds', 'On hold: talk to them'],
+  ['codes', 'codes', 'Sign-in links to send'],
+  ['remind', 'talk', 'Remind today'], ['holds', 'talk', 'On hold: talk to them'], ['refs', 'talk', 'Reference reminders'], // 2.93.0
 ];
 /**
  * 2.34.0 (the owner's trim of 19 Dec 2026): the fixes that still need a different full admin, the same list as the server's
@@ -248,11 +248,12 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
     const parts = Object.fromEntries(partsOf(key).map(([p]) => [p, count[p] || 0]));
     const n = key === 'requests' ? requests + parts.onward + parts.kin : Object.values(parts).reduce((s, v) => s + v, 0);
     const named = partsOf(key).filter(([p]) => p !== key && parts[p]).map(([p, h]) => `${h} ${parts[p]}`);
+    // 2.56.1 (item 14 of the admin review): "3 answered, 10 not contacted yet" (the number on the row counts those not contacted as 1).
+    // 2.93.0: on the one "Talk to them today" row, after Remind today's count.
     const grey = key === 'payments' ? [seen ? `${seen} already seen in the bank` : '', ...named].filter(Boolean).join(' · ')
-      : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ')
-        : key === 'requests' && parts.onward ? `${sub} · Family payment proof ${parts.onward}`
-          // 2.56.1 (item 14 of the admin review): "3 answered, 10 not contacted yet" (the number on the row counts those not contacted as 1).
-          : key === 'holds' && quiet ? holdsLine(list(m.holds)) : sub;
+      : key === 'talk' && quiet ? [parts.remind ? `Remind today ${parts.remind}` : '', `On hold: ${holdsLine(list(m.holds))}`].filter(Boolean).join(' · ')
+        : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ')
+          : key === 'requests' && parts.onward ? `${sub} · Family payment proof ${parts.onward}` : sub;
     return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
   });
 }

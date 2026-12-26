@@ -95,7 +95,7 @@ async function collect(req, sid, admin) {
   const off = new Set((props.kinds || []).filter((k) => !k.on).map((k) => k.kind));
   for (const p of (props.list || []).filter((x) => ['proposed', 'accepted'].includes(x.statusNow))) {
     const r = AP.propRow(p);
-    if ((off.has(p.kind) || props.on === false) && p.kind !== 'putBack') { const why = "Claude's proposals of this kind are switched off: waiting ones are frozen."; if (r.next === 'accept') r.mayAccept = why; else r.mayConfirm = why; }
+    if ((off.has(p.kind) || props.on === false) && p.kind !== 'putBack' && !(P.kindOf(p.kind) || {}).person) { /* 2.93.0: nor one a person asked (amountDown) */ const why = "Claude's proposals of this kind are switched off: waiting ones are frozen."; if (r.next === 'accept') r.mayAccept = why; else r.mayConfirm = why; }
     add(r, p);
   }
   for (const p of confirmed.filter((x) => x.topUpSuggest && !x.topUpOpen)) add(AP.topUpSuggestRow(p, admin), p);
