@@ -11,6 +11,7 @@ import { askText } from './todoitems.js';
 import { downloadCsv } from './members.js';
 import { byMonth } from './adminnav.js';
 import { moneyRow } from './aprows.js';
+import { undoBtn, wireOtherUndo } from './otherundo.js'; // 2.91.1: Undo M-… on a confirmed other money row
 
 /**
  * The money ledger (full admins): every rand in and out of the fund, the balance, and other money waiting for a second admin.
@@ -64,11 +65,12 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   const t = r.totals, c = r.check;
   // 2.31.0: a correction entry (R0) puts a mistake right without changing the entry; the corrected entry shows the day it had before.
   // 2.58.0: a correction of money out (Bank vs app, otherFix) is money out for the difference: less went out shows as +.
-  const sign = (e) => (e.kind === 'correction' ? R(0) : e.kind === 'otherFix' ? (Number(e.amount) < 0 ? '+' : '−') + R(Math.abs(Number(e.amount))) : (e.dir === 'in' ? '+' : '−') + R(e.amount));
-  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? 'Money out corrected' : e.kind === 'payment' ? 'Payment' : e.kind === 'credit' ? 'Added as credit' : e.kind === 'payout' ? `Paid to the family${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : e.dir === 'in' ? 'Other money in' : 'Money out');
+  const sign = (e) => (e.kind === 'correction' ? R(0) : e.kind === 'otherFix' ? (Number(e.amount) < 0 ? '+' : '−') + R(Math.abs(Number(e.amount))) : e.undo ? (e.dir === 'in' ? '−' : '+') + R(Math.abs(Number(e.amount))) : (e.dir === 'in' ? '+' : '−') + R(e.amount)); // 2.91.1: an undo takes it back
+  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? 'Money out corrected' : e.kind === 'payment' ? 'Payment' : e.kind === 'credit' ? 'Added as credit' : e.kind === 'payout' ? `Paid to the family${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'}${e.undo ? ' undone' : ''}`);
   // The record numbers, small and grey under it (a correction names its entry in the bold line).
   const codes = (e) => (e.kind === 'correction' ? '' : e.kind === 'payment' ? `${e.ref} · ${e.bp}` : e.kind === 'credit' ? e.bp : e.ref);
-  const row = (e) => moneyRow({ title: what(e), amount: sign(e), cls: (e.dir === 'in' && e.kind !== 'correction') || (e.kind === 'otherFix' && Number(e.amount) < 0) ? 'ok' : '',
+  // 2.91.1, the review of #356: green only when money came in (+); an undo of money in takes it back out, so it is not green.
+  const row = (e) => moneyRow({ title: what(e), amount: sign(e), cls: sign(e).startsWith('+') ? 'ok' : '', acts: undoBtn(e) ? `<div class="row">${undoBtn(e)}</div>` : '',
     sub: [codes(e), `${fmtDate(e.day)}${e.dayWas ? ` (corrected, was ${fmtDate(e.dayWas)})` : ''}`, e.note, e.by && (e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by)].filter(Boolean).join(' · ') });
   const wait = (o) => moneyRow({ title: `${o.dir === 'in' ? 'Money in' : 'Money out'}: ${o.reason}`, amount: R(o.amount), sub: `${o.no} · ${fmtDate(o.day)} · ref ${o.bankRef} · recorded by ${o.recordedBy}${o.own ? '. You confirm this one alone; it is kept in the log as confirmed alone by a super admin' : ''}`,
     acts: o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<div class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Reject</button></div>` });
@@ -111,6 +113,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     const note = await askText('Reject this?', { label: 'Why? (the admin who recorded it sees this)', reasons: 'notOther', ok: 'Reject', danger: true }); if (!note) return;
     run('adminOtherDecide', { no: b.dataset.or, decision: 'rejected', note }, 'Saving…').then(() => { toast('Rejected'); again(); }, (e) => toast(e.message, 'err'));
   }; });
+  wireOtherUndo($('app'), again);
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
     r.entries.map((e) => [e.day, e.id, e.dir === 'in' ? 'In' : 'Out', e.amount, e.ref, e.bp, ...(e.parts ? [e.parts.reg, e.parts.contrib, e.parts.ahead, e.parts.extra] : ['', '', '', '']), e.note, e.by]));

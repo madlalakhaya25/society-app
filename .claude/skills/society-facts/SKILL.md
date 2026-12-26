@@ -22,6 +22,13 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - **Extra time on one contribution** (2.26.0, **the owner's decision of 19 Dec 2026**): a full admin can give a member extra days to pay one open contribution: **at most 3 extra days, once per contribution per member, asked before the due time, with a reason** (since 2.34.0, the owner's trim of 19 Dec 2026, one full admin gives it; before that a different full admin had to confirm it). During the extra days that member is not put on hold for that contribution; after the new time the normal hold (and the 72-hour gap) applies. The member's Home says "You have until {date} for the late {name}." It is not a right: the admins decide each case. Never promise extra time to a member in a post. A super admin can switch it off or change the most days (1 to 7) in More > Society settings; 3 is the owner's decision.
 - **A payment not accepted or undone** (2.55.6): the member reads one short reason from a fixed list (slip not readable, money not in the
   bank yet, wrong amount, counted twice, belongs to someone else, an admin will contact you). What an admin types is never shown to members.
+  Since 2.91.1 (**the owner, 26 Dec 2026**, "build ... bulk reject") a full admin can tick up to 25 payments waiting for a check and
+  reject them with one reason from that list; each is rejected exactly as on its own (holds, money paid ahead, the reason the member
+  reads). Admins only; never Claude.
+- **Undoing other money** (2.91.1, admins only, **the owner, 26 Dec 2026**: "build undo for other money"): confirmed other money in or
+  out (an M- number) can be undone: a full admin asks with a reason, a different full admin approves (a super admin alone while "Super
+  admin confirms alone" is on). It stays in the ledger as undone, with a new entry taking it back out. Not for money booked from a bank
+  line by Claude, or corrected in Bank and fixes. Never Claude. Never in a post.
 - **The cash deposit fee** (the owner's decision of 24 Dec 2026): a member who pays by cash deposit or at an ATM adds R5 for the
   bank's charge (R80 for R75, R70 for R65). Those R5 are the cash deposit fee, kept by the society: never money paid ahead, never
   given back, no top-up. When a cash or ATM line holds more than R5 extra, R5 is still taken off once per cash line (R155 in cash

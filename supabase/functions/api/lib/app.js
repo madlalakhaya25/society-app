@@ -111,6 +111,8 @@ const ACTIONS = {
   // 2.87.0: one approvals inbox (adminapprovals.js): the list, expanding a row (its slip and bank line, logged), several decided at once
   // (each through its own route), and "Ask Claude to fix this" (admins ask; Claude reads the asks and marks one answered, nothing more).
   adminApprovals, adminApprovalOpen, adminApprovalsDecide, adminClaudeAsk, adminClaudeAsks,
+  // 2.91.1: undo confirmed other money (asked here, approved as a fix), and reject several payments to check at once.
+  adminOtherUndo: admin.adminOtherUndo, adminRejectPayments: admin.adminRejectPayments,
   memberRefTip, adminRefTips, // 2.70.0: the BP number as the bank reference: Home's card and the admins' reminder list (reftip.js)
 };
 /** 2.64.0: every action's name, for the unit test that checks each one is sorted into reads and changes (oplog.js). */

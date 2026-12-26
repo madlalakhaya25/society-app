@@ -4,6 +4,7 @@
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin, aloneNow } from './state.js';
 import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard } from './shell.js';
+import { rejectBar, wireRejectBar } from './rejectmany.js'; // 2.91.1: Reject several (Payments to check, Possible doubles)
 import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
@@ -217,7 +218,7 @@ export function renderTodo() {
   if (pre) pre.innerHTML = ''; if (post) post.innerHTML = '';
   if (S.tab !== 'payments') box.classList.remove('splitmode');
   if (S.tab === 'topay') { box.innerHTML = toPayHtml(S.todo.requests || []); wireFolds(box); stopWire(box, reopenRequests); return; }
-  if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); flagsInto(box, { place: 'doubles' }); return; } // 2.84.2: flags under the pairs
+  if (S.tab === 'doubles') { box.innerHTML = doublesHtml(); wireRejectBar(box, 'dbl'); flagsInto(box, { place: 'doubles' }); return; } // 2.84.2: flags under the pairs
   if (S.tab === 'remind') { box.innerHTML = moreHtml('remind'); moreWire(box, 'remind'); return; } // 2.26.0 (todomore.js)
   if (S.tab === 'holds') { box.innerHTML = holdsHtml(); holdsWire(box); return; } // 2.51.0 (holdtalk.js)
   if (S.tab === 'requests') {
@@ -246,9 +247,10 @@ export function renderTodo() {
   const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in Bank and fixes.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
   // 2.78.0: this admin's own payments wait for a different admin: one button to tell the others (waitfor.js).
   const waitBar = S.tab === 'payments' ? waitCard(waitingMine(list, S.me.email, aloneNow())) : '';
-  if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + waitBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); loadHist(S.sel); loadPayWarns(); return; }
-  box.innerHTML = bankBar + waitBar + list.map((x, i) => (S.tab === 'payments' ? payFold(x, i) : codeCard(x, i))).join('');
-  if (S.tab === 'payments') { seenWire(); wirePayFolds(box); loadThumbs(); autoReadProofs(); loadPayWarns(); }
+  const rejBar = S.tab === 'payments' ? rejectBar('pay') : ''; // 2.91.1: Reject several, under the list (the first payment stays where it was)
+  if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + waitBar + paySplit(list) + rejBar; wireRejectBar(box, 'pay'); seenWire(); loadThumbs(); autoReadProofs(); loadHist(S.sel); loadPayWarns(); return; }
+  box.innerHTML = bankBar + waitBar + list.map((x, i) => (S.tab === 'payments' ? payFold(x, i) : codeCard(x, i))).join('') + rejBar;
+  if (S.tab === 'payments') { wireRejectBar(box, 'pay'); seenWire(); wirePayFolds(box); loadThumbs(); autoReadProofs(); loadPayWarns(); }
 }
 /**
  * 2.39.0 (the owner, 20 December 2026): on a phone each payment to check is its own fold-out, in the style of Support requests.
@@ -380,7 +382,7 @@ function doublesHtml() {
   const money = S.todo.doubles || [], same = full() ? a.same || [] : [];
   const head = (t, n) => `<h2 class="sec">${esc(t)} <small>${n}</small></h2>`;
   const parts = [];
-  if (full() && (money.length || (S.dblDone || []).length)) parts.push(head('Money recorded twice', money.length) + dblList(money));
+  if (full() && (money.length || (S.dblDone || []).length)) parts.push(head('Money recorded twice', money.length) + dblList(money) + rejectBar('dbl'));
   if (twice.length) parts.push(head('Listed twice on one family list', twice.length) + twiceHtml(twice));
   if (d.pairs.length) parts.push(head('People on two family lists', d.total || d.pairs.length) + listedHtml(d));
   if (same.length) parts.push(head('Possible same person', same.length) + sameHtml(same));

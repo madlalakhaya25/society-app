@@ -2,6 +2,39 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.91.1] - 2026-12-26
+
+**Undo other money, and reject several payments at once** (the owner, 26 Dec 2026: "build undo for other money and bulk reject").
+Admins only; members see nothing new: a rejected payment shows the same short reason as before. The rows look like the
+rows of the new Approvals page (2.91.0).
+
+### Added
+- **Undo M-…** on a confirmed row of other money in the Money ledger (full admins). It asks why (3 to 160 letters, no phone, ID or
+  account numbers) and a different full admin approves it in Approvals. While "Super admin confirms alone" is on, a
+  super admin may ask and then approve it themselves, as for undoing a payment. Claude can never ask, approve or make it.
+  - Approved, in one save: the entry is read again and must still be confirmed. It is kept, marked undone with who, when and why
+    (never deleted), and a new ledger entry takes its money back out, on the entry's own day (as a correction in Bank and fixes is), so
+    that month, the nightly checks and Bank and fixes see it as if it never moved. The activity log keeps the M number, the amount and
+    the reason.
+  - Not possible for money booked from a bank line by Claude's proposal (put it back from that proposal: that frees the line in the same
+    save), for money corrected in Bank and fixes (put it right there), or for a booking already put back. The safe choice: no bank line
+    is ever left pointing at money that is gone, and no line is freed here.
+  - Money out that a saved bank line matches by amount and date: the reason box and the approval row say so ("This explains bank line
+    on 3 Dec 2026 R400. After the undo it shows as money out not in the app."). Money out that is the sum of several bank lines is
+    not undone here: look at those lines in Bank and fixes first. If the matched lines change between the ask and the approval, it is
+    refused: turn it down and ask again.
+  - The approval row says what is undone: the M number, money in or out, the day, the amount and what it was for (never who recorded it).
+  - In the ledger, the entry that takes money in back out is not green.
+- **Reject several**, under the list in To do, Payments to check (full admins): tick payments, choose the one reason the member reads ("Counted twice",
+  ...), add a note for the admins if you like, and tap "Reject ticked". At most 25 a tap. Each payment is rejected on its own, exactly as
+  its own Reject: its own save and log line, the member's reason, and holds and money paid ahead worked out the same. One that its own
+  Reject would refuse (another admin is checking it, or it was already decided) says why on its row; the others go on. The server stops
+  before its time runs out and the page sends the rest, as Approvals does; if the connection is lost, To do is read again and the page
+  says how many were really rejected.
+- The same in Possible doubles, for the waiting copy of a pair whose other payment is confirmed ("Same money as P-…", as its own Reject
+  there). A pair where both wait stays one by one, and so does a pair that may be two real payments: each has its own bank line,
+  Claude's note says both are real, or they are two different members' payments.
+
 ## [2.91.0] - 2026-12-26
 
 **One Approvals page.** Admins only; members see nothing new. No rule, limit or server call changed, and nothing about who may accept
@@ -4455,7 +4488,6 @@ First release on the new app (Supabase and Firebase Hosting); the old Apps Scrip
 - The 48-hour rule runs before screens load (at most every 30 minutes) instead of on a timer.
 - Tests run against a local Supabase in CI, including browser walk-throughs of both sites.
 - Releases: Supabase's GitHub integration releases the database and server from `main`; CI publishes the sites.
-
 
 ## [0.1.0] - 2026-11-20
 

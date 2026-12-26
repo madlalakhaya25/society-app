@@ -12,6 +12,7 @@ import { ROBOT_LINE_REASONS, robotLineReason } from './robotlines.js';
 import { routeChecked } from './adminbankgap.js';
 import { seenCounts, seenPending } from './banked.js';
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { undoOtherBlock } from './otherundo.js'; // 2.91.1: which confirmed other money can be undone (Undo M-… on its row)
 
 // 2.30.0: every money read here goes page by page (ledger.allData) and fails loudly if it cannot read every row: a total is
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
@@ -223,7 +224,7 @@ export const adminSettleLines = onCall(async (req) => {
 /* ---------------- the money ledger ---------------- */
 
 const entryRow = (e) => ({ id: e.id, dir: e.dir, kind: e.kind, amount: Number(e.amount || 0), day: e.day || day(e.at), ref: e.ref || '', bp: e.bp || '',
-  method: e.method || '', parts: e.parts || null, note: e.note || '', by: e.by || '', recordedBy: e.recordedBy || '', ...(e.dayWas ? { dayWas: e.dayWas } : {}) });
+  method: e.method || '', parts: e.parts || null, note: e.note || '', by: e.by || '', recordedBy: e.recordedBy || '', ...(e.dayWas ? { dayWas: e.dayWas } : {}), ...(e.undo ? { undo: true } : {}) });
 const otherRow = (o) => ({ no: o.no, dir: o.dir, amount: Number(o.amount || 0), day: o.day, reason: o.reason || '', bankRef: o.bankRef || '', status: o.status,
   recordedBy: o.recordedBy || '', mine: false, decidedBy: o.decidedBy || '', note: o.note || '' });
 
@@ -241,7 +242,9 @@ export const adminLedger = onCall(async (req) => {
   // 2.55.8: members' money kept for Help to finish (earlyrules.js) is held for them too, apart from money paid ahead.
   const early = ledger.cents(members.reduce((t, m) => t + earlyLeft(m), 0));
   // 2.31.0: an entry whose paid date was corrected shows on its new day (the correction is its own R0 entry; nothing is edited).
-  const rows = ledger.withCorrections(entries).map(entryRow).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.id < b.id ? 1 : -1));
+  // 2.91.1: a confirmed other money entry that can be undone (otherundo.js) has its Undo button on the page (canUndo).
+  const othersBy = new Map(others.map((o) => [o.no, o])), undoable = (r) => r.kind === 'other' && !r.undo && !undoOtherBlock(othersBy.get(r.ref), r);
+  const rows = ledger.withCorrections(entries).map(entryRow).map((r) => (undoable(r) ? { ...r, canUndo: true } : r)).sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.id < b.id ? 1 : -1));
   return {
     totals: ledger.ledgerTotals(entries), held, early, check: ledger.ledgerCheck(entries, pays, reqs, { others, members, bookings }), complete: true,
     entries: rows,

@@ -782,3 +782,6 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 /* A row alone of its kind that moves no money: its buttons on the row, small. */
 .apquick{flex-wrap:wrap;gap:8px;margin:6px 0 2px}.mrow>.apquick{grid-column:-2/-1}.apquick .btn{width:auto;flex:0 1 auto;margin:0;min-height:44px;padding:0 var(--s3)}.apquick>p{flex-basis:100%;margin:0;font-size:var(--fs-small)}
 /* ---- approvals: end ---- */
+/* ---- other money undo / bulk reject (2.91.1): Reject several's rows are Approvals' rows inside its fold, without the list's own edge. ---- */
+.rjm .aplist{padding:0;margin:8px 0}
+/* ---- other money undo / bulk reject: end ---- */

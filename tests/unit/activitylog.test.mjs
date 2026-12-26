@@ -46,6 +46,7 @@ const MUST_LOG = [
   'adminMarkReminded', 'adminSaveProofFacts', // were not logged before 2.64.0
   'adminSetPayMethod', // 2.75.0: EFT or a cash deposit
   'adminStopCall', // 2.76.0: stop a wrongly approved request
+  'adminOtherUndo', 'adminRejectPayments', // 2.91.1: undo confirmed other money (asked), reject several payments
   'adminTopUp', 'adminTopUpSuggest', 'adminTopUpDismiss', // 2.83.0: top up a payment (asked, Claude's suggestion, dismissed)
   'adminFlagAdd', 'adminFlagDismiss', // 2.84.2: Claude leaves a flag, a full admin dismisses it
 ];

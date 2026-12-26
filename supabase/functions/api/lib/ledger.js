@@ -10,6 +10,7 @@
 //   societies/{sid}/ledger/out-C-0008   money out: what a family received for a support request (paid in one go before 2.20.0)
 //   societies/{sid}/ledger/out-C-0008-p1   money out: part 1 of the support for that request (2.20.0; -p2, -p3, the last is the final part)
 //   societies/{sid}/ledger/oth-M-0001   other money in or out (costs, bank charges, corrections), confirmed by a second admin
+//   societies/{sid}/ledger/oth-M-0001-undo   2.91.1: the same money taken back out: that other money was confirmed by mistake and undone
 //   societies/{sid}/ledger/crd-BP-0007-1764494239745   money in that an admin added as credit before 1.48.4 (no payment): added once by the owner
 //   societies/{sid}/ledger/ref-BP-0007-1764494239745   money out: credit given back to a member who left (refunds.js)
 //   societies/{sid}/ledger/fix-P-0123-1766150000000   2.31.0: a correction, R0: the paid date of P-0123 was corrected (the payment's own
@@ -263,6 +264,22 @@ export function otherEntry(o, { by, byEmail, at }) {
   };
 }
 
+/** 2.91.1: the entry that takes undone other money back out (otherundo.js). */
+export const otherUndoEntryId = (no) => `${otherEntryId(no)}-undo`;
+/**
+ * 2.91.1: the ledger entry that takes confirmed other money back out, when two admins undo it (adminotherundo.js). As a payment's undo
+ * (undoEntry): the first entry stays, and this one has the same direction and amount, negative, so the two add up to R0. It is on the
+ * first entry's day, as a correction of other money out is (otherFixEntry): the money never moved, so the totals of that month, the
+ * nightly statement check and Bank and fixes see it as it really was. reverses: the entry it takes out (bankgap.js keeps the two
+ * together, as for a booking put back). orig: the first entry as it is in the ledger.
+ */
+export function otherUndoEntry(o, orig, { reason, by, byEmail, at }) {
+  return {
+    id: otherUndoEntryId(o.no), dir: orig.dir, kind: 'other', amount: -cents(orig.amount), cents: true, day: orig.day || o.day, ref: o.no,
+    reverses: otherEntryId(o.no), undo: true, note: `Undone: ${reason}`.slice(0, 160), by: by || '', byEmail: byEmail || '', at,
+  };
+}
+
 /**
  * 2.58.0, Bank vs app: other money out that is not in the bank, put right by two full admins (adminbankfix.js, fix kind otherCorrect).
  * Recorded twice: taken back out in full ("Reject"). The wrong amount: changed to what the bank line shows ("Correct to R…"). The
@@ -342,7 +359,7 @@ function entryMatches(e, amt) {
  * (out-C-…-p1, -p2 …, with its fee entry when paid through an admin) and no out-C-… entry; its parts must add up to what the
  * request says was paid (paidSoFar, and paidAmount once paid). A difference is listed under wrong as "C-… parts".
  * 2.31.0, with others (the other money records) and members: every confirmed other money record has its entry (same amount and
- * direction) and no other-money entry is without one; every refund paid to a member has its entry ("refund BP-…" when missing);
+ * direction) and no other-money entry is without one (2.91.1: an undone one has its entry and the one taking it back out); every refund paid to a member has its entry ("refund BP-…" when missing);
  * a correction entry points at an entry that exists and is R0. Without them, other money and refunds are not checked (as before).
  * 2.41.0, with bookings (outBookings, moneyout.js): every booking done has its entry (money out, the same amount) and no entry made by
  * a booking (it has booking) is without one. Without them, those entries are not checked.
@@ -380,8 +397,11 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
     if (r.status === 'paid' && Number(r.payoutFee) > 0) want.set(payoutFeeEntryId(r.no), cents(r.payoutFee));
   }
   // 2.31.0: other money a second admin confirmed has its entry, in the same direction (when the list of other money is given).
-  const otherWant = new Map();
-  for (const o of others || []) if (o && o.status === 'confirmed' && o.no) otherWant.set(otherEntryId(o.no), o);
+  // 2.91.1: other money undone by two admins keeps its entry, and has the one taking it back out (otherUndoEntry): the same direction,
+  // the amount negative.
+  const otherWant = new Map(), undoWant = new Map();
+  for (const o of others || []) if (o && ['confirmed', 'undone'].includes(o.status) && o.no) otherWant.set(otherEntryId(o.no), o);
+  for (const o of others || []) if (o && o.status === 'undone' && o.no) undoWant.set(otherUndoEntryId(o.no), o);
   for (const [id, amt] of want) {
     const e = byId.get(id);
     if (!e) missing.push(id); else if (!entryMatches(e, amt)) wrong.push(id);
@@ -389,6 +409,10 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
   for (const [id, o] of otherWant) {
     const e = byId.get(id);
     if (!e) missing.push(id); else if (e.dir !== o.dir || !sameAmount(e.amount, o.amount)) wrong.push(id);
+  }
+  for (const [id, o] of undoWant) {
+    const e = byId.get(id);
+    if (!e) missing.push(id); else if (e.dir !== o.dir || !sameAmount(e.amount, -cents(o.amount)) || e.reverses !== otherEntryId(o.no)) wrong.push(id);
   }
   // 2.41.0: money out booked from the bank statement has its entry (money out, the same amount).
   const bookWant = new Map();
@@ -412,7 +436,7 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
     if (e.booking) { if (bookings && !bookWant.has(e.id)) extra.push(e.id); continue; } // 2.41.0: a booking's entry
     // 2.58.0: a correction of other money out points at money out that exists, and never takes it below R0 (otherFixEntry).
     if (e.kind === 'otherFix') { if (badFix.has(e.id)) wrong.push(e.id); continue; }
-    if (e.kind === 'other') { if (others && !otherWant.has(e.id)) extra.push(e.id); continue; }
+    if (e.kind === 'other') { if (others && !otherWant.has(e.id) && !undoWant.has(e.id)) extra.push(e.id); continue; }
     if (e.kind === 'refund') { if (members && e.dir !== 'out') wrong.push(e.id); continue; }
     if (e.kind !== 'credit' && !want.has(e.id)) extra.push(e.id);
   }

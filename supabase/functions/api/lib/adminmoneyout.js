@@ -35,7 +35,7 @@ const ROW_ID = /^(cost|chg-20\d\d-\d\d|fee-C-\d{4,6}(-p\d)?)-[0-9a-f]{8}$/;
  * Other money, and credit given back to members who left (moneyout.refundsOf): the money out already in the ledger. 2.58.0: other
  * money as it is after a correction in Bank vs app (the amount now, and the bank line it was matched to; one taken back in full is gone).
  */
-async function otherOut(sid) {
+export async function otherOut(sid) { // 2.91.1: also read by adminotherundo.js (the bank lines an undo would leave unexplained)
   const [others, refunds, fixes] = await Promise.all([ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'ledger').where('kind', '==', 'refund'), 'id', 'refunds'),
     ledger.allData(col(sid, 'ledger').where('kind', '==', 'otherFix'), 'id', 'other money corrections')]);
   return mo.othersAfterFixes(others, ledger.otherFixes(fixes)).concat(mo.refundsOf(refunds));
