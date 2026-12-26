@@ -1,4 +1,4 @@
-# Handoff: PR 3, one Approvals page (not finished)
+# Handoff: PR 3, one Approvals page (built, waiting for the owner's yes)
 
 ## Where everything is (26 Dec 2026, about 08:45 UTC)
 | | Branch | State |
@@ -6,11 +6,11 @@
 | PR 1, 2.89.0: super admin confirms alone, counts, doors | #352 | **Merged and live 26 Dec 2026.** |
 | 2.89.1: the review's small fixes to PR 1 | #353 | **Done.** |
 | PR 2, 2.90.0: Money tab, Bank and fixes | #354 | **Done** (the owner said yes to the look). |
-| PR 3: one Approvals page | `ccr-55b08aec-bvr0fh-pr3-approvals` | In progress, not finished, no pull request |
+| PR 3, 2.91.0: one Approvals page | `claude/pr3-approvals` (was `ccr-55b08aec-bvr0fh-pr3-approvals`) | **Built, rebased on 2.90.0, pull request open, CI to pass. Not merged: waiting for the owner's yes on the pictures and a separate review.** |
 
 ## Rules
 - Read `README.md` (the plan; it wins), `BUILD-RULES.md`, `workflow.md`, `design.md` and the three pictures in this folder first. Paths that start with S/ in BUILD-RULES are this folder's files.
-- PR 1, 2.89.1 and PR 2 are done. Rebase PR 3 on main once #354 is in. Then add the version, changelog and HANDOFF, squash the "Saved work in progress" commit into proper ones.
+- PR 1, 2.89.1 and PR 2 are live. PR 3 is rebased on 2.90.0; if another PR lands first, rebase again and take the next version number.
 - The owner decided: paying a family always needs two people; the super admin switch is turned on by him only; no bead details on money lists, but the bead cloth on an open contribution stays, shown on a tap.
 - **Show the owner pictures of the real screens (made-up data) and wait for his yes before merging PR 3.** A separate reviewer, not the builder, checks each one.
 - Tests: `npm test --prefix tests`. Never the screens or Back checks locally. No AI attribution; commit as Khaya Madlala. No real member data. Never write to the live database.
@@ -23,7 +23,19 @@
 5. Done: this visit, plus links to the log and Claude's history. No server change.
 6. The same row look on the ledger, Reference reminders and Record a payment.
 
-## Done and left (paused 26 Dec 2026 to save tokens)
+## Done (26 Dec 2026)
+- Rebased on main at 2.90.0 into one commit, plus the version, CHANGELOG and handoff commit. `approvalParts` uses PR 1's `asksOther` for `mine` (with `aloneNow`); "How this works" has PR 1's `o.alone` words; the `sw.js` SHELL has `aprows.js` and `apdone.js` next to PR 2's files. Who may confirm is never decided on this page: it comes from the server's rowState, `asksOther` and `payoutStage`.
+- `todoitems.fixTwo` is the one place that says a fix needs two admins (needsSecond, or undoCopies since 2.89.0), so an undo of Claude's copies is never in "One admin is enough".
+- "By hand" links on rows use the 2.90.0 names (Bank and fixes, Checks on all records).
+- Looked at 320 and 360 px with the screens fixture data: the three tabs now stay on one line at 320 px. Pictures for the owner were taken (made-up data).
+- 1,779 of 1,779 unit tests pass on 2.91.0.
+
+## For the review
+- "Accept all" still accepts money rows that were not opened, as before (accepting changes nothing; the same filter as 2.90.0). "Tick all" now takes only opened ones; Confirm still refuses unopened rows on the page and on the server.
+- Not built here (each needs a cheap server count): doors for other money waiting (M- numbers) and "Claude saw these in the bank". Other money is still confirmed on the money ledger.
+- Seen, not changed (Families to pay, not this PR): at 320 px the stage pill on an approved request runs under its fold arrow.
+
+## History: paused 26 Dec 2026 to save tokens
 All seven items are built and committed on this branch; 1,730 of 1,730 unit tests pass on 2.88.10. `tests/screens/shoot.cjs`, `nav.cjs` and `fixture.cjs` were edited and not run.
 
 Left:

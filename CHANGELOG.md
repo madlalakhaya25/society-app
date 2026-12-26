@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.91.0] - 2026-12-26
+
+**One Approvals page.** Admins only; members see nothing new. No rule, limit or server call changed, and nothing about who may accept
+or confirm. Old links and the Back button still work.
+
+### Changed
+- **Approvals** has three tabs: **For me**, **With others** and **Done**. It brings together what was on Approvals, Needs your
+  approval, Confirm with one tap and With another admin, each thing once.
+  - For me is in four parts, never mixed: Families, Moves money (open each one first), No money moves, and One admin is enough.
+  - A **family payment** is only a link to its full card in Families to pay. It has no tick box and no approve button on Approvals:
+    it is approved on its card, always by two people.
+  - Each row says what is wrong first ("Wrong amount: R100 to R75"), the amount on the right, then the member and the number in grey.
+    Tap it to open it in place: the slip, the bank line and its buttons. A row that moves money is opened before it can be ticked.
+  - The bar with Accept, Confirm and Turn down shows only when something is ticked. "Show these on the rows", one reason for a batch,
+    "Tick the stuck ones", "Tick the ones you accepted", Dismiss and every warning work as before.
+  - With others: what you asked for or accepted, waiting for a different admin. Done: what you decided on this visit, with links to
+    the activity log and Claude's history.
+- "Needs your approval", "Confirm with one tap" (More) and "With another admin" (To do) open Approvals at that part.
+- The money ledger, Reference reminders and Record a payment use the same rows: the name or what it is first, the numbers in grey.
+- Claude's proposals: Back goes to Approvals.
+
 ## [2.90.0] - 2026-12-26
 
 **Money in four parts, and one page for the bank and the fixes.** Admins only; members see nothing new. No rule, limit or calculation
