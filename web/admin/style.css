@@ -72,7 +72,6 @@ summary{cursor:pointer;font-weight:700;color:var(--navy);padding:8px 0}
 .fix{background:var(--soft);border:1px solid var(--line);border-radius:var(--r-s);padding:4px 12px 12px;margin-top:8px}
 .sub{font-size:var(--fs-small);color:var(--muted);margin:0 0 8px}
 .items label{display:flex;gap:12px;align-items:center;font-weight:600;margin:8px 0}
-/* #toast is a message box (theme.css): green, red or blue. */
 #loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:60}
 #loader.hide{display:none}
 .ldbox{border-radius:var(--r-m);padding:24px;text-align:center;min-width:196px;max-width:260px}
@@ -86,7 +85,6 @@ body:not(.role-full) .fin{display:none!important}
 .back .i{width:20px;height:20px}
 button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .btn[data-armed]{box-shadow:0 0 0 4px var(--gold2);animation:arm .9s ease-in-out infinite}
-#toast:not(.hide){animation:tin .25s ease-out}
 .i{width:24px;height:24px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 /* A hidden file input (the bank statement check) stays 1px: input[type=file] above would make it as wide as the page. */
@@ -148,9 +146,30 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .swipe .swk{position:absolute;left:4px;top:4px;width:var(--h-btn-s);height:var(--h-btn-s);border-radius:50%;background:var(--card);color:var(--ok);display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;cursor:grab;touch-action:none}
 .swipe:not(.drag) .swk{transition:transform .2s}
 .swipe:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-#undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;background:var(--deep2);border:1px solid var(--deep-line);color:var(--on-dark);padding:8px 8px 8px 16px;border-radius:var(--r-m);font-weight:600;box-shadow:var(--shadow-big);max-width:92%}
-#undo button{min-height:var(--h-btn-s);padding:0 16px;border:0;border-radius:var(--r-btn);background:var(--gold2);color:var(--deep);font:inherit;font-weight:800;cursor:pointer}
-#undo::after{content:'';position:absolute;left:12px;right:12px;bottom:3px;height:3px;border-radius:2px;background:var(--gold);transform-origin:left;animation:unw 5s linear forwards}
+/* 2.96.0: the pop-up messages (popup.js), one navy card for all: at the bottom over the page, on the right on a computer. popup.js
+   moves them above the menu, a bar of buttons or a dialog. Only the cards themselves can be touched, not the space round them. */
+#pops{--safe-low:env(safe-area-inset-bottom,0px);position:fixed;left:12px;right:12px;bottom:12px;z-index:90;max-width:520px;margin:0 auto;overscroll-behavior:contain;pointer-events:none}
+.popz{display:flex;flex-direction:column}
+.pop{position:relative;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border:1px solid var(--deep-line);border-radius:18px;background:var(--deep2);color:var(--on-dark);box-shadow:var(--shadow-big);overflow:hidden;pointer-events:auto;animation:popin .2s var(--ease)}
+.popz:not(:empty)+.popz:not(:empty),.pop+.pop{margin-top:8px}
+.popic{flex:none;display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:50%}
+.popic .i{width:22px;height:22px;stroke-width:2.4}
+.pop.done .popic{background:var(--pop-done);color:var(--pop-done-ink)}
+.pop.sent .popic{background:var(--pop-sent);color:var(--pop-sent-ink)}
+.pop.hint .popic{background:var(--pop-hint);color:var(--pop-hint-ink)}
+.pop.problem .popic{background:var(--pop-problem);color:var(--pop-problem-ink)}
+.popt{flex:1;min-width:0;line-height:1.35;overflow-wrap:anywhere}
+.popt b{display:block;font-size:var(--fs-body);font-weight:700}
+.popt>span{display:block;font-size:var(--fs-small);line-height:1.4;color:var(--pop-sub)}
+.popact{flex:none;min-height:var(--h-btn-s);padding:0 16px;border:0;border-radius:var(--r-btn);background:var(--pop-btn);color:var(--pop-act);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
+.popt .popact{margin:8px 16px 0 0}
+.popmore{min-height:44px;padding:0;border:0;background:none;color:var(--pop-act);font:inherit;font-size:var(--fs-small);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+/* A card that has just come or moved: for a moment a press goes to the page under it (popup.js steady). .tight: more cards than room. */
+#pops.tight{pointer-events:auto}
+#pops .pop.fresh{pointer-events:none}
+.popx{flex:none;align-self:flex-start;display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-3px -4px -3px 0;padding:0;border:0;border-radius:50%;background:none;color:var(--on-dark);cursor:pointer}
+.popact:focus-visible,.popx:focus-visible,.popmore:focus-visible{outline:3px solid var(--pop-act);outline-offset:-3px}
+.pop.undo::after{content:'';position:absolute;left:14px;right:14px;bottom:4px;height:3px;border-radius:2px;background:var(--pop-act);transform-origin:left;animation:unw 5s linear forwards}
 #lb{position:fixed;inset:0;z-index:80;background:var(--deep2);display:flex;flex-direction:column}
 .lbbar{display:flex;gap:8px;padding:12px;flex:none}
 .lbbar .btn{margin:0;min-height:var(--h-btn-s);flex:1;font-size:var(--fs-small);padding:0 8px}
@@ -277,13 +296,6 @@ textarea{font:14px/1.4 ui-monospace,Menlo,monospace}
 .idea{border:1px solid var(--line);border-radius:var(--r-s);padding:12px 12px;margin:8px 0}
 .idea p{margin:4px 0}
 .idea .tag{font-size:var(--fs-small);background:var(--soft);border-radius:var(--r-tick);padding:1px 8px}
-/* The message box at the top (todo.js failNote): an icon, the words, a round x in the corner. Red only for a real problem;
-   a calm blue (.calm) for "this is how it works", such as the two-admin rule. */
-#failnote{position:fixed;left:12px;right:12px;top:12px;z-index:60;max-width:560px;margin:0 auto;display:flex;align-items:flex-start;gap:12px;background:var(--bad-bg);border:1px solid var(--bad-line);color:var(--bad-ink);border-radius:var(--r-s);padding:12px 48px 12px 16px;box-shadow:var(--shadow-big);font-size:var(--fs-body);font-weight:600;line-height:1.4}
-#failnote p{margin:0;flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
-#failnote>.i{margin-top:-1px;color:var(--bad)}
-#failnote.calm{background:var(--info-bg);border-color:var(--info-line);color:var(--info)}
-#failnote.calm>.i{color:var(--info)}
 #ask{position:fixed;inset:0;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center;z-index:50}
 /* A long question on a small phone, or with big writing, scrolls inside its sheet (its top never leaves the screen) */
 #ask .askbox{max-height:100%;overflow-y:auto;background:var(--sheet);border:1px solid var(--card-line);width:100%;max-width:520px;border-radius:var(--r-l) var(--r-l) 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));border-top:4px solid var(--gold);box-shadow:var(--shadow-big)}
@@ -312,7 +324,6 @@ body:not(.role-full) #botnav{grid-template-columns:repeat(3,1fr)}
 #botnav button .i{width:24px;height:24px}
 #botnav button.on{color:var(--navy);box-shadow:inset 0 3px 0 var(--navy)}
 body.hasnav{padding-bottom:calc(66px + env(safe-area-inset-bottom))}
-body.hasnav #undo{bottom:calc(78px + env(safe-area-inset-bottom))}
 .plc{margin:8px 0 12px;padding:8px 12px;border-radius:var(--r-s);background:var(--goldtint);color:var(--navy);font-size:var(--fs-body)}
 .plc.full{background:var(--bad-bg);color:var(--bad)}
 .aprow .rowdel,[data-aprm]{min-height:44px}
@@ -363,11 +374,11 @@ html.ic .msg.warn.pchk::before{-webkit-mask-image:var(--ic-mark);mask-image:var(
 @keyframes tkpop{0%{transform:scale(.3)}75%{transform:scale(1.15)}100%{transform:scale(1)}}
 @keyframes ldspin{to{transform:rotate(360deg)}}
 @keyframes arm{50%{box-shadow:0 0 0 8px var(--goldtint)}}
-@keyframes tin{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes popin{from{opacity:0;transform:translateY(12px)}}
 @keyframes unw{to{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){
   .ldlogo::before{animation-duration:2.5s}
-  .ldlogo::after,.ldlogo img,.btn[data-armed],#toast:not(.hide),#undo::after,.alldone .beadsvg.mark{animation:none}
+  .ldlogo::after,.ldlogo img,.btn[data-armed],.pop,.pop.undo::after,.alldone .beadsvg.mark{animation:none}
 }
 @media (min-width:900px){
   header .in,main{max-width:1080px;padding-left:32px;padding-right:32px}
@@ -394,7 +405,8 @@ html.ic .msg.warn.pchk::before{-webkit-mask-image:var(--ic-mark);mask-image:var(
   .imp-tip{grid-column:1/-1}
   /* Computers: the bottom bar becomes a menu down the left side */
   body.hasnav{padding-bottom:0;padding-left:220px}
-  body.hasnav #undo{bottom:18px}
+  #pops{left:auto;right:24px;width:440px}
+  html{scrollbar-gutter:stable} /* the scroll bar's place is always kept: the room a pop-up adds at the end of a short page moves nothing sideways */
   #botnav{top:0;right:auto;width:220px;grid-template-columns:1fr;grid-auto-rows:min-content;align-content:start;gap:4px;padding:16px 12px;border-top:0;border-right:1px solid var(--card-line);box-shadow:none}
   body:not(.role-full) #botnav{grid-template-columns:1fr}
   #botnav button{flex-direction:row;justify-content:flex-start;gap:12px;min-height:48px;padding:12px 16px;border-radius:var(--r-s);font-size:var(--fs-body);text-align:left}

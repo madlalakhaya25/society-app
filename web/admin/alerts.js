@@ -30,7 +30,7 @@ export function guardHtml() {
 }
 export function wireGuard(again) {
   const c = S.soc.pendingChange; if (!c) return;
-  const act = (fn, msg) => run(fn, { id: c.id }, 'Saving…').then(() => { toast(msg); return again(); }, (e) => toast(e.message, 'err'));
+  const act = (fn, msg) => run(fn, { id: c.id }, 'Saving…').then(() => { toast(msg, 'done'); return again(); }, (e) => toast(e));
   if ($('gc-stop')) $('gc-stop').onclick = () => act('adminStopChange', 'Stopped. Nothing changed.');
   if ($('gc-ok')) $('gc-ok').onclick = () => act('adminConfirmChange', 'Done: the change is made.');
 }
@@ -102,11 +102,11 @@ const again = () => loadExtras(true).then(renderTodo);
 /** Two main members are not the same person: not shown again. */
 export function notSamePerson(i) {
   const x = ((S.extra && S.extra.alerts) || {}).same?.[i]; if (!x) return;
-  run('adminNotSamePerson', { a: x.a, b: x.b }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message, 'err'));
+  run('adminNotSamePerson', { a: x.a, b: x.b }, 'Saving…').then(() => { toast('Saved: not the same person.', 'done'); return again(); }, (e) => toast(e));
 }
 /** Two people on family lists are not the same person: not shown again. */
 export function notDuplicate(key) {
-  run('adminNotDuplicate', { key }, 'Saving…').then(() => { toast('Saved: not the same person.'); return again(); }, (e) => toast(e.message, 'err'));
+  run('adminNotDuplicate', { key }, 'Saving…').then(() => { toast('Saved: not the same person.', 'done'); return again(); }, (e) => toast(e));
 }
 /** "Merge: keep the next of kin" (2.19.0): asks once (and which relationship is right when they differ), then a different full admin approves. */
 export async function mergeTwice(i) {
@@ -116,11 +116,11 @@ export async function mergeTwice(i) {
     relationship = await askChoice(`${x.nok.name}: which relationship is right?`, [[x.nok.relationship || '', `${x.nok.relationship || 'None'} (as next of kin)`], [x.dep.relationship || '', `${x.dep.relationship || 'None'} (as dependant)`]], 'Merge: keep the next of kin');
     if (relationship == null) return;
   } else if (!(await askSure(`Merge ${x.nok.name}? The next of kin stays; the dependant entry is removed once a different full admin approves.`, 'Merge: keep the next of kin'))) return;
-  run('adminFamily', { bp: x.bp, op: 'merge', keepId: x.nok.id, personId: x.dep.id, relationship }, 'Sending…').then((r) => { toast(r.note || 'Sent for a different full admin.'); return loadTodo().then(() => loadExtras(true)).then(() => renderTodo()); /* one after the other (2.63.1) */ }, (e) => toast(e.message, 'err'));
+  run('adminFamily', { bp: x.bp, op: 'merge', keepId: x.nok.id, personId: x.dep.id, relationship }, 'Sending…').then((r) => { toast(r.note || 'Sent for a different full admin.', 'sent'); return loadTodo().then(() => loadExtras(true)).then(() => renderTodo()); /* one after the other (2.63.1) */ }, (e) => toast(e));
 }
 /** Remove the extra entry of a person listed twice (full admins; the reason is kept in the activity log). */
 export async function removeListed(v) {
   const [bp, personId] = String(v).split('|');
   const reason = await askText('Remove this person', { label: 'Why? (kept in the activity log)', value: 'Listed twice', reasons: 'remove', ok: 'Remove', danger: true }); if (!reason) return;
-  run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed'); return again(); }, (e) => toast(e.message, 'err'));
+  run('adminFamily', { bp, op: 'remove', personId, reason }, 'Removing…').then(() => { toast('Removed', 'done'); return again(); }, (e) => toast(e));
 }

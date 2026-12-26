@@ -42,7 +42,7 @@ export function wireByApp(again, g) {
   see.onclick = () => { const open = list.hidden; if (open && !list.innerHTML) { list.innerHTML = byAppList(g); wireBack(); } list.hidden = !open; see.setAttribute('aria-expanded', String(open)); see.textContent = open ? 'Hide them' : 'See them'; };
   const wireBack = () => list.querySelectorAll('[data-appback]').forEach((b) => { b.onclick = async () => {
     if (!(await askSure('Put this bank line back? Its tie is taken off, and the app will not tie it by itself again. No money moves.', 'Put back'))) return;
-    run('adminTiePutBack', { key: b.dataset.appback }, 'Saving…').then(() => { toast('Put back.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminTiePutBack', { key: b.dataset.appback }, 'Saving…').then(() => { toast('Put back.', 'done'); again(); }, (e) => toast(e));
   }; });
 }
 
@@ -72,13 +72,13 @@ export function wireLook(again) {
     $('bg-lookbox').querySelectorAll('[data-lookback]').forEach((b) => { b.onclick = async () => {
       const x = rows[Number(b.dataset.lookback)]; if (!x) return;
       if (!(await askSure(`Put back the tie of ${x.no} to the line of ${day(x.tied.d)}? ${x.no} is then free for the line of ${day(x.better.d)}. No money moves.`, 'Put back'))) return;
-      run('adminTiePutBack', { key: x.tied.key }, 'Saving…').then(() => { toast('Put back. Tap Tie now in Bank and fixes, or the app ties it tonight.'); again(); }, (e) => toast(e.message, 'err'));
+      run('adminTiePutBack', { key: x.tied.key }, 'Saving…').then(() => { toast('Put back. Tap Tie now in Bank and fixes, or the app ties it tonight.', 'done'); again(); }, (e) => toast(e));
     }; });
     $('bg-lookbox').querySelectorAll('[data-lookmove]').forEach((b) => { b.onclick = async () => {
       const x = rows[Number(b.dataset.lookmove)]; if (!x) return;
       const reason = await askText(`Move the line of ${day(x.better.d)} from ${x.better.tiedTo} to ${x.no}?`, { label: `Every bank line of ${x.better.tiedTo} moves to ${x.no}. Put back the old tie of ${x.no} first. A different full admin approves. Why?`, reasons: 'bankLines', ok: 'Ask to move' });
       if (!reason) return;
-      run('adminMoveBankLine', { from: x.better.tiedTo, to: x.no, reason }, 'Sending…').then((m) => { if (!sentToSecond(m)) toast('Moved.'); }, (e) => toast(e.message, 'err'));
+      run('adminMoveBankLine', { from: x.better.tiedTo, to: x.no, reason }, 'Sending…').then((m) => { if (!sentToSecond(m)) toast('Moved.', 'done'); }, (e) => toast(e));
     }; });
   });
 }
@@ -101,7 +101,7 @@ export function autoTieWire() {
     const on = $('at-on').value === '1', reason = $('at-w').value.trim();
     if (!on && reason.length < 3) { $('at-e').textContent = 'Say why (it is kept in the log).'; $('at-w').focus(); return; }
     run('adminSetAutoTie', { on, reason }, 'Saving…').then(() => {
-      S.soc.autoTie = { on }; $('at-e').textContent = ''; toast('Saved');
+      S.soc.autoTie = { on }; $('at-e').textContent = ''; toast('Saved', 'done');
       $('ss-autotie').querySelector('summary small').textContent = autoState(on);
     }, (e) => { $('at-e').textContent = e.message; });
   };

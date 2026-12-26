@@ -59,5 +59,5 @@ test('2.93.1: Approvals has what only the cards had, and no way back to a card t
   assert.deepStrictEqual(cardActs({ group: 'fix', tick: '', mayUnaccept: 'super' }), { takeBack: false, down: false });
   const page = src('approvals.js');
   assert.doesNotMatch(page, /on its card<\/button>|prop: \['proposals'/);
-  assert.match(page, /const bad = unacceptProblem\(why\); if \(bad\) return toast\(bad, 'err'\);[\s\S]{0,120}step: 'unaccept'/);
+  assert.match(page, /const bad = unacceptProblem\(why\); if \(bad\) return toast\(bad, 'hint'\);[\s\S]{0,120}step: 'unaccept'/);
 });

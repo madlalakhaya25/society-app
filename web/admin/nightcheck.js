@@ -43,10 +43,10 @@ export function moneyLineHtml() {
 export async function runMoneyCheckNow() {
   try {
     const r = await run('adminMoneyCheck', { run: true }, 'Checking…');
-    if (r.again) toast(`It ran less than 5 minutes ago. Try again after ${new Date(r.again).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}.`);
+    if (r.again) toast(`It ran less than 5 minutes ago. Try again after ${new Date(r.again).toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}.`, 'hint');
     S.moneyCheck = { check: r.check, at: Date.now() };
     return !r.again;
-  } catch (e) { toast(e.message, 'err'); return false; }
+  } catch (e) { toast(e); return false; }
 }
 
 /**
@@ -58,9 +58,9 @@ export async function seenDecide(no, seen, step) {
   let r;
   try {
     r = await run('adminSeenDecide', { no, seen, ...(step ? { step } : {}) }, 'Saving…');
-  } catch (e) { toast(e.message, 'err'); return ''; }
+  } catch (e) { toast(e); return ''; }
   const did = !seen ? 'no' : r && r.step === 'accepted' ? 'accepted' : 'confirmed';
-  toast(did === 'accepted' ? `${no}: accepted. A different full admin confirms it; until then it does not count.` : did === 'confirmed' ? `${no}: seen in the bank. It counts now.` : `${no}: Claude's mark is taken off.`);
+  toast(did === 'accepted' ? `${no} accepted. A different full admin confirms it; until then it does not count.` : did === 'confirmed' ? `${no} seen in the bank. It counts now.` : `${no}: Claude's mark is taken off.`, did === 'accepted' ? 'sent' : 'done');
   seenDone(no);
   return did;
 }

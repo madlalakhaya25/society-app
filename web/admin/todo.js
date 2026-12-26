@@ -3,7 +3,7 @@
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin, aloneNow } from './state.js';
-import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard } from './shell.js';
+import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard, notLoaded, stillHere } from './shell.js';
 import { rejectBar, wireRejectBar } from './rejectmany.js'; // 2.91.1: Reject several (Payments to check, Possible doubles)
 import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn, withdrawSend } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
@@ -28,6 +28,7 @@ import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, isFamilyFix } f
 import { approvers, moneyNow } from './payouts.js';
 import { pageCounts } from './aprows.js'; // the quick wins: one Approvals number
 import { inWaves } from './todowaves.js';
+import { undoPop, dropPop, sayOnly, TWO_ADMIN } from './popup.js';
 import { waitingMine } from './waitfor.js';
 
 /* ---------- to do ---------- */
@@ -51,9 +52,10 @@ export async function todoView(tab, at) {
   view(`<section>${back()}<h1>${esc(label)}</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
+  const here = stillHere();
   const extras = ['doubles', 'requests', 'talk'].includes(S.tab);
   // 2.63.1: the lists first (with the possible doubles), then the extras: never both heavy reads at the same moment.
-  await loadTodo().catch((e) => toast(e.message, 'err'));
+  await loadTodo().catch((e) => notLoaded(here, e, () => todoView(tab, at))); // 2.96.0: opening a list only reads
   if (extras) await loadExtras();
   renderTodo();
   showPart();
@@ -74,7 +76,8 @@ export async function toPayView() {
   view(`<section>${back('calls', 'Money')}<h1>Families to pay</h1>
     <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div></section>`);
   S.cur = 'todo'; S.tab = 'topay'; S.at = '';
-  await Promise.all([loadTodo(), loadFinished()]).catch((e) => toast(e.message, 'err'));
+  const here = stillHere();
+  await Promise.all([loadTodo(), loadFinished()]).catch((e) => notLoaded(here, e, toPayView));
   renderTodo();
 }
 /** Back to the list a request card is on after it was saved: Families to pay, or Support requests. */
@@ -99,10 +102,10 @@ async function rowsView() {
   busy(true);
   // 2.78.0: two waves (todowaves.js): what waits is shown at once, then the rest is added. The possible doubles and the extras are
   // still never asked at the same moment (2.63.1: on 23 Dec 2026 the database stopped the heaviest reads, statement timeout).
-  const mine = S.wave = {};
+  const mine = S.wave = {}, here = stillHere();
   await inWaves({
     first: [loadFirst, () => reloadSociety(60e3), loadMoneyCheck], second: [loadRest, loadOpenCalls, loadApprovals], last: () => loadExtras(),
-    latest: () => S.wave === mine, shown: () => busy(false), failed: (e) => toast(e.message, 'err'),
+    latest: () => S.wave === mine, shown: () => busy(false), failed: (e) => notLoaded(here, e, rowsView),
     paint: (waiting) => { S.restWait = waiting; paintRows(); },
   });
 }
@@ -434,14 +437,14 @@ async function confirmSeen() {
   if (!(await askSure(`Confirm ${items.length} ${items.length === 1 ? 'payment' : 'payments'} that the bank statement shows: ${items.map((x) => x.no).join(', ')}?`, `Confirm ${items.length}`))) return;
   const before = S.todo.payments.slice();
   S.todo.payments = before.filter((x) => !items.includes(x)); renderTodo(); updateTitle();
-  queueUndo(`Confirming ${items.length}…`,
+  queueUndo(`Confirming ${items.length} ${items.length === 1 ? 'payment' : 'payments'}`,
     async () => {
       let ok = 0; const bad = [];
       for (const x of items) {
         try { const r = await run('adminDecidePayment', { no: x.no, decision: 'confirmed' }, false); ok += 1; if (r && r.thanks) addThanks(r.thanks); } catch (e) { bad.push(`${x.no}: ${e.message}`); }
       }
-      toast(`${ok} confirmed${bad.length ? `, ${bad.length} not done` : ''}.`);
-      if (bad.length) { failNote(bad.join(' · ')); await loadTodo(); if ($('todolist')) renderTodo(); updateTitle(); }
+      if (!bad.length) toast(`${ok} confirmed`, 'done');
+      else { failNote(bad, `${ok} confirmed, ${bad.length} not done`); await loadTodo(); if ($('todolist')) renderTodo(); updateTitle(); }
     },
     () => { S.todo.payments = before; renderTodo(); updateTitle(); });
 }
@@ -552,41 +555,38 @@ document.addEventListener('pointerup', endDrag); document.addEventListener('poin
 document.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('swipe')) { ev.preventDefault(); swipeDone(ev.target); } });
 
 let U = null;
-function queueUndo(msg, commit, undo) {
+/** msg and sub are shown while nothing is saved yet: they say what is about to happen ("Confirming P-0012"), never that it is done. */
+function queueUndo(msg, commit, undo, sub) {
   flushUndo();
-  U = { commit, undo, t: setTimeout(flushUndo, 5000) };
-  let b = $('undo'); if (!b) { b = document.createElement('div'); b.id = 'undo'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
-  b.innerHTML = `<span>${esc(msg)}</span><button type="button" data-undo="1">Undo</button>`;
+  U = { msg, commit, undo, t: setTimeout(flushUndo, 5000) };
+  undoPop(msg, sub);
 }
-/**
- * A failed action stays on screen until closed, so nobody thinks it worked when the item comes back. The two-admin rule ("a
- * different admin must confirm") is not a failure: it is how the app works, so it shows as a calm blue notice in the same place.
- * Only real problems are red and say "Not saved.". m may hold several messages joined with " · " (confirming several at once).
- */
-const TWO_ADMIN = /different admin must confirm/i;
 // The payment card itself says "You changed the amount, so a different admin must confirm this payment." (todoitems.js): when
-// To do is on screen (it loads again and shows the card), the same words are not shown again at the top.
+// To do is on screen (it loads again and shows the card), the same words are not shown again.
 const ON_CARD = /You changed the amount, so a different admin must confirm/i;
-function failNote(m) {
-  const parts = String(m || '').split(' · ').filter((p) => p && !($('todolist') && ON_CARD.test(p)));
-  let b = $('failnote');
-  if (!parts.length) { if (b) b.remove(); return; }
+/**
+ * A failed action stays on screen until closed, so nobody thinks it worked when the item comes back. The two-admin rule ("a different
+ * admin must confirm") is not a failure: it is how the app works, so it is a calm hint, never red. Only real problems say "Not saved".
+ * e: the error of one action, with head, what it was ("Confirming P-0012"), or the lines of several confirmed at once, with head, how many went through and how many did not.
+ */
+function failNote(e, head = '') {
+  if (!Array.isArray(e)) {
+    if ($('todolist') && ON_CARD.test(e.message)) return;
+    if (e.network || TWO_ADMIN.test(e.message) || /^Something went wrong/.test(e.message)) return toast(e, 'problem', { about: head });
+    return toast(`Not saved\n${e.message}`, 'problem');
+  }
+  const parts = e.filter((p) => !($('todolist') && ON_CARD.test(p)));
+  if (!parts.length) return toast(head, 'hint');
   const calm = parts.every((p) => TWO_ADMIN.test(p));
-  if (!b) { b = document.createElement('div'); b.id = 'failnote'; document.body.appendChild(b); }
-  b.className = calm ? 'calm' : '';
-  b.setAttribute('role', calm ? 'status' : 'alert');
-  b.innerHTML = `${icon(calm ? 'info' : 'alert')}<p>${calm ? '' : '<b>Not saved.</b> '}${esc(parts.join(' · '))}</p><button type="button" class="xbtn" id="failnote-x" aria-label="Close">${icon('x')}</button>`;
-  $('failnote-x').onclick = () => b.remove();
+  toast(`${head}\n${parts.join(' · ')}`, calm ? 'hint' : 'problem', { stay: true });
 }
 export function flushUndo() {
-  if (!U) return; const u = U; U = null; clearTimeout(u.t);
-  const b = $('undo'); if (b) b.remove();
-  S.inflight = Promise.resolve(u.commit()).catch((e) => { failNote(e.message); if ($('todolist')) todoView(S.tab); });
+  if (!U) return; const u = U; U = null; clearTimeout(u.t); dropPop('undo');
+  S.inflight = Promise.resolve(u.commit()).catch((e) => { failNote(e, u.msg); if ($('todolist')) todoView(S.tab); });
 }
 export function doUndo() {
-  if (!U) return; const u = U; U = null; clearTimeout(u.t);
-  const b = $('undo'); if (b) b.remove();
-  u.undo(); toast('Undone. Nothing was saved.');
+  if (!U) return; const u = U; U = null; clearTimeout(u.t); dropPop('undo');
+  u.undo(); sayOnly('Undone. Nothing was saved.');
 }
 export async function decidePay(i, d, onUndo) {
   const x = S.todo.payments[i]; if (!x) return;
@@ -615,22 +615,23 @@ export async function decidePay(i, d, onUndo) {
  */
 function againAt(x) {
   const at = (S.todo.payments || []).findIndex((p) => p.no === x.no);
-  if (at < 0) { toast(goneWords(x.no), 'err'); if ($('todolist')) renderTodo(); }
+  if (at < 0) { toast(goneWords(x.no), 'problem'); if ($('todolist')) renderTodo(); }
   return at;
 }
 /** more: { amountWhy } when confirming, { memberWhy, note } when rejecting. */
 function sendPay(i, d, onUndo, more = {}) {
   const x = S.todo.payments[i];
   // Another admin holds it: the server would refuse, so say so now and keep the card.
-  if (checkingNow(x)) { toast(`${x.checking.by} is checking ${x.no}. Pick a different one.`); if ($('todolist')) renderTodo(); return; }
+  if (checkingNow(x)) { toast(`${x.checking.by} is checking ${x.no}. Pick a different one.`, 'hint'); if ($('todolist')) renderTodo(); return; }
   phoneClaim(x, d === 'rejected');
   // 2.27.2: on a laptop a payment this admin cannot confirm was not claimed when shown; rejecting it claims it first.
   if (wide() && d === 'rejected' && confirmBlocked(x) && !mineNow(x)) claimFor(x);
   if (beating() === x.no) beatStop(); // decided: nothing more to say "still checking" about
   S.todo.payments.splice(i, 1); if ($('todolist')) renderTodo(); updateTitle();
-  queueUndo(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}`,
-    () => (d === 'confirmed' ? confirmNow(x, more) : run('adminDecidePayment', { no: x.no, decision: d, ...more }, false)).then((r) => { if (r.thanks) addThanks(r.thanks); }),
-    () => { S.todo.payments.splice(i, 0, x); if ($('todolist')) renderTodo(); updateTitle(); if (onUndo) onUndo(); });
+  const what = `${R(x.amount)}${x.member ? ` · ${x.member}` : ''}`;
+  queueUndo(`${d === 'confirmed' ? 'Confirming' : 'Rejecting'} ${x.no}`,
+    () => (d === 'confirmed' ? confirmNow(x, more) : run('adminDecidePayment', { no: x.no, decision: d, ...more }, false)).then((r) => { toast(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}\n${what}`, 'done'); if (r.thanks) addThanks(r.thanks); }),
+    () => { S.todo.payments.splice(i, 0, x); if ($('todolist')) renderTodo(); updateTitle(); if (onUndo) onUndo(); }, `${what}. Not saved yet.`);
 }
 /**
  * Approve or reject one family change, with 5 seconds to undo. 2.56.1 (item 9 of the admin review): Reject asks why first (a short
@@ -644,13 +645,13 @@ export async function decideApp(i, ok) {
     reason = await askText(`Reject this change for ${x.bp}?`, { label: 'Why? (kept in the log; the admin who keyed it in sees it)', reasons: 'rejectFamily', ok: 'Reject', danger: true });
     if (reason == null) { if ($('todolist')) renderTodo(); return; } // the slider goes back
     i = S.todo.approvals.findIndex((a) => a.id === x.id);
-    if (i < 0) { toast(goneWords(`the change for ${x.bp}`), 'err'); if ($('todolist')) renderTodo(); return; }
+    if (i < 0) { toast(goneWords(`the change for ${x.bp}`), 'problem'); if ($('todolist')) renderTodo(); return; }
     x = S.todo.approvals[i];
   }
   S.todo.approvals.splice(i, 1); renderTodo(); updateTitle();
-  queueUndo(ok ? 'Approving…' : 'Rejecting…',
+  queueUndo(`${ok ? 'Approving' : 'Rejecting'} the change for ${x.bp}`,
     // A merge (2.19.0) also ends a pair in Possible doubles: read that list again next time.
-    () => run('adminDecideApproval', { id: x.id, approve: ok, ...(ok ? {} : { reason }) }, false).then((r) => { if (x.kind === 'merge' && S.extra) S.extra.at = 0; return r; }),
+    () => run('adminDecideApproval', { id: x.id, approve: ok, ...(ok ? {} : { reason }) }, false).then((r) => { toast(`Change for ${x.bp} ${ok ? 'approved' : 'rejected'}`, 'done'); if (x.kind === 'merge' && S.extra) S.extra.at = 0; return r; }),
     () => { S.todo.approvals.splice(i, 0, x); renderTodo(); updateTitle(); });
 }
 
@@ -658,12 +659,13 @@ export async function decideApp(i, ok) {
 function decideAppGroup(bp) {
   const before = S.todo.approvals.slice(), items = before.filter((x) => x.bp === bp).slice(0, 30); if (!items.length) return;
   S.todo.approvals = before.filter((x) => !items.includes(x)); renderTodo(); updateTitle();
-  queueUndo(`Approving ${items.length}…`,
+  queueUndo(`Approving ${items.length} ${items.length === 1 ? 'change' : 'changes'} for ${bp}`,
     async () => {
       const r = await run('adminDecideApproval', { ids: items.map((x) => x.id), approve: true }, false);
       const res = r.results || [], other = res.filter((x) => !x.ok && /different admin/.test(x.reason || '')).length, bad = res.filter((x) => !x.ok && !/different admin/.test(x.reason || ''));
-      toast(`${r.done == null ? items.length : r.done} approved${other ? `, ${other} needs a different admin` : ''}${bad.length ? `, ${bad.length} not done` : ''}`);
-      if (bad.length) failNote(bad[0].reason);
+      const n = r.done == null ? items.length : r.done, head = `${n} approved${bad.length ? `, ${bad.length} not done` : ''}`, more = other ? `${other} ${other === 1 ? 'needs' : 'need'} a different admin.` : '';
+      if (bad.length) toast(`${head}\n${[bad[0].reason, more].filter(Boolean).join(' ')}`, 'problem');
+      else toast(`${head}${more ? `\n${more}` : ''}`, n ? 'done' : 'hint');
       if (r.skipped) { await loadTodo(); if ($('todolist')) renderTodo(); updateTitle(); }
     },
     () => { S.todo.approvals = before; renderTodo(); updateTitle(); });
@@ -696,7 +698,7 @@ setInterval(async () => {
     if (!S.tab) paintRows();
     else if (!($('todolist') && $('todolist').contains(document.activeElement))) {
       // Redraw when new items arrive, or when another admin starts or stops checking a payment.
-      if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check'); } else if (checkingMarks() !== marks) renderTodo(); else paintClaims();
+      if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (checkingMarks() !== marks) renderTodo(); else paintClaims();
     } else paintClaims();
     claimCheck();
   } catch (e) { /* try again next time */ }

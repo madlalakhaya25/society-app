@@ -65,9 +65,9 @@ async function split(x, again) {
   if (!parts) return;
   try {
     const r = await sendDup('adminBankSplit', { key: x.keys[0], parts }, 'Saving…');
-    toast(`${r.payNos.length} payments recorded (${r.payNos.join(', ')}). A different admin confirms each one in To do.`);
+    toast(`${r.payNos.length} payments recorded\n${r.payNos.join(', ')}. A different admin confirms each one in To do.`, 'sent');
     again();
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) { toast(e); }
 }
 const rows = (d) => [...d.querySelectorAll('[data-bgsrow]')].map((r) => ({ bp: r.querySelector('input[id^="bs-b"]').value, amount: r.querySelector('input[id^="bs-a"]').value }));
 
@@ -91,9 +91,9 @@ async function group(list, again) {
   if (!got) return;
   try {
     const r = await sendDup('adminBankGroup', { keys: list.map((x) => x.keys[0]), ...got }, 'Saving…');
-    if (got.payNo) { if (!sentToSecond(r)) toast('Sent.'); } else toast(`${r.payNo} recorded for ${r.bp} (${R(r.amount)}). A different admin confirms it in To do.`);
+    if (got.payNo) { if (!sentToSecond(r)) toast('Sent.', 'sent'); } else toast(`${r.payNo} recorded for ${r.bp} (${R(r.amount)}). A different admin confirms it in To do.`, 'sent');
     again();
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) { toast(e); }
 }
 
 /** The group's button: the ticked lines, in either group (one line may show a BP number and the other not). One: Record for one
@@ -102,8 +102,8 @@ async function ticked(rowOf, again) {
   const box = $('bg-out');
   const boxes = [...box.querySelectorAll('[data-bgtick]')].filter((c) => c.checked);
   const list = boxes.map((c) => rowOf(c.dataset.bgtick)).filter(Boolean);
-  if (!list.length) return toast('Tick a bank line first.', 'err');
-  if (list.length > MAX_GROUP) return toast(`Tick at most ${MAX_GROUP} lines for one payment.`, 'err');
+  if (!list.length) return toast('Tick a bank line first.', 'hint');
+  if (list.length > MAX_GROUP) return toast(`Tick at most ${MAX_GROUP} lines for one payment.`, 'hint');
   if (list.length > 1) return group(list, again);
   const x = list[0];
   const how = await sheet(`${rr(Math.round(x.line.in * 100))} · ${day(x.d)}`, `<p class="muted">${esc(x.desc || '')}</p>
@@ -120,7 +120,7 @@ async function ticked(rowOf, again) {
 /** 2.71.0: each ticked line recorded for the member it shows (asked once; each a payment a different admin confirms). */
 async function recordEach(rowOf, again) {
   const list = [...$('bg-out').querySelectorAll('[data-bgtick]')].filter((c) => c.checked).map((c) => rowOf(c.dataset.bgtick)).filter(Boolean);
-  if (!eachHasMember(list)) return toast('Tick 2 or more lines that each show a BP number.', 'err');
+  if (!eachHasMember(list)) return toast('Tick 2 or more lines that each show a BP number.', 'hint');
   const total = list.reduce((t, x) => t + Math.round(x.line.in * 100), 0);
   if (!(await askSure(`Record ${list.length} bank lines (${rr(total)}), each for the member it shows? Each one pays what that member owes (oldest first) and the rest is paid ahead. A different admin confirms each one in To do.`, `Record ${list.length}`))) return;
   const done = [], skipped = [];
@@ -130,7 +130,7 @@ async function recordEach(rowOf, again) {
       try { const r = await run('adminRecordFromStatement', eachSend(x), false); done.push(r.payNo); } catch (e) { skipped.push({ bp: x.bp, why: e.message }); }
     }
   } finally { busy(false); }
-  toast(eachWords(done, skipped), skipped.length ? 'err' : undefined);
+  toast(eachWords(done, skipped), skipped.length ? 'problem' : 'sent');
   again();
 }
 
@@ -145,13 +145,13 @@ async function park(x, again) {
     read: (d, err) => { const note = d.querySelector('#pk-n').value.trim(); if (note.length < 3) { err('Write a short note.'); return null; } return { note, who: d.querySelector('#pk-w').value.trim(), asked: d.querySelector('#pk-a').value.trim() }; },
   });
   if (!got) return;
-  run('adminBankPark', { key: x.keys[0], ...got }, 'Saving…').then(() => { toast('Parked.'); again(); }, (e) => toast(e.message, 'err'));
+  run('adminBankPark', { key: x.keys[0], ...got }, 'Saving…').then(() => { toast('Parked.', 'done'); again(); }, (e) => toast(e));
 }
 
 /** Money out in the ledger, not in the bank: the wrong amount (to a bank line's amount). 2.92.6: Reject (recorded twice) is gone. */
 async function correct(x, g, again) {
   const no = otherNo(x), ls = outLines(g);
-  if (!ls.length) return toast('No money-out bank line in this statement is free to match. Check the Money ledger.', 'err');
+  if (!ls.length) return toast('No money-out bank line is free to match\nNone in this statement. Check the Money ledger.', 'hint');
   const got = await sheet(`Correct ${no} (${rr(Math.abs(x.amount))})`, `<p class="muted">Choose the bank line that is this money. ${esc(no)} becomes its amount with a new entry for the difference; the first entry stays. A different full admin approves it.</p>
     ${ls.map((l, k) => `<label class="check"><input type="radio" name="oc-l" value="${k}"${k === 0 ? ' checked' : ''}><span><b>${rr(l.c)}</b> · ${esc(day(l.d))}${l.desc ? `<br><span class="muted">${esc(l.desc)}</span>` : ''}</span></label>`).join('')}
     <label for="oc-w">Why (kept in the log)</label><input id="oc-w" autocomplete="off" maxlength="160" value="The bank statement shows another amount">`, {
@@ -159,14 +159,14 @@ async function correct(x, g, again) {
     read: (d, err) => { const l = ls[Number(d.querySelector('input[name="oc-l"]:checked').value)], why = d.querySelector('#oc-w').value.trim(); if (why.length < 3) { err('Say why (it is kept in the log).'); return null; } return { l, why }; },
   });
   if (!got) return;
-  run('adminOtherCorrect', { no, how: 'correct', key: got.l.key, amount: got.l.c / 100, st: g.id, reason: got.why }, 'Sending…').then((r) => { if (!sentToSecond(r)) toast('Sent.'); again(); }, (e) => toast(e.message, 'err'));
+  run('adminOtherCorrect', { no, how: 'correct', key: got.l.key, amount: got.l.c / 100, st: g.id, reason: got.why }, 'Sending…').then((r) => { if (!sentToSecond(r)) toast('Sent.', 'sent'); again(); }, (e) => toast(e));
 }
 
 /** 2.85.0: untie a bank line from money added by hand (a super admin asks, a different full admin approves; no money moves). */
 async function untie(key, again) {
   const reason = await askText('Untie from money added by hand?', { label: 'The bank line is free again and can be recorded; the money added by hand stays. A different full admin approves it. Why? (kept in the log)', reasons: 'superFix', ok: 'Send for approval' });
   if (!reason) return;
-  run('adminUntieHand', { key, reason }, 'Sending…').then((r) => { if (!sentToSecond(r)) toast('Sent.'); again(); }, (e) => toast(e.message, 'err'));
+  run('adminUntieHand', { key, reason }, 'Sending…').then((r) => { if (!sentToSecond(r)) toast('Sent.', 'sent'); again(); }, (e) => toast(e));
 }
 /** Restore a payment undone by mistake (the existing restore, 2.37.0: a super admin asks, a different full admin approves). */
 
@@ -175,7 +175,7 @@ async function paidDate(x, again) {
   const no = (x.refs || []).find((r) => /^P-\d{4,6}$/.test(r));
   const reason = await askText(`Paid date of ${no} to ${day(x.bankDay)}?`, { label: `It is ${day(x.paidOn) || 'not set'} now. The bank shows the money on ${day(x.bankDay)}. A correction entry is added to the ledger; the payment's own entry stays. Why?`, reasons: 'superFix', value: 'The bank statement shows another date or amount', ok: 'Save the paid date' });
   if (!reason) return;
-  run('adminFixPaidDate', { no, paidOn: x.bankDay, reason }, 'Saving…').then(() => { toast(`${no}: paid date ${day(x.bankDay)}.`); again(); }, (e) => toast(e.message, 'err'));
+  run('adminFixPaidDate', { no, paidOn: x.bankDay, reason }, 'Saving…').then(() => { toast(`${no}: paid date ${day(x.bankDay)}.`, 'done'); again(); }, (e) => toast(e));
 }
 
 /** Wire the fix buttons of the page (rowOf: "gid:i" => row; again: reload the page). */
@@ -187,7 +187,7 @@ export function wireFixes(r, rowOf, again) {
   on('data-bgpark', (b) => { const x = rowOf(b.dataset.bgpark); if (x) park(x, again); });
   on('data-bgright', (b) => amountRightAsk(b.dataset.bgright, again)); // 2.93.0: less or more, a different full admin confirms
   on('data-bgbookin', (b) => { const x = rowOf(b.dataset.bgbookin); if (x) bookIn(x, again); }); // 2.93.0: money in, no member
-  on('data-bgunpark', async (b) => { if (!(await askSure('Unpark this bank line? It goes back to "payer not known". The note is kept.', 'Unpark'))) return; run('adminBankUnpark', { key: b.dataset.bgunpark }, 'Saving…').then(() => { toast('Unparked.'); again(); }, (e) => toast(e.message, 'err')); });
+  on('data-bgunpark', async (b) => { if (!(await askSure('Unpark this bank line? It goes back to "payer not known". The note is kept.', 'Unpark'))) return; run('adminBankUnpark', { key: b.dataset.bgunpark }, 'Saving…').then(() => { toast('Unparked.', 'done'); again(); }, (e) => toast(e)); });
   on('data-bgcorrect', (b) => { const x = rowOf(b.dataset.bgcorrect); if (x) correct(x, g, again); });
   on('data-bgrestore', (b) => bringBack({ no: b.dataset.bgrestore, status: 'undone', undonePair: b.dataset.copy ? 'a copy' : '' }, again)); // 2.93.0: one Bring it back (Restore, or Re-open)
   on('data-bguntie', (b) => untie(b.dataset.bguntie, again));
@@ -197,10 +197,10 @@ export function wireFixes(r, rowOf, again) {
 export function wireKeys(again) {
   if ($('bg-kdry') && superAdmin()) {
     let dry = null;
-    $('bg-kdry').onclick = async () => { try { dry = await run('adminBankKeys', { dry: true }, 'Counting…'); } catch (e) { return toast(e.message, 'err'); } $('bg-kout').textContent = keysWords(dry); $('bg-krun').classList.toggle('hide', !dry.add); };
+    $('bg-kdry').onclick = async () => { try { dry = await run('adminBankKeys', { dry: true }, 'Counting…'); } catch (e) { return toast(e); } $('bg-kout').textContent = keysWords(dry); $('bg-krun').classList.toggle('hide', !dry.add); };
     $('bg-krun').onclick = async () => {
       if (!dry || !(await askSure(`Add the key to ${dry.add} ${dry.add === 1 ? 'deposit' : 'deposits'}? Nothing about the money changes.`, 'Add the keys'))) return;
-      run('adminBankKeys', {}, 'Saving…').then((x) => { toast(`${x.added} keys added. ${x.left} not on a saved statement yet.`); again(); }, (e) => toast(e.message, 'err'));
+      run('adminBankKeys', {}, 'Saving…').then((x) => { toast(`${x.added} keys added. ${x.left} not on a saved statement yet.`, 'done'); again(); }, (e) => toast(e));
     };
   }
 }

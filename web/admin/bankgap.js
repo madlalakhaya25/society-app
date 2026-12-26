@@ -113,11 +113,11 @@ async function upload(file) {
   if (!file) return;
   let parsed;
   if (isCsvFile(file)) {
-    try { parsed = parseCsvStatement(await file.text()); } catch (e) { return toast(e.message, 'err'); }
+    try { parsed = parseCsvStatement(await file.text()); } catch (e) { return toast(e); }
     if (parsed.error) return notKept(parsed.error);
   } else {
-    try { parsed = parseStatement(await pdfRows(file)); } catch (e) { return toast(e.message, 'err'); }
-    if (!parsed.lines.length) return toast('No transactions were found in that PDF.', 'err');
+    try { parsed = parseStatement(await pdfRows(file)); } catch (e) { return toast(e); }
+    if (!parsed.lines.length) return toast('No transactions were found in that PDF.', 'problem');
   }
   let r;
   try { busy(true, 'Saving the statement…'); r = await run('adminSaveBankLines', { statement: statementOf(parsed) }, false); } catch (e) {
@@ -128,7 +128,7 @@ async function upload(file) {
   } finally { busy(false); }
   // Its money-out lines too, for Money out (a line already saved is left as it is).
   await saveOutLines(parsed).catch(() => null);
-  toast(`Statement kept: ${r.lines} lines${r.tied ? `, ${r.tied} tied by the app` : ''}${r.marked ? `, ${r.marked} payments waiting for a check are in the bank` : ''}.`);
+  toast(`Statement kept: ${r.lines} lines\n${[r.tied ? `${r.tied} tied by the app.` : '', r.marked ? `${r.marked} payments waiting for a check are in the bank.` : ''].filter(Boolean).join(' ')}`, 'done');
   const open = !!($('mc-fold') && $('mc-fold').open); // Totals and Excel stays open (for the new statement) when it was open
   TOT = null;
   await bankGapView(r.id);
@@ -356,7 +356,7 @@ function wire(r, id) {
     const what = b.dataset.bgmain;
     if (what === 'upload') return $('bg-f').click();
     if (what === 'tienow') {
-      try { const t = await run('adminAutoTie', {}, 'Tying…'); toast(`${t.tied} tied (${rc(t.amount)}).`); } catch (e) { return toast(e.message, 'err'); }
+      try { const t = await run('adminAutoTie', {}, 'Tying…'); toast(`${t.tied} tied (${rc(t.amount)}).`, t.tied ? 'done' : 'hint'); } catch (e) { return toast(e); }
       return again();
     }
   }; });
@@ -369,20 +369,21 @@ function wire(r, id) {
   box.querySelectorAll('[data-bgforget]').forEach((b) => { b.onclick = async () => {
     const t = r.likely[Number(b.dataset.bgforget)]; if (!t || !t.mem) return;
     if (!(await askSure(`Forget that this payer pays for ${t.mem.bp}? The app learned it from ties you approved. It will not suggest it again from those bank lines. Ties already made stay, and no money moves.`, 'Forget it'))) return;
-    run('adminPayerForget', { key: t.mem.key, bp: t.mem.bp }, 'Saving…').then(() => { toast('Forgotten.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminPayerForget', { key: t.mem.key, bp: t.mem.bp }, 'Saving…').then(() => { toast('Forgotten.', 'done'); again(); }, (e) => toast(e));
   }; });
   const tb = box.querySelector('[data-bggrp="likely"] .bgties'); // 2.71.0: Tick all, and the count on the button
   if (tb) wireTicks(tb, 'likely', '[data-bgtie]', (n) => { const b = $('bg-tieall'); if (b && !b.dataset.sent) { b.textContent = tieLabel(n); b.disabled = !n; } });
   if ($('bg-tieall')) $('bg-tieall').onclick = async () => {
     const ticked = [...box.querySelectorAll('[data-bgtie]')].filter((c) => c.checked).map((c) => r.likely[Number(c.dataset.bgtie)]).filter(Boolean);
-    if (!ticked.length) return toast('Tick the ties that are right first.', 'err');
+    if (!ticked.length) return toast('Tick the ties that are right first.', 'hint');
     const amount = ticked.reduce((t, x) => t + Math.abs(x.bank || 0), 0);
     if (!(await askSure(`Tie ${ticked.length} bank ${ticked.length === 1 ? 'line' : 'lines'} (${rc(amount)}) to their payments? A different full admin approves them in one tap. No money moves.`, `Ask to tie ${ticked.length}`))) return;
     try {
       const a = await run('adminTieAsk', { ties: ticked.map((t) => ({ keys: t.keys, payNos: t.payNos })), reason: `Bank and fixes, statement ${span(g)}` }, 'Sending…');
-      toast(`Sent: ${a.asked} ${a.asked === 1 ? 'tie' : 'ties'} wait for a different full admin (Approvals).${a.refused && a.refused.length ? ` ${a.refused.length} not sent: ${a.refused[0].why}.` : ''}`);
+      const no = a.refused || [], sent = `${a.asked} ${a.asked === 1 ? 'tie waits' : 'ties wait'} for a different full admin (Approvals).`;
+      toast(no.length ? `${a.asked} sent, ${no.length} not sent\n${no[0].why}.${a.asked ? ` ${sent}` : ''}` : `Sent: ${sent}`, no.length ? 'problem' : 'sent');
       $('bg-tieall').disabled = true; $('bg-tieall').dataset.sent = '1';
-    } catch (e) { toast(e.message, 'err'); }
+    } catch (e) { toast(e); }
   };
   wireRows(r, again);
   wireByApp(again, r.gap); // 2.72.0
@@ -397,19 +398,19 @@ function wireRows(r, again) {
   const rowOf = (code) => { const [gid, i] = code.split(':'); const x = g.groups.find((y) => y.id === gid); return x ? x.rows[Number(i)] : null; };
   box.querySelectorAll('[data-bgback]').forEach((b) => { b.onclick = async () => {
     if (!(await askSure('Put this bank line back? Its tie is taken off, and the app will not tie it by itself again. No money moves.', 'Put back'))) return;
-    run('adminTiePutBack', { key: b.dataset.bgback }, 'Saving…').then(() => { toast('Put back.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminTiePutBack', { key: b.dataset.bgback }, 'Saving…').then(() => { toast('Put back.', 'done'); again(); }, (e) => toast(e));
   }; });
   box.querySelectorAll('[data-bgnote]').forEach((b) => { b.onclick = async () => {
     const [gid] = b.dataset.bgnote.split(':'), x = rowOf(b.dataset.bgnote), key = x && noteKey(gid, x); if (!key) return;
     const pay = key.startsWith('pay-') ? key.slice(4) : '';
     const note = await askText(pay ? `Why is ${pay} not in the bank?` : 'What is this bank line?', { label: `${rc(x.amount)} · ${pay ? `${pay}${x.bp ? ` for ${x.bp}` : ''}` : x.desc}. Your note is kept, and it moves to Explained. No money moves.`, ok: 'Save note', value: !pay && x.bp ? `${x.bp}: ` : '' });
     if (!note) return;
-    run('adminSettleLines', { lines: [{ key, d: x.d, desc: pay ? `App payment ${pay}` : x.desc, amount: x.amount / 100, bp: x.bp || '', note }] }, 'Saving…').then(() => { toast('Saved.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminSettleLines', { lines: [{ key, d: x.d, desc: pay ? `App payment ${pay}` : x.desc, amount: x.amount / 100, bp: x.bp || '', note }] }, 'Saving…').then(() => { toast('Saved.', 'done'); again(); }, (e) => toast(e));
   }; });
   // 2.92.4: a note taken off (was the line by line check's "Put back on the list"): the line or payment is back on the list. No money moves.
   box.querySelectorAll('[data-bgunnote]').forEach((b) => { b.onclick = async () => {
     if (!(await askSure('Take this note off? The line goes back on the list, under what to do. No money moves.', 'Take it off'))) return;
-    run('adminSettleLines', { undo: b.dataset.bgunnote }, 'Saving…').then(() => { toast('Taken off.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminSettleLines', { undo: b.dataset.bgunnote }, 'Saving…').then(() => { toast('Taken off.', 'done'); again(); }, (e) => toast(e));
   }; });
   box.querySelectorAll('[data-bgrec]').forEach((b) => { b.onclick = () => {
     const x = rowOf(b.dataset.bgrec); if (!x || !x.line) return;

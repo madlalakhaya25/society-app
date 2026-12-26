@@ -2,6 +2,34 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.96.0] - 2026-12-26
+
+**One pop-up message on the admin site** (the owner's choice of 26 Dec 2026, the navy card). Admins only; members see nothing new. No rule,
+limit, check or server word changed.
+
+### Changed
+- **Every message is now the same navy card at the bottom**, above the menu (on the right on a computer), and no longer covers the logo. It
+  has a round icon, a bold line and, when there is more to say, a smaller second line. It moves up for a bar of buttons, a question or the
+  keyboard.
+- **Four kinds, by icon and words as well as colour:** done (green tick), sent to a second admin (light blue, paper plane), what to do
+  first (gold hand), a problem (soft red; its own icon for no signal). Before, "confirmed", "moved" and "put back" looked like "Tick at
+  least one", and a failure went away by itself.
+- **A problem stays until you close it** (the cross, or Escape on a computer). The others go after a time long enough to read.
+- **Only the newest problem is shown in full.** "2 more problems" on it opens the others, and closing one shows the next; none is dropped.
+  A list that did not load never hides "It may already be saved". While a card is open the page has extra room at its end, so every
+  button (Reject, Slide to confirm) can be scrolled clear of it. The page does not jump when a card comes or goes.
+- **A press goes where it was meant:** for a moment after a card comes up, the page under it still gets the press (a slide to confirm goes
+  on), and a second tap where a card was just closed does nothing. Sliding again right after Undo counts.
+- **Undo and "Not saved" are the same card.** The 5 seconds are as before. While they run it says "Confirming P-0012 … Not saved yet", and
+  only after the save "P-0012 confirmed". After Undo the card goes and the payment is back in its place, with no message over its slider
+  (a screen reader hears "Undone. Nothing was saved."). A small message no longer hides a waiting Undo or an open problem: it shows under them.
+- "A different admin must confirm" stays calm, never red.
+- **When the system could not be reached:** a list or page that did not load has "Try again". Something being saved has no such button,
+  because it may have been saved: it says "It may already be saved. Check before you try again."
+- That "Try again" belongs to its page: when you go to another page its card goes too, so it never opens the old page over the new one. A
+  save that may not have gone through stays on the screen.
+- Signing out clears the messages.
+
 ## [2.95.1] - 2026-12-26
 
 **Back goes to the page you came from** (the owner, 26 Dec 2026: on some pages Back went to the main screen instead of the screen before).

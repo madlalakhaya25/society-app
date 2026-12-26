@@ -19,16 +19,13 @@ import { slipKeeper } from './slipkeep.js';
 import { newNames } from './casetext.js';
 import { backWords } from './backnav.js';
 import { putBack, stopPutBack } from './keepplace.js';
+import { toast, notLoaded, savesNothing, dropLoads } from './popup.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
 export function busy(on, t) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = t || 'Loading…'; $('loader').classList.toggle('hide', !ldN); }
-// The short message that comes and goes, shaped like the message boxes (2.14.0): 'err' red (a problem), 'ok' green (done),
-// 'info' blue. Without a kind, a message that says something was done is green and anything else blue.
-const DONE = /^(saved|done|removed|approved|proof saved|copied)\b|\b(saved|added|recorded|undone|sent|received)\b/i;
-export function toast(m, kind) {
-  const t = $('toast'); t.textContent = m;
-  t.className = 'msg ' + (kind || (DONE.test(String(m)) && !/^(nothing|could not|not )/i.test(String(m)) ? 'ok' : 'info')); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hide'), Math.max(3500, String(m).length * 70)); }
+// 2.96.0: the pop-up message (done, sent, hint or problem) is popup.js; every screen still takes it from here.
+export { toast, notLoaded };
 export async function run(name, data, text) {
   if (text !== false) busy(true, text);
   const changed = () => { if (!onlyReads(name, data)) S.changes = (S.changes || 0) + 1; }; // 2.78.0: counted as it starts and as it ends (todowaves.js)
@@ -38,8 +35,9 @@ export async function run(name, data, text) {
     if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); }
     // 2.88.3: whether the call reached the server and how it ended (network, status) stay with the error: after a batch that stopped,
     // Approvals reads the inbox again to say what was really done.
-    const x = new Error(e.message || 'Could not reach the system.');
+    const x = new Error(e.message || 'We could not reach the system.');
     if (e.network) x.network = true; if (e.status) x.status = e.status; if (e.code) x.code = e.code;
+    x.read = savesNothing(name, data, onlyReads); // 2.96.0: whether it could have saved anything (popup.js failWords)
     throw x;
   }
   finally { changed(); if (text !== false) busy(false); }
@@ -74,7 +72,7 @@ function paintWait() { document.querySelectorAll('[data-waitbox]').forEach((el) 
 /* ---------- 2.78.0: one slip, one download (slipkeep.js) ---------- */
 export const slips = slipKeeper({
   ask: (path) => run('adminFileLink', { path }, false),
-  get: async (url) => { const res = await fetch(url); if (!res.ok) throw new Error('Could not open the proof.'); return res.blob(); },
+  get: async (url) => { const res = await fetch(url).catch(() => { throw Object.assign(new Error('We could not reach the system. Please check your internet connection and try again.'), { network: true, read: true }); }); if (!res.ok) throw new Error('Could not open the proof.'); return res.blob(); },
 });
 
 /**
@@ -84,11 +82,11 @@ export const slips = slipKeeper({
  */
 export function sentToSecond(r) {
   if (!r || !r.waiting) return false;
-  toast(newNames(r.note) || 'Sent to a second admin. Nothing has changed yet.', 'info'); // the quick wins: the server's notes say today's page names
+  toast(newNames(r.note) || 'Sent to a second admin. Nothing has changed yet.', 'sent'); // the quick wins: the server's notes say today's page names
   return true;
 }
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */
-export function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e.message, 'err'); if (onFail) onFail(e); }); }
+export function runBg(name, data, onOk, onFail) { run(name, data, false).then(onOk || (() => {}), (e) => { toast(e); if (onFail) onFail(e); }); }
 /** After the slip's facts are saved: the same slip (same amount, date and minute) already on another payment, any member. */
 export const sameSlipMsg = (no, r) => (r && r.same && r.same.length ? `Same slip as ${r.same.map((x) => `${x.no} (${x.bp}, ${R(x.amount)})`).join(', ')}. Check before ${no} is confirmed.` : '');
 window.__screen = () => S.cur || '';
@@ -97,6 +95,7 @@ window.__sid = () => S.sid;
 // 2.95.1: a page opened by Back is put as it was left (S.was, app.js popstate) until the admin does something on it. S.keep: a page's own
 // function saying what else to keep of it (approvals.js, more.js); it finds that again in S.was.page.
 export function view(html) {
+  dropLoads(); // 2.96.0: "It did not load" about a page they have left
   flushUndo(); S.cur = ''; S.keep = null; S.drawn = S.navN; $('app').innerHTML = html; nameBack(); $('app').focus(); window.scrollTo(0, 0); paintNav(); setTimeout(claimCheck, 0);
   if (S.was) { const was = S.was; putBack($('app'), was, { ended: () => { if (S.was === was) S.was = null; } }); } else stopPutBack();
 }
@@ -325,7 +324,7 @@ export function linkOut({ wa: waUrl = '', text = '', link = '', note = '' }) {
 }
 /** The Copy buttons made by linkOut, inside el. */
 export function wireCopy(el) {
-  (el || document).querySelectorAll('[data-copy]').forEach((b) => { b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Copied. Paste it in WhatsApp.'), () => toast('Could not copy: use Send it on WhatsApp.', 'err')); });
+  (el || document).querySelectorAll('[data-copy]').forEach((b) => { b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Copied. Paste it in WhatsApp.', 'done'), () => toast('Could not copy: use Send it on WhatsApp.', 'problem')); });
 }
 /** Collected so far for a contribution (members who have paid it), as loadTodo got it from the server. */
 export function collectedNow(callId) {

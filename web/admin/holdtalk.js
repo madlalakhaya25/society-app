@@ -83,11 +83,11 @@ export function holdsWire(box) {
   const q = $('hold-q');
   if (q) { q.value = S.holdQ || ''; q.oninput = () => { S.holdQ = q.value; filterRows(box); }; filterRows(box); }
   const at = (bp) => rowsNow().find((r) => r.bp === bp) || {};
-  const again = async () => { try { await loadExtras(true); } catch (e) { toast(e.message, 'err'); } if ($('todolist')) renderTodo(); };
-  const send = (data, ok, text = 'Saving…') => run('adminPledge', data, text).then(() => { toast(ok); return again(); }, (e) => toast(e.message, 'err'));
+  const again = async () => { try { await loadExtras(true); } catch (e) { toast(e); } if ($('todolist')) renderTodo(); };
+  const send = (data, ok, text = 'Saving…') => run('adminPledge', data, text).then(() => { toast(ok, 'done'); return again(); }, (e) => toast(e));
   const each = (name, fn) => box.querySelectorAll(`[data-${name}]`).forEach((b) => { b.addEventListener('click', () => fn(b, b.dataset[name])); });
   // 2.81.0: make their pay link, then the WhatsApp message carries it (drawn again with the link in it).
-  each('hpl', (b, bp) => run('adminPayLink', { op: 'make', bp }, 'Making a link…').then((l) => { S.payLinks[bp] = l; renderTodo(); }, (e) => toast(e.message, 'err')));
+  each('hpl', (b, bp) => run('adminPayLink', { op: 'make', bp }, 'Making a link…').then((l) => { S.payLinks[bp] = l; renderTodo(); }, (e) => toast(e)));
   each('htold', (b, bp) => send({ op: 'told', bp, kind: at(bp).kind }, 'Saved: you contacted them.', false));
   each('hcall', (b, bp) => send({ op: 'told', bp, kind: at(bp).kind }, 'Saved: you phoned them.'));
   each('hagree', (b, bp) => send({ op: 'agree', bp, until: $('hd-' + bp).value }, 'Saved. The member sees the day in the app.'));

@@ -23,15 +23,15 @@ export const lessText = (no, f) => `Put ${no} right: ${R(f.pay.amount)} to ${R(f
 /** The button: reads the payment once, then asks the right way. after(r) runs once something was asked. */
 export async function amountRightAsk(no, after = () => {}) {
   let f;
-  try { f = await run('adminTopUps', { no }); } catch (e) { toast(e.message, 'err'); return; }
+  try { f = await run('adminTopUps', { no }); } catch (e) { toast(e); return; }
   const p = (f && f.pay) || {};
-  if (p.status !== 'confirmed') { toast('Only a confirmed payment is put right.', 'err'); return; }
+  if (p.status !== 'confirmed') { toast('Only a confirmed payment is put right.', 'hint'); return; }
   if (wayOf(f) === 'more') { topUpAsk(no, after, f); return; }
   const why = await askText(lessText(no, f), { label: 'Why? (kept in the log)', value: `The bank line shows ${R(f.line.total)}`, ok: 'Ask' });
   if (why == null) return;
   try {
     const r = await run('adminAmountRight', { no, to: c2(f.line.total), why }, 'Asking…');
-    toast(`${r.no}: ${no} to ${R(f.line.total)}. A different full admin confirms it in Approvals.`, 'info');
+    toast(`${no} to ${R(f.line.total)}, sent as ${r.no}\nA different full admin confirms it in Approvals.`, 'sent');
     after(r);
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) { toast(e); }
 }

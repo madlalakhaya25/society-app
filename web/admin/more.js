@@ -5,7 +5,7 @@
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, fmtMonth, R, wa, first } from './format.js';
 import { $, S, sp, superAdmin, full, aloneNow } from './state.js';
-import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, stillHere } from './shell.js';
+import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, stillHere, notLoaded } from './shell.js';
 import { ring, barsSvg } from './todo.js';
 import { doneTo } from './app.js';
 import { askText } from './todoitems.js';
@@ -61,7 +61,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   // 2.55.0: help to finish, once it was switched on (full admins).
   const boostP = S.soc.boost && full() ? run('adminBoost', { op: 'see' }, false).catch(() => null) : null;
   let pot = null, boost = null;
-  try { r = await run('adminLedger', {}, false); pot = await potP; boost = await boostP; } catch (e) { err = e.message || ''; toast(err, 'err'); } finally { busy(false); }
+  try { r = await run('adminLedger', {}, false); pot = await potP; boost = await boostP; } catch (e) { err = e.message || ''; notLoaded(here, e, () => ledgerView(shown, mode)); } finally { busy(false); }
   if (!here()) return;
   // 2.30.0: when not every entry could be read, the server says so and shows no totals (never a wrong total): say why here.
   if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">${esc(/no total is wrong/.test(err) ? err : 'Could not load. Please try again.')}</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
@@ -114,17 +114,17 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     $('lg-month').classList.toggle('hide', S.ledgerMode !== 'month'); $('lg-entries').classList.toggle('hide', S.ledgerMode === 'month');
   }; });
   $('lg-add').onclick = () => run('adminOtherAdd', { dir: $('lg-dir').value, amount: Number($('lg-amt').value), day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
-    .then((x) => { S.waitMoney = null; toast(`${x.no} saved. ${aloneNow() ? 'Confirm it in Approvals.' : 'A different admin confirms it in Approvals.'}`); again(); }, (e) => toast(e.message, 'err'));
+    .then((x) => { S.waitMoney = null; toast(`${x.no} saved. ${aloneNow() ? 'Confirm it in Approvals.' : 'A different admin confirms it in Approvals.'}`, aloneNow() ? 'done' : 'sent'); again(); }, (e) => toast(e));
   wireOtherUndo($('app'), again);
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],
     r.entries.map((e) => [e.day, e.id, e.dir === 'in' ? 'In' : 'Out', e.amount, e.ref, e.bp, ...(e.parts ? [e.parts.reg, e.parts.contrib, e.parts.ahead, e.parts.extra] : ['', '', '', '']), e.note, e.by]));
   if ($('lg-fill')) $('lg-fill').onclick = async () => {
-    let d; try { d = await run('adminLedgerBackfill', { dry: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
+    let d; try { d = await run('adminLedgerBackfill', { dry: true }, 'Checking…'); } catch (e) { return toast(e); }
     const ok = await askText('Add the earlier money', { label: `This adds ${d.payments} confirmed payment${d.payments === 1 ? '' : 's'} (${R(d.totals.in)} in) and ${d.payouts} payout${d.payouts === 1 ? '' : 's'} (${R(d.totals.out)} out)${d.skipped.length ? `. Paid requests without an amount are left out: ${d.skipped.join(', ')}` : ''}. Type ADD to go ahead.`, ok: 'Add to the ledger' });
     if (!ok) return;
-    if (ok.trim().toUpperCase() !== 'ADD') return toast('Nothing was added.');
-    run('adminLedgerBackfill', {}, 'Adding…').then((x) => { toast(`${x.added} entries added.`); again(); }, (e) => toast(e.message, 'err'));
+    if (ok.trim().toUpperCase() !== 'ADD') return toast('Nothing was added.', 'hint');
+    run('adminLedgerBackfill', {}, 'Adding…').then((x) => { toast(`${x.added} entries added.`, 'done'); again(); }, (e) => toast(e));
   };
 }
 
@@ -205,14 +205,14 @@ export function pinView() {
   $('pn-go').onclick = () => {
     $('pn-e').textContent = '';
     if ($('pn-n').value !== $('pn-c').value) { $('pn-e').textContent = 'The two new PINs are not the same.'; return; }
-    run('adminChangePin', { oldPin: $('pn-o').value, newPin: $('pn-n').value }, 'Saving…').then(() => { if (admin.pinToken) { toast('Your PIN is changed. Please sign in again.'); admin.signOut(); } else { toast('Your PIN is changed.'); doneTo('todo'); } }, (e) => { $('pn-e').textContent = e.message; });
+    run('adminChangePin', { oldPin: $('pn-o').value, newPin: $('pn-n').value }, 'Saving…').then(() => { if (admin.pinToken) { toast('Your PIN is changed. Please sign in again.', 'done'); admin.signOut(); } else { toast('Your PIN is changed.', 'done'); doneTo('todo'); } }, (e) => { $('pn-e').textContent = e.message; });
   };
 }
 export async function popiaStatsView() {
   const here = stillHere();
   busy(true);
   let r = null;
-  try { r = await run('adminPopiaStats', {}, false); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
+  try { r = await run('adminPopiaStats', {}, false); } catch (e) { toast(e); } finally { busy(false); }
   if (!r || !here()) return;
   const what = r.rulesVersion ? 'the updated rules and the privacy notice' : 'the privacy notice';
   const msg = (m) => `Sawubona ${first(m.name)}. ${S.soc.name || 'Our group'}: please open the member page and accept ${what} for ${m.bp}. It takes one minute. Thank you!`;
@@ -226,7 +226,7 @@ export async function popiaStatsView() {
     <div class="card"><h2>Admins</h2>${r.admins.map((a) => `<div class="urow"><span>${esc(a.name)}</span><span>${a.ok ? 'Accepted ' + esc(fmtDate(a.when)) : 'Not yet'}</span></div>`).join('')}</div>
     <h2 class="sec">Not accepted yet (${r.missing.length})</h2>
     ${r.missing.length ? r.missing.map((m) => `<div class="urow"><button class="item" type="button" data-bp="${esc(m.bp)}"><span class="nm">${esc(m.bp)} · ${esc(m.name)}</span><span class="muted">Still to accept: ${esc(lacks(m))}</span></button>${wa(m.cell, '') ? `<a class="mini" href="${esc(wa(m.cell, msg(m)))}" target="_blank" rel="noopener">Remind</a>` : ''}</div>`).join('') : empty('Everyone has accepted.')}</section>`);
-  if ($('ru-go')) $('ru-go').onclick = (ev) => twoStep(ev.target, () => run('adminSetRulesVersion', {}, 'Saving…').then((x) => { S.soc.rulesVersion = x.rulesVersion; toast('Saved. Every active member who has not accepted these rules yet is asked at their next visit.'); popiaStatsView(); }, (e) => toast(e.message, 'err')));
+  if ($('ru-go')) $('ru-go').onclick = (ev) => twoStep(ev.target, () => run('adminSetRulesVersion', {}, 'Saving…').then((x) => { S.soc.rulesVersion = x.rulesVersion; toast('Saved. Every active member who has not accepted these rules yet is asked at their next visit.', 'done'); popiaStatsView(); }, (e) => toast(e)));
 }
 /**
  * Ask every member to accept the updated rules (2.27.0, super admins only): saves the version of the rules box the member page shows
@@ -255,7 +255,7 @@ export function noticeView() {
     <label for="nt-t">Notice</label><textarea id="nt-t" rows="4" maxlength="400" placeholder="e.g. Members meeting on Sunday 30 November at 14:00 at the community hall.">${esc(n ? n.text : '')}</textarea>
     <p class="muted" id="nt-c"></p><button class="btn" type="button" id="nt-go">Show to members</button>${n ? '<button class="btn bad" type="button" id="nt-rm">Remove the notice</button>' : ''}</div></section>`);
   const cnt = () => { $('nt-c').textContent = `${$('nt-t').value.length} of 400 characters`; }; $('nt-t').oninput = cnt; cnt();
-  const save = (text, msg) => run('adminSetNotice', { text }, 'Saving…').then(() => { S.soc.notice = text ? { text, at: new Date(), by: S.me.name } : null; toast(msg); noticeView(); }, (e) => toast(e.message, 'err'));
+  const save = (text, msg) => run('adminSetNotice', { text }, 'Saving…').then(() => { S.soc.notice = text ? { text, at: new Date(), by: S.me.name } : null; toast(msg, 'done'); noticeView(); }, (e) => toast(e));
   $('nt-go').onclick = () => { if ($('nt-t').value.trim()) save($('nt-t').value.trim(), 'Members now see this notice.'); };
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }

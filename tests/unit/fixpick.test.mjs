@@ -55,7 +55,7 @@ test('the question names the payment; the reason box is required as before', () 
   assert.match(h, /<label for="su-case" id="su-case-l">What is wrong with P-0454\?<\/label><select id="su-case"><option value="">Choose one<\/option>/);
   assert.strictEqual((h.match(/<option/g) || []).length, CASES.length + 1);
   assert.match(h, /<label for="su-r">Why \(kept in the log\)<\/label>/);
-  assert.match(sup, /const need = \(\) => \{ if \(why\(\)\.length >= 3\) return true; toast\('Say why \(it is kept in the log\)\.'\)/, 'still required');
+  assert.match(sup, /const need = \(\) => \{ if \(why\(\)\.length >= 3\) return true; toast\('Say why \(it is kept in the log\)\.', 'hint'\)/, 'still required');
   assert.match(chipsHtml(['Recorded twice', "Now on another member's list"], 'Recorded twice'), /^<button type="button" class="chip2 on" data-fxwhy="Recorded twice">Recorded twice<\/button><button type="button" class="chip2" data-fxwhy="Now on another member&#39;s list">/);
 });
 

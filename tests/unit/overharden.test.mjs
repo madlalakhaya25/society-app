@@ -83,7 +83,7 @@ test('one shared check: overrideBlock refuses a reason with 9 or more digits, an
   assert.strictEqual(PAGE_LONG, P.OVERRIDE_LONG);
   assert.strictEqual(P.OVERRIDE_LONG, 'The reason may not hold a cellphone, ID or account number (9 or more digits).');
   // The page's batch confirm checks it before anything is sent (overrideProblem, then send).
-  assert.match(src('web/admin/approvals.js'), /const bad = overrideProblem\(why, true\); if \(bad\) return toast\(bad, 'err'\);\s*send\('confirm'/);
+  assert.match(src('web/admin/approvals.js'), /const bad = overrideProblem\(why, true\); if \(bad\) return toast\(bad, 'hint'\);\s*send\('confirm'/);
 });
 
 test("a long number in the reason is refused on the proposal's own card too (adminProposalDecide), and nothing changes", async () => {

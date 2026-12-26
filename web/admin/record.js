@@ -152,13 +152,13 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
 
   async function go() {
     const a = amount();
-    if (!(a > 0)) return deps.toast('Type the amount they paid.');
+    if (!(a > 0)) return deps.toast('Type the amount they paid.', 'hint');
     let file = null, method;
     if (!fixed) {
       method = q('m').value;
       const f = (q('f') && q('f').files[0]) || sharedFile;
-      if (method !== 'Cash to an admin' && !f) return deps.toast('Add the proof of payment the member sent you.');
-      try { file = f ? await deps.fileForUpload(f) : null; } catch (e) { return deps.toast(e.message, 'err'); }
+      if (method !== 'Cash to an admin' && !f) return deps.toast('Add the proof of payment the member sent you.', 'hint');
+      try { file = f ? await deps.fileForUpload(f) : null; } catch (e) { return deps.toast(e); }
     }
     const data = { bp: info.bp, items: chosen || [], amount: a, paidOn: fixed ? fixed.date : q('d').value, method, file, ...(q('br') && q('br').value.trim() ? { bankRef: q('br').value.trim() } : {}) };
     if (slipDiff().length && !(await deps.askSure(`${slipDiff().join(' ')} Save anyway?`, 'Save anyway'))) return;
@@ -168,7 +168,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
       if (done) done(r, { ...data, name: info.name });
     }, async (e) => {
       if (/^Possible duplicate/.test(e.message) && !allowDup && await deps.askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway? It is held until an admin decides on the Doubles page.', 'Save anyway')) return send(true);
-      btn.disabled = false; deps.toast(e.message, 'err');
+      btn.disabled = false; deps.toast(e);
     });
     return send(false);
   }

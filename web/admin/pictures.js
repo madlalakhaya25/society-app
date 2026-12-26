@@ -16,7 +16,7 @@ import { thanksReady } from './parts.js';
 const MOTTO = () => (S.soc.motto != null ? S.soc.motto : 'Izandla Ziyagezana');
 function pictureBox(name, make) {
   return { html: `<div class="card picbox"><img id="pic-img" alt="Picture preview"><button class="btn wa" type="button" id="pic-share">Share on WhatsApp</button><p class="muted">On a computer the picture is downloaded instead.</p></div>`,
-    async draw() { const c = await make(); $('pic-img').src = c.toDataURL('image/png'); $('pic-share').onclick = async () => { const r = await sharePicture(await make(), name()); if (r === 'downloaded') toast('Picture saved to Downloads'); }; } };
+    async draw() { const c = await make(); $('pic-img').src = c.toDataURL('image/png'); $('pic-share').onclick = async () => { const r = await sharePicture(await make(), name()); if (r === 'downloaded') toast('Picture saved to Downloads', 'done'); }; } };
 }
 export function deathNoticeView(x) {
   // 2.20.2: names with capitals per word on the pictures, however they were typed (the boxes can still be changed).
@@ -45,7 +45,7 @@ export function deathNoticeView(x) {
 export async function progressView(id, collected) {
   const here = stillHere();
   let c = null;
-  try { c = (await getDoc(doc(db, sp() + '/calls/' + id))).data(); } catch (e) { toast(e.message, 'err'); }
+  try { c = (await getDoc(doc(db, sp() + '/calls/' + id))).data(); } catch (e) { toast(e); }
   if (!here()) return;
   if (!c || c.stopped) { stepBack('calls'); return; }
   const site = String(S.soc.memberUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
@@ -59,8 +59,8 @@ export async function progressView(id, collected) {
  */
 export function boostProgressView(no) {
   const b = ((S.boost || {}).list || []).find((y) => y.no === no);
-  if (!b) { toast('Open the request again: Help to finish was not loaded.', 'err'); stepBack('topay'); return; }
-  if (b.callStopped) { toast(`${b.callId} was stopped, so there is no picture for it.`, 'err'); stepBack('topay'); return; } // 2.76.0
+  if (!b) { toast('Open the request again: Help to finish was not loaded.', 'problem'); stepBack('topay'); return; }
+  if (b.callStopped) { toast(`${b.callId} was stopped, so there is no picture for it.`, 'hint'); stepBack('topay'); return; } // 2.76.0
   const limit = Number(b.limit || S.soc.payout || 15000), collected = b.collected != null ? b.collected : collectedNow(b.callId).amount;
   const sh = boostShown(collected, b.given, limit), person = nameCase(b.person || ((S.callList || []).find((c) => c.id === b.callId) || {}).person || '');
   const box = pictureBox(() => `${b.callId} help to finish`, () => boostProgressCard({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), id: b.callId, person, collected, given: b.given, limit, each: b.each, closesAt: b.closesAt, open: b.state === 'open' }));
@@ -83,8 +83,8 @@ export function closeCallView(id) {
     <button class="btn bad" type="button" id="cl-go">Close ${esc(c.id)}</button></section>`);
   $('cl-go').onclick = (ev) => {
     twoStep(ev.target, () => run('adminCloseCall', { callId: c.id, others: 'keep' }, 'Closing…').then((r) => {
-      toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}`); doneTo('calls');
-    }, (e) => toast(e.message, 'err')));
+      toast(`${c.id} closed.${r.kept.length ? ` ${plural(r.kept.length, 'member')} kept owing.` : ''}`, 'done'); doneTo('calls');
+    }, (e) => toast(e)));
   };
 }
 /** A thank-you picture for the members after a support payment. Shows what the family received, never more than the payout limit. */
@@ -96,11 +96,11 @@ export async function thanksView(id) {
     c = all.find((x) => x.id === id);
     const ms = (v) => (v && v.toMillis ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
     first = !!c && !all.some((x) => x.id !== id && !x.stopped && ms(x.openedAt) < ms(c.openedAt));
-  } catch (e) { toast(e.message, 'err'); }
+  } catch (e) { toast(e); }
   if (!here()) return;
   if (!c) { stepBack('calls'); return; }
   // 2.20.0: only once the family has received everything (the final part, or the one payment). Before, an empty amount showed the limit.
-  if (!thanksReady(c)) { toast('The thank-you picture can be made once the family has received the money (after the final part).', 'err'); return stepBack('calls'); }
+  if (!thanksReady(c)) { toast('Not yet\nThe thank-you picture can be made once the family has received the money (after the final part).', 'hint'); return stepBack('calls'); }
   const limit = Number(S.soc.payout || 15000), amount0 = thanksAmount(c.paidAmount, limit);
   // 2.80.0: the request's parts give the day (familyPaidDay); without them a payment in parts is shown with no day.
   let req = null;
@@ -124,5 +124,5 @@ export function lookView() {
   $('lk-big').onchange = () => bigWriting($('lk-big').checked);
   lookPicker($('lk-mine'), (l) => { chooseLook(l); $('lk-reset').classList.remove('hide'); });
   $('lk-reset').onclick = () => { chooseLook(''); lookView(); };
-  if (full()) lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved'); if (!hasOwnLook()) lookView(); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
+  if (full()) lookPicker($('lk-pick'), (l) => run('adminSetLook', { look: l }, 'Saving…').then((r) => { S.soc.look = r.look; setSocietyLook(r.look); toast('Saved', 'done'); if (!hasOwnLook()) lookView(); }, (e) => { $('lk-e').textContent = e.message; }), S.soc.look || 'shweshwe');
 }

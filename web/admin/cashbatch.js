@@ -95,13 +95,13 @@ function wireCash(r, again) {
       if (!mine) {
         run('adminCashBatch', { op: 'make', payNos, day: d }, 'Saving…').then((x) => {
           $('cb-pick').innerHTML = madeHtml(x.batch);
-          $('cb-copy').onclick = () => navigator.clipboard.writeText(refOf(x.batch.no)).then(() => toast('Copied.'), () => toast('Could not copy: write it down.', 'err'));
-        }, (e) => toast(e.message, 'err'));
+          $('cb-copy').onclick = () => navigator.clipboard.writeText(refOf(x.batch.no)).then(() => toast('Copied.', 'done'), () => toast('Could not copy: write it down.', 'problem'));
+        }, (e) => toast(e));
         return;
       }
       const reason = await askText(`Change ${mine.no}?`, { label: 'Why? (kept in the activity log)', ok: 'Save the change' });
       if (!reason) return;
-      run('adminCashBatch', { op: 'edit', no: mine.no, payNos, day: d, reason }, 'Saving…').then(() => { toast('Changed.'); again(); }, (e) => toast(e.message, 'err'));
+      run('adminCashBatch', { op: 'edit', no: mine.no, payNos, day: d, reason }, 'Saving…').then(() => { toast('Changed.', 'done'); again(); }, (e) => toast(e));
     };
   };
   if ($('cb-new')) $('cb-new').onclick = () => pick(null);
@@ -110,11 +110,11 @@ function wireCash(r, again) {
     const x = byNo.get(b.dataset.cbdel); if (!x) return;
     const reason = await askText(`Delete ${x.no}?`, { label: `${rr(x.total)}, ${x.payNos.length} payments. The batch is kept in the log, and its payments can go in another batch. Why?`, ok: 'Delete it' });
     if (!reason) return;
-    run('adminCashBatch', { op: 'delete', no: x.no, reason }, 'Saving…').then(() => { toast('Deleted.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminCashBatch', { op: 'delete', no: x.no, reason }, 'Saving…').then(() => { toast('Deleted.', 'done'); again(); }, (e) => toast(e));
   }; });
   box.querySelectorAll('[data-cbask]').forEach((b) => { b.onclick = async () => {
     const x = byNo.get(b.dataset.cbask), l = x && (x.likely || [])[0]; if (!l) return;
     if (!(await askSure(`Tie the ${rr(l.bank)} line of ${day(l.d)} to ${x.no} (${x.payNos.length} payments)? It has no code, so a different full admin approves. No money moves.`, 'Ask to tie'))) return;
-    run('adminCashBatch', { op: 'ask', no: x.no, key: l.key, reason: `Cash batch ${x.no}: the line is exactly its total` }, 'Sending…').then((a) => { if (!sentToSecond(a)) toast('Sent.'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminCashBatch', { op: 'ask', no: x.no, key: l.key, reason: `Cash batch ${x.no}: the line is exactly its total` }, 'Sending…').then((a) => { if (!sentToSecond(a)) toast('Sent.', 'sent'); again(); }, (e) => toast(e));
   }; });
 }

@@ -80,12 +80,12 @@ function askedWire(m, again) {
   $('sa-p').onchange = paint; paint();
   $('sa-go').onclick = async () => {
     const p = sel(), note = $('sa-n').value.trim();
-    if (!$('sa-d').value) return toast('Choose the day the member asked.');
-    if (note.length < 10) { toast('Write the proof (at least 10 letters).'); return $('sa-n').focus(); }
+    if (!$('sa-d').value) return toast('Choose the day the member asked.', 'hint');
+    if (note.length < 10) { toast('Write the proof (at least 10 letters).', 'hint'); return $('sa-n').focus(); }
     let file = null;
-    if ($('sa-f').files[0]) { try { file = await fileForUpload($('sa-f').files[0]); } catch (e) { return toast(e.message, 'err'); } }
+    if ($('sa-f').files[0]) { try { file = await fileForUpload($('sa-f').files[0]); } catch (e) { return toast(e); } }
     run('adminFixAsked', { bp: m.bp, personId: p.id, askedOn: $('sa-d').value, askedHow: $('sa-h').value, note, ...(file ? { file } : {}) }, 'Saving…')
-      .then((r) => { if (sentToSecond(r)) return again(); toast(`${r.name}: the waiting period counts from ${fmtDate(r.counted)}.${r.marked ? ` ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period.` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+      .then((r) => { if (sentToSecond(r)) return again(); toast(`${r.name}: the waiting period counts from ${fmtDate(r.counted)}.${r.marked ? ` ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period.` : ''}`, 'done'); again(); }, (e) => toast(e));
   };
 }
 
@@ -97,8 +97,8 @@ async function viewAs(bp) {
     const base = r.url || new URL('../member', location.href).href; // the member site, or next to this one when testing
     const url = `${base}/#viewas=${encodeURIComponent(r.token)}`;
     if (w) { w.opener = null; w.location.href = url; } else location.assign(url);
-    toast(`Viewing as ${r.bp} for ${r.minutes} minutes, read only. It is in the log.`);
-  } catch (e) { if (w) w.close(); toast(e.message, 'err'); }
+    toast(`Viewing as ${r.bp} for ${r.minutes} minutes, read only. It is in the log.`, 'done');
+  } catch (e) { if (w) w.close(); toast(e); }
 }
 
 /** Buttons of the fold. again: reload the member page. */
@@ -108,8 +108,8 @@ export function superWire(bp, pays, again, m = null) {
   if (!$('su-p')) return;
   const sel = () => pays.find((p) => p.no === $('su-p').value) || {};
   const why = () => $('su-r').value.trim();
-  const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); reasonEl('su-r').focus(); return false; };
-  const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
+  const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).', 'hint'); reasonEl('su-r').focus(); return false; };
+  const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg, 'done'); again(); };
   const named = pickWire($, $('su-fold')); // tidier screens part 2: the list shows only the chosen case's tool (fixpick.js)
   const topBtn = () => document.querySelector(`[data-topup="${sel().no}"]`); // members.js's own Top up button, with its own rules
   const paint = () => { const p = sel(); named(p.no); $('su-topup').disabled = !!topUpWhy(p, !!topBtn()); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to fix this'; } $('su-d').value = p.paidOn || ''; $('su-back').disabled = !backWay(p); $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
@@ -119,58 +119,58 @@ export function superWire(bp, pays, again, m = null) {
   $('su-p').onchange = paint; paint();
   $('su-topup').onclick = () => { const b = topBtn(); if (b) b.click(); }; // the same ask as under the payment (topup.js): a different full admin confirms
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
-  $('su-date').onclick = () => { if (!need()) return; const no = sel().no; run('adminFixPaidDate', { no, paidOn: $('su-d').value, reason: why() }, 'Saving…').then(done(`${no}: paid date corrected`), (e) => toast(e.message, 'err')); };
+  $('su-date').onclick = () => { if (!need()) return; const no = sel().no; run('adminFixPaidDate', { no, paidOn: $('su-d').value, reason: why() }, 'Saving…').then(done(`${no}: paid date corrected`), (e) => toast(e)); };
   $('su-proof').onclick = async () => {
-    const f = $('su-f').files[0]; if (!f) return toast('Choose the proof first.');
+    const f = $('su-f').files[0]; if (!f) return toast('Choose the proof first.', 'hint');
     if (!need()) return;
-    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message, 'err'); }
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e); }
     const no = sel().no, send = (allowDup) => run('adminFixProof', { no, file, reason: why(), ...(allowDup ? { allowDup: true } : {}) }, 'Saving…');
     let r; try { r = await send(false); } catch (e) {
-      if (!/Possible duplicate/.test(e.message)) return toast(e.message, 'err');
+      if (!/Possible duplicate/.test(e.message)) return toast(e);
       if (!(await askSure(`${e.message} Save it anyway?`, 'Save it anyway'))) return;
-      try { r = await send(true); } catch (e2) { return toast(e2.message, 'err'); }
+      try { r = await send(true); } catch (e2) { return toast(e2); }
     }
     done(`${no}: proof saved`)(r);
   };
   $('su-move').onclick = () => {
     const n = $('su-to').value.replace(/\D/g, ''), to = n ? 'P-' + n.padStart(4, '0') : '';
-    if (!to) return toast('Type the payment number, for example P-0123.');
+    if (!to) return toast('Type the payment number, for example P-0123.', 'hint');
     if (!need()) return;
-    run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(r), (e) => toast(e.message, 'err'));
+    run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(r), (e) => toast(e));
   };
   // 2.93.0 (fewer money tools): one "Bring it back": Re-open (rejected, or undone for another reason) or Restore (undone as a double).
   $('su-back').onclick = (ev) => {
     if (!need()) return;
     const p = sel(), no = p.no;
-    if (backWay(p) === 'reopen') return twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in Payments to check. A different admin confirms it.`), (e) => toast(e.message, 'err')));
+    if (backWay(p) === 'reopen') return twoStep(ev.target, () => run('adminReopenPayment', { no, reason: why() }, 'Saving…').then(done(`${no} is back in Payments to check. A different admin confirms it.`), (e) => toast(e)));
     return restoreNow(no);
   };
   $('su-undo').onclick = async () => {
     if (!need()) return;
     const no = sel().no;
-    let r; try { r = await run('adminUndoPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
+    let r; try { r = await run('adminUndoPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e); }
     const got = await askUndo(no, r, { reason: why() }); if (!got) return;
     let file = null;
-    if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e.message, 'err'); } }
+    if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e); } }
     run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : { memberWhy: got.memberWhy }) }, 'Undoing…')
-      .then((res) => { if (sentToSecond(res)) return again(); toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+      .then((res) => { if (sentToSecond(res)) return again(); toast(`${undoneWhere(no, res)}${(res.owes || []).length ? ` · ${r.bp} owes ${res.owes.join(', ')} again` : ''}`, 'done'); again(); }, (e) => toast(e));
   };
   $('su-reopen-closed').onclick = async () => {
     if (!need()) return;
     const no = sel().no;
     let d;
-    try { d = (await run('adminUndoClosedPayment', { no, reopen: true, dryRun: true }, 'Checking…')).dry || {}; } catch (e) { return toast(e.message, 'err'); }
+    try { d = (await run('adminUndoClosedPayment', { no, reopen: true, dryRun: true }, 'Checking…')).dry || {}; } catch (e) { return toast(e); }
     let verifiedBefore = null, partRows = d.needsParts || [], error = d.error || '';
     while (partRows.length) {
       verifiedBefore = await askVerifiedParts(no, partRows, verifiedBefore, error);
       if (!verifiedBefore) return;
       try {
         d = (await run('adminUndoClosedPayment', { no, reopen: true, dryRun: true, partBefore: verifiedBefore }, 'Checking amounts…')).dry || {};
-      } catch (e) { return toast(e.message, 'err'); }
+      } catch (e) { return toast(e); }
       error = d.error || '';
       if (!error) partRows = d.needsParts || [];
     }
-    if (d.error) return toast(d.error, 'err');
+    if (d.error) return toast(d.error, 'problem');
     const closed = (d.closed || []).join(', ') || 'closed contributions';
     const prior = Object.entries(d.before || {}).map(([id, amount]) => `${id} ${R(amount)}`).join(', ');
     const reason = await askText(`Undo and re-open ${no}?`, {
@@ -182,14 +182,14 @@ export function superWire(bp, pays, again, m = null) {
     });
     if (reason == null) return;
     run('adminUndoClosedPayment', { no, reason, reopen: true, ...(verifiedBefore ? { partBefore: verifiedBefore } : {}) }, 'Sending…')
-      .then((res) => { if (!sentToSecond(res)) toast(`${no} will return to Payments to check after approval; correct the amount from the slip before a different admin confirms it.`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+      .then((res) => { if (!sentToSecond(res)) toast(`${no} will return to Payments to check\nAfter approval. Correct the amount from the slip before a different admin confirms it.`, 'sent'); again(); }, (e) => toast(e));
   };
   const restoreNow = async (no) => {
     const args = { no, reason: why(), slipShowsAll: $('su-full').checked };
-    let r; try { r = await run('adminRestorePayment', { ...args, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
-    if (r.dry.proof.error) { toast(r.dry.proof.error, 'err'); return (r.dry.proof.needsTick && !args.slipShowsAll ? $('su-full') : reasonEl('su-r')).focus(); }
+    let r; try { r = await run('adminRestorePayment', { ...args, dryRun: true }, 'Checking…'); } catch (e) { return toast(e); }
+    if (r.dry.proof.error) { toast(r.dry.proof.error, 'problem'); return (r.dry.proof.needsTick && !args.slipShowsAll ? $('su-full') : reasonEl('su-r')).focus(); }
     if (!(await askRestore(r.dry))) return;
-    run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'ok'); again(); }, (e) => toast(e.message, 'err'));
+    run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'done'); again(); }, (e) => toast(e));
   };
 }
 
@@ -265,7 +265,7 @@ function potSetWire() {
   $('po-go').onclick = (ev) => {
     const why = $('po-w').value.trim();
     if (why.length < (on ? 3 : 10)) { $('po-e').textContent = on ? 'Say why (it is kept in the log).' : 'Say when and how the members voted (at least 10 letters).'; $('po-w').focus(); return; }
-    twoStep(ev.target, () => run('adminPot', { op: on ? 'off' : 'on', why }, 'Saving…').then((r) => { S.soc.pot = { on: r.on }; toast(r.on ? 'The boost pot is on.' : 'The boost pot is off.'); societyView(); }, (e) => { $('po-e').textContent = e.message; }));
+    twoStep(ev.target, () => run('adminPot', { op: on ? 'off' : 'on', why }, 'Saving…').then((r) => { S.soc.pot = { on: r.on }; toast(r.on ? 'The boost pot is on.' : 'The boost pot is off.', 'done'); societyView(); }, (e) => { $('po-e').textContent = e.message; }));
   };
 }
 
@@ -288,7 +288,7 @@ function boostSetWire() {
   $('bo-go').onclick = (ev) => {
     const why = $('bo-w').value.trim();
     if (why.length < (on ? 3 : 10)) { $('bo-e').textContent = on ? 'Say why (it is kept in the log).' : 'Say when and how the members voted (at least 10 letters).'; $('bo-w').focus(); return; }
-    twoStep(ev.target, () => run('adminBoost', { op: on ? 'off' : 'on', why }, 'Saving…').then((r) => { S.soc.boost = { on: r.on }; toast(r.on ? 'Help to finish is on.' : 'Help to finish is off.'); societyView(); }, (e) => { $('bo-e').textContent = e.message; }));
+    twoStep(ev.target, () => run('adminBoost', { op: on ? 'off' : 'on', why }, 'Saving…').then((r) => { S.soc.boost = { on: r.on }; toast(r.on ? 'Help to finish is on.' : 'Help to finish is off.', 'done'); societyView(); }, (e) => { $('bo-e').textContent = e.message; }));
   };
 }
 
@@ -373,7 +373,7 @@ function aloneWire() {
   if ($('sa-bpgo')) $('sa-bpgo').onclick = () => {
     const bp = $('sa-bp').value.trim();
     if (!bp) { err('Type your own BP number.'); $('sa-bp').focus(); return; }
-    run('adminSetAdmin', { email: S.me.email, name: S.me.name, role: 'full', bp }, 'Saving…').then((r) => { S.me.bp = r.bp || ''; S.me.notMember = false; S.approvals = null; toast('Saved'); again(); }, (e) => err(e.message));
+    run('adminSetAdmin', { email: S.me.email, name: S.me.name, role: 'full', bp }, 'Saving…').then((r) => { S.me.bp = r.bp || ''; S.me.notMember = false; S.approvals = null; toast('Saved', 'done'); again(); }, (e) => err(e.message));
   };
   $('sa-go').onclick = () => {
     const on = $('sa-on').value === '1', reason = $('sa-w').value.trim(), notMember = on && !!($('sa-nm') && $('sa-nm').checked);
@@ -382,7 +382,7 @@ function aloneWire() {
     run('adminSetSuperAlone', { on, reason, ...(notMember ? { notMember } : {}) }, 'Saving…').then(() => {
       if (on !== aloneOn(S.soc)) S.soc.superAlone = { on, by: S.me.name || '', at: new Date(), why: reason };
       if (notMember) S.me.notMember = true;
-      S.approvals = null; toast('Saved'); again();
+      S.approvals = null; toast('Saved', 'done'); again();
     }, (e) => err(e.message));
   };
 }
@@ -412,7 +412,7 @@ export function societyView() {
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };
-    toast(r.waitFrom ? `Saved. ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period (see To do).` : 'Switched off. Nobody waits.');
+    toast(r.waitFrom ? `Saved. ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period (see To do).` : 'Switched off. Nobody waits.', 'done');
     societyView();
   }, (e) => { $('wf-e').textContent = e.message; });
   const why = () => { if ($('wf-r').value.trim().length >= 3) return true; $('wf-e').textContent = 'Say why (it is kept in the log).'; $('wf-r').focus(); return false; };

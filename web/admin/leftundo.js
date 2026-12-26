@@ -25,7 +25,7 @@ export function leftCard(m, own) {
 }
 export function leftWire(m, again) {
   if ($('lu-go')) $('lu-go').onclick = () => pageCheck([['lu-r', 'reason', 'Choose what went wrong, or type it.']])
-    && run('adminLeftUndo', { bp: m.bp, reason: $('lu-r').value }, 'Sending…').then((r) => { sentToSecond(r); again(); }, (e) => toast(e.message, 'err'));
+    && run('adminLeftUndo', { bp: m.bp, reason: $('lu-r').value }, 'Sending…').then((r) => { sentToSecond(r); again(); }, (e) => toast(e));
 }
 /** The name and the first reason on the card in Needs your approval (the summary has numbers only). */
 export const leftAsk = (x) => (x.kind === 'leftUndo' ? [['Member', nameCase((x.data || {}).name || '')], ['Reason when marked', (x.data || {}).was || 'None written']] : []);

@@ -143,14 +143,14 @@ test('after a call that failed, To do is read again and the count is the true on
   let n = 0;
   const out = await sendInBatches('reject', keys.map((key) => ({ key })), { step: 25 }, async (batch) => {
     n += 1;
-    if (n === 1) { await adminRejectPayments(as('a', { nos: batch.slice(0, 20), memberWhy: 'slip' })); const e = new Error('Could not reach the system.'); e.status = 546; throw e; }
+    if (n === 1) { await adminRejectPayments(as('a', { nos: batch.slice(0, 20), memberWhy: 'slip' })); const e = new Error('We could not reach the system.'); e.status = 546; throw e; }
     return adminRejectPayments(as('a', { nos: batch, memberWhy: 'slip' }));
   });
   assert.ok(out.stopped && out.stopped.keys.length === 25);
   const waitingNow = keys.filter((k) => pay(k).status === 'to-check');
   const s = rejectSummary(out, waitingNow);
   assert.strictEqual(s.good, 20);
-  assert.match(s.text, /^20 of 30 rejected before it stopped \(Could not reach the system\.\); 10 still wait\./);
+  assert.match(s.text, /^20 of 30 rejected before it stopped \(We could not reach the system\.\); 10 still wait\./);
   assert.match(rejectSummary(out, null).text, /and maybe more/);
 });
 

@@ -533,7 +533,7 @@ const FOUR = {
     const a = REQ('C-0022'), b = REQ('C-0023');
     await during(d, 'Add it, type the names as printed, say why, and save.', 2600, async () => { await d.file(`${a} input[type="file"]`, 'certificate.pdf'); await d.pg.fill(`${a} input[id^="rcs"]`, 'Sample'); await d.type(`${a} input[id^="rcn"]`, 'Florence Nomsa'); await d.pick(`${a} [id^="rcr"][id$="-w"]`, 'The right one was sent on WhatsApp'); await d.scroll(`${a} [data-rcsave]`); }); await d.tap(`${a} [data-rcsave]`); await d.wait(1200);
     await openReq(d, 'C-0022'); await d.scroll(`${a} .certhist`); await d.say('The names match, so the hold is gone. A different full admin gives the final approval.', 3400);
-    await d.pg.evaluate(() => document.getElementById('toast').classList.add('hide')); await d.tap(`${a} > summary`); await openReq(d, 'C-0023');
+    await d.pg.evaluate(() => document.querySelectorAll('#pops .pop').forEach((n) => { n.style.display = 'none'; })); await d.tap(`${a} > summary`); await openReq(d, 'C-0023');
     const mis = `${b} .nhopt > summary:has-text("Claude misread it")`;
     await d.scroll(mis); await during(d, 'Did Claude misread it? Open that, and type the names as printed.', 2800, async () => { await d.wait(1200); await d.tap(mis); await d.scroll(`${b} [data-nhmisread]`); });
     await d.scroll(`${b} [data-ans="differ"]`); await during(d, 'The names really differ? Tap that, and ask to reject.', 3000, async () => { await d.wait(2200); await d.tap(`${b} [data-ans="differ"]`); await d.wait(700); await d.scroll(`${b} [data-nhreject]`); });

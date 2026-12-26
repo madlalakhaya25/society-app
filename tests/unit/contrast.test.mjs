@@ -50,6 +50,9 @@ export const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => 
 
 // [foreground, background, minimum]: 4.5 for words, 3 for borders and icons.
 const PAIRS = [
+  // 2.96.0: the admin's pop-up card (popup.js): its two lines, its button, and the icon on each round
+  ['--on-dark', '--deep2', 4.5], ['--pop-sub', '--deep2', 4.5], ['--pop-act', '--pop-btn', 4.5], ['--pop-act', '--deep2', 3],
+  ['--pop-done-ink', '--pop-done', 4.5], ['--pop-sent-ink', '--pop-sent', 4.5], ['--pop-hint-ink', '--pop-hint', 4.5], ['--pop-problem-ink', '--pop-problem', 4.5],
   ['--text', '--card', 4.5], ['--text', '--page', 4.5], ['--muted', '--card', 4.5], ['--muted', '--page', 4.5],
   ['--link', '--card', 4.5], ['--border', '--card', 3],
   ['--info', '--info-bg', 4.5], ['--ok', '--ok-bg', 4.5], ['--warn', '--warn-bg', 4.5], ['--bad-ink', '--bad-bg', 4.5], ['--bad', '--bad-bg', 4.5] /* chip */,

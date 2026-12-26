@@ -44,14 +44,14 @@ const SID = 'busizwe-phuthuma';
   // 2.39.0: the payment is a fold-out, so its row is over the card and Slide to confirm can be under the bottom of the screen:
   // scroll to it first, as an admin does (the mouse only reaches what is on screen).
   const drag = async () => { await (await p.$('.swipe')).scrollIntoViewIfNeeded(); const k = await (await p.$('.swipe .swk')).boundingBox(), w = await (await p.$('.swipe')).boundingBox(); await p.mouse.move(k.x + 20, k.y + 20); await p.mouse.down(); await p.mouse.move(k.x + w.width / 2, k.y + 20, { steps: 5 }); await shot('4b-dragging'); await p.mouse.move(k.x + w.width, k.y + 20, { steps: 5 }); await p.mouse.up(); };
-  await drag(); await p.waitForSelector('#undo'); await shot('4c-undo');
+  await drag(); await p.waitForSelector('#pops .pop.undo'); await shot('4c-undo');
   await p.click('[data-undo]'); await p.waitForSelector('.swipe'); if ((await p.$$('[data-pay][data-d="rejected"]')).length !== 2) throw new Error('undo did not bring the payment back');
   log('undo works');
-  await drag(); await p.waitForSelector('#undo'); await p.waitForSelector('.thanks', { timeout: 20000 }); await shot('5-confirmed'); log('swiped, confirmed after undo window, thanks card shown');
+  await drag(); await p.waitForSelector('#pops .pop.undo'); await p.waitForSelector('.thanks', { timeout: 20000 }); await shot('5-confirmed'); log('swiped, confirmed after undo window, thanks card shown');
   if (await p.title().then((t) => !/Admin/.test(t))) throw new Error('tab title');
   log('tab title: ' + await p.title());
   await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows .today, #todorows .nextup, #todorows .alldone');
-  await p.click('#todorows [data-go="todo"][data-tab="approvals"]'); await p.waitForSelector('.swipe'); await p.keyboard.press('c'); await p.waitForSelector('#undo'); await p.waitForTimeout(5600); log('approved with the C shortcut');
+  await p.click('#todorows [data-go="todo"][data-tab="approvals"]'); await p.waitForSelector('.swipe'); await p.keyboard.press('c'); await p.waitForSelector('#pops .pop.undo'); await p.waitForTimeout(5600); log('approved with the C shortcut');
   await p.click('#botnav [data-go="more"]'); await p.waitForSelector('#inst-adm', { state: 'attached' }); await shot('3b-more'); log('more, with the install item');
   await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows'); await p.evaluate(() => document.activeElement && document.activeElement.blur());
   await p.keyboard.press('/'); await p.waitForSelector('#fq'); await p.waitForTimeout(100); if ((await p.evaluate(() => document.activeElement.id)) !== 'fq') throw new Error('/ shortcut');

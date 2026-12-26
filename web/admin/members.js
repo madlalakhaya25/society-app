@@ -9,7 +9,7 @@ import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin, aloneNow } from './state.js';
 import { superHtml, superWire } from './super.js';
-import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck, waitSlot } from './shell.js';
+import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck, waitSlot, notLoaded, stillHere } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { moneyRow } from './aprows.js';
 import { askCorrectForm, canPutBack } from './famchange.js';
@@ -102,11 +102,11 @@ export function findView(q) {
   const everyone = () => roster('find', { q: $('fq').value.trim(), filter: f, all: true }, 'Preparing…').then((r) => r.list);
   $('app').querySelector('section').addEventListener('click', async (ev) => {
     const id = ev.target.id;
-    if (id === 'f-csv') { try { downloadCsv('Members' + (f ? ' - ' + filterName(f) : ''), ROSTER_HEAD, rosterRows(await everyone())); } catch (e) { toast(e.message, 'err'); } }
-    if (id === 'f-all') { try { remindQueue((await everyone()).filter((e) => !e.sent && !e.dm), (e) => remindMsg(kind, e)); } catch (e) { toast(e.message, 'err'); } }
+    if (id === 'f-csv') { try { downloadCsv('Members' + (f ? ' - ' + filterName(f) : ''), ROSTER_HEAD, rosterRows(await everyone())); } catch (e) { toast(e); } }
+    if (id === 'f-all') { try { remindQueue((await everyone()).filter((e) => !e.sent && !e.dm), (e) => remindMsg(kind, e)); } catch (e) { toast(e); } }
   });
   $('fgrp').onchange = () => { S.filter = $('fgrp').value; findView($('fq').value); };
-  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`${r.n} member${r.n === 1 ? '' : 's'} got ${r.days} more day${r.days === 1 ? '' : 's'}.`); S.sum = null; findView($('fq').value); }, (e) => toast(e.message, 'err')));
+  if ($('rx-go')) $('rx-go').onclick = (ev) => twoStep(ev.target, () => run('adminRegExtend', { days: Number($('rx-d').value) }, 'Saving…').then((r) => { toast(`${r.n} member${r.n === 1 ? '' : 's'} got ${r.days} more day${r.days === 1 ? '' : 's'}.`, 'done'); S.sum = null; findView($('fq').value); }, (e) => toast(e)));
   $('fq').oninput = () => { clearTimeout(timer); timer = setTimeout(go, 250); }; go();
   if (!f && !S.was) $('fq').focus(); // 2.95.1: not when Back opened it (a phone's keyboard would cover the results)
 }
@@ -227,21 +227,22 @@ function askMoveForm(p) {
 export async function memberView(bp) {
   view(`<section>${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);
   busy(true);
-  let m, pays = [], reqs = [], waitAdds = 0, loadErr = '';
+  let m, pays = [], reqs = [], waitAdds = 0, loadErr = '', failed = null;
+  const here = stillHere();
   try {
     m = (await getDoc(doc(db, `${sp()}/members/${bp}`))).data();
     const qs = [getDocs(query(collection(db, sp() + '/requests'), where('bp', '==', bp))), getDocs(query(collection(db, sp() + '/approvals'), where('bp', '==', bp)))];
     if (full()) qs.push(getDocs(query(collection(db, sp() + '/payments'), where('bp', '==', bp))));
     const [r, ap, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
     waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
-  } catch (e) { loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
+  } catch (e) { failed = e; loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
   if (loadErr && !m) {
     view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="msg err">Could not load this member: ${esc(loadErr)}</p><button class="btn" type="button" id="again">Try again</button></section>`);
     $('again').onclick = () => memberView(bp);
     return;
   }
   if (!m) return view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="msg err">Member not found.</p></section>`);
-  if (loadErr) toast(loadErr, 'err');
+  if (failed) notLoaded(here, failed, () => memberView(bp)); // only reads: safe to ask again
   const fam = m.family || [];
   // An admin's own membership: a different admin changes it (the server refuses it too).
   const own = !!S.me.bp && bp === S.me.bp;
@@ -312,7 +313,7 @@ export async function memberView(bp) {
     </details>
     ${superAdmin() ? superHtml(m, pays) : ''}</section>`);
   const again = () => memberView(bp);
-  const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg); again(); }, (e) => toast(e.message, 'err')); // r.second: a protected name, for a second full admin (2.17.0)
+  const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg, r && r.second ? 'sent' : 'done'); again(); }, (e) => toast(e)); // r.second: a protected name, for a second full admin (2.17.0)
   kinWire(m, () => memberView(bp));
   leftWire(m, () => memberView(bp));
   memberMore(bp, m, $('m-more')).catch(() => {}); // 2.26.0: Paid by, Claude's warnings and Extra time (full admins, loaded after the page)
@@ -321,7 +322,7 @@ export async function memberView(bp) {
   const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
   $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
     const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
-    if (own) return toast('This is your own family list, so a different admin changes it.', 'info');
+    if (own) return toast('This is your own family list, so a different admin changes it.', 'hint');
     const act = await personSheet(p, { move: full() && !!waitOn(S.soc) && !p.deceasedAt && !p.requestNo && p.role !== 'next-of-kin' });
     if (act === 'fix') {
       const n = await askText('Correct the name', { label: 'Full name', value: p.name, ok: 'Save name' });
@@ -363,10 +364,10 @@ export async function memberView(bp) {
     const born = (i) => ($('apb' + i) && $('apb' + i).value ? { born: $('apb' + i).value, bornSeen: $('apbs' + i).checked } : {});
     const people = [...document.querySelectorAll('.aprow')].map((d) => { const i = d.dataset.i; return { name: $('apn' + i).value, surname: $('aps' + i).value, relationship: $('apr' + i).value, role: $('apk' + i).checked ? 'next-of-kin' : 'dependent', cell: $('apk' + i).checked ? $('apc' + i).value : '', ...born(i), ...askedVals(i) }; })
       .filter((p) => p.name.trim() || p.relationship.trim());
-    if (!people.length) return toast('Fill in at least one person.');
-    if (people.length > placesLeft) return toast(`Only ${placesLeft} ${placesLeft === 1 ? 'place is' : 'places are'} left on this list.`);
-    if (people.some((p) => p.bornSeen && !parentRel(p.relationship))) toast('A baby with a grandparent, aunt or anyone but a parent waits like everyone.', 'info');
-    run('adminFamily', { bp, op: 'addMany', persons: people, ...($('ap-why') && $('ap-why').value.trim() ? { reason: $('ap-why').value.trim() } : {}) }, 'Saving…').then((r) => { toast(r.note); again(); }, (e) => toast(e.message, 'err'));
+    if (!people.length) return toast('Fill in at least one person.', 'hint');
+    if (people.length > placesLeft) return toast(`Only ${placesLeft} ${placesLeft === 1 ? 'place is' : 'places are'} left on this list.`, 'hint');
+    if (people.some((p) => p.bornSeen && !parentRel(p.relationship))) toast('A baby with a grandparent, aunt or anyone but a parent waits like everyone.', 'hint');
+    run('adminFamily', { bp, op: 'addMany', persons: people, ...($('ap-why') && $('ap-why').value.trim() ? { reason: $('ap-why').value.trim() } : {}) }, 'Saving…').then((r) => { toast(r.note, 'sent'); again(); }, (e) => toast(e));
   };
   if (!full()) return;
   // An undone payment goes back to Payments to check: a different admin confirms it, and only then does its money count again.
@@ -375,7 +376,7 @@ export async function memberView(bp) {
   // 2.82.0: withdraw a payment this admin recorded, still waiting for its first check.
   if (superAdmin()) superWire(bp, pays, again, m);
   const rf = $('rec-fold');
-  if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`); setTimeout(again, 1500); } }, recDeps); } };
+  if (rf) rf.ontoggle = () => { if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`, 'sent'); setTimeout(again, 1500); } }, recDeps); } };
   /* Credit (correct): taking credit off only. Money that came in is recorded as a payment (the button opens Record a payment). */
   const crHave = Number(m.credit || 0);
   $('cr-go').disabled = crHave < 1;
@@ -385,16 +386,16 @@ export async function memberView(bp) {
   // 2.55.1: Check first (nothing saved), then it is sent for approval with why; a different full admin approves it in To do.
   $('cr-go').onclick = async () => {
     const d = { bp, amount: Number($('cr-d').value) * Math.abs(Number($('cr-a').value)), reason: $('cr-r').value, ref: $('cr-f').value };
-    let c; try { c = (await run('adminAddCredit', { ...d, dryRun: true }, 'Checking…')).dry; } catch (e) { return toast(e.message, 'err'); }
+    let c; try { c = (await run('adminAddCredit', { ...d, dryRun: true }, 'Checking…')).dry; } catch (e) { return toast(e); }
     if (!(await askSure(`Take ${R(c.amount)} off ${c.bp}'s credit (${R(c.credit)} now, ${R(c.after)} after)? A different full admin approves it first.`, 'Send for approval'))) return;
-    run('adminAddCredit', d, 'Sending…').then((r) => { if (!sentToSecond(r)) toast(`${r.no}: done.`); again(); }, (e) => toast(e.message, 'err'));
+    run('adminAddCredit', d, 'Sending…').then((r) => { if (!sentToSecond(r)) toast(`${r.no}: done.`, 'done'); again(); }, (e) => toast(e));
   };
-  if ($('id-go')) $('id-go').onclick = () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: $('id-n').value } }, 'Saving…').then((r) => { toast(r.same && r.same.length ? `Saved. The same ID number is on ${r.same.join(', ')}: check before going on.` : r.leftOwing && r.leftOwing.length ? `Saved. The same ID number is on ${r.leftOwing[0].bp}, who left owing ${R(r.leftOwing[0].amount)}: they should come back there (Bring back) and pay it.` : 'Saved', r.leftOwing ? 'info' : undefined); again(); }, (e) => toast(e.message, 'err'));
-  if ($('id-rm')) $('id-rm').onclick = () => twoStep($('id-rm'), () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: '' } }, 'Removing…').then(() => { toast('Removed'); again(); }, (e) => toast(e.message, 'err')));
-  if ($('rf-go')) $('rf-go').onclick = () => run('adminRefundPrepare', { bp, account: $('rf-a').value }, 'Saving…').then(() => { S.extra = null; toast(aloneNow() ? 'Filled in. Pay it at the bank, then record the reference here.' : 'Filled in. A different full admin pays it and records the reference.'); again(); }, (e) => toast(e.message, 'err'));
-  if ($('rf-paid')) $('rf-paid').onclick = () => run('adminRefundPaid', { bp, bankRef: $('rf-r').value }, 'Saving…').then(() => { S.extra = null; toast('Recorded: the credit is given back.'); again(); }, (e) => toast(e.message, 'err'));
+  if ($('id-go')) $('id-go').onclick = () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: $('id-n').value } }, 'Saving…').then((r) => { toast(r.same && r.same.length ? `Saved. The same ID number is on ${r.same.join(', ')}: check before going on.` : r.leftOwing && r.leftOwing.length ? `Saved. The same ID number is on ${r.leftOwing[0].bp}, who left owing ${R(r.leftOwing[0].amount)}: they should come back there (Bring back) and pay it.` : 'Saved', 'done'); again(); }, (e) => toast(e));
+  if ($('id-rm')) $('id-rm').onclick = () => twoStep($('id-rm'), () => run('adminMember', { bp, op: 'idnumber', data: { idNumber: '' } }, 'Removing…').then(() => { toast('Removed', 'done'); again(); }, (e) => toast(e)));
+  if ($('rf-go')) $('rf-go').onclick = () => run('adminRefundPrepare', { bp, account: $('rf-a').value }, 'Saving…').then(() => { S.extra = null; toast(aloneNow() ? 'Filled in. Pay it at the bank, then record the reference here.' : 'Filled in. A different full admin pays it and records the reference.', aloneNow() ? 'done' : 'sent'); again(); }, (e) => toast(e));
+  if ($('rf-paid')) $('rf-paid').onclick = () => run('adminRefundPaid', { bp, bankRef: $('rf-r').value }, 'Saving…').then(() => { S.extra = null; toast('Recorded: the credit is given back.', 'done'); again(); }, (e) => toast(e));
   // 2.56.1: names and a 10-digit cellphone are checked here first, with the words under the box (the server checks them again).
-  $('ed-go').onclick = () => pageCheck([['ed-n', 'text', 'Type the name.'], ['ed-s', 'text', 'Type the surname.'], ['ed-c', 'cell']]) && run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then((r) => { toast(r && r.second ? r.note : 'Saved'); again(); }, (e) => toast(e.message, 'err'));
+  $('ed-go').onclick = () => pageCheck([['ed-n', 'text', 'Type the name.'], ['ed-s', 'text', 'Type the surname.'], ['ed-c', 'cell']]) && run('adminMember', { bp, op: 'details', data: { name: $('ed-n').value, surname: $('ed-s').value, cell: $('ed-c').value } }, 'Saving…').then((r) => { toast(r && r.second ? r.note : 'Saved', r && r.second ? 'sent' : 'done'); again(); }, (e) => toast(e));
   // The main member died: somebody else is reporting, so their own name and number are not filled in (deathform.js reporterBox).
   $('rd-p').onchange = () => {
     const late = $('rd-p').value === 'main' || !!m.mainDeceasedAt;
@@ -403,32 +404,32 @@ export async function memberView(bp) {
   $('rd-d').max = new Date().toISOString().slice(0, 10);
   $('rd-go').onclick = async () => {
     const f = $('rd-f').files[0];
-    if (!$('rd-p').value) return toast('Choose who passed away.');
-    if (!$('rd-d').value) return toast('Type the date of death.');
-    if (!f) return toast('Add the death certificate.');
-    if (!$('rd-ok').checked) return toast('Tick the box to confirm.');
-    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e.message, 'err'); }
+    if (!$('rd-p').value) return toast('Choose who passed away.', 'hint');
+    if (!$('rd-d').value) return toast('Type the date of death.', 'hint');
+    if (!f) return toast('Add the death certificate.', 'hint');
+    if (!$('rd-ok').checked) return toast('Tick the box to confirm.', 'hint');
+    let file; try { file = await fileForUpload(f); } catch (e) { return toast(e); }
     run('adminReportDeath', { bp, personId: $('rd-p').value, dateOfDeath: $('rd-d').value, claimant: $('rd-c').value, claimantCell: $('rd-cc').value, consent: true, file }, 'Sending…')
-      .then((r) => { toast(`${r.requestNo} received for ${nameCase(r.person)}. It is now under To do, in Support.`); again(); }, (e) => toast(e.message, 'err'));
+      .then((r) => { toast(`${r.requestNo} received for ${nameCase(r.person)}. It is now under To do, in Support.`, 'done'); again(); }, (e) => toast(e));
   };
   // 2.29.0: the one way to give a member a new secret code: they choose it with this link. It goes to the number on file.
   if ($('pl-fold')) payLinkWire(m);
-  $('ln-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy($('ln-out')); }, (e) => toast(e.message, 'err')));
+  $('ln-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy($('ln-out')); }, (e) => toast(e)));
   if ($('ac-go')) {
     $('ac-d').value = new Date().toISOString().slice(0, 10);
-    $('ac-go').onclick = () => { if (!$('ac-h').value) return toast('Choose how they accepted.'); run('adminMember', { bp, op: 'accepted', data: { how: $('ac-h').value, on: $('ac-d').value } }, 'Saving…').then(() => { toast('Acceptance recorded'); again(); }, (e) => toast(e.message, 'err')); };
+    $('ac-go').onclick = () => { if (!$('ac-h').value) return toast('Choose how they accepted.', 'hint'); run('adminMember', { bp, op: 'accepted', data: { how: $('ac-h').value, on: $('ac-d').value } }, 'Saving…').then(() => { toast('Acceptance recorded', 'done'); again(); }, (e) => toast(e)); };
   }
   if ($('al-go')) $('al-go').onclick = (ev) => twoStep(ev.target, () => run('adminAllowFamily', { bp }, 'Saving…').then((r) => {
     $('al-out').innerHTML = `<p class="msg ok">Open until ${esc(fmtDate(r.until))}.</p>${r.wa ? `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Tell them on WhatsApp</a>` : ''}`;
-  }, (e) => toast(e.message, 'err')));
-  if ($('act-go')) $('act-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'activate' }, 'Saving…').then(() => { toast('Moved onto the main list'); again(); }, (e) => toast(e.message, 'err')));
+  }, (e) => toast(e)));
+  if ($('act-go')) $('act-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'activate' }, 'Saving…').then(() => { toast('Moved onto the main list', 'done'); again(); }, (e) => toast(e)));
   if ($('bk-go')) $('bk-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'back', data: { reason: $('bk-r').value } }, 'Saving…').then((r) => {
     const owes = (r && r.owes) || [];
-    toast((owes.length ? `Back on the main list. Owes ${owes.map((c) => c.id).join(', ')} (${R(owes.reduce((t, c) => t + c.amount, 0))}).` : 'Back on the main list.') + (r && r.from ? ` The whole family is supported from ${fmtDate(r.from)}.` : ''));
+    toast((owes.length ? `Back on the main list. Owes ${owes.map((c) => c.id).join(', ')} (${R(owes.reduce((t, c) => t + c.amount, 0))}).` : 'Back on the main list.') + (r && r.from ? ` The whole family is supported from ${fmtDate(r.from)}.` : ''), 'done');
     again();
-  }, (e) => toast(e.message, 'err')));
+  }, (e) => toast(e)));
   // 2.56.1: the reason first, before the button is armed for its second tap.
-  if ($('lf-go')) $('lf-go').onclick = (ev) => pageCheck([['lf-r', 'reason', 'Choose why they left, or type it.']]) && twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left'); again(); }, (e) => toast(e.message, 'err')));
+  if ($('lf-go')) $('lf-go').onclick = (ev) => pageCheck([['lf-r', 'reason', 'Choose why they left, or type it.']]) && twoStep(ev.target, () => run('adminMember', { bp, op: 'left', data: { reason: $('lf-r').value } }, 'Saving…').then(() => { toast('Marked as left', 'done'); again(); }, (e) => toast(e)));
 }
 
 /* ---------- download for Excel, and send reminders one after another ---------- */
@@ -438,7 +439,7 @@ export function downloadCsv(name, head, rows) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   a.download = name.replace(/[^\w .-]/g, '') + ' ' + new Date().toISOString().slice(0, 10) + '.csv';
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-  toast('Downloaded. It opens in Excel or Google Sheets.');
+  toast('Downloaded. It opens in Excel or Google Sheets.', 'done');
 }
 export const rosterRows = (L) => L.map((e) => [e.bp, e.n, e.s, e.c, e.st, e.g || '', e.fee === 'paid' ? 'Paid' : 'Not paid', e.fam || 0, e.fa ? 'Yes' : 'No', e.hold ? 'Yes' : 'No']);
 export const ROSTER_HEAD = ['BP number', 'Name', 'Surname', 'Cellphone', 'Status', 'Group', 'Joining fee', 'Family people', 'Fully active', 'On hold'];
@@ -512,9 +513,9 @@ export async function quickView() {
       saveLabel: 'Save and do the next one', save: (d) => run('adminRecordCash', d, 'Saving…'),
       done: (r, d) => {
         // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.
-        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: proofFacts(f) }, (x) => { const m = [sameSlipMsg(r.payNo, x), ...((x && x.flags) || [])].filter(Boolean).join('; '); if (m) toast(m); });
+        if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: proofFacts(f) }, (x) => { const m = [sameSlipMsg(r.payNo, x), ...((x && x.flags) || [])].filter(Boolean).join('; '); if (m) toast(m, 'problem'); });
         S.quickDone.unshift({ title: `${e.n} ${e.s}`, amount: R(d.amount), sub: `${r.payNo} · ${e.bp}` }); S.shared = null; S.slipRead = null; S.slipBp = null;
-        toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView();
+        toast(`${r.payNo} saved. Another admin (not you) confirms it.`, 'sent'); quickView();
       } }, recDeps);
     $('qk-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -599,9 +600,9 @@ function payLinkWire(m) {
     S.payLinks[bp] = l; say(l);
     const text = payLinkMsg(S.soc, { n: m.name, bp }, l);
     $('pl-out').innerHTML = linkOut({ wa: wa(m.cell, text), text }); wireCopy($('pl-out'));
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
   $('pl-stop').onclick = (ev) => twoStep(ev.target, () => run('adminPayLink', { op: 'stop', bp }, 'Saving…').then((r) => {
     delete S.payLinks[bp]; say(null); $('pl-out').innerHTML = '';
-    toast(r.stopped ? 'Stopped: their pay link does not work any more.' : 'They had no pay link that works.');
-  }, (e) => toast(e.message, 'err')));
+    toast(r.stopped ? 'Stopped: their pay link does not work any more.' : 'They had no pay link that works.', r.stopped ? 'done' : 'hint');
+  }, (e) => toast(e)));
 }

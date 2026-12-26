@@ -71,7 +71,7 @@ export async function sendInBatches(step, rows, limits, send, onBatch = () => {}
     onStart({ from, to, n, text: busyText(step, from, to, n) });
     let r;
     try { r = await send(keys, busyText(step, from, to, n)); } catch (e) {
-      return stop(from, to, keys, String((e && e.message) || e || 'Could not reach the system.'), e);
+      return stop(from, to, keys, String((e && e.message) || e || 'We could not reach the system.'), e);
     }
     const got = ((r && r.results) || []).filter((x) => x && keys.includes(x.key));
     if (!got.length) return stop(from, to, keys, 'The server did not get to any of them.', null);

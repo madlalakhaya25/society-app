@@ -95,7 +95,7 @@ function askCopies(dry) {
 }
 
 /** Load To do again and draw the list (the results of the press stay at the top). */
-const again = () => loadTodo().then(renderTodo, (e) => toast(e.message, 'err'));
+const again = () => loadTodo().then(renderTodo, (e) => toast(e));
 
 /**
  * The button: the dry run, the admin says yes, then each ticked payment is accepted or undone (one failing does not stop the others).
@@ -103,12 +103,12 @@ const again = () => loadTodo().then(renderTodo, (e) => toast(e.message, 'err'));
  */
 export async function copiesGo() {
   const nos = ticked();
-  if (!nos.length) return toast('Tick at least one payment.');
-  let dry; try { dry = await run('adminUndoRobotCopies', { nos, dryRun: true }, 'Checking…'); } catch (e) { return toast(e.message, 'err'); }
+  if (!nos.length) return toast('Tick at least one payment.', 'hint');
+  let dry; try { dry = await run('adminUndoRobotCopies', { nos, dryRun: true }, 'Checking…'); } catch (e) { return toast(e); }
   const go = await askCopies(dry.results || []); if (!go) return;
-  let res; try { res = await run('adminUndoRobotCopies', { nos: Object.keys(go), expect: go }, 'Saving…'); } catch (e) { return toast(e.message, 'err'); }
+  let res; try { res = await run('adminUndoRobotCopies', { nos: Object.keys(go), expect: go }, 'Saving…'); } catch (e) { return toast(e); }
   S.copyRes = copyResults(res.results);
-  toast(S.copyRes.summary, S.copyRes.failed ? 'err' : 'ok');
+  toast(S.copyRes.summary, S.copyRes.failed ? 'problem' : 'done');
   return again();
 }
 
@@ -116,5 +116,5 @@ export async function copiesGo() {
 export async function copyDismiss(no) {
   const note = await askText(`${no} is not a copy?`, { label: 'Why (if you like)', reasons: 'notCopy', ok: 'Not a copy: dismiss', required: false });
   if (note == null) return;
-  run('adminRobotUndoDismiss', { no, note }, 'Saving…').then(() => { toast(`${no}: suggestion dismissed. Nothing was undone.`); return again(); }, (e) => toast(e.message, 'err'));
+  run('adminRobotUndoDismiss', { no, note }, 'Saving…').then(() => { toast(`${no}: suggestion dismissed. Nothing was undone.`, 'done'); return again(); }, (e) => toast(e));
 }

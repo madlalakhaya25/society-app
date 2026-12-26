@@ -32,6 +32,10 @@
   --btn:var(--fill);--btn-ink:var(--fill-ink);--btn-press:var(--fill-press);
   /* always dark, in every look (undo bar, picture viewer): white words on deep navy */
   --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;--deep-line:transparent;--alarm:#8A1C12;
+  /* 2.96.0: the admin's pop-up messages (popup.js), a navy card (--deep2) in every look: the smaller line, the button and its gold
+     words, and the round icons: done (green), sent to a second admin (light blue), do this first (gold), a problem (soft red) */
+  --pop-sub:#C9D0F0;--pop-btn:#243E56;--pop-act:#F4D08B;
+  --pop-done:#9ADDB3;--pop-done-ink:#0E4B29;--pop-sent:#C9D6FF;--pop-sent-ink:#1E2A6E;--pop-hint:#F4D08B;--pop-hint-ink:#6B4300;--pop-problem:#FFC9C2;--pop-problem-ink:#8A1C12;
   /* focus ring and bottom sheets */
   --focus:#0B57A4;--focus-soft:#CFE0F5;--sheet:#fff;
   /* drawn pictures that need the look's colour: the arrow in a drop-down (the words' colour) and the tick in a tick box (--fill-ink) */
@@ -144,7 +148,7 @@
   --owe-line:#C9A566;
   --accent:#B87A28;--tic-bg:#EEDDBD;--stat:#22395A;--alt-line:#6E6A64;
   --fill:#2B4868;--fill-ink:#F8F1E4;--fill-press:#203A56;--fill-sub:#E7D7B8;--main-tic:#E0B064;--main-tic-ink:#22395A;--fill-badge:#E0B064;--fill-badge-ink:#22395A;
-  --deep:#22395A;--deep2:#182B45;
+  --deep:#22395A;--deep2:#182B45;--pop-btn:#394961;
   --focus:#22507F;--focus-soft:#D2D9DF;--sheet:#F1EADD;
   --head-bg:#22395A;--head-ink:#F8F1E4;--head-sub:#E7D2A6;
   --bead:radial-gradient(circle,#E0B064 1.2px,transparent 1.6px) 0 0/8px 8px,#22395A;
@@ -162,7 +166,7 @@
   --page:#F1F3F9;--card-line:#D3D8EA;--line:#E1E4EF;--soft:#EBEEF7;--soft-ink:#2A3160;
   --overlay:rgba(241,243,249,.86);--tic-bg:#E6E9F5;
   --fill:#1E2A6E;--fill-press:#141C4D;--fill-sub:#C9D0F0;--main-tic-ink:#1E2A6E;--fill-badge-ink:#1E2A6E;
-  --deep:#1E2A6E;--deep2:#141C4D;
+  --deep:#1E2A6E;--deep2:#141C4D;--pop-btn:#353C66;
   --focus:#2F44B0;--focus-soft:#D5DBF5;--bd-t:#CDD7F4;--bd-c:#FBE9C8;
   --bead-h:12px;--bead:linear-gradient(135deg,#1E2A6E 25%,transparent 25%) -6px 0/12px 12px,linear-gradient(225deg,#1E2A6E 25%,transparent 25%) -6px 0/12px 12px,linear-gradient(315deg,#1E2A6E 25%,transparent 25%) 0 0/12px 12px,linear-gradient(45deg,#1E2A6E 25%,transparent 25%) 0 0/12px 12px,#EBB963;
   --hero:radial-gradient(circle,rgba(255,255,255,.2) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2F44B0,#1E2A6E);
@@ -481,11 +485,6 @@ html.ic .rb.ro-differs::before{-webkit-mask-image:var(--ic-x);mask-image:var(--i
 .rb.ro-ok{color:var(--ok)}.rb.ro-differs{color:var(--bad)}
 /* A heading with a drawn icon in front (a warning card) */
 .hic{display:flex;align-items:center;gap:8px}.hic .i{flex:none}
-
-/* The short message that comes and goes (#toast): the same shape and colours as the message boxes, at the top of the screen.
-   Green when done, red for a problem, blue otherwise. It sits on a strong shadow, so it is readable over any page in every look. */
-#toast{position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:90;width:max-content;max-width:calc(100% - 24px);box-shadow:var(--shadow-big);margin:0}
-#toast.hide{display:none}
 
 /* Loading and empty: one calm style, an icon in a soft circle and one line. */
 .empty{display:flex;flex-direction:column;align-items:center;gap:var(--s3);padding:var(--s5) var(--s4);text-align:center;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);margin:var(--s3) 0 0;color:var(--text)}

@@ -240,12 +240,14 @@ async function backJourneys(make, tok) {
   }, ROWS);
   await mc.goto(`${BASE}/admin/index.html`); await mc.waitForTimeout(1200);
   await go(mc, 'reconcile'); await mc.waitForSelector('#bg-f', { state: 'attached', timeout: 4000 });
+  // The page is drawn again when the statement is kept: the box there before is marked, so the totals read below are the new page's.
+  await mc.evaluate(() => { document.getElementById('mc-out').dataset.before = '1'; });
   await mc.setInputFiles('#bg-f', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
   // 2.92.4 (one statement, one list): the statement is kept and This statement is its one list; Totals and Excel (open: the old
   // check's name) has the totals of the saved statement and the work list. No second list and no "Save this check".
   ok(await seen(mc, '#bg-out .bghead'), 'statement upload: This statement shows the kept statement');
   ok(await seen(mc, '#mc-out #mc-csv'), 'Totals and Excel: the work list for Excel');
-  await mc.waitForFunction(() => /Everything received/.test((document.getElementById('mc-out') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+  await mc.waitForFunction(() => { const b = document.getElementById('mc-out'); return !!b && !b.dataset.before && /Everything received/.test(b.textContent); }, null, { timeout: 8000 }).catch(() => {});
   const txt = await mc.textContent('#mc-out').catch(() => '');
   ok(/Everything received/.test(txt) && /Balance when the society went live/.test(txt), 'Totals and Excel: what came in, bank against the app, and the balance when the society went live');
   ok(!/\b(cover|claim|advance|calls)\b/i.test(txt), 'Totals and Excel: the society\'s words (never cover, claim, advance or calls)');

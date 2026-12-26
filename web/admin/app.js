@@ -24,6 +24,7 @@ import { notSamePerson, notDuplicate, removeListed, mergeTwice } from './alerts.
 import { moved, todoTab } from './adminnav.js';
 import { idChecks } from './deathform.js';
 import { reasonEl } from './reasons.js';
+import { clearPops } from './popup.js';
 import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.56.1: Back closes an open bottom sheet
 import { keyOf, pageName, kept } from './backnav.js';
 import { placeOf } from './keepplace.js';
@@ -48,6 +49,7 @@ bigWriting();
 
 /* ---------- sign-in ---------- */
 function loginView(msg) {
+  clearPops(); // 2.96.0: signed out, so no message about a member stays on the screen
   S.nonav = true;
   AGAIN = null; KEEP.length = 0; // 2.95.1: whoever signs in next starts at To do, with nothing of the last page
   document.body.classList.remove('role-full');
@@ -312,7 +314,7 @@ function openForTopUp(t) {
     if (r && (r.url || r.drive)) window.open(r.url || r.drive, '_blank', 'noopener');
     if (r && r.line) { const p = document.createElement('p'); p.className = 'muted'; p.textContent = `Bank line ${r.line.d}: ${R(r.line.in)} in, balance ${R(r.line.bal)}. ${r.line.desc}`; t.after(p); }
     t.dataset.done = '1'; // 2.91.6: a drawn tick after its words (style.css), no longer a ✓ typed in
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
 }
 
 /* ---------- one click handler for the whole site ---------- */
@@ -379,28 +381,28 @@ document.addEventListener('click', (ev) => {
   if (d.fixamt != null) {
     const i = Number(d.fixamt), x = S.todo.payments[i]; if (!x) return;
     const amt = Number(t.dataset.amt || ($('fa' + i) && $('fa' + i).value));
-    if (!(amt > 0)) return toast('Enter the amount on the slip.');
-    if (amt === Number(x.amount)) return toast(`It is already ${R(amt)}.`);
-    return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`); return loadTodo().then(() => todoView('payments')); }, (e) => toast(e.message, 'err')));
+    if (!(amt > 0)) return toast('Enter the amount on the slip.', 'hint');
+    if (amt === Number(x.amount)) return toast(`It is already ${R(amt)}.`, 'hint');
+    return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`, 'done'); return loadTodo().then(() => todoView('payments')); }, (e) => toast(e)));
   }
   // 2.72.3: one of Claude's "seen in the bank" marks, decided by a person on the payment's card in To do (2.92.6: or its row in Approvals,
   // which has its own buttons, approvals.js).
   if (d.seenyes || d.seenno) return seenDecide(d.seenyes || d.seenno, !!d.seenyes).then((ok) => ok && loadTodo().then(() => todoView('payments')));
   if (d.addproof != null) {
     const i = Number(d.addproof), x = S.todo.payments[i], f = $('apf' + i) && $('apf' + i).files[0];
-    if (!x) return; if (!f) return toast('Choose the photo or PDF first.');
-    const send = (file, allowDup) => run('adminPaymentProof', { no: x.no, file, allowDup }, 'Saving…').then(() => { toast(`Proof saved on ${x.no}.`); return loadTodo().then(() => todoView('payments')); }, async (e) => {
+    if (!x) return; if (!f) return toast('Choose the photo or PDF first.', 'hint');
+    const send = (file, allowDup) => run('adminPaymentProof', { no: x.no, file, allowDup }, 'Saving…').then(() => { toast(`Proof saved on ${x.no}.`, 'done'); return loadTodo().then(() => todoView('payments')); }, async (e) => {
       if (/^Possible duplicate/.test(e.message) && !allowDup && await askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(file, true);
-      toast(e.message, 'err');
+      toast(e);
     });
-    return fileForUpload(f).then((file) => send(file, false), (e) => toast(e.message, 'err'));
+    return fileForUpload(f).then((file) => send(file, false), (e) => toast(e));
   }
   if (d.pproof) {
     const f = $('ppf-' + d.pcall) && $('ppf-' + d.pcall).files[0];
-    if (!f) return toast('Choose the proof of payment first.');
+    if (!f) return toast('Choose the proof of payment first.', 'hint');
     // 2.20.0: a part's proof (data-ppart) is added on the request under To do, and the page goes back there.
     const part = Number(d.ppart) || undefined;
-    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file, ...(part ? { part } : {}) }, 'Saving…')).then(() => { toast('Proof saved.'); return d.pfrom === 'todo' ? loadTodo().then(reopenRequests) : callsView(); }, (e) => toast(e.message, 'err'));
+    return fileForUpload(f).then((file) => run('adminPayoutProof', { no: d.pproof, file, ...(part ? { part } : {}) }, 'Saving…')).then(() => { toast('Proof saved.', 'done'); return d.pfrom === 'todo' ? loadTodo().then(reopenRequests) : callsView(); }, (e) => toast(e));
   }
   // 2.56.1 (item 3 of the admin review): a request is decided with buttons (todoitems.js reqButtons). Reject shows its reason box.
   if (d.reqrj != null) {
@@ -448,7 +450,7 @@ function pinLinkView() {
     if (p1 !== p2) { $('plerr').textContent = 'The two PINs are not the same.'; return; }
     busy(true, 'Saving…');
     PIN_LINK = ''; // so the sign-in that follows opens the app
-    try { await admin.setPinWithLink(S.sid, k, p1, $('pltrust').checked); history.replaceState(null, '', plain()); toast('Your new PIN is saved.'); }
+    try { await admin.setPinWithLink(S.sid, k, p1, $('pltrust').checked); history.replaceState(null, '', plain()); toast('Your new PIN is saved.', 'done'); }
     catch (e) { PIN_LINK = k; $('plerr').textContent = e.message; $('plpin').value = ''; $('plpin2').value = ''; }
     finally { busy(false); }
   };
@@ -495,7 +497,7 @@ if (SOCIETY_NAME) setName(SOCIETY_NAME);
  */
 function saveRequest(i, no, to, btn) {
   const x = (S.todo.requests || [])[i];
-  if (!x || (no && x.no !== no)) return toast(goneWords(no || 'the request'), 'err');
+  if (!x || (no && x.no !== no)) return toast(goneWords(no || 'the request'), 'problem');
   const v = (id) => ($(id + i) ? $(id + i).value : undefined), ph = $('ph' + i);
   if (!btn.dataset.armed && to === 'approved') {
     const phoned = !ph || ph.checked || x.phoned;
@@ -509,7 +511,7 @@ function saveRequest(i, no, to, btn) {
   const send = () => {
     const status = to || x.status, rej = status === 'rejected';
     return run('adminUpdateRequest', { no: x.no, status, phoned: ph ? ph.checked : undefined, idKind: v('ik'), idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: rej ? v('rj') : v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : rej && to ? `${x.no}: not approved. ${r.forHold ? 'The family can now see the dates of the hold. ' : ''}Phone the family to explain. The death can be reported again.` : to === 'disputed' ? `${x.no}: disputed. It stays open for more checks.` : 'Saved', r.held ? 'err' : undefined); if (r.callId) return doneTo('calls'); if (r.held || to) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : rej && to ? `${x.no} not approved. ${r.forHold ? 'The family can now see the dates of the hold. ' : ''}Phone the family to explain. The death can be reported again.` : to === 'disputed' ? `${x.no} disputed. It stays open for more checks.` : 'Saved', r.held ? 'problem' : r.second ? 'sent' : 'done'); if (r.callId) return doneTo('calls'); if (r.held || to) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e));
   };
   if (to === 'approved' || to === 'rejected') return twoStep(btn, send);
   return send();

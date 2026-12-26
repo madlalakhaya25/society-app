@@ -141,40 +141,40 @@ function cardHtml(p) {
 }
 
 const again = () => load();
-const failed = (e) => toast(e.message, 'err');
+const failed = (e) => toast(e);
 
 function wire() {
   const box = $('qp');
   box.querySelectorAll('[data-qpreject]').forEach((b) => {
     b.onclick = () => {
       const note = (($(`qpn-${b.dataset.qpreject}`) || {}).value || '').trim();
-      twoStep(b, () => run('adminProposalDecide', { step: 'reject', no: b.dataset.qpreject, chip: b.dataset.chip, note }, 'Turning down…').then(() => { toast('Turned down.', 'ok'); again(); }, failed));
+      twoStep(b, () => run('adminProposalDecide', { step: 'reject', no: b.dataset.qpreject, chip: b.dataset.chip, note }, 'Turning down…').then(() => { toast('Turned down.', 'done'); again(); }, failed));
     };
   });
   box.querySelectorAll('[data-qpputback]').forEach((b) => {
     b.onclick = () => {
       const why = (($(`qpb-${b.dataset.qpputback}`) || {}).value || '').trim();
-      if (why.length < 3) return toast('Say why it goes back (it is kept in the log).');
-      twoStep(b, () => run('adminProposalPutBack', { no: b.dataset.qpputback, reason: why }, 'Sending…').then((r) => { toast(`Sent to a second admin (${r && r.no}). Nothing has changed yet.`, 'info'); again(); }, failed));
+      if (why.length < 3) return toast('Say why it goes back (it is kept in the log).', 'hint');
+      twoStep(b, () => run('adminProposalPutBack', { no: b.dataset.qpputback, reason: why }, 'Sending…').then((r) => { toast(`Sent to a second admin (${r && r.no}). Nothing has changed yet.`, 'sent'); again(); }, failed));
     };
   });
   const onoff = $('qp-onoff');
   if (onoff) onoff.onclick = () => {
     const on = !!onoff.dataset.on, why = ($('qp-why').value || '').trim();
-    if (!on && why.length < 3) { $('qp-why').focus(); return toast('Say why (it is kept in the log).'); }
-    twoStep(onoff, () => run('adminProposalSwitch', { on, reason: why }, 'Saving…').then(() => { toast(on ? 'Switched on' : 'Switched off. Waiting ones are frozen.', 'ok'); again(); }, failed));
+    if (!on && why.length < 3) { $('qp-why').focus(); return toast('Say why (it is kept in the log).', 'hint'); }
+    twoStep(onoff, () => run('adminProposalSwitch', { on, reason: why }, 'Saving…').then(() => { toast(on ? 'Switched on' : 'Switched off. Waiting ones are frozen.', 'done'); again(); }, failed));
   };
   const cleanup = $('qp-cleanup');
   if (cleanup) cleanup.onclick = () => {
     const on = !!cleanup.dataset.on, days = on ? Number(($('qp-cdays') || {}).value || 30) : undefined;
-    if (on && !(Number.isInteger(days) && days >= 1 && days <= 30)) return toast('Choose 1 to 30 days.');
-    twoStep(cleanup, () => run('adminProposalSwitch', { cleanup: on, ...(on ? { days } : {}) }, 'Saving…').then(() => { toast(on ? 'Clean-up limits on. They end by themselves.' : 'Back to the normal limits.', 'ok'); again(); }, failed));
+    if (on && !(Number.isInteger(days) && days >= 1 && days <= 30)) return toast('Choose 1 to 30 days.', 'hint');
+    twoStep(cleanup, () => run('adminProposalSwitch', { cleanup: on, ...(on ? { days } : {}) }, 'Saving…').then(() => { toast(on ? 'Clean-up limits on. They end by themselves.' : 'Back to the normal limits.', 'done'); again(); }, failed));
   };
   box.querySelectorAll('[data-qpkind]').forEach((b) => {
     b.onclick = () => {
       const on = !!b.dataset.on, why = (($('qp-why') || {}).value || '').trim();
-      if (!on && why.length < 3) { if ($('qp-why')) $('qp-why').focus(); return toast('Say why (it is kept in the log).'); }
-      twoStep(b, () => run('adminProposalSwitch', { on, kind: b.dataset.qpkind, reason: why }, 'Saving…').then(() => { toast(on ? 'Switched on' : 'Switched off', 'ok'); again(); }, failed));
+      if (!on && why.length < 3) { if ($('qp-why')) $('qp-why').focus(); return toast('Say why (it is kept in the log).', 'hint'); }
+      twoStep(b, () => run('adminProposalSwitch', { on, kind: b.dataset.qpkind, reason: why }, 'Saving…').then(() => { toast(on ? 'Switched on' : 'Switched off', 'done'); again(); }, failed));
     };
   });
 }

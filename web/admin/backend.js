@@ -16,7 +16,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api${LOCAL ? '' : '?forceFunctionRegion=eu-west-1'}`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.95.1';
+export const VERSION = '2.96.0';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -226,16 +226,16 @@ export async function call(fn, data = {}) {
   catch {
     const ms = Date.now() - t0, type = netKind(typeof navigator === 'undefined' ? null : navigator.onLine, ms);
     reportIssue({ action: fn, data, type, ms, what: whatOf(fn, data) }); // 2.64.0: offline at send, a timeout or a dropped connection
-    const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.network = true; throw e;
+    const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.read = fn === 'read'; e.network = true; throw e;
   }
   const b = await r.json().catch(() => ({}));
-  if (!b.error && r.status >= 500) { reportIssue({ action: fn, data, type: 'server', status: r.status, what: whatOf(fn, data), ms: Date.now() - t0 }); const e = new Error(SORRY); e.network = true; e.status = r.status; throw e; }
+  if (!b.error && r.status >= 500) { reportIssue({ action: fn, data, type: 'server', status: r.status, what: whatOf(fn, data), ms: Date.now() - t0 }); const e = new Error(SORRY); e.read = fn === 'read'; e.network = true; e.status = r.status; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token && !member.viewing) member.signOut();
     if (b.error.code === 'unauthenticated' && admin.pinToken) clearPin();
     const msg = friendly(b.error.code, b.error.message, r.status);
     if (msg === SORRY) reportIssue({ action: fn, data, type: 'server', status: r.status, code: b.error.code, rid: b.error.rid, what: whatOf(fn, data), ms: Date.now() - t0 });
-    const e = new Error(msg); e.code = b.error.code; if (b.error.rid) e.rid = b.error.rid; throw e;
+    const e = new Error(msg); e.code = b.error.code; e.read = fn === 'read'; if (b.error.rid) e.rid = b.error.rid; throw e;
   }
   return revive(b.result);
 }

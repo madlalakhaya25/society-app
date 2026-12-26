@@ -164,7 +164,7 @@ function toolBody(t) {
 /** Check: the fix's own call with dryRun; nothing is saved. */
 function check(id) {
   const t = tool(id); if (!t) return;
-  return run(t[3], { dryRun: true }, 'Checking…').then((r) => result(id, r || {}), (e) => toast(e.message, 'err'));
+  return run(t[3], { dryRun: true }, 'Checking…').then((r) => result(id, r || {}), (e) => toast(e));
 }
 
 /** The check's answer, the same for every fix: the top line, the OK rows, the rows left with why, and the send step. */
@@ -181,16 +181,16 @@ function result(id, r) {
   out.querySelectorAll('[data-fmdrop]').forEach((b) => { b.onclick = async () => {
     const why = await askText(`Drop ${b.dataset.fmdrop}?`, { label: 'Why? (kept in the log)', reasons: 'drop', ok: 'Drop' });
     if (why == null) return;
-    run(DROP[id], { id: b.dataset.fmdrop, reason: why }, 'Dropping…').then(() => { toast('Dropped'); check(id); }, (e) => toast(e.message, 'err'));
+    run(DROP[id], { id: b.dataset.fmdrop, reason: why }, 'Dropping…').then(() => { toast('Dropped', 'done'); check(id); }, (e) => toast(e));
   }; });
   const s = $(`fms-${id}`);
   if (s) s.onclick = () => {
     const why = $(`fmw-${id}`).value.trim();
-    if (why.length < 3) { reasonEl(`fmw-${id}`).focus(); return toast('Say why (it is kept in the log).'); }
+    if (why.length < 3) { reasonEl(`fmw-${id}`).focus(); return toast('Say why (it is kept in the log).', 'hint'); }
     twoStep(s, () => run(tool(id)[3], { reason: why }, 'Sending…').then((a) => {
-      if (!sentToSecond(a)) toast(`Sent to a second admin${a && a.no ? ` (${a.no})` : ''}. Nothing has changed yet.`, 'info');
+      if (!sentToSecond(a)) toast(`Sent to a second admin${a && a.no ? ` (${a.no})` : ''}. Nothing has changed yet.`, 'sent');
       load(`t-${id}`);
-    }, (e) => toast(e.message, 'err')));
+    }, (e) => toast(e)));
   };
   if (id === 'moneyOut') wireHints(r.hints);
 }
@@ -209,10 +209,11 @@ function hintsHtml(hints) {
 function suggest(row) {
   return run('adminBookOutSuggest', { rows: [row] }, 'Saving…').then((r) => {
     const no = (r && r.refused) || [];
-    if (no.length) return toast(no[0].why, 'err');
-    toast(((r && r.skipped) || []).length ? 'Already suggested.' : 'Suggested. Check it, then send it for approval.');
+    if (no.length) return toast(no[0].why, 'problem');
+    const old = ((r && r.skipped) || []).length > 0;
+    toast(old ? 'Already suggested.' : 'Suggested. Check it, then send it for approval.', old ? 'hint' : 'done');
     check('moneyOut');
-  }, (e) => toast(e.message, 'err'));
+  }, (e) => toast(e));
 }
 
 function wireHints(hints) {
@@ -243,21 +244,21 @@ function toolsHtml(open) {
 }
 
 function wireOther() {
-  $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`), (e) => toast(e.message, 'err'));
-  $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`), (e) => toast(e.message, 'err'));
+  $('t-ro').onclick = () => run('adminRebuildRoster', {}, 'Rebuilding…').then((r) => toast(`Done: ${r.members} members.`, 'done'), (e) => toast(e));
+  $('t-hold').onclick = () => run('adminRunHoldCheck', {}, 'Checking…').then((r) => toast(`${r.onHold} member(s) put on hold.`, 'done'), (e) => toast(e));
   // 2.30.0: keep the full credit history (adminCreditHistory): check (counts only, no names), then save.
   const creditLines = (r) => [`${r.dryRun ? 'To keep' : 'Kept'}: ${r.copied} lines copied from ${r.members} members' records${r.rebuilt ? `, and ${r.rebuilt} older lines put back for ${r.rebuiltMembers} members` : ''}.`,
     r.members ? 'Nobody\'s credit changes.' : 'Nothing to do: every member\'s credit history is already kept.'].map((l) => `<p>${esc(l)}</p>`).join('');
   if ($('t-cc')) $('t-cc').onclick = () => run('adminCreditHistory', { dryRun: true }, 'Checking…').then((r) => {
     $('t-cr').innerHTML = `<div class="card">${creditLines(r)}${r.members ? '<button class="btn" type="button" id="t-cs">Save credit history</button>' : ''}</div>`;
     if ($('t-cs')) $('t-cs').onclick = (ev) => twoStep(ev.target, () => run('adminCreditHistory', {}, 'Saving…')
-      .then((x) => { $('t-cr').innerHTML = `<div class="card">${creditLines(x)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
-  }, (e) => toast(e.message, 'err'));
+      .then((x) => { $('t-cr').innerHTML = `<div class="card">${creditLines(x)}</div>`; toast('Saved', 'done'); }, (e) => toast(e)));
+  }, (e) => toast(e));
   // 2.22.4: count part payments again (adminRecountParts): check first, then save what was shown.
   const lines = (r, saved) => recountText(r, saved).map((l) => `<p>${esc(l)}</p>`).join('');
   $('t-pc').onclick = () => run('adminRecountParts', { bp: $('t-bp').value, dryRun: true }, 'Checking…').then((r) => {
     $('t-pr').innerHTML = `<div class="card">${lines(r)}${(r.changes || []).length ? '<button class="btn" type="button" id="t-ps">Save these part payments</button>' : ''}</div>`;
     if ($('t-ps')) $('t-ps').onclick = (ev) => twoStep(ev.target, () => run('adminRecountParts', { bp: r.bp, seen: r.seen }, 'Saving…')
-      .then((s) => { $('t-pr').innerHTML = `<div class="card">${lines(s, true)}</div>`; toast('Saved'); }, (e) => toast(e.message, 'err')));
-  }, (e) => toast(e.message, 'err'));
+      .then((s) => { $('t-pr').innerHTML = `<div class="card">${lines(s, true)}</div>`; toast('Saved', 'done'); }, (e) => toast(e)));
+  }, (e) => toast(e));
 }
