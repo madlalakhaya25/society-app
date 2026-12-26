@@ -163,8 +163,9 @@ function audit() {
   await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-health-numbers');
   if (!(await a.$('#hl-numbers-box .ring-row'))) { payBad = true; console.log('APP HEALTH (2.91.2): the owner\'s numbers did not load'); }
   await go(a, 'problems'); await a.waitForSelector('#hl-problems-box .card', { timeout: 5000 }).catch(() => {}); await shot(a, 'a-health-problems');
+  const prob = !!(await a.$('#hl-problems-box .card'));
   await go(a, 'storage'); await a.waitForSelector('#hl-storage-box .strows', { timeout: 5000 }).catch(() => {}); await shot(a, 'a-health-storage');
-  const hl = await a.evaluate(() => ({ parts: [...document.querySelectorAll('#app details[id^="hl-"]')].map((d) => d.id), prob: !!document.querySelector('#hl-problems-box .card'), store: !!document.querySelector('#hl-storage-box .strows') }));
+  const hl = await a.evaluate(() => ({ parts: [...document.querySelectorAll('#app details[id^="hl-"]')].map((d) => d.id), store: !!document.querySelector('#hl-storage-box .strows') })); hl.prob = prob;
   if (hl.parts.join('|') !== 'hl-problems|hl-storage|hl-numbers' || !hl.prob || !hl.store) { payBad = true; console.log('APP HEALTH (2.91.2): expected Errors and slow calls, Storage and backups and the owner\'s numbers, loaded when opened; got ' + JSON.stringify(hl)); }
   // 2.91.2: Society settings starts with what members see: Member notice, Help number and Loading picture (a super admin here).
   await go(a, 'notice'); await a.waitForTimeout(500); await shot(a, 'a-society-notice');

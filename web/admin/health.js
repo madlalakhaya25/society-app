@@ -27,8 +27,9 @@ function parts() {
 /** The page. at: the part to open at once (problems, storage or numbers). */
 export function healthView(at = '') {
   const list = parts();
+  // Group folds, not cards: each part has cards of its own, and a card inside a card leaves too little room on a phone.
   view(`<section>${backMore()}<h1>App health</h1><p class="muted">How the app is doing. Counts only, never a member's details. Each part loads when you open it.</p>
-    ${list.map(([k, title, what]) => `<details class="card fold" id="hl-${k}"><summary><span class="fold-t"><h2>${esc(title)}</h2><small class="muted">${esc(what)}</small></span></summary><div id="hl-${k}-box"></div></details>`).join('')}
+    ${list.map(([k, title, what]) => `<details class="acc grp" id="hl-${k}"><summary><span class="fold-t"><h2>${esc(title)}</h2><small class="muted">${esc(what)}</small></span></summary><div id="hl-${k}-box"></div></details>`).join('')}
     ${list.length ? '' : '<p class="muted">Nothing here for you.</p>'}</section>`);
   S.cur = 'health';
   for (const [k, , , load] of list) {
