@@ -152,3 +152,11 @@ export function tabCounts(items, doors) {
   const n = (tab) => (items || []).filter((x) => x.tab === tab && !x.done).reduce((s, x) => s + (x.src === 'payers' ? x.n : 1), 0);
   return { me: n('me') + (doors || []).filter((d) => d.me).length, others: n('others') + (doors || []).filter((d) => !d.me).length };
 }
+
+/**
+ * The quick wins (26 Dec 2026, "one Approvals door and one number"): the page's own tab counts, { me, others }, from the inbox rows and
+ * To do's lists, exactly as the page counts its For me and With others tabs (approvals.js paint). To do's Approvals line and Money's
+ * Approvals row show `me`, so the three numbers are always the same. rows: the inbox (adminApprovals); p: todo.js approvalParts();
+ * requests: To do's support requests; approvers: the owner's list; me: { email }.
+ */
+export const pageCounts = (rows, p, requests, approvers, me) => tabCounts(allItems(rows, p), familyDoors(requests, approvers, me, familyFixes(rows, (p || {}).fixes)));

@@ -2,6 +2,38 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.91.9] - 2026-12-26
+
+**Quick wins on the admin money pages** (release 1 of the owner's order of 26 Dec 2026: quick wins, then the warm look, then checks made
+simple). Screens only: no rule, limit, sum or server call changed. Members see nothing new.
+
+### Changed
+- **One Approvals door and one number.** To do's Approvals line and Money's Approvals row show the same number as the Approvals page's
+  For me tab, with "3 with other admins" under it. The separate "Needs your approval" and "With another admin" rows on To do are gone:
+  they opened the same page. If the inbox cannot be read, they show as before. Old links (Needs your approval, Confirm with one tap) still
+  open Approvals.
+- **One title per check.** The Nightly check page uses the same titles as Checks on all records ("Payments not seen in the bank", not
+  "Confirmed payments seen in the bank · 2 found").
+- **Buttons land on the thing.** A check's button sits above what it found: "Open the statement" opens This statement at "In the app, not
+  in the bank"; a check about one member opens that member ("Open BP-0102"; with several, their BP numbers are the buttons); "Confirm it
+  in To do" opens Payments to check with that payment's card open.
+- **A check's fold is shorter.** No "What happens", "About this fix" or "Tap a line to see its facts"; one "How this works" at the bottom of
+  Checks on all records.
+- **Bank: amounts in words.** Each closed group says what it does to the gap ("in the bank only", "in the app only", "out in the bank
+  only"), with the amount unsigned and no R0.00. Under the headline: "Bank R… · App R… · R… apart". Money's Bank and fixes row says its gap
+  is from the last nightly check and which statement.
+- **Totals and Excel.** The line by line fold under This statement is called "Totals and Excel" and has no upload button of its own (the
+  one upload is at the top). Its words: "Since going live", "Balance when the society went live", "Contributions and money paid ahead", "Paid straight to
+  contributions" (no more "cover", "claim", "advance" or "calls"). "Save this check" stays for now.
+- **Today's page names.** Old directions are put right: "use Bank lines", "Fix the money, Money out", "Bank vs app", "To do, Needs your
+  approval" and "Approvals (To do)" now name Bank and fixes, Checks on all records and Approvals; "at the top of this page" is gone from
+  Checks on all records.
+- **A greyed fix says why.** On a member's page, Super admin, Fix a payment: each button that is off says why in one line ("Only for a
+  confirmed payment.").
+- **The screen counter** counts every screen of today (Bank and fixes, Approvals, Claude's proposals, the Nightly check, Families to pay,
+  This week, Society settings, App health and the others; on the member side My details, Payment history, the buddy page and the pay link page), so
+  the next look at what is used has real numbers.
+
 ## [2.91.8] - 2026-12-26
 
 **Server clean-up: unused actions taken out** (the owner, 26 Dec 2026: cut what is not used; the feature audit, section 5).

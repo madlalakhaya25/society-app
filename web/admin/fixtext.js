@@ -121,7 +121,7 @@ export const CHECK_ROW = Object.freeze({
   // 2.56.0: the bank and the app over the last statement, explained group by group, is Bank vs app.
   statement: ['The bank and the app do not agree', 'The bank and the money ledger did not go up by the same amount over the last bank statement.', 'Open the statement', 'bankgap'],
   bank: ['Payments not seen in the bank', 'These payments were confirmed, but no bank line is linked to them.', 'Open the statement', 'bankgap'],
-  robotLines: ['Bank lines Claude set aside', 'Claude marked these bank lines as dealt with. An admin should look at them.', 'Open the line by line check', 'reconcile'],
+  robotLines: ['Bank lines Claude set aside', 'Claude marked these bank lines as dealt with. An admin should look at them.', 'Open Totals and Excel', 'reconcile'],
   credit: ['Credit does not add up', 'A member\'s money paid ahead is not the same as their credit history.', 'Find the member', 'find'],
   calls: ['Paid, but no payment behind it', 'A contribution is marked paid with no confirmed payment or credit for it.', 'Find the member', 'find'],
   fee: ['Joining fee with no payment', 'A joining fee is marked paid with no confirmed payment for it.', 'Find the member', 'find'],
@@ -134,10 +134,23 @@ export const CHECK_ROW = Object.freeze({
   early: ['Early help does not add up', 'Money kept for Help to finish is not the same as the member\'s credit history.', 'Find the member', 'find'],
 });
 
+/** The quick wins (26 Dec 2026): where a check's button opens This statement (a section of bankplaces.js ACTIONS), so it lands on the item. */
+export const CHECK_AT = Object.freeze({ bank: 'find' });
+/**
+ * The quick wins: the one button of a check that found something, landing on the thing (pure): { label, go, tab? } or { label, bp }, or
+ * null. A check about a member opens that member when it found one; when it found several, their BP numbers are the buttons.
+ */
+export function checkGo(id, bps = []) {
+  const r = CHECK_ROW[id];
+  if (!r || !r[3]) return null;
+  if (r[3] === 'find') return bps.length === 1 ? { label: `Open ${bps[0]}`, bp: bps[0] } : bps.length ? null : { label: r[2], go: 'find' };
+  return { label: r[2], go: r[3], ...(CHECK_AT[id] ? { tab: CHECK_AT[id] } : {}) };
+}
+
 /**
  * 2.47.0: the page as one short list, one line per problem, in the order of the GROUPS (pure): [{ key, kind ('tool' or 'check'),
- * title, count, waiting, item }]. waiting: it was sent and waits for a different full admin. What waits is approved in To do >
- * Needs your approval, not here.
+ * title, count, waiting, item }]. waiting: it was sent and waits for a different full admin. What waits is approved in Approvals, not
+ * here.
  */
 export function problemRows(o) {
   return groupsOf(o).flatMap((g) => [

@@ -34,7 +34,7 @@ export function kinWire(m, again) {
 
 function paint(box, m, r, again) {
   const k = r.kin, admin = r.wasAdmin ? '<p class="msg warn">The main member was also an admin. The owner must end that admin sign-in (Admins and PINs).</p>' : '';
-  if (r.asked) { box.innerHTML = `${admin}<p class="msg">Waiting for a different full admin (To do, Needs your approval, ${esc(r.asked)}).</p>`; return; }
+  if (r.asked) { box.innerHTML = `${admin}<p class="msg">Waiting for a different full admin (Approvals, ${esc(r.asked)}).</p>`; return; }
   const who = k ? `${kv([['Next of kin', nameCase(k.name)], ['Related', k.relationship], ['Cellphone', k.cell]])}${wa(k.cell, '') ? `<a class="btn wa" href="${esc(wa(k.cell, `Sawubona ${first(k.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(k.name))}</a>` : ''}` : '';
   if (r.blocks.length) { box.innerHTML = `${admin}${who}<h3>Before someone can take over</h3>${r.blocks.map((b) => `<p class="msg warn">${esc(b)}</p>`).join('')}`; return; }
   box.innerHTML = `${admin}${who}<label class="check"><input type="checkbox" id="kin-ok"><span>I spoke to ${esc(nameCase(k.name))}. They agree to take over, and they are 18 or older.</span></label>

@@ -37,7 +37,7 @@ test('a fix\'s own row: the member and the first two parts closed, every part in
 test('a long line is cut at a word and said in full inside; a record number is inside only', () => {
   const t = '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out', v = caseView({ text: t });
   assert.ok(v.head.length <= 45 && v.head.endsWith('…'), v.head);
-  assert.strictEqual(v.why, t);
+  assert.strictEqual(v.why, '4 money-out bank lines (R1192.90) not in the ledger yet: Checks on all records, Money out not in the ledger', '2.91.2: today\'s page names');
   const f = caseView({ text: 'cost-1a2b3c4d · bank charges R42.90 · Evidence: 2 lines' });
   assert.strictEqual(f.head, 'bank charges R42.90 · Evidence: 2 lines');
   assert.strictEqual(f.lines[0], 'cost-1a2b3c4d');

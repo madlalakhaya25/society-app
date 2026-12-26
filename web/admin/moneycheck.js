@@ -106,25 +106,25 @@ export function renderMoney(res, parsed, fig) {
   const calls = (fig.calls || []).slice(-3);
   const worklist = [].concat(...MC_GROUPS.map(([k, name]) => g[k].map((x) => [name, x.date, x.line, x.amount, x.bp, x.member, x.have, x.todo])));
   $('mc-out').innerHTML = `
-    <h2 class="sec">The statement</h2><div class="card">${row('Period', `${nw(fmtDate(res.from))} to ${nw(fmtDate(res.to))}`)}${row(`Balance when cover started (${esc(fmtDate(c.coverFrom))})`, R(c.balanceAtCover))}${row('Balance now', R(c.closing))}${row('Lines read', res.counts.lines)}
+    <h2 class="sec">The statement</h2><div class="card">${row('Period', `${nw(fmtDate(res.from))} to ${nw(fmtDate(res.to))}`)}${row(`Balance when the society went live (${esc(fmtDate(c.coverFrom))})`, R(c.balanceAtCover))}${row('Balance now', R(c.closing))}${row('Lines read', res.counts.lines)}
       ${res.counts.unread ? `<p class="msg err">${res.counts.unread} line(s) could not be read exactly. Check the totals against the statement.</p>` : ''}</div>
     <details class="card fold"><summary><h2>Money in: bank against the app</h2></summary>
       ${row('Joining fees', `Bank ${R(t.bankFees)} · App ${R(t.appFees)}`, diff(t.bankFees, t.appFees))}
       ${row('Contributions (with paid ahead)', `Bank ${R(t.bankContrib)} · App ${R(t.appContrib)}`, diff(t.bankContrib, t.appContrib))}
       ${row('Everything received', `Bank ${R(t.bankIn)} · App ${R(t.appPaid + t.adminCredit)}`, diff(t.bankIn, t.appPaid + t.adminCredit))}
       <p class="muted">The app side is its confirmed payments plus ${R(t.adminCredit)} that admins added as credit. A bank line that is the fee (${R(fig.regFee)}, or ${R(fig.regFee + 5)} for a deposit) counts as a joining fee; everything else counts as contributions. ${t.unrecorded >= 0 ? `In the bank but not in the app: <b>${R(t.unrecorded)}</b>.` : `The app has <b>${R(-t.unrecorded)}</b> more than the bank.`}</p></details>
-    <details class="card fold"><summary><h2>Since cover started (${esc(fmtDate(c.coverFrom))})</h2></summary>
-      ${row('Balance when cover started', R(c.balanceAtCover), ' <span class="muted">money from before the claim</span>')}
+    <details class="card fold"><summary><h2>Since going live <small class="muted nw">${esc(fmtDate(c.coverFrom))}</small></h2></summary>
+      ${row('Balance when the society went live', R(c.balanceAtCover), ' <span class="muted">money from before then</span>')}
       ${row('Joining fees in', R(c.feeAfter))}${row('Contributions in', R(c.contribAfter))}
       ${row('Money out', R(c.outAfter))}${row('Bank charges', R(c.feesAfter))}${row('Balance now', R(c.closing))}
       ${c.outLines.length ? `<details><summary>Money out (${c.outLines.length})</summary>${c.outLines.map((x) => `<p class="muted" style="margin:8px 0">${esc(fmtDate(x.date))} · ${esc(x.desc)} · <b>${R(x.amount)}</b></p>`).join('')}</details>` : ''}</details>
       ${outLinesOf(parsed).length ? `<div class="card"><button class="btn alt" type="button" id="mc-outsave">Save the money-out lines (${outLinesOf(parsed).length})</button><details class="mhow"><summary>How this works</summary><p>For Checks on all records, Money out not in the ledger: a note of what left the bank (costs, bank charges, payments to families), so the costs and charges can be booked in the ledger there. A line already saved is left as it is; nothing about the money changes.</p></details></div>` : ''}
-    <details class="card fold"><summary><h2>The claim and the advance</h2></summary>
-      ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from advance</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
+    <details class="card fold"><summary><h2>Contributions and money paid ahead</h2></summary>
+      ${calls.length ? calls.map((x) => row(`${esc(x.id)}${x.open ? ' (open)' : ''}`, `${x.paid + x.fromCredit} member${x.paid + x.fromCredit === 1 ? '' : 's'} · ${R(x.amount * (x.paid + x.fromCredit))}`, ` <span class="muted">${x.paid} paid, ${x.fromCredit} from money paid ahead</span>`)).join('') : '<p class="muted">No contributions yet.</p>'}
       ${row('Contribution money in the bank', R(t.bankContrib))}
-      ${row('= Paid directly for calls', R(t.appCalls))}${row('+ Advance received (paid ahead, and added by admins)', R(t.appAdvance + t.adminCredit))}
+      ${row('= Paid straight to contributions', R(t.appCalls))}${row('+ Money paid ahead (by members, and added by admins)', R(t.appAdvance + t.adminCredit))}
       ${row('+ Not in the app', R(Math.round((t.bankContrib - t.appCalls - t.appAdvance - t.adminCredit) * 100) / 100))}
-      ${fig.advance ? `${row('Advance received, all time', R(fig.advance.receivedMember + fig.advance.receivedAdmin + (fig.advance.helpBack || 0) - fig.advance.removed - (fig.advance.helped || 0)))}${fig.advance.early ? row('− Kept for Help to finish (early help)', R(fig.advance.early)) : ''}${row('− Used on calls', R(fig.advance.used))}${row('= Still held for members', R(fig.advance.left + fig.advance.leftReturn), fig.advance.balanced ? '' : ' <span class="chip bad">Credit records differ</span>')}` : ''}</details>
+      ${fig.advance ? `${row('Money paid ahead, all time', R(fig.advance.receivedMember + fig.advance.receivedAdmin + (fig.advance.helpBack || 0) - fig.advance.removed - (fig.advance.helped || 0)))}${fig.advance.early ? row('− Kept for Help to finish (early help)', R(fig.advance.early)) : ''}${row('− Used on contributions', R(fig.advance.used))}${row('= Still held for members', R(fig.advance.left + fig.advance.leftReturn), fig.advance.balanced ? '' : ' <span class="chip bad">Credit records differ</span>')}` : ''}</details>
     <h2 class="sec">To check</h2>${MC_GROUPS.map(([k, name]) => mcGroup(k, name, g[k])).join('')}
     <div class="card">${res.matched.length || (res.waitSeen || []).length ? `<button class="btn" type="button" id="mc-seen">Save this check (${res.matched.length + g.W.length} matched lines)</button>` : ''}
     <button class="btn alt" type="button" id="mc-csv">Download the work list (Excel)</button>

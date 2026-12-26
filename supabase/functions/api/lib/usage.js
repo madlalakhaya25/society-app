@@ -32,10 +32,17 @@ export async function track(sid, event, bp) {
 // what gets counted); More is a screen of its own, and the member Help screen (with the how-to videos) is counted.
 // 2.10.0: admin Home, the Registration fees, No family list and paused lists, Listed twice, Bank deposits and the Monthly
 // report are not screens any more (To do, Find, the bank statement check and the ledger are counted instead); the ledger is counted.
+// 2.91.2 (the quick wins, 26 Dec 2026; the feature audit found 16 admin and 4 member screens not counted): every screen of today, so the
+// next audit has real numbers. Member: My details, Payment history, the buddy page, the pay link page. Admin: Bank and fixes (This
+// statement, Checks on all records), Approvals, Claude's proposals, the Nightly check, Cash paid in together, Reference reminders, Payers,
+// Families to pay, This week, Society settings, Other tools, App health, How-to and Colours. Old names stay (they open another screen).
 export const VIEW_SCREENS = {
-  m: ['home', 'signin', 'link', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join', 'help'],
+  m: ['home', 'signin', 'link', 'newcode', 'popia', 'privacy', 'family', 'pay', 'report', 'status', 'find', 'join', 'help',
+    'me', 'history', 'buddy', 'paylink'],
   a: ['todo', 'find', 'member', 'calls', 'log', 'add', 'admins', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'helpcell', 'quick',
-    'reconcile', 'ledger', 'more', 'problems'], // 2.64.0: Errors and slow calls
+    'reconcile', 'ledger', 'more', 'problems', // 2.64.0: Errors and slow calls
+    'bankgap', 'fixmoney', 'inbox', 'proposals', 'nightcheck', 'cash', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'othertools',
+    'health', 'how', 'look'], // 2.91.2: App health (Errors and slow calls, Storage and backups)
 };
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 

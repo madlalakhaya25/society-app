@@ -7,7 +7,8 @@ import { S, $, full } from './state.js';
 import { view, back, loading, run, toast } from './shell.js';
 import { icon } from './ui.js';
 import { beadIcon } from './beads.js';
-import { casesHtml, affected, affectedHtml } from './casetext.js';
+import { casesHtml, affected, affectedHtml, goButton, newNames } from './casetext.js';
+import { CHECK_ROW, checkGo } from './fixtext.js';
 
 /** What an admin does about each check that failed: calm, plain steps. */
 export const WHAT_TO_DO = {
@@ -22,7 +23,8 @@ export const WHAT_TO_DO = {
   // 2.41.0: money out (costs, bank charges, a bank fee on a payout) is booked from the statement in Fix the money.
   // 2.56.0: Bank vs app explains the gap group by group, each with one button.
   statement: 'Open Money, Bank and fixes: it shows what makes up the gap, line by line, by what you must do. If its lines are not saved, upload the statement there.',
-  bank: 'Open Money, Bank and fixes: these are in "In the app, not in the bank", or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": look for it on the bank statement and tap Yes, seen in the bank or Not seen at the top of this page.',
+  // The quick wins (26 Dec 2026): Claude's marks are on the Nightly check page, not "at the top of this page" (this is shown on Checks too).
+  bank: 'On the statement they are under "In the app, not in the bank", or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": find it on the bank statement, then tap Yes, seen in the bank or Not seen on the Nightly check page.',
   twoOpen: 'Close the extra contribution, or ask a developer.',
   stopped: 'The app tries again by itself. If it is still here tomorrow, open the members named, and ask a developer. Do not pay the family.',
   robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
@@ -47,7 +49,9 @@ export function moneyLine(c) {
   const total = (c.checks || []).length, when = c.day ? ` (${fmtDate(c.day) || c.day})` : ''; // 2.56.1: "Mon, 21 Dec", never 2026-12-21
   const bad = (c.checks || []).filter((x) => x.status === 'fail'), count = Number(c.failed || 0) + Number(c.unchecked || 0);
   // 2.90.0: gap, the last statement's gap in rand, for the Money tab (only when that check found one).
-  const st = bad.find((x) => x.id === 'statement'), gap = st && Number.isFinite(Number(st.gap)) ? { gap: rands(st.gap) } : {};
+  // The quick wins (26 Dec 2026): and which statement it is about (its last day, from the check's first line), so the Money tab names it.
+  const st = bad.find((x) => x.id === 'statement'), to = st && (/^\d{4}-\d\d-\d\d to (\d{4}-\d\d-\d\d)/.exec(String((st.items || [])[0] || '')) || [])[1];
+  const gap = st && Number.isFinite(Number(st.gap)) ? { gap: rands(st.gap), ...(to ? { gapTo: fmtDate(to) || to } : {}) } : {};
   if (c.failed || c.unchecked) {
     const serious = bad.some((x) => SERIOUS.includes(x.id));
     if (!c.unchecked && bad.length === 1 && bad[0].id === 'statement' && Number.isFinite(Number(bad[0].gap))) {
@@ -133,12 +137,15 @@ function paint() {
   const fixBtn = bad.length ? '<button class="btn alt" type="button" data-go="fixmoney">Open the fixes</button>' : '';
   const head = `<div class="card"><p><b>${c.passed} of ${c.checks.length} checks passed.</b></p><p class="muted">Last run ${esc(fmtWhen(c.at))} by ${esc(c.by || 'the app')} · ${c.counts ? `${c.counts.payments} payments, ${c.counts.members} members, ${c.counts.entries} ledger entries` : ''}</p>${runBtn}${fixBtn}</div>`;
   const found = (x) => x.cases || x.items.map((text) => ({ text })); // a check saved before 2.49.0 has only the words
-  const card = (x) => `<div class="card"><h2 style="margin-top:0">${esc(x.title)}</h2>
-    <p><span class="pill">${x.count} found</span>${x.note ? ` <span class="muted">${esc(x.note)}</span>` : ''}</p>
-    ${affectedHtml(affected(found(x)), Math.max(0, x.count - x.items.length))}${casesHtml(found(x))}${x.count > x.items.length ? `<p class="muted">The first ${x.items.length} of ${x.count}.</p>` : ''}
+  // The quick wins (26 Dec 2026): a check that found something has the same title as on Checks on all records (fixtext.js CHECK_ROW), and
+  // its one button lands on the thing (checkGo), above what it found.
+  const title = (x) => (CHECK_ROW[x.id] || [x.title])[0];
+  const card = (x) => `<div class="card"><h2 style="margin-top:0">${esc(title(x))}</h2>
+    <p><span class="pill">${x.count} found</span>${x.note ? ` <span class="muted">${esc(newNames(x.note))}</span>` : ''}</p>
+    ${goButton(checkGo(x.id, affected(found(x))))}${affectedHtml(affected(found(x)), Math.max(0, x.count - x.items.length))}${casesHtml(found(x))}${x.count > x.items.length ? `<p class="muted">The first ${x.items.length} of ${x.count}.</p>` : ''}
     <p class="muted"><b>What to do:</b> ${esc(WHAT_TO_DO[x.id] || 'Ask a developer.')}</p></div>`;
-  const unCard = un.length ? `<div class="card"><h2 style="margin-top:0">Could not check</h2>${un.map((x) => `<p><b>${esc(x.title)}</b><br><span class="muted">${esc(x.note || '')}</span></p>`).join('')}<p class="muted">The other checks still ran. Run it again later; if it keeps happening, ask a developer.</p></div>` : '';
-  const okCard = ok.length ? `<div class="card"><h2 style="margin-top:0">Passed</h2>${ok.map((x) => `<p>${icon('check')}${esc(x.title)}${x.note ? ` <span class="muted">${esc(x.note)}</span>` : ''}</p>`).join('')}</div>` : '';
+  const unCard = un.length ? `<div class="card"><h2 style="margin-top:0">Could not check</h2>${un.map((x) => `<p><b>${esc(x.title)}</b><br><span class="muted">${esc(newNames(x.note))}</span></p>`).join('')}<p class="muted">The other checks still ran. Run it again later; if it keeps happening, ask a developer.</p></div>` : '';
+  const okCard = ok.length ? `<div class="card"><h2 style="margin-top:0">Passed</h2>${ok.map((x) => `<p>${icon('check')}${esc(x.title)}${x.note ? ` <span class="muted">${esc(newNames(x.note))}</span>` : ''}</p>`).join('')}</div>` : '';
   box.innerHTML = head + seenCardHtml(S.seenPending) + bad.map(card).join('') + unCard + okCard;
   wire();
 }

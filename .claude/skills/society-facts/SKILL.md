@@ -257,6 +257,11 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - Do not promise that busy months will end. "Some months are busier than others."
 - Do not claim growth makes it cheaper: each death still costs every member R75.
 
+## Beads (the look of the sites)
+- The owner's decision of 26 Dec 2026: bead icons lead, and all 8 bead accents are used (gold bead badges, the menu's pill plus three
+  beads, section beads, a bead string on Next thing to do, a bead ring when a list is empty, the bead loader, PIN beads, the done glow).
+- **Never on** money rows, forms, warnings, deaths, families, name holds, on hold or rejections.
+
 ## Words
 - Never in member-facing text: policy holder, premium, claim, payout, cover, covered, guaranteed, insurance (except "not insurance").
 - Use: contribution, support, the family receives, helping hand, death report, support request, on hold.

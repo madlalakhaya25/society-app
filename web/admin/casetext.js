@@ -7,7 +7,19 @@ import { esc, fmtDate } from './format.js';
 /** The BP numbers in a text, in order, once each. */
 export const bpsIn = (t) => [...new Set(String(t || '').match(/\bBP-\d{4}\b/g) || [])];
 /** "2026-12-03" → the date as the admin site shows it, anywhere in a text. */
-export const nice = (t) => String(t || '').replace(/\b20\d\d-\d\d-\d\d\b/g, (d) => fmtDate(d));
+export const nice = (t) => newNames(t).replace(/\b20\d\d-\d\d-\d\d\b/g, (d) => fmtDate(d));
+
+/**
+ * The quick wins (26 Dec 2026): the server's case texts still say page names from before 2.90.0 and 2.91.0. They are put right here,
+ * as bankplaces.js todoWords does for the statement's groups; the server's words about who approves are never changed.
+ */
+export const newNames = (t) => String(t || '')
+  .replace(/Book them in Fix the money, Money out\./g, 'Write them down in Checks on all records.')
+  .replace(/Fix the money, Money out\b/g, 'Checks on all records, Money out not in the ledger')
+  .replace(/then use Bank lines\b/g, 'then open the statement in Bank and fixes')
+  .replace(/\bFix the money\b/g, 'Checks on all records')
+  .replace(/\bBank vs app\b/g, 'Bank and fixes')
+  .replace(/\bTo do,? (?:> )?Needs your approval\b/g, 'Approvals');
 
 /**
  * One thing found, ready to draw: { bps, head (the closed line, after the BP number), why (what is wrong, in full), facts }.
@@ -50,3 +62,5 @@ export function casesHtml(cases, extra = () => '') {
       ${v.bps.length && v.bps.length <= 2 ? `<div class="row">${v.bps.map((b) => `<button class="mini alt" type="button" data-bp="${esc(b)}">Open ${esc(b)}</button>`).join('')}</div>` : ''}${extra(c, i)}</div></details>`;
   }).join('')}</div>`;
 }
+/** The quick wins (26 Dec 2026): a check's one button (fixtext.js checkGo), filled: it opens the member, or the page at the thing. */
+export const goButton = (g) => (g ? `<button class="btn" type="button" ${g.bp ? `data-bp="${esc(g.bp)}"` : `data-go="${esc(g.go)}"${g.tab ? ` data-tab="${esc(g.tab)}"` : ''}`}>${esc(g.label)}</button>` : '');

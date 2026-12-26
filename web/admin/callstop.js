@@ -51,7 +51,7 @@ async function load(el, i, again) {
   box.innerHTML = '<p class="muted">Loading…</p>';
   let r;
   try { r = await run('adminStopCall', { no: x.no, op: 'see' }, false); } catch (e) { delete el.dataset.on; box.innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
-  if (r.asked) { box.innerHTML = `<p class="msg ok">Already asked: ${esc(r.asked)}. A different full admin approves it in To do, Needs your approval.</p>`; return; }
+  if (r.asked) { box.innerHTML = `<p class="msg ok">Already asked: ${esc(r.asked)}. A different full admin approves it in Approvals.</p>`; return; }
   if (r.block) { box.innerHTML = `<p class="msg warn">${esc(r.block)}</p>`; return; }
   box.innerHTML = `${kv(stopRows(r))}${reasonHtml(`cs${i}-r`, 'stopCall', { label: 'What went wrong? (only admins see this)' })}<button class="btn bad" type="button" id="cs${i}-go">Ask to stop ${esc(r.callId)}</button><p class="muted">Nothing changes until a different full admin approves it.</p>`;
   $(`cs${i}-go`).onclick = (ev) => { if (pageCheck([[`cs${i}-r`, 'reason', 'Choose what went wrong, or type it.']])) twoStep(ev.target, () => run('adminStopCall', { no: x.no, op: 'ask', reason: $(`cs${i}-r`).value }, 'Sending…').then((y) => { sentToSecond(y); again(); }, (e) => toast(e.message, 'err'))); };

@@ -10,7 +10,7 @@ import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, fixTwo, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, approvalsLeft, doorsOf } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, fixTwo, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, doorsOf } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -26,6 +26,7 @@ import { backupLineHtml } from './storage.js'; // 2.66.0: the owner's nightly ba
 import { goneWords } from './sheet.js';
 import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, isFamilyFix } from './adminux.js';
 import { approvers, moneyNow } from './payouts.js';
+import { pageCounts } from './aprows.js'; // the quick wins: one Approvals number
 import { inWaves } from './todowaves.js';
 import { waitingMine } from './waitfor.js';
 
@@ -57,11 +58,13 @@ export async function todoView(tab, at) {
   renderTodo();
   showPart();
 }
-/** Scroll to the part an old link asked for (an old list name, 2.32.0), once. */
+/** Scroll to the part an old link asked for (an old list name, 2.32.0), once; or to the payment a button asked for (openPay). */
 function showPart() {
-  const el = S.at && $('part-' + S.at); S.at = '';
+  const el = (S.at && $('part-' + S.at)) || (S.payAt && document.querySelector(`[data-fold="p:${CSS.escape(S.payAt)}"]`)); S.at = ''; S.payAt = '';
   if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start' });
 }
+/** The quick wins (26 Dec 2026): Payments to check opens with this payment's card open, scrolled to it ("Confirm it in To do"). */
+export function openPay(no) { foldSave('p:' + no, true); S.payAt = no; }
 /**
  * Families to pay (2.32.0, at the top of Money): the approved support requests, each with the same card as before (the payout
  * steps: filled in, 2 of the approvers approve, a different full admin pays, the bank's proof). Paid and rejected requests are in a
@@ -118,14 +121,22 @@ async function loadOpenCalls() {
   } catch (e) { S.openCalls = { at: Date.now(), list: [] }; }
 }
 /**
- * 2.87.0: Approvals (approvals.js, the screen 'inbox'), full admins: how many things Claude left for a person, kept for 2 minutes like
- * the contributions. A failed read leaves the line out. The page itself is loaded only when it is opened.
+ * 2.87.0: Approvals (approvals.js, the screen 'inbox'), full admins: what Claude left for a person, kept for 2 minutes like the
+ * contributions. The quick wins (26 Dec 2026): the rows themselves (the server reads them all for the count anyway), so To do and Money
+ * count exactly what the page's For me tab counts (approvalTabs). A failed read leaves the line out (Needs your approval shows instead).
  */
 export async function loadApprovals() {
   if (!full()) return;
   if (S.approvals && Date.now() - S.approvals.at < CALLS_MS) return;
-  try { S.approvals = { at: Date.now(), counts: (await run('adminApprovals', { op: 'count' }, false)).counts || {} }; } catch (e) { S.approvals = { at: Date.now(), counts: null }; }
+  try { const o = await run('adminApprovals', {}, false); S.approvals = { at: Date.now(), counts: o.counts || {}, rows: o.rows || [] }; } catch (e) { S.approvals = { at: Date.now(), counts: null, rows: null }; }
 }
+/** The Approvals page's own tab counts, { me, others } (aprows.js pageCounts), or null until the inbox and To do's lists are read. */
+export function approvalTabs() {
+  if (!full() || !S.approvals || !S.approvals.rows || !S.todo) return null;
+  return pageCounts(S.approvals.rows, approvalParts(), S.todo.requests, approvers(), { email: String(S.me.email || '').toLowerCase() });
+}
+/** "2 for you · 3 with other admins", under Approvals on To do and Money. */
+export const approvalsSub = (c) => [c.me ? `${c.me} for you` : 'Nothing for you now', c.others ? `${c.others} with other admins` : ''].filter(Boolean).join(' · ');
 /** 2.89.0: the doors (adminnav.js doorsOf): links to approvals that are only on their own page. They open it, nothing more. */
 function doorsHtml() {
   const list = full() ? doorsOf(S.todo, S.extra && S.extra.refunds, S.me.email) : [];
@@ -133,15 +144,16 @@ function doorsHtml() {
   return list.length ? `<h2 class="sec">On other pages</h2>${list.map((d) => `<button type="button" class="othert" ${to(d)}><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(d.label)}<small>${esc(d.sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`).join('')}` : '';
 }
 /**
- * The line at the top of To do (2.87.0; it replaces 2.85.2's "Claude's proposals" line, whose proposals it counts): "Approvals", what
- * this admin may do ("2 to accept · 1 to confirm") and how many wait in all. Nothing when nothing waits. 2.89.0: without the ones the
- * lists under it count (adminnav.js approvalsLeft), so nothing is counted twice on the page.
+ * The line at the top of To do (2.87.0; it replaces 2.85.2's "Claude's proposals" line, whose proposals it counts). The quick wins (26 Dec
+ * 2026, "one Approvals door and one number"): the one door to Approvals on To do, with the page's own For me number, and how many are with
+ * other admins (it replaces the "Needs your approval" and "With another admin" rows, which opened the same page). With nothing for this
+ * admin it opens With others. Nothing when nothing waits there.
  */
 function approvalsLine() {
-  const c = full() && S.approvals ? approvalsLeft(S.approvals.counts) : null;
-  if (!c) return '';
-  const { n, sub } = c;
-  return `<button type="button" data-go="inbox" aria-label="${esc(`Approvals${n ? `: ${n} waiting` : ''}. ${sub}`)}"><span class="tic" aria-hidden="true">${beadIcon('check')}</span><span class="tl">Approvals<small>${esc(sub)}</small></span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
+  const c = approvalTabs();
+  if (!c || (!c.me && !c.others)) return '';
+  const sub = approvalsSub(c);
+  return `<button type="button" data-go="inbox"${c.me ? '' : ' data-tab="others"'} aria-label="${esc(`Approvals${c.me ? `: ${c.me} for you` : ''}. ${sub}`)}"><span class="tic" aria-hidden="true">${beadIcon('check')}</span><span class="tl">Approvals<small>${esc(sub)}</small></span>${c.me ? `<span class="badge">${c.me}</span>` : ''}</button>`;
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
 function callLines() {
@@ -169,11 +181,12 @@ const nextCount = (r) => `${r.n} waiting.${['payments', 'approvals', 'requests']
 /** Draw the rows again (after a refresh, or when another admin dealt with something). */
 function paintRows() {
   const box = $('todorows'); if (!box) return;
-  const rows = rowsNow(), main = mainRows(rows), next = nextList(rows), r0 = main.find((r) => r.key === next);
-  const appr = main.find((r) => r.key === 'second'), asked = full() ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase(), aloneNow()) : 0;
+  // The quick wins: with the Approvals line drawn, Needs your approval (and With another admin) are in its number, not rows of their own.
+  const line = approvalsLine(), rows = rowsNow().filter((r) => !line || r.key !== 'second'), main = mainRows(rows), next = nextList(rows), r0 = main.find((r) => r.key === next);
+  const appr = main.find((r) => r.key === 'second'), asked = full() && !line ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase(), aloneNow()) : 0;
   const quiet = (tab, ic, label, sub) => `<button type="button" class="othert" data-go="inbox" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ic}"/></svg></span><span class="tl">${esc(label)}<small>${esc(sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
   const a = (S.extra && S.extra.alerts) || null;
-  const pre = r0 ? nextPreview(r0.key) : '', more = approvalsLine() || doorsHtml(); // 2.89.0: "Nothing is waiting" only when that is so
+  const pre = r0 ? nextPreview(r0.key) : '', more = line || doorsHtml(); // 2.89.0: "Nothing is waiting" only when that is so
   const nextCard = r0 ? `<div class="card nextup"><p class="nxk">Next thing to do</p><h2>${esc(r0.label)}</h2><p class="muted nxn">${pills(r0)}${esc(nextCount(r0))}</p>
       ${pre ? `<p class="nxp">${pre}</p>` : r0.sub ? `<p class="muted nxs">${esc(r0.sub)}</p>` : ''}
       <button class="btn nxgo" type="button" data-go="todo" data-tab="${r0.key}">Start with the next one${icon('chev', 'i ich')}</button></div>`
@@ -183,7 +196,7 @@ function paintRows() {
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
     ${superAdmin() && backupLineHtml(a) ? `<div class="today tdtop">${backupLineHtml(a)}</div>` : ''}
-    ${approvalsLine() ? `<div class="today tdtop">${approvalsLine()}</div>` : ''}
+    ${line ? `<div class="today tdtop">${line}</div>` : ''}
     ${appr && appr.n && appr !== r0 ? `<div class="today tdtop">${rowHtml(appr)}</div>` : ''}
     ${nextCard}
     ${also ? `<h2 class="sec">Also waiting</h2><div class="today">${also}</div>` : ''}
