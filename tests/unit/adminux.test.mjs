@@ -188,8 +188,8 @@ test('items 14, 15 and 19: plain words', () => {
   const items = src('todoitems.js');
   assert.ok(!/>Not accepted</.test(items) && !/>Not accepted</.test(src('more.js')), 'one word: Reject');
   assert.match(items, /'Disputed \(more checks needed\)'/);
-  assert.match(src('calls.js'), /<h2>How much is short \(estimate\)<\/h2>/);
-  assert.ok(!/Boost planning<\/h2>/.test(src('calls.js')));
+  assert.match(src('calls.js'), /foldTile\('boost', 'How much is short \(estimate\)'/);
+  assert.ok(!/(foldTile\(|<h2>)[^\n]*Boost planning/.test(src('calls.js')));
 });
 
 test('items 7, 16, 18 and the money check row: amounts with a comma, readable dates, the day to pay by', () => {

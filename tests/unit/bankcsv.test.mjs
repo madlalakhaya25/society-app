@@ -76,10 +76,12 @@ test('the small readers', () => {
   assert.deepStrictEqual([isCsvFile({ name: 'statement.CSV' }), isCsvFile({ name: 'x', type: 'text/csv' }), isCsvFile({ name: 'statement.pdf', type: 'application/pdf' })], [true, true, false]);
 });
 
-test('Bank vs app offers the CSV beside the PDF, and the page works offline (bankcsv.js is in the saved copy)', () => {
+test('Bank and fixes takes the PDF and the CSV in one upload, and the page works offline (bankcsv.js is in the saved copy)', () => {
   const page = readFileSync(new URL('../../web/admin/bankgap.js', import.meta.url), 'utf8');
-  assert.match(page, /accept="\.csv,text\/csv/);
-  assert.match(page, /Or the CSV file from Capitec/);
+  // 2.90.0: one file field for both, and nothing else asks for a file.
+  assert.match(page, /type="file"[^>]*accept="\.csv,text\/csv[^"]*application\/pdf/);
+  assert.strictEqual((page.match(/type="file"/g) || []).length, 1);
+  assert.match(page, /The PDF or the CSV file from Capitec/);
   assert.match(page, /parseCsvStatement\(await file\.text\(\)\)/);
   assert.match(readFileSync(new URL('../../web/admin/sw.js', import.meta.url), 'utf8'), /'bankcsv\.js'/);
 });
