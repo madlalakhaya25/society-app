@@ -31,6 +31,26 @@ database was touched. Every record these actions once made is kept and read as b
   finds nothing new compared with 2.91.1; the unused `levelOfRow` import in `usage.js` is gone.
 - A unit test keeps the old crd-… ledger entries covered: they count in the totals and are never reported as extra.
 
+## [2.91.7] - 2026-12-26
+
+**One tool for each job: Claude's duplicate proposals retired** (the owner, 26 Dec 2026: "tools that do the same job? ... use one").
+Admins only; members see nothing new. No rule, limit or two-admin check changed. Saved switches are not changed, but a switch saved for
+one of the kinds below is no longer used: the main switch of Claude's proposals still freezes everything waiting, and only it (an old
+one is never stuck because its own switch was off).
+
+### Removed
+- Claude no longer proposes these. Each did a job one of the app's own tools already does, and they were never or hardly used:
+  - **Top up a confirmed payment to its bank line** (none was ever made): Claude suggests a top-up on the payment instead, and an admin
+    asks for it with Top up, as before.
+  - **Undo a payment whose money is inside another payment** (none made): undo it as counted twice, as before.
+  - **Take a payment off its second bank line** (none made): Put back on This statement.
+  - **Turn down a payment waiting for its check**: Reject in To do, with the same reasons the member reads.
+  - **Book a bank line that is not a member's payment** (bank interest): Record other money (More), or Money out for charges.
+  - The few of these last two that Claude made before can still be read, accepted, confirmed or turned down, and put back within their
+    30 days, until 24 Jan 2027.
+- The switch list in Claude's proposals now shows only the kinds Claude may still propose: set the amount, remove a waiting copy, tie
+  money added by hand, set the method, move a payment to its own bank line, and set the paid date. This week no longer counts the
+  retired ones.
 ## [2.91.6] - 2026-12-26
 
 **The warm look ("Warm hands")** (the owner's decisions of 26 Dec 2026: the warm look on the admin and member sites, a new

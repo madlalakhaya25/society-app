@@ -327,6 +327,7 @@ function setUndone(m, u) {
  * still confirmed); it fails to stop the undo. memberWhy (2.55.6): the reason the member reads (payreasons.js); without one, a double
  * is "counted twice". calls: the contributions, read once for a batch. guard(m, u, p, live) (2.88.1, Claude's undoInsideCopy): a last
  * check on what the undo would do (rules.undoPlan's answer), in the same transaction before anything is written; it throws to stop it.
+ * Unused since 2.91.7 retired undoInsideCopy.
  * mark() (2.89.0): the alone mark (alone.js) when a super admin undoes it alone, or null; asked after check.
  */
 export async function undoPayment(sid, admin, society, { no, reason, pair, file, again, proof: saved, memberWhy } = {}, { check = null, calls = null, once = false, guard = null, mark = null } = {}) {

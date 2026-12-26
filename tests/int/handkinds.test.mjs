@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.88.0, "Claude proposes the by-hand fixes", end to end through the real server: Claude (the robot key) proposes turning down a bank test
-// of R2 waiting for its check (declinePending) and booking bank interest from its saved statement line (bookBankLine). Each kind is off
-// until a super admin switches it on; Claude never accepts or confirms; the admin who recorded the payment never confirms; a different full
-// admin opens the bank line and confirms. The member reads the fixed reason; the interest is other money in the ledger, tied to its line,
-// and goes back the other way when put back. Made-up data only.
+// 2.88.0, "Claude proposes the by-hand fixes", end to end through the real server: Claude (the robot key) proposed turning down a bank test
+// of R2 waiting for its check (declinePending) and booking bank interest from its saved statement line (bookBankLine). 2.91.7 (the owner,
+// 26 Dec 2026, "use one"): Claude no longer proposes either; the admins use Reject in To do, and Record other money or Money out. Here: through
+// the real server, Claude's proposal, its candidates and the kind's switch are all refused, and nothing is changed. Old ones are still read,
+// decided and put back (tests/unit/handkinds.test.mjs). Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, listDocs, newSid, adminToken, errOf } from './helpers.mjs';
@@ -38,48 +38,17 @@ test.before(async () => {
   R.asRobot(LOCAL_TEST_KEY);
 });
 
-test('a bank test of R2: off until switched on; Claude proposes, A accepts, the recorder never confirms, B opens the line and confirms', async () => {
-  const ask = () => R.call('adminProposalAdd', { sid: SID, kind: 'declinePending', payNo: 'P-0401', code: 'test', lineKey: KT, reason: 'bank line 2026-12-03 R2 is a test' });
+test('2.91.7: Claude can no longer propose a bank test turned down or bank interest booked, even with the main switch on', async () => {
   await SU.call('adminProposalSwitch', { sid: SID, on: true });
-  assert.match(await errOf(ask()), /off/i);
-  await SU.call('adminProposalSwitch', { sid: SID, on: true, kind: 'declinePending' });
-  const c = await R.call('adminProposals', { sid: SID, op: 'candidates', what: 'declines' });
-  assert.deepStrictEqual(c.list.map((x) => [x.payNo, x.code, x.lineKey]), [['P-0401', 'test', KT]]);
-  const r = await ask();
-  assert.match(r.words, /P-0401 BP-0001: R2 waiting, turned down: a bank test/);
-  assert.match(await errOf(R.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no })), /Claude \(the robot\) cannot do this/);
-  await A.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no });
-  await REC.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
-  assert.match(await errOf(REC.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no })), /You recorded or added/);
-  assert.match(await errOf(B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no })), /Open the bank line/);
-  await B.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
-  const done = await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no });
-  assert.strictEqual(done.results[0].status, 'confirmed');
-  const p = await readDoc(`${S}/payments/P-0401`);
-  assert.deepStrictEqual([p.status, p.memberWhy, p.declined.prop, p.declined.code], ['rejected', 'test', r.no, 'test']);
-  const log = (await listDocs(`${S}/log`)).map((d) => d.action);
-  for (const a of ['Claude proposed a fix', "Accepted Claude's proposal", 'Payment rejected', "Confirmed Claude's proposal"]) assert.ok(log.includes(a), a);
-});
-
-test('bank interest: booked as other money in, tied to its line, counted in the R2,000 a day; put back the other way', async () => {
-  await SU.call('adminProposalSwitch', { sid: SID, on: true, kind: 'bookBankLine' });
-  const c = await R.call('adminProposals', { sid: SID, op: 'candidates', what: 'bookings' });
-  assert.deepStrictEqual(c.list.map((x) => [x.lineKey, x.reasonCode, x.amount]), [[KI, 'interest', 18.65]]);
-  const r = await R.call('adminProposalAdd', { sid: SID, kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: 'bank line 2026-12-01 R18.65 interest' });
-  await A.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no });
-  await B.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
-  const done = await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no });
-  const no = done.results[0].result.other;
-  const [o, e, sl] = await Promise.all([readDoc(`${S}/others/${no}`), readDoc(`${S}/ledger/oth-${no}`), readDoc(`${S}/statementLines/${KI}`)]);
-  assert.deepStrictEqual([o.dir, o.amount, o.status, o.line], ['in', 18.65, 'confirmed', KI]);
-  assert.deepStrictEqual([e.kind, e.dir, e.amount, e.line], ['other', 'in', 18.65, KI]);
-  assert.deepStrictEqual([sl.how, sl.other], ['booked', no]);
-  const pb = await A.call('adminProposalPutBack', { sid: SID, no: r.no, reason: 'it was not interest' });
-  await B.call('adminProposalOpen', { sid: SID, no: pb.no, what: 'line' });
-  await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: pb.no });
-  const [o1, line] = await Promise.all([readDoc(`${S}/others/${no}`), readDoc(`${S}/statementLines/${KI}`)]);
-  const back = await readDoc(`${S}/others/${o1.reversedBy}`);
-  assert.deepStrictEqual([back.dir, back.amount, back.reverses, line], ['out', 18.65, no, null]);
-  // The security review of #340: the put-back is dated the day it is made (South African day).
-  assert.strictEqual(back.day, new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10));
+  for (const kind of ['declinePending', 'bookBankLine']) {
+    assert.match(await errOf(SU.call('adminProposalSwitch', { sid: SID, on: true, kind })), /Claude no longer proposes this/, kind);
+  }
+  assert.match(await errOf(R.call('adminProposalAdd', { sid: SID, kind: 'declinePending', payNo: 'P-0401', code: 'test', lineKey: KT, reason: 'bank line 2026-12-03 R2 is a test' })),
+    /Claude no longer proposes this/);
+  assert.match(await errOf(R.call('adminProposalAdd', { sid: SID, kind: 'bookBankLine', lineKey: KI, reasonCode: 'interest', reason: 'bank line 2026-12-01 R18.65 interest' })),
+    /Claude no longer proposes this/);
+  for (const what of ['declines', 'bookings']) assert.match(await errOf(R.call('adminProposals', { sid: SID, op: 'candidates', what })), /Claude no longer proposes these/, what);
+  const list = await R.call('adminProposals', { sid: SID });
+  assert.ok(!list.kinds.some((k) => ['declinePending', 'bookBankLine'].includes(k.kind)), 'not in the list of kinds');
+  assert.deepStrictEqual([(await readDoc(`${S}/payments/P-0401`)).status, (await listDocs(`${S}/proposals`)).length, (await listDocs(`${S}/others`)).length], ['to-check', 0, 0]);
 });
