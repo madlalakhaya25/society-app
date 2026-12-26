@@ -136,7 +136,7 @@ test('one full admin confirms: the payer is added with who confirmed it, when an
   assert.deepStrictEqual([docs[`${S}/payers/PY-0001`].pays, docs[`${S}/payers/PY-0001`].removedLinks[0].why], [[], 'Paid once for a friend']);
 });
 
-// 2.91.2: the one-off backfill (adminPayerBackfill) is gone; payers.backfillPlan is still tested above (payerLearn uses it).
+// 2.91.4: the one-off backfill (adminPayerBackfill) is gone; payers.backfillPlan is still tested above (payerLearn uses it).
 
 test('2.27.2: a suggestion must come from a confirmed payment for that same member; otherwise it is refused', async () => {
   const ask = (bp, from) => adminPayerSuggest(asRobot({ bp, payer: { bank: 'ABSA', name: 'N Pretend' }, from }));

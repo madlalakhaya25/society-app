@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The owner's backup script (Google Apps Script, signed with their Google identity, so no passwords or keys are handled by
 // anyone): the nightly backup (/api/backup) and the slip archive (/api/archive).
-// 2.91.2: the import from the old Google Sheets app (/api/migrate, migrateImport; off since 2.29.0, the switch-over is long done)
+// 2.91.4: the import from the old Google Sheets app (/api/migrate, migrateImport; off since 2.29.0, the switch-over is long done)
 // is gone. The society's "migrators" (the old app's editors) may still run the backup, as before.
 import { db, env } from './core.js';
 import * as ledger from './ledger.js';

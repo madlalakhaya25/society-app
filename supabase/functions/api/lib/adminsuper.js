@@ -443,7 +443,7 @@ export async function fixAsked(sid, admin, society, { bp: B, personId, day, how,
   return { ok: true, name, counted, before, marked };
 }
 
-// 2.91.2: adminRebuildHolds (the one-off rebuild of past holds from the activity log, run on 16 Dec 2026) and holds.js are gone.
+// 2.91.4: adminRebuildHolds (the one-off rebuild of past holds from the activity log, run on 16 Dec 2026) and holds.js are gone.
 // The holds it added stay on member.holds and are read as before (rules.holdStops, holdsShown).
 
 /* ---------------- 2.30.0: keep every credit line (one-off, re-runnable) ---------------- */

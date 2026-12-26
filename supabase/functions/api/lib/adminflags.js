@@ -54,5 +54,5 @@ export const adminFlags = onCall(async (req) => {
   return { flags: B ? flags.filter((f) => f.bps.includes(B)) : flags };
 });
 
-// 2.91.2: adminFlagReview ("Looked at: fine" or keep it) is gone: flags have been read only since 2.34.0. What admins said
+// 2.91.4: adminFlagReview ("Looked at: fine" or keep it) is gone: flags have been read only since 2.34.0. What admins said
 // before stays on each flag record and is still shown (flags.withReview).

@@ -155,7 +155,7 @@ export function isCreditMoneyIn(e) {
   if (!(amt > 0) || by === 'The app' || !rules.toMs(e.at)) return false;
   return !(/^P-?\d+$/i.test(ref) || /^Paid \d contributions? in advance \(P-/.test(why) || /^Correction/i.test(why) || /, confirmed by /.test(by));
 }
-// 2.91.2: creditMoneyIn and creditEntry went with adminLedgerCredits (money.js); the crd-… entries they made are kept.
+// 2.91.4: creditMoneyIn and creditEntry went with adminLedgerCredits (money.js); the crd-… entries they made are kept.
 
 /**
  * What a payment was for, in rands: joining fee, contributions, money paid ahead, and anything left over

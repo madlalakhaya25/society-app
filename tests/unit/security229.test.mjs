@@ -243,7 +243,7 @@ test('backups and the slip archive accept only the configured Google client; the
   assert.strictEqual(audienceOk({ aud: ids[0], azp: 'other-client' }, ids), false);
   assert.strictEqual(audienceOk({ aud: 'other-client' }, ids), false);
   assert.strictEqual(audienceOk({ aud: ids[0] }, []), false, 'nothing configured: refused');
-  // 2.91.2: /api/migrate is gone: what the old app's script sends is an unknown action, and no society is made.
+  // 2.91.4: /api/migrate is gone: what the old app's script sends is an unknown action, and no society is made.
   const r = await handle(new Request('http://127.0.0.1/functions/v1/api/migrate', { method: 'POST', body: JSON.stringify({ sid: 'old-app-test', mode: 'write', data: { society: { name: 'Made up' } } }) }));
   assert.deepStrictEqual([r.status, (await r.json()).error.message], [404, 'Unknown action.']);
   assert.ok(!(await env.db.doc('societies/old-app-test').get()).exists);

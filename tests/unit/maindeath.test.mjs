@@ -99,7 +99,7 @@ test('until someone takes over, no reminder and no greeting carries the late mai
   assert.deepStrictEqual([remindToday([m], calls, Date.now(), soc).length, remindToday([late], calls, Date.now(), soc).length], [1, 0]);
   const onHold = { onHold: { since: ago(20), callId: 'L-0001' } }, old = [{ ...calls[0], openedAt: ago(30), due: ago(25) }];
   assert.deepStrictEqual([(await pledgeRows('demo', soc, [{ ...m, ...onHold }], old)).length, (await pledgeRows('demo', soc, [{ ...late, ...onHold }], old)).length], [1, 0]);
-  Object.assign(mem(), { mainDeceasedAt: day(40) }); // 2.91.2: the invite work list (adminSendList) that was checked here is gone
+  Object.assign(mem(), { mainDeceasedAt: day(40) }); // 2.91.4: the invite work list (adminSendList) that was checked here is gone
   const words = (x) => [rules.thanksLink('Demo', x, { no: 'P-0001', amount: 75, items: ['L-0001'] }).wa, linkMessage({}, x, 'https://x.test'), oldNumberNotice({}, x, { who: 'main', bp: 'BP-0001', to: '0720000009' })].map((w) => decodeURIComponent(w));
   for (const w of words(m)) assert.match(w, /Sawubona Sipho\./);
   for (const w of words(late)) { assert.match(w, /Sawubona\. /); assert.doesNotMatch(w, /Sipho/); }

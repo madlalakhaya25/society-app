@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The owner's Insights numbers (2.91.2: the older "How the app is doing" page is gone): sign-ins that worked and failed are counted, and nothing personal is returned.
+// The owner's Insights numbers (2.91.4: the older "How the app is doing" page is gone): sign-ins that worked and failed are counted, and nothing personal is returned.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, codeHash, newSid, adminToken } from './helpers.mjs';
@@ -24,7 +24,7 @@ test('sign-ins are counted, and the report holds counts only', async () => {
   const { token } = await M.call('memberSignIn', { sid: SID, bp: 'BP-0001', cell: '0821230000', code: '1234' });
   assert.ok(token);
   A.asAdmin(await adminToken(EMAIL)); await A.call('adminActivate', {}); await A.call('adminAcceptPopia', { sid: SID, agree: true });
-  const r = await A.call('adminInsights', { sid: SID }); // 2.91.2: the older usage page (adminUsage) is gone; Insights counts the same
+  const r = await A.call('adminInsights', { sid: SID }); // 2.91.4: the older usage page (adminUsage) is gone; Insights counts the same
   assert.match(r.version, /^\d+\.\d+\.\d+$/);
   assert.deepStrictEqual([r.signIn.ok, r.signIn.fail, r.signIn.ratePct], [1, 1, 50]);
   assert.deepStrictEqual([r.used.active, r.used.everN, r.used.last7N], [2, 1, 1]);

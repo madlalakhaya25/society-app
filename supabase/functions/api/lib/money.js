@@ -298,7 +298,7 @@ export const adminOtherDecide = onCall(async (req) => {
   return { ok: true, no: o.no };
 });
 
-// 2.91.2: adminLedgerCredits (the one-off "Money added as credit", run on 1 Dec 2026; its button went in 2.32.0) is gone. The
+// 2.91.4: adminLedgerCredits (the one-off "Money added as credit", run on 1 Dec 2026; its button went in 2.32.0) is gone. The
 // crd-… entries it made stay in the ledger and are read as before (ledger.creditEntryId, isCreditMoneyIn).
 
 /**

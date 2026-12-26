@@ -23,7 +23,7 @@ env.files = createFiles({ url, publicUrl: local ? 'http://127.0.0.1:54321' : url
 // because Google sign-in is not available offline.
 env.adminProviders = local ? ['google', 'email'] : ['google'];
 // The nightly backup and slip archive accept only the owner's backup script (BACKUP_CLIENT_IDS: its Google client id,
-// comma-separated if there are several). Not set: refused, and the reply names the id. 2.91.2: the import from the old app
+// comma-separated if there are several). Not set: refused, and the reply names the id. 2.91.4: the import from the old app
 // (/migrate, with FIRST_MIGRATORS, MIGRATE_ON and MIGRATE_CLIENT_IDS) is gone; those secrets are not read any more.
 const ids = (v: string | undefined) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
 env.backupClientIds = ids(Deno.env.get('BACKUP_CLIENT_IDS'));

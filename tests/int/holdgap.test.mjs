@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.23.0: a death while support was on hold, or less than 72 hours after it ended (2.24.0; 48 hours in 2.23.0), is a hard stop.
 // Confirming a payment keeps the hold (ended when the payment reached the app), reporting the death marks a Hold clash at once,
-// approval is refused. (2.91.2: the super admin's one-off rebuild of past holds is gone.) All data is made up.
+// approval is refused. (2.91.4: the super admin's one-off rebuild of past holds is gone.) All data is made up.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, newSid, adminToken, errOf, PDF } from './helpers.mjs';
@@ -64,4 +64,4 @@ test('72 hours: a death 3 days after the hold ended (just inside) is a Hold clas
   assert.ok(!(await readDoc(`${S}/requests/${outside.requestNo}`)).holdClash, '8 Dec: more than 72 hours after, no Hold clash');
 });
 
-// 2.91.2: the one-off rebuild of past holds (adminRebuildHolds, run on 16 Dec 2026) is gone, with its test.
+// 2.91.4: the one-off rebuild of past holds (adminRebuildHolds, run on 16 Dec 2026) is gone, with its test.

@@ -83,7 +83,7 @@ test('a member sends a slip with 6,100 payments: it is received, and a look-alik
   assert.match(p.checks, new RegExp(`Slip picture looks like ${no(6090)} \\(${bp(6090)}, R${75 + (6090 % 7)}\\)`));
 });
 
-test('Insights reads every payment', async () => { // 2.91.2: was the usage page (adminUsage, gone); both read payments the same way
+test('Insights reads every payment', async () => { // 2.91.4: was the usage page (adminUsage, gone); both read payments the same way
   const r = await A.call('adminInsights', { sid: SID });
   assert.strictEqual(r.admins.oldestWaitingHours, 0, 'the slip just sent, past row 5,000, is the one waiting');
 });
