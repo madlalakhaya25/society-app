@@ -52,7 +52,7 @@ function copyCard(x) {
 function resultsHtml() {
   const r = S.copyRes; if (!r) return '';
   return `<div class="card" role="status"><p class="msg ${r.failed ? 'warn' : 'ok'}">${esc(r.summary)}</p>
-    ${r.lines.map((l) => `<p class="${l.ok ? '' : 'bad-t'}">${l.ok ? '✓' : '✗'} ${esc(l.text)}</p>`).join('')}</div>`;
+    ${r.lines.map((l) => `<p class="iline ${l.ok ? 'yes' : 'no'}">${esc(l.text)}</p>`).join('')}</div>`;
 }
 
 /** The list: what it is, the button, then one card per suggestion. */

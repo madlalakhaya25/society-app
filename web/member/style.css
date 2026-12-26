@@ -589,3 +589,13 @@ body.in.quiet #v-home .tiles .tile .ti{font-size:var(--fs-body);color:var(--navy
 .welcome p{margin:var(--s2) 0 0}
 .okcard.backcard .big{display:block}
 #help-band{margin:0 0 var(--s4)}
+/* ---- warm look: start (2.91.6, "Warm hands"; the owner's decision of 26 Dec 2026: the warm look on both sites) ----
+   The colours come from theme.css (warm paper, softer words, a gentler Night sky, the Evening look); the shared pieces (lighter
+   headings, calmer message boxes, the bead loader, the secret code shown as gold beads) are there too. Here only the member pages'
+   own pieces, for every look but Big and clear: a lighter second-button outline, a soft Back button, titles a little lighter. Nothing
+   is added to the quiet Home (a family dealing with a death): no beads, no glow, no movement. */
+:where(:root:not([data-look="clear"])) .btn2{border-color:var(--alt-line)}
+:where(:root:not([data-look="clear"])) .back{background:var(--soft);border-color:transparent}
+:where(:root:not([data-look="clear"])) .tile .ti{font-weight:750}
+:where(:root:not([data-look="clear"])) :is(.owecard .big,.okcard .big,.amt,.receipt){font-weight:750}
+/* ---- warm look: end ---- */

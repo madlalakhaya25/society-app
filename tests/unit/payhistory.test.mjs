@@ -192,12 +192,12 @@ test('members never read the robot ask (reads.js), and the app never calls an AI
 test('the closed fold-out: P number, BP number, amount, paid date and the badges; the history and the robot line', () => {
   const x = { no: 'P-0762', bp: 'BP-0042', amount: 150, paidOn: '2026-12-10', member: 'Made Up', file: 'slip.jpg' };
   const s = foldSummary(x, { warn: 2, held: true, bank: true });
-  for (const bit of ['<b>P-0762</b>', 'BP-0042', 'R150', 'Paid ', '⚠', 'Held', 'In the bank', 'data-wno="P-0762"']) assert.ok(s.includes(bit), bit);
+  for (const bit of ['<b>P-0762</b>', 'BP-0042', 'R150', 'Paid ', 'ic-warn', 'Held', 'In the bank', 'data-wno="P-0762"']) assert.ok(s.includes(bit), bit);
   assert.ok(!s.includes('Made Up'), 'the name is on the open card, not the closed row');
   assert.match(foldSummary(x, {}), /robotasked" hidden/);
   assert.strictEqual(warnChip(0), '');
   assert.strictEqual(histPointer(0, 1), '');
-  assert.match(histPointer(2, 1), /data-histgo="1" aria-label="2 warnings: see Payment history">⚠ 2 warnings</);
+  assert.match(histPointer(2, 1), /data-histgo="1" aria-label="2 warnings: see Payment history"><svg class="i iw" aria-hidden="true"><use href="#ic-warn"\/><\/svg>2 warnings</);
   const h = { warnings: [{ kind: 'amount', text: 'R150 confirmed, paid 3 days before (P-0760)' }], payments: [{ no: 'P-0760', paidOn: '2026-12-07', amount: 150, status: 'confirmed', paid: ['L-0010', 'REG'], credit: 75 }],
     morePayments: 4, credit: 75, credits: [{ amount: -75, reason: 'Used for L-0010', at: '2026-12-08T08:00:00Z' }], moreCredits: 0, owes: [], owesTotal: 0 };
   const html = historyHtml(h, 3);

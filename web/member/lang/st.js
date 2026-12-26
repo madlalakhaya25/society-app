@@ -884,6 +884,8 @@ export default {
   "Shweshwe indigo": "Shweshwe ea indigo",
   "Night ember": "Mashala a bosiu",
   "Big and clear": "E kgolo e hlakileng",
+  // 2.91.6: the Evening look (warm, dim paper for after sunset). DRAFT for first-language review.
+  "Evening": "Mantsiboya",
   // The next of kin takes over when the main member died. DRAFT for first-language review.
   "The main member on this membership has changed. Please open the page again.": "Setho se ka sehloohong sa bosetho bona se fetohile. Ka kopo bula leqephe hape.",
   "Sawubona": "Dumela",

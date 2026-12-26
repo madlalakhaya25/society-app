@@ -1760,7 +1760,8 @@ function thanksLink(societyName, member, payment) {
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
 export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdsShown, saShort };
 /*  2.63.0: Shweshwe indigo, Night ember and Big and clear added beside the first three (ui.js LOOKS on both sites). */
-export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'ember', 'clear'];
+/*  2.91.6: Evening (warm, dim paper for after sunset), chosen by a person, never by itself. */
+export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'evening', 'ember', 'clear'];
 /** 2.60.0: the loaders a super admin can choose for the society (the moving picture while a page loads, ui.js LOADERS on both
  *  sites). Bead ring is the one the app always had, so nothing changes until one is chosen. */
 /*  2.63.0: Community circle, Gathering gold and Motto ring added beside the six. */

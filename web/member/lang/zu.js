@@ -884,6 +884,8 @@ export default {
   "Shweshwe indigo": "Ishweshwe le-indigo",
   "Night ember": "Amalahle asebusuku",
   "Big and clear": "Okukhulu nokucacile",
+  // 2.91.6: the Evening look (warm, dim paper for after sunset). DRAFT for first-language review.
+  "Evening": "Kusihlwa",
   // The next of kin takes over when the main member died. DRAFT for first-language review.
   "The main member on this membership has changed. Please open the page again.": "Ilungu eliyinhloko lalobu bulungu selishintshile. Sicela uvule ikhasi futhi.",
   "Sawubona": "Sawubona",

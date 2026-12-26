@@ -6,6 +6,7 @@ import { esc, fmtWhen, fmtDate } from './format.js';
 import { S, $, full } from './state.js';
 import { view, back, loading, run, toast } from './shell.js';
 import { icon } from './ui.js';
+import { beadIcon } from './beads.js';
 import { casesHtml, affected, affectedHtml } from './casetext.js';
 
 /** What an admin does about each check that failed: calm, plain steps. */
@@ -75,7 +76,7 @@ export function moneyLineHtml() {
   if (!full() || !S.moneyCheck || S.moneyCheck.failedToLoad) return '';
   const l = moneyLine(S.moneyCheck.check);
   if (!l.red) return '';
-  return `<button type="button" data-go="${l.go}" class="mcline"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${esc(l.go === 'bankgap' ? 'Bank and fixes' : 'Money check')}<small>${esc(l.text.replace(/^(Money check|Bank and fixes): /, ''))}</small></span><span class="badge ${l.serious ? 'red' : 'amber'}"${l.serious ? ` aria-label="${l.count}, serious"` : ''}>${l.count}</span></button>`;
+  return `<button type="button" data-go="${l.go}" class="mcline"><span class="tic" aria-hidden="true">${beadIcon('bank')}</span><span class="tl">${esc(l.go === 'bankgap' ? 'Bank and fixes' : 'Money check')}<small>${esc(l.text.replace(/^(Money check|Bank and fixes): /, ''))}</small></span><span class="badge ${l.serious ? 'red' : 'amber'}"${l.serious ? ` aria-label="${l.count}, serious"` : ''}>${l.count}</span></button>`;
 }
 
 /** The page: every check that found something, with its numbers and what to do; the ones that passed in one card. */

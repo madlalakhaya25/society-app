@@ -141,12 +141,12 @@ function approvalsLine() {
   const c = full() && S.approvals ? approvalsLeft(S.approvals.counts) : null;
   if (!c) return '';
   const { n, sub } = c;
-  return `<button type="button" data-go="inbox" aria-label="${esc(`Approvals${n ? `: ${n} waiting` : ''}. ${sub}`)}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">Approvals<small>${esc(sub)}</small></span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
+  return `<button type="button" data-go="inbox" aria-label="${esc(`Approvals${n ? `: ${n} waiting` : ''}. ${sub}`)}"><span class="tic" aria-hidden="true">${beadIcon('check')}</span><span class="tl">Approvals<small>${esc(sub)}</small></span>${n ? `<span class="badge">${n}</span>` : ''}</button>`;
 }
 /** "R75 · L-0123 · 12 still owe": one line per open contribution, opening Remind today. */
 function callLines() {
   if (!full() || !S.openCalls) return '';
-  return S.openCalls.list.map((c) => `<button type="button" class="callline" data-go="todo" data-tab="remind"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-coins"/></svg></span><span class="tl">${esc(R(c.amount))} · ${esc(c.id)}${c.owe != null ? ` · ${c.owe} still owe` : ''}<small>Remind today ›</small></span></button>`).join('');
+  return S.openCalls.list.map((c) => `<button type="button" class="callline" data-go="todo" data-tab="remind"><span class="tic" aria-hidden="true">${beadIcon('coin')}</span><span class="tl">${esc(R(c.amount))} · ${esc(c.id)}${c.owe != null ? ` · ${c.owe} still owe` : ''}<small>Remind today</small></span></button>`).join('');
 }
 // 2.32.0: the red labels say what they mean ("Support was on hold", "Names do not match"); the same counts as before.
 const pills = (r) => `${r.clash ? `<span class="pill">Support was on hold${r.clash > 1 ? ` (${r.clash})` : ''}</span> ` : ''}${r.hold ? `<span class="pill">Names do not match${r.hold > 1 ? ` (${r.hold})` : ''}</span> ` : ''}`;
@@ -176,9 +176,9 @@ function paintRows() {
   const pre = r0 ? nextPreview(r0.key) : '', more = approvalsLine() || doorsHtml(); // 2.89.0: "Nothing is waiting" only when that is so
   const nextCard = r0 ? `<div class="card nextup"><p class="nxk">Next thing to do</p><h2>${esc(r0.label)}</h2><p class="muted nxn">${pills(r0)}${esc(nextCount(r0))}</p>
       ${pre ? `<p class="nxp">${pre}</p>` : r0.sub ? `<p class="muted nxs">${esc(r0.sub)}</p>` : ''}
-      <button class="btn nxgo" type="button" data-go="todo" data-tab="${r0.key}">Start with the next one ›</button></div>`
+      <button class="btn nxgo" type="button" data-go="todo" data-tab="${r0.key}">Start with the next one${icon('chev', 'i ich')}</button></div>`
     : S.restWait ? `<div class="card">${loading('Checking what else is waiting…')}</div>`
-    : `<div class="card alldone">${markSvg()}<b>${more ? 'Your lists are done' : 'All done for today'}</b><p class="muted">${more ? 'Only what is named on this page still waits.' : 'Nothing is waiting.'} Thank you, ${esc(first(S.me.name))}.</p></div>`;
+    : `<div class="card alldone">${markSvg()}<b>${more ? 'Your lists are done' : 'All done for today'}</b><p class="muted">${more ? 'Only what is named on this page still waits.' : 'Nothing is waiting.'} Thank you, ${esc(first(S.me.name))}.${more ? '' : ' Go and rest.'}</p></div>`;
   const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines();
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
@@ -233,14 +233,14 @@ export function renderTodo() {
     box.innerHTML = supportHtml(S.todo.requests || [], !phone.length && !onward.length && !kin.length); wireFolds(box);
     if (post) post.innerHTML = (onward.length ? partHead('onward', 'Family payment proof', onward.length) + onwardHtml(a) : '')
       + (kin.length ? partHead('kin', 'Main member passed away', kin.length) + kinTodo(kin) : '')
-      + (!full() ? '<button class="btn alt" type="button" data-go="topay">Approved and finished requests ›</button>' : '');
+      + (!full() ? `<button class="btn alt" type="button" data-go="topay">Approved and finished requests${icon('chev', 'i ich')}</button>` : '');
     flagsInto(post, { place: 'requests' }); // 2.84.2: certificates, family additions and family payment proof Claude flagged
     return;
   }
   if (S.tab === 'payments') paintCopies(post);
   const list = S.todo[S.tab] || [];
   // A code just made stays on the list (with its WhatsApp button) even when no request is left open: it still has to be sent.
-  if (!list.length) { box.classList.remove('splitmode'); box.innerHTML = S.tab === 'payments' && (S.todo.copies || []).length ? '' : empty(); return; }
+  if (!list.length) { box.classList.remove('splitmode'); box.innerHTML = S.tab === 'payments' && (S.todo.copies || []).length ? '' : empty(S.tab === 'payments' ? 'Every payment is checked. Siyabonga.' : ''); return; }
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
@@ -369,7 +369,7 @@ export function wireFolds(box) { box.querySelectorAll('details[data-fold]').forE
 export function paintNext() {
   const box = $('todonext'); if (!box) return;
   const rows = rowsNow(), next = nextList(rows, S.tab), r = rows.find((x) => x.key === next);
-  box.innerHTML = r ? `<button class="btn alt" type="button" data-go="todo" data-tab="${r.key}">Next: ${esc(r.label)} (${r.n}) ›</button>`
+  box.innerHTML = r ? `<button class="btn alt" type="button" data-go="todo" data-tab="${r.key}">Next: ${esc(r.label)} (${r.n})${icon('chev', 'i ich')}</button>`
     : isOther(S.tab) ? '<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="more">Back to More</button>'
       : `<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="todo">Back to To do</button>`;
 }
