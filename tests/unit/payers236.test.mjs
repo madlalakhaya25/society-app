@@ -194,7 +194,7 @@ test('a payment confirmed: an own-name payer of no other member is linked at onc
   assert.ok(logs().some((l) => l.action === 'Payer link removed'));
 });
 
-test('2.91.4 review: the own-name link refused in its save (another admin decided it first) stays a suggestion, and nothing throws', async () => {
+test('2.91.8 review: the own-name link refused in its save (another admin decided it first) stays a suggestion, and nothing throws', async () => {
   docs = { ...docs };
   for (const k of Object.keys(docs)) if (k.startsWith(`${S}/payerLinks/`) || k.startsWith(`${S}/payers/`)) delete docs[k];
   docs[`${S}/payments/P-0101`] = { no: 'P-0101', bp: 'BP-0005', amount: 75, status: 'confirmed', paidOn: '2026-12-18', from: 'Bank statement: Payment Received: Bp0005 A Pretend' };

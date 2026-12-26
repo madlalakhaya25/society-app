@@ -42,7 +42,7 @@ test('an undone payment re-opened and confirmed again (2.15.0): each round has i
   assert.strictEqual(L.ledgerTotals([...all, back2]).balance, 0);
 });
 
-// 2.91.4 (the review of #357): adminLedgerCredits and creditEntry are gone, but the crd-… entries they wrote on 1 Dec 2026 stay. Made-up
+// 2.91.8 (the review of #357): adminLedgerCredits and creditEntry are gone, but the crd-… entries they wrote on 1 Dec 2026 stay. Made-up
 // entries in the shape creditEntry wrote: they count in the totals, and the ledger check never reports them as extra.
 test('old money-added-as-credit entries (crd-…) still count in the totals and are never extra', () => {
   const at = new Date('2026-12-01T08:00:00Z');

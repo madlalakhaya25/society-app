@@ -18,7 +18,7 @@ export const STATUS = {
  *   db      document store (store.js)
  *   files   { upload(path, bytes, type), signedUrl(path, seconds) }
  *   secret  async (name) => server secret kept in the database vault
- *   backupClientIds (2.29.0)  who may use /backup and /archive (migrate.js; 2.91.4: /migrate is gone)
+ *   backupClientIds (2.29.0)  who may use /backup and /archive (migrate.js; 2.91.8: /migrate is gone)
  *   local (2.64.0)  true only on the local test stack (index.ts)
  *   waitUntil (2.78.0)  keeps the function running for a promise after the answer was sent (index.ts); null in the unit tests
  */

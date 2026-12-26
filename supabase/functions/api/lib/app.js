@@ -2,7 +2,7 @@
 // The api: one HTTPS endpoint for both sites.
 //   POST /api          { fn, data }   -> { result } or { error: { code, message } }
 //   POST /api/backup, /api/archive  (the owner's backup script only, signed with their Google identity; migrate.js)
-//   2.91.4: /api/migrate (the import from the old app, off since 2.29.0) is gone.
+//   2.91.8: /api/migrate (the import from the old app, off since 2.29.0) is gone.
 // Members send their session token in "x-member-token"; admins send their sign-in token as
 // "Authorization: Bearer ...". Claude (the robot, robot.js) sends its key in "x-robot-key".
 // Nobody else can do anything except sign in.

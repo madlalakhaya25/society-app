@@ -2,7 +2,7 @@
 // 2.23.0, the owner's decision of 16 Dec 2026: a death while support was on hold, or less than 72 hours after the hold ended, is a
 // hard stop (48 hours in 2.23.0, 72 since 2.24.0, the same day), counted from the day the member was put on hold. Every hold is
 // kept (rules.endHold); it ends when the payment REACHED THE APP; holds the app lifted itself are void; an undone payment puts the hold back; the stop is found when the death is reported
-// (Hold clash); past holds were rebuilt from the log once (2.23.0; the one-off and holds.js went in 2.91.4). The member pages say when
+// (Hold clash); past holds were rebuilt from the log once (2.23.0; the one-off and holds.js went in 2.91.8). The member pages say when
 // support is back.
 // All names, numbers and dates are made up.
 import test from 'node:test';

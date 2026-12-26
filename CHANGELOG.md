@@ -2,7 +2,7 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
-## [2.91.4] - 2026-12-26
+## [2.91.8] - 2026-12-26
 
 **Server clean-up: unused actions taken out** (the owner, 26 Dec 2026: cut what is not used; the feature audit, section 5).
 Nobody notices anything: no page, no tool and not Claude called these. No rule, limit, check or record changed, and nothing in the

@@ -147,4 +147,4 @@ test('nobody reads the ledger through the general read', async () => {
   assert.match(await errOf(A.read({ parent: `societies/${SID}/others` })), /./);
 });
 
-// 2.91.4: the one-off "Money added as credit" (adminLedgerCredits, run on 1 Dec 2026) is gone, with its test.
+// 2.91.8: the one-off "Money added as credit" (adminLedgerCredits, run on 1 Dec 2026) is gone, with its test.

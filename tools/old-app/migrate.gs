@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Khaya Madlala. All rights reserved.
  *
- * 2.91.4: the new app's /migrate route was removed (the import was off since 2.29.0). This script no longer works; it is kept
+ * 2.91.8: the new app's /migrate route was removed (the import was off since 2.29.0). This script no longer works; it is kept
  * for the record only.
  *
  * Copy Busizwe Phuthuma from the old Google Sheets app into the new app.

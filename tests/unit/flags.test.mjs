@@ -104,7 +104,7 @@ test.beforeEach(() => {
   env.db = memDb(docs);
 });
 
-test('adminFlags: full admins only; what an admin said before is still shown (2.91.4: saying it went with adminFlagReview)', async () => {
+test('adminFlags: full admins only; what an admin said before is still shown (2.91.8: saying it went with adminFlagReview)', async () => {
   await assert.rejects(adminFlags(as(L, {})), /full admin|Full admins|permission/i);
   const r = await adminFlags(as(A, {}));
   assert.deepStrictEqual(r.flags.map((f) => [f.key, f.status]), [['linked:BP-0901+BP-0902', 'open']]);

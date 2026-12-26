@@ -78,7 +78,7 @@ test('family list: members fill it in directly the first time; then it closes un
   assert.strictEqual((await readDoc(`societies/${SID}/stats/roster`)).list.find((e) => e.bp === 'BP-0001').fam, 3);
 });
 
-// 2.91.4: the WhatsApp work list (adminSendList, adminSendInvite, adminMarkSent) is gone; its screen went in 2.9.0.
+// 2.91.8: the WhatsApp work list (adminSendList, adminSendInvite, adminMarkSent) is gone; its screen went in 2.9.0.
 
 test('weekly summary and contribution reminder ticks', async () => {
   const { text } = await A.call('adminWeekly', { sid: SID });

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The weekly summary, the "people listed twice" worklist and contribution reminder ticks, as in the old app.
-// 2.91.4: the WhatsApp work lists (invites with a sign-in link, family-list reminders: adminSendList, adminSendInvite, adminMarkSent)
+// 2.91.8: the WhatsApp work lists (invites with a sign-in link, family-list reminders: adminSendList, adminSendInvite, adminMarkSent)
 // are gone; their screen went in 2.9.0. Members' invite and familyRemindedAt fields are left as they are.
 import * as codes from './codes.js';
 import * as rules from './rules.js';

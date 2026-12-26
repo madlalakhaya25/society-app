@@ -108,7 +108,7 @@ test('the backup copy is only for a society owner signed in with Google', async 
   assert.strictEqual(r2.status, 401, 'an app sign-in is not a Google identity token');
   const r3 = await fetch(`${URL_}/functions/v1/api/archive`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[FULL]}` }, body: JSON.stringify({ sid: S, op: 'list' }) });
   assert.strictEqual(r3.status, 401, 'slip archive needs the owner signed in with Google');
-  // 2.91.4: the import from the old app (/migrate) is gone, whoever asks.
+  // 2.91.8: the import from the old app (/migrate) is gone, whoever asks.
   const r4 = await fetch(`${URL_}/functions/v1/api/migrate`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[FULL]}` }, body: JSON.stringify({ sid: S, mode: 'check' }) });
   assert.strictEqual(r4.status, 404);
   assert.match((await r4.json()).error.message, /Unknown action/);
