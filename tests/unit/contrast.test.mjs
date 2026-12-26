@@ -68,6 +68,8 @@ const PAIRS = [
   // 2.94.0: a support request stopped by a hold: the red and navy bars, the words under them, and the timeline's colours on its card
   // (the gap is pale, so it has a line round it in the hold's colour)
   ['--card', '--bad', 4.5], ['--text', '--bad-bg', 4.5], ['--tl-hold', '--card', 3], ['--tl-back', '--card', 3],
+  // 2.95.0: the bead icons' thread on their soft fill and on the tile
+  ['--bd-n', '--bd-t', 3], ['--bd-b', '--bd-t', 3], ['--bd-n', '--bd-c', 3], ['--bd-k', '--bd-m', 3], ['--bd-n', '--tic-bg', 3], ['--bd-b', '--tic-bg', 3],
 ];
 
 for (const [look, vars] of Object.entries(LOOKS)) {

@@ -5,10 +5,10 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **26 Dec 2026**, evening. Live: **2.93.4** (PR #376, a support request says each stop once), merged and deployed 26 Dec 2026.
+Last updated: **26 Dec 2026**, evening. Live: **2.94.0** (PR #378, the hold timeline), merged 26 Dec 2026. Open: **2.95.0** (PR #379, thread icons).
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
-- 2.94.0 hold timeline (`claude/hold-timeline`): built, PR #378, open. 2.95.0 thread icons (`claude/thread-icons`) and 2.96.0 navy pop-ups
+- 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): built, PR #379, open. 2.96.0 navy pop-ups
   (`claude/popups`): being built in the first profile, which also merges them, in that order.
 - 2.98.0 laptop layout for the admin site (`claude/laptop-admin`) and 2.99.0 for the member site (`claude/laptop-member`): also in the first
   profile (the owner, 26 Dec, evening).
@@ -18,6 +18,7 @@ Last updated: **26 Dec 2026**, evening. Live: **2.93.4** (PR #376, a support req
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
+| 2.94.0 | #378 | A request stopped by a hold: a clear stop and the dates as a timeline |
 | 2.93.4 | #376 | A support request says each stop once, with the dates of the hold |
 | 2.93.3 | #371 | Claude's seen marks: only those that need a decision, several at once |
 | 2.93.2 | #370 | "Not right" back on Claude's proposals page |
@@ -58,7 +59,7 @@ Last updated: **26 Dec 2026**, evening. Live: **2.93.4** (PR #376, a support req
 - Switch off "Super admin confirms alone" once 2 clean statements in a row.
 
 **Coming:**
-- The new look, 2.94.0 to 2.98.0 (above).
+- The new look, 2.95.0 to 2.99.0 (above).
 - Tidier screens: remaining UX items (move once-only tools, reason chips, remove noticeView).
 - Release 7: remove clean-up screens after 2 clean statements.
 - 31 Jan decisions: on-hold choices, Extra time, buddy/pay link, boost pot.
@@ -92,7 +93,8 @@ The reminder to a member **on hold** has no pay-ahead tip (`remindmsg.js`, 2.78.
 ## 1. What shipped on 22–23 Dec (newest first; details in CHANGELOG.md)
 | Version | PR | What |
 |---|---|---|
-| 2.94.0 | #378 (open) | **A request stopped by a hold: a clear stop and a timeline** (the owner, 26 Dec 2026: "yes build both, family sees it only after rejection"; no rule changed). `holdline.js` (one copy on each site, `copies.test`): `holdLine` works out the days and shares by the server's rule (`rules.holdWindow`, `holdtext.backFrom`; tested over many holds), `holdLineHtml` draws it; look in `theme.css` `.hbox`/`.hline`, tokens `--tl-*`. Admin: `holds.js` `badLines` now gives `kind` (hold, wait, names, hard, ''), `deathHold` picks the hold from `x.holds`; `holdspan.js` (one copy on the server and the admin site) joins holds that overlap or touch into one stretch for `deathHold` and `rules.holdDates`, never for what is stopped; `todoitems.js checksHtml` red bar, gold "Please check", folded passed checks. Server: `adminUpdateRequest` keeps `rejectedFor: 'hold'` only when the reason is `rules.HOLD_REASON` (the same words as `reasons.js`) and `rules.holdDates` finds a hold at that moment; `memberRequestView` then adds `why: 'hold'`, `died`, `hold { since, until, again }`, worked out from the member's holds when they look. Tests: `unit/holdline`, `unit/holdgap`, `unit/badlines`. |
+| 2.95.0 | #379 (open) | **Bead icons are beads on a thread** (the owner's choice of 26 Dec 2026). Look only; no rule, route, word or server change. `beads.js ICONS` (both copies) holds fixed places on a 44 x 44 drawing: `fill` (soft shapes as SVG paths) and `beads` (strings of `x,y`, radius 1.45, a few gold ones 2.2 to 2.6), worked out once, never measured on the phone. `beadIcon(name, { big, cls })` is as before; `iconBeads` now gives `{ w, h, fill, beads: [{ x, y, r, colour }] }` (`cards.js beadsOn` draws it on the after-death picture, its last value is now the width in px). Soft fills are four colours per look in `theme.css` (`--bd-t` blue, `--bd-c` cream, `--bd-m` green, `--bd-f` flame; `--bd-w` is gone); on the quiet Home's dark card `.qhero` sets its own. The other bead pieces are unchanged. One drawing for all sizes: the smallest use is 36px, and it still reads at 24px. Tests: `unit/beadicons` (every icon there, no two beads touch, inside the drawing), `unit/contrast` (beads on their fills and tiles) |
+| 2.94.0 | #378 | **A request stopped by a hold: a clear stop and a timeline** (the owner, 26 Dec 2026: "yes build both, family sees it only after rejection"; no rule changed). `holdline.js` (one copy on each site, `copies.test`): `holdLine` works out the days and shares by the server's rule (`rules.holdWindow`, `holdtext.backFrom`; tested over many holds), `holdLineHtml` draws it; look in `theme.css` `.hbox`/`.hline`, tokens `--tl-*`. Admin: `holds.js` `badLines` now gives `kind` (hold, wait, names, hard, ''), `deathHold` picks the hold from `x.holds`; `holdspan.js` (one copy on the server and the admin site) joins holds that overlap or touch into one stretch for `deathHold` and `rules.holdDates`, never for what is stopped; `todoitems.js checksHtml` red bar, gold "Please check", folded passed checks. Server: `adminUpdateRequest` keeps `rejectedFor: 'hold'` only when the reason is `rules.HOLD_REASON` (the same words as `reasons.js`) and `rules.holdDates` finds a hold at that moment; `memberRequestView` then adds `why: 'hold'`, `died`, `hold { since, until, again }`, worked out from the member's holds when they look. Tests: `unit/holdline`, `unit/holdgap`, `unit/badlines`. |
 | 2.93.4 | #376 | **A support request says each stop once** (page only, admins only; no rule, stored check or server word changed). Pure `web/admin/holds.js` `badLines` builds the red box for `todoitems.js` `checksHtml`: one bold line per hold (from `holdClash.lines`, else the checks, else the general `CLASH_TOP`), the waiting period once (`waitBlock` and the same check were both shown), then the names, then the other checks in order. `.checks.il` in `style.css` puts back the padding `theme.css` took off. Test: `unit/badlines`. |
 | 2.93.3 | #371 | **Claude's seen marks: fewer, and several at once.** `money.js pendingMarks` (used by `adminWaitingMoney` and `adminSeenPending`) leaves out a mark whose confirmed payment `banked.seenIn` already counts by a bank line (`bankLineNos`); list only, the mark stays, so an untied payment is listed again; to-check payments always listed; lines and deposits read by `keptData` with a few fields, not at all without a confirmed mark. `adminSeenDecide` takes `nos` (Yes only, step required, `SEEN_MANY` accept 25 / confirm 10, a to-check payment refused in a list), each through `decideMark` (the same save, `seenStepBlock` and log line as one). Page: `aprows.markRow` gives a mark this admin can take a step on an inbox-shaped `r` (key `seen:P-…`), so the tick box, Tick all, Accept all and the bar work as for the inbox (`approvals.tickRows`); `apbatch.batchesOf` never puts marks and inbox rows in one call, `nightcheck.seenMany` sends them; never in Turn down. Tests: `unit/seenbulk` (runs the page itself with a small stand-in for the browser). **Known, not changed:** a confirmed mark on cash handed to an admin still does not count for the payout cap (`isCash`; it needs its deposit linked), though the page says it counts |
 | 2.93.2 | #370 | **"Not right" restored on proposals page** for waiting proposals (2.93.1 removed it; owner asked for it back). |
@@ -308,7 +310,7 @@ rejecting: any other reason, or a typed one, shows only "Not approved".
   7 remove the clean-up screens after 2 clean statements.
 - The warm look ("Warm hands") goes on both sites, admin and member. An "Evening" look (warm, dim paper) is by choice in the looks list,
   never automatic.
-- Icons: bead icons lead (bead icons on every To do tile; one line icon set at 2.2 stroke for menus and buttons; drawn icons, not text symbols).
+- Icons: bead icons lead, drawn as beads on a thread since 2.95.0 (bead icons on every To do tile; one line icon set at 2.2 stroke for menus and buttons; drawn icons, not text symbols).
 - Beads: all 8 bead accents (gold bead badges; the menu shows the warm pill plus three beads under the chosen item; section beads on To do
   and More; a bead string on Next thing to do; a bead ring when empty; the bead loader; PIN beads; the done glow). Never on money rows,
   forms, warnings, deaths, families, name holds, on hold or rejections (also in the `society-facts` skill).

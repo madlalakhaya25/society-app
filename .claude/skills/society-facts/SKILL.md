@@ -271,6 +271,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 ## Beads (the look of the sites)
 - The owner's decision of 26 Dec 2026: bead icons lead, and all 8 bead accents are used (gold bead badges, the menu's pill plus three
   beads, section beads, a bead string on Next thing to do, a bead ring when a list is empty, the bead loader, PIN beads, the done glow).
+- The owner's decision of 26 Dec 2026 (2.95.0): every bead icon, big or small, is **beads on a thread**: small even beads along the real
+  outline, over a soft filled shape, with a few gold beads. Never the old square grid of beads. The muted candle stays quiet (blue and gold).
 - **Never on** money rows, forms, warnings, deaths, families, name holds, on hold or rejections.
 
 ## Words
