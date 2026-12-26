@@ -11,7 +11,8 @@ changed: what can be approved, who must approve and the 72 hours are as before.
 ### Added
 - **To do > Support requests:** one red bar, "This cannot be approved", with everything that stops it said once. For a support hold a
   timeline shows on hold, the 72-hour gap and support back, a line on the day of the death, and each date in words. Two holds that both
-  stop it: the timeline of the last one and a line for the other. A request without the hold's times shows the words as before.
+  stop it: the timeline of the last one and a line for the other. Holds that overlap or touch are one time on hold, for the admins and
+  the member (`holdspan.js`), so support never shows as back while another hold is on. A request without the hold's times shows the words as before.
 - **The member's own request (Report a death > Your requests)**, only when it was rejected and the admin chose "On hold, or less than 72
   hours after a hold" while a hold still stops that death: a calm navy notice, "We could not approve this request", why, the same timeline,
   what happens now and WhatsApp an admin. The quiet Home says it in two sentences with "See my request". No contribution number, no

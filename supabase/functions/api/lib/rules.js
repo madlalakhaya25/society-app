@@ -5,6 +5,7 @@ import { certNameCheck, similarName, personKey } from './names.js';
 import { familyPartsView, partsOf } from './parts.js';
 import * as waiting from './waiting.js';
 import * as claim from './claim.js';
+import { deathStretch } from './holdspan.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const DAY = 864e5;
@@ -1689,41 +1690,34 @@ function holdWindow(h) {
 }
 
 /**
- * The holds that stop a death on dod (yyyy-mm-dd):
- *   - now: the current hold (member.onHold): from the day it began (holdFrom), open-ended;
- *   - past: any past hold in member.holds (not void) whose window (holdWindow) holds the date of death.
+ * The hold stops for a death on dod (yyyy-mm-dd), as the admins read them (requestReview puts each in stop and warn):
+ *   - the current hold (member.onHold): from the day it began (holdFrom), open-ended;
+ *   - any past hold in member.holds (not void) whose window (holdWindow) holds the date of death.
  */
-function stoppingHolds(member, dod) {
-  const h = member && member.onHold, d = String(dod);
-  return { now: h && whenMs(h.since) && d >= holdFrom(whenMs(h.since)) ? h : null,
-    past: (member && Array.isArray(member.holds) ? member.holds : []).filter((p) => { const w = holdWindow(p); return !!w && d >= w.from && d <= w.to; }) };
-}
-
-/**
- * 2.94.0: the one hold a family is shown for a death it stopped, or null when none does: the one that began last. { since, until,
- * again } in ms: until 0 while it is still on; again: when the next hold began, if that was before support was back (else 0).
- */
-function holdDates(member, dod) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(dod || ''))) return null;
-  const s = stoppingHolds(member, dod);
-  if (s.now) return { since: whenMs(s.now.since), until: 0, again: 0 };
-  const h = s.past.sort((a, b) => whenMs(b.since) - whenMs(a.since))[0];
-  if (!h) return null;
-  const since = whenMs(h.since), until = Math.max(whenMs(h.until), since), back = saDay(until + HOLD_GAP_MS + DAY);
-  const later = [...member.holds.filter((p) => holdWindow(p)), ...(member.onHold ? [member.onHold] : [])].map((p) => whenMs(p.since)).filter((t) => t > until && holdFrom(t) <= back);
-  return { since, until, again: later.length ? Math.min(...later) : 0 };
-}
-
-/** The hold stops for a death on dod (stoppingHolds), as the admins read them (requestReview puts each in stop and warn). */
 function holdStops(member, dod, now = Date.now()) {
-  const out = [], year = new Date(now + 2 * 36e5).getUTCFullYear(), { now: h, past } = stoppingHolds(member, dod);
-  if (h) {
+  const out = [], year = new Date(now + 2 * 36e5).getUTCFullYear();
+  const h = member && member.onHold;
+  if (h && whenMs(h.since) && String(dod) >= holdFrom(whenMs(h.since))) {
     out.push(`SUPPORT WAS ON HOLD on the date of death (${holdIds(h).join(', ') || 'unpaid contribution'}: on hold since ${saShort(whenMs(h.since), true, year)}, still on hold)`);
   }
-  for (const p of past) {
+  for (const p of (member && Array.isArray(member.holds) ? member.holds : [])) {
+    const w = holdWindow(p);
+    if (!w || String(dod) < w.from || String(dod) > w.to) continue;
     out.push(`SUPPORT WAS ON HOLD on the date of death, or the hold ended less than ${HOLD_GAP_HOURS} hours before the death (${holdIds(p).join(', ') || 'unpaid contribution'}: on hold ${saShort(whenMs(p.since), false, year)} to ${saShort(whenMs(p.until), true, year)})`);
   }
   return out;
+}
+
+/**
+ * 2.94.0: when support was on hold, for the family of a death a hold stopped (the same deaths as holdStops), or null when none did.
+ * { since, until, again } in ms: until 0 while it is still on; again: when support went on hold again before it was back (else 0).
+ * Holds that overlap or touch count as one stretch (holdspan.js), so a hold's end is never shown as the day support came back while
+ * another hold was on.
+ */
+function holdDates(member, dod) {
+  const past = (member && Array.isArray(member.holds) ? member.holds : []).filter((h) => holdWindow(h)).map((h) => ({ since: whenMs(h.since), until: whenMs(h.until) }));
+  const s = deathStretch(member && member.onHold ? [...past, { since: whenMs(member.onHold.since), until: 0 }] : past, dod, HOLD_GAP_MS);
+  return s && { since: s.since, until: s.until, again: s.again };
 }
 
 /** How many days after a hold ended a death still gets a second look (2.26.0). */

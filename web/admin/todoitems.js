@@ -915,11 +915,11 @@ const HOLD_PILL = ' <span class="pill">Names do not match</span>';
 /** The red "Support was on hold" label (2.23.0; 2.32.0: was "Hold clash"): on hold on the date of death, or the hold ended less than 72 hours before it. */
 const CLASH_PILL = ' <span class="pill">Support was on hold</span>';
 /** 2.94.0: on a request rejected because support was on hold (rejectedFor 'hold'): what the family can see now. */
-const HOLD_SEEN = 'The family can see the dates of the hold on their request (Report a death, Your requests).';
+const HOLD_SEEN = 'The dates of the hold were added to this request. The member sees them when signed in (Report a death, Your requests).';
 /** The member's holds when the death was reported (2.23.0, kept on the request), compact, under the checks. 2.94.0: not the ones the red box says. */
 function holdsHtml(x) {
-  const d = deathHold(x), said = d ? [d.hold, ...d.also] : [], list = (Array.isArray(x.holds) ? x.holds : []).filter((h) => !said.includes(h));
-  return list.length ? `<div class="holdsbox"><p class="muted"><b>${d ? 'Other support holds' : 'Support holds'}</b> (the end is when the payment reached the app; a death up to 72 hours later is still stopped)</p>${holdsList(list, esc)}</div>` : '';
+  const d = deathHold(x), said = d ? d.said : [], list = (Array.isArray(x.holds) ? x.holds : []).filter((h) => !said.includes(h));
+  return list.length ? `<div class="holdsbox"><p class="muted"><b>${d && d.of.length === 1 ? 'Other support holds' : 'Support holds'}</b> (the end is when the payment reached the app; a death up to 72 hours later is still stopped)</p>${holdsList(list, esc)}</div>` : '';
 }
 /**
  * The ✗ and ✓ on a request card, problems first (2.18.0). 2.94.0 (the owner, 26 Dec 2026: "the timeline thing, with clear stop"):

@@ -2115,14 +2115,14 @@ const holdOf = (r) => holdDays({ since: msOf(r.hold.since), until: msOf(r.hold.u
 const holdWhy = (r) => ((holdOf(r) || {}).state === 'gap' ? t('The death was in the 72-hour gap after the hold. Your family’s support was not back yet.') : t('Your family’s support was on hold on the day of the death.'));
 function holdStopHtml(r) {
   const l = holdOf(r), p = (x) => `<p>${esc(x)}</p>`;
-  const long = (v) => shortDay(v), day = (v) => long(v).replace(/^[^,]*, /, ''), short = (v) => day(v).replace(/ \d{4}$/, ''); // "Sun, 20 Dec", "20 Dec", and never a year on the line
+  const long = (v) => shortDay(v).replace(/(\d) (?=\D)/, '$1\u00a0'), day = (v) => long(v).replace(/^[^,]*, /, ''), short = (v) => day(v).replace(/ \d{4}$/, ''); // "Sun, 20 Dec", "20 Dec", and never a year on the line; the day and its month stay together
   let line = '';
   if (l) {
     const death = day(r.died), from = day(l.from), until = day(l.ended), rows = [{ kind: 'hold', name: t('Support on hold'), text: l.still ? t('since {date}, still on hold', { date: from }) : t('{from} to {until}', { from, until }) }];
     if (!l.still) {
       rows.push({ kind: 'gap', name: t('The 72-hour gap'), text: t('until the end of {date}', { date: day(l.last) }) });
-      // On hold again before support was back (rare): the same words as the first hold, with the day it began.
-      rows.push(l.next.kind === 'again' ? { kind: 'again', name: t('Support on hold'), text: t('from {date}', { date: long(l.next.day) }) } : { kind: 'back', name: t('Support back'), text: t('from {date}', { date: long(l.next.day) }) });
+      // On hold again before support was back (rare): that hold may have ended since, so only the day it began.
+      rows.push(l.next.kind === 'again' ? { kind: 'again', name: t('Support on hold'), text: t('again from {date}', { date: long(l.next.day) }) } : { kind: 'back', name: t('Support back'), text: t('from {date}', { date: long(l.next.day) }) });
     }
     const label = l.still ? t('Timeline: the death on {death} was during the hold, which started on {from} and is still on.', { death, from })
       : l.state === 'gap' && l.next.kind === 'back' ? t('Timeline: the death on {death} was in the 72-hour gap, after the hold ended on {until} and before support was back on {back}.', { death, until, back: day(l.next.day) })
@@ -2130,7 +2130,7 @@ function holdStopHtml(r) {
     line = holdLineHtml(l, { label, death: t('Death, {date}', { date: short(r.died) }), tick: short, rows }, esc);
   }
   return `<p class="hint">${esc(t('We are sorry for your loss.'))}</p>
-    <section class="hbox"><h3>${icon('mark')}<span>${esc(t('We could not approve this request'))}</span></h3><div class="hbin">${p(holdWhy(r))}${p(t('The hold started because a contribution was not paid in time.'))}${l && l.still ? p(t('Support is still on hold today.')) : ''}${line}</div></section>
+    <section class="hbox"><h3>${icon('mark')}<span>${esc(t('We could not approve this request'))}</span></h3><div class="hbin">${p(holdWhy(r))}${p(t('The hold started because a contribution had not been paid.'))}${l && l.still ? p(t('Support is still on hold today.')) : ''}${line}</div></section>
     <p class="hint"><b>${esc(t('What happens now?'))}</b> ${esc(t('An admin will contact you.'))} ${esc(t('If you think we made a mistake, WhatsApp an admin.'))}</p>
     <a class="btn btn2 hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an admin'))}</a>
     <p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p>`;

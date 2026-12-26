@@ -97,6 +97,75 @@ test('two holds that both stop it: the last one drawn, a line for the other; a v
   assert.strictEqual(words(req({ holds: [{ ...past, void: true }] })), null);
 });
 
+/* ---------- holds that overlap or touch are one time on hold ---------- */
+
+const hold = (callId, since, until, o = {}) => ({ callId, since: new Date(SA(since)), until: new Date(SA(until)), ...o });
+/** The same member for the family (rules.holdDates) and for the admins (the holds kept on the request, rules.holdsShown): [since, until, again]. */
+const both = (member, died, now = NOW) => {
+  const s = rules.holdDates(member, died), d = deathHold({ dateOfDeath: died, holdClash: { lines: [], at: new Date(now) }, holds: rules.holdsShown(member) }, now);
+  const server = s && holdLine(s, died, Math.max(now, s.since));
+  assert.deepStrictEqual(d && d.line, server, `${died}: the admins and the family are shown the same days`);
+  return s && [s.since, s.until, s.again];
+};
+const A = hold('L-0003', '2026-12-06 08:00', '2026-12-16 09:00'), late = NOW + 30 * DAY;
+
+test('a hold put on before the last one ended: support is not back while any of them is on', () => {
+  const on = { holds: [A], onHold: { callId: 'L-0004', since: new Date(SA('2026-12-11 00:01')) } };
+  for (const died of ['2026-12-08', '2026-12-13', '2026-12-18', '2027-01-04']) assert.deepStrictEqual(both(on, died, late), [SA('2026-12-06 08:00'), 0, 0], died);
+  const B = hold('L-0004', '2026-12-11 00:01', '2026-12-22 10:00'), day = (member, died) => holdLine(rules.holdDates(member, died), died, late);
+  for (const holds of [[A, B], [B, A]]) for (const died of ['2026-12-08', '2026-12-18', '2026-12-24']) {
+    assert.deepStrictEqual(both({ holds }, died, late), [SA('2026-12-06 08:00'), SA('2026-12-22 10:00'), 0], died);
+    assert.deepStrictEqual(day({ holds }, died).next, { kind: 'back', day: '2026-12-26' }, 'never 20 Dec');
+  }
+  assert.strictEqual(both({ holds: [A, B] }, '2026-12-26', late), null);
+});
+
+test('one hold inside another, three in a row, touching, and a void one between', () => {
+  const inside = hold('L-0004', '2026-12-08 00:01', '2026-12-10 10:00'), end = SA('2026-12-16 09:00'), start = SA('2026-12-06 08:00');
+  assert.deepStrictEqual(both({ holds: [A, inside] }, '2026-12-09', late), [start, end, 0], 'the end of the longer one, not of the one that began last');
+  const B = hold('L-0004', '2026-12-14 00:01', '2026-12-19 10:00'), C = hold('L-0005', '2026-12-18 00:01', '2026-12-23 10:00');
+  assert.deepStrictEqual(both({ holds: [A, B, C] }, '2026-12-07', late), [start, SA('2026-12-23 10:00'), 0]);
+  assert.deepStrictEqual(both({ holds: [A, { ...B, void: true }, C] }, '2026-12-07', late), [start, end, SA('2026-12-18 00:01')], 'a void hold joins nothing: C began in the 72 hours, on hold again');
+  assert.deepStrictEqual(both({ holds: [A, { ...B, void: true }] }, '2026-12-07', late), [start, end, 0]);
+  assert.deepStrictEqual(both({ holds: [A, hold('L-0004', '2026-12-16 09:00', '2026-12-17 09:00')] }, '2026-12-07', late), [start, SA('2026-12-17 09:00'), 0], 'touching');
+  assert.deepStrictEqual(both({ holds: [A, hold('L-0004', '2026-12-16 09:01', '2026-12-17 09:00')] }, '2026-12-07', late), [start, end, SA('2026-12-16 09:01')], 'a minute after: again');
+});
+
+test('the admin box for holds that overlap: drawn as one, each contribution said, their own times in the list', () => {
+  const x = (died) => req({ dateOfDeath: died, holdClash: { lines: [], at: new Date(late) }, holds: [A, hold('L-0004', '2026-12-11 00:01', '2026-12-22 10:00')] });
+  assert.deepStrictEqual(words(x('2026-12-08')), ['Support was on hold on the date of death (L-0003).', 'These holds overlap, so the timeline shows them as one: L-0003, L-0004.']);
+  assert.deepStrictEqual(words(x('2026-12-12')), ['Support was on hold on the date of death (L-0003, L-0004).', 'These holds overlap, so the timeline shows them as one: L-0003, L-0004.']);
+  assert.deepStrictEqual(words(x('2026-12-24'))[0], 'The death was in the 72-hour gap after a hold (L-0004).');
+  assert.match(text(x('2026-12-08')), /6 Dec to 22 Dec, 10:00.*from Sat, 26 Dec/);
+  assert.deepStrictEqual(deathHold(x('2026-12-08'), NOW).said, [], 'so the list below still gives the times of both');
+});
+
+test('the family and the admins get the same answer, on the days holdStops stops, for many made-up holds', () => {
+  let seed = 7, stopped = 0, joined = 0, again = 0;
+  const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
+  for (let i = 0; i < 1500; i++) {
+    const t0 = SA('2026-11-01 00:00'), at = () => t0 + rnd(40 * 24) * 36e5, member = { holds: [] };
+    for (let k = rnd(5); k > 0; k--) { const s = at(); member.holds.push({ callId: `L-000${k}`, since: new Date(s), until: new Date(s + rnd(12 * 24) * 36e5), ...(rnd(5) ? {} : { void: true }) }); }
+    if (!rnd(3)) member.onHold = { callId: 'L-0009', since: new Date(at()) };
+    const real = [...member.holds.filter((h) => !h.void).map((h) => [+h.since, +h.until]), ...(member.onHold ? [[+member.onHold.since, Infinity]] : [])];
+    const onAt = (t) => real.some(([s, u]) => t >= s && t <= u);
+    for (let d = 0; d < 58; d += 1 + rnd(4)) {
+      const died = saDay(t0 + d * DAY), r = both(member, died, t0 + 70 * DAY);
+      assert.strictEqual(!!r, rules.holdStops(member, died, NOW).length > 0, 'the same deaths as before');
+      if (!r) continue;
+      const [since, until, next] = r; stopped++;
+      // Worked out another way, hour by hour: on hold from since to until without a break, and not just before or after.
+      assert.ok(!onAt(since - 1) && onAt(since));
+      if (until) { assert.ok(onAt(until) && !onAt(until + 1)); if (!real.some(([s, u]) => s === since && u === until)) joined++; } else assert.ok(real.some(([, u]) => u === Infinity));
+      for (let t = since; t <= (until || t0 + 70 * DAY); t += 36e5) assert.ok(onAt(t));
+      // A day support is said to be back is a day no hold is on and none stops.
+      if (until && !next) assert.ok(!rules.holdStops(member, backFrom(until), NOW).length, `back ${backFrom(until)}`);
+      if (next) { again++; assert.ok(rules.holdStops(member, backFrom(until), NOW).length || saDay(next) <= backFrom(until)); }
+    }
+  }
+  assert.ok(stopped > 5000 && joined > 500 && again > 200, `${stopped} ${joined} ${again}`);
+});
+
 test('no times on the request, or no hold stop: the words are shown, not a timeline', () => {
   for (const x of [req({ holds: [] }), req({ holds: undefined }), req({ holdClash: null }), req({ dateOfDeath: '' }), null]) assert.strictEqual(deathHold(x, NOW), null);
 });
