@@ -12,7 +12,7 @@ Last updated: **26 Dec 2026**, evening. Live: **2.93.4** (PR #376, a support req
   the first profile, which also merges them, in that order. No pull requests yet.
 - 2.98.0 laptop layout for the admin site (`claude/laptop-admin`) and 2.99.0 for the member site (`claude/laptop-member`): also in the first
   profile (the owner, 26 Dec, evening).
-- 2.97.0 seven pages with a clear stop: for the second profile, not started; needs 2.94.0 merged. Take the next free version number.
+- 2.97.0 seven pages with a clear stop (`claude/seven-pages`): also in the first profile. The second profile builds none of the new look.
 - The owner's standing yes: merge when all checks are green.
 
 **Releases live today (26 Dec 2026, newest first):**
