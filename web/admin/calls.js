@@ -207,7 +207,7 @@ export async function callsView() {
 function bankRows(check, dep) {
   // The quick wins (26 Dec 2026): one name and one number for Approvals, the page's own For me count, as on To do (todo.js approvalTabs).
   const l = check ? moneyLine(check) : null, c = approvalTabs();
-  return listRow('bankgap', 'Bank and fixes', bankSub(l, dep && dep.open ? dep.open.length : 0)) + listRow('fixmoney', 'Checks', checksSub(l), l && l.red ? l.count : 0, l && l.tab ? ` data-tab="${l.tab}"` : '')
+  return listRow('bankgap', 'Bank and fixes', bankSub(l, dep && dep.open ? dep.open.length : 0)) + listRow('fixmoney', 'Checks', checksSub(l), l && l.red ? l.count : 0, l && l.tab ? ` data-tab="${esc(l.tab)}"` : '')
     + listRow('inbox', 'Approvals', c ? approvalsSub(c) : '', c ? c.me : 0) + listRow('reftip', 'Reference reminders');
 }
 /**

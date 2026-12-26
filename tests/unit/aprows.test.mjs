@@ -106,3 +106,18 @@ test('2.91.0 review: the approvals rows never restyle the Add people form (membe
   assert.match(src('members.js'), /className = 'card aprow'/);
   assert.ok(!/class="[^"]*\baprow\b/.test(src('approvals.js') + src('aprows.js')), 'the approvals rows are .apline');
 });
+
+test('2.92.9 (the review of #364): a seen mark with others says the real reason on its row, the same words as its panel', () => {
+  const seen = (x) => ap.allItems([], { seen: [{ x: { no: 'P-0101', bp: 'BP-0101', amount: 75, step: 'confirm', ...x }, mine: !!x.block }] }).find((it) => it.src === 'seen');
+  for (const block of ["You accepted Claude's mark on P-0101. A different full admin must confirm it.",
+    'Claude works for you, so you can accept its marks but never confirm them. A different full admin confirms P-0101.',
+    'P-0101 is about your own membership. A different admin must deal with it.']) {
+    const it = seen({ block });
+    assert.strictEqual(it.tab, 'others');
+    assert.strictEqual(ap.othersChip(it), block);
+  }
+  // Other money this admin recorded keeps its words.
+  const other = ap.allItems([], { others: [{ x: { no: 'M-0101', dir: 'out', amount: 40, reason: 'Bank charges' }, mine: true }] }).find((it) => it.src === 'other');
+  assert.strictEqual(ap.othersChip(other), 'Asked by you · waiting for a second admin');
+  assert.match(src('approvals.js'), /it\.tab === 'others' \? `<span class="apchip wait">\$\{esc\(othersChip\(it\)\)\}<\/span>`/, 'the row uses it, escaped');
+});

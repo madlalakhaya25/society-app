@@ -64,7 +64,7 @@ import { seenDecide } from './nightcheck.js';
 import { moreHtml, moreWire } from './todomore.js';
 import { extraCard } from './flags.js';
 import { approvers } from './payouts.js';
-import { TABS, SECTIONS, placeOf, allItems, familyDoors, familyFixes, doorHtml, tabCounts, rowTitle, rowCode, rowSection } from './aprows.js';
+import { TABS, SECTIONS, placeOf, allItems, familyDoors, familyFixes, doorHtml, tabCounts, rowTitle, rowCode, rowSection, othersChip } from './aprows.js';
 import { doneHere, noteDone } from './apdone.js';
 import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js';
 
@@ -197,7 +197,7 @@ function rowHtml(it) {
   const who = it.name ? esc(nameCase(it.name)) : it.who ? `<span data-apwho="${esc(it.who)}">${esc(names.get(it.who) || it.who)}</span>` : '';
   // 2.88.5: who could still confirm it (a number from the server, never who): in few words here, in full when it is opened.
   const warn = r && !done ? acceptWarn(r) : null, stuck = r && !done ? stuckNote(r) : '', step = r && !on && ['refused', 'blocked'].includes(r.state) ? stepOf(r) : '';
-  const chip = it.done ? '<span class="apchip done">Done</span>' : r ? chipHtml(r) : it.tab === 'others' ? '<span class="apchip wait">Asked by you · waiting for a second admin</span>' : '';
+  const chip = it.done ? '<span class="apchip done">Done</span>' : r ? chipHtml(r) : it.tab === 'others' ? `<span class="apchip wait">${esc(othersChip(it))}</span>` : '';
   const inline = on || !r ? '' : inlineOf(r.key);
   return `<div class="mrow apline${tick ? '' : ' nt'}${on ? ' on' : ''}" data-aprow="${esc(it.key)}">${tick}
     <div class="mbody"><button class="aprb" type="button" data-apopen="${esc(it.key)}" aria-expanded="${on}" aria-controls="${esc(id)}"><span class="mhead"><span>${esc(it.title)}</span>${it.amount ? `<b class="amt">${esc(R(it.amount))}</b>` : ''}<svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></span>
@@ -239,7 +239,7 @@ function seenPanel(x) {
   const no = esc(x.no), step = x.step || 'one';
   const yes = x.block ? `<p class="muted">${esc(x.block)}</p>` : `<button class="btn" type="button" data-apseen="${no}" data-yes="1" data-step="${esc(step)}">${SEEN_YES[step] || SEEN_YES.one}</button>`;
   const done = x.done ? '<p class="msg ok">Done.</p>' : `<div class="row">${yes}<button class="btn alt" type="button" data-apseen="${no}">Not seen</button></div>`;
-  const how = step === 'one' ? 'It does not count until a full admin finds it on the statement and taps Yes. The payment still needs its own check.'
+  const how = step === 'one' ? `${x.acceptedBy ? `Accepted by ${x.acceptedBy} before the payment was re-opened: a different full admin taps Yes. ` : ''}It does not count until a full admin finds it on the statement and taps Yes. The payment still needs its own check.`
     : step === 'confirm' ? `Accepted by ${x.acceptedBy || 'an admin'}. It counts, for paying a family too, once a different full admin finds it on the statement and confirms it.`
       : 'Two admins: one finds it on the statement and accepts it, a different full admin confirms it. Only then does it count.';
   return `<div class="fix"><p><b>${no} · ${esc(R(x.amount))}</b> · ${esc(x.bp)} · paid ${esc(fmtDate(x.paidOn) || x.paidOn)}${x.status === 'to-check' ? ' · still waiting for a check' : ''}</p>

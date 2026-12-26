@@ -223,6 +223,25 @@ test('money out recorded twice: Reject is refused since 2.92.6 (Undo M-… on th
   assert.ok(grp(await gap(), 'outApp').rows.some((x) => x.refs.includes('M-0009')), 'it stays for Undo on the ledger');
 });
 
+test('a Reject (recorded twice) asked before 2.92.6 and still waiting is refused when a second admin approves it; nothing is made; Not accepted still works', async () => {
+  // Asked by Admin two before 2.92.6, when Reject was still on the page (the record as askFix kept it then).
+  const F = 'F-0091', fx = `${S}/fixes/${F}`;
+  docs[fx] = { no: F, kind: 'otherCorrect', label: 'Correct money out that is not in the bank', data: { no: 'M-0009', how: 'reject', amount: 0, key: '', st: ST, n: 1, reason: 'Recorded twice' },
+    key: 'otherCorrect:M-0009', summary: 'M-0009 R200.00 recorded twice: a new entry of −R200.00', reason: 'Recorded twice', status: 'to-check',
+    askedBy: 'Admin two', askedByEmail: 'two@test.local', askedSuper: false, at: new Date() };
+  const before = JSON.stringify([docs[`${S}/others/M-0009`], pick('ledger')]);
+  // The approve step checks it again (outFacts, then bankfix.otherFixPlan): refused with the same words as the page.
+  await assert.rejects(adminFixDecide(as('one', { no: F, decision: 'confirmed' })), /Reject \(recorded twice\) is no longer here\. To take this money back, use Undo on its row in the money ledger/);
+  assert.strictEqual(JSON.stringify([docs[`${S}/others/M-0009`], pick('ledger')]), before, 'no new entry, M-0009 unchanged');
+  assert.strictEqual(docs[`${S}/ledger/oth-M-0009-fix1`], undefined);
+  assert.strictEqual(docs[`${S}/fixRuns/${F}`], undefined, 'never made');
+  assert.deepStrictEqual([docs[fx].status, /no longer here/.test(docs[fx].lastTry.error)], ['to-check', true], 'it waits again, with why, so it can be turned down');
+  assert.ok(grp(await gap(), 'outApp').rows.some((x) => x.refs.includes('M-0009')), 'it stays for Undo on the ledger');
+  // Turning it down works as for any fix.
+  await adminFixDecide(as('one', { no: F, decision: 'rejected', note: 'Use Undo on the ledger' }));
+  assert.strictEqual(docs[fx].status, 'rejected');
+});
+
 test('money out with the wrong amount: corrected to the bank line, and the line and the entry agree to the cent', async () => {
   await assert.rejects(adminOtherCorrect(as('two', { no: 'M-0003', how: 'correct', amount: 370, key: OUT.key, st: ST, reason: 'The bank shows R380' })), /money out exactly: R380\.00/);
   await assert.rejects(adminOtherCorrect(as('two', { no: 'M-0003', how: 'correct', amount: 225, key: SPLIT.key, st: ST, reason: 'Wrong line' })), /money-out bank line/);

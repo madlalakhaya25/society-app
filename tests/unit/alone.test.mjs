@@ -125,7 +125,11 @@ test('mayAlone: only while the setting is exactly on, only a super admin who is 
 
 test('what always needs two people is one named list: a family\'s money, the next of kin, deaths and holds, family lists', () => {
   assert.deepStrictEqual([...ALONE_NOT.fixes], ['overBanked', 'stopCall', 'kinTakeover', 'kinUndo']);
-  assert.deepStrictEqual(Object.keys(ALONE_NOT.areas), ['payout.js', 'admincalls.js', 'adminfamily.js', 'kin.js', 'callstop.js', 'guard.js']);
+  assert.deepStrictEqual(Object.keys(ALONE_NOT.areas), ['payout.js', 'admincalls.js', 'adminfamily.js', 'kin.js', 'callstop.js', 'guard.js', 'banked.js']);
+  // 2.92.9 (the owner, 26 Dec 2026: "seen marks always need a second admin"): Claude's seen marks; adminSeenDecide (money.js) keeps no alone path.
+  const decide = src('supabase/functions/api/lib/money.js').split('export const adminSeenDecide')[1].split('\n});')[0];
+  assert.ok(!/isAlone|aloneMark|ALONE_WORDS|\.alone\b/.test(decide), 'adminSeenDecide never confirms alone');
+  assert.match(src('web/admin/super.js'), /Always two people, also while it is on:[^<]*Claude's "seen in the bank" marks/, 'the settings text says so');
   for (const k of ALONE_NOT.fixes) assert.ok(TWO_ADMIN_FIXES.includes(k) && !aloneFix(k), k);
   assert.ok(!aloneFix('') && !aloneFix(undefined), 'a fix with no kind: two people');
   // The setting reaches none of those files.

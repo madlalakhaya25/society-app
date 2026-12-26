@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.92.9] - 2026-12-26
+
+**Claude's seen marks never confirmed alone** (the owner's decision of 26 Dec 2026: "seen marks always need a second admin"), and the
+review of #364. Admins only; members see nothing new. No money calculation, limit or other rule changed.
+
+### Changed
+- **"Super admin confirms alone" no longer covers Claude's "seen in the bank" marks.** On a confirmed payment one full admin accepts the
+  mark and a different full admin confirms it, whether the setting is on or off: the admin who accepted it, and the admin Claude works
+  for, never confirm it. It is in the settings' "Always two people" list. Marks a super admin confirmed alone in 2.92.6 still count.
+- **Never your own membership, on a payment still waiting for a check too.** Saying Yes to Claude's mark there is still one admin, but
+  never the admin whose own membership it is.
+- **A mark accepted, then its payment undone and re-opened:** the accept stays on the mark, so the Yes on the re-opened payment is the
+  second admin's: never the admin who accepted it, and never the admin Claude works for.
+- **Approvals says why a seen mark waits for someone else** on its row, in the same words as when it is opened (you accepted it, Claude
+  works for you, or your own membership), instead of "Asked by you".
+- **The bank check's what to do** names Approvals' buttons: Accept, then Confirm by a different full admin, on a confirmed payment; Yes
+  on a payment still waiting for a check.
+
+### Tests
+- `unit/robotseen`: the setting on refuses the accepter and the admin Claude works for (a second super admin too), own membership on a
+  waiting payment, an accepted mark on a re-opened payment; `unit/bankr2`: a "Reject (recorded twice)" asked before 2.92.6 is refused at
+  approve and nothing is made; `unit/alone`, `unit/aprows`, `unit/checklines`.
+
 ## [2.92.8] - 2026-12-26
 
 **The old deposits list: close and retire** (the owner, 26 Dec 2026). The 38 bank deposits typed in by hand from 15 to 23 Nov are the

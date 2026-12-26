@@ -138,3 +138,9 @@ test('Reject (recorded twice) is gone from the page: Correct and Undo in the led
   assert.match(bf, /data-go="ledger">Undo it in the ledger</);
   assert.doesNotMatch(src('web/admin/reasons.js'), /otherCorrect:/);
 });
+
+test('2.92.9 (the review of #364): the bank check says the buttons Approvals has: Accept and Confirm on a confirmed payment, Yes on one waiting', () => {
+  assert.match(WHAT_TO_DO.bank, /one full admin taps Accept and a different full admin taps Confirm/);
+  assert.match(WHAT_TO_DO.bank, /still waiting for a check, tap Yes/);
+  assert.doesNotMatch(WHAT_TO_DO.bank, /Yes, seen in the bank/);
+});

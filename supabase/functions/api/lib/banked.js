@@ -13,7 +13,7 @@
 //     is that payment and the credit to the rand: the admin split one deposit in two (bankexplain.js).
 // Earlier parts are never stopped by this. To pay more anyway, a different full admin must approve it, with a reason (fixes.js
 // kind overBanked, adminPayoutBankedAsk). This file only reads; nothing about the money changes.
-import { isAlone, isOwnBp } from './alone.js'; // 2.92.6: Claude's seen marks need a second admin
+import { isOwnBp } from './alone.js'; // 2.92.6: never your own membership (2.92.9: the alone setting never lifts these rules)
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { db } from './core.js';
@@ -36,9 +36,13 @@ export const seenPending = (mark) => !!mark && !!mark.robot && !seenCounts(mark)
  * 2.92.6 (the owner's decision of 26 Dec 2026: "Claude's seen marks need a second admin"). Claude's mark on a CONFIRMED payment takes two
  * full admins, like Claude's proposals: one accepts it (mark.accepted), a different full admin confirms it (mark.ok); only the confirm makes
  * it count. Neither is about their own membership; the admin Claude works for may accept but not confirm; who accepted may not confirm.
- * While "Super admin confirms alone" is on (alone.js isAlone) a super admin passes the two rules about who (accepted it, Claude works for
- * them), never their own membership, and it is still two steps. "Not seen" needs one admin. A mark on a payment still waiting for a check
- * (to-check) needs one admin, as before: the payment itself still needs a second admin to confirm it. Marks already confirmed still count.
+ * "Not seen" needs one admin. A mark on a payment still waiting for a check (to-check) needs one admin, as before: the payment itself still
+ * needs a second admin to confirm it. Marks already confirmed still count.
+ * 2.92.9 (the owner's decision of 26 Dec 2026: "seen marks always need a second admin"): "Super admin confirms alone" (alone.js) never
+ * lifts these rules: who accepted, and the admin Claude works for, never confirm, whether the setting is on or off (alone.js ALONE_NOT).
+ * The review of #364: never your own membership on the one-admin step either; and a mark accepted on a confirmed payment that was then
+ * undone and re-opened (to-check) keeps its accept, so its Yes is the second admin's: who accepted it, and the admin Claude works for,
+ * never give it.
  *   seenStep(p)                        'accept' | 'confirm' | 'one' (to-check: one admin says yes) | '' (nothing of Claude's waiting)
  *   seenStepBlock(p, admin, step, ctx) why this admin may not take this step now, or ''. ctx: { bosses: emails Claude works for }
  */
@@ -51,13 +55,14 @@ export function seenStepBlock(p, admin, step, { bosses = [] } = {}) {
   const now = seenStep(p), no = (p && p.no) || 'This payment';
   if (!now) return `${no} has no mark from Claude waiting for a person. Someone may have decided it already: open the list again.`;
   if (step === 'no') return '';
-  if (now === 'one') return '';
-  if (step !== now) return now === 'confirm' ? `${no}: an admin already accepted Claude's mark. A different full admin confirms it.` : `${no}: a full admin accepts Claude's mark first, then a different full admin confirms it.`;
+  if (now !== 'one' && step !== now) return now === 'confirm' ? `${no}: an admin already accepted Claude's mark. A different full admin confirms it.` : `${no}: a full admin accepts Claude's mark first, then a different full admin confirms it.`;
   if (isOwnBp(admin, p.bp)) return `${no} is about your own membership. A different admin must deal with it.`;
-  if (step === 'accept') return '';
-  const me = low(admin.email), alone = isAlone(admin);
-  if (!alone && me === low(p.seenOnStatement.accepted.email)) return `You accepted Claude's mark on ${no}. A different full admin must confirm it.`;
-  if (!alone && bosses.map(low).includes(me)) return `Claude works for you, so you can accept its marks but never confirm them. A different full admin confirms ${no}.`;
+  if (step === 'accept' && now === 'accept') return '';
+  // The confirm, or the Yes on a re-opened payment whose mark was accepted before (the accept stays on the mark).
+  const acc = p.seenOnStatement.accepted, me = low(admin.email);
+  if (now === 'one' && !(acc && acc.email)) return '';
+  if (me === low(acc.email)) return `You accepted Claude's mark on ${no}. A different full admin must confirm it.`;
+  if (bosses.map(low).includes(me)) return `Claude works for you, so you can accept its marks but never confirm them. A different full admin confirms ${no}.`;
   return '';
 }
 /** The payment number a credit line is about (its ref, or "(P-…)" in its words). */
