@@ -6,7 +6,7 @@ import assert from 'node:assert';
 import * as P from '../../supabase/functions/api/lib/payers.js';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
-import { adminPayers, adminPayerSuggest, adminPayerDecide, adminPayerBackfill, adminPayerSave, payerNote, payerLearn, payerUnlearn } from '../../supabase/functions/api/lib/adminpayers.js';
+import { adminPayers, adminPayerSuggest, adminPayerDecide, adminPayerSave, payerNote, payerLearn, payerUnlearn } from '../../supabase/functions/api/lib/adminpayers.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
 import { readFileSync } from 'node:fs';
 import { memDb } from './memdb.mjs';
@@ -111,7 +111,6 @@ test('the robot suggests a link and reads the register; it can never confirm or 
   assert.strictEqual((await adminPayers(asRobot({}))).suggestions.length, 1);
   await assert.rejects(adminPayerDecide(asRobot({ key: r.key, decision: 'confirm' })), /Claude \(the robot\) cannot do this/);
   await assert.rejects(adminPayerSave(asRobot({ op: 'add', bp: 'BP-0939', payer: { bank: 'ABSA', name: 'N Pretend' } })), /Claude \(the robot\) cannot do this/);
-  await assert.rejects(adminPayerBackfill(asRobot({ dryRun: true })), /Claude \(the robot\) cannot do this/);
   assert.deepStrictEqual(links().map((l) => l.status), ['suggested'], 'still only a suggestion');
   assert.strictEqual(Object.keys(docs).filter((p) => p.startsWith(`${S}/payers/`)).length, 0, 'nothing in the register');
   await assert.rejects(adminPayers(as(L, {})), /full admin|Full admins|permission/i, 'limited admins do not see the register');
@@ -137,18 +136,7 @@ test('one full admin confirms: the payer is added with who confirmed it, when an
   assert.deepStrictEqual([docs[`${S}/payers/PY-0001`].pays, docs[`${S}/payers/PY-0001`].removedLinks[0].why], [[], 'Paid once for a friend']);
 });
 
-test('the backfill: super admins only; the dry run counts and saves nothing; saving twice suggests nothing twice', async () => {
-  await assert.rejects(adminPayerBackfill(as(A, { dryRun: true })), /Only a super admin/);
-  const before = structuredClone(docs);
-  const dry = await adminPayerBackfill(as(OWNER, { dryRun: true }));
-  assert.deepStrictEqual([dry.dryRun, dry.counts.links, dry.counts.refDiffers], [true, 1, 1]);
-  assert.deepStrictEqual(docs, before, 'a dry run saves nothing');
-  const saved = await adminPayerBackfill(as(OWNER, {}));
-  assert.strictEqual(saved.counts.saved, 1);
-  assert.deepStrictEqual(links().map((l) => [l.status, l.bp, l.refSays, l.backfill]), [['suggested', 'BP-0939', ['BP-0907'], true]]);
-  assert.strictEqual((await adminPayerBackfill(as(OWNER, {}))).counts.saved, 0);
-  assert.strictEqual(Object.keys(docs).filter((p) => p.startsWith(`${S}/payers/`)).length, 0, 'nothing linked until an admin confirms');
-});
+// 2.91.2: the one-off backfill (adminPayerBackfill) is gone; payers.backfillPlan is still tested above (payerLearn uses it).
 
 test('2.27.2: a suggestion must come from a confirmed payment for that same member; otherwise it is refused', async () => {
   const ask = (bp, from) => adminPayerSuggest(asRobot({ bp, payer: { bank: 'ABSA', name: 'N Pretend' }, from }));

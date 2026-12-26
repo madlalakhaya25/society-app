@@ -2,6 +2,27 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.91.2] - 2026-12-26
+
+**Server clean-up: unused actions taken out** (the owner, 26 Dec 2026: cut what is not used; the feature audit, section 5).
+Nobody notices anything: no page, no tool and not Claude called these. No rule, limit, check or record changed, and nothing in the
+database was touched. Every record these actions once made is kept and read as before.
+
+### Removed
+- `adminUsage`, the old "How the app is doing" numbers (Insights and This week replaced it). Its tests now ask Insights.
+- `adminIdeaAdd`, `adminIdeas`, `adminIdeaSet` and `ideas.js`, the admins' suggestion box (its screen went in 2.9.0; no idea was ever
+  saved).
+- `adminSendList`, `adminSendInvite`, `adminMarkSent`, the WhatsApp work lists (their screen went in 2.9.0). Sign-in links and invites
+  work as before: the invite when a member is added, and "Send sign-in link" on a member's card.
+- One-offs that have run: `adminLedgerCredits` (money added as credit, 1 Dec; its button went in 2.32.0), `adminPayerBackfill`
+  (19 Dec) and `adminRebuildHolds` with `holds.js` (16 Dec). The ledger entries, payer suggestions and past holds they made stay.
+- `adminFlagReview`: warnings have been read only since 2.34.0. What admins said about a warning before is still shown.
+- `/api/migrate`, the import from the old Google Sheets app (off since 2.29.0), with its server settings (`FIRST_MIGRATORS`,
+  `MIGRATE_ON`, `MIGRATE_CLIENT_IDS`; those Supabase secrets are no longer read and can be deleted). The nightly backup and slip
+  archive are unchanged.
+- Kept on purpose: the one-time repairs `adminUsedLineRepair`, `adminHoldChainRepair`, `adminLedgerBackfill` and `adminBankKeys`
+  (they wait for the clean-up to finish), and `adminEarlySuggest` and `adminPayerSuggest` (Claude uses them).
+
 ## [2.91.1] - 2026-12-26
 
 **Undo other money, and reject several payments at once** (the owner, 26 Dec 2026: "build undo for other money and bulk reject").

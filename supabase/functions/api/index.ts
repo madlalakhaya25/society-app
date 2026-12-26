@@ -8,7 +8,6 @@ import { keyHash, LOCAL_TEST_KEY } from './lib/robot.js';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-const list = (v: string | undefined, d: string) => (v || d).split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
 
 // The local test stack (supabase start) reaches itself as http://kong:8000; production is https://<ref>.supabase.co.
 const local = /^http:\/\/(kong|127\.0\.0\.1|localhost)(:\d+)?$/.test(url);
@@ -23,14 +22,10 @@ env.files = createFiles({ url, publicUrl: local ? 'http://127.0.0.1:54321' : url
 // Admin sign-in methods that count. Production: Google only. The local test stack also allows email,
 // because Google sign-in is not available offline.
 env.adminProviders = local ? ['google', 'email'] : ['google'];
-// Google accounts that may run the import from the old app (either editor of the old app's script).
-env.firstMigrators = list(Deno.env.get('FIRST_MIGRATORS'), 'madlalantosh@gmail.com,madlalakhaya@yahoo.com');
-// 2.29.0: the import from the old app is off unless `supabase secrets set MIGRATE_ON=yes`, and then only from the old app's own
-// script (MIGRATE_CLIENT_IDS: its Google client id). The nightly backup and slip archive accept only the owner's backup script
-// (BACKUP_CLIENT_IDS: its Google client id, comma-separated if there are several). Not set: refused, and the reply names the id.
+// The nightly backup and slip archive accept only the owner's backup script (BACKUP_CLIENT_IDS: its Google client id,
+// comma-separated if there are several). Not set: refused, and the reply names the id. 2.91.2: the import from the old app
+// (/migrate, with FIRST_MIGRATORS, MIGRATE_ON and MIGRATE_CLIENT_IDS) is gone; those secrets are not read any more.
 const ids = (v: string | undefined) => String(v || '').split(',').map((x) => x.trim()).filter(Boolean);
-env.migrateOn = String(Deno.env.get('MIGRATE_ON') || '').trim().toLowerCase() === 'yes';
-env.migrateClientIds = ids(Deno.env.get('MIGRATE_CLIENT_IDS'));
 env.backupClientIds = ids(Deno.env.get('BACKUP_CLIENT_IDS'));
 
 // Claude (the robot, lib/robot.js): the SHA-256 hash of its key, set with `supabase secrets set ROBOT_KEY_SHA256=<hash>`.

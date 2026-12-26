@@ -4,12 +4,12 @@
 //   { key, kind, bps, why, firstSeen, status: 'kept' | 'fine', note, by, byEmail, at, whySeen, history: [{ status, note, by, at }] }
 // A flag an admin said is fine shows again when it has a new reason. Full admins only; members never see flags, and the robot
 // cannot look at or close them. A flag never stops, changes or decides anything.
-import { onCall, fail, db } from './core.js';
+import { onCall, db } from './core.js';
 import * as ledger from './ledger.js';
 import * as codes from './codes.js';
-import { asAdmin, log } from './adminauth.js';
+import { asAdmin } from './adminauth.js';
 import { loadPayers } from './adminpayers.js';
-import { allFlags, withReview, whyKey } from './flags.js';
+import { allFlags, withReview } from './flags.js';
 
 /** A flag's record id: its key with ':' made '_' (late:BP-0001 -> late_BP-0001). */
 export const flagId = (key) => String(key).replace(':', '_');
@@ -54,26 +54,5 @@ export const adminFlags = onCall(async (req) => {
   return { flags: B ? flags.filter((f) => f.bps.includes(B)) : flags };
 });
 
-/**
- * Full admins: { key, status: 'fine' | 'kept', note }. "Looked at: fine" needs a short note; keeping it may have one. Both are
- * logged and kept in the flag's history.
- */
-export const adminFlagReview = onCall(async (req) => {
-  const { sid, key, status, note } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
-  if (!/^(linked:BP-\d{4}\+BP-\d{4}|late:BP-\d{4}|soon:C-\d{4,6})$/.test(String(key || ''))) fail('Flag not found.');
-  if (!['fine', 'kept'].includes(status)) fail('Choose "Looked at: fine" or keep it.');
-  const why = String(note == null ? '' : note).replace(/\s+/g, ' ').trim().slice(0, 160);
-  if (status === 'fine' && why.length < 3) fail('Write a short note: why it is fine.');
-  const now = (await syncFlags(sid)).find((f) => f.key === key);
-  if (!now) fail('This flag is not there any more.');
-  const ref = db().doc(`societies/${sid}/flags/${flagId(key)}`);
-  await db().runTransaction(async (tx) => {
-    const f = (await tx.get(ref)).data() || { key, kind: now.kind, bps: now.bps, why: now.why, firstSeen: new Date() };
-    const at = new Date();
-    tx.set(ref, { ...f, why: now.why, status, note: why, by: admin.name, byEmail: admin.email, at, whySeen: whyKey(now.why),
-      history: (f.history || []).concat([{ status, note: why, by: admin.name, at }]).slice(-20) });
-    log(sid, admin, status === 'fine' ? 'Flag looked at: fine' : 'Flag kept', `${key}: ${now.why.join('; ')}${why ? ` · ${why}` : ''}`.slice(0, 500), tx);
-  });
-  return { ok: true, key, status };
-});
+// 2.91.2: adminFlagReview ("Looked at: fine" or keep it) is gone: flags have been read only since 2.34.0. What admins said
+// before stays on each flag record and is still shown (flags.withReview).

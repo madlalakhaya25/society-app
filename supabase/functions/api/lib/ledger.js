@@ -155,28 +155,7 @@ export function isCreditMoneyIn(e) {
   if (!(amt > 0) || by === 'The app' || !rules.toMs(e.at)) return false;
   return !(/^P-?\d+$/i.test(ref) || /^Paid \d contributions? in advance \(P-/.test(why) || /^Correction/i.test(why) || /, confirmed by /.test(by));
 }
-/**
- * Credit an admin added by hand for money a member paid, with no payment behind it (before 1.48.4 "Add credit" allowed that).
- * Money paid ahead and money paid more than recorded. Our own corrections and credit that points at a payment are not money in.
- */
-export function creditMoneyIn(m) {
-  const out = [];
-  for (const e of m.creditLog || []) {
-    if (!isCreditMoneyIn(e)) continue;
-    const amt = cents(e.amount), by = String(e.by || ''), why = String(e.reason || ''), ref = String(e.ref || '');
-    out.push({ id: creditEntryId(m.bp, rules.toMs(e.at)), bp: m.bp, member: `${m.name || ''} ${m.surname || ''}`.trim(), amount: amt, day: day(e.at), at: e.at,
-      by, reason: why, ref, kind: /advance/i.test(why) ? 'ahead' : 'extra' });
-  }
-  return out;
-}
-
-/** The ledger entry for credit-added money (see creditMoneyIn). */
-export function creditEntry(c, { by, byEmail, at }) {
-  return {
-    id: c.id, dir: 'in', kind: 'credit', amount: c.amount, parts: { reg: 0, contrib: 0, ahead: c.kind === 'ahead' ? c.amount : 0, extra: c.kind === 'ahead' ? 0 : c.amount },
-    day: c.day, ref: c.ref, bp: c.bp, note: `Added as credit by ${c.by}: ${c.reason}`.slice(0, 160), by: by || '', byEmail: byEmail || '', at,
-  };
-}
+// 2.91.2: creditMoneyIn and creditEntry went with adminLedgerCredits (money.js); the crd-… entries they made are kept.
 
 /**
  * What a payment was for, in rands: joining fee, contributions, money paid ahead, and anything left over

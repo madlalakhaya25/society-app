@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.26.0 against the local stack: extra time stops the hold until the new time (2.34.0: given at once by one full admin; it needed
-// two different full admins before); the payer
-// register backfill (super admin) suggests only, and one full admin confirms; This week and the To do lists answer full admins.
+// two different full admins before); a payer
+// link is only suggested (2.91.2: the one-off backfill is gone), and one full admin confirms; This week and the To do lists answer full admins.
 // All data is made up.
 import test from 'node:test';
 import assert from 'node:assert';
@@ -43,13 +43,11 @@ test('2.34.0: extra time is given at once by one full admin, within the limits; 
   assert.match(await errOf(B.call('adminExtraTime', { sid: SID, op: 'ask', bp: 'BP-0001', callId: 'L-0001', days: 1, reason: 'One more day please' })), /once per contribution/);
 });
 
-test('the payer register: the dry run saves nothing; saving suggests; one full admin confirms', async () => {
-  const dry = await A.call('adminPayerBackfill', { sid: SID, dryRun: true });
-  assert.deepStrictEqual([dry.dryRun, dry.counts.links, dry.counts.refDiffers], [true, 1, 1]);
-  assert.match(await errOf(B.call('adminPayerBackfill', { sid: SID, dryRun: true })), /Only a super admin/);
-  await A.call('adminPayerBackfill', { sid: SID });
+test('the payer register: a suggestion from a confirmed payment; one full admin confirms', async () => { // 2.91.2: the backfill is gone
+  const r = await A.call('adminPayerSuggest', { sid: SID, bp: 'BP-0002', payer: { bank: 'FNB', name: 'T Pretend' }, from: { kind: 'statement', ref: 'FNB Bp0001 T Pretend', pay: 'P-0001' } });
+  assert.strictEqual(r.saved, true);
   const list = await B.call('adminPayers', { sid: SID });
-  assert.deepStrictEqual(list.suggestions.map((s) => [s.bp, s.refSays]), [['BP-0002', ['BP-0001']]], 'for the member the money was confirmed for');
+  assert.deepStrictEqual(list.suggestions.map((s) => s.bp), ['BP-0002'], 'for the member the money was confirmed for');
   assert.deepStrictEqual(list.payers, [], 'nothing linked yet');
   const done = await B.call('adminPayerDecide', { sid: SID, key: list.suggestions[0].key, decision: 'confirm' });
   const p = await readDoc(`${S}/payers/${done.id}`);

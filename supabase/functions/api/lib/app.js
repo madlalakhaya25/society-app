@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // The api: one HTTPS endpoint for both sites.
 //   POST /api          { fn, data }   -> { result } or { error: { code, message } }
-//   POST /api/migrate  (old app only, signed with its owner's Google identity)
+//   POST /api/backup, /api/archive  (the owner's backup script only, signed with their Google identity; migrate.js)
+//   2.91.2: /api/migrate (the import from the old app, off since 2.29.0) is gone.
 // Members send their session token in "x-member-token"; admins send their sign-in token as
 // "Authorization: Bearer ...". Claude (the robot, robot.js) sends its key in "x-robot-key".
 // Nobody else can do anything except sign in.
@@ -13,13 +14,12 @@ import * as paylink from './paylink.js';
 import * as admin from './admin.js';
 import * as signin from './signin.js';
 import { read } from './reads.js';
-import { migrateImport, backupExport, archiveSlips } from './migrate.js';
+import { backupExport, archiveSlips } from './migrate.js';
 import * as adminpin from './adminpin.js';
 import * as family from './family.js';
 import * as messages from './messages.js';
 import { dailyCheck, holdCheck } from './daily.js';
 import { StoreError } from './store.js';
-import * as ideas from './ideas.js';
 import * as usage from './usage.js';
 import * as money from './money.js';
 import * as payout from './payout.js';
@@ -54,14 +54,14 @@ const ACTIONS = {
   requestStatus: member.requestStatus, memberRequests: member.memberRequests, memberBankLetter: member.memberBankLetter, findMyNumber: member.findMyNumber, memberSetId: member.memberSetId,
   memberRequestAddPerson: admin.memberRequestAddPerson,
   adminActivate: admin.adminActivate, adminAcceptPopia: admin.adminAcceptPopia, adminSetAdmin: admin.adminSetAdmin, adminSetAway: admin.adminSetAway, adminAlerts: alerts.adminAlerts, adminNotSamePerson: alerts.adminNotSamePerson, adminSaveStatement: alerts.adminSaveStatement, adminRefundPrepare: refunds.adminRefundPrepare, adminRefundPaid: refunds.adminRefundPaid, adminSetCertMonths: refunds.adminSetCertMonths, adminConfirmChange: admin.adminConfirmChange, adminStopChange: admin.adminStopChange,
-  adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminPaymentProof: admin.adminPaymentProof, adminOwed: admin.adminOwed, adminFixAmount: admin.adminFixAmount, adminWithdrawPayment: admin.adminWithdrawPayment, adminSaveProofFacts: admin.adminSaveProofFacts, adminSetPayMethod: admin.adminSetPayMethod, adminDeposits: admin.adminDeposits, adminDepositAdd: admin.adminDepositAdd, adminDepositAssign: admin.adminDepositAssign, adminUsage: usage.adminUsage, adminInsights: usage.adminInsights, adminIdeaAdd: ideas.adminIdeaAdd, adminIdeas: ideas.adminIdeas, adminIdeaSet: ideas.adminIdeaSet, adminAddCredit: admin.adminAddCredit,   adminDoubles: admin.adminDoubles, adminDoubleKeep: admin.adminDoubleKeep, adminUndoPayment: admin.adminUndoPayment, adminUndoClosedPayment: admin.adminUndoClosedPayment, adminRecountParts: admin.adminRecountParts, adminDoubleProof: admin.adminDoubleProof, adminCreditDecide: admin.adminCreditDecide, adminFamily: admin.adminFamily,
+  adminDecidePayment: admin.adminDecidePayment, adminRecordCash: admin.adminRecordCash, adminPaymentProof: admin.adminPaymentProof, adminOwed: admin.adminOwed, adminFixAmount: admin.adminFixAmount, adminWithdrawPayment: admin.adminWithdrawPayment, adminSaveProofFacts: admin.adminSaveProofFacts, adminSetPayMethod: admin.adminSetPayMethod, adminDeposits: admin.adminDeposits, adminDepositAdd: admin.adminDepositAdd, adminDepositAssign: admin.adminDepositAssign, adminInsights: usage.adminInsights, adminAddCredit: admin.adminAddCredit,   adminDoubles: admin.adminDoubles, adminDoubleKeep: admin.adminDoubleKeep, adminUndoPayment: admin.adminUndoPayment, adminUndoClosedPayment: admin.adminUndoClosedPayment, adminRecountParts: admin.adminRecountParts, adminDoubleProof: admin.adminDoubleProof, adminCreditDecide: admin.adminCreditDecide, adminFamily: admin.adminFamily,
   adminDecideApproval: admin.adminDecideApproval, adminUpdateRequest: admin.adminUpdateRequest, adminNameHold: admin.adminNameHold, adminReplaceCert: admin.adminReplaceCert, adminCloseCall: admin.adminCloseCall, adminReportDeath: admin.adminReportDeath, adminRecordFromStatement: admin.adminRecordFromStatement, adminChecking: admin.adminChecking,
   adminAddMember: admin.adminAddMember, adminMember: admin.adminMember, adminFileLink: admin.adminFileLink,
   adminRobotQueue: admin.adminRobotQueue, adminRobotSuggest: admin.adminRobotSuggest, adminRobotDoubleNote: admin.adminRobotDoubleNote,
   adminRobotSuggestUndo: admin.adminRobotSuggestUndo, adminUndoRobotCopies: admin.adminUndoRobotCopies, adminRobotUndoDismiss: admin.adminRobotUndoDismiss,
   // 2.26.0: the payer register, fraud flags, extra time on a contribution, To do's new rows and the "This week" page.
-  adminPayers: admin.adminPayers, adminPayerSuggest: admin.adminPayerSuggest, adminPayerBackfill: admin.adminPayerBackfill, adminPayerDecide: admin.adminPayerDecide, adminPayerSave: admin.adminPayerSave, adminPayerTidy: admin.adminPayerTidy, adminPayerMemory: admin.adminPayerMemory, adminPayerForget: admin.adminPayerForget,
-  adminFlags: admin.adminFlags, adminFlagReview: admin.adminFlagReview, adminExtraTime: admin.adminExtraTime, adminSetExtraTime: admin.adminSetExtraTime,
+  adminPayers: admin.adminPayers, adminPayerSuggest: admin.adminPayerSuggest, adminPayerDecide: admin.adminPayerDecide, adminPayerSave: admin.adminPayerSave, adminPayerTidy: admin.adminPayerTidy, adminPayerMemory: admin.adminPayerMemory, adminPayerForget: admin.adminPayerForget,
+  adminFlags: admin.adminFlags, adminExtraTime: admin.adminExtraTime, adminSetExtraTime: admin.adminSetExtraTime,
   adminTodoMore: admin.adminTodoMore, adminThisWeek: admin.adminThisWeek,
   adminTodoExtras, // 2.63.1: what To do shows besides its lists, in one call that reads the member list once (todoextras.js)
   adminRebuildRoster: admin.adminRebuildRoster, adminRoster, adminRunHoldCheck: admin.adminRunHoldCheck,
@@ -70,7 +70,7 @@ const ACTIONS = {
   // 2.29.0: an admin chooses their PIN with the owner's one-time link; a different full admin confirms a cellphone change.
   adminPinLinkSet: admin.adminPinLinkSet, adminCellDecide: admin.adminCellDecide,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
-  adminViewAs: admin.adminViewAs, adminSetWaitFrom: admin.adminSetWaitFrom, adminSetRulesVersion: admin.adminSetRulesVersion, adminRebuildHolds: admin.adminRebuildHolds, adminCreditHistory: admin.adminCreditHistory, adminFixAsked: admin.adminFixAsked, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
+  adminViewAs: admin.adminViewAs, adminSetWaitFrom: admin.adminSetWaitFrom, adminSetRulesVersion: admin.adminSetRulesVersion, adminCreditHistory: admin.adminCreditHistory, adminFixAsked: admin.adminFixAsked, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
   // 2.37.0: restore a payment undone by mistake as a copy (a super admin asks, a different full admin approves).
   adminRestorePayment: admin.adminRestorePayment,
   // 2.38.0: a one-time repair, a missing "Used for" credit line (a super admin asks, a different full admin approves).
@@ -98,9 +98,8 @@ const ACTIONS = {
   adminPayHistory: admin.adminPayHistory, adminRobotAsk: admin.adminRobotAsk,
   // 2.31.0: a second full admin approves risky fixes (fixes.js); the nightly money check; the payout capped at money seen in the bank.
   adminFixDecide, adminMoneyCheck, adminPayoutBanked: payout.adminPayoutBanked, adminPayoutBankedAsk: payout.adminPayoutBankedAsk,
-  adminSendList: messages.adminSendList, adminSendInvite: messages.adminSendInvite, adminMarkSent: messages.adminMarkSent,
   adminMarkReminded: messages.adminMarkReminded, adminWeekly: messages.adminWeekly, adminSetNotice: messages.adminSetNotice, adminDuplicates: messages.adminDuplicates,
-  adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminSeenPending: money.adminSeenPending, adminSeenDecide: money.adminSeenDecide, adminSettleLines: money.adminSettleLines, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminLedgerCredits: money.adminLedgerCredits, adminSetPayoutApprovers: payout.adminSetPayoutApprovers, adminPayoutPrepare: payout.adminPayoutPrepare, adminPayoutWithdraw: payout.adminPayoutWithdraw, adminPayoutApprove: payout.adminPayoutApprove, adminPayoutPaid: payout.adminPayoutPaid, adminPayoutProof: payout.adminPayoutProof, adminPayoutCall: payout.adminPayoutCall, adminPayoutFinish: payout.adminPayoutFinish, adminPayoutHeld: payout.adminPayoutHeld, adminLine: admin.adminLine, adminPartsStop: payout.adminPartsStop, adminBankLetterFacts: payout.adminBankLetterFacts, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook, adminSetLoader: admin.adminSetLoader, adminSetSuperAlone: admin.adminSetSuperAlone,
+  adminMoneyFigures: money.adminMoneyFigures, adminAdvanceFigures: money.adminAdvanceFigures, adminMarkSeen: money.adminMarkSeen, adminSeenPending: money.adminSeenPending, adminSeenDecide: money.adminSeenDecide, adminSettleLines: money.adminSettleLines, adminLedger: money.adminLedger, adminOtherAdd: money.adminOtherAdd, adminOtherDecide: money.adminOtherDecide, adminLedgerBackfill: money.adminLedgerBackfill, adminSetPayoutApprovers: payout.adminSetPayoutApprovers, adminPayoutPrepare: payout.adminPayoutPrepare, adminPayoutWithdraw: payout.adminPayoutWithdraw, adminPayoutApprove: payout.adminPayoutApprove, adminPayoutPaid: payout.adminPayoutPaid, adminPayoutProof: payout.adminPayoutProof, adminPayoutCall: payout.adminPayoutCall, adminPayoutFinish: payout.adminPayoutFinish, adminPayoutHeld: payout.adminPayoutHeld, adminLine: admin.adminLine, adminPartsStop: payout.adminPartsStop, adminBankLetterFacts: payout.adminBankLetterFacts, adminNotDuplicate: messages.adminNotDuplicate, helpInfo: messages.helpInfo, joinInfo: messages.joinInfo, adminSetHelpCell: messages.adminSetHelpCell, adminSetLook: messages.adminSetLook, adminSetLoader: admin.adminSetLoader, adminSetSuperAlone: admin.adminSetSuperAlone,
   adminProblems, // 2.64.0: Errors and slow calls (errlog.js), super admins
   // 2.84.0: Claude proposes a fix (the robot only), a full admin accepts it, a different full admin confirms it (adminproposals.js).
   adminProposalAdd: admin.adminProposalAdd, adminProposals: admin.adminProposals, adminProposalOpen: admin.adminProposalOpen, adminProposalDecide: admin.adminProposalDecide,
@@ -215,10 +214,6 @@ export async function handle(req) {
   }
   if (url.pathname.endsWith('/archive')) {
     const r = await archiveSlips(req.headers.get('authorization'), body);
-    return json(r.status, r.body);
-  }
-  if (url.pathname.endsWith('/migrate')) {
-    const r = await migrateImport(req.headers.get('authorization'), body);
     return json(r.status, r.body);
   }
 

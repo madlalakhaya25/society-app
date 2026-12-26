@@ -1,61 +1,17 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Admin WhatsApp work lists (invites with a sign-in link, family-list reminders), the weekly summary,
-// the "people listed twice" worklist and contribution reminder ticks, as in the old app.
+// The weekly summary, the "people listed twice" worklist and contribution reminder ticks, as in the old app.
+// 2.91.2: the WhatsApp work lists (invites with a sign-in link, family-list reminders: adminSendList, adminSendInvite, adminMarkSent)
+// are gone; their screen went in 2.9.0. Members' invite and familyRemindedAt fields are left as they are.
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import * as roster from './roster.js';
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log } from './adminauth.js';
-import { signInLink } from './adminmembers.js';
 import * as ledger from './ledger.js';
 import { personKey } from './names.js';
 import { listedTwice, mergeBlock } from './twice.js';
 import { recheckAlsoListed } from './adminfamily.js';
 import { todoReads } from './todoreads.js';
-
-const first = (n) => String(n || '').split(' ')[0];
-const { groupOf } = roster;
-
-/**
- * Who still needs a message. kind: 'invite' (no sign-in link sent yet) or 'family' (no family list, not reminded this week).
- * 2.29.0: full admins only (it is a list of members' cellphone numbers).
- */
-export const adminSendList = onCall(async (req) => {
-  const { sid, kind, group } = req.data || {};
-  await asAdmin(req, sid, { full: true });
-  const now = Date.now();
-  const ms = (await db().collection(`societies/${sid}/members`).where('status', '==', 'active').limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
-    .sort((a, b) => (a.bp < b.bp ? -1 : 1));
-  const list = ms.filter((m) => (!group || groupOf(m) === group) && m.cell && !m.mainDeceasedAt && (kind === 'family'
-    ? !(m.family || []).some((p) => !p.deceasedAt) && !(rules.toMs(m.familyRemindedAt) > now - 7 * 864e5)
-    : !(m.invite && m.invite.sentAt)))
-    .map((m) => ({ bp: m.bp, name: `${m.name} ${m.surname}`.trim(), first: first(m.name), cell: m.cell, group: groupOf(m) }));
-  return { list };
-});
-
-/**
- * Send an invite (2.29.0, full admins): a one-time sign-in link with which the member chooses their own secret code, and the
- * WhatsApp message. No code is made, so nobody but the member ever sees it (adminmembers.signInLink).
- */
-export const adminSendInvite = onCall(async (req) => {
-  const { sid, bp } = req.data || {};
-  const { admin, society } = await asAdmin(req, sid, { full: true });
-  const B = codes.normBp(bp);
-  const m = (await db().doc(`societies/${sid}/members/${B}`).get()).data();
-  if (!m || m.status === 'left') fail('Member not found.');
-  const r = await signInLink(sid, society, m, admin, 'invite');
-  return { wa: r.wa, link: r.url, text: r.text };
-});
-
-/** Tick a family-list reminder as sent. */
-export const adminMarkSent = onCall(async (req) => {
-  const { sid, bp } = req.data || {};
-  const { admin } = await asAdmin(req, sid);
-  const B = codes.normBp(bp);
-  await db().doc(`societies/${sid}/members/${B}`).update({ familyRemindedAt: new Date(), familyRemindedBy: admin.name });
-  await log(sid, admin, 'Sent family list reminder', B);
-  return { ok: true };
-});
 
 /**
  * Tick a contribution reminder as sent (shown on the Contributions screen). reminded[bp] is the latest one { at, by }; 2.27.2: the
