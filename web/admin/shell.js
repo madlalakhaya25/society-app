@@ -125,7 +125,8 @@ export function twoStep(b, fn) {
   if (b.dataset.armed) { b.textContent = b.dataset.armed; delete b.dataset.armed; fn(b); return; }
   // 2.56.1: the label as it was, never lowercased ("Tap again: I approve this payout", not "Tap again to i approve this payout").
   const t = b.textContent; b.dataset.armed = t; b.textContent = tapAgain(t);
-  setTimeout(() => { if (b.dataset.armed) { delete b.dataset.armed; b.textContent = t; } }, 4000);
+  // 2.91.0: only these words are put back: when the label changed since ("Accept 2" to "Accept 3"), an old timer leaves it alone.
+  setTimeout(() => { if (b.dataset.armed === t) { delete b.dataset.armed; b.textContent = t; } }, 4000);
 }
 /**
  * 2.56.1 (item 5 of the admin review): a form is checked on the page before anything is sent or a button is armed. rules: [[id, kind,

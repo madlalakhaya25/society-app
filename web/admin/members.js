@@ -11,6 +11,7 @@ import { PZ, S, $, sp, full, superAdmin } from './state.js';
 import { superHtml, superWire } from './super.js';
 import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck, waitSlot } from './shell.js';
 import { findCounts } from './adminnav.js';
+import { moneyRow } from './aprows.js';
 import { askCorrectForm, canPutBack } from './famchange.js';
 import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload, proofFacts, canWithdraw, withdrawNow } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
@@ -481,7 +482,7 @@ export async function quickView() {
     <div class="card" id="qk-slip"></div>
     <div class="card"><label for="qk-q">Member (BP number, name or cellphone)</label><input id="qk-q" autocomplete="off" placeholder="e.g. 252 or Nombela"><div id="qk-list"></div><div id="qk-form"></div></div>
     <div id="qk-skip"></div>${waitSlot()}
-    <div id="qk-done">${S.quickDone.length ? `<h2>Recorded now (${S.quickDone.length})</h2>${S.quickDone.map((d) => `<div class="urow"><span>${esc(d)}</span></div>`).join('')}` : ''}</div>
+    <div id="qk-done">${S.quickDone.length ? `<h2 class="sec">Recorded now <small>${S.quickDone.length}</small></h2><div class="card aplist">${S.quickDone.map(moneyRow).join('')}</div>` : ''}</div>
     <details class="card fold" id="qk-how"><summary><h2>How this works</h2></summary><p>For members who send you their proof of payment on WhatsApp. The app reads the amount, date and name on the slip, and suggests the member. Check, save, then do the next one.</p><p>You can also share the slip from WhatsApp into this app. It is read on this phone; only the words on it are sent to find the member, and they are not kept.</p><p>Admin not in WhatsApp's Share list (Huawei, iPhone)? Save the slip from WhatsApp (open it, then ⋮ and Save; on an iPhone, Share and Save Image), then choose it here.</p></details></section>`);
   const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   let seq = 0, timer = 0;
@@ -492,7 +493,7 @@ export async function quickView() {
     try { hits = (await roster('quick', { q })).list; } catch (e) { if (mine === seq) $('qk-list').innerHTML = `<p class="msg err">${esc(e.message)}</p>`; return; }
     if (mine !== seq || !$('qk-list')) return;
     hits.forEach((e) => { known[e.bp] = e; });
-    $('qk-list').innerHTML = hits.length ? hits.map((e) => `<button class="item" type="button" data-qk="${esc(e.bp)}"><span class="nm">${esc(e.bp)} · ${esc(e.n)} ${esc(e.s)}</span></button>`).join('') : '<p class="muted">No member found.</p>';
+    $('qk-list').innerHTML = hits.length ? hits.map((e) => `<button class="item" type="button" data-qk="${esc(e.bp)}"><span class="nm">${esc(e.n)} ${esc(e.s)}</span><span class="sub">${esc(e.bp)}</span></button>`).join('') : '<p class="muted">No member found.</p>';
   };
   /** What was read from the slip, as one line for the form ("R500 · 3 Dec 2026 · reference Ellen T"). */
   const seenText = (f) => [f.amounts.length ? f.amounts.map((a) => R(a)).join(' or ') : '', f.dates[0] ? fmtDate(f.dates[0]) : '', f.ref ? `reference "${f.ref}"` : ''].filter(Boolean).join(' · ');
@@ -506,7 +507,7 @@ export async function quickView() {
       done: (r, d) => {
         // What was read is kept on the payment, as "Read the proof" does: the reference and time help the money check.
         if (f && r.payNo) runBg('adminSaveProofFacts', { no: r.payNo, facts: proofFacts(f) }, (x) => { const m = [sameSlipMsg(r.payNo, x), ...((x && x.flags) || [])].filter(Boolean).join('; '); if (m) toast(m); });
-        S.quickDone.unshift(`${r.payNo} · ${e.bp} ${e.n} ${e.s} · ${R(d.amount)}`); S.shared = null; S.slipRead = null; S.slipBp = null;
+        S.quickDone.unshift({ title: `${e.n} ${e.s}`, amount: R(d.amount), sub: `${r.payNo} · ${e.bp}` }); S.shared = null; S.slipRead = null; S.slipBp = null;
         toast(`${r.payNo} saved. Another admin (not you) confirms it.`); quickView();
       } }, recDeps);
     $('qk-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -542,7 +543,7 @@ export async function quickView() {
     const rd = S.slipRead, f = rd.facts, picked = S.slipBp;
     rd.list.forEach((x) => { known[x.bp] = x; });
     const who = rd.list.map((x) => { const e = x;
-      return `<div class="urow qk-sug"><span><b>${esc(x.bp)} · ${esc(e.n)} ${esc(e.s)}</b><br><span class="muted">${esc(x.why)}${e.st === 'waiting' ? ' · waiting list' : ''}</span></span><button class="mini" type="button" data-qkyes="${esc(x.bp)}">Yes</button></div>`; }).join('');
+      return `<div class="urow qk-sug"><span><b>${esc(e.n)} ${esc(e.s)}</b><br><span class="muted">${esc(x.bp)} · ${esc(x.why)}${e.st === 'waiting' ? ' · waiting list' : ''}</span></span><button class="mini" type="button" data-qkyes="${esc(x.bp)}">Yes</button></div>`; }).join('');
     box.innerHTML = `<h2>The slip</h2>${pic}
       ${rd.error ? '<p class="msg warn">Could not read this slip. Look at it yourself and search for the member below.</p>'
         : `<p>${seenText(f) ? `Read: <b>${esc(seenText(f))}</b>` : 'No amount, date or reference could be read.'}</p>`}

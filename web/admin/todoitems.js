@@ -24,6 +24,7 @@ import { S, $, full, superAdmin } from './state.js';
 import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
 import { needsSecond, tapTwice } from './adminnav.js';
+import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
 import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
@@ -706,6 +707,7 @@ export async function decideCredit(i, ok) {
   const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCredit', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
+    noteDone({ key: `credit:${x.no}`, title: 'Money paid ahead', amount: Math.abs(x.amount), who: x.member || x.bp, code: x.no, how: ok ? 'Confirmed' : 'Rejected' });
     S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
@@ -726,7 +728,7 @@ export async function decideCell(i, ok) {
   const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCell', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCellDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
-    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; toast(ok ? 'Changed' : 'Rejected'); renderTodo(); updateTitle();
+    x.done = ok ? 'confirmed' : 'rejected'; x.wa = (r && r.wa) || ''; noteDone({ key: `cell:${x.no}`, title: 'New cellphone number', who: x.member || x.bp, code: x.no, how: ok ? 'Confirmed' : 'Rejected' }); toast(ok ? 'Changed' : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
 /**
@@ -776,7 +778,7 @@ export async function decideFix(i, ok, btn) {
 }
 function sendFix(x, ok, note) {
   return run('adminFixDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note, ...(ok && x.status === 'running' ? { again: true } : {}) }, 'Saving…').then((r) => {
-    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; toast(ok ? 'Approved and done' : 'Rejected'); renderTodo(); updateTitle();
+    x.done = ok ? 'confirmed' : 'rejected'; x.doneNote = ok ? fixDoneNote(r && r.result) : ''; noteDone({ key: `fix:${x.no}`, title: x.label || 'A fix', who: x.bp || '', code: x.no, how: ok ? 'Approved' : 'Rejected' }); toast(ok ? 'Approved and done' : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => { toast(e.message, 'err'); loadTodo().then(renderTodo, () => {}); });
 }
 /**

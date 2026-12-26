@@ -10,6 +10,7 @@ import { ring, barsSvg, todoView } from './todo.js';
 import { askText } from './todoitems.js';
 import { downloadCsv } from './members.js';
 import { byMonth } from './adminnav.js';
+import { moneyRow } from './aprows.js';
 
 /**
  * The money ledger (full admins): every rand in and out of the fund, the balance, and other money waiting for a second admin.
@@ -64,10 +65,13 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   // 2.31.0: a correction entry (R0) puts a mistake right without changing the entry; the corrected entry shows the day it had before.
   // 2.58.0: a correction of money out (Bank vs app, otherFix) is money out for the difference: less went out shows as +.
   const sign = (e) => (e.kind === 'correction' ? R(0) : e.kind === 'otherFix' ? (Number(e.amount) < 0 ? '+' : '−') + R(Math.abs(Number(e.amount))) : (e.dir === 'in' ? '+' : '−') + R(e.amount));
-  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? `Money out corrected · ${e.ref}` : e.kind === 'payment' ? `Payment ${e.ref} · ${e.bp}` : e.kind === 'credit' ? `Added as credit · ${e.bp}` : e.kind === 'payout' ? `Paid to the family · ${e.ref}${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'} · ${e.ref}`);
-  const row = (e) => `<div class="urow"><span><b>${esc(what(e))}</b><br><span class="muted">${esc(fmtDate(e.day))}${e.dayWas ? ` (corrected, was ${esc(fmtDate(e.dayWas))})` : ''}${e.note ? ' · ' + esc(e.note) : ''}${e.by ? ' · ' + esc(e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by) : ''}</span></span><b class="amt${(e.dir === 'in' && e.kind !== 'correction') || (e.kind === 'otherFix' && Number(e.amount) < 0) ? ' ok' : ''}">${esc(sign(e))}</b></div>`;
-  const wait = (o) => `<div class="urow"><span><b>${o.dir === 'in' ? 'Money in' : 'Money out'} · ${esc(R(o.amount))}</b> · ${esc(o.no)}<br><span class="muted">${esc(fmtDate(o.day))} · ${esc(o.reason)} · ref ${esc(o.bankRef)} · recorded by ${esc(o.recordedBy)}</span></span>
-    ${o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<span class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Reject</button></span>`}</div>`;
+  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? 'Money out corrected' : e.kind === 'payment' ? 'Payment' : e.kind === 'credit' ? 'Added as credit' : e.kind === 'payout' ? `Paid to the family${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : e.dir === 'in' ? 'Other money in' : 'Money out');
+  // The record numbers, small and grey under it (a correction names its entry in the bold line).
+  const codes = (e) => (e.kind === 'correction' ? '' : e.kind === 'payment' ? `${e.ref} · ${e.bp}` : e.kind === 'credit' ? e.bp : e.ref);
+  const row = (e) => moneyRow({ title: what(e), amount: sign(e), cls: (e.dir === 'in' && e.kind !== 'correction') || (e.kind === 'otherFix' && Number(e.amount) < 0) ? 'ok' : '',
+    sub: [codes(e), `${fmtDate(e.day)}${e.dayWas ? ` (corrected, was ${fmtDate(e.dayWas)})` : ''}`, e.note, e.by && (e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by)].filter(Boolean).join(' · ') });
+  const wait = (o) => moneyRow({ title: `${o.dir === 'in' ? 'Money in' : 'Money out'}: ${o.reason}`, amount: R(o.amount), sub: `${o.no} · ${fmtDate(o.day)} · ref ${o.bankRef} · recorded by ${o.recordedBy}`,
+    acts: o.mine ? '<span class="chip warn">Another admin confirms</span>' : `<div class="row"><button class="mini" type="button" data-oc="${esc(o.no)}">Confirm</button><button class="mini alt" type="button" data-or="${esc(o.no)}">Reject</button></div>` });
   const checkHtml = c.ok
     ? '<p class="msg ok">Every confirmed payment, payout to a family, other money and refund is in the ledger.</p>'
     : `<div class="card"><p class="msg err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
@@ -78,14 +82,14 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
       <div class="wk"><div class="wkl">Held for members (paid ahead)</div><div class="wkv">${R(r.held)}</div></div>${r.early > 0 ? `<div class="wk"><div class="wkl">Kept for Help to finish (members' early help)</div><div class="wkv">${R(r.early)}</div></div>` : ''}
       <div class="wk"><div class="wkl">Money in</div><div class="wkv">${R(t.in)}</div></div><div class="wk"><div class="wkl">Money out</div><div class="wkv">${R(t.out)}</div></div></div>
     ${checkHtml}${pot ? potCard(pot) : ''}${boost && boost.list.length ? boostCard(boost) : ''}
-    ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card">${r.waiting.map(wait).join('')}</div>` : ''}
+    ${r.waiting.length ? `<h2 class="sec">Waiting for a second admin <small>${r.waiting.length}</small></h2><div class="card aplist">${r.waiting.map(wait).join('')}</div>` : ''}
     <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
     <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>
     <div id="lg-entries"${m === 'entries' ? '' : ' class="hide"'}>
     <h2 class="sec">Where it came from and went</h2><div class="card">${kv([['Joining fees', R(t.reg)], ['Contributions', R(t.contrib)], ['Paid ahead', R(t.ahead)],
       ['More (or less) than was due', t.extra ? R(t.extra) : ''], ['Other money in', t.otherIn ? R(t.otherIn) : ''], ['Paid to families', R(t.payouts)], ['Other money out', R(t.otherOut)]])}</div>
     <h2 class="sec">Entries <small>${t.count}, newest first</small></h2>
-    <div class="card">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
+    <div class="card aplist">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
     ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}</div>
     <details class="card fold"><summary><h2>Record other money</h2></summary>
       <p class="muted">For money in or out that is not a member's payment or a family's payout: costs, bank charges, corrections. A different admin confirms it before it counts.</p>

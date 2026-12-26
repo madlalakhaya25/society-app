@@ -1,0 +1,152 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// Approvals (approvals.js), the one page for everything that waits for a yes: which tab and which section each thing goes in, its title in
+// plain words, and how one record that is in two lists shows once. Pure (no page access): tests/unit/aprows.test.mjs checks it.
+// Nothing here decides who may accept or confirm: that comes with each row from the server (approvals.js rowState), from To do
+// (todo.js approvalParts) or from Families to pay (adminux.js payoutStage), and the server checks every tap again.
+// A family payment is a door only (familyDoors): it is approved on its own card in Families to pay, always by two people (the owner,
+// 26 Dec 2026). It never has a tick box, and no button here approves it.
+import { esc, R, nameCase } from './format.js';
+import { payoutStage, letterChanged, isFamilyFix } from './adminux.js';
+import * as parts from './parts.js';
+
+export const TABS = Object.freeze([['me', 'For me'], ['others', 'With others'], ['done', 'Done']]);
+/** The sections of For me, in order. One-admin and two-admin things are never in the same section. */
+export const SECTIONS = Object.freeze([['family', 'Families: open to approve'], ['money', 'Moves money: open each one first'], ['records', 'No money moves'], ['one', 'One admin is enough']]);
+/** Where an old To do list, or an old link, opens on this page: [tab, section]. */
+const PLACE = { second: ['me', ''], fixes: ['me', ''], cells: ['me', 'records'], payouts: ['me', 'family'], mine: ['others', ''], others: ['others', ''], done: ['done', ''],
+  confirm: ['me', 'one'], payerlinks: ['me', 'one'], oldfixes: ['me', 'one'], credits: ['me', 'one'], extra: ['me', 'one'] };
+export const placeOf = (name) => PLACE[name] || ['me', ''];
+
+/* ---------------- titles: what is wrong first, in plain words ---------------- */
+
+const PROP = { setAmount: 'Wrong amount', topUp: 'Paid more than recorded', putBack: 'Put a change back', removeCopy: 'Recorded twice: remove one', tieHandMoney: 'Join to bank line',
+  setMethod: 'Wrong way of paying', moveToLine: 'On the wrong bank line', declinePending: 'Turn down a payment', bookBankLine: 'Not in the books yet',
+  undoInsideCopy: 'Recorded twice: undo one', untieSecondLine: 'On two bank lines', setPaidDate: 'Wrong paid date' };
+const GROUP = { tus: 'Paid more than recorded', tuw: 'Paid more than recorded', tie: 'Join to bank line', undo: 'Recorded twice: undo one' };
+const FIX = { undoPayment: 'Undo a payment', undoClosedPayment: 'Undo a payment', undoCopies: 'Recorded twice: undo', moveLine: 'On the wrong bank line', askedDay: 'Wrong day a person was asked for',
+  waitFrom: 'Start of the waiting period', restorePayment: 'Undone by mistake: put it back', usedLine: 'Missing "Used for" line', holdChain: 'Support holds to correct', bankRepair: 'Bank lines to put right',
+  bookOut: 'Money out not in the books', takeCredit: 'Take credit off', earlyHelp: 'Keep early help', earlyBack: 'Give early help back', tieLines: 'Join to bank line', tieBatch: 'Join cash to its batch',
+  kinTakeover: 'The next of kin takes over', kinUndo: 'Put a takeover back', leftUndo: 'Marked as left by mistake', otherCorrect: 'Money out to correct', stopCall: 'Stop a wrong request',
+  untieHand: 'Take a bank line off', overBanked: 'Pay more than the bank shows', paidDate: 'Wrong paid date', fixProof: 'Proof to add', memberLeft: 'Mark a member as left', closeRemove: 'Close a contribution' };
+export const fixTitle = (f) => FIX[(f || {}).kind] || String((f || {}).label || 'A fix');
+/** "R100 to R75" out of the server's one line about a proposal, or ''. */
+const fromTo = (what) => { const m = /(R[\d ,.]*\d) to (R[\d ,.]*\d)/.exec(String(what || '')); return m ? `${m[1]} to ${m[2]}` : ''; };
+/** A row of the inbox, in a few words. A kind this page does not know yet shows the server's own line. */
+export function rowTitle(r) {
+  const x = r || {};
+  if (x.group === 'prop') {
+    const t = PROP[x.kind], ft = ['setAmount', 'topUp'].includes(x.kind) ? fromTo(x.what) : '';
+    return t ? (ft ? `${t}: ${ft}` : t) : String(x.what || '');
+  }
+  if (x.group === 'rep') return /^Undo/.test(String(x.what)) ? 'Recorded twice: undo one' : 'On the wrong bank line';
+  if (x.group === 'fix') return x.fixKind ? fixTitle({ kind: x.fixKind }) : String(x.what || '');
+  if (x.group === 'flag') return String(x.what || '').replace(/^F-\d+\s*/, '').replace(/\s*\b(?:BP|P)-\d+\b/g, '').trim() || 'Look at this';
+  if (x.group === 'ask') return 'Claude could not fix this';
+  return GROUP[x.group] || String(x.what || '');
+}
+/** The code shown small and grey: Claude's proposal, fix, flag or ask by its own number, else the payment it is about. */
+export function rowCode(r) {
+  const x = r || {};
+  if (['prop', 'fix', 'flag', 'ask'].includes(x.group)) return String(x.no || '');
+  return String(x.payNo || (/\bP-\d{4,6}\b/.exec(String(x.what || '')) || [])[0] || x.no || '');
+}
+
+/* ---------------- where a row goes ---------------- */
+
+/** Fixes that change records only. Anything else, or a kind not known here, is under "Moves money" (the careful side). */
+const RECORD_FIX = Object.freeze(['moveLine', 'askedDay', 'waitFrom', 'usedLine', 'holdChain', 'tieLines', 'tieBatch', 'kinTakeover', 'kinUndo', 'leftUndo', 'untieHand']);
+export const fixSection = (f) => (isFamilyFix(f) ? 'family' : RECORD_FIX.includes((f || {}).kind) ? 'records' : 'money');
+/** The section of an inbox row: what it changes (the server's word). Claude's flags and asks are only looked at, by one admin. */
+export const rowSection = (r) => (['flag', 'ask'].includes((r || {}).group) || (r || {}).next === 'dismiss' ? 'one' : (r || {}).changes === 'records' ? 'records' : 'money');
+/**
+ * For me, or with others: from what the server says this admin can do with the row now (rowState). A row that waits for another admin,
+ * or that this admin may not take, is with others, unless the page still offers something on it (turn down, dismiss, its own card).
+ */
+export function rowTab(r) {
+  const x = r || {};
+  if (x.state === 'yours') return 'others';
+  if (['waiting', 'blocked'].includes(x.state)) return x.stuck || x.dismiss || x.mayOverride ? 'me' : 'others';
+  return 'me';
+}
+
+/** A row of the inbox that is about a family payment: never a row here, only a door (familyFixes, familyDoors). */
+const familyRow = (r) => !!r && r.group === 'fix' && isFamilyFix({ kind: r.fixKind });
+/** The requests to pay a family more than the bank shows, from To do's list and from the inbox, each once: [{ x, mine }]. */
+export function familyFixes(rows, fixes) {
+  const out = (fixes || []).filter((f) => f && isFamilyFix(f.x) && !f.x.done), seen = new Set((fixes || []).map((f) => f.x.no));
+  return out.concat((rows || []).filter((r) => familyRow(r) && !seen.has(r.no)).map((r) => ({ x: { no: r.no, kind: r.fixKind, summary: r.what }, mine: rowTab(r) === 'others' })));
+}
+
+/**
+ * Everything on the page, each record once: [{ key, src, tab, sec, title, who, more, code, amount, … }].
+ * rows: the inbox (adminApprovals). p: To do's lists (todo.js approvalParts): fixes [{ x, i, mine }], old [{ x, i }], cells
+ * [{ x, i, mine }], credits [{ x, i }], extra [{ x, i }], payers (how many). A fix that is in the inbox and in To do shows once, as its
+ * inbox row, with To do's card (all its evidence and buttons) in it. A decided one stays where it was, marked done, until the page is
+ * opened again.
+ */
+export function allItems(rows, p) {
+  const t = p || {}, out = [], fixes = new Map((t.fixes || []).map((f) => [f.x.no, f]));
+  for (const r of (rows || []).filter((v) => !familyRow(v))) {
+    const f = r.group === 'fix' ? fixes.get(r.no) : null;
+    if (f) fixes.delete(r.no);
+    const bps = r.bps || [];
+    out.push({ key: r.key, src: 'inbox', r, ...(f ? { f } : {}), tab: f && !f.mine ? 'me' : rowTab(r), sec: rowSection(r), title: rowTitle(r), who: bps[0] || '', more: Math.max(0, bps.length - 1), code: rowCode(r), amount: Number(r.amount || 0), done: !!(f && f.x.done) });
+  }
+  for (const f of [...fixes.values()].filter((v) => !isFamilyFix(v.x))) {
+    const bps = f.x.bps || [];
+    out.push({ key: `fix:${f.x.no}`, src: 'fix', f, tab: f.mine ? 'others' : 'me', sec: fixSection(f.x), title: fixTitle(f.x), who: f.x.bp || bps[0] || '', more: Math.max(0, bps.length - 1), code: f.x.no, amount: 0, done: !!f.x.done });
+  }
+  for (const c of t.cells || []) out.push({ key: `cell:${c.x.no}`, src: 'cell', c, tab: c.mine ? 'others' : 'me', sec: 'records', title: 'New cellphone number', who: c.x.bp || '', name: c.x.member || '', more: 0, code: c.x.no || '', amount: 0, done: !!c.x.done });
+  for (const f of t.old || []) out.push({ key: `fix:${f.x.no}`, src: 'fix', f, tab: 'me', sec: 'one', title: fixTitle(f.x), who: f.x.bp || '', more: 0, code: f.x.no, amount: 0, done: !!f.x.done });
+  for (const c of t.credits || []) out.push({ key: `credit:${c.x.no}`, src: 'credit', c, tab: 'me', sec: 'one', title: Number(c.x.amount) < 0 ? 'Take money paid ahead off' : 'Add money paid ahead', who: c.x.bp || '', name: c.x.member || '', more: 0, code: c.x.no || '', amount: Math.abs(Number(c.x.amount || 0)) });
+  for (const a of t.extra || []) out.push({ key: `extra:${a.x.id}`, src: 'extra', a, tab: 'me', sec: 'one', title: `${a.x.days} extra ${Number(a.x.days) === 1 ? 'day' : 'days'} to pay`, who: a.x.bp || '', more: 0, code: a.x.callId || '', amount: 0 });
+  if (t.payers) out.push({ key: 'payers:all', src: 'payers', n: t.payers, tab: 'me', sec: 'one', title: 'Who pays for whom', who: '', more: 0, code: `${t.payers} to check`, amount: 0 });
+  return out;
+}
+
+/**
+ * The same row on the money ledger and Record a payment: what it is in bold, the amount at the right, the rest small and grey, then
+ * its buttons. title, sub, amount and cls are plain words (escaped here); acts is HTML.
+ */
+export const moneyRow = ({ title, sub = '', amount = '', cls = '', acts = '' }) => `<div class="aprow nt"><p class="mhead"><span>${esc(title)}</span>${amount ? `<b class="amt${cls ? ' ' + esc(cls) : ''}">${esc(amount)}</b>` : ''}</p>${sub ? `<p class="muted mdesc">${esc(sub)}</p>` : ''}${acts}</div>`;
+
+/* ---------------- family payments: doors only ---------------- */
+
+/** Why a family payment cannot be approved right now, in a few words, or ''. */
+export const familyStop = (x) => {
+  const p = (x && x.payout) || {};
+  if (((x || {}).partsStop || {}).stopped) return 'Payments stopped';
+  if (parts.callLocked(p)) return 'Account changed: phone the family first';
+  if (letterChanged(x)) return 'Bank letter changed: fill it in again';
+  return p.accountWas ? 'Account changed: check it' : '';
+};
+/**
+ * The family payments waiting for an approval: [{ no, who, amount, got, need, me, stop, fix? }]. me: this admin is one of those still to
+ * approve (adminux.js payoutStage). fixes: the requests to pay more than the bank shows (familyFixes), which are decided there too.
+ */
+export function familyDoors(requests, approvers, me, fixes = []) {
+  const doors = (requests || []).map((x) => {
+    const st = payoutStage(x, approvers, me);
+    if (!st || st.key !== 'approve') return null;
+    const p = x.payout;
+    return { no: x.no, who: nameCase(x.person || ''), amount: Number(p.amount || 0) + Number(p.fee || 0), got: parts.approvedBy(p, approvers).length, need: parts.approvalsNeeded(approvers) || parts.APPROVALS_NEEDED, me: st.me, stop: familyStop(x) };
+  }).filter(Boolean);
+  for (const f of fixes || []) {
+    const no = (/\bC-\d+\b/.exec(`${f.x.key || ''} ${f.x.summary || ''}`) || [])[0] || '';
+    doors.push({ no: no || f.x.no, who: fixTitle(f.x), amount: 0, got: null, need: 0, me: !f.mine, stop: '', fix: f.x.no });
+  }
+  return doors;
+}
+/** One family payment: a door to its card in Families to pay. Nothing to tick, nothing to approve here. */
+export function doorHtml(d) {
+  const line = d.fix ? `${d.no === d.fix ? '' : `${d.no} · `}${d.fix}` : d.no;
+  const st = d.got == null ? 'waiting for an approval' : `${d.got} of ${d.need} approved`;
+  return `<button type="button" class="aprb apdoor" data-go="topay" data-open="${esc(d.no)}" data-apdoor="${esc(d.fix || d.no)}"><span class="mhead"><span>${esc(d.who || 'Family payment')}</span>${d.amount ? `<b class="amt">${esc(R(d.amount))}</b>` : ''}<svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></span>
+    <span class="muted mdesc">${esc(line)} · ${esc(st)}</span>${d.stop ? `<small class="apst"><span class="apchip stop">${esc(d.stop)}</span></small>` : ''}</button>`;
+}
+
+/** How many wait in each tab (a decided one is not counted): { me, others }. */
+export function tabCounts(items, doors) {
+  const n = (tab) => (items || []).filter((x) => x.tab === tab && !x.done).reduce((s, x) => s + (x.src === 'payers' ? x.n : 1), 0);
+  return { me: n('me') + (doors || []).filter((d) => d.me).length, others: n('others') + (doors || []).filter((d) => !d.me).length };
+}

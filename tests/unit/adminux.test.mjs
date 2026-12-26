@@ -67,8 +67,9 @@ test('item 1: the payments waiting for my approval, and the stage of each family
   assert.strictEqual(todoRows({ requests }, null, false, C.email, { approvers: LIST }).some((r) => r.key === 'second'), false, 'limited admins have no money rows');
   // The page uses them: the row's stage on Families to pay, and a card with a way to it on Needs your approval.
   assert.match(src('todo.js'), /stagePill\(x\)/);
-  assert.match(src('todo.js'), /payouts: payoutsForMe\(t\.requests, approvers\(\)/);
-  assert.match(src('todo.js'), /data-go="topay" data-open=/);
+  assert.match(src('approvals.js'), /familyDoors\(\(S\.todo \|\| \{\}\)\.requests, approvers\(\), me, /);
+  // 2.91.0: the card became a door row on Approvals (aprows.js), opening the same card in Families to pay.
+  assert.match(src('aprows.js'), /data-go="topay" data-open=/);
 });
 
 /** A stand-in for window.history: entries, the current one, and back() that fires popstate. */
