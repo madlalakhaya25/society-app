@@ -4,6 +4,7 @@
 // When Back opens it again its data is read fresh as always, and putBack sets those again while the page is being drawn. A row that is
 // gone is simply not there. It is all in memory only (never saved on the phone: search words can be a member's name).
 // It only opens rows and presses the page's own tabs: never a button that saves, and never a slip or a bank line.
+// 2.98.0: a list that scrolls on its own (a laptop's list with the opened one beside it) keeps its place too: data-scrolls="its name".
 // The same file on both sites (a unit test checks).
 
 /** What a row that opens is known by, the same after the page is drawn again: its own name, else the words on it. */
@@ -23,6 +24,7 @@ function rowsOf(root) {
 export function placeOf(root, { fields = [], press = [] } = {}) {
   return {
     y: window.scrollY,
+    lists: [...root.querySelectorAll('[data-scrolls]')].map((el) => [el.dataset.scrolls, el.scrollTop]),
     open: rowsOf(root).map(([k, d]) => [k, d.open]),
     fields: fields.map((id) => document.getElementById(id)).filter(Boolean).map((el) => [el.id, el.value]),
     press: press.flatMap((a) => [...root.querySelectorAll(`[${a}][aria-pressed="true"]`)].map((b) => [a, b.getAttribute(a)])),
@@ -51,6 +53,7 @@ export function putBack(root, place, { ms = 10e3, ended = () => {} } = {}) {
     });
     for (const [k, d] of rowsOf(root)) once(d, () => { if (open.has(k) && d.open !== open.get(k)) d.open = open.get(k); });
     window.scrollTo(0, place.y);
+    for (const [k, y] of place.lists || []) { const el = root.querySelector(`[data-scrolls="${CSS.escape(k)}"]`); if (el) el.scrollTop = y; }
   };
   let on = true;
   const see = new MutationObserver(apply), acts = ['pointerdown', 'touchstart', 'wheel', 'keydown'];

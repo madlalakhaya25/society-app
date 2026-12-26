@@ -88,5 +88,7 @@ test('both sites use the same keepplace.js, and keep it for offline', () => {
   assert.strictEqual(src('admin/keepplace.js'), src('member/keepplace.js'));
   assert.match(src('admin/sw.js'), /'backnav\.js', 'keepplace\.js'/);
   assert.match(src('member/sw.js'), /'keepplace\.js'/);
+  // 2.98.0: every list that scrolls on its own beside the opened one says its name, so Back keeps its place.
+  for (const f of ['todo', 'members', 'approvals', 'beside']) assert.match(src(`admin/${f}.js`), /data-scrolls=|dataset\.scrolls/, f);
   assert.match(src('member/keepplace.js'), /details:not\(\[data-fold\]\):not\(\.how\)/, 'Back never plays a how-to video (data)');
 });

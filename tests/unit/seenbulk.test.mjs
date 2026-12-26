@@ -210,7 +210,8 @@ import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, sk
 import { TABS, SECTIONS, placeOf, allItems, familyDoors, familyFixes, doorHtml, tabCounts, rowTitle, rowCode, rowSection, othersChip, cardActs } from '${url('aprows.js')}';
 import { doneHere, noteDone } from '${url('apdone.js')}';
 import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from '${url('propwait.js')}';
-const T = globalThis.apTest, S = T.S, $ = T.el, run = T.run, icon = () => '', view = () => {}, loading = () => '', toast = (m) => T.toasts.push(m), moreWire = () => {}, moreHtml = () => '', full = () => true, paintNext = () => {}, approvers = () => [];
+import { paneRow } from '${url('wide.js')}';
+const T = globalThis.apTest, S = T.S, $ = T.el, run = T.run, icon = () => '', view = () => {}, loading = () => '', toast = (m) => T.toasts.push(m), moreWire = () => {}, moreHtml = () => '', full = () => true, paintNext = () => {}, approvers = () => [], panes = () => false, paneHtml = () => '', showPane = () => {};
 const twoStep = (b, fn) => { if (b.dataset.armed) { delete b.dataset.armed; T.last = fn(b); } else b.dataset.armed = '1'; };
 const loadTodo = async () => {}, loadExtras = async () => {}, roster = async () => ({ list: [] });
 const loadWaitMoney = async () => { try { S.waitMoney = { seen: (await run('adminWaitingMoney')).seen }; } catch (e) { S.waitMoney = { seen: [], failed: e.message }; } };

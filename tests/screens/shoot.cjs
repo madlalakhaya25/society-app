@@ -88,7 +88,11 @@ function audit() {
   {
     const label = (e) => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + e.className.split(' ')[0] : '')) + ':' + (e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 18);
     const els = [...document.querySelectorAll('button,a,input,select,textarea,label,summary')].filter((e) => visible(e) && !e.closest('.badge,.nudge,.nb,[aria-hidden=true],.sr,.sr-only') && getComputedStyle(e).position !== 'fixed' && !e.closest('#botnav,#pops,#ap-bar') && !(e.tagName === 'SUMMARY' ? (e.parentElement && e.parentElement.parentElement && e.parentElement.parentElement.closest('details:not([open])')) : e.closest('details:not([open])')) && !e.classList.contains('pwbtn') && e.getBoundingClientRect().width > 2 && e.getBoundingClientRect().height > 2);
-    const rects = els.map((e) => e.getBoundingClientRect());
+    // What is scrolled out of a box that scrolls (2.98.0: the list beside the opened one, on a laptop) is not on the screen: only the part that shows counts.
+    const seenBox = (e) => { const r = e.getBoundingClientRect(), o = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) { const q = p.getBoundingClientRect(); o.top = Math.max(o.top, q.top); o.bottom = Math.min(o.bottom, q.bottom); }
+      return o; };
+    const rects = els.map(seenBox);
     let found = 0;
     for (let i = 0; i < els.length && found < 3; i++) for (let j = i + 1; j < els.length && found < 3; j++) {
       if (els[i].contains(els[j]) || els[j].contains(els[i])) continue;
@@ -178,7 +182,13 @@ function audit() {
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.87.0: Approvals with one line opened (its slip and bank line shown in place) and two ticked.
-  await go(a, 'inbox'); await a.waitForTimeout(700); await a.click('#ap [data-apopen="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptick="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptickall]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-inbox-open');
+  await go(a, 'inbox'); await a.waitForTimeout(700);
+  // 2.98.0: on a laptop the first row is only shown on the right: its evidence is not asked for, so it is never kept as opened by itself.
+  if (W >= 1100) {
+    const sh = await a.evaluate(() => ({ pane: !!document.querySelector('#ap-pane .aphead'), ev: document.querySelectorAll('#ap .apev:not([hidden])').length, cur: document.querySelectorAll('#ap [data-apopen][aria-current="true"]').length, tick: document.querySelectorAll('#ap-pane input').length, btns: document.querySelectorAll('#ap-pane button').length }));
+    if (!sh.pane || sh.ev || sh.cur || sh.tick || sh.btns !== 1) { payBad = true; console.log('SHOWN IS NOT OPENED (2.98.0): expected the first row of Approvals only shown, with nothing opened; got ' + JSON.stringify(sh)); }
+  }
+  await a.click('#ap [data-apopen="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptick="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptickall]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-inbox-open');
   // 2.91.2: This week, four numbers first, then the summary with Share and Copy; the owner's numbers (was "More numbers", Insights)
   // are in App health, with Errors and slow calls and Storage and backups.
   await go(a, 'thisweek'); await a.waitForSelector('#wk-tiles', { timeout: 5000 }).catch(() => {});
@@ -279,7 +289,20 @@ function audit() {
   await go(a, 'quick'); await a.waitForTimeout(500); await a.setInputFiles('#qk-f', require('path').join(__dirname, 'slip.png'));
   await a.waitForSelector('#qk-x', { timeout: 60000 }).catch(() => {}); await a.waitForTimeout(300); await shot(a, 'a-quick-slip');
   await a.click('[data-qkyes]').catch(() => {}); await a.waitForTimeout(600); await shot(a, 'a-quick-slip-form');
+  // 2.98.0: on a laptop the first payment is only shown beside the list: no slip read, nothing claimed for this admin, no button to
+  // confirm or reject, until they open it (the same card as a phone's then).
+  const asked = []; const note = (q) => { try { const b = JSON.parse(q.postData() || '{}'); asked.push(b.fn); } catch (e) { /* not a call */ } };
+  a.on('request', note);
   await go(a, 'todo', { tab: 'payments' }); await a.waitForTimeout(600);
+  if (W >= 900) {
+    const sh = await a.evaluate(() => ({ shown: document.querySelectorAll('.sdetail .pshown').length, card: document.querySelectorAll('.sdetail .card.pay,.sdetail .pthumb,.sdetail .swipe').length, btn: !!document.getElementById('pay-open') }));
+    sh.calls = asked.filter((f) => f === 'adminChecking' || f === 'adminFileLink');
+    await shot(a, 'a-payments-shown');
+    if (sh.shown !== 1 || sh.card || !sh.btn || sh.calls.length) { payBad = true; console.log('SHOWN IS NOT OPENED (2.98.0): expected the first payment only shown, no slip and no claim before it is opened; got ' + JSON.stringify(sh)); }
+    await a.click('#pay-open').catch(() => {}); await a.waitForTimeout(300);
+    if (!asked.includes('adminChecking')) { payBad = true; console.log('SHOWN IS NOT OPENED (2.98.0): opening the payment did not claim it'); }
+  }
+  a.off('request', note);
   // A payment card (thumbnail, details, Reject, Slide to confirm) must fit on one screen, and the proof picture must load.
   // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.
   await a.waitForSelector('.pthumb img', { timeout: 8000 }).catch(() => {});
@@ -325,7 +348,8 @@ function audit() {
   else console.log('ok: support requests in folds: groups in order with counts, work open, short rows');
   // 2.32.0: Phone the family comes first on Support requests, above the requests to check. 2.56.1: a request on a name hold that is
   // still open (C-0009) is there no more: it shows once, under Names do not match, with the family's answers in step 1.
-  const pre = await a.evaluate(() => [...document.querySelectorAll('#todopre > .card h2')].map((h) => h.textContent.slice(0, 6)).sort().join('|'));
+  // 2.98.0: with the opened one beside the list (from 1100 px) it is the list's first row, its card on the right.
+  const pre = await a.evaluate(() => [...document.querySelectorAll('#todopre > .card h2, #todolist .slist > .srow > b')].map((h) => h.textContent.slice(0, 6)).sort().join('|'));
   if (pre !== 'C-0012') { payBad = true; console.log('PHONE THE FAMILY (2.56.1): expected only the rejected request\'s phone card first on Support requests (the open hold shows once, below), got ' + JSON.stringify(pre)); }
   await shot(a, 'a-todo-support-folds');
   // 2.32.0: Families to pay (Money): the approved request, then the finished ones closed.
@@ -374,6 +398,7 @@ function audit() {
   // lines, one Phone button (inside the panel), and the two choices folded so the card stays short.
   await go(a, 'todo', { tab: 'requests' }); await a.waitForTimeout(600);
   await a.evaluate(() => document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; })); // 2.20.2: open the rows
+  if (W >= 1100) await a.click('#todolist [data-fold="r:C-0009"] > summary').catch(() => {}); // 2.98.0: beside the list, one at a time
   const held = await a.evaluate(() => {
     const c = [...document.querySelectorAll('#todolist .card')].find((e) => /^C-0009/.test((e.querySelector('h2') || {}).textContent || '')); if (!c) return null;
     const txt = c.innerText;
@@ -393,11 +418,13 @@ function audit() {
   else console.log('ok: name hold: the names shown once, one Phone button, two folded choices, a third choice and the replace fold closed');
   // 2.94.0: the request a support hold stopped (C-0013): one red box that says it once, its timeline, the other check in gold and the
   // passed ones folded.
+  if (W >= 1100) await a.click('#todolist [data-fold="r:C-0013"] > summary').catch(() => {}); // 2.98.0: opened beside the list, so its timeline is measured on the screen
   const hd = await a.evaluate(() => { const c = [...document.querySelectorAll('#todolist .card')].find((e) => /^C-0013/.test((e.querySelector('h2') || {}).textContent || '')); if (!c) return null;
     c.id = 'c13'; return { bar: c.querySelectorAll('.hbox.bad h3').length, said: (c.innerText.match(/This cannot be approved/g) || []).length, look: c.querySelectorAll('.pchk p').length, fine: (c.querySelector('.okchk summary') || {}).textContent || '' }; });
   const hdLine = await lineBad(a, '#c13');
   if (!hd || hd.bar !== 1 || hd.said !== 1 || hd.look !== 1 || hd.fine !== '4 checks are fine' || hdLine) { payBad = true; console.log('HOLD (2.94.0): expected one red bar, one timeline that fits, one check to look at and "4 checks are fine"; got ' + JSON.stringify([hd, hdLine])); }
   else console.log('ok: a request a hold stopped: said once, with its timeline');
+  if (W >= 1100) await a.click('#todolist [data-fold="r:C-0009"] > summary').catch(() => {});
   // The third choice opens the replace fold (file, the names as printed, why).
   await a.evaluate(() => { const b = [...document.querySelectorAll('[data-rcopen]')][0]; if (b) b.click(); }); await a.waitForTimeout(500);
   const rcOpen = await a.evaluate(() => { const d = document.querySelector('details.rcfold[open]'); return d ? d.querySelectorAll('input').length : 0; });
@@ -411,7 +438,7 @@ function audit() {
   const ph = await a.evaluate(() => {
     document.querySelectorAll('#todolist details.acc').forEach((d) => { d.open = true; });
     const card = (no, where) => [...document.querySelectorAll(where)].find((e) => ((e.querySelector('h2') || {}).textContent || '').startsWith(no));
-    const h = card('C-0009', '#todolist .card'), r = card('C-0012', '#todopre > .card');
+    const h = card('C-0009', '#todolist .card'), r = card('C-0012', '#todopre > .card, #bspane .card');
     const waBtn = (c) => (c ? [...c.querySelectorAll('a.btn.wagreen[data-fwa]')].filter((x) => x.href.startsWith('https://wa.me/27') && x.target === '_blank' && /noopener/.test(x.rel)) : []);
     const msg = (c) => (waBtn(c)[0] ? decodeURIComponent(waBtn(c)[0].href.split('?text=')[1] || '') : '');
     return { answers: h ? h.querySelectorAll('[data-fcall]').length : 0, say: !!(h && h.querySelector('.card.say')), words: h ? h.querySelectorAll('.nhcmp .nw-no,.nhcmp .nw-ok').length : 0, done: h ? h.querySelectorAll('[data-phoned]').length : -1,

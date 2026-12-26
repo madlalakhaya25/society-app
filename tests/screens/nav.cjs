@@ -94,11 +94,33 @@ async function backJourneys(make, tok) {
   }
 }
 
+/**
+ * 2.98.0, on a laptop: a list with the opened one beside it. Back closes the member and keeps the words, the results and the list's own
+ * scroll place; an Approvals row that was open is never asked for again, and a payment is only shown again, never claimed by itself.
+ */
+async function laptopBack(make) {
+  const calls = [], a = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); }, null, { viewport: { width: 1280, height: 640 }, hasTouch: false, isMobile: false });
+  a.on('request', (r) => { if (r.method() === 'POST') { try { calls.push(JSON.parse(r.postData()).fn); } catch (e) { /* not a call */ } } });
+  const asked = (fn) => calls.filter((c) => c === fn).length, h1 = (words) => until(a, (w) => ((document.querySelector('#app h1') || {}).textContent || '') === w, words);
+  await a.goto(`${BASE}/admin/index.html`); await seen(a, '#todorows .wcols');
+  await go(a, 'find'); await a.fill('#fq', 'BP-01'); await seen(a, '#fres [data-bp]'); await a.evaluate(() => { document.querySelector('.slist').scrollTop = 120; });
+  const rows = await a.evaluate(() => document.querySelectorAll('#fres [data-bp]').length), at = await a.evaluate(() => document.querySelector('.slist').scrollTop);
+  await a.evaluate(() => document.querySelectorAll('#fres [data-bp]')[2].click()); ok(await seen(a, '#fpane [data-mbp] h1') && await seen(a, '#fres .on'), 'laptop: a member opens beside the list');
+  await a.goBack();
+  ok(await until(a, ([n, y]) => !document.querySelector('#fpane [data-mbp]') && (document.getElementById('fq') || {}).value === 'BP-01' && document.querySelectorAll('#fres [data-bp]').length === n && Math.abs(document.querySelector('.slist').scrollTop - y) < 4, [rows, at]), 'laptop: Back closes the member, with the same words, results and place in the list');
+  await go(a, 'inbox'); await seen(a, '#ap-pane .aphead'); await a.click('#ap [data-apopen="undo:P-0421"]'); await seen(a, '#ap-pane .apev'); const one = asked('adminApprovalOpen');
+  await go(a, 'ledger'); await h1('Money ledger'); await a.click('#app .back'); await seen(a, '#ap-pane .aphead'); await a.waitForTimeout(600);
+  ok(one === 1 && asked('adminApprovalOpen') === 1, 'laptop: coming back to Approvals opens nothing by itself');
+  await go(a, 'todo', { tab: 'payments' }); await seen(a, '#pay-open'); await a.click('.srow[data-sel="1"]'); await seen(a, '.sdetail .card.pay'); await go(a, 'ledger'); await h1('Money ledger');
+  const was = asked('adminChecking') + asked('adminFileLink'); await a.click('#app .back');
+  ok(await seen(a, '.srow.on.shown[data-sel="1"]') && await seen(a, '#pay-open') && asked('adminChecking') + asked('adminFileLink') === was, 'laptop: Back to Payments to check shows the same payment, not claimed and its slip not read');
+}
+
 (async () => {
   const browser = await chromium.launch();
   const issues = [];
-  const make = async (init, arg) => {
-    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, serviceWorkers: 'block', hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  const make = async (init, arg, size = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, serviceWorkers: 'block', hasTouch: true, isMobile: true, reducedMotion: 'reduce', ...size });
     await ctx.route('http://127.0.0.1:54321/**', (r) => (r.request().method() === 'OPTIONS'
       ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } })
       : handle(r, issues)));
@@ -222,6 +244,7 @@ async function backJourneys(make, tok) {
   await a.goBack(); ok(await seen(a, '#todorows'), "admin: the phone's Back button returns from Find to To do");
 
   await backJourneys(make, tok);
+  await laptopBack(make);
 
   // Money check: a made-up statement (read by a stand-in for the PDF reader) against the made-up app figures.
   const ROWS = [

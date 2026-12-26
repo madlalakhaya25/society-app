@@ -1552,5 +1552,6 @@ export function closeLightbox() {
   const d = $('lb'); if (d) d.remove();
   // 2.79.0: a slip opened from a member page does not stay in memory (slipkeep.js shut).
   const path = LB_PATH; LB_PATH = '';
+  const box = document.querySelector('.wslip[data-file]'); if (d && box && box.dataset.file === path) box.focus({ preventScroll: true }); // 2.98.0: To do on a laptop, back on the slip's box
   slips.shut(path, ((S.todo || {}).payments || []).map((x) => x.file));
 }

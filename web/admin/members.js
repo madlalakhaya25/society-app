@@ -9,7 +9,7 @@ import { proofText, factsFrom, editedNote } from './proofread.js';
 import { recordForm } from './record.js';
 import { PZ, S, $, sp, full, superAdmin, aloneNow } from './state.js';
 import { superHtml, superWire } from './super.js';
-import { loading, view, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck, waitSlot, notLoaded, stillHere, readFailed } from './shell.js';
+import { loading, view, viewIn, backFind, backMoney, roster, busy, toast, kv, run, twoStep, empty, runBg, sameSlipMsg, linkOut, wireCopy, sentToSecond, pageCheck, waitSlot, notLoaded, stillHere, readFailed } from './shell.js';
 import { findCounts } from './adminnav.js';
 import { moneyRow } from './aprows.js';
 import { askCorrectForm, canPutBack } from './famchange.js';
@@ -18,6 +18,8 @@ import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
 import { feeMsg, payLinkMsg } from './remindmsg.js';
 import { icon } from './ui.js';
+import { panes, paneHtml, showPane } from './beside.js'; // 2.98.0
+import { flushUndo } from './todo.js';
 import { reporterBox } from './deathform.js';
 import { kinCard, kinWire } from './kin.js';
 import { leftCard, leftWire } from './leftundo.js';
@@ -65,15 +67,15 @@ function sumLine(s, f, total) {
  */
 export function findView(q) {
   S.filter = S.filter || '';
-  const f = S.filter, kind = REMIND[f];
-  view(`<section><h1>Find a member</h1><div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="fq" class="sr-only">Find a member</label><input id="fq" type="search" placeholder="Name, BP or cellphone" title="Press / to jump here" value="${esc(q || '')}" autocomplete="off" enterkeyhint="search"></div>
+  const f = S.filter, kind = REMIND[f], two = panes(); // 2.98.0: on a laptop the member opens beside the list (memberIn)
+  view(`<section><h1>Find a member</h1>${two ? '<div class="split beside" id="fsplit"><div class="slist" data-scrolls="find" role="group" aria-label="Members">' : ''}<div class="hsearch"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><label for="fq" class="sr-only">Find a member</label><input id="fq" type="search" placeholder="Name, BP or cellphone" title="Press / to jump here" value="${esc(q || '')}" autocomplete="off" enterkeyhint="search"></div>
     <div class="chips" role="group" aria-label="Filters">${FILTERS.map(([k, l]) => `<button type="button" class="chip2 ${f === k ? 'on' : ''}" aria-pressed="${f === k}" data-filter="${k}">${l}<b id="fc-${k}"></b></button>`).join('')}
       <label for="fgrp" class="sr-only">Group</label><select id="fgrp" class="chipsel${/^g[A-D]$/.test(f) ? ' on' : ''}"><option value="">Group</option>${GROUPS.map((g) => `<option value="g${g}" ${f === 'g' + g ? 'selected' : ''}>Group ${g}</option>`).join('')}</select></div>
     <p class="muted" id="fsum" aria-live="polite"></p>
     ${kind ? `<button class="btn" type="button" id="f-all">${kind === 'nofam' ? 'Remind to add a family list' : 'Remind about the joining fee'}</button><button class="btn alt" type="button" id="f-csv">Download for Excel</button>` : ''}
     ${f === 'fee' && full() ? `<details class="card fold"><summary><h2>Extend the deadline</h2></summary><p>Gives everyone who has not paid more days. If they are already late, the days count from today.</p><label for="rx-d">Extra days</label><input id="rx-d" type="number" min="1" max="60" value="7"><button class="btn" type="button" id="rx-go">Extend the deadline</button></details>` : ''}
     <div id="fres"></div>
-    <button class="btn alt fin" type="button" data-go="add">Add a member</button></section>`);
+    <button class="btn alt fin" type="button" data-go="add">Add a member</button>${two ? `</div>${paneHtml('fpane', '<p class="muted bshint">Choose a member on the left to see them here.</p>')}</div>` : ''}</section>`);
   S.cur = 'find';
   let seq = 0, timer = 0, sum = null;
   summaryNow().then((s) => {
@@ -97,6 +99,7 @@ export function findView(q) {
     const shown = r.list;
     $('fres').innerHTML = !shown.length ? (f && s.length < 2 ? empty('Everyone is up to date.') : `<p class="muted">${/\d/.test(s) ? 'No member with that number.' : 'No one by that name. Try the BP number.'}</p>`)
       : `<div class="urow" style="border:0;padding:4px 0"><span class="muted">${r.total} member${r.total === 1 ? '' : 's'}${r.total > shown.length ? ' (showing ' + shown.length + ')' : ''}</span>${kind ? '' : '<button class="mini alt" type="button" id="f-csv">Download for Excel</button>'}</div>` + shown.map(rowOf).join('');
+    markMember();
   };
   /** Everyone on the chosen list (and search), not only the first 60 shown. */
   const everyone = () => roster('find', { q: $('fq').value.trim(), filter: f, all: true }, 'Preparing…').then((r) => r.list);
@@ -224,8 +227,27 @@ function askMoveForm(p) {
     d.querySelector('#ask-no').onclick = () => done(null); d.onclick = (e) => { if (e.target === d) done(null); };
   });
 }
+/**
+ * 2.98.0, on a laptop: a member's page is shown on the right of Find, with the list as it was (drawn first when the member was opened from
+ * another page). It is the same page, opened by the same tap and with the same place in the browser's history. Under 1100 px: a page of its own.
+ */
+function memberIn(html) {
+  if (!panes()) return view(html);
+  if (!$('fpane') || S.cur !== 'find') { // from another page: Back stays on the member. 2.95.1: by Back, with the list's words and filter as they were
+    if (S.was) S.filter = S.was.filter;
+    findView(S.was ? S.was.q : ''); $('fsplit').classList.toggle('came', !!S.backTo && S.backTo.name !== 'Find');
+  }
+  const pane = $('fpane');
+  viewIn(pane, html); pane.setAttribute('aria-label', (pane.querySelector('h1') || {}).textContent || 'The member'); $('fsplit').classList.add('has');
+  markMember(); showPane(pane);
+}
+/** The row of the member shown on the right. */
+function markMember() {
+  const now = (($('fpane') && $('fpane').querySelector('[data-mbp]')) || {}).dataset;
+  document.querySelectorAll('#fres [data-bp]').forEach((b) => { const on = !!now && b.dataset.bp === now.mbp; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+}
 export async function memberView(bp) {
-  view(`<section>${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);
+  memberIn(`<section data-mbp="${esc(bp)}">${backFind()}<h1>${esc(bp)}</h1>${loading()}</section>`);
   busy(true);
   let m, pays = [], reqs = [], waitAdds = 0, loadErr = '', failed = null;
   const here = stillHere();
@@ -236,12 +258,13 @@ export async function memberView(bp) {
     const [r, ap, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
     waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
   } catch (e) { failed = e; loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
+  if (panes() && !here()) return; // 2.98.0: another member was tapped in the list beside it meanwhile
   if (loadErr && !m) {
-    view(`<section>${backFind()}<h1>${esc(bp)}</h1><div id="mfail"></div></section>`);
+    memberIn(`<section data-mbp="${esc(bp)}">${backFind()}<h1>${esc(bp)}</h1><div id="mfail"></div></section>`);
     readFailed($('mfail'), failed, () => memberView(bp));
     return;
   }
-  if (!m) return view(`<section>${backFind()}<h1>${esc(bp)}</h1><p class="msg err">Member not found.</p></section>`);
+  if (!m) return memberIn(`<section data-mbp="${esc(bp)}">${backFind()}<h1>${esc(bp)}</h1><p class="msg err">Member not found.</p></section>`);
   if (failed) notLoaded(here, failed, () => memberView(bp)); // only reads: safe to ask again
   const fam = m.family || [];
   // An admin's own membership: a different admin changes it (the server refuses it too).
@@ -258,7 +281,7 @@ export async function memberView(bp) {
   // 2.91.2 (tidier screens): six folds stay in view, in the order they are used: Record a payment, Add people, Support holds, Edit
   // details, Help them sign in and Report a death. The other nine (Credit, ID number, their own pay link, privacy, removed people,
   // left and back, extra time, credit to give back) are in one "More for this member" fold. Nothing inside them changed.
-  view(`<section>${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
+  memberIn(`<section data-mbp="${esc(bp)}">${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     ${full() ? '<p class="lead0 owes" id="m-owes" aria-live="polite"></p>' : ''}
     ${m.mainDeceasedAt ? '' : `<a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a>`}${kinCard(m)}
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Joining fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution)' : 'None']] : []), ...(full() && m.early && Number(m.early.left) > 0 ? [['Kept for Help to finish', `${R(m.early.left)} (early help: ${(m.early.marks || []).filter((x) => x.left > 0).map((x) => x.pay).join(', ')}; never pays contributions)`]] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}</div>

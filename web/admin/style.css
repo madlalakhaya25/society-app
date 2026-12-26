@@ -855,7 +855,7 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 :where(:root:not([data-look="clear"])) :is(.aplist>*+*,.mrowgo,.mcall,.urow,.bgrow.bxr,.bgtiebox.bxr){border-color:var(--line)}
 /* Section names ("Also waiting", "Money in"): gold words, a touch more air above. */
 :where(:root:not([data-look="clear"])) .sec{letter-spacing:.01em;margin:var(--s5) 2px var(--s2)}
-:where(:root:not([data-look="clear"])) :is(h1+.sec,.phead+.sec){margin-top:var(--s3)}
+:where(:root:not([data-look="clear"])) :is(h1+.sec,.phead+.sec,h1+.mparts>.mpart:first-child>.sec){margin-top:var(--s3)}
 /* Tabs and filter chips: a soft fill instead of a navy outline; the chosen one stays filled. */
 :where(:root:not([data-look="clear"])) :is(.tabs button,.chip2,.chips select.chipsel){background-color:var(--soft);border-color:transparent;color:var(--navy)}
 :where(:root:not([data-look="clear"])) :is(.tabs button.on,.chip2.on,.chips select.chipsel.on){background-color:var(--fill);border-color:var(--fill);color:var(--fill-ink)}

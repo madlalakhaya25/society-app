@@ -190,7 +190,7 @@ const actions = {
     if (d.op === 'brief') return R.brief(list, d);
     if (d.op === 'summary') return R.summary(list, soc);
     if (d.op === 'slip') return R.slip(list, soc, d);
-    if (d.op === 'calls') return R.calls(list, (d.open ? Object.keys(docs).filter((k) => k.startsWith(`${P}/calls/`) && docs[k].open).map((k) => docs[k].id) : d.ids || []).map((id) => docs[`${P}/calls/${id}`]).filter(Boolean).map((c) => ({ ...c, openedAt: toD(c.openedAt), due: toD(c.due) })), soc, d);
+    if (d.op === 'calls') return ((o) => { if (d.open) for (const id of Object.keys(o.calls)) o.calls[id].amount = docs[`${P}/calls/${id}`].amount; return o; })(R.calls(list, (d.open ? Object.keys(docs).filter((k) => k.startsWith(`${P}/calls/`) && docs[k].open).map((k) => docs[k].id) : d.ids || []).map((id) => docs[`${P}/calls/${id}`]).filter(Boolean).map((c) => ({ ...c, openedAt: toD(c.openedAt), due: toD(c.due) })), soc, d)); // with each one's amount, as the server's openCalls
     if (d.op === 'reconcile') {
       const { reconcile } = await import('../../supabase/functions/api/lib/reconcile.js');
       // 2.92.4: Totals and Excel of a saved statement (id): the made-up statement of adminBankGap below, as the server reads it back.

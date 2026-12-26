@@ -1,0 +1,177 @@
+/* Copyright (c) 2026 Khaya Madlala. All rights reserved.
+   2.98.0, the laptop layout of the admin site (the owner's drawings of 26 Dec 2026: "big screen or laptop looks not proper, like small
+   screen just enlarged"). Loaded after style.css and theme.css; everything is inside a width, so a phone keeps its own look. Colours are
+   theme.css tokens only. Beads stay off money rows, forms, warnings, deaths, families, name holds, on hold and rejections, as on a phone.
+     900 px    the navy menu down the left (sidemenu.js), slim at first; buttons as wide as their words, lines and forms not too long
+     1100 px   the menu open at first; To do in two columns; a list with the opened one beside it (beside.js) */
+@media (min-width:900px){
+  /* ---- the menu ---- */
+  body{--smw:92px;--sme:10px}
+  body.smopen{--smw:250px}
+  body.hasnav{padding-left:calc(var(--smw) + var(--sme));padding-bottom:0}
+  body.hasnav>header{display:none} /* the menu has the logo, the society's name and who is signed in */
+  body.hasnav #botnav,body.hasnav:not(.role-full) #botnav{display:flex;flex-direction:column;align-items:stretch;gap:4px;width:var(--smw);padding:16px 14px 12px;background:var(--deep2);border:0;color:var(--on-dark);overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--deep-line) transparent}
+  .smhead{display:flex;align-items:center;gap:12px;padding:2px 4px 48px;flex:none}
+  .smhead img{flex:none;width:44px;height:44px;border-radius:50%;box-shadow:0 0 0 2px var(--gold2)}
+  .smt{min-width:0;line-height:1.3}
+  .smt b{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
+  .smt span{font-size:var(--fs-small);color:color-mix(in srgb,var(--on-dark) 78%,transparent)}
+  /* The four buttons are the phone's own; html in front, so the bar's looks (style.css) do not win over the menu's. */
+  html body.hasnav #botnav>button{flex:none;min-height:48px;padding:0 14px;border-radius:14px;gap:12px;font-size:17px;font-weight:700;line-height:1.2;color:var(--on-dark);background:transparent;box-shadow:none}
+  html body.hasnav #botnav>button .i{width:24px;height:24px;padding:0;background:none}
+  html body.hasnav #botnav>button:hover{background:color-mix(in srgb,var(--on-dark) 10%,transparent)}
+  html body.hasnav #botnav>button.on{background:var(--gold2);color:var(--deep2)}
+  html body.hasnav #botnav>button .nb{position:static;margin-left:auto;min-width:28px;height:28px;border-radius:14px;box-shadow:none;background:var(--gold2);color:var(--deep2)}
+  html body.hasnav #botnav>button .nb.zero{display:none}
+  /* The open page: three beads in place of its count, which is under it or on the page. */
+  html body.smopen #botnav>button.on .nb{display:none}
+  html body.smopen #botnav>button.on::after{content:'';position:static;transform:none;flex:none;width:30px;height:8px;margin-left:auto;background:radial-gradient(circle at 4px 4px,var(--bd-o) 3.5px,transparent 4px),radial-gradient(circle at 15px 4px,var(--deep) 3.5px,transparent 4px),radial-gradient(circle at 26px 4px,var(--bd-k) 3.5px,transparent 4px);opacity:1}
+  :root[data-look="clear"] body.smopen #botnav>button.on::after{content:none}
+  html body.smslim #botnav>button.on::after{content:none}
+  /* To do's pages */
+  .smsub{display:flex;flex-direction:column;gap:2px;padding:0 0 6px 30px;flex:none}
+  html body.hasnav #botnav .smsub button{flex-direction:row;justify-content:space-between;align-items:baseline;gap:8px;min-height:40px;padding:10px 12px;border-radius:10px;color:var(--on-dark);background:transparent;box-shadow:none;font-size:15px;font-weight:400;line-height:1.25;text-align:left}
+  html body.hasnav #botnav .smsub button:hover{background:color-mix(in srgb,var(--on-dark) 10%,transparent)}
+  html body.hasnav #botnav .smsub button.on{background:color-mix(in srgb,var(--on-dark) 16%,transparent);font-weight:700}
+  html body.hasnav #botnav .smsub button.on::after{content:none}
+  .smsub b{color:var(--gold2);font-weight:700}
+  /* Who is signed in, and Sign out */
+  .smwho{margin-top:auto;padding:14px 4px 2px;border-top:1px solid color-mix(in srgb,var(--on-dark) 20%,transparent);display:flex;align-items:center;gap:10px;flex:none}
+  .smav{flex:none;width:40px;height:40px;border-radius:50%;background:var(--gold2);color:var(--deep2);font-weight:700;display:flex;align-items:center;justify-content:center}
+  .smn{flex:1;min-width:0}.smn b{display:block;font-size:15px;overflow-wrap:anywhere}.smn small{white-space:nowrap;font-size:13px;color:color-mix(in srgb,var(--on-dark) 78%,transparent)}
+  html body.hasnav #botnav #sm-out{flex:none;min-height:44px;width:auto;padding:0 4px;color:var(--on-dark);background:none;box-shadow:none;font-size:var(--fs-small);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+  /* Slim: the names under the icons, the counts on their corner, the letter alone at the bottom. */
+  body.smslim #botnav{align-items:center;padding:16px 8px 12px}
+  .smslim .smt,.smslim .smsub{display:none}
+  .smslim .smhead{padding:2px 0 48px}
+  html body.smslim #botnav>button{flex-direction:column;justify-content:center;gap:4px;width:76px;min-height:66px;padding:4px;font-size:var(--fs-small)}
+  html body.smslim #botnav>button .i{width:28px;height:28px}
+  html body.smslim #botnav>button .nb{position:absolute;top:2px;left:auto;right:2px;min-width:24px;height:24px;padding:0 6px;border-radius:12px}
+  html body.smslim #botnav>button.on .nb{background:var(--deep2);color:var(--on-dark)}
+  .smslim .smwho{justify-content:center;padding:14px 0 2px;width:100%}
+  html body.hasnav #botnav .smwho .smav{flex-direction:row;justify-content:center;min-height:44px;width:44px;height:44px;padding:0;background:var(--gold2);color:var(--deep2);font-size:16px;border-radius:50%}
+  .smbox{position:fixed;left:calc(var(--smw) + 4px);bottom:12px;z-index:45;display:flex;align-items:center;gap:16px;padding:12px 16px;min-width:200px;border:1px solid var(--deep-line);border-radius:var(--r-m);background:var(--deep2);box-shadow:var(--shadow-big)}
+  .smbox[hidden]{display:none}
+  /* The gold zigzag on the edge, and the round button on it: at the same height open and slim. */
+  #sm-btn,#sm-edge{display:none}
+  body.hasnav #sm-edge{display:block;position:fixed;top:0;bottom:0;left:var(--smw);width:var(--sme);z-index:41;background:conic-gradient(from 225deg at 9px 50%,var(--gold2) 90deg,transparent 0) 0 0/10px 16px repeat-y;pointer-events:none}
+  :root[data-look="clear"] body.hasnav #sm-edge{width:4px;background:var(--gold2)}
+  body.hasnav #sm-btn{display:flex;align-items:center;justify-content:center;position:fixed;top:72px;left:calc(var(--smw) - 14px);z-index:44;width:40px;height:40px;padding:0;border:2px solid var(--gold2);border-radius:50%;background:var(--card);color:var(--navy);box-shadow:var(--shadow);cursor:pointer}
+  #sm-btn .i{width:20px;height:20px}
+  .smopen #sm-btn .i{transform:rotate(180deg)}
+  #sm-btn:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+  body.hasnav #botnav :focus-visible{outline:3px solid var(--on-dark);outline-offset:-3px}
+  body.hasnav #botnav button.on:focus-visible{outline-color:var(--deep2)}
+
+  /* ---- the page ---- */
+  body.hasnav main{max-width:1240px;margin:0;padding:28px 32px 72px}
+  body.hasnav>.copy{margin-left:32px;text-align:left}
+}
+@media (min-width:900px) and (prefers-reduced-motion:no-preference){
+  body.hasnav,#botnav,#sm-edge,#sm-btn{transition:padding-left .18s var(--ease),width .18s var(--ease),left .18s var(--ease)}
+}
+@media (min-width:900px){
+  /* Buttons are as wide as their words and sit beside each other; a line of text is at most about 75 letters; a form about 560 px; a row's
+     amount stays near its name (a page with no list beside it is at most 760 px). */
+  main .btn{display:inline-flex;width:auto;max-width:100%;margin-right:10px;padding-left:24px;padding-right:24px;vertical-align:top}
+  main .btn.sm{padding-left:18px;padding-right:18px}
+  main .hbox .btn{padding-left:20px;padding-right:20px}
+  /* A page that could not be read: its card is as wide as a page without a list, its button as its words. */
+  main .failc{max-width:760px;margin-bottom:var(--s4)}#todolist>.failc{grid-column:1/-1}
+  main .failc .btn{width:auto;min-width:200px;margin-right:0}
+  main li>.btn{display:flex;width:max-content;margin-top:8px}
+  main .btn[hidden],main .btn.hide{display:none!important}
+  main .row{justify-content:flex-start;flex-wrap:wrap}
+  main .row>.btn,main .row>.mini,main .mbtns .btn:first-child{flex:0 1 auto;margin-right:0}
+  main .mbtns .btn{padding:0 20px}
+  main .swipe{display:inline-flex;width:360px;max-width:100%;vertical-align:top}
+  main .menu button>.badge{margin:0 auto 0 8px}
+  #ap:not(:has(.split))>:not(.aptabs):not(.apbar){max-width:760px}
+  main :is(p,ol li,dd){max-width:38em}
+  main :is(input:not([type=checkbox]):not([type=radio]):not(.sr-only),select,textarea,.hsearch,.tabs){max-width:560px}
+  main p.mhead{max-width:none}
+  main .msg{max-width:42em}
+  main>section:not(:has(.split,.wcols,.mparts,#ap)){max-width:760px}
+  main>section>.back,main>section>.back+h1{display:inline-flex;vertical-align:middle;margin:0 14px 14px 0}
+  main .menu{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #todolist.splitmode>.card{margin:0 0 var(--s4)}
+  /* A small table: grey names, the words beside them. */
+  .wtab{margin:var(--s3) 0}.wtab>div{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--line);line-height:1.4}
+  .wtab>div:first-child{border-top:0}.wtab dt{color:var(--muted)}.wtab dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+  /* The list, and the one opened (navy) or only shown (a soft tone: nothing is opened yet). */
+  .srow{flex:none}
+  .srow b{overflow-wrap:anywhere}
+  .srow.on,.beside details.acc.req.on{outline:2px solid var(--navy);outline-offset:-1px;background:var(--soft)}
+  .srow.on.shown,.srow.shown,.beside details.acc.req.shown{outline:0;border-color:var(--navy);background:var(--soft)}
+  .sdetail:focus{outline:none}.sdetail:focus-visible{outline:3px solid var(--focus);outline-offset:4px;border-radius:var(--r-m)}
+  .keys{margin-top:var(--s3)}
+}
+@media (min-width:1100px){
+  .split{grid-template-columns:clamp(320px,34%,400px) minmax(0,1fr);gap:20px}
+  .slist{top:20px;max-height:calc(100vh - 40px)}
+  .sdetail{position:static}
+  .beside>.slist{display:block;padding:2px 6px 12px 2px;scrollbar-width:thin}
+  .beside .slist>.sec:first-child{margin-top:4px}
+  .beside .slist .srow{margin:0 0 8px}
+  .beside .srow .muted{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .beside details.acc.req>summary::after{transform:rotate(-90deg)}
+  .beside details.acc.req[open]>summary{border-bottom:0;border-radius:var(--r-m)}
+  .beside>.sdetail>div>.card{margin:0}
+  .bshint{padding:40px 24px;border:1px dashed var(--card-line);border-radius:var(--r-m);text-align:center;max-width:none}
+  /* Approvals: the tabs on the title's line; the opened row on the right with its slip and bank line beside each other. */
+  .aphd{min-height:48px;margin-right:470px}
+  #ap .aptabs{width:max-content;max-width:460px;margin:-60px 0 16px auto;flex-wrap:nowrap}
+  #ap .aptabs button{flex:none;padding:0 18px}
+  .beside .aplist{padding-left:8px;padding-right:8px}
+  .beside .aplist .apline{margin:0;padding:8px;border-radius:var(--r-s)}
+  .beside .aplist .apline.on{margin:0;padding:8px;border:0;outline:2px solid var(--navy);outline-offset:-1px;background:var(--soft)}
+  .beside .aplist .apline.shown{background:var(--soft)}
+  .beside .aplist .apline .chev{transform:none}
+  .apbgo{flex-direction:row}.apbgo .btn{width:auto;margin:0}
+  #ap:has(#ap-bar:not([hidden])) .slist{max-height:calc(100vh - 130px)} /* its last rows stay above the bar */
+  .aphead{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:var(--s3)}
+  .aphead h2{margin:0}.aphead p{margin:2px 0 0}.aphead .amt{font-size:var(--fs-h2);color:var(--navy);white-space:nowrap}
+  .appane .apev{margin:0}
+  .evcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+  .evcols h3.sec{margin:0 0 8px}
+  .evcols .pthumb{height:320px;margin:0}.evcols .pthumb.nothumb{height:auto}
+  .evcols .wtab{margin:0;padding:4px 14px;border-radius:var(--r-s);background:var(--soft)}
+  .evcols .wtab>div{grid-template-columns:80px minmax(0,1fr)}
+  .evcols .wtab+.wtab{margin-top:8px}
+  /* Find: the search and the names on the left; Back is there only when the member was opened from another page. */
+  #fsplit .slist .item{border-radius:var(--r-s)}
+  #fres .item.on,#fres .urow .item.on{outline:2px solid var(--navy);outline-offset:-1px;background:var(--soft)}
+  #fres .urow .item{padding:8px 12px}#fres .urow .item .sub{margin-bottom:0} /* as .srow: the outline of the open one is not tight round its words */
+  #fpane section>h1{margin-top:0;font-size:var(--fs-h1)}
+  #fsplit:not(.came) #fpane .back{display:none}
+  /* To do in two columns */
+  .wcols{display:grid;grid-template-columns:minmax(0,1fr) clamp(300px,33%,380px);gap:24px;align-items:start}
+  .wcols .card{margin:0 0 20px}
+  .nxwide{display:flex;gap:24px;align-items:stretch}.nxwide .nxl{flex:1;min-width:0}
+  .nxwide .nxgo{margin-top:0}
+  #todorows .nxwide::before,#todorows .wcols .card h2.sec::before{content:none} /* no beads: money and a family */
+  .wslip{flex:none;align-self:center;width:200px;display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:20px 16px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--page);color:var(--text);font:inherit;text-align:center}
+  .wslip .i{width:32px;height:32px;margin:0 0 6px;color:var(--navy)}.wslip.none .i{color:var(--muted)}
+  button.wslip{cursor:pointer}button.wslip span{color:var(--link);font-weight:700;font-size:var(--fs-small);text-decoration:underline;text-underline-offset:3px}
+  button.wslip:hover{border-color:var(--navy)}button.wslip:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  .wslip.none{color:var(--muted)}.wslip.none span{font-size:var(--fs-small)}
+  .wacts{display:flex;flex-wrap:wrap;gap:10px;margin-top:var(--s3)}.wacts .btn{margin:0}
+  #todorows .wcols h2.sec{margin:0 0 8px}
+  .walso .today,.wside .today{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px;margin:0}
+  .wside .today{grid-template-columns:1fr}
+  :root[data-look="clear"] .walso .today{grid-template-columns:minmax(0,1fr)} /* bigger letters */
+  .wcols .card .today button{min-height:68px;padding:12px 0;border:0;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none;font-size:var(--fs-body)}
+  .wside .today button:first-child,.walso .today button:nth-child(-n+2){border-top:0}
+  .wcall .wnum{margin:0 0 8px;color:var(--muted)}.wcall .wnum b{font-size:var(--fs-num);color:var(--navy);margin-right:4px}
+  /* Money: its four parts, two beside each other */
+  .mparts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 28px;align-items:start}
+  .mpart>.sec:first-child{margin-top:var(--s2)}
+  .mparts .mtiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:1100px) and (max-width:1360px){.smopen .wslip{width:170px}.nxwide{gap:18px}.nxwide .wtab>div{grid-template-columns:76px minmax(0,1fr)}.nxwide .btn{padding-left:18px;padding-right:18px}}
+/* Between the widths the slip's box has no room beside the table: it goes under it. */
+@media (min-width:1100px) and (max-width:1219px){.smopen .nxwide{flex-direction:column}.smopen .wslip{align-self:flex-start;width:auto;flex-direction:row;gap:10px;padding:12px 16px}.smopen .wslip .i{width:24px;height:24px;margin:0}.smopen .walso .today{grid-template-columns:minmax(0,1fr)}.smopen .wcols .walso .today button:nth-child(2){border-top:1px solid var(--line)}}
+@media (min-width:1100px) and (max-width:1239px){.smopen :is(.evcols,.dpair){grid-template-columns:minmax(0,1fr)}.smopen .evcols .pthumb{height:220px}}
+@media (min-width:900px) and (max-width:1099px){.today{grid-template-columns:repeat(2,minmax(0,1fr))}#todolist>.dbl,#todolist>.dup,#todolist>p,#todolist>.sec,#todolist>.grp[open]{grid-column:1/-1}}
+/* The window was made narrower while a member was open beside the list: the member alone, as on a phone. */
+@media (max-width:1099px){#fsplit.has>.slist{display:none}}
