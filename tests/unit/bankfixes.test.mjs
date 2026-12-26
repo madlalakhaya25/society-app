@@ -64,6 +64,7 @@ test('a pair decided "Both are real" is off the list of copies, and cannot be un
   await assert.rejects(adminRobotSuggestUndo(as({ no: 'P-0102', copyOf: 'P-0101', line: LINE, reason: 'same bank line' })), /both real/);
   // Decided as an undo, or only a note: the suggestion stands.
   docs[`${S}/doubleChecks/P-0101+P-0102`] = { key: 'P-0101+P-0102', pair: ['P-0101', 'P-0102'], robotNote: { text: 'x' } };
+  assert.strictEqual((await adminUndoRobotCopies(as({ nos: ['P-0102'] }))).results[0].accepted, true); // 2.89.0: one accepts, another undoes
   assert.strictEqual((await adminUndoRobotCopies(as({ nos: ['P-0102'] }, 'two'))).results[0].ok, true);
   assert.strictEqual(pay('P-0102').status, 'undone');
 });

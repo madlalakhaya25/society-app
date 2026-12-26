@@ -14,16 +14,16 @@ import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, 
 import { holdsList, CLASH_TOP } from './holds.js';
 import { PAY_REASONS, payReasonText } from './payreasons.js';
 import { reasonHtml, reasonPicked, reasonEl } from './reasons.js';
-import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, confirmBlock, stuckWith, overrideTopUp, amountStop, withdrawBlock, WITHDRAW_MIN } from './claim.js';
+import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, cardBlock, stuckWith, overrideTopUp, amountStop, withdrawBlock, WITHDRAW_MIN } from './claim.js';
 import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js'; // 2.85.2
 import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { changeCard, alsoRows, sameNameRows, noWaitNow } from './famchange.js';
 import { planHtml, sourceText, topUpCardHtml } from './record.js';
-import { S, $, full, superAdmin } from './state.js';
+import { S, $, full, superAdmin, aloneNow } from './state.js';
 import { icon } from './ui.js';
 import { payerCheckLine } from './flags.js';
-import { needsSecond, tapTwice } from './adminnav.js';
+import { needsSecond, asksOther, tapTwice } from './adminnav.js';
 import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond } from './shell.js';
 import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
@@ -224,8 +224,11 @@ const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt s
  * Why this admin cannot confirm this payment (claim.js confirmBlock, the server's two-admin rule), or '': for example the owner on a
  * payment Claude recorded for them, or the admin who changed the amount. The card says so instead of offering the slide, and since
  * 2.27.2 the payment is not held for this admin just by being shown or touched, so another admin can confirm it.
+ * 2.89.0: not for a super admin who confirms alone now (state.js aloneNow): the slide shows, with a note (aloneNote).
  */
-export const confirmBlocked = (x) => (S.me && S.me.email ? confirmBlock(S.me.email, x) : '');
+export const confirmBlocked = (x) => (S.me && S.me.email ? cardBlock(S.me.email, x, aloneNow()) : '');
+/** 2.89.0: the note over the slide when only the setting lets this admin confirm it: why it would wait otherwise. */
+const aloneNote = (x) => (aloneNow() && cardBlock(S.me.email, x) ? '<p class="msg infonote">You confirm this one alone: normally a different admin would. It is kept in the log as confirmed alone by a super admin.</p>' : '');
 /**
  * 2.72.3: Claude's mark on the "In the bank" line. It counts only once a full admin confirmed it, so until then the card asks:
  * "Yes, seen in the bank" or "Not seen" (app.js, nightcheck.js seenDecide). Confirming the mark does not confirm the payment.
@@ -421,7 +424,7 @@ function payActions(x, i) {
   if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`
     + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '')
     + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as super admin (you are responsible)</button>` : '') + withdrawBtn(x); // 2.85.2
-  return reject + swipe('pay', i, 'confirmed', 'Slide to confirm');
+  return reject + aloneNote(x) + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /**
  * 2.82.0: "Withdraw my recording" on a payment this admin recorded (or Claude recorded for them) that still waits for its first check
@@ -709,6 +712,8 @@ export async function decideCredit(i, ok) {
     S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Rejected'); renderTodo(); updateTitle();
   }, (e) => toast(e.message, 'err'));
 }
+/** 2.89.0: on a cellphone change or a fix this super admin asked for and may confirm alone now. */
+const ALONE_ASK = '<p class="muted">You asked for this. You may confirm it alone: "Super admin confirms alone" is on. It is kept in the log.</p>';
 /**
  * 2.29.0: a new cellphone number (the member's own or the next of kin's), asked by one admin, waiting for a different full admin
  * (adminCellDecide). Once confirmed, a WhatsApp message for the OLD number, so the member hears about it if they did not ask.
@@ -716,10 +721,10 @@ export async function decideCredit(i, ok) {
 export function cellCard(x, i) {
   const whose = x.who === 'main' ? 'Member\'s own number' : `Next of kin ${x.person || ''}`.trim();
   if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Changed. Tell the old number, in case the member did not ask for this.' : 'Rejected. Nothing was changed.'}</p>${x.wa ? `<a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp the old number</a>` : ''}</div>`;
-  const mine = x.askedByEmail === S.me.email;
+  const me = String(S.me.email || '').toLowerCase(), mine = asksOther(x, me, aloneNow()), own = !mine && asksOther(x, me); // 2.89.0: own: they asked, and confirm it alone
   return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Whose', whose], ['From', x.from || 'none'], ['To', x.to], ['Asked by', `${x.askedBy} · ${fmtWhen(x.at)}`]])}
     <p class="muted">The cellphone number is used to sign in, so check with the member (phone the old number if you can) before you confirm.</p>
-    ${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${own ? ALONE_ASK : ''}${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 export async function decideCell(i, ok) {
   const x = S.todo.cells[i]; if (!x || x.done) return;
@@ -740,14 +745,14 @@ export function fixCard(x, i) {
   // 2.38.0: after the missing "Used for" line repair, offer to run the money check now (usedline.js runCheckBtn). 2.41.0: and after
   // money out is booked from the bank statement.
   if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Rejected. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && ['usedLine', 'bankRepair', 'bookOut'].includes(x.kind) ? runCheckBtn() : ''}</div>`;
-  const two = needsSecond(x);
-  const mine = two && String(x.askedByEmail || '').toLowerCase() === String(S.me.email || '').toLowerCase();
+  const two = needsSecond(x) || x.kind === 'undoCopies'; // 2.89.0: an undo of Claude's copies needs a different admin again (fixes.js approveBlock)
+  const me = String(S.me.email || '').toLowerCase(), mine = two && asksOther(x, me, aloneNow(), true), own = two && !mine && asksOther(x, me, false, true); // 2.89.0
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Reject.</p>` : '';
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
   if (x.status === 'running') return stuckFixCard(x, i);
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
-    ${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${own ? ALONE_ASK : ''}${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 /**
  * 2.55.13: a fix being made by an admin (status running). Under 2 minutes: someone is making it now. After that it stopped part way

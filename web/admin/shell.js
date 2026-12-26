@@ -4,7 +4,7 @@
 import { call, db, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { popiaView } from './app.js';
-import { $, S, sp, full } from './state.js';
+import { $, S, sp, full, aloneNow } from './state.js';
 import { NAV_GROUP, toPayCount, waitsInLine } from './adminnav.js';
 import { emptyState, loadingState, fieldError } from './ui.js';
 import { flushUndo, todoCount, otherCount, updateTitle, claimCheck } from './todo.js';
@@ -55,7 +55,7 @@ function recordedNow() {
 /** The payments waiting for a check (the same read as To do's first wave), counted for this admin. One read, only after a recording. */
 async function readWaiting() {
   const snap = await getDocs(query(collection(db, sp() + '/payments'), where('status', '==', 'to-check')));
-  S.waitMine = waitingMine(snap.docs.map((d) => d.data()), S.me.email);
+  S.waitMine = waitingMine(snap.docs.map((d) => d.data()), S.me.email, aloneNow());
 }
 /** The card: how many of this admin's payments wait, and one button that writes the WhatsApp text. '' when none wait. */
 export function waitCard(w) {
@@ -185,7 +185,7 @@ async function readLists() {
   const ms = (v) => (v && v.toMillis ? v.toMillis() : 0), rows = (x, by) => (x ? x.docs.map((d) => d.data()).sort((m, q) => ms(m[by]) - ms(q[by])) : []);
   const payments = rows(p, 'receivedAt');
   // 2.78.0: a slip is kept in memory only while its payment waits (one that was decided is dropped), and the waiting count is fresh.
-  if (p) { slips.keepOnly(payments.map((x) => x.file)); S.waitMine = waitingMine(payments, S.me.email); }
+  if (p) { slips.keepOnly(payments.map((x) => x.file)); S.waitMine = waitingMine(payments, S.me.email, aloneNow()); }
   return { approvals: rows(a, 'submittedAt'), requests: rows(r, 'receivedAt'), phone: rows(ph, 'receivedAt'), payments, codes: rows(c, 'at'), credits: rows(k, 'at'), cells: rows(n, 'at'), fixes: rows(f, 'at') };
 }
 /** 2.56.1 (item 9 of the admin review): family changes this admin keyed in that were rejected, with why (To do says each once). */

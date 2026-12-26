@@ -41,6 +41,7 @@ import { EVIDENCE_WORDS } from './bankrepair.js';
 import { mourning } from './pledge.js';
 import { rand } from './fmt.js';
 import { hasSlip } from './topup.js';
+import { isAlone } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DAY = 864e5;
@@ -344,6 +345,8 @@ export const mayOverride = (prop, admin, ctx = {}) => !!admin && !!admin.super &
  * now), recorders: emails of who recorded or added the entry being corrected, recorderNames: their names when only a name was kept (credit
  * added by hand, 2.85.0), needSlip: the slip must be opened too, override: a super admin Claude works for confirms with a reason
  * (2.85.2, overrideBlock checked it) }.
+ * 2.89.0: a super admin who confirms alone while the setting is on (admin.alone, alone.js) passes the three rules about who (accepted it,
+ * Claude works for them, recorded it). Never their own membership, nor opening the slip and the bank line first.
  */
 export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorderNames = [], needSlip = false, needFrom = false, override = false } = {}) {
   if (!admin || admin.robot) return ROBOT_NO;
@@ -352,12 +355,13 @@ export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorde
   if (prop.status !== 'accepted') return prop.status === 'proposed' ? `${prop.no} must be accepted by a full admin first.` : `${prop.no} is ${prop.status} now.`;
   const me = low(admin.email);
   if (!me) return 'Only full admins can do this.';
-  if (me === low((prop.accepted || {}).byEmail)) return `You accepted ${prop.no}. A different full admin must confirm it.`;
+  const alone = isAlone(admin);
+  if (!alone && me === low((prop.accepted || {}).byEmail)) return `You accepted ${prop.no}. A different full admin must confirm it.`;
   // 2.85.2: a super admin may pass this one rule with a reason, held responsible (overrideBlock); nobody passes any other.
-  if (bosses.map(low).includes(me) && !(override && admin.super)) return `Claude works for you, so you can accept its proposals but never confirm them. A different full admin confirms ${prop.no}.`;
+  if (!alone && bosses.map(low).includes(me) && !(override && admin.super)) return `Claude works for you, so you can accept its proposals but never confirm them. A different full admin confirms ${prop.no}.`;
   // 2.85.0: credit added by hand keeps only the admin's name (not an email): a name that is the same counts too.
   const myName = low(admin.name).trim();
-  if (recorders.map(low).includes(me) || (myName && recorderNames.map((n) => low(n).trim()).includes(myName))) return `You recorded or added what ${prop.no} corrects. A different full admin must confirm it.`;
+  if (!alone && (recorders.map(low).includes(me) || (myName && recorderNames.map((n) => low(n).trim()).includes(myName)))) return `You recorded or added what ${prop.no} corrects. A different full admin must confirm it.`;
   if (admin.bp && touchesBps(prop).includes(String(admin.bp).toUpperCase())) return `${prop.no} is about your own membership. A different admin must confirm it.`;
   const o = openedBy(prop, me);
   // 2.86.0 (moveToLine): a move has two bank lines, the one it is on (change.fromKey) and its own: B opens both.
@@ -386,21 +390,23 @@ export function openedBy(prop, email) {
  * -> { confirmers: how many other full admins could confirm it, onlyOverride: nobody could, but a super admin could with the override
  * (with a reason; 2.88.6: also several with one reason in Approvals), overridable (2.88.8, only when true): a super admin who is not A
  * and did not record it could confirm it with the override, whatever the count }. Numbers and flags only: never who.
+ * 2.89.0: ctx.aloneOn (the setting "Super admin confirms alone" is on): every super admin counts, A too, unless it is about their own
+ * membership; self (only when true): A can confirm it alone after accepting it.
  */
 export function confirmersOf(prop, admins, aEmail, ctx = {}) {
   const a = low(aEmail), now = Number.isFinite(ctx.now) ? ctx.now : Date.now();
-  const people = (admins || []).filter((x) => x && x.role === 'full' && x.active !== false && x.email && low(x.email) !== a && !awayNow(x, now))
-    .map((x) => ({ email: low(x.email), name: String(x.name || x.email), role: 'full', super: x.super === true, bp: x.bp || '' }));
+  const people = (admins || []).filter((x) => x && x.role === 'full' && x.active !== false && x.email && (low(x.email) !== a || (ctx.aloneOn === true && x.super === true)) && !awayNow(x, now))
+    .map((x) => ({ email: low(x.email), name: String(x.name || x.email), role: 'full', super: x.super === true, bp: x.bp || '', ...(ctx.aloneOn === true && x.super === true ? { alone: true } : {}) }));
   // As if each of them had opened everything: only who they are counts here (the page asks them to open it).
   const p = { ...(prop || {}), status: 'accepted', accepted: { ...((prop || {}).accepted || {}), byEmail: a },
     opened: people.map((x) => ({ email: x.email, slip: true, line: true, from: true, statement: true })) };
   const c = { bosses: ctx.bosses || [], recorders: ctx.recorders || [], recorderNames: ctx.recorderNames || [] };
-  let confirmers = 0, override = false;
+  let confirmers = 0, override = false, self = false;
   for (const x of people) {
-    if (!confirmBlock(p, x, c)) confirmers += 1;
+    if (!confirmBlock(p, x, c)) { confirmers += 1; if (x.email === a) self = true; }
     else if (x.super && !confirmBlock(p, x, { ...c, override: true })) override = true;
   }
-  return { confirmers, onlyOverride: confirmers === 0 && override, ...(override ? { overridable: true } : {}) };
+  return { confirmers, onlyOverride: confirmers === 0 && override, ...(override ? { overridable: true } : {}), ...(self ? { self: true } : {}) };
 }
 
 /* ---------------- 2.88.9: an admin marked away, and taking back an accept ---------------- */

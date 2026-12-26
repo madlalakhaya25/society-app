@@ -2,14 +2,14 @@
 // To do, the first screen (2.10.0): the rows of work with their counts, each list with a button to the next one, payments on a
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
-import { S, full, $, sp, superAdmin } from './state.js';
+import { S, full, $, sp, superAdmin, aloneNow } from './state.js';
 import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, kv, waitCard } from './shell.js';
 import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, creditCard, cellCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows, waitingForOther, waitsInLine } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, partsOf, needsSecond, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -32,7 +32,7 @@ import { waitingMine } from './waitfor.js';
 // 2.80.0: each row of work has its bead icon (beads.js); a support request is the muted candle.
 const ICON = { payments: 'hourglass', approvals: 'family', requests: 'candle-muted', second: 'person', confirm: 'people', remind: 'bell', codes: 'chat', doubles: 'coin', holds: 'helping-hands' };
 /** The rows as this admin sees them (money rows only for full admins). */
-export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase(), { approvers: (S.soc || {}).payoutApprovers || [] });
+export const rowsNow = () => todoRows(S.todo, S.extra, full(), String((S.me && S.me.email) || '').toLowerCase(), { approvers: (S.soc || {}).payoutApprovers || [], alone: aloneNow() });
 /**
  * To do. With no list: the rows of work (the first screen). With a group (2.32.0: payments, approvals, requests, second, doubles,
  * codes, remind; 2.34.0: confirm, and no check): its parts, each under its own heading, then a button to the next group. An old
@@ -165,7 +165,7 @@ const nextCount = (r) => `${r.n} waiting.${['payments', 'approvals', 'requests']
 function paintRows() {
   const box = $('todorows'); if (!box) return;
   const rows = rowsNow(), main = mainRows(rows), next = nextList(rows), r0 = main.find((r) => r.key === next);
-  const appr = main.find((r) => r.key === 'second'), asked = full() ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase()) : 0;
+  const appr = main.find((r) => r.key === 'second'), asked = full() ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase(), aloneNow()) : 0;
   const quiet = (tab, ic, label, sub) => `<button type="button" class="othert" data-go="todo" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ic}"/></svg></span><span class="tl">${esc(label)}<small>${esc(sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
   const a = (S.extra && S.extra.alerts) || null;
   const pre = r0 ? nextPreview(r0.key) : '';
@@ -242,7 +242,7 @@ export function renderTodo() {
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
   const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in the bank statement check.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
   // 2.78.0: this admin's own payments wait for a different admin: one button to tell the others (waitfor.js).
-  const waitBar = S.tab === 'payments' ? waitCard(waitingMine(list, S.me.email)) : '';
+  const waitBar = S.tab === 'payments' ? waitCard(waitingMine(list, S.me.email, aloneNow())) : '';
   if (S.tab === 'payments' && wide()) { box.innerHTML = bankBar + waitBar + paySplit(list); seenWire(); loadThumbs(); autoReadProofs(); loadHist(S.sel); loadPayWarns(); return; }
   box.innerHTML = bankBar + waitBar + list.map((x, i) => (S.tab === 'payments' ? payFold(x, i) : codeCard(x, i))).join('');
   if (S.tab === 'payments') { seenWire(); wirePayFolds(box); loadThumbs(); autoReadProofs(); loadPayWarns(); }
@@ -285,14 +285,14 @@ function paintCopies(post) {
  * its place in S.todo.fixes, so the cards keep it. 2.47.0: what this admin asked for is apart, under Waiting for another admin.
  */
 function secondHtml() {
-  const t = S.todo, me = String(S.me.email || '').toLowerCase(), mine = (x) => String(x.askedByEmail || '').toLowerCase() === me;
+  const t = S.todo, me = String(S.me.email || '').toLowerCase(), mine = (x, k) => asksOther(x, me, aloneNow(), k === 'fixes'); // 2.89.0: asksOther
   // 2.56.1 (item 1): the family payments waiting for this admin's approval, each with a way to it (approved on Families to pay).
   const all = { fixes: (t.fixes || []).map((f, i) => [f, i]).filter(([f]) => needsSecond(f)), cells: (t.cells || []).map((c, i) => [c, i]),
     payouts: payoutsForMe(t.requests, approvers(), { email: me }).map((x) => [x, -1]) };
   const card = { fixes: fixCard, cells: cellCard, payouts: payoutCard }, draw = (k, list) => list.map(([x, i]) => card[k](x, i)).join('');
   const parts = partsOf('second');
-  const html = parts.map(([k, label]) => { const l = all[k].filter(([x]) => !mine(x)); return l.length ? partHead(k, label, l.length) + draw(k, l) : ''; }).join('');
-  const own = parts.map(([k]) => draw(k, all[k].filter(([x]) => mine(x)))).join(''), n = parts.reduce((s, [k]) => s + all[k].filter(([x]) => mine(x)).length, 0);
+  const html = parts.map(([k, label]) => { const l = all[k].filter(([x]) => !mine(x, k)); return l.length ? partHead(k, label, l.length) + draw(k, l) : ''; }).join('');
+  const own = parts.map(([k]) => draw(k, all[k].filter(([x]) => mine(x, k)))).join(''), n = parts.reduce((s, [k]) => s + all[k].filter(([x]) => mine(x, k)).length, 0);
   return (html || empty(own ? 'Nothing needs your approval.' : undefined)) + (own ? partHead('mine', 'Waiting for another admin', n) + own : '');
 }
 /** 2.56.1: a family payment waiting for this admin's approval, on Needs your approval: what it is, and a way to it. */

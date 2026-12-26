@@ -212,12 +212,13 @@ second), do not leave it as a note and never try to undo it (you cannot: `adminU
    that is not confirmed or is another member's, a line amount that is not the copy's money (R5 either way), a suggestion an
    admin already dismissed, and a copy of a payment that is itself suggested as a copy. Sending one again while it is open
    replaces it (to correct your reason or line).
-4. Tell the owner: "N confirmed copies are ready in To do > Undo the robot's copies" (payment numbers only). **Any full admin
-   approves them, the owner too** (since 2.22.1, the owner's decision: one admin is enough, as for Undo on one payment; you, the
-   robot, never can). That admin opens the list: every one is ticked, they untick any that is not a copy, see what each member will owe again (the same dry run as
-   Undo on one payment), and press one button. Each is undone with the normal undo, by that admin, with your reason; the page
-   says which were undone and which were not (for example one that paid the joining fee is undone by hand). An admin can also
-   dismiss one ("Not a copy"); you cannot suggest that one again.
+4. Tell the owner: "N confirmed copies are ready in To do > Payments to check > Payments recorded twice" (payment numbers only).
+   **Two different full admins** (2.89.0, the owner's decision of 26 Dec 2026; from 2.22.1 to 2.88.9 one was enough): the first press
+   accepts, a different full admin's press undoes; the same accept shows in Approvals. A super admin undoes alone only while "Super
+   admin confirms alone" is on. You, the robot, never can. Every one is ticked; they untick any that is not a copy, see what each member
+   will owe again (the same dry run as Undo on one payment), and press one button. Each is undone with the normal undo, by the admin
+   who pressed last, with your reason; the page says which were accepted, undone or not (for example one that paid the joining fee is
+   undone by hand). An admin can also dismiss one ("Not a copy"); you cannot suggest that one again.
 
 ## 6e. After settle: read the slips of confirmed payments not seen in the bank (robot key only, 2.40.0)
 The nightly money check lists "Confirmed payments seen in the bank" that fail: confirmed, but no bank line or deposit is tied to

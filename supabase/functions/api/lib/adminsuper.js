@@ -5,6 +5,7 @@
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
 //   - set the day the waiting period starts (2.21.0, adminSetWaitFrom)
 //   - ask every member to accept the updated rules (2.27.0, adminSetRulesVersion)
+//   - switch "Super admin confirms alone" on or off (2.89.0, adminSetSuperAlone; alone.js)
 //   - choose the loader both sites show while a page loads (2.60.0, adminSetLoader; the look itself is for every full admin)
 //   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins;
 //     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
@@ -31,6 +32,8 @@ import * as holds from './holds.js';
 import * as credits from './credits.js';
 import { askFix, registerFix, noWaitingFix } from './fixes.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
+import { aloneOn, ALONE_WORDS } from './alone.js';
+import { longNumber } from './proposals.js';
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -62,6 +65,28 @@ export const adminViewAs = onCall(async (req) => {
   const token = await signViewToken({ role: 'member', sid, bp: B, viewAs: admin.email, cv: Number(m.cv) || 0 });
   await log(sid, admin, 'Viewed as a member (read only)', B);
   return { token, bp: B, minutes: VIEW_MINUTES, url: String(society.memberUrl || '').trim().replace(/\/+$/, '') };
+});
+
+/**
+ * 2.89.0 (the owner's decision of 26 Dec 2026): "Super admin confirms alone" on or off (More > Society settings; the rule is in alone.js).
+ * Off unless a super admin switched it on here: a person, never Claude (asAdmin refuses the robot), never from code. Switching it on needs
+ * a reason, as it is the standing reason for every confirm made alone; both ways are logged. The kept Approvals counts are read again.
+ */
+export const adminSetSuperAlone = onCall(async (req) => {
+  const { sid, on, reason } = req.data || {};
+  const { admin } = await asSuper(req, sid);
+  if (typeof on !== 'boolean') fail('Say whether a super admin confirms alone.');
+  const why = on ? reasonOf(reason) : String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (longNumber(why)) fail('The reason may not hold a cellphone, ID or account number (9 or more digits).');
+  const ref = db().doc(`societies/${sid}`), at = new Date();
+  await db().runTransaction(async (tx) => {
+    const was = aloneOn((await tx.get(ref)).data());
+    if (was === on) fail(on ? 'It is already on.' : 'It is already off.');
+    tx.set(ref, { superAlone: { on, by: admin.name, at, ...(why ? { why } : {}) } }, { merge: true });
+    log(sid, admin, 'Super admin confirms alone', `${on ? `On: a super admin may confirm alone; each one is logged as "${ALONE_WORDS}". Everyone else still needs two full admins` : 'Off: two different full admins again, super admins too'}${why ? `. Why: ${why}` : ''}`, tx);
+  });
+  await db().doc(`societies/${sid}/private/approvalCounts`).set({ at: new Date() }).catch(() => {});
+  return { ok: true, on };
 });
 
 /**

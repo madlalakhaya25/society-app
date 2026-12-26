@@ -6,6 +6,7 @@ import { HttpsError, fail, db } from './core.js';
 import { ROBOT_EMAIL, robotFor, robotName } from './robot.js';
 import { saveCreditMoves } from './credits.js';
 import { canon } from './same.js';
+import { mayAlone } from './alone.js';
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 export const REQUEST_STATUSES = ['pending', 'approved', 'paid', 'rejected', 'disputed'];
@@ -17,6 +18,7 @@ export const HOUR = 36e5;
  * The calling admin for this society, checked against the admins list on every call.
  * robot: this action lets Claude (the robot, robot.js) call it; every other action refuses the robot.
  * admin.super: a full admin marked super: true on their admin record (set by data only; adminsuper.js).
+ * admin.alone (2.89.0): this super admin confirms alone now (alone.js); only set while the society's setting is on.
  */
 export async function asAdmin(req, sid, { full = false, popia = true, robot = false } = {}) {
   const t = req.auth && req.auth.token;
@@ -35,6 +37,9 @@ export async function asAdmin(req, sid, { full = false, popia = true, robot = fa
   const society = s.data() || {};
   if (full && admin.role !== 'full') throw new HttpsError('permission-denied', 'Only full admins can do this.');
   if (popia && !(admin.popia && admin.popia.version === (society.popiaVersion || '1'))) fail('POPIA');
+  // 2.89.0: may this super admin confirm alone (alone.js)? Worked out here, from the records as they are now, and nowhere else. Never set
+  // for Claude (asRobot), and not set at all while the setting is off.
+  if (mayAlone(society, admin)) admin.alone = true;
   return { admin, society };
 }
 

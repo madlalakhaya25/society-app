@@ -21,7 +21,7 @@
 // can take the accept back ("Take back my accept"); a super admin can take back another admin's accept, with a reason. It waits to be
 // accepted again, by anyone. The server checks it again and logs it.
 import { esc, fmtWhen, fmtDate, R } from './format.js';
-import { S, $, superAdmin } from './state.js';
+import { S, $, superAdmin, aloneNow } from './state.js';
 import { mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from './propwait.js';
 import { view, back, loading, run, toast, twoStep } from './shell.js';
 
@@ -68,7 +68,7 @@ function paint(o) {
   const caps = o.caps || {}, today = o.today || {};
   const toConfirm = waiting.filter((p) => p.mayConfirm === 'yes' && !p.mayOverride); // 2.85.2: a super admin's own confirm is one at a time
   $('qp').innerHTML = `${switchHtml(o)}
-    <p class="muted lead0">Claude only proposes. A full admin accepts, and a different full admin opens the slip and the bank line, then confirms. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new.</p>
+    <p class="muted lead0">Claude only proposes. A full admin accepts, and a different full admin opens the slip and the bank line, then confirms${aloneNow() ? ' (you may confirm what you accepted: "Super admin confirms alone" is on)' : ''}. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new.</p>
     <p class="muted">Today: ${Number(today.made || 0)} of ${Number(caps.made || 100)} made, ${esc(R(today.confirmed || 0))} of ${esc(R(caps.day || 2000))} confirmed. At most ${esc(R(caps.each || 500))} a proposal, ${Number(caps.waiting || 100)} waiting.${ownCapsText(o)}</p>
     ${waiting.length ? waiting.map(cardHtml).join('') : '<p class="msg ok">Nothing waiting.</p>'}
     ${toConfirm.length > 1 ? `<button class="btn" type="button" id="qp-many">Confirm the ticked ones</button>` : ''}
@@ -116,6 +116,7 @@ function cardHtml(p) {
     `<p class="muted">Why: ${esc(p.reason || '')}</p>`,
     p.accepted ? `<p class="muted">Accepted by ${esc(p.accepted.by || '')}${p.accepted.at ? `, ${esc(fmtWhen(p.accepted.at))}` : ''}</p>` : '',
     p.confirmed ? `<p class="muted">Confirmed by ${esc(p.confirmed.by || '')}${p.confirmed.at ? `, ${esc(fmtWhen(p.confirmed.at))}` : ''}</p>` : '',
+    p.alone ? `<p class="muted">Confirmed alone by a super admin.</p>` : '',
     p.confirmed && p.confirmed.override ? `<p class="msg infonote">Confirmed by super admin ${esc(p.confirmed.override.by || '')} as second admin (held responsible), although Claude works for them. Why: ${esc(p.confirmed.override.why || '')}</p>` : '',
     p.rejected ? `<p class="muted">Turned down by ${esc(p.rejected.by || '')}: ${esc((CHIPS.find((c) => c[0] === p.rejected.chip) || [])[1] || '')}${p.rejected.note ? `. ${esc(p.rejected.note)}` : ''}</p>` : '',
     p.staleWhy ? `<p class="muted">${esc(p.staleWhy)}</p>` : '',

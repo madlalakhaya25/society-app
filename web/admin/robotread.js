@@ -129,8 +129,9 @@ export function copyLineText(l) {
 export function copyDryText(r) {
   if (!r) return '';
   if (!r.ok) return `Cannot be undone, so it is left out: ${r.error || 'unknown reason'}`;
+  if (r.notYou) return `Not for you, so it is left out: ${r.notYou}`; // 2.89.0: it waits for a different admin
   const owes = r.owes || [];
-  return [`${rand(r.amount)} comes out of the money record.`, owes.length ? `${r.bp} will owe ${owes.join(', ')} again.` : 'Nothing is owed again.',
+  return [r.step === 'accept' ? 'You accept it now; nothing changes until a different full admin confirms it. Then:' : '', `${rand(r.amount)} comes out of the money record.`, owes.length ? `${r.bp} will owe ${owes.join(', ')} again.` : 'Nothing is owed again.',
     keptText(r), Number(r.took) ? `Credit goes down by ${rand(r.took)} (to ${rand(r.credit)}).` : ''].filter(Boolean).join(' ');
 }
 
@@ -139,14 +140,16 @@ export const keptText = (r) => Object.entries((r && r.kept) || {}).map(([id, v])
 
 /**
  * After the button: one line per payment, undone or not, and a summary. results: the server's ({ no, ok, bp, owes, error }).
- * Returns { done, failed, summary, lines: [{ no, ok, text }] }.
+ * 2.89.0: accepted: only accepted by this press; a different full admin undoes it.
+ * Returns { done, accepted, failed, summary, lines: [{ no, ok, text }] }.
  */
 export function copyResults(results) {
   const list = results || [];
   const lines = list.map((r) => ({ no: r.no, ok: !!r.ok,
-    text: r.ok ? `${r.no} undone${(r.owes || []).length ? ` · ${r.bp} owes ${r.owes.join(', ')} again` : ''}` : `${r.no} NOT undone: ${r.error || 'unknown reason'}` }));
-  const done = lines.filter((l) => l.ok).length, failed = lines.length - done;
-  return { done, failed, lines, summary: `${done} of ${lines.length} undone${failed ? `. ${failed} not undone: see why below` : ''}.` };
+    text: r.ok && r.accepted ? `${r.no} accepted. Not undone yet: a different full admin confirms it` : r.ok ? `${r.no} undone${(r.owes || []).length ? ` · ${r.bp} owes ${r.owes.join(', ')} again` : ''}` : `${r.no} NOT undone: ${r.error || 'unknown reason'}` }));
+  const accepted = list.filter((r) => r.ok && r.accepted).length, done = lines.filter((l) => l.ok).length - accepted, failed = lines.length - done - accepted;
+  if (accepted) return { done, accepted, failed, lines, summary: `${accepted} accepted: a second admin confirms${done ? `. ${done} undone` : ''}${failed ? `. ${failed} not done: see why below` : ''}.` };
+  return { done, accepted, failed, lines, summary: `${done} of ${lines.length} undone${failed ? `. ${failed} not undone: see why below` : ''}.` };
 }
 
 /**

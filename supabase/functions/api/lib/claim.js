@@ -86,9 +86,12 @@ export function claimBlock(email, p, now = Date.now()) {
  * who recorded it (or for whom Claude recorded it), who had Claude add its proof, who re-opened it, who changed its amount, or who made
  * the pay link it was sent with (2.81.0). A top-up (2.83.0): never the admin who asked for it, nor the admin Claude works for when Claude
  * suggested it.
+ * 2.89.0: ctx.alone (the server's admin.alone, alone.js): a super admin who confirms alone while the setting is on. It passes these rules
+ * about who; never the rest of proposalTopUpBlock (the switch, and opening the bank line and the slip first).
  */
 export function confirmBlock(email, p, ctx = null) {
   if (!p) return '';
+  if (ctx && ctx.alone === true) return proposalTopUpBlock(email, p, ctx);
   // The same admin: the same email, whatever its capitals (it can only ever stop more, never less).
   const me = (e) => !!email && !!e && String(e).toLowerCase() === String(email).toLowerCase();
   // 2.83.0: a top-up of a confirmed payment (topup.js) is recorded by the admin who asked for it.
@@ -125,7 +128,7 @@ export function proposalTopUpBlock(email, p, ctx = null) {
   const t = (p && p.topUpOf && p.topUp) || {};
   if (!t.proposal) return '';
   const me = (e) => !!email && !!e && String(e).toLowerCase() === String(email).toLowerCase();
-  if ((t.origBy || []).some(me)) return 'You recorded or added what this top-up corrects. A different admin must confirm it.';
+  if ((t.origBy || []).some(me) && !(ctx && ctx.alone === true)) return 'You recorded or added what this top-up corrects. A different admin must confirm it.';
   if (!ctx) return '';
   if (ctx.on === false) return "Claude's proposals are switched off; decide this after they are back on, or reject it.";
   const mine = (ctx.opened || []).find((o) => o && me(o.email)) || {};
@@ -133,6 +136,11 @@ export function proposalTopUpBlock(email, p, ctx = null) {
   if (ctx.needSlip && !mine.slip) return `Open the slip on this top-up first (Claude proposed it, ${t.proposal}).`;
   return '';
 }
+/**
+ * 2.89.0: confirmBlock as a list or a card asks it: alone (alone.js mayAlone) is this admin a super admin who confirms alone now? Then as
+ * if they opened the bank line and the slip of a top-up Claude proposed (the server checks that they did, and says so when they did not).
+ */
+export const cardBlock = (email, p, alone = false) => confirmBlock(email, p, alone === true ? { alone: true, opened: [{ email, line: true, slip: true }] } : null);
 /**
  * 2.46.0 (the owner, 22 Dec 2026): when an admin is away, the two who are left can both be stopped by confirmBlock: one re-opened
  * the payment, the other set its amount. Then, and only then, a super admin may confirm it, with a reason. Returns the name of the

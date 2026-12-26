@@ -8,8 +8,8 @@
 //   adminRobotSuggest      what it read from one proof or certificate, kept as robotRead on that record
 //   adminRobotDoubleNote   its note on one pair of possible doubles, kept as robotNote on doubleChecks/<pair>
 //   adminRobotSuggestUndo  (2.22.0) a CONFIRMED payment that is a copy of another confirmed payment (the same bank line recorded
-//                          twice), kept as robotUndo on the copy. A full admin undoes it in one tap (To do > Undo the robot's
-//                          copies, admindoubles.js adminUndoRobotCopies) or dismisses it; the robot never undoes anything.
+//                          twice), kept as robotUndo on the copy. Two full admins undo it (To do > Payments recorded
+//                          twice, admindoubles.js adminUndoRobotCopies; 2.89.0) or one dismisses it; the robot never undoes anything.
 // Suggestions only. Nothing here changes an amount, the items, a hold or anything an admin typed, and a note never decides a
 // pair (only a decision takes a pair off the Doubles page or frees a payment: admindoubles.js, confirmgate.js). The admin who
 // checks sees the suggestion next to the record and decides as always. Full admins may call these too.

@@ -1,0 +1,55 @@
+// Copyright (c) 2026 Khaya Madlala. All rights reserved.
+// 2.89.0, "Super admin confirms alone" (the owner's decision of 26 Dec 2026: "super admin can do it alone.. or two normal admins... for
+// now.. once done and everything is clean.. two admins", "for all money and app related"). One setting on the society, superAlone
+// { on, by, at, why? }, OFF unless a super admin switched it on (More > Society settings; adminsuper.js adminSetSuperAlone). Nothing in the
+// code ever switches it on. While it is on, a super admin confirms alone what otherwise needs a different full admin; everyone else still
+// needs two different full admins. While it is off, nothing is different from before.
+//
+// It lifts only rules that say "a different admin": you recorded, added, changed, re-opened, asked for or accepted this yourself, or Claude
+// works for you. It never lifts: your own membership, Open before Confirm, the R500 and R2,000 a day caps, the batch limits, the 7 days,
+// possible doubles, the amount check, the version checks, or "Claude (the robot) can never confirm". Asking and approving stay two steps.
+// Some things always keep two people, whatever the setting says: ALONE_NOT below.
+//
+// The server decides (adminauth.js asAdmin sets admin.alone with mayAlone, from the records as they are now); the admin site shows the same
+// words with the same rule. Kept the same in two places: supabase/functions/api/lib/alone.js and web/admin/alone.js
+// (tests/unit/copies.test.mjs). Pure rules, no page or store access.
+
+/** Is the setting on for this society? Only exactly on: absent, off or anything else is off. */
+export const aloneOn = (society) => !!(society && society.superAlone && society.superAlone.on === true);
+
+/**
+ * May this admin confirm alone in this society? The setting is on, and the admin is a super admin, a full admin and a person: never Claude
+ * (role 'robot', robot, or via: Claude for an admin). society: the society's record; admin: the admin's record or session.
+ */
+export const mayAlone = (society, admin) => aloneOn(society) && !!admin && admin.super === true && admin.role === 'full' && !!admin.email && !admin.robot && !admin.via;
+
+/** The same answer, for an admin asAdmin already worked it out for (admin.alone). The rules files use this one. */
+export const isAlone = (admin) => !!admin && admin.alone === true && admin.super === true && admin.role === 'full' && !admin.robot && !admin.via;
+
+/**
+ * What always needs two people, also while the setting is on (the owner's decision of 26 Dec 2026 is about confirming payments, Claude's
+ * proposals, Approvals, fixes and cellphone changes; a family's money and who is on a list stay with two).
+ *   fixes   kinds of fixes.js: paying a family more than the bank has shown, stopping an approved request, the next of kin taking over a
+ *           membership and putting that back
+ *   areas   the files whose own two-person rules are not touched, and what they are about
+ */
+export const ALONE_NOT = Object.freeze({
+  fixes: Object.freeze(['overBanked', 'stopCall', 'kinTakeover', 'kinUndo']),
+  areas: Object.freeze({
+    'payout.js': 'approving and paying a family',
+    'admincalls.js': 'approving or rejecting a death report, and a name hold',
+    'adminfamily.js': 'changes to family lists',
+    'kin.js': 'the next of kin taking over a membership',
+    'callstop.js': 'stopping an approved request',
+    'money.js': 'other money in and out (M- numbers)',
+    'refunds.js': 'money paid back to a member who left',
+    'guard.js': 'who is an admin, and who approves family payments',
+  }),
+});
+/** May a fix of this kind be approved by the super admin who asked for it, while the setting is on? A fix with no kind never. */
+export const aloneFix = (kind) => !!kind && !ALONE_NOT.fixes.includes(kind);
+
+/** The words every such confirm has in the activity log, so they can be found and listed later. */
+export const ALONE_WORDS = 'confirmed alone by a super admin';
+/** What is kept on the record (alone): who and when. Only when a rule was really lifted, so the list is exactly those. */
+export const aloneMark = (admin, at = new Date()) => ({ by: String((admin && admin.name) || ''), byEmail: String((admin && admin.email) || '').toLowerCase(), at });

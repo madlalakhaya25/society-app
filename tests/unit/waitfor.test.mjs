@@ -49,7 +49,7 @@ test('every call that files a payment recorded by an admin refreshes the count, 
   assert.match(shell, /if \(RECORDS\.has\(name\)\) recordedNow\(\)/);
   for (const f of ['members.js', 'moneycheck.js', 'bankgap.js']) assert.match(src(f), /\$\{waitSlot\(\)\}|' \+ waitSlot\(\)/, f);
   assert.strictEqual((src('members.js').match(/waitSlot\(\)/g) || []).length, 2, 'the member page and Record a payment');
-  assert.match(src('todo.js'), /waitCard\(waitingMine\(list, S\.me\.email\)\)/, 'To do > Payments to check');
+  assert.match(src('todo.js'), /waitCard\(waitingMine\(list, S\.me\.email, aloneNow\(\)\)\)/, 'To do > Payments to check');
   const sw = src('sw.js');
   for (const f of ['waitfor.js', 'slipkeep.js']) assert.ok(sw.includes(`'${f}'`), f);
 });

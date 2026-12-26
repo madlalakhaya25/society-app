@@ -15,6 +15,9 @@ import * as P from './proposals.js';
 import { rand as R } from './fmt.js';
 import { scrub } from './errlog.js'; // the security review of #343: what the log keeps is scrubbed as errors/ is
 import { maskAccounts } from './checks.js';
+import { isAlone } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { undoAcceptBlock, undoConfirmBlock } from './undorules.js';
+export { undoAcceptBlock, undoConfirmBlock, undoStep, madeBy } from './undorules.js';
 
 const low = (e) => String(e || '').toLowerCase();
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -196,42 +199,7 @@ export const chipWhy = (chip, note = '') => `${CHIPS[chip] || 'Not sure'} (Appro
 
 /* ---------------- who may confirm the kinds that had only one admin before ---------------- */
 
-/**
- * Claude's undo suggestion (robotUndo, a payment recorded twice), as step B in the inbox (step A, accept, is kept on the suggestion).
- * Undoing one stays one full admin's act by hand (admindoubles.js, 2.34.0); through the inbox it needs two: never the admin who accepted
- * it, never the admin Claude works for, never who recorded the copy or added its proof, never about their own membership.
- */
-export function undoConfirmBlock(p, admin, bossEmail = '') {
-  const no = (p && p.no) || 'This payment', u = (p && p.robotUndo) || null, me = low(admin && admin.email);
-  if (!admin || admin.robot) return 'Claude (the robot) cannot do this. A person must do it in the app.';
-  if (!u || u.dismissed) return `${no} has no suggestion to undo it any more.`;
-  if (!u.accepted) return `${no} must be accepted by a full admin first.`;
-  if (me && me === low(u.accepted.byEmail)) return `You accepted ${no}. A different full admin must confirm it.`;
-  if (me && me === low(bossEmail)) return `Claude works for you, so you can accept its suggestions but never confirm them. A different full admin confirms ${no}.`;
-  if (madeBy(p, admin)) return `You recorded or added ${no}. A different full admin must confirm it.`;
-  if (admin.bp && String(admin.bp).toUpperCase() === String(p.bp || '').toUpperCase()) return `${no} is about your own membership. A different admin must confirm it.`;
-  return '';
-}
-/**
- * Did this admin record the payment or add its proof? 2.87.2: by email (recordedBy, recordedByEmail, proofAddedByEmail), and by name as a
- * fallback, whatever the capitals and spaces (some records keep a name in recordedBy, or only recordedByName and proofAddedBy).
- */
-export function madeBy(p, admin) {
-  if (!p || !admin) return false;
-  const me = low(admin.email), name = sameName(admin.name);
-  if (me && [p.recordedBy, p.recordedByEmail, p.proofAddedByEmail].filter(Boolean).map(low).includes(me)) return true;
-  return !!name && [p.recordedBy, p.recordedByName, p.proofAddedBy].filter((x) => x && !String(x).includes('@')).map(sameName).includes(name);
-}
-const sameName = (n) => String(n || '').replace(/\s+/g, ' ').trim().toLowerCase();
-/** Accepting Claude's undo suggestion (step A): any full admin, a person, never for their own membership, once. */
-export function undoAcceptBlock(p, admin) {
-  const no = (p && p.no) || 'This payment', u = (p && p.robotUndo) || null;
-  if (!admin || admin.robot) return 'Claude (the robot) cannot do this. A person must do it in the app.';
-  if (!u || u.dismissed) return `${no} has no suggestion to undo it any more.`;
-  if (u.accepted) return `${no} was already accepted by ${u.accepted.by || 'an admin'}: waiting for a second admin to confirm it.`; // 2.88.2
-  if (admin.bp && String(admin.bp).toUpperCase() === String(p.bp || '').toUpperCase()) return `${no} is about your own membership. A different admin must deal with it.`;
-  return '';
-}
+// 2.89.0: the rules for undoing one of Claude's copies are in undorules.js, used here and under Payments recorded twice (admindoubles.js).
 /** Fixes the inbox asks (fixes.js kinds), marked approvals: true: only these are confirmed or turned down in the inbox. */
 export const INBOX_FIXES = Object.freeze(['tieLines', 'bankRepair']);
 /** 2.87.2: why the inbox may not confirm or turn down this fix (any other F- number is decided in To do), or ''. */
@@ -242,11 +210,11 @@ export function inboxFixBlock(f, no = '') {
 }
 /**
  * A fix sent from the inbox (a tie, the repairs) confirmed in the inbox: fixes.js approveBlock still decides (never the admin who asked);
- * here also never the admin Claude works for, as for Claude's proposals.
+ * here also never the admin Claude works for, as for Claude's proposals (2.89.0: unless a super admin confirms alone, alone.js).
  */
 export function fixConfirmBlock(f, admin, bossEmail = '') {
   if (!f) return 'Fix not found.';
-  if (low(admin && admin.email) && low(admin.email) === low(bossEmail)) return `Claude works for you, so you can accept its suggestions but never confirm them. A different full admin confirms ${f.no}.`;
+  if (!isAlone(admin) && low(admin && admin.email) && low(admin.email) === low(bossEmail)) return `Claude works for you, so you can accept its suggestions but never confirm them. A different full admin confirms ${f.no}.`;
   return '';
 }
 
@@ -316,7 +284,8 @@ export function propRow(p) {
  * super admin's override could (adminProposals works it out: proposals.js confirmersOf). Numbers and a flag only, never who.
  */
 export const whoCanConfirm = (p) => (Number.isInteger(p && p.confirmers) && p.confirmers >= 0 ? { confirmers: p.confirmers, ...(p.onlyOverride === true ? { onlyOverride: true } : {}),
-  ...(p.overridable === true ? { overridable: true } : {}) } : {}); // 2.88.8: a super admin could confirm it with the override
+  ...(p.overridable === true ? { overridable: true } : {}), // 2.88.8: a super admin could confirm it with the override
+  ...(p.aloneSelf === true ? { aloneSelf: true } : {}) } : {}); // 2.89.0: this admin can confirm it alone after accepting it
 /** Claude's top-up suggestion kept on a confirmed payment (topUpSuggest). */
 export function topUpSuggestRow(p, admin) {
   const s = p.topUpSuggest || {};
@@ -390,6 +359,7 @@ export const firstName = (n) => String(n || '').replace(/\(.*$/, '').trim().spli
 /** The chips' words. */
 export const CHIP = Object.freeze({
   yours: (verb) => `${verb} by you · waiting for a second admin`,
+  alone: (verb) => `${verb} by you · open and confirm`, // 2.89.0: a super admin confirms alone
   confirm: (verb, name) => `${verb} by ${firstName(name)} · open and confirm`,
   waiting: (verb, name) => `${verb} by ${firstName(name)} · waiting for a second admin`,
   card: (verb, name) => `${verb} by ${firstName(name)} · confirm on its card`,
@@ -444,7 +414,9 @@ export function rowState(row, a, email, refused = null) {
     // 2.88.8: the admin who accepted it is never told to turn it down here (no tick for it, no advice): it waits for another admin.
     // 2.88.9: but they may take their accept back (one of Claude's proposals, the server's mayUnaccept): a tick for that only, never in
     // "Tick all" ("Tick the ones you accepted" takes them).
-    if (a && me && a.email === me) return { state: 'yours', tick: row.group === 'prop' && row.mayUnaccept === 'own' ? 'unaccept' : '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true };
+    // 2.89.0: a super admin who confirms alone: theirs to confirm too (row.alone: adminapprovals.js collect).
+    const own = !!(a && me && a.email === me);
+    if (own && !(row.alone === true && row.mayConfirm === 'yes')) return { state: 'yours', tick: row.group === 'prop' && row.mayUnaccept === 'own' ? 'unaccept' : '', chip: CHIP.yours(verb), whyNot: '', dismiss: false, skipAll: true };
     // 2.88.6 (the owner's decision of 25 Dec 2026): a super admin Claude works for ticks it with the others; Confirm asks once for the
     // reason and the tick. Its own card still confirms it alone (2.85.2).
     if (row.mayOverride) {
@@ -452,8 +424,9 @@ export function rowState(row, a, email, refused = null) {
         : { state: 'confirm', tick: 'confirm', over: true, chip: CHIP.over(verb, name), whyNot: '', dismiss: false, skipAll: false };
     }
     if (row.mayConfirm === 'yes') {
-      return refused ? { state: 'refused', tick: 'confirm', chip: CHIP.confirm(verb, name), whyNot: refused.why, calm: harmless(refused.why), dismiss: false, skipAll: true }
-        : { state: 'confirm', tick: 'confirm', chip: CHIP.confirm(verb, name), whyNot: '', dismiss: false, skipAll: false };
+      const chip = own ? CHIP.alone(verb) : CHIP.confirm(verb, name);
+      return refused ? { state: 'refused', tick: 'confirm', chip, whyNot: refused.why, calm: harmless(refused.why), dismiss: false, skipAll: true }
+        : { state: 'confirm', tick: 'confirm', chip, whyNot: '', dismiss: false, skipAll: false };
     }
     return { state: 'waiting', tick: stuckRow(row) ? 'reject' : '', chip: CHIP.waiting(verb, name), whyNot: row.mayConfirm || '', dismiss: false, skipAll: true, ...(stuckRow(row) ? { stuck: true } : {}) };
   }

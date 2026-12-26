@@ -12,7 +12,7 @@
 // statement" leaves out what the robot marked, so a person opens each of those. Robot suggestions (2.8.0, adminrobot.js): it gets the queue
 // of proofs, death certificates and possible doubles to look at, and sends back what it read (robotRead) and a note on a pair
 // (robotNote); suggestions only, shown to the admin who checks. Since 2.22.0 it may also say that a confirmed payment is a copy
-// (adminRobotSuggestUndo, kept as robotUndo); a full admin undoes it, as themselves, or dismisses it. Since 2.26.0 it may read the
+// (adminRobotSuggestUndo, kept as robotUndo); two full admins undo it (2.89.0), or one dismisses it. Since 2.26.0 it may read the
 // payer register and suggest a payer link (adminPayers, adminPayerSuggest); an admin confirms each. Since 2.40.0 it may suggest bank
 // line repairs (adminBankRepairSuggest: a person checks, a different full admin approves) and read the slips of the confirmed payments
 // on the nightly bank list (adminRobotBankQueue; adminRobotSuggest keeps the read). Since 2.84.0 it may propose a fix of a few kinds

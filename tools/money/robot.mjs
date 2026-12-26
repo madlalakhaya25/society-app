@@ -4,7 +4,7 @@
 // (shown as "Claude for <owner>"; it counts as recorded by that owner, so a different admin confirms it in the app), and add a
 // proof to a payment that has none, while it waits for a check or after it was confirmed. It never replaces a proof, never touches
 // a rejected or undone payment, and can never confirm, approve, reject, undo, pay out or change members or admins (it can suggest
-// that a full admin undoes a confirmed copy: suggest-undo, 2.22.0). A death certificate
+// that a confirmed copy is undone, by two full admins: suggest-undo, 2.22.0). A death certificate
 // it reads whose names do not match the family list puts that request on a name hold for the admins (2.17.0, below).
 //
 // The key is read from the environment variable BP_ROBOT_KEY and is never printed or written anywhere. Set it in the shell or
@@ -77,8 +77,8 @@
 //       twice): [{ "no": "P-0102", "copyOf": "P-0101", "line": { "date": "2026-12-03", "amount": 75, "bal": 1234.5 },
 //       "reason": "Same bank line as P-0101 (3 Dec R75)" }]. line: the bank statement line both were recorded from, bal the balance
 //       after it. reason: up to 160 characters, no names; it becomes the undo reason. A suggestion only: the payment, the money and
-//       the member do not change. A full admin sees it under To do > Undo the robot's copies and undoes the ticked ones in one press
-//       (as themselves, with your reason), or dismisses one. Since 2.22.1 that may be the owner you work for. Refused: a payment
+//       the member do not change. Full admins see it under To do > Payments recorded twice: one accepts, a different one undoes it (2.89.0;
+//       as themselves, with your reason), or one dismisses it. Refused: a payment
 //       that is not confirmed or already undone (a waiting copy is rejected in Payments by an admin: use note or tell the owner), a
 //       copy of a payment that is not confirmed or is another member's, a line amount that is not the copy's money, one an admin
 //       dismissed, and a copy of a payment that is itself suggested as a copy. You can never undo a payment yourself.
@@ -494,7 +494,7 @@ async function suggestUndo(file) {
   for (const u of list(file, 'suggest-undo')) {
     try {
       const r = await call('adminRobotSuggestUndo', { no: u.no, copyOf: u.copyOf, line: u.line, reason: u.reason });
-      console.log(`${r.no}: suggested as a copy of ${r.copyOf}${r.again ? ' (replaced your earlier suggestion)' : ''}. Nothing changed: a full admin undoes it in To do > Undo the robot's copies, or dismisses it.`);
+      console.log(`${r.no}: suggested as a copy of ${r.copyOf}${r.again ? ' (replaced your earlier suggestion)' : ''}. Nothing changed: two full admins undo it in To do > Payments recorded twice (one accepts, another confirms), or one dismisses it.`);
     } catch (e) { console.log(`${u.no}: NOT saved: ${e.message}`); problems++; }
   }
   if (problems) { console.log(`${problems} not saved.`); process.exitCode = 2; }

@@ -244,7 +244,9 @@ export async function makeBookings(sid, admin, society, { items, left, before } 
   }
   const rows = plan.ok.filter((r) => asked.includes(mo.rowKey(r)));
   const mine = rows.find((r) => rules.sameAdmin(admin.approvedByEmail, r.byEmail));
-  if (mine) fail(`You suggested ${mine.id}${mine.robot ? ' (Claude works for you)' : ''}, so a different full admin must approve these. Nothing was changed.`);
+  // 2.89.0: not while this super admin confirms alone (fixes.js approverAlone); then the fix keeps that it was (aloneUsed).
+  if (mine && admin.approverAlone) admin.aloneUsed = true;
+  else if (mine) fail(`You suggested ${mine.id}${mine.robot ? ' (Claude works for you)' : ''}, so a different full admin must approve these. Nothing was changed.`);
   const at = new Date(), booked = [], skipped = [];
   for (const r of rows) {
     try { booked.push(await makeOne(sid, admin, r, at)); } catch (e) { skipped.push({ id: r.id, why: String((e && e.message) || e).slice(0, 200) }); }
