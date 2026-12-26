@@ -16,6 +16,7 @@ import { wayBack, firstPay } from './wayback.js';
 import { dueFor, countdown, daysLeft } from './streak.js';
 import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, beadIcon } from './beads.js';
 import { quietMarks, quietNow, quietState, quietSteps, quietCalled } from './quiet.js';
+import { placeOf, putBack, stopPutBack } from './keepplace.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText } from './payreasons.js';
 import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
@@ -77,6 +78,7 @@ async function run(name, data, text) {
 }
 function show(v) {
   if (v === 'how') { v = 'help'; $('help-vids').open = true; } // the how-to videos are a row in Help (old links still open them)
+  if (!POPPING) leaving();
   const read = v === 'privacy'; // the privacy notice, opened from the start page just to read
   trackView(SID, 'm', v);
   if (read) v = 'popia';
@@ -88,6 +90,8 @@ function show(v) {
   if (v === 'me') document.querySelectorAll('#v-me details.merow').forEach((d) => { d.open = false; }); // 2.49.0: the rows start closed
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
+  if (WAS && WAS.id === 'v-' + v) putBack($(WAS.id), WAS); else stopPutBack(); // 2.95.1: Back: as it was left (keepplace.js)
+  WAS = null;
   if (v !== 'done') DONE_BACK = -1;
   backTop(v); histPush(v);
   if (v === 'home') renderAcct().then(outboxSend);
@@ -105,19 +109,40 @@ function backTop(v) {
 /* The phone's Back button: each screen is a history entry, so Back returns to the screen before it. */
 let DEPTH = 0, POPPING = false;
 /** 2.55.14: the screen of each history entry by its depth (AT[d]), so Back after "Payment received" can skip the steps just sent. */
-const AT = ['home'];
+let AT = ['home'];
+/** 2.95.1: how each screen stood when it was left, by its depth (in memory only), and how the one Back opens now stood. */
+const LEFT = [];
+let WAS = null;
+/** The screen shown now is being left: its scroll place and open rows are kept. */
+function leaving() { const s = document.querySelector('section.card:not(.hide)'); LEFT[DEPTH] = s ? { id: s.id, ...placeOf(s) } : null; }
+/** The first entry of the steps of Pay or Report a death that end at this depth: opened again, both start at their first step. */
+function firstStep() { let d = DEPTH; while (d > 0 && AT[d - 1] === AT[DEPTH]) d -= 1; return d; }
 const TRANSIENT = ['signin', 'popia']; // steps on the way to a screen: the screen replaces them, so Back does not return to a sign-in form
 function histPush(v) {
   if (POPPING || (history.state && history.state.v === v)) return;
-  if (history.state && TRANSIENT.includes(history.state.v)) { AT[DEPTH] = v; try { history.replaceState({ v, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ } return; }
+  if (history.state && TRANSIENT.includes(history.state.v)) { AT[DEPTH] = v; try { history.replaceState({ v, d: DEPTH, at: AT }, '', location.href); } catch (e) { /* ignore */ } return; }
   stepPush({ v });
 }
 /** A new history entry one deeper: a screen, or a step of Pay or Report a death ({ v, ps } or { v, rs }). */
 function stepPush(state) {
-  DEPTH += 1; AT[DEPTH] = state.v; AT.length = DEPTH + 1;
+  DEPTH += 1; AT[DEPTH] = state.v; AT.length = DEPTH + 1; LEFT.length = DEPTH;
+  state = { ...state, at: AT }; // the screens before it: known again after a refresh
   try { history.pushState({ ...state, d: DEPTH }, '', location.href); } catch (e) { /* ignore */ }
 }
-try { history.replaceState({ v: 'home', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+/**
+ * 2.95.1: after a refresh the member is on the screen they were on (opened at the end of this file), and Back still works: the browser
+ * keeps each entry. "Payment received" goes to the screen before Pay; one that needs what was lost (a sign-in, a private link) is Home.
+ */
+const AGAIN = (() => {
+  const s = history.state || {}, on = Number.isInteger(s.d) && s.d >= 0 && Array.isArray(s.at);
+  if (on) { DEPTH = s.d; AT = s.at.slice(0, s.d + 1); }
+  if (on && (['help', 'find', 'join', 'status'].includes(s.v) || (MEMBER_ONLY.includes(s.v) && member.token))) return s.v;
+  if (on && s.v === 'done' && doneBack() >= 0) return s.v;
+  AT[DEPTH] = 'home';
+  try { history.replaceState({ v: 'home', d: DEPTH, at: AT }, '', location.href); } catch (e) { /* ignore */ }
+  return '';
+})();
+try { history.scrollRestoration = 'manual'; } catch (e) { /* an old browser */ } // the screens are drawn late: keepplace.js scrolls
 /**
  * 2.55.14: after "Payment received" or "Request received", Back goes to where the member was before Pay or Report a death (Home),
  * not to the steps that were just sent (it went to Pay step 1). DONE_BACK: that entry's depth (-1: none known); SKIP_TO: on the way.
@@ -127,7 +152,11 @@ function doneBack() {
   for (let d = DEPTH; d >= 0; d -= 1) { if (!AT[d]) return -1; if (!['pay', 'report', 'done'].includes(AT[d])) return d; }
   return -1;
 }
+/** 2.95.1: which screen was asked for last: one still loading when the member goes somewhere else (Back pressed twice) is not shown. */
+let ASKED = 0;
 window.addEventListener('popstate', (e) => {
+  const sent = !$('v-done').classList.contains('hide');
+  leaving(); ASKED += 1;
   const st = e.state || { v: 'home', d: 0 }; DEPTH = st.d || 0; AT[DEPTH] = st.v || 'home';
   if (SKIP_TO >= 0) { const to = SKIP_TO; if (DEPTH > to) { history.go(to - DEPTH); return; } SKIP_TO = -1; }
   else if (!$('v-done').classList.contains('hide') && DONE_BACK >= 0 && DEPTH > DONE_BACK) { SKIP_TO = DONE_BACK; DONE_BACK = -1; history.go(SKIP_TO - DEPTH); return; }
@@ -135,7 +164,9 @@ window.addEventListener('popstate', (e) => {
   if (st.v === 'pay' && !$('v-pay').classList.contains('hide')) { payGo(st.ps || 1, false); return; }
   // 2.55.14: Report a death, the same: the step before, with what was typed kept; then Your requests, or Home.
   if (st.v === 'report' && !$('v-report').classList.contains('hide')) { repBack(repStepOf(st)); return; }
-  POPPING = true;
+  // 2.95.1: back on a later step of Pay or Report a death from another screen: to the first step (it opens there), never from 1 to 2.
+  if (['pay', 'report'].includes(st.v) && firstStep() < DEPTH) { history.go(firstStep() - DEPTH); return; }
+  POPPING = true; WAS = sent ? null : LEFT[DEPTH];
   let r = null;
   try { if (MEMBER_ONLY.includes(st.v)) r = needMember(st.v); else show(st.v || 'home'); } catch (x) { r = null; }
   Promise.resolve(r).catch(() => show('home')).finally(() => { POPPING = false; });
@@ -1056,15 +1087,18 @@ function rulesChanged() { const v = String((ME && ME.rules && ME.rules.version) 
 /** Screens that need a signed-in member go through here: sign in -> privacy -> screen. */
 async function needMember(v) {
   NEXT = v;
+  const mine = ASKED += 1;
   if (member.viewing && !member.token) return viewEnded();
   if (!member.token) { $('si-step').textContent = v === 'report' ? 'Step 1 of 2' : 'Sign in'; show('signin'); if (!$('in-kept').classList.contains('hide')) setTimeout(() => $('in-code').focus(), 50); return; }
   // 2.22.5: a saved sign-in the server refuses (or with no record) signs out and shows the sign-in, never "You do not have access
   // to that" on the half signed-in home; with no connection the member is told to try again and stays signed in.
   const st = await meState();
+  if (mine !== ASKED) return;
   if (st === 'retry') throw new Error(t('Could not load your account. Check your connection and try again.'));
   if (!ME) { if (member.viewing) return viewEnded(); renderAcct(); return needMember(v); }
   if (!popiaOk() && !member.viewing) return show('popia'); // a super admin viewing the page sees it as it is, without accepting for the member
   await LANG_READY; // 2.55.14: the screen's sentences are made in the member's language
+  if (mine !== ASKED) return;
   return open(v);
 }
 function open(v) {
@@ -1675,7 +1709,7 @@ async function renderPay() {
     $('pay-steps').classList.toggle('hide', !OWED.length && !canAhead && !BOOST_ASKS.length);
     $('pay-none').classList.toggle('hide', OWED.length > 0 || canAhead || !!BOOST_ASKS.length);
     // A fresh Pay starts at step 1. Opened again from the phone's history at a later step, that entry becomes step 1 too.
-    try { if (history.state && history.state.v === 'pay' && history.state.ps > 1) history.replaceState({ v: 'pay', d: history.state.d }, '', location.href); } catch { /* ignore */ }
+    try { if (history.state && history.state.v === 'pay' && history.state.ps > 1) history.replaceState({ v: 'pay', d: history.state.d, at: history.state.at }, '', location.href); } catch { /* ignore */ }
     payGo(1, false);
   } finally { busy(false); }
 }
@@ -1940,7 +1974,7 @@ function renderReport() {
   $('rep-dod').max = today();
   repReporter(false);
   // A fresh Report starts at its first screen. Opened again from the phone's history at a later step, that entry becomes it too.
-  try { if (history.state && history.state.v === 'report' && history.state.rs) history.replaceState({ v: 'report', d: history.state.d }, '', location.href); } catch { /* ignore */ }
+  try { if (history.state && history.state.v === 'report' && history.state.rs) history.replaceState({ v: 'report', d: history.state.d, at: history.state.at }, '', location.href); } catch { /* ignore */ }
   repGo(1, false);
   paintMyRequests();
 }
@@ -2439,6 +2473,8 @@ document.addEventListener('click', (ev) => {
   const v = t.getAttribute('data-go');
   if (v === 'pay') PAY_FIRST = t.hasAttribute('data-first'); // Home's "Pay R75 first"
   if (t.hasAttribute('data-back') && DEPTH > 0) { history.back(); return; }
+  ASKED += 1; POPPING = false; // 2.95.1: a screen still loading for Back is left for this one
+  if (t.hasAttribute('data-back')) { AT = [v]; try { history.replaceState({ v, d: 0, at: AT }, '', location.href); } catch (e) { /* ignore */ } } // no step before it: in its place
   if (v === 'mine') needMember('home').catch((e) => alertBox(e));
   else if (MEMBER_ONLY.includes(v)) needMember(v).catch((e) => alertBox(e));
   else if (v === 'newcode') { $('nc-bp').value = $('in-bp').value; $('nc-cell').value = $('in-cell').value; $('e-newcode').textContent = ''; $('nc-done').classList.add('hide'); $('b-newcode').classList.remove('hide'); show(v); }
@@ -2582,6 +2618,14 @@ try {
     needMember('pay').catch((e) => alertBox(e));
   } catch { /* stay on the start page */ }
 })();
+
+/* 2.95.1: a refresh opens the same screen again (AGAIN), when the address did not ask for another one meanwhile. */
+if (AGAIN && (history.state || {}).v === AGAIN) {
+  if (AGAIN === 'done') history.go(doneBack() - DEPTH); // popstate opens it
+  else if (['pay', 'report'].includes(AGAIN) && firstStep() < DEPTH) history.go(firstStep() - DEPTH); // popstate opens it at its first step
+  else if (MEMBER_ONLY.includes(AGAIN)) needMember(AGAIN).catch((e) => alertBox(e));
+  else show(AGAIN);
+}
 
 { const c = document.querySelector('.copy'); if (c) c.append(` Version ${VERSION}`); }
 

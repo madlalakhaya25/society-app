@@ -12,7 +12,7 @@ import { S, $, full } from './state.js';
 import { run, toast, kv, collectedNow, twoStep, sentToSecond, pageCheck } from './shell.js';
 import { boostShown } from './cards.js';
 import { reopenRequests } from './todo.js';
-import { callsView } from './calls.js';
+import { doneTo } from './app.js';
 import { fileForUpload } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
 import { holderFits } from './names.js';
@@ -360,6 +360,6 @@ export async function payoutAct(d, t) {
   return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then((r) => {
     toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.release ? 'Paid: the held amount was released. It is in the money ledger. Add the bank\'s proof under Money.'
       : r.final ? `Paid. It is in the money ledger. Add the bank's proof under Money.${r.held > 0 ? ` ${R(r.held)} is held back for ${parts.HOLD_DAYS} days.` : ''}` : `Part ${r.part} paid. Add the bank's proof here before the next part.`);
-    return r.final || r.release ? callsView() : reopenRequests();
+    return r.final || r.release ? doneTo('calls') : reopenRequests();
   }, err));
 }

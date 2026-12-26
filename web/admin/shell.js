@@ -17,6 +17,8 @@ import { onlyReads, doublesFrom, needsOf } from './todowaves.js';
 import { waitingMine, waitText, todoLink } from './waitfor.js';
 import { slipKeeper } from './slipkeep.js';
 import { newNames } from './casetext.js';
+import { backWords } from './backnav.js';
+import { putBack, stopPutBack } from './keepplace.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -92,13 +94,29 @@ export const sameSlipMsg = (no, r) => (r && r.same && r.same.length ? `Same slip
 window.__screen = () => S.cur || '';
 window.__sid = () => S.sid;
 // A payment card being closed gives its claim back (2.25.0, todo.js claimCheck): looked at once the new page has said what it is.
-export function view(html) { flushUndo(); S.cur = ''; $('app').innerHTML = html; $('app').focus(); window.scrollTo(0, 0); paintNav(); setTimeout(claimCheck, 0); }
+// 2.95.1: a page opened by Back is put as it was left (S.was, app.js popstate) until the admin does something on it. S.keep: a page's own
+// function saying what else to keep of it (approvals.js, more.js); it finds that again in S.was.page.
+export function view(html) {
+  flushUndo(); S.cur = ''; S.keep = null; S.drawn = S.navN; $('app').innerHTML = html; nameBack(); $('app').focus(); window.scrollTo(0, 0); paintNav(); setTimeout(claimCheck, 0);
+  if (S.was) { const was = S.was; putBack($('app'), was, { ended: () => { if (S.was === was) S.was = null; } }); } else stopPutBack();
+}
+/** 2.95.1: for a page that reads before it draws: false once another page was opened meanwhile (Back pressed twice), so it draws nothing. */
+export function stillHere() { const n = S.navN; return () => n === S.navN; }
+/** 2.95.1: the Back buttons of the page say the page they go to: the one before this (app.js at). With none, the page the button was made for. */
+function nameBack() {
+  if (!S.backTo) return;
+  $('app').querySelectorAll('.back').forEach((b) => {
+    if (b.hasAttribute('aria-label')) b.setAttribute('aria-label', backWords(S.backTo.name, true));
+    else b.lastChild.textContent = backWords(S.backTo.name);
+  });
+}
 /**
- * The Back button, with a left arrow, at the top of every inner screen. It goes to the screen its label names (To do unless
- * another is given; tab opens one To do list). The four bottom-bar screens (To do, Find, Money, More) have none.
+ * The Back button, with a left arrow, at the top of every inner screen. 2.95.1: it goes one step back, as the phone's Back button, and
+ * says the name of that page (nameBack). The page given here (To do unless another is given; tab opens one To do list) is only for a
+ * page with none before it. The four bottom-bar screens (To do, Find, Money, More) have none.
  */
 export const back = (to = 'todo', label = 'To do', tab = '') => `<button class="back" type="button" data-go="${to}"${tab ? ` data-tab="${tab}"` : ''}><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>${label}</button>`;
-/** The Back button on a screen opened from More, Find or Money. */
+/** The Back button on a screen that belongs to More, Find or Money. */
 export const backMore = () => back('more', 'More');
 export const backFind = () => back('find', 'Find');
 export const backMoney = () => back('calls', 'Money');

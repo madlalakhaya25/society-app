@@ -11,7 +11,7 @@ import { esc, fmtDate, R } from './format.js';
 import { bandSvg } from './beads.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
-import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, pageCheck } from './shell.js';
+import { view, busy, run, loadTodo, toast, stillHere, samsungNet, chromeLink, twoStep, pageCheck } from './shell.js';
 import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { seenDecide } from './nightcheck.js';
@@ -25,6 +25,8 @@ import { moved, todoTab } from './adminnav.js';
 import { idChecks } from './deathform.js';
 import { reasonEl } from './reasons.js';
 import { SHEETS, watchSheets, cancelSheet, goneWords } from './sheet.js'; // 2.56.1: Back closes an open bottom sheet
+import { keyOf, pageName, kept } from './backnav.js';
+import { placeOf } from './keepplace.js';
 import { payersView } from './payers.js';
 // 2.67.0: screens most admins open rarely load the first time they are opened, so there is less to download before the sign-in
 // page shows (Bank check and Bank vs app, Fix the money, the pictures, This week, App health). They are still kept for offline use (sw.js).
@@ -47,6 +49,7 @@ bigWriting();
 /* ---------- sign-in ---------- */
 function loginView(msg) {
   S.nonav = true;
+  AGAIN = null; KEEP.length = 0; // 2.95.1: whoever signs in next starts at To do, with nothing of the last page
   document.body.classList.remove('role-full');
   $('who').textContent = '';
   view(`<section class="lg">
@@ -107,7 +110,7 @@ async function activate() {
     if (full()) {
       const got = await takeShared();
       S.shareMissed = sharedNow && !got; // opened from WhatsApp's Share, but the slip did not come through
-      if (got || sharedNow) return quickView();
+      if (got || sharedNow) return openAs({ v: 'quick' });
     }
     start();
   } catch (e) { loginView(e.message); } finally { busy(false); }
@@ -130,8 +133,18 @@ export function popiaView() {
   };
 }
 
-/** After signing in: To do, the first screen (2.10.0; Home and its warnings, numbers and tiles moved to To do, Find and Money). */
-function start() { S.navOn = 'todo'; trackView(S.sid, 'a', 'todo'); return todoView(); }
+/**
+ * After signing in: To do, the first screen (2.10.0; Home and its warnings, numbers and tiles moved to To do, Find and Money).
+ * 2.95.1: after a refresh, the page that was open (AGAIN), read again; Back from it still works.
+ */
+function start() {
+  const st = AGAIN; AGAIN = null;
+  if (!st) return openAs({ v: 'todo' });
+  fresh(); at(st);
+  const here = stillHere();
+  // A page that could not be read again and drew nothing: To do.
+  return Promise.resolve(openEntry(st)).catch(() => {}).then(() => { if (here() && S.drawn !== S.navN) openAs({ v: 'todo' }); });
+}
 
 /* ---------- More: the screens that are needed, but not every day, in groups (a bottom-bar button since 2.9.0) ---------- */
 /**
@@ -172,15 +185,58 @@ export function moreView() {
   showInstall();
 }
 
-/* The phone's Back button: each screen an admin opens is a history entry, so Back returns to the screen before it. */
-let DEPTH = 0, POPPING = false, CURNAV = 'todo|';
-function pushNav(st) {
-  const key = (st.m ? 'm:' + st.m : st.v) + '|' + (st.tab || '');
-  if (POPPING || key === CURNAV) return;
-  CURNAV = key; DEPTH += 1;
-  try { SHEETS.push({ ...st, d: DEPTH }); } catch (e) { /* ignore */ }
+/*
+ * Back: each screen an admin opens is a history entry, so the phone's Back button returns to the screen before it. 2.95.1: the Back
+ * button at the top of a page does exactly the same (before, it opened a fixed page as a new entry, so it could go to the main screen,
+ * and the phone's Back then went forward again). An entry: what it opens (backnav.js), d how many steps it is into the app, b the name
+ * of the page before it (the button's words) and p that page's key.
+ */
+let DEPTH = 0, CUR = { v: 'todo' };
+/** How each page before this one stood when it was left, by its number of steps (keepplace.js): in memory only. */
+const KEEP = [];
+/** After a refresh: the entry the browser kept (backnav.js kept); null after signing in. */
+let AGAIN = kept(history.state);
+const whoAmI = () => ({ owner: !!S.me.owner, full: full(), super: superAdmin() });
+/** The search boxes, lists and tabs a page is given back with. Find's words and filter are given to it as it opens (navTo). */
+const PLACE = { fields: ['lg-q', 'lg-bp', 'lg-a', 'lg-k', 'py-q', 'bg-st'], press: ['data-lv', 'data-bxdir'] };
+/** This page is being left: how it stands. Not when it was still on its way (another page is then on screen). */
+function leave() {
+  KEEP[DEPTH] = S.drawn === S.navN ? { key: keyOf(CUR), q: $('fq') ? $('fq').value : '', filter: S.filter || '', page: S.keep ? S.keep() : null, ...placeOf($('app'), PLACE) } : null;
 }
-try { history.replaceState({ v: 'todo', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+/** The page of this entry is the one open now. */
+function at(st) { DEPTH = st.d || 0; CUR = { v: st.v, m: st.m, tab: st.tab, a: st.a }; S.backTo = DEPTH > 0 ? { name: st.b || '' } : null; }
+/** A page opened by a tap: it starts as new, not as it was left the last time. */
+function fresh() { S.navN = (S.navN || 0) + 1; S.was = null; }
+function pushNav(st) {
+  const same = keyOf(st) === keyOf(CUR);
+  if (!same) leave();
+  fresh();
+  if (same) return;
+  const to = { ...st, d: DEPTH + 1, b: pageName(CUR, whoAmI()), p: keyOf(CUR) };
+  KEEP.length = to.d; at(to);
+  try { SHEETS.push(to); } catch (e) { /* ignore */ }
+}
+/** Open a page in the place of this one: its history entry becomes that page's, so Back never returns to what was here. */
+function openAs(st) {
+  const s = history.state || {}, to = { ...st, d: s.d || 0, ...(s.d ? { b: s.b, p: s.p } : {}) };
+  fresh(); at(to);
+  try { history.replaceState(to, '', location.href); } catch (e) { /* ignore */ }
+  return openEntry(to);
+}
+/**
+ * 2.95.1: something was finished on its own page (a contribution closed, a family paid) and another page opens by itself. Back must not
+ * return to the form that was sent: a step back when that page is the one before, else it takes this entry's place.
+ */
+export function doneTo(v, tab) {
+  const st = { v, ...(tab ? { tab } : {}) };
+  if (keyOf(st) === keyOf(CUR)) return navTo(v, tab);
+  fresh();
+  return SHEETS.settle(() => { if (DEPTH > 0 && (history.state || {}).p === keyOf(st)) history.back(); else openAs(st); });
+}
+/** One step back, as the phone's Back button. With no step in the app before this page (a link opened here): v opens in its place. */
+export function stepBack(v, tab) { if (DEPTH > 0) { fresh(); history.back(); return undefined; } return doneTo(v, tab); }
+if (!AGAIN) try { history.replaceState({ v: 'todo', d: 0 }, '', location.href); } catch (e) { /* ignore */ }
+try { history.scrollRestoration = 'manual'; } catch (e) { /* an old browser */ } // the pages are drawn late: keepplace.js scrolls
 watchSheets();
 /**
  * Open a screen by name. Old names (Home, the member lists, Listed twice, Bank deposits, the Monthly report, and the screens
@@ -196,7 +252,7 @@ function navTo(name, tabIn) {
     if (['second', 'confirm'].includes(list.tab)) { S.navOn = list.tab === 'confirm' ? 'othertasks' : 'inbox'; return approvalsView({ at: to.at || list.at || list.tab, from: list.tab }); }
     if (v === 'todo') return todoView(tab, to.at);
     if (v === 'topay') return toPayView(); // 2.32.0: Families to pay, at the top of Money
-    if (v === 'find') { if (to.filter) S.filter = to.filter; return findView(''); }
+    if (v === 'find') { if (S.was) S.filter = S.was.filter; else if (to.filter) S.filter = to.filter; return findView(S.was ? S.was.q : ''); } // 2.95.1: Back: the same words and filter
     if (v === 'calls') return callsView();
     if (v === 'quick') return quickView();
     if (v === 'log') return logView();
@@ -206,11 +262,11 @@ function navTo(name, tabIn) {
     if (v === 'fixmoney') return fixMoneyView(to.at || tab); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this); tab: the row to open
     if (v === 'proposals') return proposalsView(); // 2.84.0: Claude proposes, two admins approve (full admins; adminnav.js moved)
     if (v === 'inbox') return approvalsView(); // 2.87.0: everything Claude left for a person, in one place (full admins)
-    if (v === 'ledger') return ledgerView(undefined, to.mode);
+    if (v === 'ledger') return ledgerView(((S.was || {}).page || {}).shown, to.mode);
     if (v === 'bankgap') return bankGapView('', to.at || tab); // 2.56.0; tab: the section to open
     if (v === 'cash') return cashView(); // 2.90.0
     if (v === 'reftip') return refTipView(); // 2.70.0
-    if (v === 'switchsoc') { const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
+    if (v === 'switchsoc') { history.replaceState({ v: 'todo', d: 0 }, '', location.href); const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();
     if (v === 'popiastats') return popiaStatsView();
     // 2.32.0: the waiting period and extra time (super admins); 2.91.2: first, for every admin, what members see (formembers.js).
@@ -221,17 +277,33 @@ function navTo(name, tabIn) {
     if (v === 'thisweek') return weekView(); // 2.32.0: with Insights (old names week, errors, usage)
     if (v === 'payers') return payersView();
 }
+/** Opens the page of a history entry: Back, a refresh, or a page in the place of another. */
+function openEntry(st) {
+  if (st.m) { endQueue(); S.navOn = 'find'; trackView(S.sid, 'a', 'member'); return memberView(st.m); }
+  if (st.v === 'picture') return pictureOf(st.a || []);
+  if (st.v === 'close') return closeCallView((st.a || [])[0]);
+  return navTo(st.v || 'todo', st.tab);
+}
+/** A picture to share, by its kind and number (2.95.1: before, coming back to one drew nothing). What it needs may have to be read first. */
+async function pictureOf([kind, id, got]) {
+  if (kind === 'prog') return progressView(id, Number(got) || 0);
+  if (kind === 'thanks') return thanksView(id);
+  if (kind === 'bprog') return boostProgressView(id);
+  const here = stillHere(), find = () => ((S.todo && S.todo.requests) || []).find((r) => r.no === id);
+  if (!find()) await loadTodo().catch(() => {});
+  if (!here()) return undefined;
+  return find() ? deathNoticeView(find()) : stepBack('todo', 'requests');
+}
 window.addEventListener('popstate', (e) => {
-  if (!S.me) return;
+  if (!S.me || !signedInAs) return;
   // 2.56.1: with a bottom sheet open, Back closes it (as Cancel) and the page stays; the copy entry a closed sheet left is skipped.
   const sheet = SHEETS.pop();
   if (sheet === 'sheet') { cancelSheet(); return; }
   if (sheet === 'skip') return;
   const st = e.state || { v: 'todo', d: 0 };
-  DEPTH = st.d || 0; CURNAV = (st.m ? 'm:' + st.m : st.v || 'todo') + '|' + (st.tab || '');
-  POPPING = true;
-  let r; try { r = st.m ? (S.navOn = 'find', memberView(st.m)) : navTo(st.v || 'todo', st.tab); } catch (x) { r = null; }
-  Promise.resolve(r).catch(() => {}).finally(() => { POPPING = false; });
+  leave(); fresh(); at(st);
+  const was = KEEP[DEPTH]; S.was = was && was.key === keyOf(CUR) ? was : null; // 2.95.1: as it was left (shell.js view, keepplace.js)
+  Promise.resolve().then(() => openEntry(st)).catch(() => {});
 });
 
 /* ---------- a top-up Claude proposed (2.84.0): open its bank line or slip on the To do card; the server keeps who opened them ---------- */
@@ -247,7 +319,11 @@ function openForTopUp(t) {
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
+  // 2.95.1: Back is one step back, as the phone's button. With no step in the app (a link opened here) it opens the page it names.
+  if (t.classList.contains('back')) return stepBack(d.go, d.tab);
+  if (d.go === 'switchsoc') return navTo(d.go); // not a page: the site opens again
   if (d.go) {
+    if (d.backto && DEPTH > 0 && (history.state || {}).p === keyOf({ v: d.go })) { history.back(); return undefined; } // "Back to To do" at a list's end
     if (d.open) openFold(d.open); // 2.56.1: "Open it in Families to pay" opens that request's row
     if (d.openpay) openPay(d.openpay); // the quick wins (26 Dec 2026): Payments to check opens at that payment
     pushNav({ v: d.go, tab: d.tab });
@@ -256,7 +332,7 @@ document.addEventListener('click', (ev) => {
   // 2.38.0: "Run the money check now" after a repair: open the checks and run it once (not again on Back). 2.92.6: Checks on all records.
   if (d.mcnow) { S.mcRunNow = true; pushNav({ v: 'fixmoney' }); return navTo('fixmoney'); }
   if (d.remind) { const [callId, bp] = d.remind.split('|'); run('adminMarkReminded', { callId, bp }, false).then(() => { t.innerHTML = `${icon('check')}Reminded`; t.classList.add('done'); }, () => {}); return; }
-  if (d.bp) { endQueue(); S.navOn = 'find'; trackView(S.sid, 'a', 'member'); pushNav({ m: d.bp }); return memberView(d.bp); }
+  if (d.bp) { pushNav({ m: d.bp }); return openEntry({ m: d.bp }); }
   if (d.qtopen) return openForTopUp(t); // 2.84.0: a top-up Claude proposed, opened before it is confirmed
   if (d.askclaude) return askClaude(t); // 2.87.0: Ask Claude to fix this (a payment or a bank line)
   if (d.file) { phoneClaim(S.todo && (S.todo.payments || []).find((p) => p.file === d.file)); return openFile(d.file); }
@@ -295,10 +371,10 @@ document.addEventListener('click', (ev) => {
   if (d.histgo != null) { const h = $('ph' + d.histgo); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (d.paykind != null) return payKind(Number(d.paykind), d.m, t); // 2.75.0: cash deposit or EFT
   if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
-  if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture' }); deathNoticeView(x); } return; }
-  if (d.prog) { pushNav({ v: 'picture' }); return progressView(d.prog, Number(d.got) || 0); }
-  if (d.bprog) { pushNav({ v: 'picture' }); return boostProgressView(d.bprog); } // 2.61.0: Help to finish progress, on the request
-  if (d.thanks) { pushNav({ v: 'picture' }); return thanksView(d.thanks); }
+  if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture', a: ['notice', x.no] }); deathNoticeView(x); } return; }
+  if (d.prog) { pushNav({ v: 'picture', a: ['prog', d.prog, Number(d.got) || 0] }); return progressView(d.prog, Number(d.got) || 0); }
+  if (d.bprog) { pushNav({ v: 'picture', a: ['bprog', d.bprog] }); return boostProgressView(d.bprog); } // 2.61.0: Help to finish progress, on the request
+  if (d.thanks) { pushNav({ v: 'picture', a: ['thanks', d.thanks] }); return thanksView(d.thanks); }
   if (d.fixopen != null) { const b = $('fx' + d.fixopen); if (b) { b.hidden = !b.hidden; t.setAttribute('aria-expanded', String(!b.hidden)); } return; }
   if (d.fixamt != null) {
     const i = Number(d.fixamt), x = S.todo.payments[i]; if (!x) return;
@@ -344,7 +420,7 @@ document.addEventListener('click', (ev) => {
   if (d.fwa != null) return familyWa(Number(d.fwa)); // the link still opens WhatsApp: the save runs in the background
   if (d.rcopen != null) return openReplace(Number(d.rcopen));
   if (d.rcsave != null) return replaceCert(Number(d.rcsave));
-  if (d.close) { pushNav({ v: 'close' }); return closeCallView(d.close); }
+  if (d.close) { pushNav({ v: 'close', a: [d.close] }); return closeCallView(d.close); }
 });
 
 /*
@@ -433,7 +509,7 @@ function saveRequest(i, no, to, btn) {
   const send = () => {
     const status = to || x.status, rej = status === 'rejected';
     return run('adminUpdateRequest', { no: x.no, status, phoned: ph ? ph.checked : undefined, idKind: v('ik'), idNumber: v('id'), certSurname: v('cs'), certNames: v('cn'), certNo: v('cno'), reason: rej ? v('rj') : v('rs'), sameChecked: $('sc' + i) ? $('sc' + i).checked : undefined, note: v('nt') }, 'Saving…')
-      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : rej && to ? `${x.no}: not approved. ${r.forHold ? 'The family can now see the dates of the hold. ' : ''}Phone the family to explain. The death can be reported again.` : to === 'disputed' ? `${x.no}: disputed. It stays open for more checks.` : 'Saved', r.held ? 'err' : undefined); if (r.callId) return callsView(); if (r.held || to) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
+      .then((r) => { toast(r.callId ? `Approved. Contribution ${r.callId} opened.` : r.waiting ? `Approved. It waits its turn: the contribution opens by itself${r.opens ? ` about ${fmtDate(r.opens)}` : ''}.` : r.second ? `First approval saved (${r.warns.length} ${r.warns.length === 1 ? 'warning' : 'warnings'}). A different full admin must approve it too.` : r.held ? r.text : rej && to ? `${x.no}: not approved. ${r.forHold ? 'The family can now see the dates of the hold. ' : ''}Phone the family to explain. The death can be reported again.` : to === 'disputed' ? `${x.no}: disputed. It stays open for more checks.` : 'Saved', r.held ? 'err' : undefined); if (r.callId) return doneTo('calls'); if (r.held || to) return loadTodo().then(reopenRequests); return reopenRequests(); }, (e) => toast(e.message, 'err'));
   };
   if (to === 'approved' || to === 'rejected') return twoStep(btn, send);
   return send();

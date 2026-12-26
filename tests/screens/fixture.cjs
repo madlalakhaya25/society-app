@@ -261,6 +261,7 @@ const actions = {
       groups: [g('prop:setAmount', 'Proposals: set to the bank amount', 'money', of('prop:setAmount')), g('prop:setPaidDate', 'Proposals: set the paid date', 'records', of('prop:setPaidDate')), g('prop:moveToLine', 'Proposals: move to its own bank line', 'records', of('prop:moveToLine')), g('tus', 'Top-ups Claude suggests', 'money', of('tus')),
         g('tie', 'Bank line ties', 'records', of('tie')), g('undo', 'Recorded twice: undo', 'money', of('undo')), g('flag', "Claude's flags", 'notes', of('flag'))] };
   },
+  adminCloseCall: { ok: true, kept: [] }, // 2.95.1: a contribution closed (nav.cjs: Back does not return to its page)
   adminApprovalOpen: { ok: true, key: 'undo:P-0421', slips: [{ payNo: 'P-0421', url: 'about:blank' }], lines: [{ key: 'L00000000000000bb', d: '2026-11-28', in: 75, bal: 1500, desc: 'MADE UP LINE BP-0106' }], facts: [['Copy of', 'P-0420']] },
   // 2.92.6, checks made simple: the last nightly check in full (every check, passed or not; made-up numbers), drawn as 6 lines on Checks
   // on all records, and what waits for a yes outside the inbox (Claude's seen marks, other money), rows in Approvals.

@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.95.1] - 2026-12-26
+
+**Back goes to the page you came from** (the owner, 26 Dec 2026: on some pages Back went to the main screen instead of the screen before).
+Admins and members. No rule, limit, amount or server call changed.
+
+### Fixed
+- **Admin: the Back button at the top of a page goes one step back, the same as the phone's Back button**, and says the name of the page
+  it goes to. Before, each page had a fixed page behind it: Bank and fixes > Checks on all records > Back went to Money, and Approvals >
+  Payer register > Back too. Opened from a link, with no page before it, Back opens the page it belongs to and stays on the site.
+- **A page you come back to is as you left it:** the place you scrolled to, the rows you opened, Find's words and filter, the tab of
+  Approvals and of the ledger, the activity log's words. The data is read again, so a row dealt with meanwhile is gone.
+- **A row on Approvals that was open is open again, but coming back never counts as opening its slip or bank line.** Only what you already
+  saw is shown, and only while the server still counts the row as opened by you; otherwise the row stays closed until you tap it.
+- **Pictures to share and the Close page of a contribution:** Back to one of them showed nothing. Now it opens again. After a contribution is
+  closed or a family's payment is finished, Back does not return to the form that was sent.
+- **Back closes a slip shown large**; before, the page under it changed.
+- Back pressed twice quickly, on a slow connection: the page still loading is not drawn over the one you went to.
+
+### Changed
+- **A refresh keeps you on the page you were on**, on both sites, and Back still works. Pay and Report a death start again at their first
+  step (nothing typed is kept), and the Close page goes back to Money. Search words are never saved on the phone, so a refresh clears them.
+- **Member site:** Back returns to the same place on the page, with the same rows open.
+
 ## [2.95.0] - 2026-12-26
 
 **Bead icons are beads on a thread** (the owner's choice of 26 Dec 2026, over the grid icons, smaller grid beads and plain line icons).

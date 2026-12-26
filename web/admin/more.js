@@ -5,8 +5,9 @@
 import { admin, db, collection, query, orderBy, limit, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, fmtMonth, R, wa, first } from './format.js';
 import { $, S, sp, superAdmin, full, aloneNow } from './state.js';
-import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep } from './shell.js';
-import { ring, barsSvg, todoView } from './todo.js';
+import { view, backMore, backMoney, run, toast, empty, busy, kv, twoStep, stillHere } from './shell.js';
+import { ring, barsSvg } from './todo.js';
+import { doneTo } from './app.js';
 import { askText } from './todoitems.js';
 import { downloadCsv } from './members.js';
 import { byMonth } from './adminnav.js';
@@ -52,6 +53,7 @@ function boostCard(b) {
 export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if (mode) S.ledgerMode = mode;
   const m = S.ledgerMode === 'month' ? 'month' : 'entries';
+  const here = stillHere();
   busy(true);
   let r, err = '';
   // 2.54.0: the boost pot, only once it was switched on.
@@ -60,6 +62,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   const boostP = S.soc.boost && full() ? run('adminBoost', { op: 'see' }, false).catch(() => null) : null;
   let pot = null, boost = null;
   try { r = await run('adminLedger', {}, false); pot = await potP; boost = await boostP; } catch (e) { err = e.message || ''; toast(err, 'err'); } finally { busy(false); }
+  if (!here()) return;
   // 2.30.0: when not every entry could be read, the server says so and shows no totals (never a wrong total): say why here.
   if (!r) return view(`<section>${backMoney()}<h1>Money ledger</h1><p class="msg err">${esc(/no total is wrong/.test(err) ? err : 'Could not load. Please try again.')}</p><button class="btn" type="button" data-go="ledger">Try again</button></section>`);
   const t = r.totals, c = r.check;
@@ -103,6 +106,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
       <label>What was it for?<input id="lg-why" maxlength="120" placeholder="e.g. Admin costs"></label><label>Reference on the bank statement<input id="lg-ref" maxlength="60"></label>
       <button class="btn" type="button" id="lg-add">${aloneNow() ? 'Save: then confirm it in Approvals' : 'Save: a different admin confirms'}</button></details>
     ${r.entries.length ? '<button class="btn alt" type="button" id="lg-csv">Download for Excel</button>' : ''}</section>`);
+  S.keep = () => ({ shown }); // 2.95.1: Back shows as many entries as before
   const again = () => ledgerView(shown);
   $('app').querySelectorAll('[data-lv]').forEach((b) => { b.onclick = () => {
     S.ledgerMode = b.dataset.lv;
@@ -201,14 +205,15 @@ export function pinView() {
   $('pn-go').onclick = () => {
     $('pn-e').textContent = '';
     if ($('pn-n').value !== $('pn-c').value) { $('pn-e').textContent = 'The two new PINs are not the same.'; return; }
-    run('adminChangePin', { oldPin: $('pn-o').value, newPin: $('pn-n').value }, 'Saving…').then(() => { if (admin.pinToken) { toast('Your PIN is changed. Please sign in again.'); admin.signOut(); } else { toast('Your PIN is changed.'); todoView(); } }, (e) => { $('pn-e').textContent = e.message; });
+    run('adminChangePin', { oldPin: $('pn-o').value, newPin: $('pn-n').value }, 'Saving…').then(() => { if (admin.pinToken) { toast('Your PIN is changed. Please sign in again.'); admin.signOut(); } else { toast('Your PIN is changed.'); doneTo('todo'); } }, (e) => { $('pn-e').textContent = e.message; });
   };
 }
 export async function popiaStatsView() {
+  const here = stillHere();
   busy(true);
   let r = null;
   try { r = await run('adminPopiaStats', {}, false); } catch (e) { toast(e.message, 'err'); } finally { busy(false); }
-  if (!r) return;
+  if (!r || !here()) return;
   const what = r.rulesVersion ? 'the updated rules and the privacy notice' : 'the privacy notice';
   const msg = (m) => `Sawubona ${first(m.name)}. ${S.soc.name || 'Our group'}: please open the member page and accept ${what} for ${m.bp}. It takes one minute. Thank you!`;
   const rows = [['Privacy notice version', r.version]];

@@ -16,6 +16,83 @@ const go = (pg, v, extra = {}) => pg.evaluate(([v, extra]) => {
   document.body.appendChild(b); b.click(); b.remove();
 }, [v, extra]);
 const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => true, () => false);
+/** 2.95.1: waits until fn (run on the page) is true: what is put back after Back comes a moment after the page. */
+const until = (pg, fn, arg) => pg.waitForFunction(fn, arg, { timeout: 5000 }).then(() => true, () => false);
+
+/**
+ * 2.95.1 (the owner, 26 Dec 2026: Back went to the main screen and not to the screen before): real journeys. Back, on the page or the
+ * phone's, goes to the page before; its button says that page's name; the page is as it was left; a refresh stays on the page.
+ */
+async function backJourneys(make, tok) {
+  const adminPage = async () => {
+    const calls = [], pg = await make(() => { localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: 'owner@example.com' })); });
+    pg.on('request', (r) => { if (r.method() === 'POST') { try { calls.push(JSON.parse(r.postData()).fn); } catch (e) { /* not a call */ } } });
+    await pg.goto(`${BASE}/admin/index.html`); await seen(pg, '#todorows .today, #todorows .nextup, #todorows .alldone');
+    return { pg, calls };
+  };
+  const h1 = (pg, words) => until(pg, (w) => ((document.querySelector('#app h1') || {}).textContent || '').startsWith(w), words);
+  const label = (pg) => pg.evaluate(() => { const b = document.querySelector('#app .back'); return b ? b.getAttribute('aria-label') || b.textContent.trim() : ''; });
+  /** Open inner from outer; Back must say outer's name and go there. */
+  const pair = async (pg, outer, head, inner, name) => {
+    await go(pg, outer); await h1(pg, head); await go(pg, inner); await pg.waitForFunction((n) => [...document.querySelectorAll('#app .back')].some((b) => (b.getAttribute('aria-label') || b.textContent.trim()).endsWith(n)), name, { timeout: 4000 }).catch(() => {});
+    const says = await label(pg); await pg.evaluate(() => document.querySelector('#app .back').click());
+    ok(says.endsWith(name) && await h1(pg, head), `admin: ${inner} opened from ${outer}: Back says "${name}" and goes there (it says "${says}")`);
+  };
+  const { pg: a, calls } = await adminPage();
+  await pair(a, 'inbox', 'Approvals', 'payers', 'Approvals'); // was Money
+  await pair(a, 'ledger', 'Money ledger', 'quick', 'Money ledger'); // was Money
+  await pair(a, 'bankgap', 'Bank and fixes', 'fixmoney', 'Bank and fixes'); // was Money
+  await pair(a, 'more', 'More', 'log', 'More');
+  // Back twice: on the page, then the phone's. The second one never goes forward again.
+  await go(a, 'find'); await seen(a, '#fq'); await go(a, 'calls'); await h1(a, 'Money'); await go(a, 'ledger'); await h1(a, 'Money ledger');
+  await a.click('#app .back'); await until(a, () => document.querySelector('#app h1').textContent === 'Money'); await a.goBack();
+  ok(await seen(a, '#fq'), 'admin: the Back button and then the phone\'s Back go two pages back');
+  // Find: the same words and results.
+  await a.fill('#fq', 'mok'); await a.waitForSelector('#fres [data-bp]', { timeout: 4000 }).catch(() => {});
+  await a.click('#fres [data-bp]'); await seen(a, '#app .back'); await a.click('#app .back');
+  ok(await until(a, () => (document.getElementById('fq') || {}).value === 'mok' && !!document.querySelector('#fres [data-bp]')), 'admin: Back on a member returns to Find with the same words and results');
+  // Money: the same scroll place.
+  await go(a, 'calls'); await h1(a, 'Money'); await a.waitForTimeout(500); await a.evaluate(() => window.scrollTo(0, 400)); await go(a, 'ledger'); await h1(a, 'Money ledger'); await a.click('#app .back');
+  ok(await until(a, () => document.querySelector('#app h1').textContent === 'Money' && Math.abs(scrollY - 400) < 60), 'admin: Back returns to the same place on Money');
+  // A picture page can be come back to, and a contribution that was closed is not.
+  await a.evaluate(() => document.querySelector('#app [data-prog]').click()); await h1(a, 'Progress picture'); await go(a, 'find'); await seen(a, '#fq'); await a.goBack();
+  ok(await h1(a, 'Progress picture'), "admin: the phone's Back returns to a picture page");
+  await go(a, 'calls'); await h1(a, 'Money'); await a.evaluate(() => document.querySelector('#app [data-close]').click()); await h1(a, 'Close ');
+  for (let i = 0; i < 2; i += 1) { await a.click('#cl-go').catch(() => {}); await a.waitForTimeout(500); }
+  ok(await h1(a, 'Money'), 'admin: a contribution closed goes to Money');
+  await a.goBack(); ok(await h1(a, 'Progress picture'), 'admin: Back after closing a contribution never returns to its Close page');
+  // Approvals: the same tab; coming back never asks for a row's slip or bank line again (that call counts as opening it).
+  await go(a, 'inbox'); await seen(a, '#ap .aptabs'); await a.click('#ap [data-apopen="undo:P-0421"]'); await a.waitForTimeout(500);
+  const asked = () => calls.filter((c) => c === 'adminApprovalOpen').length, one = asked();
+  await go(a, 'ledger'); await h1(a, 'Money ledger'); await a.click('#app .back'); await seen(a, '#ap [data-apopen]'); await a.waitForTimeout(600);
+  ok(one === 1 && asked() === 1, 'admin: coming back to an Approvals row does not count as opening it');
+  await a.click('[data-aptab="others"]'); await go(a, 'proposals'); await h1(a, 'Claude'); await a.click('#app .back');
+  ok(await until(a, () => (document.querySelector('.aptabs .on') || { dataset: {} }).dataset.aptab === 'others'), 'admin: Back returns to the same tab of Approvals');
+  // A refresh stays on the page, and Back still works.
+  await go(a, 'calls'); await h1(a, 'Money'); await go(a, 'ledger'); await h1(a, 'Money ledger'); await a.reload();
+  ok(await h1(a, 'Money ledger') && (await label(a)) === 'Money', 'admin: a refresh stays on the page, and Back still names the page before');
+  await a.click('#app .back'); ok(await until(a, () => document.querySelector('#app h1').textContent === 'Money'), 'admin: Back works after a refresh');
+  // No page before this one (a link opened it): Back opens the page it belongs to, in its place, and never leaves the site.
+  const { pg: b } = await adminPage();
+  await b.evaluate(() => history.replaceState({ v: 'ledger', d: 0 }, '')); await b.reload(); await h1(b, 'Money ledger'); await b.click('#app .back');
+  ok(await until(b, () => document.querySelector('#app h1').textContent === 'Money') && b.url().startsWith(BASE), 'admin: Back with no page before it opens Money and stays on the site');
+
+  const memberPage = async () => { const pg = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok); await pg.goto(`${BASE}/member/index.html`); await pg.waitForTimeout(1200); return pg; };
+  const s = await memberPage();
+  await go(s, 'help'); await seen(s, '#v-help:not(.hide)'); await s.evaluate(() => { document.querySelectorAll('#v-help details')[2].open = true; window.scrollTo(0, 300); });
+  await go(s, 'family'); await seen(s, '#v-family:not(.hide)'); await s.click('#v-family .backtop');
+  ok(await until(s, () => !document.getElementById('v-help').classList.contains('hide') && document.querySelectorAll('#v-help details')[2].open && Math.abs(scrollY - 300) < 60), 'member: Back returns to Help at the same place, with the row open');
+  await go(s, 'family'); await seen(s, '#v-family:not(.hide)'); await s.reload();
+  ok(await seen(s, '#v-family:not(.hide)'), 'member: a refresh stays on Your family'); await s.click('#v-family .backtop'); ok(await seen(s, '#v-help:not(.hide)'), 'member: Back works after a refresh');
+  // Pay, sent: Back and a refresh both go to the screen before Pay, never to its steps.
+  for (const how of ['Back', 'a refresh']) {
+    const p = await memberPage(); await go(p, 'help'); await seen(p, '#v-help:not(.hide)'); await go(p, 'pay'); await seen(p, '#pay-s1:not(.hide)'); await p.click('#pay-next1'); await seen(p, '#pay-s2:not(.hide)');
+    await p.fill('#pay-amt', '75'); await p.click('#v-pay .choice:has(input[value="EFT"])'); await p.click('#pay-next2'); await seen(p, '#pay-s3:not(.hide)');
+    await p.setInputFiles('#pay-file', require('path').join(__dirname, 'slip.png')); await p.waitForTimeout(2000); await p.click('#b-pay'); await seen(p, '#v-done:not(.hide)');
+    if (how === 'Back') await p.goBack(); else await p.reload();
+    ok(await seen(p, '#v-help:not(.hide)'), `member: ${how} on "Payment received" goes to the screen before Pay`);
+  }
+}
 
 (async () => {
   const browser = await chromium.launch();
@@ -131,7 +208,9 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // 2.91.0: both are the one Approvals page (#ap).
   await a.click('#app [data-go="othertasks"]'); ok(await seen(a, '#ap #apsec-one'), 'admin: More opens Confirm with one tap (One admin is enough, on Approvals)');
   await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on Confirm with one tap returns to More');
-  await go(a, 'todo', { tab: 'second' }); await seen(a, '#ap .aptabs'); await a.click('#app .back'); ok(await seen(a, '#todorows'), 'admin: Back on Needs your approval returns to To do');
+  // 2.95.1: Back is one step back, so it is opened from To do here (it was opened from More, and went to To do all the same).
+  await go(a, 'todo'); await seen(a, '#todorows .today, #todorows .nextup, #todorows .alldone');
+  await go(a, 'todo', { tab: 'second' }); await seen(a, '#ap .aptabs'); await a.click('#app .back'); ok(await seen(a, '#todorows'), 'admin: Back on Needs your approval, opened from To do, returns to To do');
   // 2.91.0: a family payment on Approvals is a door to its card in Families to pay; Back returns to Approvals.
   await go(a, 'inbox'); await a.click('#ap .apdoor', { timeout: 4000 }).catch(() => {}); ok(await seen(a, '#todolist details.req[open]'), 'admin: a family payment on Approvals opens its card in Families to pay');
   await a.goBack(); ok(await seen(a, '#ap .aptabs'), "admin: the phone's Back returns to Approvals");
@@ -141,6 +220,8 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   await a.click('#botnav [data-go="calls"]'); await a.waitForTimeout(500);
   await a.goBack(); ok(await seen(a, '#fq'), "admin: the phone's Back button returns from Money to Find");
   await a.goBack(); ok(await seen(a, '#todorows'), "admin: the phone's Back button returns from Find to To do");
+
+  await backJourneys(make, tok);
 
   // Money check: a made-up statement (read by a stand-in for the PDF reader) against the made-up app figures.
   const ROWS = [

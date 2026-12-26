@@ -97,6 +97,10 @@ export function approvalsView({ at = '', from = '' } = {}) {
   ticked.clear(); opened.clear(); doneNow.clear(); shown.clear(); notShown.clear(); evs.clear();
   [tab, goTo] = placeOf(at); openKey = ''; last = null; loadErr = ''; reading = true;
   // To do's cards (todoitems.js, todomore.js) draw their list again after a decision: on this page, that is this (todo.js renderTodo).
+  // 2.95.1: Back opens the page at the tab it was left at, with the same row open (keptRow). S.keep: what is kept when it is left.
+  const was = (S.was || {}).page; keptRow = null;
+  if (was) { tab = was.tab; goTo = ''; keptRow = was.key ? was : null; }
+  S.keep = () => ({ tab, key: openKey, ev: evs.get(openKey) || '', at: evAt });
   const mine = S.apPaint = () => { S.approvals = null; if ($('ap')) paint(last || {}); };
   return readAll(() => S.cur === 'inbox' && S.apPaint === mine);
 }
@@ -122,8 +126,25 @@ async function load() {
   last = o || {};
   S.approvals = { at: Date.now(), counts: last.counts || {}, rows: last.rows || [] }; // the quick wins: To do and Money count what this page counts
   for (const r of last.rows || []) if (r.opened) opened.add(r.key);
+  openKept();
   if ($('ap')) paint(last);
   return true;
+}
+/**
+ * 2.95.1: after Back, the row that was open is open again. Never by asking for its slip or bank line again (that call is kept as "this
+ * admin opened it", which Confirm needs): only what this admin already saw is shown, while the server still counts it as opened (the row
+ * did not change) and its slip link works. Any other inbox row stays closed, to be opened by a tap.
+ */
+let keptRow = null, evAt = 0;
+const EV_MS = 9 * 60e3; // a slip link works for 10 minutes
+function openKept() {
+  const k = keptRow; keptRow = null;
+  if (!k) return;
+  if ((last.rows || []).some((r) => r.key === k.key)) {
+    if (!k.ev || !opened.has(k.key) || Date.now() - k.at > EV_MS) return;
+    evs.set(k.key, k.ev); evAt = k.at;
+  }
+  openKey = k.key;
 }
 /** The members' names on the rows (a second, small read: the rows show the BP number until it comes, or if it does not). */
 async function readNames() {
@@ -584,7 +605,7 @@ function toggle(key) {
     count();
   };
   if (!it || it.src !== 'inbox' || was === key) return show(); // To do's own cards and Claude's seen marks have everything on them already
-  run('adminApprovalOpen', { key }, 'Opening…').then((ev) => { evs.set(key, evHtml(ev || {})); opened.add(key); show(); }, (e) => {
+  run('adminApprovalOpen', { key }, 'Opening…').then((ev) => { evs.set(key, evHtml(ev || {})); evAt = Date.now(); opened.add(key); show(); }, (e) => {
     // 2.87.2: nothing was shown, so nothing is kept as opened; the row says why ("Could not load the slip; try again.").
     const el = document.createElement('div');
     el.innerHTML = `<p class="msg err" role="alert">${esc(e.message || 'Could not load the slip; try again.')}</p>`;

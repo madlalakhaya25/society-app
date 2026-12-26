@@ -403,8 +403,8 @@ export function paintNext() {
   const box = $('todonext'); if (!box) return;
   const rows = rowsNow(), next = nextList(rows, S.tab), r = rows.find((x) => x.key === next);
   box.innerHTML = r ? `<button class="btn alt" type="button" data-go="todo" data-tab="${r.key}">Next: ${esc(r.label)} (${r.n})${icon('chev', 'i ich')}</button>`
-    : isOther(S.tab) ? '<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="more">Back to More</button>'
-      : `<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="todo">Back to To do</button>`;
+    : isOther(S.tab) ? '<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="more" data-backto="1">Back to More</button>'
+      : `<p class="muted">Nothing else is waiting.</p><button class="btn alt" type="button" data-go="todo" data-backto="1">Back to To do</button>`;
 }
 /**
  * Possible doubles (2.10.0): one list in three parts. Money recorded twice (full admins), people on two family lists (every
