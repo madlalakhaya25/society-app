@@ -244,10 +244,15 @@ export async function memberView(bp) {
   const taken = fam.filter((p) => !p.deceasedAt).length + waitAdds, placesLeft = Math.max(0, 14 - taken);
   // 2.55.5: once lists are locked "Allow 7 days" opens nothing (the server refuses it), so it is not shown.
   const lockAt = S.soc.familyLockAt, locked = listsLocked(lockAt && lockAt.toMillis ? lockAt.toMillis() : 0);
+  // Credit to give back to a member who left is in More for this member, opened by itself so it is not missed.
+  const refundOpen = full() && m.status === 'left' && (Number(m.credit) > 0 || !!m.refund);
   // 2.32.0, the member page in the order it is used: the name and what they owe now (full admins, owes.js), WhatsApp, the facts,
   // Record a payment, their payments, the family list with Add people (and "let the member add"), support requests and holds, then
   // one "More" fold for the rest (full admins), and the Super admin fold last. Every button and its two-admin or tap-twice step is
   // as before.
+  // 2.91.2 (tidier screens): six folds stay in view, in the order they are used: Record a payment, Add people, Support holds, Edit
+  // details, Help them sign in and Report a death. The other nine (Credit, ID number, their own pay link, privacy, removed people,
+  // left and back, extra time, credit to give back) are in one "More for this member" fold. Nothing inside them changed.
   view(`<section>${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
     ${full() ? '<p class="lead0 owes" id="m-owes" aria-live="polite"></p>' : ''}
     ${m.mainDeceasedAt ? '' : `<a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a>`}${kinCard(m)}
@@ -266,14 +271,26 @@ export async function memberView(bp) {
         ${locked ? '<p class="muted">Family lists are closed. Members enter their own first list once, on the member page. After that, an admin adds people here.</p>' : `<h3>Or let ${esc(first(m.name))} add them</h3><p class="muted">Opens their family list on the member page for 7 days, so they can add people themselves (as with the old family form).${m.familyOpenUntil && m.familyOpenUntil.toMillis && m.familyOpenUntil.toMillis() > Date.now() ? ` Open now until ${esc(fmtDate(m.familyOpenUntil))}.` : ''}</p><button class="btn alt" type="button" id="al-go">Allow 7 days</button><div id="al-out"></div>`}</details></div>
     ${reqs.length ? `<h2 class="sec">Support requests</h2><div class="card">${reqs.map(reqLine).join('')}</div>` : ''}
     ${holdsFold(m)}
+    <details class="card fold fin"><summary><h2>Edit details</h2></summary>${own ? '<p class="muted">This is your own membership, so a different admin changes it.</p>' : ''}<label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go"${own ? ' disabled' : ''}>Save</button></details>
+    <details class="card fold fin"><summary><h2>Help them sign in</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Send sign-in link</button><div id="ln-out"></div></details>
+    ${(() => {
+      const can = (m.status === 'active' ? [{ id: 'main', name: `${m.name} ${m.surname} (the member)` }] : []).concat(fam.filter((p) => (p.requestNo ? reqs.some((r) => r.no === p.requestNo && r.status === 'rejected') : !p.deceasedAt)).map((p) => ({ id: p.id, name: p.name })));
+      return `<details class="card fold fin"><summary><h2>Report a death</h2></summary><p class="muted">For a member who cannot use the app: the family sends you the death certificate (for example on WhatsApp). Never remove a person who passed away: report the death here.</p>
+        <label for="rd-p">Who passed away?</label><select id="rd-p"><option value="">Choose…</option>${can.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
+        <label for="rd-d">Date of death</label><input id="rd-d" type="date">
+        <label for="rd-c">Who is reporting (full name)</label><input id="rd-c" value="${esc(`${m.name} ${m.surname}`)}">
+        <label for="rd-cc">Their cellphone</label><input id="rd-cc" inputmode="tel" value="${esc(m.cell || '')}">
+        <label for="rd-f">Death certificate (photo or PDF)</label><input id="rd-f" type="file" accept="image/*,application/pdf">
+        <label class="check"><input type="checkbox" id="rd-ok"><span>The family gave me this information and the certificate.</span></label>
+        <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
+    })()}
     ${full() ? '<div id="m-more"></div>' : ''}
-    ${full() && m.status === 'left' && (Number(m.credit) > 0 || m.refund) ? refundHtml(m) : ''}
-    <details class="acc grp fin" id="m-fold"><summary><span>More</span></summary>
-      ${(m.creditLog || []).length ? `<details class="card fold"><summary><h2>Credit history <span class="muted">· now ${R(m.credit || 0)}</span></h2></summary><div>${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></details>` : ''}
+    <details class="acc grp fin" id="m-fold"${refundOpen ? ' open' : ''}><summary><span>More for this member</span></summary>
+      ${refundOpen ? refundHtml(m) : ''}
+      ${full() ? '<div id="m-extra"></div>' : ''}
       <details class="card fold fin"><summary><h2>Credit (correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record it as a payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin approves it (To do, Needs your approval); only then does it come off, kept in the credit history with your reason.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:8px 0 0">Current credit: ${R(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional">${reasonHtml('cr-r', 'creditOff', { attrs: 'placeholder="e.g. Added by mistake"' })}<button class="btn bad" type="button" id="cr-go">Check and send for approval</button></details>
+      ${(m.creditLog || []).length ? `<details class="card fold"><summary><h2>Credit history <span class="muted">· now ${R(m.credit || 0)}</span></h2></summary><div>${(m.creditLog || []).slice().reverse().map((c) => `<p><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b> · ${esc(c.reason)}${c.ref ? ' · ' + esc(c.ref) : ''}<br><span class="muted">${esc(c.by || '')} · ${esc(fmtDate(c.at))}</span></p>`).join('')}</div></details>` : ''}
       <details class="card fold fin"><summary><h2>ID number${m.idLast4 ? ` <span class="muted">…${esc(m.idLast4)}</span>` : ''}</h2></summary><p class="muted">Optional. Only a scrambled copy and the last 4 digits are kept. It shows in To do (Possible doubles) when another member has the same ID number (one person, two memberships).</p><label for="id-n">ID number</label><input id="id-n" inputmode="numeric" maxlength="13" autocomplete="off" placeholder="${m.idLast4 ? 'Saved: ending ' + esc(m.idLast4) : '13 digits'}"><button class="btn" type="button" id="id-go">Save</button>${m.idLast4 ? ' <button class="btn alt" type="button" id="id-rm">Remove</button>' : ''}</details>
-      <details class="card fold"><summary><h2>Edit details</h2></summary>${own ? '<p class="muted">This is your own membership, so a different admin changes it.</p>' : ''}<label for="ed-n">Name(s)</label><input id="ed-n" value="${esc(m.name)}"><label for="ed-s">Surname</label><input id="ed-s" value="${esc(m.surname)}"><label for="ed-c">Cellphone</label><input id="ed-c" value="${esc(m.cell)}" inputmode="tel"><button class="btn" type="button" id="ed-go"${own ? ' disabled' : ''}>Save</button></details>
-      <details class="card fold"><summary><h2>Help them sign in</h2></summary><p class="muted">For a member who forgot their secret code, or thinks someone else knows it. They open the link, type the last 4 digits of their cellphone number and choose their own new code. Admins never see codes. It works once, for 48 hours. Their old code works until they choose the new one.</p><button class="btn alt" type="button" id="ln-go">Send sign-in link</button><div id="ln-out"></div></details>
       ${full() && m.status === 'active' ? `<details class="card fold" id="pl-fold"><summary><h2>Their own pay link</h2></summary><p class="muted">A private page for ${esc(first(m.name))}: their first name, BP number, what they owe and our bank details, where they send their proof without a code. Only for them: it works 14 days, for one proof, and a new link stops the one before. You send it on WhatsApp yourself. The proof waits for a check by a different admin, as always.</p><p id="pl-now" class="muted"></p><button class="btn alt" type="button" id="pl-go">Make a pay link</button> <button class="btn alt" type="button" id="pl-stop">Stop their link</button><div id="pl-out"></div></details>` : ''}
       ${(() => {
         const pOk = !!(m.popia && m.popia.version === (S.soc.popiaVersion || '1')), rOk = rulesAccepted(m, S.soc);
@@ -283,17 +300,6 @@ export async function memberView(bp) {
           ${wa(m.cell, '') ? `<a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. ${S.soc.name || 'Our group'} has updated ${S.soc.rulesVersion ? 'rules (shared in the WhatsApp group) and its privacy notice' : 'privacy notice'}. Please reply YES if you accept them. Thank you!`))}" target="_blank" rel="noopener">Ask on WhatsApp</a>` : ''}
           <label for="ac-h">How did they accept?</label><select id="ac-h"><option value="">Choose…</option><option>WhatsApp message</option><option>WhatsApp voice note</option><option>Phone call</option><option>In person</option></select>
           <label for="ac-d">Date</label><input id="ac-d" type="date"><button class="btn" type="button" id="ac-go">Record that they accepted</button></details>`;
-      })()}
-      ${(() => {
-        const can = (m.status === 'active' ? [{ id: 'main', name: `${m.name} ${m.surname} (the member)` }] : []).concat(fam.filter((p) => (p.requestNo ? reqs.some((r) => r.no === p.requestNo && r.status === 'rejected') : !p.deceasedAt)).map((p) => ({ id: p.id, name: p.name })));
-        return `<details class="card fold"><summary><h2>Report a death</h2></summary><p class="muted">For a member who cannot use the app: the family sends you the death certificate (for example on WhatsApp). Never remove a person who passed away: report the death here.</p>
-          <label for="rd-p">Who passed away?</label><select id="rd-p"><option value="">Choose…</option>${can.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>
-          <label for="rd-d">Date of death</label><input id="rd-d" type="date">
-          <label for="rd-c">Who is reporting (full name)</label><input id="rd-c" value="${esc(`${m.name} ${m.surname}`)}">
-          <label for="rd-cc">Their cellphone</label><input id="rd-cc" inputmode="tel" value="${esc(m.cell || '')}">
-          <label for="rd-f">Death certificate (photo or PDF)</label><input id="rd-f" type="file" accept="image/*,application/pdf">
-          <label class="check"><input type="checkbox" id="rd-ok"><span>The family gave me this information and the certificate.</span></label>
-          <button class="btn" type="button" id="rd-go">Send the report</button></details>`;
       })()}
       ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span>${full() && !own && m.status !== 'left' && canPutBack(p) ? `<button type="button" class="mini alt" data-putback="${esc(p.id)}">Put back</button>` : ''}</div>`).join('')}</details>` : ''}
       ${leftCard(m, own)}

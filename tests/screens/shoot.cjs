@@ -149,18 +149,28 @@ function audit() {
   await a.click('#ap [data-aptab="done"]'); await shot(a, 'a-approval-done');
   if (ap.doors < 1 || ap.tick || ap.approve !== 1 || !ap.mine) { payBad = true; console.log('APPROVALS (2.91.0): expected the family payment as a door without a tick box, one fix to approve, and my own under With others; got ' + JSON.stringify(ap)); }
   // 2.32.0: thisweek (with Insights), society (Society settings) and topay (Families to pay, in Money) are new screens.
-  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'cash', 'payers', 'reftip', 'look', 'how', 'more', 'othertasks', 'problems', 'storage']) { // 2.56.0: bankgap; 2.90.0: bankgap and reconcile are Bank and fixes, cash (Cash paid in together); 2.64.0: problems (Errors and slow calls)
+  for (const v of ['find', 'reg', 'nofam', 'paused', 'calls', 'topay', 'quick', 'report', 'log', 'add', 'admins', 'deposits', 'ledger', 'thisweek', 'society', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'cash', 'payers', 'reftip', 'look', 'how', 'more', 'othertasks', 'health']) { // 2.91.2: health (App health: problems and storage are its parts; notice is in society); 2.56.0: bankgap; 2.90.0: bankgap and reconcile are Bank and fixes, cash (Cash paid in together); 2.64.0: problems (Errors and slow calls)
     await go(a, v); await a.waitForTimeout(700); await shot(a, 'a-' + v);
   }
   // 2.87.0: Approvals with one line opened (its slip and bank line shown in place) and two ticked.
   await go(a, 'inbox'); await a.waitForTimeout(700); await a.click('#ap [data-apopen="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptick="undo:P-0421"]').catch(() => {}); await a.click('#ap [data-aptickall]').catch(() => {}); await a.waitForTimeout(500); await shot(a, 'a-inbox-open');
-  // 2.32.0: This week, the owner's "More numbers" fold (was Insights) with the problems list open.
-  await go(a, 'thisweek'); await a.waitForTimeout(700);
-  const wk = await a.evaluate(() => ({ share: ((document.getElementById('wk-wa') || {}).href || '').startsWith('https://wa.me/'), copy: !!document.getElementById('wk-copy'), more: !!document.getElementById('wk-more'), top: (document.querySelector('#wk .card pre.week') || {}).textContent || '' }));
-  if (!wk.share || !wk.copy || !wk.more || !wk.top) { payBad = true; console.log('THIS WEEK (2.32.0): expected the summary first with Share and Copy, and the More numbers fold; got ' + JSON.stringify(wk)); }
-  await a.evaluate(() => { const d = document.getElementById('wk-more'); if (d) d.open = true; }); await a.waitForSelector('#ins-prob', { timeout: 5000 }).catch(() => {});
-  await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-thisweek-more');
-  if (!(await a.$('#wk-mn .ring-row'))) { payBad = true; console.log('THIS WEEK (2.32.0): More numbers did not load'); }
+  // 2.91.2: This week, four numbers first, then the summary with Share and Copy; the owner's numbers (was "More numbers", Insights)
+  // are in App health, with Errors and slow calls and Storage and backups.
+  await go(a, 'thisweek'); await a.waitForSelector('#wk-tiles', { timeout: 5000 }).catch(() => {});
+  const wk = await a.evaluate(() => ({ share: ((document.getElementById('wk-wa') || {}).href || '').startsWith('https://wa.me/'), copy: !!document.getElementById('wk-copy'), more: !!document.getElementById('wk-more'), tiles: [...document.querySelectorAll('#wk-tiles .wk .wkl:first-child')].map((e) => e.textContent), top: (document.querySelector('#wk .card pre.week') || {}).textContent || '' }));
+  if (!wk.share || !wk.copy || wk.more || !wk.top || wk.tiles.join('|') !== 'Money in|Payments waiting|On hold|Sign-in problems') { payBad = true; console.log('THIS WEEK (2.91.2): expected the four numbers, then the summary with Share and Copy, and no More numbers fold; got ' + JSON.stringify(wk)); }
+  await go(a, 'usage'); await a.waitForSelector('#hl-numbers-box #ins-prob', { timeout: 5000 }).catch(() => {});
+  await a.evaluate(() => { const d = document.getElementById('ins-prob'); if (d) d.open = true; }); await shot(a, 'a-health-numbers');
+  if (!(await a.$('#hl-numbers-box .ring-row'))) { payBad = true; console.log('APP HEALTH (2.91.2): the owner\'s numbers did not load'); }
+  await go(a, 'problems'); await a.waitForSelector('#hl-problems-box .card', { timeout: 5000 }).catch(() => {}); await shot(a, 'a-health-problems');
+  const prob = !!(await a.$('#hl-problems-box .card'));
+  await go(a, 'storage'); await a.waitForSelector('#hl-storage-box .strows', { timeout: 5000 }).catch(() => {}); await shot(a, 'a-health-storage');
+  const hl = await a.evaluate(() => ({ parts: [...document.querySelectorAll('#app details[id^="hl-"]')].map((d) => d.id), store: !!document.querySelector('#hl-storage-box .strows') })); hl.prob = prob;
+  if (hl.parts.join('|') !== 'hl-problems|hl-storage|hl-numbers' || !hl.prob || !hl.store) { payBad = true; console.log('APP HEALTH (2.91.2): expected Errors and slow calls, Storage and backups and the owner\'s numbers, loaded when opened; got ' + JSON.stringify(hl)); }
+  // 2.91.2: Society settings starts with what members see: Member notice, Help number and Loading picture (a super admin here).
+  await go(a, 'notice'); await a.waitForTimeout(500); await shot(a, 'a-society-notice');
+  const fm = await a.evaluate(() => [...document.querySelectorAll('#app details[id^="fm-"]')].map((d) => d.id + (d.open ? ':open' : '')));
+  if (fm.join('|') !== 'fm-notice:open|fm-help|fm-loader') { payBad = true; console.log('SOCIETY SETTINGS (2.91.2): expected Member notice (open), Help number and Loading picture; got ' + JSON.stringify(fm)); }
   // Fix the money (2.41.0, was Repair tools; the old name opens it). 2.47.0: one line per problem, opened with a tap; approving is in
   // To do only, and the tools used once in a while are on Other tools.
   await go(a, 'tools'); await a.waitForTimeout(700);
