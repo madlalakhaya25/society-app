@@ -4,15 +4,16 @@
 // admin sends by hand to the other admins: how many payments wait and their total, and a link to To do. Counts and the total only:
 // never a name, a BP number or a payment number (it may be sent to any chat). It changes nothing: a different admin still confirms
 // each payment, with every check of adminDecidePayment. Pure rules, no page access: the unit tests check them.
-import { confirmBlock } from './claim.js';
+import { cardBlock } from './claim.js';
 
 /**
- * The payments waiting for a check that this admin may not confirm themselves (claim.js confirmBlock, the two-admin rule the server
+ * The payments waiting for a check that this admin may not confirm themselves (claim.js cardBlock, the two-admin rule the server
  * uses): recorded by them, or for them by Claude, its proof added for them by Claude, re-opened by them, or its amount set by them.
+ * 2.89.0: alone: a super admin who confirms alone now (state.js aloneNow): their own payments do not wait for anybody else.
  * { n, cents }: how many, and their total in cents (so R75.50 + R74.50 is R150 exactly).
  */
-export function waitingMine(payments, email) {
-  const mine = (payments || []).filter((p) => p && p.status === 'to-check' && !!confirmBlock(email, p));
+export function waitingMine(payments, email, alone = false) {
+  const mine = (payments || []).filter((p) => p && p.status === 'to-check' && !!cardBlock(email, p, alone));
   return { n: mine.length, cents: mine.reduce((t, p) => t + Math.round(Number(p.amount || 0) * 100), 0) };
 }
 

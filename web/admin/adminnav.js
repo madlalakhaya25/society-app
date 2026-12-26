@@ -3,6 +3,7 @@
 // the old screen names that now open another place, which bottom-bar button lights up, the To do rows and their counts,
 // and the money ledger added up by month. Nothing here touches the page or the server.
 import { holdsLine, payoutsForMe } from './adminux.js';
+import { aloneFix } from './alone.js'; // 2.89.0: which fixes always need two people
 
 /**
  * Old screen names open the place where that job is now, so old links, WhatsApp messages, notifications and the phone's Back
@@ -82,7 +83,7 @@ export const TODO_ROWS = [
 /**
  * The parts of a group (2.32.0), in the order they show on its page: [part, group, heading]. A part is one of the old To do lists;
  * its key is still the list's name, so old links (todoTab) and the code that draws each list keep working.
- *   copies (2.22.0): confirmed payments Claude says are copies, a full admin undoes the ticked ones (copies.js).
+ *   copies (2.22.0): confirmed payments Claude says are copies; two full admins undo the ticked ones (copies.js; 2.89.0).
  *   phone (2.17.0): names on a death certificate that do not match the list, until an admin has phoned the family.
  *   fixes (2.31.0) and cells (2.29.0): waiting for a different full admin (2.34.0: only the TWO_ADMIN_FIXES kinds of fixes).
  *   payerlinks (2.26.0): Claude's suggestions, one full admin confirms. 2.34.0: oldfixes (fixes of the other kinds), credits and
@@ -173,6 +174,11 @@ export const toPayCount = (todo) => ((todo && todo.requests) || []).filter((x) =
  * admin, the one who asked included; only Needs your approval leaves out what this admin asked (waitingForOther).
  * 2.56.1: who ({ approvers, bp }): Needs your approval also counts the family payments waiting for this admin's approval.
  */
+/**
+ * 2.89.0: does what this admin (me) asked for wait for a different admin? Always, except when they confirm alone (alone: state.js aloneNow)
+ * and it is not one of the kinds that need two people whatever the setting says (alone.js aloneFix). fix: a fix (F-), else a cellphone change.
+ */
+export const asksOther = (x, me, alone = false, fix = false) => !!me && !!x && String(x.askedByEmail || '').toLowerCase() === me && !(alone === true && (!fix || aloneFix(x.kind)));
 export function todoRows(todo, extra, isFull, me = '', who = {}) {
   const t = todo || {}, x = extra || {}, a = (isFull && x.alerts) || {}, len = (v) => (Array.isArray(v) ? v.length : 0);
   const m = x.more || {}, list = (v) => (Array.isArray(v) ? v : []);
@@ -182,18 +188,17 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
   const listed = len(x.dups && x.dups.pairs) && Math.max(len(x.dups.pairs), Number(x.dups.total) || 0);
   // 2.19.0: the next of kin listed again as a dependant on one list; a merge already waiting is counted in Family changes instead.
   const twice = ((x.dups && x.dups.twice) || []).filter((p) => !p.waiting).length;
-  const mine = (e) => !!me && String(e || '').toLowerCase() === me;
   const open = list(t.requests).filter(openRequest), phone = list(t.phone);
   const count = {
     payments: len(t.payments), approvals: len(t.approvals), requests: open.length, phone: phone.length,
     codes: list(t.codes).filter((c) => !c.sent).length, credits: isFull ? list(t.credits).filter((c) => !c.done).length : 0,
-    cells: isFull ? list(t.cells).filter((c) => !c.done && !mine(c.askedByEmail)).length : 0,
+    cells: isFull ? list(t.cells).filter((c) => !c.done && !asksOther(c, me, who.alone)).length : 0,
     // 2.56.1: who: { approvers (the owner's list), bp (this admin's own membership, if known) }.
     payouts: isFull && me ? payoutsForMe(t.requests, who.approvers, { email: me, bp: who.bp }).length : 0,
-    fixes: isFull ? list(t.fixes).filter((f) => !f.done && needsSecond(f) && !mine(f.askedByEmail)).length : 0,
+    fixes: isFull ? list(t.fixes).filter((f) => !f.done && needsSecond(f) && !asksOther(f, me, who.alone, true)).length : 0,
     oldfixes: isFull ? list(t.fixes).filter((f) => !f.done && !needsSecond(f)).length : 0,
     doubles: (isFull ? len(t.doubles) + len(a.same) : 0) + listed + twice,
-    onward: len(a.onward), kin: isFull ? len(m.kin) : 0, copies: isFull ? len(t.copies) : 0,
+    onward: len(a.onward), kin: isFull ? len(m.kin) : 0, copies: isFull ? list(t.copies).filter((c) => !c.notYou).length : 0, // 2.89.0: not the ones that wait for another admin (notYou)
     // 2.26.0 (adminTodoMore, full admins): reminders not yet sent today, extra time still waiting (2.34.0: asked before 2.34.0, for
     // any full admin), payer links.
     remind: isFull ? more.remind.filter((r) => !r.reminded).length : 0, extra: isFull ? more.extra.length : 0,
@@ -220,9 +225,9 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
   });
 }
 /** 2.47.0: how many things this admin asked for still wait for another admin (the "Waiting for another admin" part and its To do row, "With another admin"). */
-export function waitingForOther(todo, me = '') {
-  const t = todo || {}, mine = (x) => !!me && !!x && !x.done && String(x.askedByEmail || '').toLowerCase() === me;
-  return (t.fixes || []).filter((f) => needsSecond(f) && mine(f)).length + (t.cells || []).filter(mine).length;
+export function waitingForOther(todo, me = '', alone = false) { // 2.89.0: alone: what they confirm themselves is on the "Needs your approval" row
+  const t = todo || {}, open = (x) => !!x && !x.done;
+  return (t.fixes || []).filter((f) => open(f) && needsSecond(f) && asksOther(f, me, alone, true)).length + (t.cells || []).filter((c) => open(c) && asksOther(c, me, alone)).length;
 }
 /** Everything waiting in these rows: for the To do button and the tab title (mainRows), and the More button (otherRows, 2.35.0). */
 export const waitingCount = (rows) => rows.reduce((n, r) => n + r.n, 0);

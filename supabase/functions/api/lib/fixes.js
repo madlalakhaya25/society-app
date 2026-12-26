@@ -27,11 +27,14 @@
 // 2.34.0 (the owner's trim of 19 December 2026, "tedious for a small team"): only the TWO_ADMIN_FIXES kinds (and cellphone changes,
 // admincells.js) still need a second full admin. The others are made at once by the one full admin who does them, with a reason, logged as before; a fix of
 // those kinds already waiting when 2.34.0 went live may be approved by any full admin, the one who asked included, so none is stuck.
+// 2.89.0 (the owner, 26 Dec 2026): while "Super admin confirms alone" is on (alone.js), a super admin may approve a fix they asked for
+// themselves: still two steps (ask, then approve), with every check, the F- number and the log. Never the kinds in ALONE_NOT.fixes.
 // What a fix needs (files, the reason) is checked and saved when it is asked, and everything is checked again when it is approved:
 // if anything changed meanwhile, approving fails with why and the fix stays waiting, so the approver can turn it down.
 import * as rules from './rules.js';
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log, nextNo, notOwnBp } from './adminauth.js';
+import { isAlone, aloneFix, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 /** How each kind is made: { label, run(sid, admin, society, data) => result }. Filled in by the modules that own them. */
 const KINDS = new Map();
@@ -112,6 +115,7 @@ export async function askFix(sid, admin, { kind, data, key, summary, reason, bp 
   await db().runTransaction(async (tx) => tx.create(fixRef(sid, no), { no, kind, label: def.label, data: data || {}, key: k, summary: clean(summary, 300), reason: why, ...(bp ? { bp } : {}), ...(bps.length ? { bps: [...new Set(bps)].slice(0, 100) } : {}),
     status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, askedSuper: !!admin.super, ...(admin.bp ? { askedBp: admin.bp } : {}), at: new Date() }));
   await log(sid, admin, 'Asked a second admin', `${no} ${def.label}: ${clean(summary, 200)}. Why: ${why}. Waiting for a different full admin`);
+  if (isAlone(admin) && aloneFix(kind)) return { ok: true, waiting: true, no, note: `Asked (${no}). Approve it in To do, Needs your approval. Nothing has changed yet.` }; // 2.89.0
   return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in To do, Needs your approval (${no}). Nothing has changed yet.` };
 }
 
@@ -148,9 +152,14 @@ const doer = (f, approver) => ({ ...(rules.sameAdmin(approver.email, f.askedByEm
   : { email: f.askedByEmail, name: `${f.askedBy}, approved by ${approver.name}`.slice(0, 80), role: 'full', super: !!f.askedSuper,
     bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }), fix: f.no }); // fix: for fixOnce (2.55.13)
 
+/** Did this admin ask for this fix, and does it need a different admin? */
+const ownAsk = (f, admin) => (needsSecond(f.kind) || f.kind === 'undoCopies') && rules.sameAdmin(admin.email, f.askedByEmail);
+
 /**
  * Why this admin may not approve this fix now, or ''. again (2.55.13): the admin tapped "Run again" on a fix that stopped while it was
  * being made; without it such a fix is never made a second time by an ordinary approval.
+ * 2.89.0: a super admin who confirms alone (admin.alone) approves their own ask too, except the kinds that always need two people
+ * (alone.js ALONE_NOT.fixes). An undo of Claude's copies asked before 2.34.0 needs a different admin again, as those undos do now.
  */
 export function approveBlock(f, admin, now = Date.now(), again = false) {
   if (!f) return 'Fix not found.';
@@ -158,7 +167,7 @@ export function approveBlock(f, admin, now = Date.now(), again = false) {
   if (f.status === 'running' && now - (rules.toMs(f.runAt) || 0) < RUNNING_MS) return 'Another admin is approving this right now.';
   if (f.status === 'running' && !again) return `This stopped while ${f.runBy || 'an admin'} was making it. Look at the activity log and the records first: if it was made, choose Not accepted; if it was not, choose Run again.`;
   // 2.34.0: only the five kinds that still need a second admin keep the asker out; the others any full admin approves.
-  if (needsSecond(f.kind) && rules.sameAdmin(admin.email, f.askedByEmail)) return 'You asked for this yourself. A different full admin must approve it.';
+  if (ownAsk(f, admin) && !(isAlone(admin) && aloneFix(f.kind))) return 'You asked for this yourself. A different full admin must approve it.';
   return '';
 }
 
@@ -197,15 +206,19 @@ export const adminFixDecide = onCall(async (req) => {
     return cur;
   });
   if (decision === 'rejected') return { ok: true, no, done: false };
+  // 2.89.0: confirmed alone: their own ask, a rule Approvals lifted (req.aloneVia, set by adminapprovals.js only, never by a page) or one
+  // the fix itself lifted (who.aloneUsed, adminmoneyout.js: they suggested what it books).
+  const who = { ...doer(f, admin), ...(isAlone(admin) && aloneFix(f.kind) ? { approverAlone: true } : {}) };
+  const alone = () => (who.approverAlone && (ownAsk(f, admin) || req.aloneVia === true || who.aloneUsed) ? aloneMark(admin) : null);
   let result;
   try {
-    result = await def.run(sid, doer(f, admin), society, f.data || {});
+    result = await def.run(sid, who, society, f.data || {});
   } catch (e) {
     // 2.55.13: the fix was already made (its fixOnce record is there): nothing moved again; it is marked done.
     const made = ONCE_GONE.exec(String((e && e.message) || ''));
     if (made && made[1] === no) {
-      await ref.update({ status: 'done', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), result: { already: true } });
-      await log(sid, admin, 'Approved a fix', `${no} ${f.label}: ${f.summary}. It had already been made before the server stopped; nothing was made again`);
+      await ref.update({ status: 'done', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), result: { already: true }, ...(alone() ? { alone: alone() } : {}) });
+      await log(sid, admin, 'Approved a fix', `${no} ${f.label}: ${f.summary}. It had already been made before the server stopped; nothing was made again${alone() ? ` · ${ALONE_WORDS}` : ''}`);
       return { ok: true, no, done: true, result: { already: true } };
     }
     // Nothing was made: the fix waits again, with why, so the approver can turn it down.
@@ -213,8 +226,8 @@ export const adminFixDecide = onCall(async (req) => {
     await ref.update({ status: 'to-check', lastTry: { by: admin.name, byEmail: admin.email, at: new Date(), error: msg } }).catch(() => {});
     throw e;
   }
-  await ref.update({ status: 'done', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), result: small(result) });
-  await log(sid, admin, 'Approved a fix', `${no} ${f.label}: ${f.summary}. Asked by ${f.askedBy}. Why: ${f.reason}`);
+  await ref.update({ status: 'done', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), result: small(result), ...(alone() ? { alone: alone() } : {}) });
+  await log(sid, admin, 'Approved a fix', `${no} ${f.label}: ${f.summary}. Asked by ${f.askedBy}. Why: ${f.reason}${alone() ? ` · ${ALONE_WORDS}` : ''}`);
   return { ok: true, no, done: true, result };
 });
 

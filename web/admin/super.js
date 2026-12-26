@@ -12,6 +12,7 @@ import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } f
 import { fileForUpload, askSure, askUndo, askText, undoneWhere } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
+import { aloneOn } from './alone.js';
 import { autoTieHtml, autoTieWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically
 
 /** The "Super admin" fold on the member page. */
@@ -327,6 +328,30 @@ async function paintEarlySet() {
   box.innerHTML = earlySetHtml(e); earlySetWire(e);
 }
 
+/* ---------- 2.89.0: Super admin confirms alone (alone.js; the server's adminSetSuperAlone) ---------- */
+const aloneState = (on) => (on ? 'On: a super admin confirms alone' : 'Off: always two different full admins');
+function aloneHtml() {
+  const on = aloneOn(S.soc), set = (S.soc && S.soc.superAlone) || null;
+  return `<details class="card fold" id="ss-alone"><summary><span class="fold-t"><h2>Super admin confirms alone</h2><small class="muted">${aloneState(on)}</small></span></summary>
+    <p>While this is on, a super admin can confirm money and app work alone. Everyone else still needs two different full admins. Switch it off when everything is clean.</p>
+    <label for="sa-on">Super admin confirms alone</label><select id="sa-on"><option value="1"${on ? ' selected' : ''}>On</option><option value="0"${on ? '' : ' selected'}>Off</option></select>
+    <label for="sa-w">Why (kept in the log)</label><input id="sa-w" maxlength="160" autocomplete="off" placeholder="e.g. While we balance the records">
+    <p class="msg err" id="sa-e" role="alert"></p><button class="btn alt" type="button" id="sa-go">Save</button>
+    <details><summary>How this works</summary><p>It covers payments to check (also top-ups and payments you recorded), Claude's proposals, everything in Approvals, payments recorded twice, fixes waiting for a second admin, and cellphone changes. You still accept or ask first, then open and confirm. Each one is kept in the log as "confirmed alone by a super admin".</p>
+    <p>Always two people, also while it is on: approving and paying a family, death reports and name holds, changes to family lists, the next of kin taking over, paying more than the bank has shown, stopping an approved request, and other money in or out. Nobody confirms anything about their own membership: fill in every super admin's own BP number under Admins and PINs, so the app knows it.</p>
+    ${set && set.by ? `<p>Last changed by ${esc(set.by)}${set.at ? `, ${esc(fmtWhen(set.at))}` : ''}${set.why ? `. Why: ${esc(set.why)}` : ''}.</p>` : ''}</details></details>`;
+}
+function aloneWire() {
+  if (!$('sa-go')) return;
+  $('sa-go').onclick = () => {
+    const on = $('sa-on').value === '1', reason = $('sa-w').value.trim();
+    if (on && reason.length < 3) { $('sa-e').textContent = 'Say why (it is kept in the log).'; $('sa-w').focus(); return; }
+    run('adminSetSuperAlone', { on, reason }, 'Saving…').then(() => {
+      S.soc.superAlone = { on, by: S.me.name || '', at: new Date(), why: reason }; S.approvals = null; $('sa-e').textContent = ''; toast('Saved');
+      $('ss-alone').querySelector('summary small').textContent = aloneState(on);
+    }, (e) => { $('sa-e').textContent = e.message; });
+  };
+}
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
 const SUGGESTED_START = '2026-11-30';
 /**
@@ -348,8 +373,8 @@ export function societyView() {
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
-    ${extraTimeHtml()}${autoTieHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
-  extraTimeWire(); autoTieWire(); potSetWire(); boostSetWire(); paintEarlySet();
+    ${aloneHtml()}${extraTimeHtml()}${autoTieHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
+  aloneWire(); extraTimeWire(); autoTieWire(); potSetWire(); boostSetWire(); paintEarlySet();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };

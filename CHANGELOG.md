@@ -2,6 +2,30 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.89.0] - 2026-12-26
+
+**One confirmer, or two normal admins** (the owner's decision of 26 Dec 2026: "super admin can do it alone.. or two normal admins... for
+now", "for all money and app related"; "once done and everything is clean.. two admins"). Admins only; members see nothing new.
+
+### Added
+- **Super admin confirms alone** (More > Society settings). It is **off** until a super admin switches it on, with a reason; only a super
+  admin can change it, never Claude, and no code switches it on. While it is on, a super admin can confirm alone what otherwise needs a
+  different full admin: payments to check (also ones they recorded, and top-ups), Claude's proposals, everything in Approvals, fixes
+  waiting for a second admin, and cellphone changes. The typed reason of 2.85.2 and 2.88.6 is not asked while it is on. Everyone else
+  still needs two different full admins. While it is off, nothing is different from before.
+- It is still two steps: accept or ask, then open and confirm. Nobody confirms anything about their own membership, a row that moves money
+  is opened first, and the R500, the R2,000 a day, the batch limits and the 7 days all stay. Claude still confirms nothing.
+- Every confirm that needed the setting is kept on the record (who and when) and says "confirmed alone by a super admin" in the log.
+- **Always two people, also while it is on:** approving and paying a family, death reports and name holds, changes to family lists, the next
+  of kin taking over, paying a family more than the bank has shown, stopping an approved request, other money in or out, and paying back
+  the credit of a member who left.
+
+### Changed
+- **Payments recorded twice** (To do) need two different full admins, as in Approvals (one was enough since 2.34.0). The first press accepts
+  and undoes nothing; a different full admin's press undoes. Each card and the button say what the press will do, and an accept in one place
+  shows in the other. A super admin undoes at once while the new setting is on. The server checks it for every way in.
+- The warnings about who can still confirm, and the counts of what waits for you, follow the setting.
+
 ## [2.88.10] - 2026-12-26
 
 **Take back your accept, hardened** (the security review of #350, 2.88.9; under the owner's standing "build and merge all strong

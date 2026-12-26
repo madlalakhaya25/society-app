@@ -19,6 +19,11 @@ export const tickBarHtml = (id, total, n = 0) => (total > 1 ? `<div class="tickb
 /** The main buttons' words with the count, so the admin sees what one tap does. */
 export const tieLabel = (n) => (n ? `Tie ${n} ticked` : 'Tie the ticked ones');
 export const undoLabel = (n) => (n ? `Undo ${n} ticked` : 'Undo the ticked ones');
+/**
+ * 2.89.0: the button of Payments recorded twice says what the press does (accept: how many it only accepts; undo: how many it undoes):
+ * two different full admins are needed, so the first press accepts and the second one undoes.
+ */
+export const copiesLabel = (accept, undo) => (accept && undo ? `Accept ${accept} and undo ${undo}` : accept ? `Accept ${accept}: a second admin confirms` : undo ? undoLabel(undo) : 'Accept or undo the ticked ones');
 export const dealtLabel = (n) => (n ? `Dealt with ${n} ticked…` : 'Dealt with the ticked…');
 
 /**

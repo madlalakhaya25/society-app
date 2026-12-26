@@ -23,6 +23,7 @@ import { movedOffStop, movedOffNote } from './linemove.js'; // 2.86.0: a line a 
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
+import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a super admin Claude works for confirms its top-up, held responsible
 
 /* ---------------- payments ---------------- */
@@ -47,7 +48,9 @@ export const adminDecidePayment = onCall(async (req) => {
   if (sWhy && !admin.super) fail('Only a super admin can confirm a payment this way.');
   if (superWhy != null && decision === 'confirmed' && sWhy.length < 10) fail('Say why, in at least 10 letters (it is kept in the log).');
   const aWhy = decision === 'confirmed' ? String(amountWhy || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
-  const ov = decision === 'confirmed' && override != null ? { why: String((override && override.why) || '').replace(/\s+/g, ' ').trim().slice(0, 160), own: !!override && override.own === true } : null;
+  // 2.89.0: while "Super admin confirms alone" is on, the setting is the standing reason: a typed one (an older page) is not needed.
+  const alone = decision === 'confirmed' && isAlone(admin);
+  const ov = decision === 'confirmed' && !alone && override != null ? { why: String((override && override.why) || '').replace(/\s+/g, ' ').trim().slice(0, 160), own: !!override && override.own === true } : null;
   if (ov) { const bad = overrideBlock(admin, ov); if (bad) fail(bad); }
   const pRef = db().doc(`societies/${sid}/payments/${no}`);
   const p0 = await pRef.get();
@@ -91,19 +94,23 @@ export const adminDecidePayment = onCall(async (req) => {
     // Two-admin rule: not the admin who recorded it, who re-opened it, or for whom Claude recorded it or added its proof.
     // 2.85.2: with override, a super admin passes only "Claude suggested this top-up for you" (claim.js confirmBlock, ctx.override).
     const plain = decision === 'confirmed' ? rules.confirmBlock(admin.email, p, pctx) : '';
-    const blocked = ov && plain ? rules.confirmBlock(admin.email, p, { ...(pctx || {}), override: true }) : plain;
+    // 2.89.0: alone lifts only the rules about who (claim.js confirmBlock, ctx.alone); the switch and "open the bank line first" stay.
+    const actx = alone ? { ...(pctx || {}), alone: true } : pctx;
+    const blocked = alone && plain ? rules.confirmBlock(admin.email, p, actx) : ov && plain ? rules.confirmBlock(admin.email, p, { ...(pctx || {}), override: true }) : plain;
+    let lifted = alone && !!plain && !blocked;
     const over = ov && plain && !blocked ? { by: admin.name, email: admin.email, why: ov.why, at: new Date() } : null;
     const stuck = blocked && sWhy ? rules.stuckWith(admin.email, p) : '';
     if (blocked && !stuck) fail(blocked);
     // A top-up Claude proposed: the owner's rules for B, never passed by a super admin's "confirm anyway" (stuckWith).
-    const proposed = decision === 'confirmed' ? rules.proposalTopUpBlock(admin.email, p, pctx || {}) : '';
+    const proposed = decision === 'confirmed' ? rules.proposalTopUpBlock(admin.email, p, actx || {}) : '';
     if (proposed) fail(proposed);
     // 2.29.0: never for your own membership; and not a payment sent from a member's account by the admin who sent that member a
     // sign-in link or asked to change their cellphone number in the last 30 days (resets.js).
     if (decision === 'confirmed') {
       notOwnBp(admin, p.bp, 'its payments');
       const reset = resetBlock(admin.email, member, p, Date.now());
-      if (reset) fail(reset);
+      if (reset && !alone) fail(reset);
+      if (reset) lifted = true;
     }
     // Not while it may be the same money as an earlier payment that nobody has decided on the Doubles page (rejecting is always allowed).
     if (decision === 'confirmed') {
@@ -230,9 +237,11 @@ export const adminDecidePayment = onCall(async (req) => {
     const held = rules.arrearsHold(member, Date.now(), { waiting: waits, openCalls, society }, `${p.no} ${decision === 'rejected' ? 'not accepted' : 'did not pay all of it'}`);
     if (held) log(sid, admin, 'Support on hold', held, tx);
     if (over) upd.override = over; // 2.85.2: who confirmed it as the admin Claude works for, and why (admins only)
+    // 2.89.0: confirmed alone by a super admin (admins only: reads.js sends members a fixed list of fields). A mark from an earlier round goes.
+    if (lifted) upd.alone = aloneMark(admin); else if (p.alone) upd.alone = null;
     tx.update(pRef, upd);
     if (topUp) topUp.write(tx, admin); // 2.83.0: the bank line tied to the top-up too; the first payment has no open top-up any more
-    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : over ? overrideAction(admin.name) : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : over ? `: Claude suggested this top-up for them. Why: ${over.why}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}${p.topUpOf ? ` · top-up of ${p.topUpOf}${decision === 'confirmed' ? ', counted from now' : ''}` : ''}`, tx);
+    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : over ? overrideAction(admin.name) : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : over ? `: Claude suggested this top-up for them. Why: ${over.why}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}${p.topUpOf ? ` · top-up of ${p.topUpOf}${decision === 'confirmed' ? ', counted from now' : ''}` : ''}${lifted ? ` · ${ALONE_WORDS}` : ''}`, tx);
     queueLearn(tx, sid, p.no, admin); // 2.78.0: a note only: what is learned from it, after the answer (afterpay.js)
     decided = p;
   });

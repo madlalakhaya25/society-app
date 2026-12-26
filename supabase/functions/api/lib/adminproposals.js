@@ -43,6 +43,7 @@ import { callsInTx } from './admindoubles.js';
 import { bankTies, topUpPlan, hasSlip } from './topup.js';
 import { topUpFacts, handWarn, askTopUp, bankOf } from './admintopup.js';
 import { rand } from './fmt.js';
+import { aloneOn, isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { proposalCandidates } from './adminbanktools.js'; // registers removeCopy, tieHandMoney and setMethod
 import { moveCandidates } from './adminlinemove.js'; // 2.86.0: registers moveToLine
 import { handCandidates, statementsOf } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine
@@ -147,8 +148,8 @@ async function recoverStuck(sid, admin, prop) {
       fields = { status: 'asked', accepted: { ...by, at }, asked: { topUpNo: tops[0].no, ...by, at, day: cur.runDay || '', amount: c2(cur.runAmount || 0), recovered: true } };
       what = `top-up ${tops[0].no} had been asked: it reads asked`;
     } else if (dRef ? def.isDone(done0.data() || null, cur) : (pay.amountSets || []).some((x) => x && x.prop === cur.no)) {
-      fields = { status: 'confirmed', confirmed: { ...by, at, ...(cur.runOverride ? { override: cur.runOverride } : {}) }, result: { already: true } }; // 2.85.2: kept
-      what = 'it had been made: it reads confirmed; nothing was made again';
+      fields = { status: 'confirmed', confirmed: { ...by, at, ...(cur.runOverride ? { override: cur.runOverride } : {}) }, ...(cur.runAlone ? { alone: cur.runAlone } : {}), result: { already: true } }; // 2.85.2, 2.89.0: kept
+      what = `it had been made: it reads confirmed; nothing was made again${cur.runAlone ? `. It was ${ALONE_WORDS}` : ''}`;
     } else {
       const back = cur.runFrom || (cur.kind === 'topUp' ? 'proposed' : 'accepted');
       if (cur.runDay && cs.day === cur.runDay && Number(cur.runAmount) > 0) tx.set(countRef(sid), { ...cs, confirmed: c2(Number(cs.confirmed || 0) - Number(cur.runAmount)) });
@@ -440,7 +441,7 @@ const asOpened = (p, admin) => ({ ...p, opened: [{ email: admin.email, slip: tru
  * What this admin may do with one proposal now: { statusNow, needSlip, mayAccept, mayConfirm } ('yes', or why not; '' when the step is not
  * the one waiting). pay: the payment it is about (or null), boss: the admin Claude works for. The list and To do's line (2.85.2) use it.
  */
-function mayOf(p, pay, admin, boss, now, admins = null) {
+function mayOf(p, pay, admin, boss, now, admins = null, society = null) {
   const needSlip = !!(pay && pay.file) || !!p.needSlip;
   // 2.85.0: a bank-line tool keeps who recorded or added what it corrects when it is proposed (a hand entry has no payment).
   const ctx = { bosses: [p.forEmail, boss && boss.email].filter(Boolean), recorders: [...recordersOf(pay), ...(p.recorders || [])], recorderNames: p.recorderNames || [], needSlip };
@@ -449,7 +450,7 @@ function mayOf(p, pay, admin, boss, now, admins = null) {
   const mayOverride = statusNow === 'accepted' && P.mayOverride(asOpened(p, admin), admin, ctx);
   // 2.88.5: how many other full admins could confirm it: if this admin accepts it now (waiting), or as it was accepted. Numbers only.
   // 2.88.9: an admin a super admin marked away is not counted (ctx.now: the same time for every row of the list).
-  const who = admins && ['proposed', 'accepted'].includes(statusNow) ? P.confirmersOf(p, admins, statusNow === 'proposed' ? admin.email : (p.accepted || {}).byEmail, { ...ctx, now }) : null;
+  const who = admins && ['proposed', 'accepted'].includes(statusNow) ? P.confirmersOf(p, admins, statusNow === 'proposed' ? admin.email : (p.accepted || {}).byEmail, { ...ctx, now, aloneOn: aloneOn(society) }) : null; // 2.89.0: aloneOn
   // 2.88.9: may this admin take the accept back: 'own' (they accepted it) or 'super' (a super admin, with a reason), or ''.
   const mayUnaccept = statusNow === 'accepted' ? P.unacceptWho(p, admin) : '';
   return { statusNow, needSlip, mayOverride, who, mayUnaccept,
@@ -478,7 +479,7 @@ async function waitingForMe(sid, admin) {
 /** Full admins and Claude: { on, kinds, today: { made, confirmed }, caps, list: [proposal + statusNow, mayAccept, mayConfirm, needSlip, opened] }. */
 export const adminProposals = onCall(async (req) => {
   const { sid, op, what } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true, robot: true });
+  const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
   // 2.85.0: the records that look like a bank-line tool's kind (read only, numbers only), for Claude to check before it proposes.
   const w = String(what || '');
   if (op === 'candidates') return { ok: true, ...(w === 'moves' ? await moveCandidates(sid) : ['declines', 'bookings'].includes(w) ? await handCandidates(sid, w) : ['insides', 'unties', 'dates'].includes(w) ? await moreCandidates(sid, w) : await proposalCandidates(sid, w)) }; // 2.86.0: moves; 2.88.0: declines, bookings; 2.88.1: insides, unties, dates
@@ -493,9 +494,9 @@ export const adminProposals = onCall(async (req) => {
   const payNos = [...new Set(recent.map((p) => (p.target || {}).payNo).filter(Boolean))];
   const pays = new Map((payNos.length ? await db().getAll(...payNos.map((no) => payRef(sid, no))) : []).map((d, i) => [payNos[i], d.data() || null]));
   const rows = recent.map((p) => {
-    const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride, who, mayUnaccept } = mayOf(p, pay, admin, boss, now, admins);
+    const pay = pays.get((p.target || {}).payNo) || null, { statusNow, needSlip, mayAccept, mayConfirm, mayOverride, who, mayUnaccept } = mayOf(p, pay, admin, boss, now, admins, society);
     // 2.88.5: a count and a flag, never who. Claude (which never accepts) gets it only for accepted ones, so it sees one that is stuck.
-    const confirmers = who && (!admin.robot || statusNow === 'accepted') ? { confirmers: who.confirmers, ...(who.onlyOverride ? { onlyOverride: true } : {}), ...(who.overridable ? { overridable: true } : {}) } : {}; // 2.88.8: overridable
+    const confirmers = who && (!admin.robot || statusNow === 'accepted') ? { confirmers: who.confirmers, ...(who.onlyOverride ? { onlyOverride: true } : {}), ...(who.overridable ? { overridable: true } : {}), ...(who.self && statusNow === 'proposed' ? { aloneSelf: true } : {}) } : {}; // 2.88.8: overridable; 2.89.0: aloneSelf (this admin can confirm it alone after accepting it)
     // Claude reads numbers and statuses: never who opened, accepted or decided (no admin's email or name).
     // A put-back's reason is a person's own words: never sent to Claude (the review of #327).
     // 2.88.9: the take-backs a proposal keeps (unaccepted: when, and whose email) never go to a page or to Claude: a page gets a count.
@@ -609,7 +610,7 @@ async function acceptOne(sid, admin, society, no) {
     const again = P.acceptBlock(cur, admin);
     if (again) fail(again);
     tx.update(propRef(sid, no), { status: 'accepted', accepted: { by: admin.name, byEmail: admin.email, at: new Date() } });
-    log(sid, admin, "Accepted Claude's proposal", `${no} ${P.propWords(prop)}. A different full admin confirms it`, tx);
+    log(sid, admin, "Accepted Claude's proposal", `${no} ${P.propWords(prop)}. ${isAlone(admin) ? 'A super admin, or a different full admin,' : 'A different full admin'} confirms it`, tx);
   });
   return { no, ok: true, status: 'accepted' };
 }
@@ -655,7 +656,7 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
   // A put-back undoes a change: it is not counted in the R2,000 a day (the review of #327).
   // 2.85.0: a kind that moves no money counts the money it is about (dayAmount), so the R2,000 a day still holds it.
   const amount = def.noDayCap ? 0 : def.dayAmount ? c2(def.dayAmount(prop)) : c2(Math.abs(Number((prop.change || {}).diff ?? ((prop.change || {}).to - (prop.change || {}).from)) || 0));
-  let counted = null, acc = null;
+  let counted = null, acc = null, alone = null;
   const rid = runId();
   await db().runTransaction(async (tx) => {
     const [cur, cs] = await Promise.all([tx.get(propRef(sid, prop.no)), tx.get(countRef(sid))]);
@@ -667,6 +668,8 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
     // (who may confirm, the override): taken back and accepted again meanwhile, nothing is made.
     if (!one && !P.sameAccept(prop, x)) fail(P.changedSince(prop.no));
     acc = x.accepted || {};
+    // 2.89.0: confirmed alone only when a two-person rule would have stopped them (as the save reads it), so the mark is exactly those.
+    alone = !one && isAlone(admin) && P.confirmBlock(asAccepted(x), { ...admin, alone: false }, ctx) ? aloneMark(admin) : null;
     const c = today(cs.data());
     if (amount) {
       const cap = P.dayCapBlock(amount, c.confirmed);
@@ -675,10 +678,10 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
       tx.set(countRef(sid), { ...c, confirmed: c2(c.confirmed + amount) });
     }
     // What a stuck claim needs to be put right (recoverStuck): how it waited, and what was counted today.
-    tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), runId: rid, runFrom: one ? 'proposed' : 'accepted', runDay: counted || '', runAmount: amount, runOverride: over || null, ...(one ? { accepted: { by: admin.name, byEmail: admin.email, at: new Date(), one: true } } : {}) });
+    tx.update(propRef(sid, prop.no), { status: 'running', runBy: admin.name, runByEmail: admin.email, runAt: new Date(), runId: rid, runFrom: one ? 'proposed' : 'accepted', runDay: counted || '', runAmount: amount, runOverride: over || null, runAlone: alone, ...(one ? { accepted: { by: admin.name, byEmail: admin.email, at: new Date(), one: true } } : {}) });
   });
   const a = one ? { by: admin.name } : acc || {};
-  const actor = { email: admin.email, name: one ? admin.name : `${a.by}, approved by ${admin.name}`.slice(0, 80), role: 'full', askedBy: a.by || admin.name, approvedBy: admin.name, approvedByEmail: admin.email };
+  const actor = { email: admin.email, name: one || String(a.byEmail || '').toLowerCase() === admin.email ? admin.name : `${a.by}, approved by ${admin.name}`.slice(0, 80), role: 'full', askedBy: a.by || admin.name, approvedBy: admin.name, approvedByEmail: admin.email };
   let result;
   try {
     result = await def.apply(sid, actor, society, prop);
@@ -702,12 +705,12 @@ async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asA
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(propRef(sid, prop.no))).data() || {};
     if (cur.status !== 'running') return;
-    tx.update(propRef(sid, prop.no), { status: 'confirmed', confirmed: { by: admin.name, byEmail: admin.email, at: new Date(), ...(over ? { override: over } : {}) }, result: result || null });
+    tx.update(propRef(sid, prop.no), { status: 'confirmed', confirmed: { by: admin.name, byEmail: admin.email, at: new Date(), ...(over ? { override: over } : {}) }, ...(alone ? { alone } : {}), result: result || null });
   });
   await log(sid, admin, one ? "Accepted Claude's proposal (one admin)" : over ? P.overrideAction(admin.name) : "Confirmed Claude's proposal",
-    `${prop.no} ${P.propWords(prop)}${one ? '' : `. Accepted by ${a.by || 'an admin'}`}${over ? `. Claude works for them. Why: ${over.why}${over.batch ? ` (batch ${over.batch})` : ''}` : ''}`);
+    `${prop.no} ${P.propWords(prop)}${one ? '' : `. Accepted by ${a.by || 'an admin'}`}${over ? `. Claude works for them. Why: ${over.why}${over.batch ? ` (batch ${over.batch})` : ''}` : ''}${alone ? ` · ${ALONE_WORDS}` : ''}`);
   if (prop.kind === 'putBack') await autoSwitch(sid, admin, (await propRef(sid, prop.of).get()).data()?.kind || 'setAmount');
-  return { no: prop.no, ok: true, status: 'confirmed', result, ...(over ? { override: true } : {}) };
+  return { no: prop.no, ok: true, status: 'confirmed', result, ...(over ? { override: true } : {}), ...(alone ? { alone: true } : {}) };
 }
 
 /**
@@ -838,7 +841,8 @@ export const adminProposalDecide = onCall(async (req) => {
   if (!['accept', 'confirm', 'reject', 'unaccept'].includes(step)) fail('Choose Accept, Confirm, Not right or Take back my accept.');
   if (list.length > (step === 'confirm' ? P.CONFIRM_MAX : 1)) fail(step === 'confirm' ? `Confirm at most ${P.CONFIRM_MAX} at a time.` : 'One at a time.');
   // 2.85.2: a super admin Claude works for confirms one at a time, with a reason and the tick (P.overrideBlock), held responsible.
-  const ov = override != null ? { why: String((override && override.why) || ''), own: !!override && override.own === true } : null;
+  // 2.89.0: while "Super admin confirms alone" is on, the setting is the standing reason: a typed one (an older page) is not needed.
+  const ov = override != null && !isAlone(admin) ? { why: String((override && override.why) || ''), own: !!override && override.own === true } : null;
   if (ov && (step !== 'confirm' || list.length !== 1)) fail('Confirm one at a time as the admin Claude works for.');
   if (ov) { const bad = P.overrideBlock(admin, ov); if (bad) fail(bad); }
   // 2.88.6: the batch's id comes only from Approvals (adminapprovals.js sets req.ovBatch on its own call): a page cannot send it here.

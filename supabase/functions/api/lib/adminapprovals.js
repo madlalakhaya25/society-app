@@ -24,8 +24,9 @@
 // money showed a slip or a bank line) and only for the version opened (approvals.js versionOf); Confirm and Turn down take only fixes
 // asked from here; the undo check also knows recordedByEmail and names; turn-down notes never hold 9 or more digits; To do's count is
 // kept for 2 minutes for each admin (approvalCounts/{email}) and read again at once after anything is decided here.
-// Two things that had one admin before go through two here: Claude's undo suggestions (accepted, then a different full admin confirms;
-// undoing by hand in To do stays one full admin, as since 2.34.0) and nothing else changes in those routes. Never Claude (asAdmin refuses
+// Claude's undo suggestions are accepted, then a different full admin confirms; 2.89.0: the same two under Payments recorded twice on To do
+// (admindoubles.js). 2.89.0: while "Super admin confirms alone" is on (alone.js), a super admin confirms alone what needs a different
+// admin here too: still Accept, Open, then Confirm, and never about their own membership. Never Claude (asAdmin refuses
 // the robot on every call but adminClaudeAsks), never a view as a member (app.js refuses every change in a view).
 import { onCall, fail, db, env, ApiError } from './core.js';
 import { asAdmin, log, nextNo, notOwnBp } from './adminauth.js';
@@ -35,6 +36,9 @@ import * as AP from './approvals.js';
 import * as P from './proposals.js';
 import * as A from './admin.js';
 import { adminFixDecide, approveBlock } from './fixes.js';
+import { acceptCopy } from './admindoubles.js';
+import { cardBlock } from './claim.js';
+import { isAlone, ALONE_WORDS } from './alone.js'; // 2.89.0
 import { robotFor } from './robot.js';
 import { hasSlip } from './topup.js';
 import { topUpFacts } from './admintopup.js';
@@ -96,7 +100,7 @@ async function collect(req, sid, admin) {
   for (const p of confirmed.filter((x) => x.topUpSuggest && !x.topUpOpen)) add(AP.topUpSuggestRow(p, admin), p);
   for (const p of toCheck.filter((x) => x.topUpOf && x.topUp && (x.topUp.suggestedBy || x.topUp.proposal))) {
     const own = admin.bp && String(admin.bp).toUpperCase() === String(p.bp).toUpperCase() ? `${p.no} is about your own membership. A different admin must confirm it.` : '';
-    add(AP.topUpWaitRow(p, own || rules.confirmBlock(admin.email, p, null) || rules.proposalTopUpBlock(admin.email, p, null) || 'yes'), p);
+    add(AP.topUpWaitRow(p, own || cardBlock(admin.email, p, isAlone(admin)) || 'yes'), p); // 2.89.0: cardBlock (the same two rules, claim.js)
   }
   // Claude's tie suggestions (not the money check's, marked from 'check'), while every line of it is still free and no tie fix waits for it.
   const busy = new Set([...ties.map((t) => t.key), ...deps.filter((d) => d.lineKey && d.status !== 'deleted').map((d) => d.lineKey)]);
@@ -126,6 +130,7 @@ async function collect(req, sid, admin) {
     // 2.88.2: where the row stands for this admin (accepted by them and waiting, theirs to confirm, refused last time) and what it may be
     // ticked for. Only who took step A's first name goes to the page, never an email.
     const a = AP.stepAOf(r.key, rec);
+    if (isAlone(admin)) r.alone = true; // 2.89.0: what this admin accepted is theirs to confirm too, when the rules let them
     Object.assign(r, AP.rowState(r, a, admin.email, AP.refusedFresh(d.refused, admin.email, v, now)), a ? { aName: AP.firstName(a.name) } : {});
     if (AP.inlineKind(r)) r.inline = true; // 2.88.3: its evidence can show on the row (the server checks again: adminApprovalOpen 'inline')
   });
@@ -147,7 +152,7 @@ export const adminApprovals = onCall(async (req) => {
   const counts = AP.countsOf(rows);
   await countRef(sid, admin.email).set({ from, counts }).catch(() => {}); // only a shortcut: a failed save is read again next time
   if (op === 'count') return { ok: true, counts };
-  return { ok: true, groups: AP.groupRows(rows), rows, counts, super: !!admin.super, chips: AP.CHIPS, ...(proposalsError ? { proposalsError } : {}),
+  return { ok: true, groups: AP.groupRows(rows), rows, counts, super: !!admin.super, ...(isAlone(admin) ? { alone: true } : {}), chips: AP.CHIPS, ...(proposalsError ? { proposalsError } : {}),
     limits: { money: AP.MONEY_MAX, records: AP.RECORDS_MAX, step: AP.STEP_MAX, openHours: AP.OPEN_HOURS } };
 });
 
@@ -473,6 +478,9 @@ const first = (r) => {
   return x;
 };
 
+/** 2.89.0: who confirms what this admin just accepted, in the answer's words. */
+const nextOne = (admin) => (isAlone(admin) ? 'you, or a different full admin,' : 'a different full admin');
+
 /** Step A for one row. */
 async function acceptOne(req, sid, admin, row) {
   const id = AP.idOfKey(row.key);
@@ -482,7 +490,7 @@ async function acceptOne(req, sid, admin, row) {
     if (!s) fail(`${id} has no top-up suggestion any more.`);
     if (s.hand) fail(`Possible double: ${s.hand} Ask for it on the payment's Top up form, where you say it is not the same money.`);
     const r = await A.adminTopUp(sub(req, { no: id, total: s.total, key: s.key || '', why: s.why || 'Claude suggested it' }));
-    return ok(row.key, 'asked', `top-up ${r.payNo} asked: a different full admin confirms it`);
+    return ok(row.key, 'asked', `top-up ${r.payNo} asked: ${nextOne(admin)} confirms it`);
   }
   if (row.group === 'tie') {
     const l = (await db().doc(`${S(sid)}/bankLines/${id}`).get()).data(); const s = l && l.suggest;
@@ -490,19 +498,13 @@ async function acceptOne(req, sid, admin, row) {
     const r = await A.adminTieAsk(sub(req, { ties: [{ keys: s.keys || [id], payNos: s.payNos || [] }], reason: "Claude's suggestion, accepted in Approvals" }));
     if (!r.no) fail(((r.refused || [])[0] || {}).why || 'It could not be asked.');
     await db().doc(`${S(sid)}/fixes/${r.no}`).update({ approvals: true });
-    return ok(row.key, 'asked', `${r.no} asked: a different full admin confirms it`);
+    return ok(row.key, 'asked', `${r.no} asked: ${nextOne(admin)} confirms it`);
   }
   if (row.group === 'undo') {
     // Checked as the undo itself will check it (the dry run, nothing saved), then accepted in a save: A only, kept on the suggestion.
     first(await A.adminUndoRobotCopies(sub(req, { nos: [id], dryRun: true }))); // fails with why it cannot be undone now
-    await db().runTransaction(async (tx) => {
-      const p = (await tx.get(payRef(sid, id))).data();
-      const block = AP.undoAcceptBlock(p, admin);
-      if (block) fail(block);
-      tx.update(payRef(sid, id), { robotUndo: { ...p.robotUndo, accepted: { by: admin.name, byEmail: admin.email, at: new Date() } } });
-      log(sid, admin, "Accepted Claude's undo suggestion", `${id} ${p.bp} ${rand(p.amount)}: a copy of ${p.robotUndo.copyOf}. A different full admin confirms it`, tx);
-    });
-    return ok(row.key, 'accepted', 'a different full admin confirms it');
+    await acceptCopy(sid, admin, id); // admindoubles.js: the same accept as To do's (2.89.0)
+    return ok(row.key, 'accepted', `${nextOne(admin)} confirms it`);
   }
   return notStep(row.key, 'accept');
 }
@@ -514,7 +516,7 @@ async function acceptRepairs(req, sid, admin, reps) {
     const r = await A.adminBankRepair(sub(req, { reason: "Claude's repair suggestions, accepted in Approvals" }));
     if (r.no) await db().doc(`${S(sid)}/fixes/${r.no}`).update({ approvals: true });
     const okIds = new Set((r.okRows || []).map((x) => x.id)), why = new Map([...(r.hand || []), ...(r.gone || [])].map((x) => [x.id, x.why || 'by hand']));
-    const out = reps.map((row) => { const id = AP.idOfKey(row.key); return okIds.has(id) ? ok(row.key, 'asked', `${r.no} asked: a different full admin confirms it`) : { key: row.key, ok: false, error: `${id}: ${why.get(id) || 'not right now: put it right by hand'}` }; });
+    const out = reps.map((row) => { const id = AP.idOfKey(row.key); return okIds.has(id) ? ok(row.key, 'asked', `${r.no} asked: ${nextOne(admin)} confirms it`) : { key: row.key, ok: false, error: `${id}: ${why.get(id) || 'not right now: put it right by hand'}` }; });
     const also = [...okIds].filter((id) => !reps.some((row) => AP.idOfKey(row.key) === id));
     if (also.length && out.length) out[0].text = `${out[0].text || ''}; asked with the others that are right now: ${also.join(', ')}`;
     return out;
@@ -541,15 +543,17 @@ async function confirmOne(req, sid, admin, row, bossEmail, ov = null) {
   if (row.group === 'fix') {
     const block = AP.fixConfirmBlock(rec, admin, bossEmail);
     if (block) fail(block);
-    const r = await adminFixDecide(sub(req, { no: id, decision: 'confirmed' }));
+    // 2.89.0: the one rule only Approvals has (the admin Claude works for), lifted for a super admin who confirms alone: the fix keeps it.
+    const aloneVia = isAlone(admin) && !!AP.fixConfirmBlock(rec, { ...admin, alone: false }, bossEmail);
+    const r = await adminFixDecide({ ...sub(req, { no: id, decision: 'confirmed' }), ...(aloneVia ? { aloneVia: true } : {}) });
     return ok(row.key, 'done', r && r.result && r.result.refused && r.result.refused.length ? `not made: ${r.result.refused.slice(0, 3).join('; ')}` : '');
   }
   if (row.group === 'undo') {
     const p = await payOf(sid, id);
     const block = AP.undoConfirmBlock(p, admin, bossEmail);
     if (block) fail(block);
-    const x = first(await A.adminUndoRobotCopies(sub(req, { nos: [id] })));
-    await log(sid, admin, "Confirmed Claude's undo suggestion", `${id} ${p.bp}: undone as a copy of ${p.robotUndo.copyOf}. Accepted by ${p.robotUndo.accepted.by || 'an admin'}`);
+    const x = first(await A.adminUndoRobotCopies(sub(req, { nos: [id], expect: { [id]: 'undo' } }))); // 2.89.0: only undone, never accepted again here
+    await log(sid, admin, "Confirmed Claude's undo suggestion", `${id} ${p.bp}: undone as a copy of ${p.robotUndo.copyOf}. Accepted by ${p.robotUndo.accepted.by || 'an admin'}${x.alone ? ` · ${ALONE_WORDS}` : ''}`);
     return ok(row.key, 'undone', (x.owes || []).length ? `owes again: ${x.owes.join(', ')}` : '');
   }
   return notStep(row.key, 'confirm');
@@ -634,7 +638,7 @@ export const adminApprovalsDecide = onCall(async (req) => {
   // 2.88.6 (the owner's decision of 25 Dec 2026, "yes build the batch confirm with one reason"): one reason and one tick for the rows a
   // super admin Claude works for can confirm only that way. Checked once here (proposals.js overrideBlock); a reason that is too short
   // or a missing tick refuses only the rows that need it, and the others go through. The page sends back the batch's id with the rest.
-  const ov = await overrideOf(sid, step, ovSent, admin, list.length);
+  const ov = isAlone(admin) ? null : await overrideOf(sid, step, ovSent, admin, list.length); // 2.89.0: while the setting is on it is the reason
   // 2.88.3: started before anything is read. env.timeBudget: the unit tests give a budget with their own clock.
   const budget = (typeof env.timeBudget === 'function' ? env.timeBudget : timeBudget)();
   const { rows, recs } = await rowFactsAll(sid, list); // 2.88.2: one read for all of them (was one read a row)

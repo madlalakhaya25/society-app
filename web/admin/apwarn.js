@@ -27,6 +27,7 @@ const countOf = (r) => (r && r.group === 'prop' && Number.isInteger(r.confirmers
 export function acceptWarn(r) {
   const n = countOf(r);
   if (n === null || !r || r.next !== 'accept' || r.tick !== 'accept') return null;
+  if (r.aloneSelf === true) return null; // 2.89.0: a super admin who can confirm it alone after accepting it: it never gets stuck
   // 2.88.8: a super admin's override is a way to confirm it: amber, never red.
   if (n === 0 && !r.onlyOverride && !r.overridable) return { level: 'err', text: 'Nobody else can confirm this if you accept it. Let another admin accept it instead.' };
   if (n === 0) return { level: 'warn', text: 'Only a super admin can confirm this, with a reason, if you accept it. Better: let another admin accept it.' };

@@ -2,6 +2,7 @@
 // The admin site's shared state: which society is open, who is signed in and the To do lists,
 // and small rules with no screen (nothing here imports the other admin files, so it loads first).
 import { SOCIETY_ID } from './config.js';
+import { mayAlone } from './alone.js'; // 2.89.0: pure rules, no other admin file
 
 export const $ = (id) => document.getElementById(id);
 
@@ -10,6 +11,8 @@ export const S = { sid: startSid(), societies: [], soc: null, me: null, brief: {
 export const full = () => S.me && S.me.role === 'full';
 /** A super admin (the owner, set by data on their admin record): view as a member and fix records (super.js). The server checks it again. */
 export const superAdmin = () => full() && S.me.super === true;
+/** 2.89.0: this admin is a super admin and "Super admin confirms alone" is on (alone.js, the server's own rule; the server decides). */
+export const aloneNow = () => mayAlone(S.soc, S.me);
 export const sp = (sid) => `societies/${sid || S.sid}`;
 
 /** Paused: active, joining fee unpaid after the pay-by date (the same rule the server uses). */

@@ -162,7 +162,7 @@ function rowHtml(r) {
 function groupHtml(g, rows) {
   const mine = rows.filter((r) => groupKey(r) === g.key);
   // 2.88.2: "N to accept · N waiting for a second admin" (accepted ones wait for a different admin, whoever looks).
-  const counts = [g.toAccept ? `${g.toAccept} to accept` : '', g.toConfirm ? `${g.toConfirm} waiting for a second admin` : '', g.toDismiss ? `${g.toDismiss} to look at` : ''].filter(Boolean).join(' · ');
+  const counts = [g.toAccept ? `${g.toAccept} to accept` : '', g.toConfirm ? `${g.toConfirm} ${mine.some((r) => r.alone) ? 'accepted, waiting to be confirmed' : 'waiting for a second admin'}` : '', g.toDismiss ? `${g.toDismiss} to look at` : ''].filter(Boolean).join(' · ');
   const page = PAGE[mine[0] ? mine[0].group : ''] || null;
   // At 320 px: the summary is the short group name and its count only; what waits, the tools and the rows are in a card under it.
   const n = mine.filter((r) => r.state === 'accept' && goesNow(r)).length;
@@ -186,7 +186,7 @@ function groupHtml(g, rows) {
 
 function paint(o) {
   const rows = o.rows || [], groups = o.groups || [], lim = o.limits || {}, c = o.counts || {};
-  $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; a different full admin opens it (tap Open: the slip and the bank line show here) and confirms. A proposal that moves no money shows its bank line and slip on its row, so there is nothing to open. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money).</p>
+  $('ap').innerHTML = `<p class="muted lead0">Everything Claude left for a person. Claude only suggests. A full admin accepts; ${o.alone ? 'you, or a different full admin, open' : 'a different full admin opens'} it (tap Open: the slip and the bank line show here) and ${o.alone ? 'confirm. "Super admin confirms alone" is on, so you may confirm what you accepted' : 'confirms'}. A proposal that moves no money shows its bank line and slip on its row, so there is nothing to open. Many ticked are sent in batches (${Number(lim.step || 25)} at a time; Confirm ${Number(lim.money || 10)} that change money).</p>
     ${o.proposalsError ? `<p class="msg err">Claude's proposals could not be read: ${esc(o.proposalsError)}</p>` : ''}
     ${rows.length ? `<p><b>${Number(c.n || 0)} waiting</b>${c.toAccept ? ` · ${Number(c.toAccept)} you can accept` : ''}${c.toConfirm ? ` · ${Number(c.toConfirm)} you can confirm` : ''}</p>` : '<p class="msg ok">Nothing waiting. Claude has left nothing for a person.</p>'}
     <div class="card" id="ap-bar"${rows.length ? '' : ' hidden'}>

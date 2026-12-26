@@ -206,15 +206,15 @@ function audit() {
   else console.log('ok: money check: Tick all and "Dealt with ' + mc.n + ' ticked…"');
   // Payments recorded twice (made up; only on this screen, so To do's other counts stay as they are).
   const dbl = require('./fixture.cjs').actions.adminDoubles;
-  dbl.copies = [{ no: 'P-0461', bp: 'BP-0104', member: 'Jabu Nkosi', amount: 75, paidOn: '2026-11-27', items: ['L-0007'], copyOf: 'P-0459', copy: { no: 'P-0459', amount: 75, paidOn: '2026-11-27', status: 'confirmed' }, line: { date: '2026-11-27', amount: 75, bal: 3120 }, reason: 'Same bank line recorded twice', by: 'Claude for Owner', at: Date.parse('2026-11-28T02:00Z'), block: '' },
-    { no: 'P-0466', bp: 'BP-0105', member: 'Nandi Khumalo', amount: 150, paidOn: '2026-11-28', items: ['L-0007'], copyOf: 'P-0464', copy: { no: 'P-0464', amount: 150, paidOn: '2026-11-28', status: 'confirmed' }, line: { date: '2026-11-28', amount: 150, bal: 3270 }, reason: 'Same slip sent twice', by: 'Claude for Owner', at: Date.parse('2026-11-29T02:00Z'), block: '' }];
+  dbl.copies = [{ no: 'P-0461', bp: 'BP-0104', member: 'Jabu Nkosi', amount: 75, paidOn: '2026-11-27', items: ['L-0007'], copyOf: 'P-0459', copy: { no: 'P-0459', amount: 75, paidOn: '2026-11-27', status: 'confirmed' }, line: { date: '2026-11-27', amount: 75, bal: 3120 }, reason: 'Same bank line recorded twice', by: 'Claude for Owner', at: Date.parse('2026-11-28T02:00Z'), block: '', step: 'undo', notYou: '', accepted: { by: 'Admin B', at: Date.parse('2026-11-28T06:00Z'), you: false } },
+    { no: 'P-0466', bp: 'BP-0105', member: 'Nandi Khumalo', amount: 150, paidOn: '2026-11-28', items: ['L-0007'], copyOf: 'P-0464', copy: { no: 'P-0464', amount: 150, paidOn: '2026-11-28', status: 'confirmed' }, line: { date: '2026-11-28', amount: 150, bal: 3270 }, reason: 'Same slip sent twice', by: 'Claude for Owner', at: Date.parse('2026-11-29T02:00Z'), block: '', step: 'undo', notYou: '', accepted: { by: 'Admin B', at: Date.parse('2026-11-29T06:00Z'), you: false } }];
   await go(a, 'todo', { tab: 'copies' }); await a.waitForSelector('#cpy-go', { timeout: 5000 }).catch(() => {});
   const cp = async () => a.evaluate(() => ({ bar: (document.querySelector('[data-tickbar="cpy"] .tbn') || {}).textContent || '', btn: (document.getElementById('cpy-go') || {}).textContent || '', off: !!(document.getElementById('cpy-go') || {}).disabled }));
   const c0 = await cp(); await a.click('[data-tickall="cpy"]').catch(() => {}); await a.waitForTimeout(100); const c1 = await cp();
   await a.evaluate(() => { const b = document.getElementById('cpy-go'); if (b) b.scrollIntoView(); }); await shot(a, 'a-copies');
   await a.click('[data-tickall="cpy"]').catch(() => {});
   delete dbl.copies;
-  if (c0.bar !== '2 of 2 ticked' || c0.btn !== 'Undo 2 ticked' || c1.btn !== 'Undo the ticked ones' || !c1.off) { payBad = true; console.log('PAYMENTS RECORDED TWICE (2.71.0): expected Tick all and "Undo 2 ticked"; got ' + JSON.stringify({ c0, c1 })); }
+  if (c0.bar !== '2 of 2 ticked' || c0.btn !== 'Undo 2 ticked' || c1.btn !== 'Accept or undo the ticked ones' || !c1.off) { payBad = true; console.log('PAYMENTS RECORDED TWICE (2.71.0): expected Tick all and "Undo 2 ticked"; got ' + JSON.stringify({ c0, c1 })); }
   else console.log('ok: Payments recorded twice: Tick all and "Undo 2 ticked"');
   // Record a payment: search, pick a member, the form appears.
   await go(a, 'quick'); await a.waitForTimeout(500); await a.fill('#qk-q', '101'); await a.waitForTimeout(200);

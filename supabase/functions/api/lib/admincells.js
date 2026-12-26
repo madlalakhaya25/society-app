@@ -9,6 +9,7 @@ import { onCall, fail, db } from './core.js';
 import { asAdmin, log, nextNo, withMember, notOwnBp } from './adminauth.js';
 import { addReset } from './resets.js';
 import * as rules from './rules.js';
+import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 const label = (c) => (c.who === 'main' ? 'the member' : `next of kin ${c.person || ''}`.trim());
 const ending = (cell) => String(cell || '').slice(-4);
@@ -39,6 +40,7 @@ export async function askCellChange(sid, admin, m, { who, to }) {
  * A different full admin confirms a cellphone change (it is then made) or turns it down. Never the admin who asked, never for their
  * own membership. On confirming: the asker is kept on the member (resets.js: for 30 days they do not confirm payments sent from this
  * member's account), and the reply has a WhatsApp message for the old number.
+ * 2.89.0: a super admin who confirms alone (admin.alone, alone.js) may confirm a change they asked for: kept on it (alone) and logged.
  */
 export const adminCellDecide = onCall(async (req) => {
   const { sid, no, decision, note } = req.data || {};
@@ -55,8 +57,9 @@ export const adminCellDecide = onCall(async (req) => {
   await withMember(sid, first.bp, async (m, tx) => {
     const c = (await tx.get(ref)).data();
     if (c.status !== 'to-check') fail('Another admin already dealt with this cellphone change.');
-    if (rules.sameAdmin(admin.email, c.askedByEmail)) fail('You asked for this change yourself. A different full admin must confirm it.');
-    tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why });
+    const own = rules.sameAdmin(admin.email, c.askedByEmail);
+    if (own && !isAlone(admin)) fail('You asked for this change yourself. A different full admin must confirm it.');
+    tx.update(ref, { status: decision, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: new Date(), note: why, ...(own && decision === 'confirmed' ? { alone: aloneMark(admin) } : {}) });
     if (decision !== 'confirmed') { log(sid, admin, 'Did not accept a cellphone change', `${no} ${c.bp}: ${why}`, tx); return; }
     const p = c.who === 'main' ? null : (m.family || []).find((x) => x.id === c.who);
     if (c.who !== 'main' && !p) fail('The next of kin is no longer on the family list. Turn this change down.');
@@ -64,7 +67,7 @@ export const adminCellDecide = onCall(async (req) => {
     if (now !== c.from) fail('The number on file changed after this was asked. Turn this change down, and ask again if it is still needed.');
     if (c.who === 'main') m.cell = c.to; else p.cell = c.to;
     addReset(m, 'cell', { name: c.askedBy, email: c.askedByEmail });
-    log(sid, admin, 'Changed a cellphone number', `${no} ${c.bp} (${label(c)}): number ending ${ending(c.from) || 'none'} to one ending ${ending(c.to)}, asked by ${c.askedBy}`, tx);
+    log(sid, admin, 'Changed a cellphone number', `${no} ${c.bp} (${label(c)}): number ending ${ending(c.from) || 'none'} to one ending ${ending(c.to)}, asked by ${c.askedBy}${own ? ` · ${ALONE_WORDS}` : ''}`, tx);
     member = m;
   });
   if (decision !== 'confirmed') return { ok: true };

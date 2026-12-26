@@ -231,6 +231,11 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
   admin is no longer a super admin. Every open is logged.
 - **Fix records**, each with a reason, a log line and the old value kept on the record: a payment's paid date (and its ledger day),
   which payment a bank statement line belongs to (`deposits` and `statementLines`), and the proof of a payment in any state.
+- **Confirm alone** (2.89.0, `adminSetSuperAlone`, More > Society settings; `alone.js`): `society.superAlone` { on, by, at, why? }, off
+  unless `on` is exactly true, never sent to members. While on, `asAdmin` gives a super admin `admin.alone` and the "a different admin"
+  rules are lifted for them (never own membership, Open before Confirm, caps or versions; never what `ALONE_NOT` names). Where a rule was
+  lifted the record keeps `alone` { by, byEmail, at } (payments, proposals, fixes, cellphone changes; `undoneAlone` on an undone
+  payment) and the log line says "confirmed alone by a super admin".
 - **Re-open** a rejected payment (back to "to check"). Undoing a confirmed payment is `adminUndoPayment`, as for full admins.
 - **Ask members to accept the updated rules** (2.27.0, `adminSetRulesVersion`, More > Privacy and rules): saves
   `rules.RULES_VERSION` (the version of the rules box the member page shows now: `2026-12-19` since 2.28.0, `2026-12-17` in 2.27.0;

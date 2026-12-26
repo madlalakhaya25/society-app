@@ -174,7 +174,7 @@ function hideForMember(p, data, token) {
   // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it. rulesSet
   // (2.27.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
   // 2.29.0: nor the admins' pending or recent changes, or who approves payouts (noEmails then takes out any email left).
-  if (p.length === 2) { const { owners, migrators, waitSet, rulesSet, pendingChange, recentChange, payoutApprovers, ...rest } = data; return rest; }
+  if (p.length === 2) { const { owners, migrators, waitSet, rulesSet, pendingChange, recentChange, payoutApprovers, superAlone, ...rest } = data; return rest; } // 2.89.0: superAlone (how the admins work)
   if (p[2] === 'payments') return memberPayment(data);
   // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
   // the other member's BP number or entry. 2.21.1: nor who verified the day a person was asked for, or the proof.
