@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.93.1: Claude's proposals page is the switch, the limits and the history only. A waiting one shows where it stands, with a way to
-// Approvals and no button to decide it; Put back stays on the decided ones. What only its cards had (a super admin's take back of another
-// admin's accept, and Turn down for an admin who can take no other step) is on the opened row in Approvals. Made-up data.
+// Approvals and no Accept or Confirm button; "Not right" stays (2.93.2: restored) so an admin can turn one down without going to Approvals.
+// Put back stays on the decided ones. What only its cards had (a super admin's take back, Turn down for an admin with no step) is in Approvals.
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -26,7 +26,7 @@ const view = () => {}, back = () => '', loading = () => '', run = async () => gl
 const base = { kind: 'setAmount', label: 'Set a confirmed payment to its real amount', target: { payNo: 'P-0101', bp: 'BP-0101' }, change: { from: 100, to: 75 }, evidence: {}, reason: 'bank line R75' };
 const q = (no, statusNow, more = {}) => ({ ...base, no, statusNow, ...more });
 
-test('2.93.1: waiting proposals show where they stand, with no way to decide them on the page', async () => {
+test('2.93.2: waiting proposals show where they stand, with Not right but no Accept or Confirm', async () => {
   const html = await drawn({ ok: true, on: true, kinds: [{ kind: 'setAmount', label: 'Amount', on: true }], list: [q('Q-0001', 'proposed', { mayAccept: 'yes' }),
     q('Q-0002', 'accepted', { mayConfirm: 'yes', needSlip: true, mayUnaccept: 'super', accepted: { by: 'Sipho' } }),
     q('Q-0003', 'accepted', { mayConfirm: 'yes', mayOverride: true, accepted: { by: 'Sipho' } }),
@@ -35,15 +35,18 @@ test('2.93.1: waiting proposals show where they stand, with no way to decide the
   for (const no of ['Q-0001', 'Q-0002', 'Q-0003', 'Q-0004', 'Q-0005', 'Q-0006']) assert.ok(html.includes(no), no);
   assert.match(html, /Waiting for a first admin/); assert.match(html, /Waiting for a second admin/); assert.match(html, /Accepted by Sipho/);
   assert.match(html, /Waiting ones are in Approvals\. <button[^>]*data-go="inbox">Open Approvals<\/button>/);
-  const buttons = [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((m) => m[1]);
-  assert.deepStrictEqual(buttons, ['Switch off', 'Switch the clean-up limits on', "Switch Claude's proposals off", 'Open Approvals', 'Ask to put it back']);
+  // Not right chips appear on each waiting proposal (Q-0001 to Q-0004); no Accept, Confirm or Open slip/line buttons.
+  assert.doesNotMatch(html, /data-qpaccept|data-qpconfirm|data-qpopen|data-qptick|data-qpover/);
+  assert.match(html, /data-qpreject/); // Not right fold is present
   assert.doesNotMatch(html, /undefined/);
 });
 
-test('2.93.1: nothing waiting: no pointer, and the page never sends a decision', async () => {
+test('2.93.2: nothing waiting: no pointer; Accept and Confirm are never sent; Not right (reject) may be', async () => {
   const html = await drawn({ ok: true, on: true, list: [] });
   assert.match(html, /Nothing waiting\./); assert.doesNotMatch(html, /Open Approvals/);
-  assert.doesNotMatch(src('proposals.js'), /adminProposalDecide|adminProposalOpen/);
+  assert.doesNotMatch(src('proposals.js'), /adminProposalOpen/);
+  assert.doesNotMatch(src('proposals.js'), /step: 'accept'|step: 'confirm'/);
+  assert.match(src('proposals.js'), /step: 'reject'/);
 });
 
 test('2.93.1: Approvals has what only the cards had, and no way back to a card that cannot decide', () => {

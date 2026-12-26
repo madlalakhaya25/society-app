@@ -2,6 +2,11 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.93.2] - 2026-12-26
+
+### Changed
+- Claude's proposals page: "Not right" fold restored for waiting proposals.
+
 ## [2.93.1] - 2026-12-26
 
 **Claude's proposals page: settings and history only.** Every yes is in Approvals. Admins only; members see nothing new. No rule, limit,
