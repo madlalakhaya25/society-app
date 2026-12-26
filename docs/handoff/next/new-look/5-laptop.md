@@ -1,4 +1,6 @@
-# 2.98.0: proper laptop layouts, both sites
+# 2.98.0 (admin) and 2.99.0 (member): proper laptop layouts
+
+Built in the first profile (the owner, 26 Dec). The second profile leaves these alone.
 
 **Why (the owner, 26 Dec 2026):** "big screen or laptop looks not proper, like small screen just enlarged". True at 1440 px: buttons
 about 965 px wide, names far left and amounts far right, a hole beside Checks and Approvals on To do, one long column.
