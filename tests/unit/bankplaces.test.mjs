@@ -71,7 +71,12 @@ test('part 1 as drawn: each group once, every line of it, its amounts, and nothi
   const s = sectionsOf(r.gap, (x) => (['certain', 'likely'].includes(x.id) ? 1 : x.count));
   assert.strictEqual(times(html, '<details class="card bxlist bxsec"'), s.sections.length);
   assert.doesNotMatch(html, /bxsec"[^>]* open/);
-  for (const x of s.sections) assert.ok(html.includes(`${x.title}<small>${[x.n ? `${x.n} to look at` : '', x.id === 'who' ? '2 parked' : ''].filter(Boolean).join(' · ')}</small>`), x.id);
+  // 2.91.2 (the quick wins): what it does to the gap in words, the amount unsigned, and none for R0.00.
+  const { gapWords } = await import('../../web/admin/bankgap.js');
+  for (const x of s.sections) assert.ok(html.includes(`${x.title}<small>${[x.n ? `${x.n} to look at` : '', x.id === 'who' ? '2 parked' : '', gapWords(x.net, x.dir)].filter(Boolean).join(' · ')}</small>`), x.id);
+  assert.doesNotMatch(html.slice(0, html.indexOf('id="bg-sum"')), /<b class="amt">R0\.00<\/b>/, 'no R0.00 on a closed section');
+  assert.deepStrictEqual([gapWords(50000, 'in'), gapWords(-37500, 'in'), gapWords(-40000, 'out'), gapWords(20000, 'out'), gapWords(0, 'in')],
+    ['in the bank only', 'in the app only', 'out in the bank only', 'out in the app only', '']);
   assert.ok(html.includes(`All<b>${chipCounts(s.sections).all}</b>`));
   assert.deepStrictEqual(['match', 'likely', 'compare', ''].map(sectionOf), ['match', 'match', '', '']);
   const sum = html.slice(html.indexOf('id="bg-sum"'));
@@ -118,8 +123,9 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   assert.match(callRow({ ...c, stopped: true }, t, '', true), /Stopped: nobody owes it/);
   assert.doesNotMatch(callRow({ ...c, person: '<img>' }, t, '', true), /<img>/i);
   assert.match(foldTile('ahead', 'Paid ahead', 'R255', ''), /^<details class="mtile" id="ahead">/);
-  assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 2), 'R65.00 to explain · 2 not linked to a member');
-  assert.strictEqual(bankSub({ gap: 'R65.00', red: true, count: 2 }, 0), '2 nightly checks to look at · R65.00 to explain', 'the badge says what it counts');
+  assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 2), 'R65.00 to explain (last nightly check) · 2 not linked to a member');
+  assert.strictEqual(bankSub({ gap: 'R65.00', gapTo: 'Sun, 20 Dec', red: true }, 0), 'R65.00 to explain (statement to Sun, 20 Dec, last nightly check)', 'it names the statement');
+  assert.strictEqual(bankSub({ gap: 'R65.00', red: true, count: 2 }, 0), '2 nightly checks to look at · R65.00 to explain (last nightly check)', 'the badge says what it counts');
   assert.strictEqual(bankSub(null, 0), 'The statement, and every check on the money');
   const full = { full: true };
   assert.deepStrictEqual(['bank', 'reconcile', 'deposits', 'tools', 'fixmoney', 'bankgap', 'cash', 'payers'].map((v) => moved(v, full).v), ['bankgap', 'bankgap', 'fixmoney', 'fixmoney', 'fixmoney', 'bankgap', 'cash', 'payers']);

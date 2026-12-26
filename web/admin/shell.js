@@ -16,6 +16,7 @@ import { lostWords } from './deathform.js';
 import { onlyReads, doublesFrom, needsOf } from './todowaves.js';
 import { waitingMine, waitText, todoLink } from './waitfor.js';
 import { slipKeeper } from './slipkeep.js';
+import { newNames } from './casetext.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
@@ -81,7 +82,7 @@ export const slips = slipKeeper({
  */
 export function sentToSecond(r) {
   if (!r || !r.waiting) return false;
-  toast(r.note || 'Sent to a second admin. Nothing has changed yet.', 'info');
+  toast(newNames(r.note) || 'Sent to a second admin. Nothing has changed yet.', 'info'); // the quick wins: the server's notes say today's page names
   return true;
 }
 /** Background save: the screen moves on at once; a problem is shown when the server answers. */

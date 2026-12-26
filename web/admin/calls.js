@@ -8,9 +8,9 @@
 import { db, collection, query, where, orderBy, limit, getDocs, admin } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, wa, nameCase, first } from './format.js';
 import { $, sp, S, full, superAdmin } from './state.js';
-import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck } from './shell.js';
+import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck, loadExtras } from './shell.js';
 import { addMemberAsk, roleWord, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
-import { ring, rowsNow, loadApprovals } from './todo.js';
+import { ring, rowsNow, loadApprovals, approvalTabs, approvalsSub } from './todo.js';
 import { loadMoneyCheck, moneyLine } from './nightcheck.js';
 import { listRow, tile, foldTile, callRow, bankSub } from './moneytab.js';
 import { approvers } from './todoitems.js';
@@ -196,15 +196,15 @@ export async function callsView() {
   $('app').querySelectorAll('[data-callcsv]').forEach((b) => { b.onclick = () => { const c = calls.find((x) => x.id === b.dataset.callcsv); if (c) downloadCsv(`${c.id} still to pay`, ROSTER_HEAD, rosterRows(oweOf(c))); }; });
   // The numbers on Bank and fixes come after the page: the last nightly check and the Approvals counts (both small, kept for 2 minutes).
   if (full()) {
-    const check = await loadMoneyCheck(); await loadApprovals();
+    const check = await loadMoneyCheck(); await loadApprovals(); await loadExtras().catch(() => null); // extras: the payer links Approvals counts too (kept, usually read already)
     if (S.cur === 'calls' && $('mbank')) $('mbank').innerHTML = bankRows(check, dep);
   }
 }
 /** The rows of Bank and fixes: the page (what the last nightly check found), Approvals (how many this admin may do) and the reminders. */
 function bankRows(check, dep) {
-  const l = check ? moneyLine(check) : null, c = (S.approvals && S.approvals.counts) || {}, mine = Number(c.toAccept || 0) + Number(c.toConfirm || 0);
-  const sub = [c.toAccept ? `${c.toAccept} to accept` : '', c.toConfirm ? `${c.toConfirm} to confirm` : ''].filter(Boolean).join(' · ') || (Number(c.n) ? `${c.n} waiting for another admin` : '');
-  return listRow('bankgap', 'Bank and fixes', bankSub(l, dep && dep.open ? dep.open.length : 0), l ? l.count : 0) + listRow('inbox', 'Approvals for me', sub, mine) + listRow('reftip', 'Reference reminders');
+  // The quick wins (26 Dec 2026): one name and one number for Approvals, the page's own For me count, as on To do (todo.js approvalTabs).
+  const l = check ? moneyLine(check) : null, c = approvalTabs();
+  return listRow('bankgap', 'Bank and fixes', bankSub(l, dep && dep.open ? dep.open.length : 0), l ? l.count : 0) + listRow('inbox', 'Approvals', c ? approvalsSub(c) : '', c ? c.me : 0) + listRow('reftip', 'Reference reminders');
 }
 /**
  * The activity log (More > Activity log): the latest 400 lines, and 400 older at a time with "Show older". 2.64.0: filters by who

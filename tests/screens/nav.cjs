@@ -162,7 +162,7 @@ const seen = (pg, sel) => pg.waitForSelector(sel, { timeout: 4000 }).then(() => 
   // 2.90.0: one upload, on Bank and fixes: the check is under the statement's list.
   ok(await seen(mc, '#mc-out #mc-seen'), 'money check: the statement is read and the comparison is shown');
   const txt = await mc.textContent('#mc-out').catch(() => '');
-  ok(/Everything received/.test(txt) && /Balance when cover started/.test(txt), 'money check: shows what came in and the balance when cover started');
+  ok(/Everything received/.test(txt) && /Balance when the society went live/.test(txt), 'money check: shows what came in and the balance when the society went live');
   ok(/In the bank, member known, not recorded\s*1 /.test(txt), 'money check: a bank payment the app does not have is listed');
   ok(/In the app, not found in the bank\s*1 /.test(txt), 'money check: an app payment with no bank line is listed');
   ok(/Save this check \(3 matched lines\)/.test(await mc.textContent('#mc-seen').catch(() => '')), 'money check: three matched lines can be saved as dealt with');

@@ -134,11 +134,16 @@ function audit() {
   await a.goto(`${BASE}/admin/index.html`); await a.waitForTimeout(1200); await shot(a, 'a-todo');
   // 2.35.0: To do is the money line, one "Next thing to do" card with one button and "Also waiting". 2.47.0: Needs your approval is
   // one row above the card, and what this admin asked for is a quiet row at the end. 2.91.0: that row opens Approvals, With others.
+  // 2.91.2 (the quick wins): one door to Approvals, its number the page's own For me count; Needs your approval and With another admin
+  // are in it, not rows of their own.
   const td = await a.evaluate(() => ({ next: document.querySelectorAll('#todorows .nextup .nxgo, #todorows .alldone').length, also: [...document.querySelectorAll('#todorows h2.sec')].map((h) => h.textContent).join('|'),
-    appr: document.querySelectorAll('#todorows .tdtop [data-tab="second"]').length, quiet: [...document.querySelectorAll('#todorows .othert')].map((b) => b.dataset.tab).join('|') }));
-  if (td.next !== 1 || td.appr !== 1 || !/others/.test(td.quiet)) { payBad = true; console.log('TO DO (2.47.0): expected one next card, Needs your approval as one row above it, and Waiting for another admin at the end; got ' + JSON.stringify(td)); }
+    appr: document.querySelectorAll('#todorows [data-tab="second"]').length, door: document.querySelectorAll('#todorows .tdtop [data-go="inbox"]').length,
+    n: ((document.querySelector('#todorows .tdtop [data-go="inbox"] .badge') || {}).textContent || ''), quiet: [...document.querySelectorAll('#todorows .othert')].map((b) => b.dataset.tab || '').join('|') }));
+  if (td.next !== 1 || td.appr || td.door !== 1 || !td.n || /others/.test(td.quiet)) { payBad = true; console.log('TO DO (2.91.2): expected one next card and one Approvals door with a number, and no Needs your approval or With another admin rows; got ' + JSON.stringify(td)); }
   else console.log('ok: To do: ' + JSON.stringify(td));
   await go(a, 'todo', { tab: 'second' }); await a.waitForTimeout(500); await shot(a, 'a-approval');
+  { const forMe = await a.evaluate(() => ((document.querySelector('#ap [data-aptab="me"] .tc') || {}).textContent || ''));
+    if (forMe !== td.n) { payBad = true; console.log(`APPROVALS (2.91.2): To do says ${td.n}, the page's For me tab says ${forMe}: they must be the same`); } }
   // 2.91.0: it is the one Approvals page. The family payment is a door only (no tick box, nothing to approve in it), and one fix opens
   // to its own card with Approve; what this admin asked for is under With others.
   const ap = await a.evaluate(() => ({ doors: document.querySelectorAll('#ap .apdoor[data-go="topay"]').length, tick: document.querySelectorAll('#apsec-family + .card [data-aptick], #apsec-family + .card input').length,

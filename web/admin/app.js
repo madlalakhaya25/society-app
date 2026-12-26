@@ -12,7 +12,7 @@ import { bandSvg } from './beads.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, samsungNet, chromeLink, twoStep, pageCheck } from './shell.js';
-import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, doUndo, flushUndo, updateTitle } from './todo.js';
+import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { moneyCheckView, seenDecide } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, bossConfirm, withdrawNow, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
@@ -250,6 +250,7 @@ document.addEventListener('click', (ev) => {
   const d = t.dataset;
   if (d.go) {
     if (d.open) openFold(d.open); // 2.56.1: "Open it in Families to pay" opens that request's row
+    if (d.openpay) openPay(d.openpay); // the quick wins (26 Dec 2026): Payments to check opens at that payment
     pushNav({ v: d.go, tab: d.tab });
     return navTo(d.go, d.tab);
   }

@@ -19,8 +19,8 @@ import { WHAT_TO_DO } from './nightcheck.js';
 import { runCheckBtn } from './usedline.js';
 import { askText } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
-import { casesHtml, affected, affectedHtml } from './casetext.js';
-import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount } from './fixtext.js';
+import { casesHtml, affected, affectedHtml, goButton } from './casetext.js';
+import { TOOLS, DROP, PLACEHOLDER, ABOUT, CHECK_ROW, checkText, hintRows, problemRows, toFix, fineCount, checkGo } from './fixtext.js';
 import { topUpSection } from './topup.js';
 import { flagsInto } from './todomore.js';
 import { bankHead } from './bankplaces.js'; // 2.90.0
@@ -31,6 +31,8 @@ import { keysHtml } from './bankfix.js';
 import { wireKeys } from './bankacts.js';
 
 const tool = (id) => TOOLS.find((t) => t[0] === id);
+/** The quick wins (26 Dec 2026): what each row's old "What happens" and "About this fix" said, once, at the bottom of the page (80 words at most). */
+export const HOW = 'Each row is something the nightly check or a repair found, over every record. Tap a row: what is wrong, one button to where it is fixed, and the members it is about. A repair has three steps: Check (nothing is saved), Send for approval with a reason, and a different full admin approves it in Approvals. Nothing changes before that. A row goes away once the next nightly check finds it right.';
 
 /**
  * 2.90.0: part 2 of Bank and fixes, "Checks on all records" (it was More > Fix the money): everything that looks at every record and not
@@ -43,7 +45,8 @@ export async function fixMoneyView(at = '') {
   view(`<section>${bankHead('fixmoney')}${waitSlot()}<p class="muted lead0">About every record, not only this statement. Not part of the statement's total.</p>
     <div id="fm">${loading()}</div><div id="fm-tu"></div><div id="fm-cf"></div><div id="dep"></div>
     ${superAdmin() ? `<h2 class="sec">Once in a while</h2>${lookHtml()}${keysHtml()}` : ''}
-    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('nightcheck', 'Nightly check', 'Every check, and run it now')}${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('proposals', "Claude's proposals", 'One card each, the switch, and the ones decided')}</div></section>`);
+    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('nightcheck', 'Nightly check', 'Every check, and run it now')}${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('proposals', "Claude's proposals", 'One card each, the switch, and the ones decided')}</div>
+    <details class="card fold"><summary><h2>How this works</h2></summary><p>${esc(HOW)}</p></details></section>`);
   S.cur = 'fixmoney';
   const here = $('fm'), again = () => fixMoneyView(), left = () => !here.isConnected;
   wireLook(again); wireKeys(again);
@@ -76,38 +79,37 @@ function paint(o, openKey) {
   const when = c && c.at ? `Checked ${fmtWhen(c.at)}` : 'The nightly check has not run yet';
   $('fm').innerHTML = `<p class="muted lead0"><b>${esc(toFix(rows.length))}</b> · ${esc(when)}</p>
     ${rows.length ? `<div class="fmlist">${rows.map((r) => rowHtml(r, r.key === openKey)).join('')}</div>` : ''}
-    ${waiting.length ? `<button type="button" class="othert" data-go="todo" data-tab="second"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${forMe ? `Needs your approval (${forMe})` : `Waiting for another admin (${waiting.length})`}<small>Fixes already sent, in To do</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
+    ${waiting.length ? `<button type="button" class="othert" data-go="todo" data-tab="second"><span class="tic" aria-hidden="true"><svg class="i"><use href="#i-check"/></svg></span><span class="tl">${forMe ? `Approvals: ${forMe} for you` : `Approvals: ${waiting.length} with another admin`}<small>Fixes already sent</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>` : ''}
     ${fine ? `<details class="acc grp" id="fm-fine"><summary><span>${icon('check')} ${fine} ${fine === 1 ? 'check is' : 'checks are'} fine</span></summary>${[...(o.clear || []), ...(o.clearNotes || [])].map((t) => `<p>${esc(t)}</p>`).join('')}${c && c.passed ? `<p>${c.passed} of the nightly checks</p>` : ''}</details>` : ''}
     ${c && c.unchecked ? `<p class="msg warn">${c.unchecked} nightly ${c.unchecked === 1 ? 'check' : 'checks'} could not run.</p>` : ''}`;
   $('fm').querySelectorAll('[data-fmcheck]').forEach((b) => { b.onclick = () => check(b.dataset.fmcheck); });
 }
 
-/** One problem: a line (what it is, how many), and inside it what is wrong, what to do and what happens. */
+/** One problem: a line (what it is, how many), and inside it what is wrong, its one button, then what was found. */
 function rowHtml(r, open) {
   const chip = r.waiting ? '<small class="chip info">Sent</small>' : r.count ? `<small class="chip warn">${r.count}</small>` : '';
   return `<details class="acc fmrow" data-fmrow="${esc(r.key)}"${open ? ' open' : ''}><summary><span class="fmt">${esc(r.title)}</span>${chip}</summary><div class="fmbody">${r.kind === 'check' ? checkBody(r.item) : toolBody(r.item)}</div></details>`;
 }
-const part = (title, html) => (html ? `<h3>${title}</h3>${html}` : '');
 
 /**
- * Inside a nightly check that found something: what is wrong, the members it affects, each thing found as a line that opens to its facts
- * (2.49.0; before, a plain list), the steps, and one button to the place to do them.
+ * Inside a nightly check that found something: what is wrong in one line, the one button (it lands on the thing: fixtext.js checkGo),
+ * the members it affects, each thing found as a line that opens to its facts (2.49.0), and what to do in one grey paragraph. The quick
+ * wins (26 Dec 2026): no headings, no "What happens" (said once at the bottom of the page), the button above the things found.
  */
 function checkBody(c) {
-  const [, wrong, go, page] = CHECK_ROW[c.id] || ['', c.title, '', ''], found = c.cases || (c.items || []).map((text) => ({ text })), more = c.count - found.length;
-  return part('What is wrong', `<p>${esc(wrong)}</p>`) + affectedHtml(affected(found), more > 0 ? more : 0)
-    + part(`Details (${c.count})`, found.length ? `<p class="muted">Tap a line to see its facts.</p>${casesHtml(found)}${more > 0 ? `<p class="muted">The first ${found.length} of ${c.count}. The nightly check has more.</p>` : ''}` : '')
-    + part('What to do', `<p>${esc(WHAT_TO_DO[c.id] || 'Ask a developer.')}</p>${page ? `<button class="btn" type="button" data-go="${page}">${esc(go)}</button>` : ''}`)
-    + part('What happens', '<p>This line goes away after the next nightly check finds it right.</p>');
+  const [, wrong] = CHECK_ROW[c.id] || ['', c.title], found = c.cases || (c.items || []).map((text) => ({ text })), more = c.count - found.length, bps = affected(found);
+  return `<p>${esc(wrong)}</p>${goButton(checkGo(c.id, bps))}${affectedHtml(bps, more > 0 ? more : 0)}
+    ${found.length ? `${casesHtml(found)}${more > 0 ? `<p class="muted">The first ${found.length} of ${c.count}. The nightly check has more.</p>` : ''}` : ''}
+    <p class="muted fmdo"><b>What to do:</b> ${esc(WHAT_TO_DO[c.id] || 'Ask a developer.')}</p>`;
 }
 
-/** Inside a fix: its line, Check (super admins), and that a different full admin approves it. */
+/** Inside a fix: its line, its one button (Check, for super admins), the members, and the check's answer under it. */
 function toolBody(t) {
-  const act = t.waiting ? `<p>Nothing now. ${esc(t.waiting)} was sent and waits in To do, Needs your approval.</p>`
+  const act = t.waiting ? `<p>Nothing now. ${esc(t.waiting)} was sent and waits in Approvals.</p>`
     : t.needLines ? '<button class="btn" type="button" data-go="bankgap">Upload the statement</button>'
-      : superAdmin() ? `<p>See each one first. Nothing is saved.</p><button class="btn" type="button" data-fmcheck="${esc(t.id)}">Check</button>` : '<p>Ask a super admin to check and send this fix.</p>';
-  return `<div id="fm-${esc(t.id)}">${part('What is wrong', `<p>${esc(t.line || ABOUT[t.id] || '')}</p>${t.error ? `<p class="msg err">${esc(t.error)}</p>` : ''}`)}${(t.bps || []).length ? affectedHtml(t.bps) : ''}${part('What to do', act)}
-    <div id="fmr-${esc(t.id)}"></div>${part('What happens', `<p>${t.waiting ? 'A' : 'You send it with a reason, then a'} different full admin must approve it. Nothing changes before that.</p>`)}<details><summary>About this fix</summary><p class="muted">${esc(ABOUT[t.id] || '')}</p></details></div>`;
+      : superAdmin() ? `<button class="btn" type="button" data-fmcheck="${esc(t.id)}">Check</button><p class="muted">See each one first. Nothing is saved.</p>` : '<p>Ask a super admin to check and send this fix.</p>';
+  return `<div id="fm-${esc(t.id)}"><p>${esc(t.line || ABOUT[t.id] || '')}</p>${t.error ? `<p class="msg err">${esc(t.error)}</p>` : ''}${act}${(t.bps || []).length ? affectedHtml(t.bps) : ''}
+    <div id="fmr-${esc(t.id)}"></div></div>`;
 }
 
 /* ---------- The shared steps: Check (the list), then Send for approval ---------- */
@@ -124,7 +126,7 @@ function result(id, r) {
   const x = checkText(id, r);
   const list = (items) => casesHtml(items, (it) => (it.id && DROP[id] ? `<button class="mini alt" type="button" data-fmdrop="${esc(it.id)}">Drop ${esc(it.id)}</button>` : ''));
   const send = x.ready && !x.waiting ? `${reasonHtml(`fmw-${id}`, id, { label: 'Why (kept in the log)', attrs: `placeholder="${esc(PLACEHOLDER[id] || '')}"` })}
-    <button class="btn" type="button" id="fms-${id}">Send for approval (${x.ready})</button><p class="muted">Nothing changes until a different full admin approves it, in To do, Needs your approval.</p>` : '';
+    <button class="btn" type="button" id="fms-${id}">Send for approval (${x.ready})</button><p class="muted">Nothing changes until a different full admin approves it, in Approvals.</p>` : '';
   out.innerHTML = `<div class="fmres"><p><b>${esc(x.head)}</b></p>${x.ok.length ? list(x.ok) : ''}${x.later ? `<p class="muted">${esc(x.later)}</p>` : ''}
     ${x.parts.map((p) => `<h3>${esc(p.title)} (${p.items.length})</h3>${list(p.items)}`).join('')}
     ${id === 'moneyOut' ? hintsHtml(r.hints) : ''}

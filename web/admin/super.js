@@ -13,6 +13,7 @@ import { fileForUpload, askSure, askUndo, askText, undoneWhere } from './todoite
 import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
 import { aloneOn, ownKnown } from './alone.js';
+import { offWhy } from './superwhy.js'; // the quick wins: why a fix is off
 import { autoTieHtml, autoTieWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically
 import { forMembersHtml, forMembersWire } from './formembers.js'; // 2.91.2: the member notice, help number and loading picture
 
@@ -27,19 +28,19 @@ export function superHtml(m, pays) {
     ${list.length ? `<h3 class="ch">Fix a payment</h3>
     <label for="su-p">Payment</label><select id="su-p">${opts}</select>
     <button class="btn alt" type="button" id="su-ask" data-askclaude="payment" data-ref="${esc(list[0].no)}">Ask Claude to fix this</button>
-    <p class="muted">Claude reads it at its next run and answers in Approvals (To do): a proposal two admins approve, or why it cannot.</p>
+    <p class="muted">Claude reads it at its next run and answers in Approvals: a proposal two admins approve, or why it cannot.</p>
     <details class="acc byhand"><summary><span>Do it by hand instead</span></summary>
     ${reasonHtml('su-r', 'superFix', { label: 'Why (kept in the log)', attrs: 'placeholder="e.g. The bank statement shows 30 Nov"' })}
     <label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the paid date</button>
     <label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button>
     <label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button>
-    <button class="btn alt" type="button" id="su-reopen">Re-open: back to To do</button>
-    <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button>
+    <button class="btn alt" type="button" id="su-reopen">Re-open: back to To do</button><p class="muted offwhy" id="su-reopen-why"></p>
+    <button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button><p class="muted offwhy" id="su-undo-why"></p>
     <p class="muted">If it paid a closed contribution, or the amount is wrong, re-open it for correction instead. You then set the right amount in To do, and the admin who approved this confirms it.</p>
-    <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button>
+    <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button><p class="muted offwhy" id="su-reopen-closed-why"></p>
     <p class="muted">Restore: only for a payment undone by mistake as the same money as another. The bank line or the slip must show both amounts. If the app cannot see that, tick the box, choose Other under Why and write the slip's amount there.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
-    <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button></details>` : '<p class="muted">No payments to fix.</p>'}
+    <button class="btn alt" type="button" id="su-restore">Restore: undone by mistake</button><p class="muted offwhy" id="su-restore-why"></p></details>` : '<p class="muted">No payments to fix.</p>'}
   </details>`;
 }
 
@@ -106,7 +107,9 @@ export function superWire(bp, pays, again, m = null) {
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).'); reasonEl('su-r').focus(); return false; };
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg); again(); };
   const paint = () => { const p = sel(); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to fix this'; } $('su-d').value = p.paidOn || ''; $('su-reopen').disabled = !['rejected', 'undone'].includes(p.status) || !!p.undonePair; $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
-    const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can; };
+    const can = p.status === 'undone' && !!p.undonePair && !p.restored; $('su-restore').disabled = !can; $('su-full').disabled = !can;
+    // The quick wins (26 Dec 2026): a greyed button says why, in one line under it (superwhy.js).
+    const off = offWhy(p); [['su-reopen', off.reopen], ['su-undo', off.undo], ['su-reopen-closed', off.reopenClosed], ['su-restore', off.restore]].forEach(([id, t]) => { const w = $(`${id}-why`); if (w) { w.textContent = $(id).disabled ? t : ''; w.hidden = !$(id).disabled; } }); };
   $('su-p').onchange = paint; paint();
   $('su-d').max = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
   $('su-date').onclick = () => { if (!need()) return; const no = sel().no; run('adminFixPaidDate', { no, paidOn: $('su-d').value, reason: why() }, 'Saving…').then(done(`${no}: paid date corrected`), (e) => toast(e.message, 'err')); };
@@ -191,7 +194,7 @@ export function askRestore(d) {
       <p><b>Pays:</b> ${pays.length ? esc(pays.map(itemText).join(', ')) : 'nothing owed now'}${d.credit > 0 ? `. ${R(d.credit)} goes to credit (paid ahead)` : ''}. Credit after: ${R(d.creditNow)}.</p>
       <p><b>Holds:</b> ${d.holds.length ? d.holds.map((h) => esc(holdLine(h))).join('<br>') : 'no change'}</p>
       <p><b>Proof:</b> ${esc(d.proof.words)}</p>
-      <p class="muted">A different full admin approves it in To do, Needs your approval. Nothing changes until they do. A payment is restored only once.</p>
+      <p class="muted">A different full admin approves it in Approvals. Nothing changes until they do. A payment is restored only once.</p>
       <button type="button" class="btn" id="ask-ok">Send for approval</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(box);
     const done = (v) => { box.remove(); resolve(v); };
@@ -386,7 +389,7 @@ export function societyView() {
     <label for="wf-d">Start date</label><input id="wf-d" type="date" value="${esc(cur || SUGGESTED_START)}">
     ${cur ? '' : `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_START))}, the day the rule was agreed. It is not saved until you tap Save.</p>`}
     <label for="wf-r">Why (kept in the log)</label><input id="wf-r" maxlength="200" placeholder="e.g. The date agreed at the meeting">
-    <p class="muted">A different full admin approves the change in To do, Needs your approval. Nothing changes until they do.</p>
+    <p class="muted">A different full admin approves the change in Approvals. Nothing changes until they do.</p>
     <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}
     <details><summary>How this works</summary><p>People added to a family list on or after this date are supported ${WAIT_DAYS} days after the day they are added, for every cause of death. People added before it are supported as before.</p>
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>

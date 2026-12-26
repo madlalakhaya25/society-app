@@ -713,6 +713,7 @@ button.mtile,.mtile>summary{display:flex;align-items:center;gap:var(--s2);width:
 .bxsec{margin:var(--s2) 0 0}.bxsec>summary{min-height:56px;padding:var(--s2) 0;gap:var(--s2)}.bxsec[open]>summary{border-bottom:1px solid var(--line)}
 .bxsec .bxd>summary .bxt,.bxsec .bxmany>summary .bxt{font-weight:600}
 .bxn{margin:0 0 var(--s2)}
+.bxba{font-size:var(--fs-small);margin:0 0 var(--s2);font-variant-numeric:tabular-nums}
 .bxchipsbar{flex-wrap:wrap;gap:6px;margin:var(--s3) 0 0}.bxchipsbar .chip2{padding:0 var(--s3);white-space:nowrap}.bxchipsbar .chip2 b{margin-left:6px}
 .bxsmall{font-size:var(--fs-small);margin:var(--s2) 0 0}
 .bxlist{padding:0 var(--s3)}
@@ -900,3 +901,4 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 .nsteps li i .i{width:14px;height:14px;margin-top:3px;color:var(--card);stroke-width:3}
 html.ic :is([data-qpopen],[data-qtopen])[data-done]::after{content:'';flex:none;width:20px;height:20px;background:currentColor;-webkit-mask:var(--ic-check) center/contain no-repeat;mask:var(--ic-check) center/contain no-repeat}
 /* ---- warm look: end ---- */
+.offwhy{font-size:var(--fs-small);margin:4px 0 var(--s2)}

@@ -111,6 +111,7 @@ async function load() {
   let o;
   try { o = await run('adminApprovals', {}, false); loadErr = ''; } catch (e) { loadErr = e.message; if (last) paint(last); return false; }
   last = o || {};
+  S.approvals = { at: Date.now(), counts: last.counts || {}, rows: last.rows || [] }; // the quick wins: To do and Money count what this page counts
   for (const r of last.rows || []) if (r.opened) opened.add(r.key);
   if ($('ap')) paint(last);
   return true;

@@ -25,6 +25,8 @@ export function callRow(c, t, card, money) {
  * the statement's gap, and money not linked to a member. The page itself counts lines of the statement ("15 to look at in this statement").
  */
 export function bankSub(line, unlinked) {
-  const n = line && line.red ? line.count : 0, checks = n ? `${n} nightly ${n === 1 ? 'check' : 'checks'} to look at` : '', gap = line && line.gap ? `${line.gap} to explain` : '';
+  // The quick wins (26 Dec 2026): the gap is the last nightly check's, which can differ from the page (fixed since): it says so.
+  const n = line && line.red ? line.count : 0, checks = n ? `${n} nightly ${n === 1 ? 'check' : 'checks'} to look at` : '';
+  const gap = line && line.gap ? `${line.gap} to explain (${line.gapTo ? `statement to ${line.gapTo}, ` : ''}last nightly check)` : '';
   return [checks, gap, unlinked ? `${unlinked} not linked to a member` : ''].filter(Boolean).join(' · ') || 'The statement, and every check on the money';
 }

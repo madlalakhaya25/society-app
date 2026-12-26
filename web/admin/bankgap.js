@@ -62,8 +62,9 @@ const span = (g) => `${day(g.from)} to ${day(g.to)}`;
 let CMP = null;
 /** The sections an admin opened, so they are open again when the page is drawn after a fix. Emptied when another statement is chosen. */
 const OPEN = new Set();
-const lineCheck = `<details class="acc grp" id="mc-fold"><summary><span>Line by line check</span></summary><p class="muted accnote">The whole statement against the app: totals, paid twice, odd amounts, and the work list for Excel. "Save this check" is here too.</p>
-    <div id="mc-out"><div class="card"><p>Choose a statement and it is checked line by line as well.</p><label for="bg-f" class="btn alt sm">Choose the statement</label></div></div></details>`;
+// The quick wins (26 Dec 2026): it is called "Totals and Excel", and it has no upload button of its own (one upload, at the top).
+const lineCheck = `<details class="acc grp" id="mc-fold"><summary><span>Totals and Excel</span></summary><p class="muted accnote">The whole statement against the app: totals, paid twice, odd amounts, and the work list for Excel. "Save this check" is here too.</p>
+    <div id="mc-out"><div class="card"><p class="muted">Upload a statement at the top of this page: its totals and the Excel list show here.</p></div></div></details>`;
 
 /**
  * Bank and fixes, This statement. at 'compare': open at the line by line check (old links to Check the bank statement); a section or a
@@ -130,7 +131,7 @@ async function check(parsed) {
   try {
     const r = await roster('reconcile', { parsed }, 'Comparing…');
     if (box.isConnected) renderMoney(r.result, parsed, r.figures);
-  } catch (e) { box.innerHTML = `<p class="msg err">The line by line check did not work: ${esc(e.message)}</p>`; CMP.open = true; toast('The line by line check did not work. See why under it.', 'err'); }
+  } catch (e) { box.innerHTML = `<p class="msg err">The totals could not be worked out: ${esc(e.message)}</p>`; CMP.open = true; toast('The totals could not be worked out. See why under Totals and Excel.', 'err'); }
 }
 
 /** 2.75.0: a cash deposit row or tie says so (depositmatch.js). */
@@ -151,7 +152,9 @@ const lineHtml = (title, sub, chips, amount, body) => `<details class="bxd"><sum
  */
 function rowHtml(gid, x, i, g = {}) {
   const main = MAIN[gid], btns = [];
-  if (main && main[0]) btns.push(`<button class="link inl" type="button" ${mainAct(main[2])}>${esc(main[0])}</button>`);
+  // The quick wins (26 Dec 2026): "Confirm it in To do" opens that payment's card in Payments to check (todo.js openPay), not only the list.
+  const pay = gid === 'waiting' ? (x.refs || []).find((n) => /^P-\d+$/.test(n)) : '';
+  if (main && main[0]) btns.push(`<button class="link inl" type="button" ${mainAct(main[2])}${pay ? ` data-openpay="${esc(pay)}"` : ''}>${esc(main[0])}</button>`);
   if (['unrecorded', 'unknown'].includes(gid) && x.keys.length === 1 && x.line) btns.push(`<button class="link inl" type="button" data-bgrec="${gid}:${i}">${gid === 'unknown' ? 'Record' : `Record for ${esc(x.bp)}`}</button>`);
   if (gid === 'unknown' && x.keys.length === 1) btns.push(`<button class="link inl" type="button" data-bgnote="${gid}:${i}">Add a note</button>`);
   if ((gid === 'app' || gid === 'differs') && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="link inl" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
@@ -221,6 +224,17 @@ const tiesOf = (r, id) => r.gap.ties.filter((t) => t.tier === id).length;
 /** How many things a group is: 'certain' and 'likely' count ties (a tie is a bank line and a payment: two rows), the others rows. */
 const countOf = (r) => (x) => (x.id === 'likely' ? likelyTies(r).ties.length : x.id === 'certain' ? tiesOf(r, 'certain') || x.count : x.count);
 const net = (c) => `${c < 0 ? '−' : ''}${rc(c)}`;
+/**
+ * The quick wins (26 Dec 2026): what a section or group does to the gap, in words, not a signed amount: "in the bank only" (the bank has
+ * more), "in the app only" (the app has more); for money out, "out in the bank only" or "out in the app only". Nothing when it is R0.00.
+ */
+export const gapWords = (c, dir = '') => {
+  if (!Math.round(Number(c) || 0)) return '';
+  const bank = c > 0;
+  return dir === 'out' ? (bank ? 'out in the app only' : 'out in the bank only') : bank ? 'in the bank only' : 'in the app only';
+};
+/** The amount on the right of a closed section: unsigned, and none for R0.00 (its words are on the grey line). */
+const amtHtml = (c) => (Math.round(Number(c) || 0) ? `<b class="amt">${rc(c)}</b>` : '');
 
 /** The rows of a group, with its buttons for many lines at once above them. */
 function rowsHtml(r, x, how) {
@@ -239,12 +253,12 @@ function rowsHtml(r, x, how) {
 function groupHtml(r, x, how, alone) {
   const n = countOf(r)(x), html = rowsHtml(r, x, how);
   if (x.id !== 'parked' || alone) return `<div class="bggrp" data-bggrp="${x.id}">${html}</div>`;
-  return `<details class="bggrp bxmany" data-bggrp="${x.id}"><summary><span class="bxt">${esc(ROW_TITLE[x.id] || x.title)}<small>${n} ${n === 1 ? 'line' : 'lines'}</small></span><b class="amt">${net(x.net)}</b></summary>${html}</details>`;
+  return `<details class="bggrp bxmany" data-bggrp="${x.id}"><summary><span class="bxt">${esc(ROW_TITLE[x.id] || x.title)}<small>${[`${n} ${n === 1 ? 'line' : 'lines'}`, gapWords(x.net)].filter(Boolean).join(' · ')}</small></span>${amtHtml(x.net)}</summary>${html}</details>`;
 }
 /** A section, closed: what to do, how many and the amount; one tap opens its rows. */
 function sectionHtml(r, x) {
   const kept = x.groups.filter((y) => !y.fix).reduce((t, y) => t + y.count, 0), last = x.groups.filter((z) => TICK_GROUPS.includes(z.id)).pop();
-  return `<details class="card bxlist bxsec" data-bxsec="${x.id}" data-dir="${x.dir}"><summary><span class="bxt">${esc(x.title)}<small>${[x.n ? `${x.n} to look at` : '', kept ? `${kept} parked` : ''].filter(Boolean).join(' · ')}</small></span><b class="amt">${net(x.net)}</b></summary>
+  return `<details class="card bxlist bxsec" data-bxsec="${x.id}" data-dir="${x.dir}"><summary><span class="bxt">${esc(x.title)}<small>${[x.n ? `${x.n} to look at` : '', kept ? `${kept} parked` : '', gapWords(x.net, x.dir)].filter(Boolean).join(' · ')}</small></span>${amtHtml(x.net)}</summary>
     ${x.groups.map((y) => groupHtml(r, y, y === last, x.groups.length === 1)).join('')}</details>`;
 }
 /** The whole list of one statement (pure): the sections by what to do, Explained, and the sum that shows they are the whole gap. */
@@ -253,8 +267,8 @@ export function listHtml(r) {
   const chip = (dir, label, k) => `<button type="button" class="chip2${dir ? '' : ' on'}" data-bxdir="${dir}" aria-pressed="${dir ? 'false' : 'true'}">${label}<b>${k}</b></button>`;
   return `${n.all ? `<div class="chips bxchipsbar">${chip('', 'All', n.all)}${chip('in', 'Money in', n.in)}${chip('out', 'Money out', n.out)}</div>` : '<p class="msg ok">Nothing to fix. Nice work.</p>'}
     ${s.sections.map((x) => sectionHtml(r, x)).join('')}
-    ${s.explained.groups.length ? `<details class="acc grp" id="bg-exp"><summary><span>Explained <span class="accn">· ${s.explained.n} · ${net(s.explained.net)}</span></span></summary>
-      ${s.explained.groups.map((x) => `<h3 class="bxh">${esc(x.title)} <small>${x.count} · ${net(x.net)}</small></h3><div class="card bxlist"><div class="bggrp" data-bggrp="${x.id}">${rowsHtml(r, x)}</div></div>`).join('')}</details>` : ''}
+    ${s.explained.groups.length ? `<details class="acc grp" id="bg-exp"><summary><span>Explained <span class="accn">· ${s.explained.n}${Math.round(s.explained.net) ? ` · ${net(s.explained.net)}` : ''}</span></span></summary>
+      ${s.explained.groups.map((x) => `<h3 class="bxh">${esc(x.title)} <small>${x.count}${Math.round(x.net) ? ` · ${net(x.net)}` : ''}</small></h3><div class="card bxlist"><div class="bggrp" data-bggrp="${x.id}">${rowsHtml(r, x)}</div></div>`).join('')}</details>` : ''}
     <div class="card bxsum" id="bg-sum"><h2>What makes up the gap</h2>${facts([['To fix', net(s.fixNet)], ['Explained', net(s.explained.net)], ['Together', `<b>${net(s.all)}</b>`], ['Bank', rc(g.bank)], ['App', rc(g.app)], ['Apart', `<b>${net(g.apart)}</b>`]])}
       ${s.ok ? '' : '<p class="msg err">The list does not add up to the gap. Tell a developer.</p>'}
       <div class="bgbar" role="img" aria-label="${esc(g.head.left)}"><span style="width:${pct}%"></span></div><p class="muted">${esc(g.head.left)}</p>${byAppHtml(g)}</div>`;
@@ -271,6 +285,7 @@ function paint(r, id) {
   box.innerHTML = `<div class="card bghead${head.ok && (g.apart || !fixes) ? ' ok' : ''}">
       ${r.statements.length > 1 ? `<label for="bg-st" class="sr-only">Statement</label><select id="bg-st">${r.statements.map((s) => `<option value="${esc(s.id)}"${s.id === g.id ? ' selected' : ''}>${esc(`${day(s.from)} to ${day(s.to)}`)}${s.lines ? '' : ' (lines not saved)'}</option>`).join('')}</select>` : `<p class="muted">Statement ${esc(span(g))}</p>`}
       ${g.apart ? `<p class="bgbig">${rc(g.apart)} ${head.ok ? 'apart, all explained' : 'to explain'}</p>` : zeroApartHtml(g, fixes, rc, fixes ? '' : markSvg())}
+      <p class="muted bxba"><span class="nw">Bank ${rc(g.bank)}</span> · <span class="nw">App ${rc(g.app)}</span> · <span class="nw">${g.apart ? `${rc(g.apart)} apart` : 'the same'}</span></p>
       ${look ? `<p class="bxn"><b>${look} to look at</b> in this statement</p>` : ''}<label for="bg-f" class="btn sm">Upload a newer statement</label><p class="muted bxsmall">The PDF or the CSV file from Capitec. It is read on this phone.</p></div>
     ${listHtml(r)}
     <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, the difference is split into groups. The list is in the order of what you must do; tap a line to see its facts and its buttons.</p><p>"Explained" lines are fine as they are (a date in another statement, a bank fee, a note an admin saved). To fix and Explained together are always the whole gap.</p><p>A tie says which payment a bank line is. It never moves money and never confirms a payment. The app ties a line itself only when it is certain: the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits; or the same member paid the same amount more than once and the lines and payments pair up in date order; or a cash batch's code and exact total are on the line. Put back takes a tie off; the app then leaves that line to you. A super admin can switch this off.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Wrong payer? Forget it".</p><p>Cash deposits (marked "Cash deposit") are looked for on the slip's date, one day either side, at exactly the slip's amount. The app ties one itself only when the BP number or the reference typed on the slip is in the line and nothing else fits. The depositor's name, or the times on several slips of the same amount and day (the bank lists a day's lines in order), only suggest a tie: two admins decide.</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>`;
@@ -320,7 +335,7 @@ function wire(r, id) {
     if (!(await askSure(`Tie ${ticked.length} bank ${ticked.length === 1 ? 'line' : 'lines'} (${rc(amount)}) to their payments? A different full admin approves them in one tap. No money moves.`, `Ask to tie ${ticked.length}`))) return;
     try {
       const a = await run('adminTieAsk', { ties: ticked.map((t) => ({ keys: t.keys, payNos: t.payNos })), reason: `Bank and fixes, statement ${span(g)}` }, 'Sending…');
-      toast(`Sent: ${a.asked} ${a.asked === 1 ? 'tie' : 'ties'} wait for a different full admin (To do, Needs your approval).${a.refused && a.refused.length ? ` ${a.refused.length} not sent: ${a.refused[0].why}.` : ''}`);
+      toast(`Sent: ${a.asked} ${a.asked === 1 ? 'tie' : 'ties'} wait for a different full admin (Approvals).${a.refused && a.refused.length ? ` ${a.refused.length} not sent: ${a.refused[0].why}.` : ''}`);
       $('bg-tieall').disabled = true; $('bg-tieall').dataset.sent = '1';
     } catch (e) { toast(e.message, 'err'); }
   };
