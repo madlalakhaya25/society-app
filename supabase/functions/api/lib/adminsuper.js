@@ -32,7 +32,7 @@ import * as holds from './holds.js';
 import * as credits from './credits.js';
 import { askFix, registerFix, noWaitingFix } from './fixes.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
-import { aloneOn, ALONE_WORDS } from './alone.js'; // 2.89.0
+import { aloneOn, ownBps, ALONE_WORDS } from './alone.js'; // 2.89.0
 import { longNumber } from './proposals.js';
 
 /** The calling admin, who must be a super admin. */
@@ -86,6 +86,8 @@ export const adminSetSuperAlone = onCall(async (req) => {
     const [soc, me] = await Promise.all([tx.get(ref), tx.get(meRef)]);
     const was = aloneOn(soc.data()), mine = me.data() || {}, bp = String(mine.bp || '').trim(), says = on && notMember === true;
     if (says && bp) fail(`Your own BP number is filled in (${bp}), so you are a member. Take the tick off.`);
+    // 2.89.1: they had a BP number and took it off themselves: it is still theirs, so the statement cannot be made.
+    if (says && ownBps(mine).length) fail('You had a BP number here before, so this cannot be ticked. Fill in your BP number again, or ask a different owner to clear it under Admins and PINs.');
     if (on && !bp && !says) fail('Fill in your own BP number first (More, Admins and PINs), or tick that you are not a member of this society. Without it the app cannot stop you from confirming something about your own membership.');
     if (was === on && !(says && !mine.notMember)) fail(on ? 'It is already on.' : 'It is already off.');
     if (says) tx.update(meRef, { notMember: { by: admin.name, at } });

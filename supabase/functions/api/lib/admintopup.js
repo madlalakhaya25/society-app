@@ -15,6 +15,7 @@
 // back as it was when the top-up is rejected.
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
+import { isOwnBp } from './alone.js'; // 2.89.1
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { filePayment } from './adminpay.js';
@@ -227,7 +228,7 @@ export const adminTopUpSuggest = onCall(async (req) => {
     const no = String((it && it.no) || '');
     try {
       const f = await topUpFacts(sid, no, it.key ? String(it.key) : '');
-      if (admin.bp && f.p.bp === admin.bp) throw new Error(`${f.p.bp} is the membership of the admin Claude works for: a different admin looks at it.`);
+      if (isOwnBp(admin, f.p.bp)) throw new Error(`${f.p.bp} is the membership of the admin Claude works for: a different admin looks at it.`);
       const why = robotWhy(it.why);
       const plan = topUpPlan({ ...f, total: Number(it.total), why });
       if (plan.stop) throw new Error(plan.stop);

@@ -13,6 +13,8 @@
 // "Never your own membership" (adminauth.js notOwnBp) can only work when the app knows which membership is theirs. So a super admin confirms
 // alone only with their own BP number on their admin record (admins/{email}.bp, set under Admins and PINs), or after stating, in the step
 // that switches it on, that they are not a member of this society (admins/{email}.notMember { by, at }; logged). See ownKnown.
+// 2.89.1: a BP number they take off or change themselves stays theirs (admins/{email}.hadBp, guard.js bpFields; never sent to a page):
+// otherwise one person could clear their number, say they are not a member, and confirm their own payment.
 //
 // The server decides (adminauth.js asAdmin sets admin.alone with mayAlone, from the records as they are now); the admin site shows the same
 // words with the same rule. Kept the same in two places: supabase/functions/api/lib/alone.js and web/admin/alone.js
@@ -21,8 +23,15 @@
 /** Is the setting on for this society? Only exactly on: absent, off or anything else is off. */
 export const aloneOn = (society) => !!(society && society.superAlone && society.superAlone.on === true);
 
-/** Does the app know whose membership is theirs: their own BP number is filled in, or they stated that they are not a member? */
-export const ownKnown = (admin) => !!admin && (!!String(admin.bp || '').trim() || !!admin.notMember);
+/** Every BP number that counts as this admin's own membership: the one on their record, and earlier ones they took off themselves (2.89.1). */
+export const ownBps = (admin) => [...new Set([admin && admin.bp, ...((admin && Array.isArray(admin.hadBp) && admin.hadBp) || [])].map((b) => String(b || '').trim().toUpperCase()).filter(Boolean))];
+/** Is one of these BP numbers (one, or a list) this admin's own membership? */
+export const isOwnBp = (admin, bps) => { const mine = ownBps(admin); return mine.length > 0 && [bps].flat().some((b) => mine.includes(String(b || '').trim().toUpperCase())); };
+/**
+ * Does the app know whose membership is theirs: their own BP number is filled in, or they stated that they are not a member? The statement
+ * counts for nothing while an earlier BP number of theirs is kept (hadBp).
+ */
+export const ownKnown = (admin) => !!admin && (!!String(admin.bp || '').trim() || (!!admin.notMember && !ownBps(admin).length));
 
 /**
  * May this admin confirm alone in this society? The setting is on, and the admin is a super admin, a full admin and a person: never Claude

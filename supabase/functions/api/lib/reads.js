@@ -120,9 +120,10 @@ function hideForLimited(p, data) {
 /** Admins: never a PIN hash (or the one-time PIN link, 2.29.0). */
 function hideAdmins(p, data) {
   if (p[2] === 'admins') {
-    const { pinHash, legacyPinHash, pinLink, ...rest } = data;
+    const { pinHash, legacyPinHash, pinLink, hadBp, ...rest } = data; // 2.89.1: hadBp (guard.js bpFields)
     return { ...rest, hasPin: !!(pinHash || legacyPinHash) };
   }
+  if (p[2] === 'fixes' && data.askedHadBp) { const { askedHadBp, ...rest } = data; return rest; }
   return data;
 }
 /**

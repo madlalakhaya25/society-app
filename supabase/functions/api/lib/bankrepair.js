@@ -183,13 +183,13 @@ export function undoCheck(r, { pays = new Map(), history = [], dry = null } = {}
  * Every row, checked in id order (pure apart from check, which the caller gives: moveCheck or undoCheck with the records). Two rows
  * cannot both be right, so the later one is left for a person, without being checked (an undo it would have made never counts in
  * the member's later rows), when: both change the same payment (a move changes both its payments, an undo the one it undoes), both
- * move the same bank line, or one undoes the payment another says is the same money. own: the asking admin's own BP number: a row
+ * move the same bank line, or one undoes the payment another says is the same money. own: the asking admin's own BP number, or a list: a row
  * about it is "by hand" (a different super admin asks); bpsOf(row): the BP numbers of the payments it is about.
  * Returns { ok: [row+check], hand: [row+why], gone: [row+why] }.
  */
 export async function planRows(rows, check, { own = '', bpsOf = () => [] } = {}) {
   const out = { ok: [], hand: [], gone: [] };
-  const changed = new Map(), undone = new Map(), sameAs = new Map(), lines = new Map(), mine = String(own || '').toUpperCase();
+  const changed = new Map(), undone = new Map(), sameAs = new Map(), lines = new Map(), mine = [own].flat().map((b) => String(b || '').toUpperCase()).filter(Boolean);
   const clashOf = (r) => {
     const n = changes(r).find((x) => changed.has(x));
     if (n) return `${n} is also changed by ${changed.get(n)}`;
@@ -201,7 +201,7 @@ export async function planRows(rows, check, { own = '', bpsOf = () => [] } = {})
   for (const r of [...(rows || [])].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const clash = clashOf(r);
     if (clash) { out.hand.push({ ...r, why: `${clash}: one of the two is wrong, check by hand` }); continue; }
-    if (mine && bpsOf(r).some((b) => String(b || '').toUpperCase() === mine)) { out.hand.push({ ...r, why: 'your own membership: a different super admin must ask for it' }); continue; }
+    if (bpsOf(r).some((b) => mine.includes(String(b || '').toUpperCase()))) { out.hand.push({ ...r, why: 'your own membership: a different super admin must ask for it' }); continue; }
     const c = await check(r);
     if (c.state !== 'ok') { out[c.state].push({ ...r, why: c.why }); continue; }
     changes(r).forEach((n) => changed.set(n, r.id));

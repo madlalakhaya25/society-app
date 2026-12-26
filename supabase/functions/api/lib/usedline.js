@@ -135,16 +135,16 @@ export function memberPlan(member, calls, levy = 0) {
 
 /**
  * The repair for the whole society (pure): every member's memberPlan, in BP order. members: with whole histories. calls: a list.
- * own: the asking admin's own BP number (never fixed by them: listed as not fixed). Returns { fix, refuse }.
+ * own: the asking admin's own BP number, or a list (never fixed by them: listed as not fixed). Returns { fix, refuse }.
  */
 export function usedLinePlan(members, calls, levy = 0, { own = '' } = {}) {
   const byId = Object.fromEntries((calls || []).filter((c) => c && c.id).map((c) => [c.id, c]));
   const fix = [], refuse = [];
-  const mine = String(own || '').toUpperCase();
+  const mine = [own].flat().map((b) => String(b || '').toUpperCase()).filter(Boolean);
   for (const m of [...(members || [])].sort((a, b) => (String(a.bp) < String(b.bp) ? -1 : 1))) {
     const p = memberPlan(m, byId, levy);
     for (const f of p.fix) {
-      if (mine && String(f.bp).toUpperCase() === mine) refuse.push({ bp: f.bp, id: f.id, why: 'your own membership: a different super admin must ask for it' });
+      if (mine.includes(String(f.bp).toUpperCase())) refuse.push({ bp: f.bp, id: f.id, why: 'your own membership: a different super admin must ask for it' });
       else fix.push(f);
     }
     refuse.push(...p.refuse);

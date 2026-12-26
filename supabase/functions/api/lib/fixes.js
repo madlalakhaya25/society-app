@@ -113,7 +113,7 @@ export async function askFix(sid, admin, { kind, data, key, summary, reason, bp 
   }
   const no = await nextNo(sid, 'nextFix', 'F-');
   await db().runTransaction(async (tx) => tx.create(fixRef(sid, no), { no, kind, label: def.label, data: data || {}, key: k, summary: clean(summary, 300), reason: why, ...(bp ? { bp } : {}), ...(bps.length ? { bps: [...new Set(bps)].slice(0, 100) } : {}),
-    status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, askedSuper: !!admin.super, ...(admin.bp ? { askedBp: admin.bp } : {}), at: new Date() }));
+    status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, askedSuper: !!admin.super, ...(admin.bp ? { askedBp: admin.bp } : {}), ...((admin.hadBp || []).length ? { askedHadBp: admin.hadBp } : {}), at: new Date() }));
   await log(sid, admin, 'Asked a second admin', `${no} ${def.label}: ${clean(summary, 200)}. Why: ${why}. Waiting for a different full admin`);
   if (isAlone(admin) && aloneFix(kind)) return { ok: true, waiting: true, no, note: `Asked (${no}). Approve it in To do, Needs your approval. Nothing has changed yet.` }; // 2.89.0
   return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in To do, Needs your approval (${no}). Nothing has changed yet.` };
@@ -150,7 +150,7 @@ const doer = (f, approver) => ({ ...(rules.sameAdmin(approver.email, f.askedByEm
   // 2.34.0: a one-admin fix from before 2.34.0 approved by the admin who asked is simply theirs.
   ? { email: f.askedByEmail, name: String(f.askedBy || approver.name).slice(0, 80), role: 'full', super: !!f.askedSuper, bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }
   : { email: f.askedByEmail, name: `${f.askedBy}, approved by ${approver.name}`.slice(0, 80), role: 'full', super: !!f.askedSuper,
-    bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }), fix: f.no }); // fix: for fixOnce (2.55.13)
+    bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }), ...(f.askedHadBp ? { hadBp: f.askedHadBp } : {}), fix: f.no }); // fix: for fixOnce (2.55.13)
 
 /** Did this admin ask for this fix, and does it need a different admin? */
 const ownAsk = (f, admin) => (needsSecond(f.kind) || f.kind === 'undoCopies') && rules.sameAdmin(admin.email, f.askedByEmail);

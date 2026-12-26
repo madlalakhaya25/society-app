@@ -20,7 +20,7 @@ const conf = (no, extra = {}) => ({ no, bp: 'BP-0003', amount: 75, items: ['L-00
 
 test.before(async () => {
   await seed({
-    [`societies/${SID}`]: { name: 'Alone Test', regFee: 65, levy: 75, maxMembers: 10, popiaVersion: '2026-11', supportOpen: true, owners: [E.s] },
+    [`societies/${SID}`]: { name: 'Alone Test', regFee: 65, levy: 75, maxMembers: 10, popiaVersion: '2026-11', supportOpen: true, owners: [E.s, E.b] },
     [`societies/${SID}/admins/${E.s}`]: { email: E.s, name: 'Sipho Super', role: 'full', super: true },
     [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
     [`societies/${SID}/admins/${E.l}`]: { email: E.l, name: 'Admin L', role: 'limited', super: true }, // a limited admin is never super
@@ -83,7 +83,7 @@ test('a payment recorded twice: another admin only accepts it, the super admin u
   await R.call('adminRobotSuggestUndo', { sid: SID, no: 'P-0032', copyOf: 'P-0031', line: { date: '2026-12-03', amount: 75, bal: 1234.5 }, reason: 'Same bank line as P-0031 (3 Dec R75)' });
   assert.deepStrictEqual((await B.call('adminDoubles', { sid: SID })).copies.map((x) => x.step), ['accept']);
   assert.deepStrictEqual((await S.call('adminDoubles', { sid: SID })).copies.map((x) => [x.step, x.alone]), [['undo', true]]);
-  const r = await S.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0032'], expect: { 'P-0032': 'undo' } });
+  const r = await S.call('adminUndoRobotCopies', { sid: SID, nos: ['P-0032'], expect: { 'P-0032': { step: 'undo', copyOf: 'P-0031', acceptedAt: 0 } } });
   assert.deepStrictEqual([r.done, r.failed], [['P-0032'], []]);
   const p = await doc('payments/P-0032');
   assert.deepStrictEqual([p.status, p.undoneBy, p.undoneAlone.by], ['undone', 'Sipho Super', 'Sipho Super']);
@@ -108,13 +108,17 @@ test('other money and paying back credit: the super admin records and confirms a
   assert.ok(lines.some((l) => WORDS.test(l.details) && l.details.includes(no)) && lines.some((l) => WORDS.test(l.details) && l.details.includes('BP-0004')));
 });
 
-test('the BP number cleared while it is on: two admins again for them, until they state they are not a member', async () => {
+test('the BP number cleared while it is on: two admins again for them, until a different owner lets it go and they state they are not a member', async () => {
   const admin = (bp) => S.call('adminSetAdmin', { sid: SID, email: E.s, name: 'Sipho Super', role: 'full', bp });
   await admin('');
   const r = await S.call('adminRecordCash', { sid: SID, bp: 'BP-0001', amount: 150, paidOn: '2026-12-07', allowDup: true });
   const yes = () => S.call('adminDecidePayment', { sid: SID, no: r.payNo, decision: 'confirmed' });
   assert.match(await errOf(yes()), /You recorded this cash yourself/);
-  assert.deepStrictEqual(await S.call('adminSetSuperAlone', { sid: SID, on: true, reason: 'I am not a member', notMember: true }), { ok: true, on: true });
+  const state = () => S.call('adminSetSuperAlone', { sid: SID, on: true, reason: 'I am not a member', notMember: true });
+  assert.match(await errOf(state()), /You had a BP number here before/);
+  assert.match(await errOf(S.call('adminRefundPrepare', { sid: SID, bp: 'BP-0005', account: 'Own, Bank, 0000' })), /your own membership/);
+  await B.call('adminSetAdmin', { sid: SID, email: E.s, name: 'Sipho Super', role: 'full', bp: '' });
+  assert.deepStrictEqual(await state(), { ok: true, on: true });
   assert.strictEqual((await doc(`admins/${E.s}`)).notMember.by, 'Sipho Super');
   await yes();
   assert.strictEqual((await doc(`payments/${r.payNo}`)).alone.by, 'Sipho Super');

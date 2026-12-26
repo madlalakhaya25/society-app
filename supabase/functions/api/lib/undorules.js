@@ -2,7 +2,7 @@
 // Undoing a confirmed payment Claude said is a copy of another (robotUndo, robotread.js): who may accept the suggestion and who may confirm
 // it. One set of rules for both places it is done: Approvals (adminapprovals.js; the rules were in approvals.js from 2.87.0 to 2.88.9)
 // and To do > Payments recorded twice (admindoubles.js). Pure rules, tested in tests/unit/alone.test.mjs and approvals.test.mjs.
-import { isAlone } from './alone.js';
+import { isAlone, isOwnBp } from './alone.js';
 
 const low = (e) => String(e || '').toLowerCase();
 
@@ -21,7 +21,7 @@ export function undoConfirmBlock(p, admin, bossEmail = '') {
   if (!alone && me && me === low(u.accepted.byEmail)) return `You accepted ${no}. A different full admin must confirm it.`;
   if (!alone && me && me === low(bossEmail)) return `Claude works for you, so you can accept its suggestions but never confirm them. A different full admin confirms ${no}.`;
   if (!alone && madeBy(p, admin)) return `You recorded or added ${no}. A different full admin must confirm it.`;
-  if (admin.bp && String(admin.bp).toUpperCase() === String(p.bp || '').toUpperCase()) return `${no} is about your own membership. A different admin must confirm it.`;
+  if (isOwnBp(admin, p.bp)) return `${no} is about your own membership. A different admin must confirm it.`;
   return '';
 }
 /**
@@ -41,7 +41,7 @@ export function undoAcceptBlock(p, admin) {
   if (!admin || admin.robot) return 'Claude (the robot) cannot do this. A person must do it in the app.';
   if (!u || u.dismissed) return `${no} has no suggestion to undo it any more.`;
   if (u.accepted) return `${no} was already accepted by ${u.accepted.by || 'an admin'}: waiting for a second admin to confirm it.`; // 2.88.2
-  if (admin.bp && String(admin.bp).toUpperCase() === String(p.bp || '').toUpperCase()) return `${no} is about your own membership. A different admin must deal with it.`;
+  if (isOwnBp(admin, p.bp)) return `${no} is about your own membership. A different admin must deal with it.`;
   return '';
 }
 /**

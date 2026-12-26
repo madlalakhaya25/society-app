@@ -96,6 +96,16 @@ test('a limited admin gets the people listed twice only; Claude and strangers ge
   await assert.rejects(adminTodoExtras({ auth: { token: { robot: true } }, data: { sid: SID } }), { code: 'permission-denied' });
 });
 
+test('2.89.1: credit that waits to be paid back: its BP number and amount only, for full admins, from the same read', async () => {
+  const docs = world(); const m = Object.values(docs).find((d) => d.bp === 'BP-0002');
+  m.refund = { amount: 75, account: 'M Up, Bank, 0000', preparedBy: 'Admin A', preparedByEmail: A };
+  Object.values(docs).find((d) => d.bp === 'BP-0005').refund = { amount: 75, paidAt: new Date() };
+  const c = counted(memDb(docs)); env.db = c.db;
+  assert.deepStrictEqual((await adminTodoExtras(as(A))).refunds, [{ bp: 'BP-0002', amount: 75 }]);
+  assert.strictEqual(c.log.filter((x) => x.coll === 'members').length, 1);
+  assert.ok(!('refunds' in await adminTodoExtras(as(L))), 'never a limited admin');
+});
+
 test('the member list is read once, and the payments to check once, instead of four and two times', async () => {
   const before = counted(env.db); env.db = before.db;
   await adminAlerts(as(A)); await adminDuplicates(as(A)); await adminTodoMore(as(A));

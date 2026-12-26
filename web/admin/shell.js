@@ -267,7 +267,7 @@ export function loadExtras(force) {
 async function extrasNow() {
   try {
     const r = await run('adminTodoExtras', {}, false);
-    return { alerts: r.alerts || null, dups: r.dups || null, more: r.more || null };
+    return { alerts: r.alerts || null, dups: r.dups || null, more: r.more || null, refunds: r.refunds || [] }; // 2.89.1: refunds, for To do's doors
   } catch (e) {
     // A server from before 2.63.1 ("This page is out of date"): the three calls, one after another (never all at once).
     if (!/out of date/i.test(e.message)) return { alerts: null, dups: null, more: null };

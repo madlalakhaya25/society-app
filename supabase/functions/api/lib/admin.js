@@ -11,7 +11,7 @@ import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { maybeApplyHolds } from './adminmembers.js';
 import { RULES_VERSION, RULES_NEW, RULES_WAIT_FROM, rulesAccepted } from './rules.js';
-import { adminChangeWaits, propose, applyIfDue } from './guard.js';
+import { adminChangeWaits, propose, applyIfDue, bpFields } from './guard.js';
 import { cleanAwayUntil } from './proposals.js';
 
 export * from './adminauth.js';
@@ -111,8 +111,12 @@ export const adminSetAdmin = onCall(async (req) => {
       const c = await propose(sid, admin, { kind: 'admin', admin: { email: e, name: clean, role, ...(own !== null ? { bp: own } : {}) } });
       return { ok: true, waiting: true, applyAtMs: c.applyAtMs };
     }
-    // 2.89.0: with a BP number they are a member, so an earlier "I am not a member" (alone.js) is gone: clearing the number never brings it back.
-    await ref.set({ email: e, name: clean, role, ...(own !== null ? { bp: own } : {}), ...(own ? { notMember: null } : {}) }, { merge: true });
+    // 2.89.1: an earlier BP number is kept when it is cleared or changed (guard.js bpFields), read in the save.
+    await db().runTransaction(async (tx) => {
+      const now = (await tx.get(ref)).data();
+      if (!now) fail('This admin was removed a moment ago. Open the page again.');
+      tx.set(ref, { email: e, name: clean, role, ...bpFields(now, own, e !== admin.email) }, { merge: true });
+    });
     await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}${own ? `, own membership ${own}` : own === '' ? ', not a member' : ''}`);
     if (own) return { ok: true, bp: own };
   }

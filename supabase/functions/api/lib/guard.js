@@ -22,6 +22,20 @@ export function approversChangeWait(currentList) {
   return Array.isArray(currentList) && currentList.length > 0;
 }
 
+/**
+ * 2.89.1: what changes on an admin's record (cur) when their own BP number is set to bp ('' clears it; null leaves it as it is). The
+ * earlier number is kept (hadBp, never sent to a page): it stays their own membership for every "never your own membership" check, so
+ * nobody takes their own number off to confirm something about themselves. byOther: a different owner does it; when they clear it, the
+ * earlier numbers are let go too (two people then agree that it was never theirs). With a number they are a member, so an earlier
+ * "I am not a member" (alone.js) is gone, and clearing the number never brings it back.
+ */
+export function bpFields(cur, bp, byOther) {
+  if (bp == null) return {};
+  const had = (cur && Array.isArray(cur.hadBp) && cur.hadBp) || [], was = String((cur && cur.bp) || '').trim().toUpperCase();
+  const keep = !bp && byOther ? [] : [...new Set([...had, was])].filter((b) => b && b !== bp);
+  return { bp, ...(keep.length || had.length ? { hadBp: keep } : {}), ...(bp ? { notMember: null } : {}) };
+}
+
 /** Plain words for a change, used at the top of To do and in the log. */
 export function describe(c) {
   if (!c) return '';
@@ -50,7 +64,8 @@ export async function propose(sid, admin, change) {
 async function apply(sid, tx, s, c, who) {
   const ref = db().doc(`societies/${sid}`);
   if (c.kind === 'admin') {
-    tx.set(db().doc(`societies/${sid}/admins/${c.admin.email}`), { email: c.admin.email, name: c.admin.name, role: c.admin.role, ...(c.admin.bp != null ? { bp: c.admin.bp } : {}), ...(c.admin.bp ? { notMember: null } : {}) }, { merge: true }); // 2.89.0: notMember, as adminSetAdmin
+    const aRef = db().doc(`societies/${sid}/admins/${c.admin.email}`), cur = (await tx.get(aRef)).data() || {};
+    tx.set(aRef, { email: c.admin.email, name: c.admin.name, role: c.admin.role, ...bpFields(cur, c.admin.bp, c.byEmail !== c.admin.email) }, { merge: true });
   } else {
     const docs = await Promise.all(c.approvers.map((a) => tx.get(db().doc(`societies/${sid}/admins/${a.email}`))));
     if (docs.some((d) => !d.exists || d.data().role !== 'full')) {
