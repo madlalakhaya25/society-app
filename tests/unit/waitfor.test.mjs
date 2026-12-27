@@ -35,7 +35,7 @@ test('the WhatsApp text: the count, the total and the link, never a name, BP num
   assert.ok(!/BP-|P-\d|Thandi|Inventedson|@/.test(t), t);
   // The card on the page writes the same text (shell.js), and only from these counts.
   const shell = src('shell.js');
-  assert.match(shell, /shareWa\(waitText\(w, link, \(c\) => R\(c \/ 100\)\)\)/);
+  assert.match(shell, /shareWa\(waitText\(w, link, \(c\) => R\(c \/ 100\), who\)\)/);
 });
 
 test('every call that files a payment recorded by an admin refreshes the count, and each recording screen shows the card', () => {

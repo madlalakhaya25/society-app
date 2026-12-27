@@ -10,6 +10,7 @@ import { S, $, sp, full } from './state.js';
 import { run, toast, loadExtras, loadTodo } from './shell.js';
 import { askText, askSure, askChoice } from './todoitems.js';
 import { icon } from './ui.js';
+import { DEPUTY_MAY } from './adminux.js';
 import { renderTodo } from './todo.js';
 
 const SHOW_MS = 14 * 864e5;
@@ -19,10 +20,11 @@ const when = (ms) => fmtWhen(ms);
 export function guardHtml() {
   const c = S.soc.pendingChange, done = S.soc.recentChange;
   if (c) {
-    const what = c.kind === 'admin' ? `make <b>${esc(c.admin.name)}</b> (${esc(c.admin.email)}) a ${esc(c.admin.role)} admin` : `change who approves payouts to <b>${esc(c.approvers.map((a) => a.name).join(', '))}</b>`;
+    const deputy = c.kind === 'deputy'; // 2.103.0: gives no say over a family's money, so payouts go on (guard.js pausesPayouts)
+    const what = deputy ? `make <b>${esc(c.admin.name)}</b> (${esc(c.admin.email)}) a deputy: ${DEPUTY_MAY}` : c.kind === 'admin' ? `make <b>${esc(c.admin.name)}</b> (${esc(c.admin.email)}) a ${esc(c.admin.role)} admin` : `change who approves payouts to <b>${esc(c.approvers.map((a) => a.name).join(', '))}</b>`;
     const canConfirm = S.me.owner && c.byEmail !== S.me.email;
     return `<div class="card warnbox" role="alert"><h2 class="hic">${icon('warn')}A change is waiting</h2><p>${esc(c.by)} asked to ${what}. It takes effect on <b>${esc(when(c.applyAtMs))}</b> unless an admin stops it${(S.soc.owners || []).length > 1 ? ', or another owner confirms it sooner' : ''}.</p>
-      <p class="muted">Payouts are paused until then. If you did not expect this, stop it and phone ${esc(c.by)}.</p>
+      <p class="muted">${deputy ? 'Paying families goes on as normal.' : 'Payouts are paused until then.'} If you did not expect this, stop it and phone ${esc(c.by)}.</p>
       ${full() ? `<button class="btn bad" type="button" id="gc-stop">Stop this change</button>` : ''}${canConfirm ? `<button class="btn alt" type="button" id="gc-ok">I agree: make it now</button>` : ''}</div>`;
   }
   if (done && Date.now() - Number(done.atMs || 0) < SHOW_MS) return `<div class="card"><p class="muted" style="margin:0">Admins and payouts, ${esc(when(done.atMs))}: ${esc(done.text)}</p></div>`;

@@ -153,6 +153,11 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   admin can **mark a full admin away** until a day (at most 30 days ahead, More > Admins and PINs; it ends by itself after that day): the
   warnings and "stuck" then do not count that admin as one who can confirm. Only a count: an admin marked away still signs in and does
   everything. Admins only; never in a post.
+- **Who confirms payments** and **a deputy** (2.103.0, admins only, **the owner's decision of 27 Dec 2026**, "for now whilst we are fixing"): a
+  switch under More > Society settings, **off** until a super admin switches it on. While on, only a super admin confirms payments and top-ups;
+  other full admins still record and reject. Families are never slowed by it. The society owner can make a full admin a **deputy** (a super
+  admin too) under Admins and PINs: after 48 hours, any full admin can stop it before then. A deputy cannot add or remove admins. Never write
+  who the deputy is, and never in a post.
 - **Payments sent without signal** are kept on the phone and sent when the app is opened again (2.55.6). They count from the moment they
   reach us, not from when they were saved.
 - **An approved death request with a contribution stays approved** (2.55.6). A request that is not approved can be reported again.

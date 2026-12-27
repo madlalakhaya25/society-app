@@ -47,7 +47,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   doubleChecks/{P-a+P-b}             A possible double an admin decided: "both are real" (with why, and the bank line when needed) or one undone;
                                      or only robotNote (Claude's note, 2.8.0) while the pair is still open (no decision field). 2.37.0: a restore
                                      (payments.restored) makes it both-real and keeps what it said before in was { decision, undone, reason, by, at }
-  admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data only), bp (2.29.0:
+  admins/{email}                     Admin: name, role (full | limited), privacy acceptance, super (true: super admin, set by data, or a deputy the owner made: deputy { by, byEmail, at }, 2.103.0), bp (2.29.0:
                                      their own BP number when they are also a member, set by the owner; they never confirm or approve for it),
                                      pinHash, pv (PIN version: a new PIN signs out every phone), pinLink (2.29.0: the id of the one-time link to
                                      choose a new PIN after the owner reset it; never sent to a browser)
@@ -253,6 +253,13 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
   the step that switches it on (`notMember: true`) and set to null when a BP number is saved. `admins/{email}.hadBp` (2.89.1, `guard.bpFields`;
   never sent to a page): earlier BP numbers the admin cleared or changed themselves; still their own membership (`alone.ownBps`), and the
   statement is refused while any is kept; a different owner clearing `bp` empties it. A fix keeps the asker's as `askedHadBp`.
+- **Who confirms payments** (2.103.0, `adminSetConfirmBy`, More > Society settings; `confirmby.js`): `society.confirmBy` 'two' (or absent) or
+  'super', with `confirmBySet` { by, at, why? }, never sent to members. While 'super', only a super admin makes a payment confirmed
+  (`adminDecidePayment`, top-ups too, and `adminFixDecide` for a `restorePayment` fix). Recording, rejecting, other fixes and everything
+  about a family are as before.
+- **A deputy** (2.103.0, `adminSetDeputy`, the owner only): a full admin made a super admin: `admins/{email}.super` true and `deputy`
+  { by, byEmail, at }. Making one is a `pendingChange` of kind 'deputy' (48 hours, `guard.js`; the one kind that does not pause payouts);
+  stopping is at once. Claude never works for a deputy (`robot.bossOf`). Made limited, an admin loses `super` and `deputy`.
 - **Re-open** a rejected payment (back to "to check"). Undoing a confirmed payment is `adminUndoPayment`, as for full admins.
 - **Ask members to accept the updated rules** (2.27.0, `adminSetRulesVersion`, More > Privacy and rules): saves
   `rules.RULES_VERSION` (the version of the rules box the member page shows now: `2026-12-19` since 2.28.0, `2026-12-17` in 2.27.0;

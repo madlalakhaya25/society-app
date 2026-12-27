@@ -125,6 +125,18 @@ const CHECK_WORDS = { 'Claimant cellphone differs from login cellphone': "Report
 export const checkWords = (t) => CHECK_WORDS[String(t || '').trim()] || t;
 /** Item 15: one word for each admin role ("limited admin", never "Helper"). */
 export const roleWord = (role) => (role === 'full' ? 'Full admin' : 'Limited admin');
+/**
+ * 2.103.0: the words next to an admin on Admins and PINs: a deputy (a super admin the owner made, admin.js adminSetDeputy), the super admin
+ * set by data, or the plain role. a: the admin's record.
+ */
+export const adminWord = (a) => (a && a.role === 'full' && a.super === true ? (a.deputy ? 'Full admin, deputy' : 'Super admin') : roleWord(a && a.role));
+/** What a deputy may do, in one line (the waiting change at the top of To do). */
+export const DEPUTY_MAY = 'a super admin, who can confirm payments, confirm alone while that switch is on, and change the society settings';
+/** What the owner may do with this admin: 'make' a deputy, 'stop' it, or '' (a limited admin, an owner). owners: society.owners. */
+export function deputyStep(a, owners = []) {
+  if (!a || a.role !== 'full' || (owners || []).some((x) => String(x).toLowerCase() === String(a.email || '').toLowerCase())) return '';
+  return a.super === true ? 'stop' : 'make';
+}
 
 /** Item 19: closing removed members only before 23 Dec 2026 (2.55.6): an old closed contribution says so, next to "removed". */
 export const REMOVE_ENDED = '2026-12-23';

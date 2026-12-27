@@ -20,7 +20,7 @@ const hadOf = (a) => (Array.isArray(a.hadBp) && a.hadBp.length ? { hadBp: a.hadB
 /**
  * The calling admin for this society, checked against the admins list on every call.
  * robot: this action lets Claude (the robot, robot.js) call it; every other action refuses the robot.
- * admin.super: a full admin marked super: true on their admin record (set by data only; adminsuper.js).
+ * admin.super: a full admin marked super: true on their admin record (the owner, set by data, or a deputy: admin.js adminSetDeputy; adminsuper.js).
  * admin.alone (2.89.0): this super admin confirms alone now (alone.js); only set while the society's setting is on.
  */
 export async function asAdmin(req, sid, { full = false, popia = true, robot = false } = {}) {

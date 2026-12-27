@@ -4,7 +4,8 @@
 import { call, admin, db, collection, query, where, getDocs } from './backend.js';
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { popiaView } from './app.js';
-import { $, S, sp, full, aloneNow } from './state.js';
+import { $, S, sp, full, superAdmin, aloneNow } from './state.js';
+import { superOnly } from './confirmby.js'; // 2.103.0
 import { NAV_GROUP, toPayCount, waitsInLine } from './adminnav.js';
 import { emptyState, loadingState, fieldError, showFail } from './ui.js';
 import { flushUndo, todoCount, otherCount, updateTitle, claimCheck } from './todo.js';
@@ -63,8 +64,9 @@ async function readWaiting() {
 export function waitCard(w) {
   if (!w || !w.n) return '';
   const link = todoLink({ origin: location.origin, path: location.pathname, sid: S.sid, many: (S.societies || []).length > 1 });
-  return `<div class="card waitc"><p><b>${w.n} ${w.n === 1 ? 'payment' : 'payments'} (${esc(R(w.cents / 100))})</b> you recorded or changed ${w.n === 1 ? 'waits' : 'wait'} for a different admin to check.</p>
-    <a class="btn wa" href="${esc(shareWa(waitText(w, link, (c) => R(c / 100))))}" target="_blank" rel="noopener">Ask an admin on WhatsApp</a></div>`;
+  const who = superOnly(S.soc) && !superAdmin() ? 'super' : 'different'; // 2.103.0
+  return `<div class="card waitc"><p><b>${w.n} ${w.n === 1 ? 'payment' : 'payments'} (${esc(R(w.cents / 100))})</b> you recorded or changed ${w.n === 1 ? 'waits' : 'wait'} for a ${who} admin to check.</p>
+    <a class="btn wa" href="${esc(shareWa(waitText(w, link, (c) => R(c / 100), who)))}" target="_blank" rel="noopener">Ask an admin on WhatsApp</a></div>`;
 }
 /** Where a screen shows the card after this admin recorded payments on this visit (filled in again when the count is read). */
 export const waitSlot = () => `<div data-waitbox>${S.recorded ? waitCard(S.waitMine) : ''}</div>`;
@@ -210,17 +212,20 @@ const withDoubles = (dbl) => ({ doubles: dbl ? dbl.open : [], copies: (dbl && db
 /** What waits (the first wave, 2.78.0): every list of To do except the possible doubles, oldest first. */
 async function readLists() {
   const list = (coll, ...w) => getDocs(query(collection(db, sp() + '/' + coll), ...w)), none = () => null;
-  const [a, r, ph, p, c, k, n, f] = await Promise.all([
+  const [a, r, ph, p, c, k, n, f, adm] = await Promise.all([
     list('approvals', where('status', '==', 'waiting')),
     list('requests', where('status', 'in', ['pending', 'approved', 'disputed'])),
     // "Phone the family" (2.17.0): name holds and requests not accepted for the names, until an admin has phoned (phonedDone).
     // 2.55.6: any request that was not approved too. Full admins only: a limited admin never gets the family's number.
     ...(!full() ? [] : [list('requests', where('phoneOpen', '==', true)).catch(none),
       list('payments', where('status', '==', 'to-check')), list('codeRequests', where('status', '==', 'waiting')), list('creditChanges', where('status', '==', 'to-check')),
-      list('cellChanges', where('status', '==', 'to-check')).catch(none), list('fixes', where('status', 'in', ['to-check', 'running'])).catch(none)]),
+      list('cellChanges', where('status', '==', 'to-check')).catch(none), list('fixes', where('status', 'in', ['to-check', 'running'])).catch(none),
+      // 2.103.0: only while super admins alone confirm payments: the admins, so a card can say when nobody may confirm it (confirmby.js).
+      superOnly(S.soc) ? list('admins').catch(none) : null]),
   ]);
   const ms = (v) => (v && v.toMillis ? v.toMillis() : 0), rows = (x, by) => (x ? x.docs.map((d) => d.data()).sort((m, q) => ms(m[by]) - ms(q[by])) : []);
   const payments = rows(p, 'receivedAt');
+  S.admins = adm ? adm.docs.map((d) => d.data()) : null;
   // 2.78.0: a slip is kept in memory only while its payment waits (one that was decided is dropped), and the waiting count is fresh.
   if (p) { slips.keepOnly(payments.map((x) => x.file)); S.waitMine = waitingMine(payments, S.me.email, aloneNow()); }
   return { approvals: rows(a, 'submittedAt'), requests: rows(r, 'receivedAt'), phone: rows(ph, 'receivedAt'), payments, codes: rows(c, 'at'), credits: rows(k, 'at'), cells: rows(n, 'at'), fixes: rows(f, 'at') };

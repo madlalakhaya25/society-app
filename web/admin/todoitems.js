@@ -20,7 +20,8 @@ import { nameWords } from './names.js';
 import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { changeCard, alsoRows, sameNameRows, noWaitNow } from './famchange.js';
 import { planHtml, sourceText, topUpCardHtml } from './record.js';
-import { S, $, full, superAdmin, aloneNow } from './state.js';
+import { S, $, full, superAdmin, aloneNow, confirmOff } from './state.js';
+import { nobodyFor, confirmFixBlock, NOBODY } from './confirmby.js'; // 2.103.0
 import { icon, clearStop } from './ui.js';
 import { payerCheckLine } from './flags.js';
 import { fixTwo, asksOther, tapTwice } from './adminnav.js';
@@ -255,8 +256,11 @@ const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt s
  * payment Claude recorded for them, or the admin who changed the amount. The card says so instead of offering the slide, and since
  * 2.27.2 the payment is not held for this admin just by being shown or touched, so another admin can confirm it.
  * 2.89.0: not for a super admin who confirms alone now (state.js aloneNow): the slide shows, with a note (aloneNote).
+ * 2.103.0: first "Who confirms payments" (state.js confirmOff): every payment, for a full admin who is not a super admin.
  */
-export const confirmBlocked = (x) => (S.me && S.me.email ? cardBlock(S.me.email, x, aloneNow()) : '');
+export const confirmBlocked = (x) => (S.me && S.me.email ? confirmOff() || cardBlock(S.me.email, x, aloneNow()) : '');
+/** 2.103.0: while only super admins confirm payments and none of them may confirm this one now (S.admins: shell.js), its card says so. */
+const nobodyNote = (x) => (S.admins && nobodyFor(S.soc, S.admins, x) ? `<p class="msg warn">${esc(NOBODY)}</p>` : '');
 /** 2.89.0: the note over the slide when only the setting lets this admin confirm it: why it would wait otherwise. */
 const aloneNote = (x) => (aloneNow() && cardBlock(S.me.email, x) ? '<p class="msg infonote">You confirm this one alone: normally a different admin would. It is kept in the log as confirmed alone by a super admin.</p>' : '');
 /**
@@ -454,10 +458,11 @@ function payActions(x, i) {
   if (l.length === 1) return linkBtn(l[0].link) + reject.replace('btn bad', 'btn alt') + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
   if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
   const blocked = confirmBlocked(x);
-  if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`
+  if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>` + nobodyNote(x)
     + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '')
     + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as super admin (you are responsible)</button>` : ''); // 2.85.2
-  return reject + aloneNote(x) + swipe('pay', i, 'confirmed', 'Slide to confirm');
+  const none = nobodyNote(x); // 2.103.0: about this super admin's own membership, and no other super admin: no slide that fails
+  return none ? reject + none : reject + aloneNote(x) + swipe('pay', i, 'confirmed', 'Slide to confirm');
 }
 /**
  * 2.82.0: "Withdraw my recording" on a payment this admin recorded (or Claude recorded for them) that still waits for its first check
@@ -733,6 +738,8 @@ export async function decideCredit(i, ok) {
     S.todo.credits = S.todo.credits.filter((c) => c.no !== x.no); toast(ok ? `Done${r.usedFor && r.usedFor.length ? ': paid ' + r.usedFor.join(', ') + ' from it' : ''}` : 'Rejected', 'done'); renderTodo(); updateTitle();
   }, (e) => toast(e));
 }
+/** Approve (or Run again) on a fix. 2.103.0: one that makes a payment confirmed again (a restore) follows "Who confirms payments": the sentence. */
+const approveBtn = (x, i, words) => { const off = confirmFixBlock(S.soc, S.me, x.kind); return off ? `<p class="msg infonote">${esc(off)} This would make a payment confirmed again.</p>` : `<button class="btn" type="button" data-fix="${i}" data-ok="1">${words}</button>`; };
 /** 2.89.0: on a cellphone change or a fix this super admin asked for and may confirm alone now. */
 const ALONE_ASK = '<p class="muted">You asked for this. You may confirm it alone: "Super admin confirms alone" is on. It is kept in the log.</p>';
 /**
@@ -771,9 +778,10 @@ export function fixCard(x, i) {
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Reject.</p>` : '';
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
   if (x.status === 'running') return stuckFixCard(x, i);
+  const yes = approveBtn(x, i, 'Approve');
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
-    ${own ? ALONE_ASK : ''}${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must approve it.</p>' : `<button class="btn" type="button" data-fix="${i}" data-ok="1">Approve</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${own ? ALONE_ASK : ''}${mine ? `<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different ${confirmFixBlock(S.soc, null, x.kind) ? 'super' : 'full'} admin must approve it.</p>` : `${yes}<button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 /**
  * 2.55.13: a fix being made by an admin (status running). Under 2 minutes: someone is making it now. After that it stopped part way
@@ -785,7 +793,7 @@ function stuckFixCard(x, i) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`], ['Being made by', `${x.runBy || 'an admin'}${at ? ` · ${fmtWhen(x.runAt)}` : ''}`]])}
     ${busy ? '<p class="muted">Another admin is making this right now. Open To do again in a few minutes.</p>'
     : `<p class="msg warn">This stopped while it was being made. Look at the activity log and the records first. If it was made, choose Reject (nothing changes). If it was not, choose Run again.</p>
-    <button class="btn" type="button" data-fix="${i}" data-ok="1">Run again</button><button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${approveBtn(x, i, 'Run again')}<button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
 /**
  * Approve (tap twice: it is done at once, as the asker's own action) or Reject (with why; 2.56.1: was "Not accepted"). 2.34.0: a paid date or a proof
