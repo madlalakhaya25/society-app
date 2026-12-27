@@ -110,7 +110,7 @@ const ACTIONS = {
   adminProblems, // 2.64.0: Errors and slow calls (errlog.js), super admins
   // 2.84.0: Claude proposes a fix (the robot only), a full admin accepts it, a different full admin confirms it (adminproposals.js).
   adminProposalAdd: admin.adminProposalAdd, adminProposals: admin.adminProposals, adminProposalOpen: admin.adminProposalOpen, adminProposalDecide: admin.adminProposalDecide,
-  adminProposalPutBack: admin.adminProposalPutBack, adminClaudeDid: admin.adminClaudeDid, adminProposalSwitch: admin.adminProposalSwitch,
+  adminProposalPutBack: admin.adminProposalPutBack, adminClaudeDid: admin.adminClaudeDid, adminHoldClues: admin.adminHoldClues, adminProposalSwitch: admin.adminProposalSwitch,
   adminUntieHand: admin.adminUntieHand, // 2.85.0: untie a bank line from money added by hand (a super admin asks, a second admin approves)
   // 2.84.2: Claude leaves flags for the admins (the robot only), full admins and Claude read them, a full admin (a person) dismisses one.
   adminFlagAdd: admin.adminFlagAdd, adminClaudeFlags: admin.adminClaudeFlags, adminFlagDismiss: admin.adminFlagDismiss,

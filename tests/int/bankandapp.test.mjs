@@ -56,3 +56,16 @@ test('What Claude did: the confirmed proposal with its Put back, and the change 
   assert.doesNotMatch(JSON.stringify(r), /@test\.local/);
   assert.match(await errOf(R.call('adminClaudeDid', { sid: SID })), /Claude \(the robot\) cannot do this/);
 });
+
+test('Check first: an unrecorded bank line and an undone payment of a member on hold, by number only; Claude is refused', async () => {
+  assert.deepStrictEqual((await A.call('adminHoldClues', { sid: SID })).list, [], 'nobody is on hold yet');
+  const m = (bp, more) => ({ bp, name: 'Made', surname: 'Bankapptest', cell: `082000${bp.slice(3)}`, status: 'active', joinedAt: new Date('2026-10-01'), regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, credit: 0, family: [], ...more });
+  const undoneAt = new Date(Date.now() - 2 * 864e5), onHold = { since: new Date('2026-12-16T08:00:00Z'), callId: 'L-9001' };
+  await seed({ [`${S}/members/BP-9002`]: m('BP-9002', { onHold }), [`${S}/members/BP-9003`]: m('BP-9003'),
+    [`${S}/payments/P-9010`]: { no: 'P-9010', bp: 'BP-9002', member: 'Made Bankapptest', amount: 75, items: ['L-9001'], paidOn: '2026-12-03', status: 'undone', method: 'EFT', receivedAt: new Date('2026-12-03T08:00:00Z'), undoneAt, undoneBy: 'Admin A', undoneByEmail: E.a, undoneReason: 'made up', undoOwes: ['L-9001'] } });
+  await A.call('adminSaveBankLines', { sid: SID, statement: { from: '2026-11-01', to: '2026-11-30', opening: 850, closing: 1000, issues: [],
+    lines: [{ d: '2026-11-05', in: 75, out: 0, fee: 0, bal: 925, desc: 'PAYMENT RECEIVED BP9002 MADEUP' }, { d: '2026-11-06', in: 75, out: 0, fee: 0, bal: 1000, desc: 'PAYMENT RECEIVED BP9003 MADEUP' }] } });
+  const { list } = await A.call('adminHoldClues', { sid: SID });
+  assert.deepStrictEqual(list.map((c) => [c.bp, c.lines, c.undone.map((p) => [p.no, p.amount])]), [['BP-9002', [{ d: '2026-11-05', amount: 7500 }], [['P-9010', 75]]]], 'not BP-9003, who is not on hold');
+  assert.match(await errOf(R.call('adminHoldClues', { sid: SID })), /Claude \(the robot\) cannot do this/);
+});

@@ -9,6 +9,8 @@ import { holdMsg } from './remindmsg.js'; // the WhatsApp words (pure, tested th
 import { S, $, full } from './state.js';
 import { run, toast, loadExtras, empty, twoStep } from './shell.js';
 import { renderTodo, isOpen, wireFolds } from './todo.js';
+import { clueSlot } from './flags.js';
+import { paintClues } from './holdclue.js'; // 2.106.0: Check first
 
 const rowsNow = () => (S.extra && S.extra.more && S.extra.more.holds) || [];
 const day = (d) => (d ? fmtDate(new Date(d + 'T12:00:00+02:00')) : '');
@@ -28,6 +30,7 @@ const linkBit = (r) => (r.kind === 'leave' || !full() ? '' : S.payLinks[r.bp]
   ? `<p class="msg ok">Their own pay link is in the message. It works until ${esc(fmtDate(new Date(S.payLinks[r.bp].until)))}, for one proof.</p>`
   : `<button class="btn alt" type="button" data-hpl="${esc(r.bp)}">Add their own pay link</button>`);
 const card = (r) => `<div class="card">${r.kind === 'silent' ? '' /* its row says it */ : `<h3>${esc(r.n)} ${esc(r.s)}</h3><p class="muted">${esc(r.bp)} · owes ${R(r.amount)} that is late</p>`}
+  ${clueSlot(r.bp)}
   ${r.kind === 'leave' ? `<p>${r.ready ? 'The 7 days are over: you can confirm it.' : `You can confirm from ${esc(day(r.confirmFrom))}.`}${r.credit > 0 ? ` ${R(r.credit)} paid ahead is to be given back.` : ''}</p>` : ''}${r.until ? `<p>Day: ${esc(day(r.until))}</p>` : ''}
   ${r.told ? `<p class="msg ok">Contacted by ${esc(r.told)}</p>` : ''}
   ${r.kind === 'stay' ? '' : `${wa(r.c, '') ? `${linkBit(r)}<a class="btn alt" target="_blank" rel="noopener" data-htold="${esc(r.bp)}" href="${esc(wa(r.c, holdMsg({ ...r, link: S.payLinks[r.bp] })))}">WhatsApp them</a>` : '<p class="muted">No cellphone number on file.</p>'}
@@ -55,7 +58,7 @@ function answers(r) {
 
 /** One member with no choice yet: a short row that opens to the card. The ones already contacted come last (pledge.js). */
 const quietRow = (r) => `<details class="acc req" data-fold="h:${esc(r.bp)}" data-hq="${esc(`${r.bp} ${r.n} ${r.s} ${r.c}`.toLowerCase())}"${isOpen('h:' + r.bp, false) ? ' open' : ''}><summary><span class="srq"><span class="srqh"><b>${esc(r.bp)}</b> · ${esc(nameCase(`${r.n} ${r.s}`))}</span>
-  <small class="srqs"><span>owes ${R(r.amount)} that is late${r.owes > 1 ? ` (${r.owes} contributions)` : ''}</span>${r.helped === 0 ? ' <span class="chip warn">Phone them</span>' : ''}${r.told ? ' <span class="chip ok">Contacted</span>' : ''}</small></span></summary>${card(r)}</details>`;
+  <small class="srqs"><span>owes ${R(r.amount)} that is late${r.owes > 1 ? ` (${r.owes} contributions)` : ''}</span>${r.helped === 0 ? ' <span class="chip warn">Phone them</span>' : ''}${r.told ? ' <span class="chip ok">Contacted</span>' : ''}${clueSlot(r.bp, true)}</small></span></summary>${card(r)}</details>`;
 /** "No choice yet": how many still to contact, the search box (more than 10 members) and the rows. */
 function quietHtml(mine) {
   const told = mine.filter((r) => r.told).length;
@@ -80,6 +83,7 @@ function filterRows(box) {
 }
 export function holdsWire(box) {
   wireFolds(box); // what is open stays open after a save
+  paintClues(box);
   const q = $('hold-q');
   if (q) { q.value = S.holdQ || ''; q.oninput = () => { S.holdQ = q.value; filterRows(box); }; filterRows(box); }
   const at = (bp) => rowsNow().find((r) => r.bp === bp) || {};
