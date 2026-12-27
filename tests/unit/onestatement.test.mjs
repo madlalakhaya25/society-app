@@ -271,7 +271,7 @@ const RECORDS = {
 test('the review of #362 (1): a payment is never named by a person here, nor on an app payment\'s line by anyone: no bank proof from one admin', async () => {
   await assert.rejects(adminSettleLines(as(B, { lines: [{ key: KP, payNos: ['P-0001'], note: 'In the bank' }] })), /cannot be named on an app payment's line/);
   await assert.rejects(adminSettleLines(robot({ lines: [{ key: KP, payNos: ['P-0001'] }] })), /cannot be named on an app payment's line/);
-  await assert.rejects(adminSettleLines(as(B, { lines: [{ key: LINES[0].key, payNos: ['P-0001'], bp: 'BP-0001' }] })), /Tie a bank line to a payment in Bank and fixes/);
+  await assert.rejects(adminSettleLines(as(B, { lines: [{ key: LINES[0].key, payNos: ['P-0001'], bp: 'BP-0001' }] })), /Tie a bank line to a payment in Bank and app/);
   // Mixed with a note: nothing is saved.
   await assert.rejects(adminSettleLines(as(B, { lines: [{ key: LINES[4].key, note: 'Bank interest' }, { key: KP, payNos: ['P-0001'] }] })), /Nothing was saved/);
   assert.strictEqual(SL(KP), undefined);

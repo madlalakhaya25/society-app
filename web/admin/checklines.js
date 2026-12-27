@@ -88,7 +88,7 @@ export const WHAT_TO_DO = Object.freeze({
   // 2.55.13: a family paid more than its contribution collected now (usually a payment undone after the family was paid).
   paidOut: 'Open the support request and the contribution (Money): which payment was undone after the family was paid? The family keeps what they received. Tell the owner: the gap is covered by the fund or by members who still owe that contribution. Ask a developer before changing anything.',
   parts: 'A super admin: Other tools (super admin), at the end of this page, Part payments: type the member number and tap Check part payments. It counts them again from the confirmed payments and saves only after you look. A payment undone by hand: ask a developer.',
-  statement: 'The bank has money the app does not have, or the app has money the bank does not have. Each side must be R50 or less: R1,000 each way is not R0. Open the statement in Money, Bank and fixes: it shows what makes up the gap, line by line, by what you must do. If its lines are not saved, upload the statement there.',
+  statement: 'The bank has money the app does not have, or the app has money the bank does not have. Each side must be R50 or less: R1,000 each way is not R0. Open the statement in Money, Bank and app: it shows what makes up the gap, line by line, by what you must do. If its lines are not saved, upload the statement there.',
   bank: 'On the statement they are under Confirm, Match or Put right, or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": find it on the bank statement, then use its row in Approvals. On a confirmed payment one full admin taps Accept and a different full admin taps Confirm; on a payment still waiting for a check, tap Yes. Not seen takes the mark off.',
   outside: 'These records were changed straight in the database, not in the app, so no second admin saw it and the activity log may not say it. Ask who made this change and why. If nobody knows, tell the owner today. A change stays on this list for 7 days.',
   backup: 'Tell the owner: open the backup script in Google Apps Script, look at its last runs, and run it once by hand. A super admin sees the last backup in More, App health.',
@@ -142,7 +142,7 @@ export function itemOf(id, c) {
   return { id, head: [who, head].filter(Boolean).join(' · '), sub, facts: [...(v.facts || []), ...(whole ? [['Found', nice(raw)]] : [])], go: itemGo(id, c) };
 }
 /** The start of a direction in words to a page (the server's old case texts, put right by casetext.js newNames). */
-const DIRECTION = /^(?:Checks on all records|Bank and fixes|Approvals|Open (?:Money|the))\b/;
+const DIRECTION = /^(?:Checks on all records|Bank and (?:app|fixes)|Approvals|Open (?:Money|the))\b/;
 /** Cut at a word, with "…", when longer than n letters. */
 const cut = (t, n) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '')}…`);
 

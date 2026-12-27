@@ -73,7 +73,7 @@ export function wireLook(again) {
     $('bg-lookbox').querySelectorAll('[data-lookback]').forEach((b) => { b.onclick = async () => {
       const x = rows[Number(b.dataset.lookback)]; if (!x) return;
       if (!(await askSure(`Put back the tie of ${x.no} to the line of ${day(x.tied.d)}? ${x.no} is then free for the line of ${day(x.better.d)}. No money moves.`, 'Put back'))) return;
-      run('adminTiePutBack', { key: x.tied.key }, 'Saving…').then(() => { toast('Put back. Tap Tie now in Bank and fixes, or the app ties it tonight.', 'done'); again(); }, (e) => toast(e));
+      run('adminTiePutBack', { key: x.tied.key }, 'Saving…').then(() => { toast('Put back. Tap Tie now in Bank and app, or the app ties it tonight.', 'done'); again(); }, (e) => toast(e));
     }; });
     $('bg-lookbox').querySelectorAll('[data-lookmove]').forEach((b) => { b.onclick = async () => {
       const x = rows[Number(b.dataset.lookmove)]; if (!x) return;

@@ -110,7 +110,7 @@ export const adminBookOutSuggest = onCall(async (req) => {
     if (x && x.kind === IN_KIND) {
       const c = cleanIn(x, mo.cleanReason(x.reason, { robot: !!admin.robot }), mo.hash8);
       if (c.error) { refused.push({ i, why: c.error }); continue; }
-      if (!(await db().doc(`${S(sid)}/bankLines/${c.row.items[0].key}`).get()).exists) { refused.push({ i, id: c.row.id, why: `bank line ${mo.shortKey(c.row.items[0].key)} is not saved: upload the statement in Bank and fixes first.` }); continue; }
+      if (!(await db().doc(`${S(sid)}/bankLines/${c.row.items[0].key}`).get()).exists) { refused.push({ i, id: c.row.id, why: `bank line ${mo.shortKey(c.row.items[0].key)} is not saved: upload the statement in Bank and app first.` }); continue; }
       const was = await saveRow(sid, admin, c.row);
       if (was) skipped.push({ id: c.row.id, status: was }); else saved.push(c.row.id);
       continue;

@@ -41,6 +41,9 @@ import { tiesToLook } from './tielook.js';
 import { loadMemory, memoryLearnTies, memoryUnlearnTie } from './adminpayers.js';
 import { cleanEvidence } from './bankrepair.js';
 import { withHints } from './stmthints.js';
+import { withFits } from './rowfit.js';
+import { KEEP_MS } from './kept.js';
+import { same } from './same.js';
 import { cashFeeSync } from './admincashfee.js';
 import { copyOf, copyLines, copyLinesOf, mayTake, takeOver, fromOf, handBack } from './undoneline.js';
 
@@ -300,14 +303,35 @@ export function gapOn(d, s, rec) {
     deposits: d.deposits, depositKey: d.depKey, outLines: d.outLines, members: withFullCredit(d.members, d.credits), payers: d.ppl.payers, people: d.ppl.people,
     noAuto: new Set(d.lines.filter((l) => l.noAuto).map((l) => l.key)), memory: d.ppl.memory, autoOff: !d.auto, handLines: d.lines.filter(handTied) });
 }
+/** What gapData and statementList read: a change in any of them is read again. */
+const READS = ['bankStatements', 'bankLines', 'statementLines', 'deposits', 'payments', 'ledger', 'requests', 'others', 'bankOut', 'members', 'credits', 'payers', 'payerMemory'];
+const PATHS = ['stats/statements', 'stats/roster'];
+const keptNow = new WeakMap();
+/**
+ * The records, with the sides of each statement as they are now: { list, recs, data, before: Map(statement id => sides) }. 2.105.0, for
+ * the effect of a proposal. Bank vs app reads about ten whole collections, so what was read is used again while the database's stamp of
+ * them is the same (doc_stamp, as kept.js). A stamp the store cannot give means a fresh read each time. Never change what it returns.
+ * 2.106.0: the page itself and "If you do this" read it too (bankeffect.js), so opening a row does not read everything again.
+ */
+export async function bankNow(sid, society) {
+  const d = db(), auto = autoOn(society);
+  let stamp = null;
+  if (typeof d.rpc === 'function') { try { stamp = await d.rpc('doc_stamp', { parents: READS.map((c) => `${S(sid)}/${c}`), paths: PATHS.map((p) => `${S(sid)}/${p}`) }); } catch { stamp = null; } }
+  const k = keptNow.get(d);
+  if (stamp && k && k.sid === sid && k.auto === auto && Date.now() - k.at < KEEP_MS && same(k.stamp, stamp)) return k.now;
+  const [{ list, recs }, data] = await Promise.all([statementList(sid), gapData(sid, auto)]);
+  const now = { list, recs, data, before: new Map() };
+  if (stamp) keptNow.set(d, { sid, auto, stamp, at: Date.now(), now }); else keptNow.delete(d);
+  return now;
+}
 /** Bank vs app for one statement, as the page shows it. */
 export async function gapFor(sid, id, society = null) {
-  const auto = autoOn(society || await societyOf(sid));
-  const { list, recs } = await statementList(sid);
+  const soc = society || await societyOf(sid), auto = autoOn(soc);
+  const bank = await bankNow(sid, soc), { list, recs } = bank;
   const s = id ? list.find((x) => `${x.from}_${x.to}` === id) : list[0];
   const statements = list.slice(0, 24).map((x) => ({ id: `${x.from}_${x.to}`, from: x.from, to: x.to, lines: (recs.find((r) => r.id === `${x.from}_${x.to}`) || {}).count || 0 }));
   if (!s) return { statements, gap: null };
-  const d = await gapData(sid, auto), { lines, ties, deposits, payments, members, depKey } = d;
+  const d = bank.data, { lines, ties, deposits, payments, members, depKey } = d;
   const gap = gapOn(d, s, recs.find((r) => r.id === `${s.from}_${s.to}`)), byKey = new Map(lines.map((l) => [l.key, l]));
   // Claude's suggestions, kept on the lines (adminTieAsk): shown as "Suggested by Claude", with its reason, in the likely group. Only
   // while every line of the suggestion is still free (not tied, noted or recorded).
@@ -350,6 +374,8 @@ export const adminBankGap = onCall(async (req) => {
   const gap = forScreen(r.gap, admin.robot, r.byKey, r.noAuto, r.auto);
   // 2.92.4 (one statement, one list): "Paid twice?" and "Odd amount" on Say who paid rows (stmthints.js; words only, no money moves).
   if (gap) gap.groups = withHints(gap.groups, r.members, society || {});
+  // 2.106.0: how sure each line is and who else it could be (rowfit.js; words only). Never to Claude: it suggests from the numbers itself.
+  if (gap && !admin.robot) Object.assign(gap, withFits(gap, r.gap.match));
   // 2.88.2: a likely tie whose line or payment is already asked says so (no tick box on the page; adminTieAsk refuses it too).
   if (gap && !admin.robot) {
     const busy = await waitingTies(sid);
@@ -550,7 +576,7 @@ async function tieOfPayment(sid, no) {
   if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
   const ties = (await ledger.readAll(db().collection(`${S(sid)}/statementLines`), 'key', 'statement lines')).map((x) => x.data()).filter((t) => LINE_KEY.test(String(t.key || '')) && (t.payNos || []).includes(no));
   if (!ties.length) fail(`No bank line is tied to ${no}.`);
-  if (ties.length > 1) fail(`${no} has ${ties.length} bank lines. Put them back one at a time in Bank and fixes.`);
+  if (ties.length > 1) fail(`${no} has ${ties.length} bank lines. Put them back one at a time in Bank and app.`);
   if (ties[0].pendingTopUp) fail(`That bank line is held for top-up ${ties[0].pendingTopUp}, waiting for a check. Decide it first.`);
   return ties[0];
 }

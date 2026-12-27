@@ -128,12 +128,6 @@ export const keysHtml = () => `<details class="card fold" id="bg-keys"><summary>
 /** What the dry run found, in words. */
 export const keysWords = (r) => `${r.add} ${r.add === 1 ? 'deposit gets its key' : 'deposits get their key'}. ${r.have} already ${r.have === 1 ? 'has it' : 'have it'}. ${r.left} ${r.left === 1 ? 'is' : 'are'} not on a saved statement yet.`;
 
-/**
- * 2.103.0: the head of Bank and fixes while the bank or the app has more (pure): both sides, each with its amount, red when it is over
- * R50. Only one number, one side taken off the other, looked fine while money was missing both ways. sides: cents, from the server.
- */
-export const sidesHtml = (sides, money) => `<div class="strows">${[['The bank has more', sides.bankMore], ['The app has more', sides.appMore]]
-  .map(([l, v]) => `<div class="urow"><span>${l}</span><b class="bgside${v > 5000 ? ' stbad' : ''}">${money(v)}</b></div>`).join('')}</div><p class="muted bxsmall">Each side must be R50 or less.</p>`;
 
 /**
  * Bank vs app with nothing apart (2.80.0): "Bank and app agree" with the bead diamond (mark) only when nothing is left to fix. Groups

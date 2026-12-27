@@ -41,7 +41,7 @@ async function backJourneys(make, tok) {
   const { pg: a, calls } = await adminPage();
   await pair(a, 'inbox', 'Approvals', 'payers', 'Approvals'); // was Money
   await pair(a, 'ledger', 'Money ledger', 'quick', 'Money ledger'); // was Money
-  await pair(a, 'bankgap', 'Bank and fixes', 'fixmoney', 'Bank and fixes'); // was Money
+  await pair(a, 'bankgap', 'Bank and app', 'fixmoney', 'Bank and app'); // was Money
   await pair(a, 'more', 'More', 'log', 'More');
   // Back twice: on the page, then the phone's. The second one never goes forward again.
   await go(a, 'find'); await seen(a, '#fq'); await go(a, 'calls'); await h1(a, 'Money'); await go(a, 'ledger'); await h1(a, 'Money ledger');
@@ -217,7 +217,7 @@ async function laptopBack(make) {
   for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#wk-tiles', 'This week'], ['errors', '#hl-problems[open]', 'App health at Errors and slow calls (2.91.2)'], ['usage', '#hl-numbers[open]', 'App health at the owner\'s numbers (2.91.2)'],
     ['problems', '#hl-problems[open]', 'App health at Errors and slow calls'], ['storage', '#hl-storage[open]', 'App health at Storage and backups'], ['notice', '#fm-notice[open]', 'Society settings at Member notice (2.91.2)'], ['helpcell', '#fm-help[open]', 'Society settings at Help number (2.91.2)'], ['waiting', '#wf-go', 'Society settings'], ['ideas', '#out', 'More'], ['tools', '#fm', 'Fix the money (2.41.0, was Repair tools)'],
     ['nightcheck', '#fm .ckhead #fm-run', 'Checks on all records, with Run it now (2.92.6: the Nightly check page is folded in)'], ['othertools', '#fm-tools[open] #t-ro', 'the Other tools fold on Checks on all records (2.92.6)'],
-    ['bank', '#mc-fold[open]', 'Bank and fixes at Totals and Excel (2.92.4)'], ['moneycheck', '#mc-fold[open]', 'Bank and fixes at Totals and Excel (2.92.4)'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
+    ['bank', '#mc-fold[open]', 'Bank and app at Totals and Excel (2.92.4)'], ['moneycheck', '#mc-fold[open]', 'Bank and app at Totals and Excel (2.92.4)'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
     ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#od[open]', 'the old deposits typed by hand, on This statement (2.92.8)'],
     ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {
     await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);

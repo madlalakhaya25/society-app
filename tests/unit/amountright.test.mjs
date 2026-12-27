@@ -133,7 +133,7 @@ test('Bring it back: Restore for a copy (super admins), Re-open for the rest; no
   assert.match(src('supabase/functions/api/lib/restore.js'), /Only a payment undone as a copy can be restored/, 'the words Bring it back reads');
 });
 
-test('Money out takes money in with no member from Bank and fixes; Reject holds "I recorded this by mistake"', () => {
+test('Money out takes money in with no member from Bank and app; Reject holds "I recorded this by mistake"', () => {
   assert.deepStrictEqual(inRow({ keys: [KEY], amount: 1865 }, 'bank interest'), { kind: 'moneyIn', lineKey: KEY, amount: 18.65, reason: 'bank interest' });
   assert.strictEqual(inRow({ keys: [KEY, KEY], amount: 1865 }, 'x'), null);
   assert.strictEqual(inRow({ keys: [KEY], amount: -500 }, 'x'), null);

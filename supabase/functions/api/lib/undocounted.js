@@ -72,7 +72,7 @@ export function countedPlan(prop, f = {}) {
     if (isCash(p)) return hand(`${p.no} is cash handed to an admin: it reaches the bank later. Ask the admin who took it`);
     if (p.noLine) return hand(`${p.no} was confirmed with no bank line, and an admin said why`);
     if (seenCounts(p.seenOnStatement)) return hand(`a person marked ${p.no} as seen on a bank statement`);
-    if (f.noted) return hand(`an admin left a note on ${p.no} in Bank and fixes`);
+    if (f.noted) return hand(`an admin left a note on ${p.no} in Bank and app`);
     if (ties.length || loose.length) return hand(`${p.no} has a bank record: it is not "not in the bank"`);
     const w = bankWindow(p);
     if (!w) return hand(`${p.no} has no paid date`);

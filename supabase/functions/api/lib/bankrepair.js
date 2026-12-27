@@ -109,7 +109,7 @@ const hand = (why) => ({ state: 'hand', why });
 const gone = (why) => ({ state: 'gone', why });
 
 /** 2.99.2: why a line that only a deposit holds is not moved here, and where it is done. pair: whose money it is when an undone copy's. */
-export const onlyDeposit = (r, pair = '') => `bank line ${shortKey(r.lineKey)} was recorded as ${r.fromPayNo}, not saved in the money check: ${pair === r.toPayNo ? `tie it to ${r.toPayNo} in Bank and fixes (Match)` : 'a super admin moves it (Move a bank statement line)'}`;
+export const onlyDeposit = (r, pair = '') => `bank line ${shortKey(r.lineKey)} was recorded as ${r.fromPayNo}, not saved in the money check: ${pair === r.toPayNo ? `tie it to ${r.toPayNo} in Bank and app (Match)` : 'a super admin moves it (Move a bank statement line)'}`;
 
 /**
  * A move, checked again (pure). facts: { lines: every statementLines doc, deposits: every deposit, pays: Map(no => payment) }.

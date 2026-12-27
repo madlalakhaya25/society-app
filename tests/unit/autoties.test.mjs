@@ -243,7 +243,7 @@ test('a person cannot name a payment in adminSettleLines (no tie, no suggestion)
   await adminSaveBankLines(as(B, { statement: STATEMENT }));
   await adminSetAutoTie(as(OWNER, { on: true }));
   // Even a certain match (L1, t0) and a loose one: refused, nothing written.
-  await assert.rejects(adminSettleLines(as(B, { lines: [{ key: L1.key, payNos: ['P-0001'], bp: 'BP-0001' }, { key: L4.key, payNos: ['P-0004'], bp: 'BP-0004' }] })), /Tie a bank line to a payment in Bank and fixes, This statement/);
+  await assert.rejects(adminSettleLines(as(B, { lines: [{ key: L1.key, payNos: ['P-0001'], bp: 'BP-0001' }, { key: L4.key, payNos: ['P-0004'], bp: 'BP-0004' }] })), /Tie a bank line to a payment in Bank and app, This statement/);
   assert.ok(!tieOf(L1) && !tieOf(L4), 'nothing tied');
   assert.ok(!docs[`${S}/bankLines/${L4.key}`].suggest, 'nothing suggested');
   // A payment on an app payment's line would count it as seen in the bank: refused for a person too.

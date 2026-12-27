@@ -86,8 +86,8 @@ test('part 1 as drawn: each group once, every line of it, its amounts, and nothi
   // 2.103.0: both sides, on the sum card and at the head; an answer from an older server has none.
   assert.ok(sum.includes(`<dt>The bank has more</dt><dd>${rc(r.gap.sides.bankMore)}</dd><dt>The app has more</dt><dd>${rc(r.gap.sides.appMore)}</dd>`));
   assert.doesNotMatch(listHtml({ ...r, gap: { ...r.gap, sides: undefined } }), /<dt>The bank has more/);
-  const { sidesHtml } = await import('../../web/admin/bankfix.js'), head = sidesHtml({ bankMore: 5000, appMore: 5001 }, rc);
-  assert.match(head, /The bank has more<\/span><b class="bgside">R50\.00<[\s\S]*The app has more<\/span><b class="bgside stbad">R50\.01<[\s\S]*Each side must be R50 or less\./);
+  const { headHtml } = await import('../../web/admin/banknext.js'), head = headHtml({ bankMore: 5000, appMore: 5001 }, '<p>Statement</p>'); // 2.106.0: the head is banknext.js's (was bankfix.js sidesHtml)
+  assert.match(head, /The bank has more<\/span><b class="bgside">R50<[\s\S]*The app has more<\/span><b class="bgside stbad">R50\.01<[\s\S]*Each side must be R50 or less\./);
   assert.doesNotMatch(fn('bankgap.js', 'bankGapView'), /adminFixMoney|topUpSection|flagsInto|depositsBox/, 'part 2 is read on its own tab only');
 });
 
@@ -132,7 +132,7 @@ test('2.92.4: one statement, one list: the line by line check is only Totals and
 
 test('Money: four parts, each tool once, every contribution opens its full card, and the old names still open their place', () => {
   const page = fn('calls.js', 'callsView') + fn('calls.js', 'bankRows');
-  const parts = ['>Money in<', '>Families<', '>Bank and fixes<', '>Books<'].map((x) => page.indexOf(x));
+  const parts = ['>Money in<', '>Families<', '>Bank and app<', '>Books<'].map((x) => page.indexOf(x));
   assert.ok(parts.every((x, i) => x > 0 && (!i || x > parts[i - 1])), parts.join());
   assert.strictEqual(times(page, "tile('cash'"), 0, '2.93.0: Cash paid in together is hidden (its page stays)');
   for (const x of ["tile('payers'", "tile('topay'", "tile('ledger'", "tile('report'", "listRow('bankgap'", "listRow('fixmoney'", "listRow('inbox'", "listRow('reftip'", 'data-go="quick"', 'data-tab="remind"']) assert.strictEqual(times(page, x), 1, x);

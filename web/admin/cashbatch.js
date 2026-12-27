@@ -20,7 +20,7 @@ const today = () => new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
 export function stateOf(b) {
   if (b.status === 'tied') return b.tie && b.tie.how === 'app' ? 'Tied by the app ✓' : 'Tied ✓';
   if (b.status === 'deleted') return 'Deleted';
-  if (b.certain) return 'On the statement: the app ties it tonight, or tap Tie now in Bank and fixes';
+  if (b.certain) return 'On the statement: the app ties it tonight, or tap Tie now in Bank and app';
   if ((b.waiting || []).length) return `On the statement: tied once ${b.waiting[0].nos.join(', ')} ${b.waiting[0].nos.length === 1 ? 'is' : 'are'} confirmed`;
   if ((b.likely || []).length) return 'A line looks like it (no code): ask a second admin';
   if ((b.issues || []).length) return b.issues[0];

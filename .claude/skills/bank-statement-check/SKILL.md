@@ -113,7 +113,7 @@ twice), and refuses anything the robot may not do. It can never confirm.
 **No robot key: nothing is written.** Since 2.105.0 is live, writing to the database by SQL is no longer a route, for recording or for any
 fix (the old steps with record.mjs are retired). The records are read for the check as before; what should be recorded goes on the owner's
 list, with the line, the date and the amount, and an admin records it in the app. What Claude can propose goes through `propose`; what it cannot, a
-super admin does with the app's own tools (Fix a payment, Reverse a payment, Bank and fixes). A change typed into the database shows in the nightly
+super admin does with the app's own tools (Fix a payment, Reverse a payment, Bank and app). A change typed into the database shows in the nightly
 check as "changed outside the app" for 7 days.
 
 ## 6. Proof for the admins
@@ -260,7 +260,7 @@ When the nightly check "Bank and ledger: each side within R50" (before 2.103.0: 
 2. Write rows.json in the scratchpad (format at the top of `tools/money/robot.mjs`): each line exactly as the statement shows it
    (date, in, out, fee, balance after), the amount exactly the line's (charges: exactly the sum), and a reason in numbers and plain
    words only (never a name). Try `node tools/money/robot.mjs book-out rows.json --dry-run` first, then without `--dry-run`. The
-   statement must be saved first (an admin uploads it in Money > Bank and fixes, This statement), or the lines are refused.
+   statement must be saved first (an admin uploads it in Money > Bank and app, This statement), or the lines are refused.
 3. Nothing is booked. Tell the owner: "N money-out bookings (R…) are ready in More > Fix the money > Money out". A super admin
    taps Check, sends the OK ones for approval with one reason, and a **different** full admin approves, one who did not suggest
    them (you count as the super admin you work for). Then run the money check again: say how far apart it still is, and why

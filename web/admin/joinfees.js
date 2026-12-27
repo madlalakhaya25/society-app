@@ -50,8 +50,8 @@ export function pageHtml(r) {
     ${gone.length ? `<details class="card fold"><summary><h2>Undone (${gone.length})</h2></summary>${gone.map((g) => `<p><span class="nw">${esc(g.no)}</span> · ${esc(g.name)}</p>`).join('')}</details>` : ''}
     <details class="card fold"><summary><h2>How this works</h2></summary><ol class="steps"><li>Tap Make a group. The deposits and joining fees that fit are ticked. Untick any that do not belong.</li>
     <li>The app says how many joining fees the deposits can hold. A deposit of ${R(r.fee)} or ${R(r.fee + 500)} is one fee; ${R(r.fee * 2)} to ${R(r.fee * 2 + 1000)} is two.</li>
-    <li>What is not covered stays on the list in Bank and fixes, with the BP numbers to ask.</li>
-    <li>Found out who paid a deposit? Take that deposit and that payment out of the group. Then tie them in Bank and fixes.</li></ol></details>`;
+    <li>What is not covered stays on the list in Bank and app, with the BP numbers to ask.</li>
+    <li>Found out who paid a deposit? Take that deposit and that payment out of the group. Then tie them in Bank and app.</li></ol></details>`;
 }
 
 /** The form: the name, the dates, and the two tick lists. g: the group being changed (its own rows are first, and ticked). */
@@ -70,7 +70,7 @@ export function formHtml(r, g = null) {
 
 /** Money, Bank and fixes, Joining fees groups. */
 export function joinFeesView() {
-  view(`<section>${back('bankgap', 'Bank and fixes')}<h1>Joining fees groups</h1><div id="jf-out">${loading()}</div></section>`);
+  view(`<section>${back('bankgap', 'Bank and app')}<h1>Joining fees groups</h1><div id="jf-out">${loading()}</div></section>`);
   S.cur = 'joinfees';
   return paint();
 }

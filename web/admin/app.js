@@ -212,7 +212,7 @@ const KEEP = [];
 let AGAIN = kept(history.state);
 const whoAmI = () => ({ owner: !!S.me.owner, full: full(), super: superAdmin() });
 /** The search boxes, lists and tabs a page is given back with. Find's words and filter are given to it as it opens (navTo). */
-const PLACE = { fields: ['lg-q', 'lg-bp', 'lg-a', 'lg-k', 'py-q', 'bg-st'], press: ['data-lv', 'data-bxdir'] };
+const PLACE = { fields: ['lg-q', 'lg-bp', 'lg-a', 'lg-k', 'py-q', 'bg-st'], press: ['data-lv', 'data-bxview', 'data-bxdir'] };
 /** This page is being left: how it stands. Not when it was still on its way (another page is then on screen). */
 function leave() {
   KEEP[DEPTH] = S.drawn === S.navN ? { key: keyOf(CUR), q: $('fq') ? $('fq').value : '', filter: S.filter || '', page: S.keep ? S.keep() : null, ...placeOf($('app'), PLACE) } : null;

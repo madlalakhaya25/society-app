@@ -298,7 +298,7 @@ test('the R5: added once the group is approved and the switch is on, taken back 
   assert.strictEqual(fees().length, 3, 'and only once');
 });
 
-test('Bank and fixes shows the group as one row to do', async () => {
+test('Bank and app shows the group as one row to do', async () => {
   await made();
   docs[`${S}/stats/statements`] = { list: [{ from: ST.from, to: ST.to, opening: 1000, closing: 1405 }] };
   docs[`${S}/bankStatements/${ST.from}_${ST.to}`] = { id: `${ST.from}_${ST.to}`, from: ST.from, to: ST.to, keys: L.map((l) => l.key), count: 4 };

@@ -16,9 +16,9 @@ export const nice = (t) => newNames(t).replace(/\b20\d\d-\d\d-\d\d\b/g, (d) => f
 export const newNames = (t) => String(t || '')
   .replace(/Book them in Fix the money, Money out\./g, 'Write them down in Checks on all records.')
   .replace(/Fix the money, Money out\b/g, 'Checks on all records, Money out not in the ledger')
-  .replace(/then use Bank lines\b/g, 'then open the statement in Bank and fixes')
+  .replace(/then use Bank lines\b/g, 'then open the statement in Bank and app')
   .replace(/\bFix the money\b/g, 'Checks on all records')
-  .replace(/\bBank vs app\b/g, 'Bank and fixes')
+  .replace(/\bBank (?:vs app|and fixes)\b/g, 'Bank and app') // 2.106.0: Bank and fixes is Bank and app (a text saved before it)
   .replace(/\bTo do,? (?:> )?Needs your approval\b/g, 'Approvals');
 
 /**

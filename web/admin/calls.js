@@ -193,7 +193,7 @@ export async function callsView() {
     ${lineCard()}
     <div class="mtiles fin">${tile('payers', 'Who pays for whom')}</div>
     </div><div class="mpart"><h2 class="sec fin">Families</h2><div class="mtiles fin">${tile('topay', 'Families to pay', toPay)}${adv ? aheadCard(adv) : ''}${adv ? boostCard(adv.boost) : ''}</div>
-    </div><div class="mpart"><h2 class="sec fin">Bank and fixes</h2><div class="card mlist fin" id="mbank">${bankRows(null, dep)}</div>
+    </div><div class="mpart"><h2 class="sec fin">Bank and app</h2><div class="card mlist fin" id="mbank">${bankRows(null, dep)}</div>
     </div><div class="mpart"><h2 class="sec">Books</h2><div class="mtiles">${full() ? `${tile('ledger', 'Money ledger')}${tile('report', 'By month')}` : ''}${adv ? todayLine(adv) : ''}
       ${closed.length ? foldTile('closedcalls', 'Closed', String(closed.length), closed.map(card).join('')) : ''}</div></div></div></section>`);
   S.cur = 'calls';
@@ -212,7 +212,7 @@ export async function callsView() {
 function bankRows(check, dep) {
   // The quick wins (26 Dec 2026): one name and one number for Approvals, the page's own For me count, as on To do (todo.js approvalTabs).
   const l = check ? moneyLine(check) : null, c = approvalTabs();
-  return listRow('bankgap', 'Bank and fixes', bankSub(l, dep && dep.open ? dep.open.length : 0)) + listRow('fixmoney', 'Checks', checksSub(l), l && l.red ? l.count : 0, l && l.tab ? ` data-tab="${esc(l.tab)}"` : '')
+  return listRow('bankgap', 'Bank and app', bankSub(l, dep && dep.open ? dep.open.length : 0)) + listRow('fixmoney', 'Checks', checksSub(l), l && l.red ? l.count : 0, l && l.tab ? ` data-tab="${esc(l.tab)}"` : '')
     + listRow('inbox', 'Approvals', c ? approvalsSub(c) : '', c ? c.me : 0) + listRow('reftip', 'Reference reminders');
 }
 /**

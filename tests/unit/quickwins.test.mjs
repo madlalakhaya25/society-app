@@ -15,11 +15,11 @@ const src = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
 const code = (f) => src(f).split('\n').filter((l) => !/^\s*(\/\/|\/\*\*|\*)/.test(l)).map((l) => l.replace(/\s\/\/ .*$/, '')).join('\n');
 
 test('the server\'s case texts say today\'s page names', () => {
-  assert.strictEqual(newNames('Look at the slips, then use Bank lines'), 'Look at the slips, then open the statement in Bank and fixes');
+  assert.strictEqual(newNames('Look at the slips, then use Bank lines'), 'Look at the slips, then open the statement in Bank and app');
   assert.strictEqual(newNames('Costs and bank charges not in the ledger yet. Book them in Fix the money, Money out.'), 'Costs and bank charges not in the ledger yet. Write them down in Checks on all records.');
-  assert.strictEqual(newNames('Upload the statement in Bank vs app first.'), 'Upload the statement in Bank and fixes first.');
+  assert.strictEqual(newNames('Upload the statement in Bank vs app first.'), 'Upload the statement in Bank and app first.');
   assert.strictEqual(newNames('A different full admin approves it in To do, Needs your approval (F-0018).'), 'A different full admin approves it in Approvals (F-0018).');
-  assert.match(caseView({ text: 'P-0440 R150 paid 2026-11-22: probably on bank line L1a2b3c (R300, 2026-11-23). Look at the slips, then use Bank lines', bps: ['BP-0101'], facts: [['Bank line', 'None linked']] }).why, /open the statement in Bank and fixes$/);
+  assert.match(caseView({ text: 'P-0440 R150 paid 2026-11-22: probably on bank line L1a2b3c (R300, 2026-11-23). Look at the slips, then use Bank lines', bps: ['BP-0101'], facts: [['Bank line', 'None linked']] }).why, /open the statement in Bank and app$/);
   for (const f of ['web/admin/nightcheck.js', 'web/admin/super.js', 'web/admin/fixmoney.js']) assert.doesNotMatch(code(f), /at the top of this page|Approvals \(To do\)|To do, Needs your approval/, f);
 });
 

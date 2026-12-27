@@ -112,7 +112,7 @@ test('the ledger check finds an undone record whose undo entry is missing or wro
   assert.deepStrictEqual(ledger.ledgerCheck([u], [], [], { others: [o1] }).missing, ['oth-M-0001']);
 });
 
-test('Bank and fixes: the entry and its undo are one bundle of R0, so no bank line is explained by money that is not there', () => {
+test('Bank and app: the entry and its undo are one bundle of R0, so no bank line is explained by money that is not there', () => {
   const o1 = other('M-0001', { status: 'undone' }), e1 = entry(o1), u = ledger.otherUndoEntry(o1, e1, { reason: 'x', by: 'A', at: t('2026-12-20') });
   const gap = (es) => bankGap({ statement: { from: '2026-12-01', to: '2026-12-31', opening: 1000, closing: 1000 }, entries: es, others: [o1] });
   const shown = (g) => g.groups.filter((x) => x.rows.length).map((x) => [x.id, x.rows.flatMap((r) => r.ids || [])]);
@@ -139,11 +139,11 @@ test('a super admin alone: asks and approves it themselves while the setting is 
   assert.strictEqual(o('M-0001').undoneAlone, undefined);
 });
 
-test('refused: not confirmed, booked from a bank line, corrected in Bank and fixes, unknown, a bad reason, a limited admin, Claude', async () => {
+test('refused: not confirmed, booked from a bank line, corrected in Bank and app, unknown, a bad reason, a limited admin, Claude', async () => {
   world();
   await assert.rejects(adminOtherUndo(as('a', { no: 'M-0002', reason: 'Recorded twice' })), /Only confirmed other money is undone\. M-0002 is still waiting for a second admin/);
   await assert.rejects(adminOtherUndo(as('a', { no: 'M-0003', reason: 'Recorded twice' })), /booked from a bank line by Claude's proposal Q-0007\. Put it back from that proposal/);
-  await assert.rejects(adminOtherUndo(as('a', { no: 'M-0004', reason: 'Recorded twice' })), /corrected in Bank and fixes/);
+  await assert.rejects(adminOtherUndo(as('a', { no: 'M-0004', reason: 'Recorded twice' })), /corrected in Bank and app/);
   await assert.rejects(adminOtherUndo(as('a', { no: 'M-0099', reason: 'Recorded twice' })), /Entry not found/);
   await assert.rejects(adminOtherUndo(as('a', { no: 'P-0001', reason: 'Recorded twice' })), /Unknown entry/);
   await assert.rejects(adminOtherUndo(as('a', { no: 'M-0001', reason: 'no' })), /at least 3 letters/);
@@ -160,7 +160,7 @@ test('checked again in the save: a record no longer confirmed, or corrected mean
   world();
   const r = await adminOtherUndo(as('a', { no: 'M-0001', reason: 'Recorded twice' }));
   docs[`${S}/ledger/${ledger.otherFixEntryId('M-0001', 1)}`] = { id: 'oth-M-0001-fix1', kind: 'otherFix' };
-  await assert.rejects(adminFixDecide(as('b', { no: r.no, decision: 'confirmed' })), /corrected in Bank and fixes/);
+  await assert.rejects(adminFixDecide(as('b', { no: r.no, decision: 'confirmed' })), /corrected in Bank and app/);
   assert.deepStrictEqual([o('M-0001').status, docs[`${S}/fixes/${r.no}`].status, docs[`${S}/ledger/oth-M-0001-undo`]], ['confirmed', 'to-check', undefined]);
   delete docs[`${S}/ledger/${ledger.otherFixEntryId('M-0001', 1)}`];
   o('M-0001').status = 'rejected';
@@ -174,7 +174,7 @@ test('pure: every case that could leave a bank line or a booking pointing at not
   assert.match(undoOtherBlock(other('M-0001', { line: 'L00000000000000aa' }), e), /booked from a bank line/);
   assert.match(undoOtherBlock(other('M-0001', { reverses: 'M-0000' }), e), /puts back M-0000/);
   assert.match(undoOtherBlock(other('M-0001', { reversedBy: 'M-0009' }), e), /already put back by M-0009/);
-  assert.match(undoOtherBlock(other('M-0001', { bankLine: 'L00000000000000aa' }), e), /corrected in Bank and fixes/);
+  assert.match(undoOtherBlock(other('M-0001', { bankLine: 'L00000000000000aa' }), e), /corrected in Bank and app/);
   assert.match(undoOtherBlock(other('M-0001'), null), /no entry in the money ledger/);
   assert.match(undoOtherBlock(other('M-0001'), { ...e, amount: 9 }), /does not match/);
   assert.match(undoOtherBlock(other('M-0001', { status: 'undone' }), e), /already undone/);

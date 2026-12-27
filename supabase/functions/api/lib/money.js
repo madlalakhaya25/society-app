@@ -87,7 +87,7 @@ export const adminAdvanceFigures = onCall(async (req) => {
  * confirmed payment comes only from a tie two admins made (or the app made itself), so this call is Claude's only, and its marks still
  * wait for a person (adminSeenDecide). Marks already saved stay as they are and still count where they counted (banked.js seenCounts).
  */
-export const SEEN_GONE = 'Marking payments as seen was taken away with "Save this check" (2.92.4). Tie the bank line to the payment in Bank and fixes, This statement: a different full admin approves it.';
+export const SEEN_GONE = 'Marking payments as seen was taken away with "Save this check" (2.92.4). Tie the bank line to the payment in Bank and app, This statement: a different full admin approves it.';
 export const adminMarkSeen = onCall(async (req) => {
   const { sid, nos, from, to } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
@@ -336,7 +336,7 @@ export const adminSettleLines = onCall(async (req) => {
   // send its matches, which are only ever suggestions (routeChecked).
   const pk = clean.filter((l) => l.payNos.length && !l.key.startsWith('L'));
   if (pk.length) fail(`A payment cannot be named on an app payment's line (${pk.slice(0, 5).map((l) => l.key).join(', ')}): that would count it as seen in the bank. Nothing was saved.`);
-  if (!admin.robot && clean.some((l) => l.payNos.length)) fail('Tie a bank line to a payment in Bank and fixes, This statement: a different full admin approves it. Nothing was saved.');
+  if (!admin.robot && clean.some((l) => l.payNos.length)) fail('Tie a bank line to a payment in Bank and app, This statement: a different full admin approves it. Nothing was saved.');
   // 2.31.0: Claude says why with a reason from the list (its words become the note, with Claude's own note after them).
   if (admin.robot) {
     const bad = clean.filter((l) => !l.payNos.length && !l.reasonCode);

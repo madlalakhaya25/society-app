@@ -196,7 +196,7 @@ test('a restore shown by the slip alone says why there is no bank line, checked 
   const made = (rows, ties) => { const k = world(rows, { status: 'confirmed', ...slip }, { payments: [pay(9002, M, 75, '2026-11-10', { status: 'undone', undonePair: 'P-9001', undoneReason: 'Same money as P-9001', ...slip, applied: { paid: [], credit: 75, parts: { ahead: 75 } } })] }); if (ties) k.ties = [tie(k.lines[0], ['P-9001'])]; return [k, store(k)]; };
   let [, docs] = made([['2026-11-01', 'OTHER', 10]]);
   const ask = (more) => adminRestorePayment(as('super', { no: 'P-9002', reason: 'both are real', ...more }));
-  assert.match((await ask({ dryRun: true })).dry.noLine, /has no bank line\. .* tie it to P-9001 in Bank and fixes first/);
+  assert.match((await ask({ dryRun: true })).dry.noLine, /has no bank line\. .* tie it to P-9001 in Bank and app first/);
   await assert.rejects(ask(), /has no bank line/);
   await assert.rejects(ask({ noLineWhy: 'short' }), /at least 10 letters/);
   const f = await ask({ noLineWhy: WHY });

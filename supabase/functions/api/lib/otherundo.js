@@ -47,7 +47,7 @@ export function undoOtherBlock(o, entry) {
   if (o.line || o.prop) return `${o.no} was booked from a bank line by Claude's proposal${o.prop ? ` ${o.prop}` : ''}. Put it back from that proposal instead: the bank line is then free again in the same save.`;
   if (o.reverses) return `${o.no} puts back ${o.reverses}. The two belong together, so it is not undone on its own.`;
   if (o.reversedBy) return `${o.no} was already put back by ${o.reversedBy}.`;
-  if ((Array.isArray(o.fixes) && o.fixes.length) || o.amountNow != null || o.bankLine) return `${o.no} was corrected in Bank and fixes. Put it right there, so its bank line and its corrections stay together.`;
+  if ((Array.isArray(o.fixes) && o.fixes.length) || o.amountNow != null || o.bankLine) return `${o.no} was corrected in Bank and app. Put it right there, so its bank line and its corrections stay together.`;
   if (o.corrects) return `${o.no} is paired with ${(o.corrects.payNos || []).join(', ')}, the payments it corrects (${o.corrects.prop}). Put that back first, in Claude's proposals.`; // 2.105.0
   if (!entry) return `${o.no} has no entry in the money ledger. Look at the ledger check first.`;
   if (entry.dir !== o.dir || Math.abs(Number(entry.amount) - Number(o.amount)) >= 0.005) return `${o.no}'s ledger entry does not match it. Look at the ledger check first.`;
@@ -82,7 +82,7 @@ export function bankNote(t, rand) {
 /** A record that is the sum of several bank lines: why it is not undone here, or ''. */
 export function bankBlock(no, t, rand) {
   if (!t || !t.group) return '';
-  return `${no} is the money of ${t.lines.length} bank lines together (${lineList(t, rand)}). It is not undone here: undone, none of those lines would be explained. Look at those lines in Bank and fixes first.`;
+  return `${no} is the money of ${t.lines.length} bank lines together (${lineList(t, rand)}). It is not undone here: undone, none of those lines would be explained. Look at those lines in Bank and app first.`;
 }
 
 /**

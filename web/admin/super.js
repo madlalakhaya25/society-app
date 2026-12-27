@@ -40,7 +40,7 @@ export function superHtml(m, pays) {
     <div data-fx="date" hidden><label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the paid date</button></div>
     <div data-fx="proof" hidden><label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button></div>
     <div data-fx="move" hidden><label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button>
-    <p class="muted">Not another payment's line? Put it back: the tie is taken off, and the line can be tied again in Bank and fixes. No money moves.</p><button class="btn alt" type="button" id="su-lineback">Put the bank line back</button></div>
+    <p class="muted">Not another payment's line? Put it back: the tie is taken off, and the line can be tied again in Bank and app. No money moves.</p><button class="btn alt" type="button" id="su-lineback">Put the bank line back</button></div>
     <div data-fx="undo" hidden><button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button><p class="muted offwhy" id="su-undo-why"></p><div id="su-rev" aria-live="polite"></div></div>
     <div data-fx="reopenClosed" hidden><p class="muted">Only when the payment paid a contribution that is closed now. It goes back to Payments to check: you set the right amount there, and the admin who approves this confirms it.</p>
     <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button><p class="muted offwhy" id="su-reopen-closed-why"></p></div>
@@ -148,7 +148,7 @@ export function superWire(bp, pays, again, m = null) {
     const no = sel().no;
     let d; try { d = (await run('adminTiePutBack', { no, dryRun: true }, 'Checking…')).dry; } catch (e) { return toast(e); }
     if (!(await askSure(`Put back the bank line of ${fmtDate(d.d)}, ${R(d.amount)}? It is taken off ${d.payNos.join(' and ')}, and the app will not tie it to ${d.payNos.length > 1 ? 'them' : 'it'} by itself again. No money moves.`, 'Put back'))) return;
-    run('adminTiePutBack', { no }, 'Saving…').then(done(`Put back: ${d.payNos.join(' and ')} can be tied to the right line in Bank and fixes.`), (e) => toast(e));
+    run('adminTiePutBack', { no }, 'Saving…').then(done(`Put back: ${d.payNos.join(' and ')} can be tied to the right line in Bank and app.`), (e) => toast(e));
   };
   // 2.93.0 (fewer money tools): one "Bring it back": Re-open (rejected, or undone for another reason) or Restore (undone as a double).
   $('su-back').onclick = (ev) => {
