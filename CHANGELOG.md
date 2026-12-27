@@ -9,7 +9,7 @@ nothing new, and no rule about holds, support or who may confirm changed.
 
 ### Added
 - **"Close this month"**, on Money, Bank and app, for a super admin, when the bank has at most R50 more and the app has at most R50 more. A different full admin approves it, there or
-  in Approvals. The two sides are worked out when it is asked and again when it is approved. Not while the statement's lines were not kept, its own balances do not add up, or a change
+  in Approvals. The two sides are worked out when it is asked and again when it is approved. Not while the statement's last day is not over (more money can still come in), its lines were not kept, its own balances do not add up, or a change
   to it still waits for approval (the page says how many). Until then the page says which two amounts must come down.
 - **A closed month refuses every change** to its bank lines, their payments and its two sides: "This month is closed. Re-open it first (two admins)." That is a tie and taking it off, a
   split, a park or a note, recording or booking from a line, a move, a repair, a put back, an undo, a reverse or a correction, other money dated in it, saving the same statement

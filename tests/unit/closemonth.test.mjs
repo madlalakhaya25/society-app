@@ -43,6 +43,15 @@ const december = (w) => { const l = { d: '2026-12-03', desc: eft(BP[2]), in: 75,
 async function closed(id = ST) { const r = await go('adminCloseMonth', 'super', { id }); await go('adminFixDecide', 'two', { no: r.no, decision: 'confirmed' }); return r; }
 const page = async (who = 'super', id = ST) => (await go('adminBankGap', who, { id })).gap;
 
+test('it can be closed only when its last day is over in South Africa', async (t) => {
+  clock(t, `${TO}T21:30:00Z`); // 23:30 on its last day
+  world();
+  assert.strictEqual(await errOf(go('adminCloseMonth', 'super', { id: ST })), 'It cannot be closed yet: its last day is not over, so more money can still come in. Close it from tomorrow.');
+  assert.match((await page()).close.why, /its last day is not over/, 'the page says so too');
+  t.mock.timers.setTime(Date.parse(`${TO}T22:30:00Z`)); // 00:30 the next day
+  assert.ok((await go('adminCloseMonth', 'super', { id: ST })).no);
+});
+
 test('it may be closed only when both sides are R50 or less, its lines were kept, it adds up, and nothing about it waits', async (t) => {
   clock(t);
   const ask = () => errOf(go('adminCloseMonth', 'super', { id: ST }));

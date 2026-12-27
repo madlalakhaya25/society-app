@@ -5,6 +5,7 @@
 import { db } from './core.js';
 import * as ledger from './ledger.js';
 import { depositIds, rands } from './banklines.js';
+import { today } from './waiting.js';
 import { STATEMENT_GAP } from './nightcheck.js';
 import { WAITING, isExpired } from './proposals.js';
 import { approveBlock } from './fixes.js';
@@ -18,9 +19,10 @@ const S = (sid) => `societies/${sid}`;
 
 /**
  * What stops a close, in plain words, or '' (pure). gap: gapOn's answer; rec: bankStatements/{id}; lines: every saved bank line; waits: how
- * many changes to this statement wait for approval (null: not looked at yet).
+ * many changes to this statement wait for approval (null: not looked at yet); day: today in South Africa. The statement's last day must be over: money
+ * can still come in on it, and would move the closed month.
  */
-export function closeBlock({ gap, rec, lines, waits = null }) {
+export function closeBlock({ gap, rec, lines, waits = null, day = today() }) {
   if (!gap) return 'That statement is not saved.';
   if (rec && rec.closed) return 'This month is closed already.';
   const saved = new Set(lines.map((l) => l.key));
@@ -28,6 +30,7 @@ export function closeBlock({ gap, rec, lines, waits = null }) {
   if (gap.groups.some((g) => g.id === 'notSaved')) return 'It cannot be closed yet: the opening balance and the lines of this statement do not add up to its closing balance. Upload it again first.';
   const { bankMore, appMore } = gap.sides;
   if (bankMore > MOST || appMore > MOST) return `It cannot be closed yet: ${rands(bankMore)} and ${rands(appMore)} must each be R${STATEMENT_GAP} or less.`;
+  if (rec.to >= day) return 'It cannot be closed yet: its last day is not over, so more money can still come in. Close it from tomorrow.';
   if (waits) return `It cannot be closed yet: ${waits} ${waits === 1 ? 'change to this month still waits' : 'changes to this month still wait'} for approval. Approve ${waits === 1 ? 'it' : 'them'} or turn ${waits === 1 ? 'it' : 'them'} down first (To do, Approvals).`;
   return '';
 }
