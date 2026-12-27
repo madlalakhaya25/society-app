@@ -40,6 +40,7 @@ import { isCashDeposit, lineFee } from './topup.js'; // 2.103.0: one test for a 
 import { copyLines, sameMoneyAs } from './undoneline.js';
 import { groupsOf, sumWords, overWords } from './joinfees.js';
 import { pairsOf } from './paircorrection.js';
+import { pairedWords } from './pairwords.js';
 
 /** Within this many days, a paid date that differs from the bank date is only timing. */
 export const TIMING_DAYS = 3;
@@ -71,7 +72,7 @@ export const GROUPS = Object.freeze([
   ['spare', 'A few rand more on a deposit', false, 'Up to R5 more than the payment on a cash or ATM deposit: the cash deposit fee (R5, kept by the society). No top-up for it.'],
   ['fees', 'Bank charges on deposits', false, "The bank's fee on a cash deposit, taken from the money the member paid."],
   ['joinDone', 'Joining fees group, all covered', false, 'Two admins grouped these deposits with these joining fees. Which is whose is not known. It is not proof that one payment is in the bank.'],
-  ['paired', 'Corrections with their payments', false, 'Money out that only puts right payments counted too high. Two admins paired them, so the two cancel out. No money left the bank.'],
+  ['paired', 'Corrections with their payments', false, 'Money out that only puts right payments, or money added by hand, counted too high. Two admins paired them, so the two cancel out. No money left the bank.'],
   ['noted', 'Dealt with by an admin (note kept)', false, 'An admin saved a note on these lines.'],
   ['parked', 'Parked: payer not known yet', false, 'An admin parked these with a note: who it might be and who was asked. No member is chosen and no money moves. Unpark one when you know who paid.'],
 ]);
@@ -201,9 +202,10 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   }
   // 2.85.0 (tieHandMoney, banktools.js): a bank line tied to money paid ahead an admin added by hand is that money. handLines: every
   // saved line so tied (in any statement), so a hand entry whose line is in another statement is only timing here.
-  const handOf = new Map();
+  const handOf = new Map(), handLine = new Map(); // handLine (2.108.0, pairsOf): the same, and the credits a line proves: entry => { key, amount }
   for (const l of [...(handLines || []), ...lines]) if (l && l.handTie && l.handTie.entry) handOf.set(l.handTie.entry, l);
   for (const [id, l] of handOf) {
+    handLine.set(id, { key: l.key, amount: l.in });
     if (lineBy.has(l.key)) {
       flag(l.key, { how: 'hand' });
       if (items.has(id)) U.join(l.key, id); else far(l.key, apart(l.handTie.day, l.d));
@@ -225,6 +227,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     for (const [key, { bp, entry }] of proved) {
       const id = ledger.creditEntryId(bp, rules.toMs(entry.at));
       if (handOf.has(id)) continue; // tied to its own line by two admins
+      handLine.set(id, { key }); // a payment is tied to that line, so its amount is known from the tie
       if (lineBy.has(key) && items.has(id)) U.join(key, id);
     }
   }
@@ -232,9 +235,9 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   // 2.58.0: a correction of other money out is part of the money it corrects (the same bundle), and other money is matched to bank
   // lines as it is after its corrections: the amount now, and a corrected one only to the bank line it was matched to (pinned).
   for (const e of all) if (e.kind === 'otherFix' && items.has(e.id) && items.has(e.fixes)) U.join(e.id, e.fixes);
-  // 2.105.0: a correction and the payments it corrects are one bundle (their lines are in it already).
+  // 2.105.0: a correction and what it corrects (payments; 2.108.0: money added by hand) are one bundle (their lines are in it already).
   const byNo = new Map(payments.map((p) => [p.no, p]));
-  for (const x of pairsOf({ others, entries: all, payOf: (n) => byNo.get(n) || null, ties, deposits, depositKey })) {
+  for (const x of pairsOf({ others, entries: all, payOf: (n) => byNo.get(n) || null, ties, deposits, depositKey, handLines: handLine })) {
     const ids = [...x.ids, ...x.keys].filter((id) => items.has(id));
     ids.forEach((id) => { flag(id, { pair: x }); U.join(ids[0], id); });
   }
@@ -400,7 +403,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     add(open ? 'joinFees' : 'joinDone', b, net, { ...row, amount: open ? open * s.fee : net, desc: '', bp: '', paidOn: '', bankDay: '', refs: g.pays.map((p) => p.no), join: { no: g.no, name: g.name, ...s, bps: [...new Set(g.pays.map((p) => p.bp).filter(Boolean))].sort() } });
   };
   /** 2.105.0: a part of a pair whose other part is in another statement. */
-  const addPair = (b, net) => add('paired', b, net, { ...rowOf(b, `${b.f.pair.no} corrects ${b.f.pair.payNos.join(', ')}, counted too high. The other part is in another statement`), refs: [b.f.pair.no, ...b.f.pair.payNos] });
+  const addPair = (b, net) => add('paired', b, net, { ...rowOf(b, `${b.f.pair.no} corrects ${pairedWords(b.f.pair)}, counted too high. The other part is in another statement`), refs: [b.f.pair.no, ...b.f.pair.payNos] });
   for (const b of bundles.values()) {
     const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0), net = bank - app;
     if (b.f.join) { addJoin(b, net); continue; }

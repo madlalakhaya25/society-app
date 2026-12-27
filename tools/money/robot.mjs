@@ -230,8 +230,14 @@
 //          when a contribution would be owed past its due time (a super admin uses Reverse a payment). After "someone": an admin puts the
 //          line back on This statement, then use record or repair-suggest for the right member.
 //       { "kind": "pairCorrection", "no": "M-0004", "payNos": ["P-0101", "P-0102"], "reason": "…" }
-//          money out (M-…) that was only written to correct payments counted too high, paired with those payments (at most 6). They must
-//          be more than their bank lines by exactly the money out, to the cent. Records only; put back within 30 days.
+//       { "kind": "pairCorrection", "no": "M-0004", "payNos": ["P-0101"], "entries": ["crd-BP-0042-1701590400000"], "reason": "…" }
+//          money out (M-…) that was only written to correct payments counted too high, paired with those payments. entries (2.108.0): money
+//          paid ahead an admin ADDED BY HAND that was the same money as a payment, by its id in the money ledger (as tieHandMoney names it).
+//          payNos or entries, or both; at most 6 in all. Together they must be more than their bank lines by exactly the money out, to the cent:
+//          an entry with no bank line counts whole, one tied to a line counts against that line. A payment with no bank line only next to a
+//          payment of the SAME member, not smaller, that has one (its money is inside it: P-0102 R75 inside P-0103 R300). Refused when a free bank
+//          line of the same amount names that member near that day (for an entry 7 days before to 1 day after, for a payment 3 days either
+//          way): look at that line first. Records only; put back within 30 days.
 //
 // Claude's flags (2.84.2; the rules are in supabase/functions/api/lib/claudeflags.js): warnings for the admins, never a decision.
 //   node tools/money/robot.mjs flag flags.json
@@ -522,7 +528,7 @@ async function propose(file) {
         ...(f.bp ? { bp: f.bp } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.copyOf ? { copyOf: f.copyOf } : {}), ...(f.method ? { method: f.method } : {}),
         ...(f.fromKey ? { fromKey: f.fromKey } : {}), // 2.86.0: moveToLine
         ...(f.date ? { date: f.date } : {}), // 2.88.1: setPaidDate
-        ...(f.code ? { code: f.code } : {}), ...(f.no ? { no: f.no } : {}), ...(f.payNos ? { payNos: f.payNos } : {}), // 2.105.0: undoCounted, pairCorrection
+        ...(f.code ? { code: f.code } : {}), ...(f.no ? { no: f.no } : {}), ...(f.payNos ? { payNos: f.payNos } : {}), ...(f.entries ? { entries: f.entries } : {}), // 2.105.0: undoCounted, pairCorrection (2.108.0: entries)
         ...(f.evidence ? { evidence: f.evidence } : {}) }); // 2.105.0: needed for every fix that changes a record or money
       made += 1;
       console.log(`${r.no} proposed: ${r.words}. A full admin accepts it and a different full admin confirms it.`);

@@ -193,7 +193,7 @@ const tiedKeys = async (sid, no) => { try { return (await topUpFacts(sid, no)).t
 const SLIP_FAILED = (no) => `Could not load the slip${no ? ` of ${no}` : ''}; try again.`;
 
 /**
- * What expanding a row shows: { slips: [{ payNo, url | drive }], lines: [{ key, d, in, bal, desc }], facts: [[label, value]], v }. v: the
+ * What expanding a row shows: { slips: [{ payNo, url | drive }], lines: [{ key, d, in, bal, desc }], facts: [[label, value]], v, seen? }. v: the
  * row's version (approvals.js versionOf), from the record read here. A proposal is opened through adminProposalOpen (kept on the proposal
  * as on its card); everything else is read here. Fails (and nothing is kept as opened) when a payment that has a slip could not show it.
  */
@@ -219,7 +219,7 @@ async function evidence(req, sid, key) {
       if (!r || !(r.url || r.drive)) fail(SLIP_FAILED(pay.no));
       out.slips.push({ payNo: pay.no, ...(r.url ? { url: r.url } : { drive: r.drive }) });
     }
-    if (prop.needLine !== false) { try { const r = await A.adminProposalOpen(sub(req, { no, what: 'line' })); if (r.line) out.lines.push(r.line, ...(r.more || [])); } catch (e) { out.facts.push(['Bank line', errText(e)]); } }
+    if (prop.needLine !== false) { try { const r = await A.adminProposalOpen(sub(req, { no, what: 'line' })); if (r.line) out.lines.push(r.line, ...(r.more || [])); if (r.facts) { out.facts.push(...r.facts); out.seen = true; } } catch (e) { out.facts.push(['Bank line', errText(e)]); } }
     // 2.88.0 (declinePending, "no money in the bank"): the saved statement's money-in lines of those days, opened as on its card.
     if (prop.needStatement) {
       try {
@@ -307,9 +307,9 @@ export const adminApprovalOpen = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   if (op === 'inline') return inlineOpen(sid, admin, keys);
   if (!AP.KEY_RE.test(String(key || ''))) fail('Not found.');
-  const { v, ...ev } = await evidence(req, sid, String(key));
+  const { v, seen, ...ev } = await evidence(req, sid, String(key)); // seen (2.108.0): a pair whose money added by hand has no bank line was shown
   // 2.87.2: a row that changes money and showed neither a slip nor a bank line is not opened (nothing to have looked at).
-  if (AP.changesOf(await rowFacts(sid, String(key))) === 'money' && !ev.slips.length && !ev.lines.length) {
+  if (AP.changesOf(await rowFacts(sid, String(key))) === 'money' && !ev.slips.length && !ev.lines.length && !seen) {
     fail(`Could not load a slip or a bank line for ${AP.idOfKey(key)}; try again. If it has neither, do it by hand on its own page.`);
   }
   await db().runTransaction(async (tx) => {

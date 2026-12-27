@@ -499,7 +499,7 @@ export const adminProposals = onCall(async (req) => {
 /* ---------------- opening the slip and the bank line ---------------- */
 
 /**
- * Full admins (people): { no, what: 'slip' | 'line' | 'from' } -> { url } or { line: { d, in, bal, desc } }. Kept as opened by this admin.
+ * Full admins (people): { no, what: 'slip' | 'line' | 'from' } -> { url } or { line: { d, in, bal, desc }, more, facts }. Kept as opened by this admin.
  * 2.86.0: 'from' is the bank line a move takes the payment off (change.fromKey); 'line' is always the line the change is about.
  */
 export const adminProposalOpen = onCall(async (req) => {
@@ -533,11 +533,14 @@ export const adminProposalOpen = onCall(async (req) => {
       .map((l) => ({ key: l.key, d: l.d || '', in: c2(l.in), bal: c2(l.bal), desc: String(l.desc || '') }));
     out = { statement: { from: w.from, to: w.to, saved: statementsFor(recs, w), lines } };
   } else {
-    const key = what === 'from' ? (prop.change || {}).fromKey : (prop.change || {}).lineKey;
-    if (!key) fail(what === 'from' ? 'This proposal has one bank line. Open the bank line.' : 'This proposal has no bank line. Open the slip or the bank statement.');
-    const l = (await db().doc(`${S(sid)}/bankLines/${key}`).get()).data();
-    if (!l) fail('The bank line is not saved any more.');
-    out = { line: { key, d: l.d || '', in: c2(l.in), bal: c2(l.bal), desc: String(l.desc || '') }, ...(what === 'from' ? { old: true } : {}) };
+    const key = what === 'from' ? (prop.change || {}).fromKey : (prop.change || {}).lineKey, kind = P.kindOf(prop.ofKind || prop.kind) || {};
+    // 2.108.0 (pairCorrection): what it is about, said with its bank lines, or on its own when none of it has one.
+    const facts = what === 'line' && kind.shows ? await kind.shows(sid, prop) : [];
+    if (!key && !facts.length) fail(what === 'from' ? 'This proposal has one bank line. Open the bank line.' : 'This proposal has no bank line. Open the slip or the bank statement.');
+    const l = key ? (await db().doc(`${S(sid)}/bankLines/${key}`).get()).data() : null;
+    if (key && !l) fail('The bank line is not saved any more.');
+    out = !key ? {} : { line: { key, d: l.d || '', in: c2(l.in), bal: c2(l.bal), desc: String(l.desc || '') }, ...(what === 'from' ? { old: true } : {}) };
+    if (facts.length) out.facts = facts;
     // 2.105.0 (pairCorrection): the bank line of each payment, all shown at once.
     const more = what === 'line' ? ((prop.change || {}).lineKeys || []).filter((k) => k !== key) : [];
     if (more.length) out.more = (await db().getAll(...more.map((k) => db().doc(`${S(sid)}/bankLines/${k}`)))).map((s, i) => ({ s, key: more[i] })).map(({ s, key: k }) => { if (!s.exists) fail('A bank line is not saved any more.'); const x = s.data(); return { key: k, d: x.d || '', in: c2(x.in), bal: c2(x.bal), desc: String(x.desc || '') }; });
@@ -553,7 +556,7 @@ export const adminProposalOpen = onCall(async (req) => {
     const row = { ...(i >= 0 ? list[i] : { email: admin.email, name: admin.name }), [what]: new Date() };
     if (i >= 0) list[i] = row; else list.push(row);
     tx.update(propRef(sid, no), { opened: list });
-    log(sid, admin, wordsOf(prop).opened, `${no}: the ${what === 'slip' ? 'slip' : what === 'from' ? 'old bank line' : what === 'statement' ? 'bank statement' : 'bank line'} of ${prop.target.payNo || prop.target.bp || `bank line ${String(prop.target.lineKey || '').slice(0, 7)}`}`, tx);
+    log(sid, admin, wordsOf(prop).opened, `${no}: the ${what === 'slip' ? 'slip' : what === 'from' ? 'old bank line' : what === 'statement' ? 'bank statement' : 'bank line'} of ${prop.target.payNo || prop.target.bp || (prop.target.lineKey ? `bank line ${String(prop.target.lineKey).slice(0, 7)}` : (prop.change || {}).no || '')}`, tx);
   });
   return { ok: true, ...out };
 });

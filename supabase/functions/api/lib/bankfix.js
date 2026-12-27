@@ -11,6 +11,7 @@
 //   Two lines  two payments that each have their own bank line are two real payments: never undone as a copy of each other.
 import { cents, rands, lineInGroup } from './banklines.js';
 import * as codes from './codes.js';
+import { pairedWords } from './pairwords.js';
 
 /** The most members one bank line is split across, and the most bank lines in one payment (as tiematch MAX_GROUP). */
 export const MAX_SPLIT = 8;
@@ -131,7 +132,7 @@ export const OTHER_REJECT_GONE = 'Reject (recorded twice) is no longer here. To 
 export function otherFixPlan(o, fx, { how, amount, line } = {}) {
   if (!o || o.status !== 'confirmed') return { error: 'Only other money that was confirmed is corrected here.' };
   if (o.dir !== 'out') return { error: 'Only money out is corrected here.' };
-  if (o.corrects) return { error: `${o.no} is paired with ${(o.corrects.payNos || []).join(', ')}, the payments it corrects. Put that back first: Bank and app, What Claude did.` }; // 2.105.0
+  if (o.corrects) return { error: `${o.no} is paired with ${pairedWords(o.corrects)}, which it corrects. Put that back first: Bank and app, What Claude did.` }; // 2.105.0
   const was = fx ? cents(fx.now) : cents(o.amount), n = (fx ? Number(fx.n || 0) : 0) + 1;
   if (!(was > 0)) return { error: `${o.no} was already taken back out.` };
   // 2.92.6 (the owner's decision of 26 Dec 2026): "Reject (recorded twice)" is gone. Undo M-… on the money ledger (undoOther, two admins)
