@@ -85,6 +85,7 @@ const ACTIONS = {
   // 2.56.0, Bank vs app: every statement line kept, the gap in groups, the app's certain ties, likely ties asked at once (a different full
   // admin approves: fix kind tieLines), Put back, and the one-time key on old deposits.
   adminSaveBankLines: admin.adminSaveBankLines, adminBankGap: admin.adminBankGap, adminBankEffect: admin.adminBankEffect, adminBankSides: admin.adminBankSides, adminAutoTie: admin.adminAutoTie, adminTieAsk: admin.adminTieAsk, adminTiePutBack: admin.adminTiePutBack, adminBankKeys: admin.adminBankKeys,
+  adminCloseMonth: admin.adminCloseMonth, adminReopenMonth: admin.adminReopenMonth, // 2.107.0: close a month, re-open it (two admins; fix kinds closeMonth, reopenMonth)
   // 2.72.0 (auto-linking): the switch for automatic tying, the old one-tap ties to look at, and cash batches.
   adminSetAutoTie: admin.adminSetAutoTie, adminTiesToLook: admin.adminTiesToLook, adminCashBatches: admin.adminCashBatches, adminCashBatch: admin.adminCashBatch,
   // 2.100.0: the cash deposit fees in the ledger: the switch (off unless a super admin switched it on) and what it would add (admincashfee.js).

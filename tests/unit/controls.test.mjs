@@ -70,6 +70,9 @@ test('money check: each check finds its own break, with record numbers and no na
     // 2.55.13: R30 is kept towards L-0001 as a part payment, but BP-0101 has paid it.
     ['parts', (d) => { d.members[0].part = { 'L-0001': 30 }; }, ['BP-0101 L-0001: R30 kept as a part payment, but L-0001 is paid']],
     ['statement', (d) => { d.statements[0].closing = 1400; }, ['2026-12-01 to 2026-12-10: the bank went up R400, the ledger up R305: R95 apart']],
+    // 2.107.0: a month that was closed with the bank R20 up on the app; the two sides now are not that.
+    ['closed', (d) => { d.bankStatements = [{ id: '2026-12-01_2026-12-10', from: '2026-12-01', to: '2026-12-10', opening: 1000, closing: 1305, keys: d.statementLines.map((l) => l.key), closed: { sides: { bankMore: 2000, appMore: 0 } } }]; d.bankLines = d.statementLines.map((l) => ({ key: l.key, d: l.d, in: l.amount, out: 0, fee: 0, desc: 'INVENTED' })); },
+      ['The month 1 Dec to 10 Dec was closed at R20.00 and R0.00; now it is R0.00 and R0.00.']],
     ['bank', (d) => { d.statementLines[1].payNos = []; d.statementLines[1].note = 'checked'; }, ['P-0003 R100 paid 2026-12-02: confirmed but not seen in the bank']],
     ['twoOpen', (d) => { d.calls.push({ id: 'L-0002', amount: 75, open: true, requestNo: 'C-0001' }); }, ['C-0001: L-0001 and L-0002 are both open']],
     // 2.76.0: L-0003 was stopped, but BP-0101 is still kept owing it.
@@ -126,7 +129,7 @@ test('money check: a check whose records could not be read, or that breaks while
   const r2 = run(d);
   assert.deepStrictEqual(r2.checks.filter((c) => c.status === 'unchecked').map((c) => c.id), ['collected', 'paidOut', 'parts', 'twoOpen', 'stopped']);
   assert.strictEqual(byId(r2).twoOpen.note, 'Could not check: something went wrong while checking.');
-  assert.match(logLine(r2), /^11 of 16 checks passed\. Could not check: What each contribution collected matches the money for it; No family was paid more than was collected; Part payments match confirmed payments; One contribution per support request; Nothing is left on a stopped contribution$/);
+  assert.match(logLine(r2), /^12 of 17 checks passed\. Could not check: What each contribution collected matches the money for it; No family was paid more than was collected; Part payments match confirmed payments; One contribution per support request; Nothing is left on a stopped contribution$/);
 });
 
 test('2.103.0: changed outside the app: a list that is not kept is "could not check"; more than 50 are still counted; backups: 36 hours', () => {

@@ -14,6 +14,7 @@ import { depositIds } from './banklines.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { recordFault } from './errlog.js';
 import { rand } from './fmt.js';
+import { closedKeys } from './closemonth.js'; // 2.107.0
 
 const S = (sid) => `societies/${sid}`;
 const THE_APP = { name: 'The app', email: '' };
@@ -33,6 +34,8 @@ async function load(sid) {
 }
 const NEEDS = ['bankLines', 'statementLines', 'deposits', 'payments', 'members', 'ledger', 'depositIds'];
 const planOf = (d) => cashFeePlan({ ...d, entries: d.ledger });
+/** 2.107.0: without the fees on lines of a closed month: nothing is added there until two admins re-open it, and the others still are. */
+const openOnly = async (sid, add) => { const shut = add.length ? await closedKeys(sid) : new Set(); return shut.size ? add.filter((e) => !shut.has(e.line)) : add; };
 const societyOf = async (sid) => (await db().doc(S(sid)).get()).data() || {};
 
 /** Save the entries not there yet. The switch is read again in the same save: switched off meanwhile, nothing is added. */
@@ -65,7 +68,7 @@ export async function cashFeeSync(sid, { data = null, now = Date.now() } = {}) {
     if (!cashFeesOn(data ? data.society : await societyOf(sid))) return null;
     const d = data || await load(sid);
     if (NEEDS.some((k) => !d[k])) return null; // a read failed (kept as a fault by nightcheck.js): never work it out from part of the records
-    const made = await save(sid, planOf(d).add, new Date(now));
+    const made = await save(sid, await openOnly(sid, planOf(d).add), new Date(now));
     if (data) data.ledger.push(...made);
     const c = feeCounts(made);
     if (made.length) await log(sid, THE_APP, 'Cash deposit fees in the ledger', `${say(c)}. The R5 a member adds on a cash deposit, kept by the society`);
@@ -79,5 +82,5 @@ export async function cashFeeSync(sid, { data = null, now = Date.now() } = {}) {
 /** What a run would add now ({ added, addedR, back, backR }), and the fees in the ledger ({ count, amount }). Nothing is saved. */
 export async function cashFeeState(sid) {
   const p = planOf(await load(sid));
-  return { add: feeCounts(p.add), booked: p.booked };
+  return { add: feeCounts(await openOnly(sid, p.add)), booked: p.booked };
 }

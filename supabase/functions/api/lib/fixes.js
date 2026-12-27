@@ -26,6 +26,7 @@
 //   30-day limit, as a put-back has; no money moves)
 //   reversePayment (adminreverse, 2.104.0: a payment the usual undo leaves to be done by hand, taken back with everything it paid)
 //   undoOther (adminotherundo, 2.91.1: confirmed other money (M-…) undone; a new ledger entry takes it back out, the record stays)
+//   closeMonth, reopenMonth (adminclosemonth, 2.107.0: a balanced statement closed, and opened again; a super admin asks; never alone)
 // 2.34.0 (the owner's trim of 19 December 2026, "tedious for a small team"): only the TWO_ADMIN_FIXES kinds (and cellphone changes,
 // admincells.js) still need a second full admin. The others are made at once by the one full admin who does them, with a reason, logged as before; a fix of
 // those kinds already waiting when 2.34.0 went live may be approved by any full admin, the one who asked included, so none is stuck.
@@ -38,6 +39,7 @@ import { onCall, fail, db } from './core.js';
 import { asAdmin, log, nextNo, notOwnBp } from './adminauth.js';
 import { isAlone, aloneFix, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { confirmFixBlock } from './confirmby.js'; // 2.103.0
+import { LINE_FIXES, askedClosed } from './closemonth.js'; // 2.107.0: a closed month
 
 /** How each kind is made: { label, run(sid, admin, society, data) => result }. Filled in by the modules that own them. */
 const KINDS = new Map();
@@ -84,10 +86,11 @@ export function fixOnce(tx, sid, admin) {
  * 2.91.1: and undoing confirmed other money (undoOther, adminotherundo.js: the fund's money changes).
  * 2.101.0: and a joining fees group (joinFees, adminjoinfees.js: deposits and joining fees kept together, records only, like a tie).
  * 2.104.0: and reversing a payment (reversePayment, adminreverse.js: money and what it paid, as undoPayment).
+ * 2.107.0: and closing a month and re-opening it (closeMonth, reopenMonth, adminclosemonth.js), always by two people (alone.js ALONE_NOT).
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther', 'joinFees']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -109,6 +112,7 @@ export async function askFix(sid, admin, { kind, data, key, summary, reason, bp 
   if (!needsSecond(kind)) fail('This no longer needs a second admin: one full admin does it.');
   if (!admin || admin.robot) fail('Claude (the robot) cannot do this. A person must do it in the app.');
   const why = fixReason(reason);
+  if (LINE_FIXES.includes(kind)) await askedClosed(sid, data); // 2.107.0: nothing is asked that a closed month would refuse
   const k = `${kind}:${String(key || '')}`;
   const waiting = (await db().collection(`societies/${sid}/fixes`).where('key', '==', k).limit(20).get()).docs.map((d) => d.data())
     .filter((f) => f.status === 'to-check' || f.status === 'running');
@@ -198,6 +202,8 @@ export const adminFixDecide = onCall(async (req) => {
   if (decision === 'confirmed') for (const b of [first.bp, ...(first.bps || [])].filter(Boolean)) notOwnBp(admin, b, 'this fix');
   const def = KINDS.get(first.kind);
   if (decision === 'confirmed' && !def) fail('This fix can no longer be made. Turn it down and ask again.');
+  // 2.107.0: asked before the month was closed: refused before it is started (the store's guard would refuse the saves all the same).
+  if (decision === 'confirmed' && LINE_FIXES.includes(first.kind)) await askedClosed(sid, first.data);
   // Claim it (or turn it down) in a transaction, so two admins pressing at once make it once.
   const f = await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();

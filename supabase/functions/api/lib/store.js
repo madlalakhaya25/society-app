@@ -75,8 +75,12 @@ export const pickFields = (data, fields) => {
   return o;
 };
 
-/** Create a store bound to one project. url: project URL; key: service key (server only). */
-export function createStore({ url, key, fetchImpl = fetch }) {
+/**
+ * Create a store bound to one project. url: project URL; key: service key (server only).
+ * 2.107.0: guard ({ touches(writes), check(writes, read) }, closemonth.js): asked about every save before it is sent, inside the same
+ * transaction, so no way of writing goes past it: a transaction, one document on its own, or a batch. It throws to refuse.
+ */
+export function createStore({ url, key, fetchImpl = fetch, guard = null }) {
   const rpc = async (fn, body) => {
     const res = await fetchImpl(`${url}/rest/v1/rpc/${fn}`, {
       method: 'POST',
@@ -228,10 +232,10 @@ export function createStore({ url, key, fetchImpl = fetch }) {
     get parent() { return new CollectionRef(this.path.split('/').slice(0, -1).join('/')); }
     collection(name) { return new CollectionRef(`${this.path}/${name}`); }
     async get() { return (await getAll(this))[0]; }
-    set(data, opts) { return commit([], [toWrite('set', this, data, opts)]); }
-    update(data) { return commit([], [toWrite('update', this, data)]); }
-    create(data) { return commit([], [toWrite('create', this, data)]); }
-    delete() { return commit([], [toWrite('delete', this)]); }
+    set(data, opts) { return save([toWrite('set', this, data, opts)]); }
+    update(data) { return save([toWrite('update', this, data)]); }
+    create(data) { return save([toWrite('create', this, data)]); }
+    delete() { return save([toWrite('delete', this)]); }
   }
 
   async function getAll(...refs) {
@@ -241,21 +245,26 @@ export function createStore({ url, key, fetchImpl = fetch }) {
   }
 
   class Transaction {
-    constructor() { this.reads = new Map(); this.writes = []; }
+    constructor() { this.reads = new Map(); this.writes = []; this.seen = new Map(); }
+    /** 2.107.0: what was read, remembered with its version (a change to any of them before the commit retries it). */
+    keep(snaps) { snaps.forEach((s) => { if (!this.reads.has(s.ref.path)) { this.reads.set(s.ref.path, s.version || 0); this.seen.set(s.ref.path, s._d); } }); return snaps; }
+    /** 2.107.0: records as they are stored (null: none), for the guard: also after the writes, and part of this save as any other read. */
+    async look(paths) {
+      const need = [...new Set(paths)].filter((p) => !this.seen.has(p));
+      if (need.length) this.keep(await getAll(...need.map((p) => new DocRef(p))));
+      return paths.map((p) => this.seen.get(p) ?? null);
+    }
     async get(ref) {
       if (!(ref instanceof DocRef)) throw new StoreError('Transactions read documents only');
       if (this.writes.length) throw new StoreError('Read before writing in a transaction');
-      const [s] = await getAll(ref);
-      if (!this.reads.has(ref.path)) this.reads.set(ref.path, s.version || 0);
+      const [s] = this.keep(await getAll(ref));
       return s;
     }
     /** 2.30.0: many documents in one read, each remembered like get() (a change to any of them before the commit retries it). */
     async getAll(...refs) {
       if (this.writes.length) throw new StoreError('Read before writing in a transaction');
       if (refs.some((r) => !(r instanceof DocRef))) throw new StoreError('Transactions read documents only');
-      const snaps = await getAll(...refs);
-      snaps.forEach((s) => { if (!this.reads.has(s.ref.path)) this.reads.set(s.ref.path, s.version || 0); });
-      return snaps;
+      return this.keep(await getAll(...refs));
     }
     set(ref, data, opts) { this.writes.push(toWrite('set', ref, data, opts)); return this; }
     update(ref, data) { this.writes.push(toWrite('update', ref, data)); return this; }
@@ -268,6 +277,7 @@ export function createStore({ url, key, fetchImpl = fetch }) {
     for (let i = 0; ; i++) {
       const tx = new Transaction();
       const out = await fn(tx);
+      if (guard && guard.touches(tx.writes)) await guard.check(tx.writes, (paths) => tx.look(paths));
       try {
         await commit([...tx.reads].map(([path, version]) => ({ path, version })), tx.writes);
         return out;
@@ -278,6 +288,9 @@ export function createStore({ url, key, fetchImpl = fetch }) {
     }
   }
 
+  /** 2.107.0: writes with no reads of their own: at once as before, or, when the guard must look at them, in a transaction. */
+  const save = (writes) => (guard && guard.touches(writes) ? runTransaction(async (tx) => { tx.writes.push(...writes); }) : commit([], writes));
+
   function batch() {
     const writes = [];
     return {
@@ -285,7 +298,7 @@ export function createStore({ url, key, fetchImpl = fetch }) {
       update(ref, data) { writes.push(toWrite('update', ref, data)); return this; },
       create(ref, data) { writes.push(toWrite('create', ref, data)); return this; },
       delete(ref) { writes.push(toWrite('delete', ref)); return this; },
-      commit: () => commit([], writes),
+      commit: () => save(writes),
     };
   }
 
