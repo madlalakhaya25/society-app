@@ -53,6 +53,11 @@ export const AFTER = Object.freeze({
   moved: (d, { p, from, to, fee, tie, deposits }) => ({ ...d, deposits: d.deposits.filter((x) => !deposits.includes(x.id)),
     ties: d.ties.filter((t) => t.key !== from.key).concat([{ key: to.key, d: to.d, desc: to.desc || '', amount: Number(to.in), payNos: [p.no], bp: p.bp, how: 'moved', ...(fee > 0 ? { keptFee: fee } : {}) }]),
     lines: change(change(d.lines, isLine(from.key), (l) => ({ noAuto: true, noAutoWith: uniq([...(l.noAutoWith || []), p.no]).slice(-20), ...(tie ? { handTie: { ...tie, bp: p.bp } } : {}) })), isLine(to.key), () => ({ suggest: null })) }),
+  /** undoCounted (adminreverse.reversePayment): undone, and a ledger entry that takes the money out again, dated today. */
+  undone: (d, { p, reason, memberWhy }) => ({ ...d, payments: change(d.payments, isPay(p.no), () => ({ status: 'undone', undoneReason: reason, memberWhy, reversed: { steps: [] } })),
+    entries: d.entries.concat([ledger.undoEntry(p, d.entries.find((e) => e.id === ledger.payEntryId(p.no, ledger.payRound(p))) || null, { reason, at: new Date() })]) }),
+  /** pairCorrection: the other money record says which payments it corrects. */
+  paired: (d, { no, corrects }) => ({ ...d, others: change(d.others, isPay(no), () => ({ corrects })) }),
   /** setPaidDate: the date on the payment, and the R0 correction that moves its ledger entry to that day. */
   paidDate: (d, { p, to, was }) => ({ ...d, payments: change(d.payments, isPay(p.no), () => ({ paidOn: to })),
     entries: d.entries.concat([ledger.paidDateCorrection(p, ledger.payEntryId(p.no, ledger.payRound(p)), { day: to, was, reason: '', at: new Date() })]) }),

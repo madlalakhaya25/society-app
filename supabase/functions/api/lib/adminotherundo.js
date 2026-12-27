@@ -24,7 +24,7 @@ const mNo = (v) => { if (!/^M-\d{4,6}$/.test(String(v || ''))) fail('Unknown ent
 const whyOf = (v) => { const w = undoWhyOf(v); if (w.error) fail(w.error); return w.why; };
 
 /** The saved money-out bank lines this record explains now (money out only: money in is never matched to a line this way). */
-async function bankTieNow(sid, o) {
+export async function bankTieNow(sid, o) {
   if (!o || o.dir !== 'out') return { keys: [], lines: [], group: false };
   const col = (c) => db().collection(`${S(sid)}/${c}`);
   const [lines, others, requests] = await Promise.all([ledger.allData(col('bankOut'), 'key', 'money-out bank lines'), otherOut(sid),

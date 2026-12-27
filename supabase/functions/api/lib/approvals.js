@@ -63,7 +63,8 @@ const GROUP = new Map(GROUPS.map(([k, label, changes]) => [k, { key: k, label, c
 // 2.91.7: topUp, undoInsideCopy and untieSecondLine are retired (proposals.js RETIRED_KINDS); their words stay so an old row reads.
 /** A proposal kind's short name, for a group heading that fits a 320 px phone (the kind's own label is on the card). */
 const SHORT = { setAmount: 'set to the bank amount', amountDown: 'put the amount right', putBack: 'put back', topUp: 'top-ups', removeCopy: 'remove a copy', tieHandMoney: 'tie money added by hand', setMethod: 'set the method', moveToLine: 'move to its own line', declinePending: 'turn down a waiting payment', bookBankLine: 'book a bank line',
-  undoInsideCopy: 'undo money counted inside another', untieSecondLine: 'untie a second line', setPaidDate: 'set the paid date' }; // 2.88.1
+  undoInsideCopy: 'undo money counted inside another', untieSecondLine: 'untie a second line', setPaidDate: 'set the paid date', // 2.88.1
+  undoCounted: 'undo money not in the bank', pairCorrection: 'pair corrections' }; // 2.105.0
 /** What a fix sent from the inbox changes (fixes.js kinds): a tie is a note, a repair can undo a payment. */
 const FIX_CHANGES = { tieLines: 'records', bankRepair: 'money' };
 

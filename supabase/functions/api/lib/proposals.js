@@ -630,6 +630,25 @@ export function oweMoreBlock(member, requests = [], now = Date.now()) {
   return '';
 }
 
+/**
+ * Why these contributions may not be owed again by a proposal, or '' (setAmount, and undoCounted since 2.105.0). ids: the contributions;
+ * calls: every one; callRequests: their support requests. Never while oweMoreBlock says so, never a closed one or one past its due time
+ * (a hold would start on a day already past), and never one whose family was already paid from it.
+ */
+export function owedAgainBlock(member, ids, { calls = [], requests = [], callRequests = [], now = Date.now() } = {}) {
+  const why = oweMoreBlock(member, requests, now);
+  if (why) return why;
+  const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
+  for (const id of ids) {
+    const c = byId[id];
+    if (!c || c.open === false) return `${id} is closed`;
+    const due = rules.memberDue(member, c);
+    if (!due || due <= now) return `${id} is past its due time, so owing it again would put support on hold for days already past`;
+    if ((callRequests || []).some((r) => r && r.callId === id && (r.status === 'paid' || (Array.isArray(r.parts) && r.parts.some((x) => x && Number(x.amount) > 0))))) return `the family for ${id} was already paid`;
+  }
+  return '';
+}
+
 /* ---------------- setAmount: a confirmed payment set to its real amount ---------------- */
 
 const LINE_KEY = /^L[0-9a-f]{16}$/;
@@ -749,16 +768,8 @@ export function setAmountPlan(prop, facts = {}) {
   const u = rules.undoPlan(member, { no: p.no, status: 'confirmed', applied: { paid: [], credit: diff, short: {} } }, calls, levy, []);
   if (u.error) return hand(u.error);
   if (u.unpay.length) {
-    const why = oweMoreBlock(member, requests, now);
+    const why = owedAgainBlock(member, u.unpay, { calls, requests, callRequests, now });
     if (why) return hand(why);
-    const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
-    for (const id of u.unpay) {
-      const c = byId[id];
-      if (!c || c.open === false) return hand(`${id} is closed`);
-      const due = rules.memberDue(member, c);
-      if (!due || due <= now) return hand(`${id} is past its due time, so owing it again would put support on hold for days already past`);
-      if ((callRequests || []).some((r) => r && r.callId === id && (r.status === 'paid' || (Array.isArray(r.parts) && r.parts.some((x) => x && Number(x.amount) > 0))))) return hand(`the family for ${id} was already paid`);
-    }
     const copy = { ...member, holds: Array.isArray(member.holds) ? member.holds.slice() : member.holds, ...(member.onHold ? { onHold: { ...member.onHold } } : {}) };
     if (rules.holdBack(copy, u.unpay, p.no).length) return hand('a hold that ended would start again on a day already past');
   }
@@ -816,6 +827,10 @@ export function propWords(prop) {
   if (prop.kind === 'undoInsideCopy') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} undone, its money is inside ${ch.copyOf} (${rand(ch.qAmount)} on ${line}${ch.d ? `, ${ch.d}` : ''})`;
   if (prop.kind === 'untieSecondLine') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} taken off bank line ${String(ch.fromKey || '').slice(0, 7)}${ch.fromD ? ` (${ch.fromD})` : ''}, kept on ${line}${ch.toD ? ` (${ch.toD})` : ''}`;
   if (prop.kind === 'setPaidDate') return `${t.payNo} ${t.bp}: paid date ${ch.was || 'none'} to ${ch.date} (${ch.lineKey ? line : 'its slip'})`;
+  // 2.105.0: money counted that is not in the bank, or that is another member's; and a correction with the payments it corrects.
+  if (prop.kind === 'undoCounted') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} undone, ${ch.code === 'someone' ? `the money is ${(t.bps || [])[0] || 'another member'}'s (${line})` : `not in the bank (${(ch.window || {}).from || ''} to ${(ch.window || {}).to || ''})`}. It cannot be put back; the payment can be recorded again`;
+  if (prop.kind === 'pairCorrection') return `${ch.no}: ${rand(ch.amount)} money out paired with ${(ch.payNos || []).join(', ')}, counted ${rand(ch.amount)} too high`;
+  if (prop.kind === 'putBack' && prop.ofKind === 'pairCorrection') return `put back ${prop.of}: ${ch.no} apart from ${(ch.payNos || []).join(', ')} again`;
   if (prop.kind === 'putBack' && prop.ofKind) return `put back ${prop.of}: ${prop.ofKind} ${t.payNo || t.bp || ''}`.trim();
   return `${prop.kind} ${t.payNo || t.bp || ''}`.trim();
 }

@@ -218,6 +218,21 @@
 //       moveToLine (2.88.1): the new line may be up to R10 more than the payment when it is a CASH DEPOSIT line (its words say cash or
 //          ATM); the extra is the deposit fee, kept by the society. An EFT line must be the payment's amount. Top-ups stay at R5.
 //
+// Two more kinds (2.105.0; the rules are in supabase/functions/api/lib/undocounted.js and paircorrection.js). Each is OFF until a super
+// admin switches it on; two different admins (B opens the bank line, or the bank statement of those days, and the slip).
+//   node tools/money/robot.mjs propose fixes.json   with
+//       { "kind": "undoCounted", "payNo": "P-0101", "code": "bank", "reason": "…" }
+//       { "kind": "undoCounted", "payNo": "P-0101", "code": "someone", "lineKey": "L… (its bank line)", "reason": "…" }
+//          a CONFIRMED payment whose money was counted but is not in the bank (saved statements hold every day around it and no free line
+//          fits it), or whose one bank line names one OTHER member alone. "sure" must be "certain". It runs "Reverse a payment": what it paid
+//          is owed again, credit it gave comes off. It CANNOT be put back; the payment can be recorded again. Refused for a copy of
+//          another payment (suggest-undo), cash handed to an admin, a payment two admins said is real, money given on to a family, and
+//          when a contribution would be owed past its due time (a super admin uses Reverse a payment). After "someone": an admin puts the
+//          line back on This statement, then use record or repair-suggest for the right member.
+//       { "kind": "pairCorrection", "no": "M-0004", "payNos": ["P-0101", "P-0102"], "reason": "…" }
+//          money out (M-…) that was only written to correct payments counted too high, paired with those payments (at most 6). They must
+//          be more than their bank lines by exactly the money out, to the cent. Records only; put back within 30 days.
+//
 // Claude's flags (2.84.2; the rules are in supabase/functions/api/lib/claudeflags.js): warnings for the admins, never a decision.
 //   node tools/money/robot.mjs flag flags.json
 //       leaves flags, each shown "Flagged by Claude" on the card it is about, with a reason the server writes from the records
@@ -507,11 +522,12 @@ async function propose(file) {
         ...(f.bp ? { bp: f.bp } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.copyOf ? { copyOf: f.copyOf } : {}), ...(f.method ? { method: f.method } : {}),
         ...(f.fromKey ? { fromKey: f.fromKey } : {}), // 2.86.0: moveToLine
         ...(f.date ? { date: f.date } : {}), // 2.88.1: setPaidDate
+        ...(f.code ? { code: f.code } : {}), ...(f.no ? { no: f.no } : {}), ...(f.payNos ? { payNos: f.payNos } : {}), // 2.105.0: undoCounted, pairCorrection
         ...(f.evidence ? { evidence: f.evidence } : {}) }); // 2.105.0: needed for every fix that changes a record or money
       made += 1;
       console.log(`${r.no} proposed: ${r.words}. A full admin accepts it and a different full admin confirms it.`);
       for (const l of r.effect || []) console.log(`  if done: ${l}`); // 2.105.0: worked out by the server; read it before the next one
-    } catch (e) { console.log(`NOT proposed (${f.payNo || f.bp || '?'}): ${e.message}`); process.exitCode = 2; }
+    } catch (e) { console.log(`NOT proposed (${f.payNo || f.no || f.bp || '?'}): ${e.message}`); process.exitCode = 2; }
   }
   console.log(`${made} of ${fixes.length} proposed.`);
 }

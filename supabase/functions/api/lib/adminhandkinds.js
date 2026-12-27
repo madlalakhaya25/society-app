@@ -13,7 +13,8 @@
 //                   Put back: a second other money record the other way (reverses), its own entry, and the line's note as it was.
 // 2.91.7 (the owner, 26 Dec 2026, "tools that do the same job? ... use one"): Claude no longer proposes either kind (stopNew; Reject in
 // To do and Money out do the same jobs). One already made still reads, is decided by two admins and can be put back: a put-back looks up
-// its kind, so both stay registered until proposals.js STOP_NEW_UNTIL (24 Jan 2027, 30 days after the last one). Then this file can go.
+// its kind, so both stay registered until proposals.js STOP_NEW_UNTIL (24 Jan 2027, 30 days after the last one). Then this file can go
+// (statementsOf is used by undoCounted too, 2.105.0: move it).
 import { db, fail } from './core.js';
 import { log, withMember, takeNo } from './adminauth.js';
 import * as rules from './rules.js';

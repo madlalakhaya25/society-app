@@ -211,10 +211,11 @@ export function payoutFor(line, payouts) {
 }
 /**
  * Other money out, confirmed, of this amount within NEAR_DAYS of the line (it may be this money already), or null. 2.58.0: never one a
- * correction matched to its own bank line (pinned, see othersAfterFixes and pinnedOther).
+ * correction matched to its own bank line (pinned, see othersAfterFixes and pinnedOther). 2.105.0: nor one paired with the payments it
+ * corrects (corrects, paircorrection.js): it was never money out of the bank.
  */
 export function otherFor(day, amount, others) {
-  return (others || []).find((o) => o && !o.line && o.status === 'confirmed' && o.dir === 'out' && Math.abs(c2(o.amount) - c2(amount)) < 0.005 && o.day && Math.abs(daysApart(o.day, day)) <= NEAR_DAYS) || null;
+  return (others || []).find((o) => o && !o.line && !o.corrects && o.status === 'confirmed' && o.dir === 'out' && Math.abs(c2(o.amount) - c2(amount)) < 0.005 && o.day && Math.abs(daysApart(o.day, day)) <= NEAR_DAYS) || null;
 }
 
 /**
@@ -289,7 +290,7 @@ export function inLedger(lines, { others = [], payouts = [] } = {}) {
   }
   const groups = [], byKey = new Map();
   const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
-  const entries = (others || []).filter((o) => o && o.no && !o.refund && !o.line && o.status === 'confirmed' && o.dir === 'out' && DAY.test(String(o.day || '')) && cents(o.amount) > 0 && !used.has(o.no))
+  const entries = (others || []).filter((o) => o && o.no && !o.refund && !o.line && !o.corrects && o.status === 'confirmed' && o.dir === 'out' && DAY.test(String(o.day || '')) && cents(o.amount) > 0 && !used.has(o.no))
     .sort((a, b) => cmp(a.day, b.day) || cmp(a.no, b.no));
   for (const o of entries) {
     const far = (l) => Math.abs(daysApart(o.day, l.d));

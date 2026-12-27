@@ -12,6 +12,7 @@
 //   reversedBy
 //   fixes, amountNow, corrected in Bank and fixes (otherCorrect): its amount was changed or it was matched to a bank line there; it is
 //   bankLine         put right there.
+//   corrects         (2.105.0) paired with the payments it corrects (paircorrection.js): the pair is put back first.
 // 2.91.1, the review of #356: money out with no line of its own can still explain saved money-out bank lines, by amount and date
 // (moneyout.otherFor) or as the sum of several lines (moneyout.inLedger groups). One or more lines matched one by one: the ask and the
 // approval row say which, because after the undo they show as money out not in the app. A sum of several lines: refused (the safe
@@ -47,6 +48,7 @@ export function undoOtherBlock(o, entry) {
   if (o.reverses) return `${o.no} puts back ${o.reverses}. The two belong together, so it is not undone on its own.`;
   if (o.reversedBy) return `${o.no} was already put back by ${o.reversedBy}.`;
   if ((Array.isArray(o.fixes) && o.fixes.length) || o.amountNow != null || o.bankLine) return `${o.no} was corrected in Bank and fixes. Put it right there, so its bank line and its corrections stay together.`;
+  if (o.corrects) return `${o.no} is paired with ${(o.corrects.payNos || []).join(', ')}, the payments it corrects (${o.corrects.prop}). Put that back first, in Claude's proposals.`; // 2.105.0
   if (!entry) return `${o.no} has no entry in the money ledger. Look at the ledger check first.`;
   if (entry.dir !== o.dir || Math.abs(Number(entry.amount) - Number(o.amount)) >= 0.005) return `${o.no}'s ledger entry does not match it. Look at the ledger check first.`;
   return '';

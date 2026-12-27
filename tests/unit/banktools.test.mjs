@@ -368,7 +368,8 @@ test('setMethod: two admins; method set with who, when and what it was; put back
   assert.match(await err(adminProposalDecide(as('one', { step: 'accept', no: q.no }))), /off/i);
   const kinds = (await adminProposals(as('one', {}))).kinds;
   // 2.91.7: the switch lists only the kinds Claude may still propose (declinePending, bookBankLine no longer; three kinds retired).
-  assert.deepStrictEqual(kinds.filter((k) => k.defaultOff).map((k) => [k.kind, k.on]), [['removeCopy', true], ['tieHandMoney', true], ['setMethod', false], ['moveToLine', false], ['setPaidDate', false]]);
+  assert.deepStrictEqual(kinds.filter((k) => k.defaultOff).map((k) => [k.kind, k.on]), [['removeCopy', true], ['tieHandMoney', true], ['setMethod', false], ['moveToLine', false], ['setPaidDate', false],
+    ['undoCounted', false], ['pairCorrection', false]]); // 2.105.0
 });
 
 test('the candidates for copies, and one proposal at a time for each bank line and hand entry', async () => {

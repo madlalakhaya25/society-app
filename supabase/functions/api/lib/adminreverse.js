@@ -5,6 +5,7 @@
 //                                                    reversePayment; alone while "Super admin confirms alone" is on, as for an undo)
 // When it is approved everything is read and planned again in the same transaction that saves it: the member as the plan says, the payment
 // undone (with its steps kept), and a new ledger entry that takes the money back out. The plan must still be the one that was approved.
+// 2.105.0: Claude's proposal undoCounted (adminundocounted.js) uses the same plan (reverseFacts, reversePlanOf) and the same save.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { onCall, fail, db } from './core.js';
@@ -19,12 +20,13 @@ import { rand } from './fmt.js';
 import { creditsCol, mergeHistory } from './credits.js';
 import { MEMBER_FIELDS, reversePlan } from './reverse.js';
 import { memberNow } from './propeffect.js';
+import { MADE } from './proposals.js';
 
 const S = (sid) => `societies/${sid}`;
 const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
 
 /** Everything the plan is worked out from, read now: { p, member, calls, pays (all the member's payments), lines (their credit history) }. */
-async function facts(sid, no) {
+export async function reverseFacts(sid, no) {
   const p = (await db().doc(`${S(sid)}/payments/${no}`).get()).data();
   if (!p) fail('Payment not found.');
   const mine = (col, max) => col.where('bp', '==', p.bp).limit(max).get().then((r) => r.docs.map((d) => d.data()));
@@ -38,7 +40,7 @@ async function facts(sid, no) {
 }
 
 /** The plan on these records, with the one thing the plan cannot see: money for a death already given back to the helpers (boost.undoBlock). */
-function planOf({ p, member, calls, pays, lines }, society, given, at = new Date()) {
+export function reversePlanOf({ p, member, calls, pays, lines }, society, given, at = new Date()) {
   const plan = reversePlan({ ...member, creditLog: mergeHistory(member.creditLog, lines) }, p, calls, pays.filter((q) => q.no !== p.no), society, { at });
   const blocked = plan.ok ? undoBlock(p.no, [...((p.applied || {}).paid || []), ...plan.owed], given) : '';
   return blocked ? { ...plan, ok: false, refuse: blocked, steps: [] } : plan;
@@ -57,9 +59,9 @@ const shown = (m, society, calls) => { const { credit, owes } = memberNow(m, soc
 export const adminReversePreview = onCall(async (req) => {
   const { sid, no } = req.data || {};
   const { admin, society } = await asSuper(req, sid);
-  const n = payNo(no), f = await facts(sid, n);
+  const n = payNo(no), f = await reverseFacts(sid, n);
   notOwnBp(admin, f.p.bp, 'an undo of this payment');
-  const plan = planOf(f, society, await givenBack(sid));
+  const plan = reversePlanOf(f, society, await givenBack(sid));
   const head = { no: n, bp: f.p.bp, amount: Number(f.p.amount) };
   if (!plan.ok) return { ok: false, ...head, refuse: plan.refuse };
   const usual = usualWorks(f, society);
@@ -72,9 +74,9 @@ export const adminReversePayment = onCall(async (req) => {
   const { admin, society } = await asSuper(req, sid);
   const n = payNo(no), why = reasonOf(reason);
   if (!isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
-  const f = await facts(sid, n);
+  const f = await reverseFacts(sid, n);
   notOwnBp(admin, f.p.bp, 'an undo of this payment');
-  const plan = planOf(f, society, await givenBack(sid));
+  const plan = reversePlanOf(f, society, await givenBack(sid));
   if (!plan.ok) fail(plan.refuse);
   if (usualWorks(f, society)) fail(`The usual undo works for ${n}: use "Undo this confirmed payment".`);
   const busy = await waitingFixFor(sid, n);
@@ -86,9 +88,10 @@ export const adminReversePayment = onCall(async (req) => {
 });
 registerFix('reversePayment', { label: 'Reverse a payment', run: (sid, admin, society, d) => reversePayment(sid, admin, society, d) });
 
-/** Make one approved reverse. steps: what the asker and the approver saw; when the records give other steps now, nothing is changed. */
-export async function reversePayment(sid, admin, society, { no, reason, memberWhy, steps = null } = {}) {
-  const n = payNo(no), why = reasonOf(reason), f0 = await facts(sid, n), given = await givenBack(sid), pRef = db().doc(`${S(sid)}/payments/${n}`);
+/** Make one approved reverse. steps: what the asker and the approver saw; when the records give other steps now, nothing is changed.
+ * prop (2.105.0): the number of Claude's proposal it is made for, kept on the payment, so it is never made twice. */
+export async function reversePayment(sid, admin, society, { no, reason, memberWhy, steps = null, prop = '' } = {}) {
+  const n = payNo(no), why = reasonOf(reason), f0 = await reverseFacts(sid, n), given = await givenBack(sid), pRef = db().doc(`${S(sid)}/payments/${n}`);
   notOwnBp(admin, f0.p.bp, 'an undo of this payment');
   const owes = await withMember(sid, f0.p.bp, async (m, tx) => {
     // Read again in this save: every payment of the member (one confirmed at this moment counts), the open contributions and the credit lines.
@@ -96,10 +99,11 @@ export async function reversePayment(sid, admin, society, { no, reason, memberWh
     const pays = (await tx.getAll(...[...new Set([n, ...nos])].map((x) => db().doc(`${S(sid)}/payments/${x}`)))).map((d) => d.data()).filter(Boolean);
     const p = pays.find((x) => x.no === n);
     if (!p || p.bp !== m.bp) fail('Payment not found.');
+    if (prop && (p.reversed || {}).prop === prop) fail(MADE);
     if (p.status === 'undone') fail('Another admin already undid this payment.');
     const lines = (await creditsCol(sid).where('bp', '==', m.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
     const round = ledger.payRound(p), entry = await tx.get(ledger.ledgerRef(sid, ledger.payEntryId(n, round))), calls = await callsInTx(tx, sid, f0.calls), at = new Date();
-    const plan = planOf({ p, member: m, calls, pays, lines }, society, given, at);
+    const plan = reversePlanOf({ p, member: m, calls, pays, lines }, society, given, at);
     if (!plan.ok) fail(plan.refuse);
     if (steps && JSON.stringify(steps) !== JSON.stringify(plan.steps)) fail(`The records changed since this was asked, so reversing ${n} would do something else now. Nothing was changed. Turn this down and ask again.`);
     fixOnce(tx, sid, admin);
@@ -107,12 +111,12 @@ export async function reversePayment(sid, admin, society, { no, reason, memberWh
     for (const e of plan.notes) rules.creditNote(m, { ...e, reason: e.reason || `Undone: ${n} (${why})`.slice(0, 120), by: admin.name, at });
     tx.update(pRef, {
       status: 'undone', undoneBy: admin.name, undoneByEmail: admin.email, undoneAt: at, undoneReason: why, memberWhy: isPayReason(memberWhy) ? memberWhy : '', undoOwes: plan.owed,
-      ...(plan.closed.length ? { undoClosed: plan.closed } : {}), ...(p.undoneAlone ? { undoneAlone: null } : {}), reversed: { steps: plan.steps, at },
+      ...(plan.closed.length ? { undoClosed: plan.closed } : {}), ...(p.undoneAlone ? { undoneAlone: null } : {}), reversed: { steps: plan.steps, at, ...(prop ? { prop } : {}) },
       fixes: (Array.isArray(p.fixes) ? p.fixes : []).concat([{ what: 'reverse', reason: why, now: 'undone', credit: plan.member.after.credit, by: admin.name, byEmail: admin.email, at }]).slice(-20),
     });
     tx.create(ledger.ledgerRef(sid, ledger.undoEntryId(n, round)), ledger.undoEntry(p, entry.exists ? entry.data() : null, { reason: why, by: admin.name, byEmail: admin.email, at }));
     for (const h of plan.holds) log(sid, admin, 'Support on hold again', `${m.bp}: ${h.callId} owed again after ${n} was undone; on hold since ${rules.saShort(rules.whenMs(h.since), true)}`, tx);
-    log(sid, admin, 'Payment reversed', `${n} ${m.bp} ${rand(p.amount)}: ${why}. ${plan.steps.join(' ')}`.slice(0, 500), tx);
+    log(sid, admin, 'Payment reversed', `${prop ? `${prop} ` : ''}${n} ${m.bp} ${rand(p.amount)}: ${why}. ${plan.steps.join(' ')}`.slice(0, 500), tx);
     return plan.owed;
   });
   await payerUnlearn(sid, admin, n, 'was undone'); // as after any undo (admindoubles.js)
