@@ -2,6 +2,34 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.107.0] - 2026-12-27
+
+**Close a month: a statement that is balanced can be closed by two admins, and after that nothing about it changes without two admins opening it again.** Admins only: members see
+nothing new, and no rule about holds, support or who may confirm changed.
+
+### Added
+- **"Close this month"**, on Money, Bank and app, for a super admin, when the bank has at most R50 more and the app has at most R50 more. A different full admin approves it, there or
+  in Approvals. The two sides are worked out when it is asked and again when it is approved. Not while the statement's lines were not kept, its own balances do not add up, or a change
+  to it still waits for approval (the page says how many). Until then the page says which two amounts must come down.
+- **A closed month refuses every change** to its bank lines, their payments and its two sides: "This month is closed. Re-open it first (two admins)." That is a tie and taking it off, a
+  split, a park or a note, recording or booking from a line, a move, a repair, a put back, an undo, a reverse or a correction, other money dated in it, saving the same statement
+  again, and approving something asked before the close. Its rows on the page have no buttons and say why.
+- **A longer statement works as before.** Only its lines that belong to a closed month are locked.
+- **"Re-open it"**: a super admin asks with a reason, a different full admin approves. No time limit. Every close and re-open is kept with the statement and in the activity log.
+- **One more nightly check (17 now): "Closed months have not changed".** When the two sides of a closed month are 2 cents or more off what they were at the close, it says so with both
+  pairs of amounts. A payment confirmed later with a paid date in that month can do that: it is not refused, so that no member is kept waiting.
+- After two closed months in a row, while "Super admin confirms alone" is on, a super admin sees a quiet line that it may not be needed any more, with a button to that setting. The
+  app never switches it.
+
+### Never in the way
+- Paying a family, support requests, holds, a contribution paid from money paid ahead, and new payments are never looked at. A waiting payment can be confirmed unless its bank line is
+  in a closed month, and turned down unless it is tied to such a line.
+
+### Security
+- Both need two people, also while "Super admin confirms alone" is on. Claude can neither ask nor approve.
+- The refusal is one check inside the store itself, in the same save as the change, so no way of saving can go around it. When it cannot read what a closed month holds, it refuses.
+  A new unit test lists every function that saves these records and fails when one is added.
+
 ## [2.106.0] - 2026-12-27
 
 **One page says how the bank and the app stand, and what to do next, the largest first.** Bank and fixes is now called "Bank and app". Admins only: members see nothing new, and no

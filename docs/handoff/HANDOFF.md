@@ -6,9 +6,9 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **27 Dec 2026**, night. Live: **2.105.0** (release 3 of 5 of the bank and app plan, live since 27 Dec).
-In review: **2.106.0** (`claude/release-2.106.0`, release 4 of 5; see CHANGELOG): "Bank and app" (was Bank and fixes) with both sides, one list
-"Do next" and "If you do this"; "What Claude did"; Check first on a member on hold; Claude's proposals is a part of Society settings.
+Last updated: **27 Dec 2026**, night. Live: **2.106.0** (release 4 of 5 of the bank and app plan, live since 27 Dec).
+In progress: **2.107.0** (`claude/release-2.107.0`, release 5 of 5; see CHANGELOG): "Close a month". A balanced statement is closed by two admins,
+then its lines, payments and two sides cannot change until two admins re-open it; a nightly check says when a closed month moved all the same.
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
 
@@ -90,7 +90,7 @@ A phone with a saved copy keeps the page's old headers until `index.html` itself
 
 ## 1. What shipped
 Every version with what changed, why and the security reviews: `CHANGELOG.md` (newest first). The plan of the five releases: 1 = 2.103.0, 2 = 2.104.0,
-3 = 2.105.0, 4 = 2.106.0; 5 is with the coordinator. The rules of each part are written at the top of its file in `supabase/functions/api/lib/`.
+3 = 2.105.0, 4 = 2.106.0, 5 = 2.107.0 (in progress). The rules of each part are written at the top of its file in `supabase/functions/api/lib/`.
 
 ## 2. Help to finish (the voluntary boost): ON since 23 Dec 2026
 - CHANGELOG 2.55.0 (the start), 2.55.8 and 2.103.0 (early help), 2.62.0 (several families), 2.104.0 and 2.105.0 (what the member and the admins see).
@@ -105,6 +105,10 @@ Every version with what changed, why and the security reviews: `CHANGELOG.md` (n
   `web/admin/bankgap.js`, `banknext.js` (Do next, the opened row), `claudedid.js`, `bankfix.js`, `bankplaces.js`. "sure" and "likely":
   `lib/rowfit.js`; "If you do this": `lib/bankeffect.js`, left out where it cannot be worked out, never guessed; the two sides on Money and
   Checks: `lib/banksides.js`; Check first: `lib/holdclues.js`. How Claude checks a statement: skill `bank-statement-check`.
+- **Close a month (2.107.0):** the rules and the one guard are in `lib/closemonth.js`; the store (`lib/store.js`) asks it in every save. The ask and the
+  approval: `adminclosemonth.js`; what the page says: `closestate.js`, `web/admin/closemonth.js`. A new function that saves a bank line, a tie, a payment or
+  a ledger entry must be put on the list in `tests/unit/closewrites.test.mjs`. A change by SQL goes past the guard: never on a closed month. Close a
+  statement only when its last day is over: money of that same day, entered later, still moves it.
 - **Order for one wrong thing:** a tie on This statement; a copy: suggest-undo; a wrong amount: setAmount or a top-up; counted but not in the bank,
   or another member's: `undoCounted`; money out that only corrected payments: `pairCorrection`; the rest: a super admin, Reverse a payment.
 - **Known gaps:** a slip-based top-up stays "not seen in the bank" until its line is tied; a real Capitec CSV's columns were never checked.
@@ -221,7 +225,7 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.
 
 ## 6. Suggested next steps (ask the owner which first)
-1. Review and release 2.106.0, then release 5 of the plan.
+1. Review and release 2.107.0. Then close the first month with the owner, once both sides are R50 or less.
 2. Help the owner through the statement and the Approvals list, with the new kinds.
 3. The owner's answer on K (section 4); a review of the files the reviews did not cover.
 4. Tidier screens: the rest (move once-only tools, reason chips). Remove the clean-up screens after 2 clean statements.
