@@ -30,6 +30,9 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   Since 2.91.1 (**the owner, 26 Dec 2026**, "build ... bulk reject") a full admin can tick up to 25 payments waiting for a check and
   reject them with one reason from that list; each is rejected exactly as on its own (holds, money paid ahead, the reason the member
   reads). Admins only; never Claude.
+- **Confirming a payment, and reversing one** (2.104.0, admins only): when a saved bank statement covers the paid date, Confirm asks for the bank line or
+  a reason why there is none. A payment confirmed in error that the usual undo cannot take back can be reversed: a super admin asks, a
+  different full admin approves (a super admin alone while "Super admin confirms alone" is on). Not when Help to finish was given from it.
 - **Undoing other money** (2.91.1, admins only, **the owner, 26 Dec 2026**: "build undo for other money"): confirmed other money in or
   out (an M- number) can be undone: a full admin asks with a reason, a different full admin approves (a super admin alone while "Super
   admin confirms alone" is on). It stays in the ledger as undone, with a new entry taking it back out. Not for money booked from a bank

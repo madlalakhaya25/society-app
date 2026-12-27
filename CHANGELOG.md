@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.104.0] - 2026-12-27
+
+**A payment is confirmed with its bank line, and a wrong one can be fully reversed.** When a saved bank statement already covers the day a payment was
+made, Confirm asks which line it is. And a payment the usual undo left "to be done by hand" can now be reversed in the app, by two admins.
+
+### Changed
+- **Confirm asks for the bank line.** Only when a saved statement covers the paid date and the payment has no line yet: choose its line (the lines the app
+  finds are listed first, and it is tied in the same save), or say why there is none (at least 10 letters; kept on the payment). A payment made in
+  the last 3 days of a statement, cash handed to an admin, and a payment that has its line are confirmed as before. Families are never slowed by it.
+  - "Confirm the N on the statement" gives each payment the line the app is certain of. The others stay in To do, and it says which.
+  - A top-up with no line is confirmed on its card in To do, not in Approvals. Bringing back a payment asks the super admin for the reason.
+  - An older page that is still open says what is missing instead of confirming.
+  - A line that names another member, waits for something else or is on another payment is never offered. One line is never two payments.
+
+### Added
+- **Reverse a payment** (super admins: the member's page, Fix a payment, "Should not have been confirmed"). When the usual undo cannot do it, the app
+  shows every step a full reverse would take, and what the member owes before and after. Nothing changes until it is sent and another full admin
+  approves it; the approver sees the same steps.
+  - It covers the joining fee, a part of a contribution, money paid ahead that was used since, and closed contributions. The ledger keeps the first
+    entry and gets a new one that takes the money back out. The payment can be recorded again, or brought back.
+  - When the records are not certain it refuses and says why: help to finish was given from it, a later payment built on it (reverse that one
+    first), a joining fees group, or amounts that do not add up. If anything changed after it was asked, nothing is made.
+
 ## [2.103.0] - 2026-12-27
 
 **The nightly check and the Money page say what is true.** Money the bank had and the app did not, and money the app had and the bank did not, used to
