@@ -6,12 +6,11 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **27 Dec 2026**, night. Live: **2.104.0** (release 2 of 5 of the bank and app plan, live since 27 Dec).
-In review: **2.105.0** (`claude/release-2.105.0`, release 3 of 5; see CHANGELOG): Claude's proposals say what agrees and what they change
-(`propeffect.js`); two new kinds, `undoCounted` and `pairCorrection`, off until a super admin switches each on; Help to finish names the
-family; the privacy check; the nightly backup of slips and certificates to Drive; a restore page and script; a Content-Security-Policy that only reports.
+Last updated: **27 Dec 2026**, night. Live: **2.105.0** (release 3 of 5 of the bank and app plan, live since 27 Dec).
+In review: **2.106.0** (`claude/release-2.106.0`, release 4 of 5; see CHANGELOG): "Bank and app" (was Bank and fixes) with both sides, one list
+"Do next" and "If you do this"; "What Claude did"; Check first on a member on hold; Claude's proposals is a part of Society settings.
 
-**Money worklist: the owner's private list, and Approvals and Bank and fixes in the app.**
+**Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
 
 **Owner decisions, 27 Dec 2026:**
 - The bank check fails when **either side** is over R50 (the bank has more, or the app has more), not only the difference between them.
@@ -29,11 +28,11 @@ family; the privacy check; the nightly backup of slips and certificates to Drive
 **Owner to do now:**
 1. Make the deputy (More, Admins and PINs; 48 hours). Then switch on "Who confirms payments" (More, Society settings); switch it back when
    the records are clean. Rule: `lib/confirmby.js`; deputy: `lib/admin.js adminSetDeputy`, `lib/guard.js`.
-2. After 2.105.0 is live: put the new `tools/backup/backup.gs` in Apps Script and share the backup folder with a second society Google
+2. Put the new `tools/backup/backup.gs` in Apps Script and share the backup folder with a second society Google
    account (`docs/restore.md`, "Once"); then practise one restore (the same page) and write its date here. Not practised with a real file yet.
    Death certificates copied to Drive stay there until a person deletes the month's folder ("Once a month"): say if the script should do it.
-3. When you want Claude to use them: switch on "Undo money that should not count" and "Pair a correction with its payments" (Bank and fixes,
-   Checks on all records, Claude's proposals).
+3. When you want Claude to use them: switch on "Undo money that should not count" and "Pair a correction with its payments" (More,
+   Society settings, Claude's proposals).
 4. Close the 38 old deposits (This statement, "Old deposits: find the bank line"). Delete the Supabase secrets FIRST_MIGRATORS, MIGRATE_ON and
    MIGRATE_CLIENT_IDS. Switch off "Super admin confirms alone" once 2 statements in a row are clean. Delete the PR body footers by hand.
 5. "Add cash deposit fees to the ledger" (Society settings) only once the two lists of the statement are sorted out: before that the check
@@ -41,7 +40,7 @@ family; the privacy check; the nightly backup of slips and certificates to Drive
 
 **The bank check.** It is red until the records are clean; that is the true position. Since 2.103.0 each side must be within R50
 (`lib/bankgap.js sidesOf`). A fix written straight into the database shows as "Changed outside the app" for 7 days (migration
-`20261227160000_outside_writes.sql`). **Once 2.105.0 is live, writing to the database by SQL is no longer a route for a money fix:** use a
+`20261227160000_outside_writes.sql`). **Writing to the database by SQL is no longer a route for a money fix:** use a
 proposal, or a super admin's tool in the app. Never "Tick all" on This statement: most lines "not recorded" are in the app already and need a tie.
 The one thing with no tool yet: Help to finish for the two open cases, and closed contributions with money already given to a family.
 
@@ -91,7 +90,7 @@ A phone with a saved copy keeps the page's old headers until `index.html` itself
 
 ## 1. What shipped
 Every version with what changed, why and the security reviews: `CHANGELOG.md` (newest first). The plan of the five releases: 1 = 2.103.0, 2 = 2.104.0,
-3 = 2.105.0; 4 and 5 are with the coordinator. The rules of each part are written at the top of its file in `supabase/functions/api/lib/`.
+3 = 2.105.0, 4 = 2.106.0; 5 is with the coordinator. The rules of each part are written at the top of its file in `supabase/functions/api/lib/`.
 
 ## 2. Help to finish (the voluntary boost): ON since 23 Dec 2026
 - CHANGELOG 2.55.0 (the start), 2.55.8 and 2.103.0 (early help), 2.62.0 (several families), 2.104.0 and 2.105.0 (what the member and the admins see).
@@ -100,10 +99,12 @@ Every version with what changed, why and the security reviews: `CHANGELOG.md` (n
 - Left to do: measure for 3 months (how many helped, days to R15,000, how much was given back, whether on-time paying dropped). The
   boost pot (`pot.js`) is separate and off.
 
-## 3. Money: Bank and fixes
+## 3. Money: Bank and app
 - CHANGELOG 2.56.0 to 2.59.0 (Bank vs app), 2.83.0 (top-ups), 2.84.0 to 2.91.7 (Claude's proposals), 2.90.0 and 2.92.4 (one page, one list), 2.97.0 on.
   Plan: `docs/plans/2026-12-bank-vs-app.md`. Code: `lib/bankgap.js` (every group, to the cent), `tiematch.js`, `adminbankgap.js`; pages
-  `web/admin/bankgap.js`, `bankfix.js`, `bankplaces.js`. How Claude checks a statement: skill `bank-statement-check`.
+  `web/admin/bankgap.js`, `banknext.js` (Do next, the opened row), `claudedid.js`, `bankfix.js`, `bankplaces.js`. "sure" and "likely":
+  `lib/rowfit.js`; "If you do this": `lib/bankeffect.js`, left out where it cannot be worked out, never guessed; the two sides on Money and
+  Checks: `lib/banksides.js`; Check first: `lib/holdclues.js`. How Claude checks a statement: skill `bank-statement-check`.
 - **Order for one wrong thing:** a tie on This statement; a copy: suggest-undo; a wrong amount: setAmount or a top-up; counted but not in the bank,
   or another member's: `undoCounted`; money out that only corrected payments: `pairCorrection`; the rest: a super admin, Reverse a payment.
 - **Known gaps:** a slip-based top-up stays "not seen in the bank" until its line is tied; a real Capitec CSV's columns were never checked.
@@ -114,7 +115,7 @@ Every version with what changed, why and the security reviews: `CHANGELOG.md` (n
 - Families to pay: paid more than was collected, further payments stopped, letter holder not the claimant, letter changed, no approvers chosen,
   Claude's flags. Support requests: the "Locked" lines, Claude's differences, last try failed, did not agree to reject.
 - To confirm and Record: held as a possible double, looks like cash, owes again after an undo, payer warning. Recorded twice: blocked rows.
-- Approvals: refused rows, proposals not read, slip not loaded. Bank and fixes: file totals, gap that does not add up. Fix the money: a check
+- Approvals: refused rows, proposals not read, slip not loaded. Bank and app: file totals, gap that does not add up. Fix the money: a check
   that could not run. Money: pot and ledger that do not match, stopped contribution not finished.
 - Find: member not found, slip not read. App health: the backup. People: relationships differ, next of kin blocks. Society: rules out of step.
 - Member: names do not match yet, signed out and other BP number (Home), save the list once (My family), help short and big amount (Pay).
@@ -143,7 +144,7 @@ rejecting: any other reason, or a typed one, shows only "Not approved".
 (`proposals.js REASON_WORDS`; never "PayShap" or "plus"). An opening counts only for the version opened (`approvals.js versionOf`); a super admin's
 override is one at a time on the card, or several with one reason in Approvals. A new kind of suggestion needs a group in `approvals.js GROUPS` and a
 branch in `adminapprovals.js`; a new proposal kind a short name in `SHORT`, a title in `web/admin/aprows.js PROP`, words in `proposals.js propWords` and in
-`web/admin/proposals.js what`, a step in `propeffect.js AFTER` and a test in `propeffect.test.mjs` or `countedkinds.test.mjs`. `handkinds.js` and
+`web/admin/claudedid.js didWords`, a step in `propeffect.js AFTER` and a test in `propeffect.test.mjs` or `countedkinds.test.mjs`. `handkinds.js` and
 `adminhandkinds.js` go after 24 Jan 2027, except what `undocounted.js` uses (named at their top). The money checker runs `robot.mjs asks` first.
 A seen mark is never bank proof: tie the payment to its line. Seen marks always need two admins (`ALONE_NOT`).
 
@@ -216,10 +217,11 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
   `society-facts`; `tests/unit/holdwords.test.mjs` checks). Still showing the older on-screen words (re-record only if the owner asks):
   `m-hold` films the "I am staying" lines of 2.59.1; `a-holds`' last caption says "stays on hold until everything late is paid"
   (admin list text in `admin/holdtalk.js` too). The buddy page says "Support is back only when all of it is paid" (true, left).
+  The bank videos (`a-` ones about the statement) still say "Bank and fixes" on screen; the scripts in `tests/demos/record.cjs` are right.
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.
 
 ## 6. Suggested next steps (ask the owner which first)
-1. Review and release 2.105.0, then release 4 of the plan.
+1. Review and release 2.106.0, then release 5 of the plan.
 2. Help the owner through the statement and the Approvals list, with the new kinds.
 3. The owner's answer on K (section 4); a review of the files the reviews did not cover.
 4. Tidier screens: the rest (move once-only tools, reason chips). Remove the clean-up screens after 2 clean statements.
