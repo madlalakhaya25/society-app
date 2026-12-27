@@ -5,9 +5,9 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **27 Dec 2026**, afternoon. Merged: **2.99.6** (the admin sign-in is in the middle of a big screen). Live once merged: **2.100.0** (cash deposit fees in the ledger,
-switched off until a super admin turns it on), then **2.101.0** (joining fees groups).
-The money work below is with the admins; Claude checks each step live.
+Last updated: **27 Dec 2026**, afternoon. Live: **2.101.0** (joining fees groups); 2.100.0 (cash deposit fees in the ledger) is
+live too, switched off until a super admin turns it on. In progress: 2.102.0 (`claude/link-slip-to-recorded`): a member's slip for a payment
+already recorded from the statement is linked to it, not counted twice (the owner's request, 27 Dec).
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
@@ -67,16 +67,23 @@ The money work below is with the admins; Claude checks each step live.
   bank and not in the app, and R1,910 in the app and not in the bank. The R50 limit of the check stays.
   - **The fees:** once 2.100.0 is live and the two lists are sorted out, a super admin turns on "Add cash deposit fees to the ledger"
     (More, Society settings). Not before: the check could pass while money both ways is still not explained.
-  - **Next (27 Dec, evening):** waiting in the app for the owner: 3 ties in Match (P-1060, P-0093, P-0182; leave P-0605) and 8 line moves in Fix
-    the money, Bank lines (to P-0144, P-0080, P-0091, P-0124, P-0212, P-0230, P-0235, P-0268). After those: a second round of moves
-    (P-0201 to P-0035, P-0194 to P-0113, P-0160 to P-0162, P-0548 to P-0401), then P-0447, P-0565 and P-0400. Put back by hand only P-0730 and
-    P-0676; P-0788 after its slip is looked at. PY-0070: take off BP-0011.
-  - **Asked first, then maybe undone** (each looks like one deposit counted twice): M-0001, M-0008, P-0575, P-0444. If all four go, the gap rises R260.
-  - **November joining fees:** once 2.101.0 is live, and every deposit whose owner can be found is tied, an admin makes one group (Bank and fixes,
-    Joining fees groups) and another approves it. What it does not cover (about 4 fees) stays to do: ask those members.
+  - **Bank lines put right (27 Dec):** the owner told Claude to write these straight into the live records, with no second admin ("I'm giving you
+    permission to write fixes into the app for these finances"). 29 log entries have `via: claude:database` and give the evidence; no money, member,
+    hold or ledger entry changed and the gap is the same R180.65. That permission was for these fixes only.
+    New ties: P-1060, P-0093, P-0182, P-0400, P-0730, P-0676, P-0160. Lines moved to: P-0144, P-0080, P-0091, P-0124, P-0235, P-0268, P-0035,
+    P-0113, P-0401, P-0548, P-0447, P-0565, P-0162, P-0212, P-0230, P-0172, P-0200, P-0266. Two R150 lines of 30 Nov put back: they are money
+    added by hand (BP-0059: Q-0173 waits in Approvals; BP-0123: never record it as new). PY-0070 no longer pays for BP-0011.
+  - **Counted for the wrong member, still in the app:** M-0008 (it is P-0160's line), P-0438 (P-0266's), P-0444 (P-0200's), P-0575 (P-0172's). Undoing
+    them raises the gap R270 and three members then owe (BP-0007, BP-0135, BP-0311): the owner decides. The app refuses P-0444 and P-0575 (undo by hand).
+  - **Look at two slips on Drive:** P-0003 (is it the second "Bp 0002" R65 of 4 Nov? then M-0001 goes and BP-0002 has R65 credit too much) and P-0076
+    (is the payer T Mkhize, 17 Nov?). P-0788: is the slip 30 Nov or 8 Dec?
+  - **No money in the bank for:** P-0351 (the 30 Nov N Mlambo line is BP-0206's: the slip of P-0680 shows that payment too), P-0399 (the bank shows R85, which
+    P-1001 and P-1003 already count), P-0446 (its slip is to another account). Ask the member for a slip first.
+  - Leave P-0605 in Match: the 6 Dec S Cele R75 is not its money.
+  - **November joining fees:** JF-0001 is made (Bank and fixes, Joining fees groups): 10 deposits, R830, and 15 fees, R975. At least 3 fees (R195)
+    are not covered: ask those members. P-0119 is left out until the slip of P-0076 is looked at (BP-0309's next of kin is a Mkhize).
   - **No cash was ever handed to an admin** (the owner, 27 Dec 2026): "Cash to an admin" was the word of the first versions for a deposit or an EFT
     (until 28 Nov the admin form had nothing else). So such a payment with no bank line was not paid, or its money is under another payment.
-    P-0351 (BP-0172) and P-0432 (BP-0206) are one 30 Nov R75 line: ask both members first.
   - **Never "Tick all" and never record the lists as they are.** Most lines "not recorded" or "payer not known" are already in the app and
     need a tie.
   - **Done on 27 Dec:** P-1059 to P-1063 confirmed, P-0643 brought back; P-0951, P-0904, P-0273 and P-0875 undone; P-0634's date; the lines of
@@ -90,17 +97,11 @@ The money work below is with the admins; Claude checks each step live.
     M-0011 and M-0012 are these before recording more. P-0446: the owner decides.
   - **Match, wrong, do not tick:** P-0605 with 26732.98 or 22964.32 (it is the only one left). The three lines noted "BP-0046" are P-0381 (15969.69), P-0382 (16044.69) and P-0605 (19408.66): take the
     notes off, then tie.
-  - **Put the bank line back, then tie:** P-0730 (30 Nov 14953.33 is BP-0123's hand credit; P-0730 to 15947.50, P-0913 to 16022.50; never record
-    those two); P-0676 (16194.69 is BP-0059's hand credit; P-0676 to 26732.98, P-0835 to 30720.44); P-0788 (12971.69 is BP-0113's hand credit; P-0788 to
-    25153.78); P-0352 (to 12771.69; then the 5 Dec R75, 25146.34, is new for BP-0230); P-0602 (keeps 18901.60; 3860.03 is BP-0105's hand credit).
-  - Two chains, records only (their first steps are done). P-0989's: 5140.03 to P-0268, 18076.27 to P-0401, 15011.60 to P-0548, 20438.94 to
-    P-0447, 16196.60 to P-0565, 16853.53 to P-0400 (never top it up). P-0270's: 11034.22 to P-0504 (it is on P-0724, which has its own), then 5215.03 to P-0255.
+  - **Later links, records only:** P-0788 (after its slip); P-0602 (keeps 18901.60; 3860.03 is BP-0105's hand credit); 11034.22 to P-0504 (it is on
+    P-0724, which has its own), then 5215.03 to P-0255.
   - **People must say:** five lines with no owner found, R745: R220 (2 Dec 8607.94), R200 (2 Dec 8880.14), R75 (6 Dec 28011.86), R80 (7 Dec
     13554.74), R170 (12 Dec 30910.30). The R20 of 24 Dec (37130.88) is probably BP-0230's. P-0399 (R150 cash, 30 Nov): the bank shows only R85.
-  - **13 joining fees recorded as cash (R845) have no deposit named**, and at least 7 or 8 cannot have one: P-0080, 0093, 0119, 0124, 0141, 0144, 0172, 0200,
-    0208, 0210, 0212, 0229, 0247. Ask the admins where that cash went; nothing is wrong until they say. The free R65 of 17 Nov (5602.22)
-    is most likely P-0076's.
-  - P-0438 is BP-0139's line: undoing it makes BP-0007 owe L-0004, so the owner decides. Never "Bring it back" on P-0997 or P-0998.
+  - Never "Bring it back" on P-0997 or P-0998.
 - Delete PR body footers on #362 and later by hand.
 - Close the 38 old deposits (Old deposits screen).
 - Delete Supabase secrets: FIRST_MIGRATORS, MIGRATE_ON, MIGRATE_CLIENT_IDS.
