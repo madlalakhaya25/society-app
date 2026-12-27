@@ -37,7 +37,7 @@ const request = `<h1>Request for budget approval: Claude Pro subscription</h1><p
 ${sig([['Requested by', 'Khaya Madlala'], ['Approved by (admin)', 'Ntombikayise Madlala'], ['Approved by (admin)', 'Zoliswa Joni']])}
 
 <div class="pb"></div><h1>Invoice</h1><p class="sub">Claude Pro subscription and death certificate checks paid on behalf of the society</p>
-<table><tr><th style="width:50%">From</th><th>To</th></tr><tr><td>Khaya Madlala<br>Cellphone: 084 579 8866</td><td>Busizwe Phuthuma Burial Society<br>The admins</td></tr></table>
+<table><tr><th style="width:50%">From</th><th>To</th></tr><tr><td>Khaya Madlala<br>Cellphone: ${L('120px')}</td><td>Busizwe Phuthuma Burial Society<br>The admins</td></tr></table>
 <table><tr><th>Invoice number</th><td>INV-003</td><th>Date</th><td>${L('90px')}</td></tr><tr><th>Period</th><td>December 2026 and January 2027</td><th>Approved budget</th><td>Up to R400 a month (minutes of 3 December 2026, 14:00)</td></tr></table>
 <table><tr><th>Description</th><th class="r">Amount</th></tr><tr><td>Claude Pro subscription (Anthropic), December 2026 and January 2027: 2 months × R400, for the society's app. Anthropic's receipts are attached.</td><td class="r">R800.00</td></tr>
 <tr><td>Verification fees: death certificate checks on VerifyNow, for the society's claims, December 2026 and January 2027: 2 months × R150. VerifyNow's receipts are attached.</td><td class="r">R300.00</td></tr>

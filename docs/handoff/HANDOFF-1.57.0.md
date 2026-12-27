@@ -33,7 +33,7 @@ The work moves from the work Claude account to the owner's personal one. **Nothi
 ## 3. Live data changed by hand on 3 Dec (the user asked for each)
 These were written with direct SQL on `public.docs` in one transaction each, **not** with `doc_commit`. Next time use `doc_commit` as HANDOFF-1.55.0 section 2 describes.
 - **91 members marked as left** (reason "Registration fee not paid by the pay-by date"): every active member whose registration fee was unpaid after their pay-by date. None had ever made a payment; one had signed in. Each has a "Marked as left" log line by Khaya; the roster and `counts` were updated (active 351 → 260, fully active 242). Five members who still had time to pay were not touched.
-- **P-0515 (R50, EFT, 3 Dec):** the rest of a member's R500 payment, of which R450 is P-0505 (same proof). Recorded by Khaya and, at Khaya's request, **confirmed by Khaya too (no second admin)**: the payment's checks and the log say so. Ledger entry `pay-P-0515`; the member's credit is R500.
+- **One payment** was recorded and confirmed by the same admin at the owner's request; the payment's checks and the log say so.
 
 ## 4. Decisions on 3 Dec
 - Money already paid over the credit limit is kept as credit, not given back (the user chose this over a "to give back" list).
@@ -56,7 +56,7 @@ Agreed with the user on 3 Dec. Not built yet.
 2. The admin forwards it to the society number (several at once is fine), with a short caption when the slip has no name, such as "BP 39" or "Ellen T".
 3. The number accepts messages only from the three admins' cellphones (from the `admins` docs, plus a `cell` field to add). Anyone else gets one reply: "Please send your proof to your admin."
 4. The server reads the slip (the same `factsFrom` and `membersOn` as `web/admin/proofread.js`, plus the caption: a BP number or name in the caption wins). It files a payment waiting for a check with `filePayment`, recorded by the admin who forwarded it (`recordedBy` = that admin, `source` = 'proof', `from` = 'WhatsApp: <admin>'). The proof is saved like an uploaded one, with the duplicate-proof check (`fileHash`).
-5. The number replies to the admin: "P-0516 · BP-0039 · R500 · waiting for a check". If it is not sure who paid: "Who paid this? Reply with the BP number", and the admin's reply finishes it.
+5. The number replies to the admin: "P-… · BP-… · R500 · waiting for a check". If it is not sure who paid: "Who paid this? Reply with the BP number", and the admin's reply finishes it.
 6. A different admin confirms in the app, as today. The admin who forwarded it cannot confirm it.
 
 **Why admins only:** works on any phone (sharing into the app only works on Android), only three trusted senders, nothing new for members, and replies go only to admins.

@@ -167,7 +167,7 @@ export const fixKey = (f) => `${f.bp}|${f.id}|${c2(f.amount)}`;
 
 /**
  * One line for Needs your approval and the log: BP and contribution numbers and amounts only, never a name. Grouped by
- * contribution: "L-0001 (R75 each): BP-0003, BP-0007 · 1 not fixed, check by hand: BP-0011".
+ * contribution: "L-0001 (R75 each): BP-…, BP-… · 1 not fixed, check by hand: BP-…".
  */
 export function summaryOf(plan) {
   const by = {};

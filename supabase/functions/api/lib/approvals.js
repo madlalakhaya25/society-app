@@ -476,7 +476,7 @@ export function shortWhy(text) {
 }
 /**
  * The security review of #343: after "by" or "for", whatever follows up to the next "(", ",", ":" or ")" is "an admin", in any case or
- * script, emails too, unless it starts with what is never a name: an amount (R5), a record number (P-0001, BP-0001, Q-0001, F-0001), a
+ * script, emails too, unless it starts with what is never a name: an amount (R5), a record number (P-0001, BP-…, Q-0001, F-0001), a
  * date or number, "hand", "you", "the", "a", "an", "this", "that", "it", "its" or Claude. Every email anywhere is "an admin" as well.
  */
 const NOT_A_NAME = /^(?:R\d|(?:BP|[PQFAC])-\d|\d|L[0-9a-f]{6,}\b|(?:hand|you|your|the|a|an|this|that|it|its|claude|help|money|more|less|now|today|each|every|all)\b)/i;
