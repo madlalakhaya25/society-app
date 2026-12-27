@@ -36,6 +36,7 @@ import { payersView } from './payers.js';
 const later = (file, name) => (...a) => import(file).then((m) => m[name](...a), (e) => { Promise.reject(e); });
 const bankGapView = later('./bankgap.js', 'bankGapView'); // 2.56.0; 2.90.0: Bank and fixes, This statement (and the old bank statement check)
 const cashView = later('./cashbatch.js', 'cashView'); // 2.90.0: Cash paid in together
+const joinFeesView = later('./joinfees.js', 'joinFeesView'); // 2.101.0: Joining fees groups
 const refTipView = later('./reftip.js', 'refTipView'); // 2.70.0, Reference reminders
 const weekView = later('./week.js', 'weekView');
 const healthView = later('./health.js', 'healthView'); // 2.91.2: App health (Errors and slow calls, Storage and backups, the owner's numbers)
@@ -278,6 +279,7 @@ function navTo(name, tabIn) {
     if (v === 'ledger') return ledgerView(((S.was || {}).page || {}).shown, to.mode);
     if (v === 'bankgap') return bankGapView('', to.at || tab); // 2.56.0; tab: the section to open
     if (v === 'cash') return cashView(); // 2.90.0
+    if (v === 'joinfees') return joinFeesView(); // 2.101.0
     if (v === 'reftip') return refTipView(); // 2.70.0
     if (v === 'switchsoc') { history.replaceState({ v: 'todo', d: 0 }, '', location.href); const o = S.societies.find((x) => x.sid !== S.sid); if (o) { try { sessionStorage.setItem('sid', o.sid); } catch (e) { /* ignore */ } location.reload(); } return; }
     if (v === 'pin') return pinView();

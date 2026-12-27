@@ -22,6 +22,7 @@
 // Pure rules only (tested with made-up data); admintopup.js reads the records and saves.
 import { refBps, lineFacts, matchPayers } from './payers.js';
 import { isDepositMethod } from './depositmatch.js';
+import { inGroup } from './banklines.js'; // 2.101.0: a payment in a joining fees group
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 
 /** The most all top-ups of one payment may add, together (the review of #326: not R1,000 again and again). */
@@ -212,6 +213,7 @@ export function topUpPlan({ p, payments = [], total, ties = [], owners = {}, cho
   if (!p) return { stop: 'Payment not found.' };
   if (p.topUpOf) return { stop: `${p.no} is a top-up of ${p.topUpOf}. Top up ${p.topUpOf} instead.` };
   if (p.status !== 'confirmed') return { stop: `Only a confirmed payment can be topped up. ${p.no} is ${String(p.status || 'not decided').replace(/-/g, ' ')}.` };
+  if (p.joinGroup) return { stop: inGroup(p, 'top it up') }; // 2.101.0
   const open = openTopUp(p.no, payments);
   // 2.88.2: who asked it, so a second tap (or a second admin) reads that it is already done and waiting, not a fault.
   // named: only for a person's own call (the security review of #343: Claude, and anything it can read, gets "an admin").

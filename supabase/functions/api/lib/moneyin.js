@@ -79,6 +79,7 @@ export function inCheck(r, f = {}) {
   const w = whoOf(desc, { people });
   if (w.bps.length || w.names.length) return hand(`${k} names a member: record it as their payment`);
   if (lineTie && ((lineTie.payNos || []).length || lineTie.bp)) return hand(`${k} is tied to a payment`);
+  if (lineTie && lineTie.joinGroup) return hand(`${k} is in the joining fees group ${lineTie.joinGroup}`); // 2.101.0
   if ((deps || []).some((d) => d && d.status !== 'rejected')) return hand(`${k} was recorded as a deposit`);
   if (handTied(line)) return hand(`${k} is tied to money added by hand`);
   if (line.suggest && (line.suggest.payNos || []).length) return hand(`${k} is suggested for ${line.suggest.payNos.join(', ')}`);

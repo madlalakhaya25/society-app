@@ -13,6 +13,7 @@
 // note that a bank line holds these payments' money; it never moves money.
 import { refBps, last4Of } from './payers.js';
 import { isCash } from './banked.js';
+import { inGroup } from './banklines.js';
 
 const c = (v) => Math.round(Number(v || 0) * 100);
 const DAY = 864e5;
@@ -49,6 +50,7 @@ export function cleanPick(list, { pays = new Map(), taken = new Map(), lineNos =
     const p = pays.get(n);
     if (!p) return { error: `${n} was not found among the cash handed to an admin.` };
     if (!batchable(p)) return { error: `${n} is not cash handed to an admin that is confirmed or waiting for a check.` };
+    if (p.joinGroup) return { error: inGroup(p, 'put it in a batch') }; // 2.101.0
     if (lineNos.has(n)) return { error: `${n} already has a bank line.` };
     if (taken.has(n) && taken.get(n) !== mine) return { error: `${n} is already in ${taken.get(n)}.` };
   }

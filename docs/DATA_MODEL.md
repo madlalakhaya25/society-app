@@ -22,6 +22,10 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      2.100.0: the cash deposit fee kept on a bank line is `fee-{line key}` (kind cashFee, money in, line, n, the line's
                                      day; cashfees.js); a change is `-2`, `-3` and so on with the difference (undo: true below R0). A line's fee is
                                      its entries added up. Added by the app only while `society.cashFees.on` is true
+  joinGroups/{JF-0001}               2.101.0: a joining fees group: { no, name, from, to, fee, keys (bank lines), payNos, status 'on' or 'undone', rev,
+                                     by, approvedBy, at, edits }. Each line has statementLines/{key} with joinGroup, joinName, joinFee and payNos: []
+                                     (so it is not free, and not bank proof); each payment has joinGroup (null once taken out). Nothing says which
+                                     line paid which payment. Admins only (lib/joinfees.js, adminjoinfees.js)
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
                                      memberWhy (2.55.6): why it was not accepted or was undone, as the member reads it (a key of lib/payreasons.js,
                                      or ''). undoneReason and every other note are for the admins; members read only MEMBER_PAY_FIELDS (lib/reads.js)

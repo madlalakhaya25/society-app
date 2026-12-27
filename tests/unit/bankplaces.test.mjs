@@ -41,7 +41,7 @@ const statement = () => {
 
 test('part 1: every group of the statement is in exactly one section, and the sections add up to the gap to the cent', () => {
   const placed = [...ACTIONS.flatMap((a) => a[3]), ...EXPLAINED], ids = GROUPS.map((g) => g[0]);
-  assert.strictEqual(ids.length, 18);
+  assert.strictEqual(ids.length, 20);
   assert.deepStrictEqual([...placed].sort(), [...ids].sort(), 'each once, none left out');
   for (const [id, , fix] of GROUPS) {
     assert.ok(ROW_TITLE[id], `${id} has its words`);

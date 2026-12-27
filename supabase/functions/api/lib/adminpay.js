@@ -18,7 +18,7 @@ import { giftContexts, giftReads, giveFromPayment } from './boost.js';
 import { keepInTx, spareOf, marksFor } from './earlyrules.js';
 import { callsInTx } from './admindoubles.js';
 import { lineKey } from './reconcile.js';
-import { handTied, HAND_TIED } from './banklines.js'; // 2.85.0
+import { handTied, HAND_TIED, lineInGroup } from './banklines.js'; // 2.85.0
 import { movedOffStop, movedOffNote } from './linemove.js'; // 2.86.0: a line a payment was moved off (moveToLine)
 import { ON_LINE } from './olddeposits.js'; // 2.92.8: a deposit typed by hand, closed into its saved bank line
 import { asideBlock } from './adminolddeposits.js'; // 2.92.8: never set aside a deposit that is a free bank line
@@ -706,7 +706,7 @@ export const adminDeposits = onCall(async (req) => {
  */
 export function notHeldLine(line) {
   if (handTied(line)) fail(HAND_TIED);
-  const moved = movedOffStop(line);
+  const moved = movedOffStop(line) || lineInGroup(line); // 2.101.0: nor a line in a joining fees group (oneLineOf reads it)
   if (moved) fail(moved);
 }
 /**
@@ -719,9 +719,11 @@ async function oneLineOf(sid, date, amount, tx = null) {
   const docs = (await db().collection(`societies/${sid}/bankLines`).where('d', '==', String(date || '')).limit(200).get()).docs;
   const fit = docs.map((d) => ({ ...d.data(), key: d.id })).filter((l) => c(l.in) > 0 && c(l.in) === c(amount) && !(c(l.out) > 0));
   if (fit.length !== 1) return null;
-  if (!tx) return fit[0];
-  const snap = await tx.get(db().doc(`societies/${sid}/bankLines/${fit[0].key}`));
-  return snap.exists ? { ...snap.data(), key: fit[0].key } : null;
+  // 2.101.0: with the joining fees group it is in, if any (kept on its statementLines record).
+  const tRef = db().doc(`societies/${sid}/statementLines/${fit[0].key}`), grouped = (t) => (t.exists && t.data().joinGroup ? { joinGroup: t.data().joinGroup } : {});
+  if (!tx) return { ...fit[0], ...grouped(await tRef.get()) };
+  const [snap, t] = await tx.getAll(db().doc(`societies/${sid}/bankLines/${fit[0].key}`), tRef);
+  return snap.exists ? { ...snap.data(), key: fit[0].key, ...grouped(t) } : null;
 }
 
 /** Link a deposit to a member: files a to-check payment (a different admin confirms), or sets the deposit aside. */
@@ -835,10 +837,11 @@ export const adminRecordFromStatement = onCall(async (req) => {
     if (bl && bl.exists && handTied(bl.data())) fail(HAND_TIED);
     // 2.86.0 (the review of #335): a line a payment was moved off is not recorded while that move can be put back. With no key, the one
     // saved line of this date and amount.
-    const moved = movedOffStop(bl ? (bl.exists ? bl.data() : null) : await oneLineOf(sid, paidOn, amt, tx));
+    const one = bl ? (bl.exists ? bl.data() : null) : await oneLineOf(sid, paidOn, amt, tx), moved = movedOffStop(one) || lineInGroup(one); // 2.101.0: nor one in a joining fees group
     if (moved) fail(moved);
     if (sl && sl.exists) {
       const nos = (sl.data().payNos || []);
+      if (sl.data().joinGroup) fail(lineInGroup(sl.data())); // 2.101.0
       // 2.72.2 (a hands-on test: the money check's "Record all" recorded lines just marked "Dealt with"): a line with a note and no
       // payment was dealt with by a person (or Claude, with a reason). It is not recorded until it is put back on the list.
       if (!nos.length) fail(`This bank line already has a note (dealt with${sl.data().note ? `: "${String(sl.data().note).slice(0, 60)}"` : ''}). Put it back on the list first if that is wrong.`);

@@ -23,7 +23,7 @@ import { memberCreditLine } from './reads.js';
 import { creditsCol } from './credits.js';
 import { rand } from './fmt.js';
 import { topUpPlan, bankTies, copiesOf, handCredit, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, openBy, openByFor, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
-import { depositKeys, depositIds, handTied, HAND_TIED } from './banklines.js';
+import { depositKeys, depositIds, handTied, HAND_TIED, inGroup } from './banklines.js';
 import { copyOf, copyLinesOf, takeOver, fromOf } from './undoneline.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -33,7 +33,7 @@ const all = (sid, c, key, q = (x) => x, id = 'all') => ledger.keptData(`${S(sid)
 const PAY = /^P-\d{4,6}$/, LINE_KEY = /^L[0-9a-f]{16}$/;
 const CENT = 0.005;
 /** The fields of a payment the top-up checks read for every payment (the rest stays in the database). */
-export const TOPUP_FIELDS = ['no', 'bp', 'amount', 'status', 'topUpOf', 'topUp', 'topUpSuggest', 'topUpOpen', 'method', 'paidOn', 'file', 'archived', 'proofRead', 'robotRead', 'decidedAt', 'receivedAt'];
+export const TOPUP_FIELDS = ['no', 'bp', 'amount', 'status', 'topUpOf', 'topUp', 'topUpSuggest', 'topUpOpen', 'joinGroup', 'method', 'paidOn', 'file', 'archived', 'proofRead', 'robotRead', 'decidedAt', 'receivedAt'];
 const livePays = (sid) => all(sid, 'payments', 'no', (q) => ledger.only(q.where('status', 'in', ['to-check', 'confirmed']), TOPUP_FIELDS), 'topup-live');
 const withId = (sid, c, key) => ledger.keptAll(`${S(sid)}/${c}`, 'all', db().collection(`${S(sid)}/${c}`), key, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
 /**
@@ -203,6 +203,7 @@ export async function askTopUp(sid, admin, society, { no, total, key, why, handO
       check: async ([snap, sl, bl], tx) => {
         const o = snap.exists ? snap.data() : null;
         if (!o || o.status !== 'confirmed') fail(`${p.no} is not confirmed any more.`);
+        if (o.joinGroup) fail(inGroup(o, 'top it up')); // 2.101.0
         if (o.topUpOpen) {
           const x = (await tx.get(db().doc(`${S(sid)}/payments/${o.topUpOpen}`))).data();
           if (x && x.status === 'to-check') fail(`${o.topUpOpen}, a top-up of ${p.no}, is waiting for a check: already asked by ${(x.topUp && x.topUp.by) || 'an admin'}, waiting for a second admin to confirm or reject it.`);

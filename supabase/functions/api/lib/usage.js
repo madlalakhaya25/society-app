@@ -41,7 +41,7 @@ export const VIEW_SCREENS = {
     'me', 'history', 'buddy', 'paylink'],
   a: ['todo', 'find', 'member', 'calls', 'log', 'add', 'admins', 'usage', 'pin', 'popiastats', 'notice', 'tools', 'helpcell', 'quick',
     'reconcile', 'ledger', 'more', 'problems', // 2.64.0: Errors and slow calls
-    'bankgap', 'fixmoney', 'inbox', 'proposals', 'nightcheck', 'cash', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'othertools',
+    'bankgap', 'fixmoney', 'inbox', 'proposals', 'nightcheck', 'cash', 'joinfees', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'othertools',
     'health', 'how', 'look'], // 2.91.2: App health (Errors and slow calls, Storage and backups)
 };
 const SID_RE = /^[a-z0-9-]{3,40}$/;

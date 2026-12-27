@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
 Last updated: **27 Dec 2026**, afternoon. Merged: **2.99.6** (the admin sign-in is in the middle of a big screen). Live once merged: **2.100.0** (cash deposit fees in the ledger,
-switched off until a super admin turns it on).
+switched off until a super admin turns it on), then **2.101.0** (joining fees groups).
 The money work below is with the admins; Claude checks each step live.
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
@@ -30,6 +30,7 @@ The money work below is with the admins; Claude checks each step live.
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
+| 2.101.0 | `claude/joining-fee-group` | Joining fees groups: November deposits with no payer and joining fees with no bank line kept together (`joinfees.js`, `adminjoinfees.js`, fix kind `joinFees`); on top of 2.100.0 |
 | 2.100.0 | `claude/cash-fee-ledger` | The app adds each cash deposit fee to the ledger (`cashfees.js`, `admincashfee.js`); a switch in Society settings, off at first |
 | 2.99.6 | `claude/signin-centre` | Admin sign-in, and pages with no menu, in the middle of a big screen (`web/admin/wide.css`) |
 | 2.99.5 | #391 | Money ledger: Other money, a view of only the M- entries, with their Undo |
@@ -68,6 +69,8 @@ The money work below is with the admins; Claude checks each step live.
     (More, Society settings). Not before: the check could pass while money both ways is still not explained.
   - **Next:** put back 7 lines (P-0730, P-0676, P-0401, P-0548, P-0447, P-0565, P-0400) and look at the slip of P-0788 first; then Claude suggests
     the ties.
+  - **November joining fees:** once 2.101.0 is live, and every deposit whose owner can be found is tied, an admin makes one group (Bank and fixes,
+    Joining fees groups) and another approves it. What it does not cover (about 4 fees) stays to do: ask those members, or the admin who took the cash.
   - **Never "Tick all" and never record the lists as they are.** Most lines "not recorded" or "payer not known" are already in the app and
     need a tie.
   - **Done on 27 Dec:** P-1059 to P-1063 confirmed, P-0643 brought back; P-0951, P-0904, P-0273 and P-0875 undone; P-0634's date; the lines of

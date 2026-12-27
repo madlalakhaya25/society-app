@@ -371,6 +371,18 @@ const actions = {
     cash: [{ no: 'P-0524', bp: 'BP-0104', amount: 7500, paidOn: '2026-12-18', status: 'confirmed', batch: '' }, { no: 'P-0525', bp: 'BP-0106', amount: 6500, paidOn: '2026-12-18', status: 'to-check', batch: '' },
       { no: 'P-0526', bp: 'BP-0108', amount: 7500, paidOn: '2026-12-19', status: 'confirmed', batch: '' }, { no: 'P-0521', bp: 'BP-0101', amount: 7500, paidOn: '2026-12-15', status: 'confirmed', batch: 'CB-1003' }] },
   adminCashBatch: (d) => ({ ok: true, batch: { no: 'CB-1004', payNos: d.payNos || [], total: 14000, day: d.day || '2026-12-19', status: 'open' } }),
+  // 2.101.0: joining fees groups (made up): one group with a fee not covered, one change that waits, and what is still free.
+  adminJoinFees: async () => {
+    const { sumOf, sumWords, overWords, heldIn, keptIn } = await import('../../supabase/functions/api/lib/joinfees.js');
+    const L = (i, d, amount, desc = 'CASH DEPOSIT INVENTEDTOWN', more = {}) => ({ key: `L00000000000000d${i}`, d, desc, amount: amount * 100, holds: heldIn(amount, 65), kept: keptIn({ amount, desc }, 65), ...more });
+    const P = (i, bp, more = {}) => ({ no: `P-04${i}`, bp, paidOn: '2026-11-12', amount: 6500, method: 'Cash to an admin', ...more });
+    const all = (lines, pays) => { const sum = sumOf(lines.map((l) => ({ amount: l.amount / 100, desc: l.desc })), pays.map((p) => ({ amount: p.amount / 100 })), 65); return { lines, pays, sum, words: sumWords(sum), over: overWords(sum) }; };
+    return { fee: 6500, last: '2026-11-30', waiting: [],
+      groups: [{ no: 'JF-0001', name: 'Early November joining fees', from: '2026-11-01', to: '2026-11-15', status: 'on', by: 'Admin Two', at: new Date('2026-12-20T08:00:00Z'), ...all([L(1, '2026-11-09', 140), L(2, '2026-11-11', 70), L(3, '2026-11-13', 65, 'PAYMENT RECEIVED INVENTED')], [P(11, 'BP-0101'), P(12, 'BP-0103'), P(13, 'BP-0104'), P(14, 'BP-0106'), P(15, 'BP-0107')]) }],
+      free: { lines: [L(4, '2026-11-18', 130, undefined, { tick: true }), L(5, '2026-11-21', 70, undefined, { tick: true }), L(6, '2026-11-24', 65, 'PAYMENT RECEIVED MADEUPNAME', { tick: false, hint: 'May be from BP-0110: look in Say who paid first' })],
+        pays: [P(21, 'BP-0108', { paidOn: '2026-11-17', tick: true }), P(22, 'BP-0109', { paidOn: '2026-11-19', tick: true }), P(23, 'BP-0111', { paidOn: '2026-11-20', tick: true }), P(24, 'BP-0112', { paidOn: '2026-11-22', tick: true })] } };
+  },
+  adminJoinFeesAsk: { ok: true, waiting: true, no: 'F-0015', note: 'Sent to a second admin. Nothing has changed yet.' },
   // 2.72.0: Ties to look at (super admins): an old one-tap tie where a line of the paid date names the member (made up).
   adminTiesToLook: { rows: [{ no: 'P-0498', bp: 'BP-0105', amount: 7500, paidOn: '2026-11-20', tied: { key: 'L00000000000000a1', d: '2026-11-14', days: -6, names: false }, better: { key: 'L00000000000000a2', d: '2026-11-20', amount: 7500, tiedTo: '' } },
     { no: 'P-0466', bp: 'BP-0102', amount: 7500, paidOn: '2026-11-09', tied: { key: 'L00000000000000a3', d: '2026-11-11', days: 2, names: false }, better: { key: 'L00000000000000a4', d: '2026-11-09', amount: 7500, tiedTo: 'P-0471' } }] },

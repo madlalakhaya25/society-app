@@ -133,6 +133,7 @@ export function moveCheck(r, { lines = [], deposits = [], pays = new Map() } = {
   const to = pays.get(r.toPayNo);
   if (!to) return gone(`${r.toPayNo} was not found`);
   if (to.status !== 'confirmed') return gone(`${r.toPayNo} is ${to.status || 'not confirmed'} now`);
+  if (to.joinGroup) return hand(`${r.toPayNo} is in the joining fees group ${to.joinGroup}: take it out there first`); // 2.101.0
   const others = lines.filter((l) => l && l.key !== r.lineKey);
   const tied = bankLineNos(deposits, others);
   if (tied.has(r.toPayNo)) return gone(`${r.toPayNo} has a bank line of its own now`);

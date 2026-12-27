@@ -26,7 +26,7 @@ export const cashFeesOn = (society) => !!(society && society.cashFees && society
 async function load(sid) {
   const all = (c, key, fields, q = (x) => x) => { const col = q(db().collection(`${S(sid)}/${c}`)); return ledger.allData(fields ? ledger.only(col, fields) : col, key, c); };
   const [bankLines, statementLines, deposits, payments, members, credits, entries] = await Promise.all([
-    all('bankLines', 'key', ['key', 'd', 'desc', 'in', 'bal', 'handTie']), all('statementLines', 'key', ['key', 'payNos', 'keptFee']), all('deposits', 'id'),
+    all('bankLines', 'key', ['key', 'd', 'desc', 'in', 'bal', 'handTie']), all('statementLines', 'key', ['key', 'payNos', 'keptFee', 'joinGroup', 'joinFee']), all('deposits', 'id'),
     all('payments', 'no', ['no', 'bp', 'amount', 'status', 'topUpOf']), all('members', 'bp', ['bp', 'creditLog']), readCredits(sid),
     all('ledger', 'id', null, (c) => c.where('kind', 'in', ['cashFee', 'other']))]);
   return { bankLines, statementLines, deposits, payments, members: withFullCredit(members, credits), ledger: entries, depositIds: await depositIds(bankLines) };

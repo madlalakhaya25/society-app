@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.92.4, one statement, one list (the owner's order of 26 Dec 2026, release 4). This statement is the one list of a bank statement:
-//   - its 18 groups in 6 action groups (Confirm, Say who paid, Match, Put right, Money out, Explained), and the statement's total the
+//   - its 20 groups in 6 action groups (Confirm, Say who paid, Match, Put right, Money out, Explained), and the statement's total the
 //     same as before, to the cent;
 //   - what only the line by line check had: its two hints (lib/stmthints.js), its totals and its Excel list (web/admin/stmttotals.js),
 //     for any saved statement (adminRoster 'reconcile' with the statement's id), and "Dealt with…" as "Add a note";
@@ -27,7 +27,7 @@ const src = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 /* ---------------- the 6 action groups ---------------- */
 
 /** The sections before 2.92.4 (2.90.0 to 2.91.9), to show that the total is the same. */
-const BEFORE = [['confirm', ['waiting']], ['who', ['unrecorded', 'unknown', 'parked']], ['match', ['certain', 'likely']], ['right', ['differs', 'dateFar']],
+const BEFORE = [['confirm', ['waiting']], ['who', ['unrecorded', 'unknown', 'joinFees', 'parked']], ['match', ['certain', 'likely']], ['right', ['differs', 'dateFar']],
   ['find', ['notSeen']], ['undone', ['undone']], ['out', ['outBank']], ['twice', ['outApp']], ['again', ['notSaved']]];
 
 /** A made-up gap: every group of the server with a net of its own (cents, some negative), or a random one (seed). */
@@ -41,12 +41,13 @@ function gap(seed = 0) {
   return { id: 's', from: '2026-12-01', to: '2026-12-20', groups, apart: groups.reduce((t, g) => t + g.net, 0) };
 }
 
-test('6 action groups: Confirm, Say who paid, Match, Put right, Money out, then Explained; each of the 18 groups in one of them, once', () => {
+test('6 action groups: Confirm, Say who paid, Match, Put right, Money out, then Explained; each of the 20 groups in one of them, once', () => {
   assert.deepStrictEqual(ACTIONS.map((a) => a[1]), ['Confirm', 'Say who paid', 'Match', 'Put right', 'Money out']);
   const placed = [...ACTIONS.flatMap((a) => a[3]), ...EXPLAINED], ids = GROUPS.map((g) => g[0]);
-  assert.strictEqual(ids.length, 18);
+  assert.strictEqual(ids.length, 20);
   assert.strictEqual(new Set(placed).size, placed.length, 'none twice');
   assert.deepStrictEqual([...placed].sort(), [...ids].sort(), 'none left out');
+  // 2.101.0: the joining fees group (joinFees) is new.
   // The same groups as before 2.92.4, only fewer headings: nothing moved between "to do" and Explained.
   assert.deepStrictEqual(BEFORE.flatMap((b) => b[1]).sort(), ACTIONS.flatMap((a) => a[3]).sort());
   assert.deepStrictEqual(sectionName('outApp'), 'Money out');

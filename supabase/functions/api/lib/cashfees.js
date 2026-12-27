@@ -8,6 +8,8 @@
 //   - the fee: topup.lineFee (R5; or the whole extra, up to R10, that two admins saw when they moved a payment to the line: keptFee).
 // One deposit is every line and payment tied together (one payment in two lines, two payments on one line): one fee, never more than
 // what is left, only with a confirmed payment, and only when every line of it is a cash line (else the extra may be a member's own money).
+// 2.101.0: a line in a joining fees group (joinfees.js) names no payment: what is over its joining fees is its fee, R5 at most, only on a cash
+// or ATM line (joinfees.keptIn). Out of the group and not tied, the fee is taken back like any other.
 // A fee an admin recorded by hand as other money in (the same amount, 3 days or less from the line: moneyin.js NEAR_DAYS) is not added again.
 // The ledger is append-only: a line's fee is its cashFee entries added up, and a change is one more entry for the difference. The id is
 // the line's key and the entry's number, so the same fee cannot be added twice, by two runs at once either (admincashfee.js saves them).
@@ -19,6 +21,7 @@ import { NEAR_DAYS } from './moneyin.js';
 import { cents, cashFeeEntry } from './ledger.js';
 import { dayText } from './otherundo.js';
 import { rand } from './fmt.js';
+import { keptIn } from './joinfees.js';
 
 const CENT = 0.005;
 const apart = (a, b) => (a && b ? Math.abs(Date.parse(a) - Date.parse(b)) / 864e5 : Infinity);
@@ -66,17 +69,22 @@ export function cashFeePlan({ bankLines = [], statementLines = [], deposits = []
   const { spare } = lineRest({ payments, members: members.map((m) => ({ ...m, creditLog: (m.creditLog || []).filter((e) => !ownLine.has(entryOf(m.bp, e))) })),
     lines: groups.map((g) => ({ key: g.key, d: g.d, amount: g.amount, payNos: [...g.nos, ...tops.filter((p) => g.nos.includes(p.topUpOf)).map((p) => p.no)] })) });
   const hand = byHandIn(entries), fees = [];
+  const recorded = (amount, lines) => { const i = hand.findIndex((e) => Math.abs(Number(e.amount) - amount) < CENT && lines.some((l) => apart(e.day, l.day) <= NEAR_DAYS)); if (i >= 0) hand.splice(i, 1); return i >= 0; };
   for (const g of groups) {
     const left = spare.get(g.key) || 0;
     if (!(left > CENT) || !g.lines.every((l) => lineSays(l.desc) === 'Cash deposit') || !g.nos.some((n) => (byNo.get(n) || {}).status === 'confirmed')) continue;
     const amount = cents(Math.min(left, Math.max(...g.lines.map((l) => lineFee(null, l.desc, l.keptFee)))));
-    const i = hand.findIndex((e) => Math.abs(Number(e.amount) - amount) < CENT && g.lines.some((l) => apart(e.day, l.day) <= NEAR_DAYS));
-    if (i >= 0) { hand.splice(i, 1); continue; }
+    if (recorded(amount, g.lines)) continue;
     // On the line that has it already, else the first: a deposit that gains a line keeps its entry.
     const on = g.lines.find((l) => has.has(l.key) && has.get(l.key).amount > CENT) || g.lines[0];
     fees.push({ key: on.key, day: on.day, amount });
   }
-  const want = new Map(fees.map((f) => [f.key, f])), saved = new Map(bankLines.map((l) => [l.key, l])), add = [];
+  const saved = new Map(bankLines.map((l) => [l.key, l])), add = [];
+  for (const t of statementLines) {
+    const l = t.joinGroup && saved.get(t.key), amount = l ? keptIn({ amount: l.in, desc: l.desc }, t.joinFee) / 100 : 0;
+    if (amount > 0 && !recorded(amount, [{ day: l.d }])) fees.push({ key: l.key, day: l.d, amount });
+  }
+  const want = new Map(fees.map((f) => [f.key, f]));
   for (const key of new Set([...want.keys(), ...has.keys()])) {
     const h = has.get(key) || { n: 0, amount: 0 }, now = want.has(key) ? want.get(key).amount : 0, change = cents(now - h.amount);
     if (Math.abs(change) < CENT) continue;

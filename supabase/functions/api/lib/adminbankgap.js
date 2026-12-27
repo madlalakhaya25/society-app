@@ -30,7 +30,7 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { askFix, registerFix, fixOnce } from './fixes.js';
 import { continuity } from './checks.js';
-import { cleanStatement, depositIds, depositId, depositKeys, depositKeyPlan, rands, cents, STATEMENT_ID, handTied } from './banklines.js';
+import { cleanStatement, depositIds, depositId, depositKeys, depositKeyPlan, rands, cents, STATEMENT_ID, handTied, lineInGroup } from './banklines.js';
 import { bankGap, headline } from './bankgap.js';
 import { bankLineNos } from './banked.js';
 import { overLines } from './linetotals.js';
@@ -72,7 +72,7 @@ async function people(sid) {
  * 2.68.0: the fields of a payment the ties use: tiematch.payRow (the matching), the status, buddy (the payer memory learns nothing from a
  * buddy's payment), and no and amount (linetotals.overLines, checkTies). The rest (the checks text, plan, history) was read and never used.
  */
-export const TIE_FIELDS = ['no', 'bp', 'amount', 'paidOn', 'method', 'bankRef', 'proofRead', 'robotRead', 'status', 'buddy', 'topUpOf'];
+export const TIE_FIELDS = ['no', 'bp', 'amount', 'paidOn', 'method', 'bankRef', 'proofRead', 'robotRead', 'status', 'buddy', 'topUpOf', 'joinGroup'];
 /** What the ties need: the lines, ties, deposits and payments (TIE_FIELDS only), and which lines and payments are free. */
 export async function tieFacts(sid) {
   const [lines, ties, deposits, payments, batches] = await Promise.all([all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'),
@@ -103,7 +103,7 @@ export async function matchNow(sid, f) {
   const lines = freeLines(f).filter((l) => !codesIn(l.desc).some((k) => codes.has(k)));
   const inBatch = new Set((f.batches || []).filter((b) => b && b.status === 'open').flatMap((b) => b.payNos || []));
   // 2.83.0: never a top-up (topup.js): its money is in its first payment's bank line.
-  const pays = f.payments.filter((p) => p.status === 'confirmed' && !f.lineNos.has(p.no) && !inBatch.has(p.no) && !p.topUpOf).map(payRow);
+  const pays = f.payments.filter((p) => p.status === 'confirmed' && !f.lineNos.has(p.no) && !inBatch.has(p.no) && !p.topUpOf && !p.joinGroup).map(payRow); // 2.101.0: nor one in a joining fees group
   const waiting = f.payments.filter((p) => p.status === 'to-check' && !f.lineNos.has(p.no) && !inBatch.has(p.no) && !p.topUpOf).map(payRow);
   return tieMatch({ lines, pays, waiting, payers, people: ppl, memory, allLines: f.lines }); // 2.75.0: allLines, the order of a day's lines (depositmatch.js)
 }
@@ -169,7 +169,7 @@ export async function autoTie(sid, by = THE_APP) {
     const ok = await db().runTransaction(async (tx) => {
       if (await lineBusy(sid, tx, line, t.payNos)) return false;
       const p = (await tx.get(db().doc(`${S(sid)}/payments/${t.payNos[0]}`))).data();
-      if (!p || p.status !== 'confirmed') return false;
+      if (!p || p.status !== 'confirmed' || p.joinGroup) return false;
       tx.create(db().doc(`${S(sid)}/statementLines/${line.key}`), { key: line.key, d: line.d, desc: line.desc, amount: Number(line.in), payNos: t.payNos, bp: p.bp || '',
         note: `Tied by the app: ${t.why}`.slice(0, 160), how: 'app', rule: t.rule || 't0', ruleV: t.ruleV || RULE_VERSION, facts: t.facts || {}, by: 'The app', byEmail: '', at: new Date() });
       return p.buddy ? 'buddy' : true;
@@ -211,7 +211,7 @@ export async function makeBatchTie(sid, line, t, { how, by, byEmail, note, appro
     const b = (await tx.get(bref)).data();
     if (!b || b.status !== 'open' || (b.payNos || []).slice().sort().join('+') !== t.payNos.slice().sort().join('+')) return false;
     const ps = await tx.getAll(...t.payNos.map((n) => db().doc(`${S(sid)}/payments/${n}`)));
-    if (ps.some((p) => !p.exists || p.data().status !== 'confirmed')) return false;
+    if (ps.some((p) => !p.exists || p.data().status !== 'confirmed' || p.data().joinGroup)) return false;
     if (Math.round(Number(line.in) * 100) !== ps.reduce((a, p) => a + Math.round(Number(p.data().amount || 0) * 100), 0)) return false;
     if (once) fixOnce(tx, sid, once); // two admins approved it (admincash.js tieBatch): made once
     tx.create(db().doc(`${S(sid)}/statementLines/${line.key}`), { key: line.key, d: line.d, desc: line.desc, amount: Number(line.in), payNos: t.payNos, bp: '', batch: t.no,
@@ -394,6 +394,7 @@ export async function checkTies(sid, ties) {
           : ls.some((l) => copies.has(l.key) && l.park) ? 'a bank line is parked: take it off the parked list first'
           : ls.some((l) => f.viaDeposit.has(l.key) && !copies.has(l.key) && !t.payNos.includes(f.viaDeposit.get(l.key).payNo)) ? 'a bank line was recorded as another payment'
             : ps.some((p) => !p || p.status !== 'confirmed') ? 'a payment is not confirmed (confirm it first, in To do)'
+              : ps.some((p) => p.joinGroup) ? 'a payment is in a joining fees group: take it out there first' // 2.101.0
               : ps.some((p) => f.lineNos.has(p.no)) ? 'a payment already has a bank line'
                 : overLines(ls.map((l) => ({ key: l.key, amount: Number(l.in), payNos: t.payNos })), f.ties, f.payments).length ? 'the payments are worth more than the bank lines'
                   : '';
@@ -402,11 +403,12 @@ export async function checkTies(sid, ties) {
   }
   return { ok, refused, f, copies };
 }
-/** 2.88.2: the ties waiting for a second admin (fix kind tieLines, to-check): [{ no, by, byEmail, keys: Set, payNos: Set }]. */
-async function waitingTies(sid) {
-  const snap = await db().collection(`${S(sid)}/fixes`).where('kind', '==', KIND).where('status', '==', 'to-check').limit(100).get();
+/** 2.88.2: the ties waiting for a second admin (fix kind tieLines, to-check): [{ no, by, byEmail, keys: Set, payNos: Set }]. 2.101.0: and
+ * the joining fees groups and cash batches that wait (their data is one tie: the lines and the payments). */
+export async function waitingTies(sid) {
+  const snap = await db().collection(`${S(sid)}/fixes`).where('kind', 'in', [KIND, 'joinFees', 'tieBatch']).where('status', '==', 'to-check').limit(100).get();
   return snap.docs.map((d) => d.data()).map((f) => {
-    const ts = ((f.data || {}).ties || []);
+    const x = f.data || {}, ts = x.ties || [{ keys: x.keys || (x.key ? [x.key] : []), payNos: x.payNos || [] }];
     return { no: f.no, by: f.askedBy || '', byEmail: f.askedByEmail || '', keys: new Set(ts.flatMap((t) => t.keys || [])), payNos: new Set(ts.flatMap((t) => t.payNos || [])) };
   });
 }
@@ -501,6 +503,7 @@ registerFix(KIND, {
         }
         const ps = await tx.getAll(...t.payNos.map((n) => db().doc(`${S(sid)}/payments/${n}`)));
         if (!busy && ps.some((p) => !p.exists || p.data().status !== 'confirmed')) busy = 'a payment is no longer confirmed';
+        if (!busy && ps.some((p) => p.data().joinGroup)) busy = 'a payment is in a joining fees group: take it out there first'; // 2.101.0
         if (busy) refused.push({ tie: t, why: `${t.payNos.join(' and ')}: ${busy}` }); else good.push(t);
       }
       fixOnce(tx, sid, admin);
@@ -549,6 +552,7 @@ export const adminTiePutBack = onCall(async (req) => {
   const ref = db().doc(`${S(sid)}/statementLines/${key}`), lref = db().doc(`${S(sid)}/bankLines/${key}`);
   const was = await db().runTransaction(async (tx) => {
     const [cur, line] = await tx.getAll(ref, lref);
+    if (cur.exists && cur.data().joinGroup) fail(lineInGroup(cur.data())); // 2.101.0
     if (!cur.exists || !((cur.data().payNos || []).length)) fail('This bank line is not tied to a payment.');
     const batch = cur.data().batch ? db().doc(`${S(sid)}/cashBatches/${cur.data().batch}`) : null;
     const b = batch ? (await tx.get(batch)).data() : null;
@@ -633,7 +637,7 @@ export async function routeChecked(sid, admin, list) {
     // 2.99.2: the line of an undone copy may be suggested for the payment it is a copy of (never tied here: two admins do it).
     const copy = (had || f.viaDeposit.has(x.key)) && x.payNos.length === 1 ? (copies = copies || await copyLinesOf(sid, f)).get(x.key) : null, free = !!copy && copy.to === x.payNos[0] && copy.owner.status === 'confirmed';
     if (had && !free) { if ((had.payNos || []).slice().sort().join('+') === x.payNos.slice().sort().join('+')) out.already += 1; else out.busy += 1; continue; }
-    if ((f.viaDeposit.has(x.key) && !free) || handTied(line)) { out.busy += 1; continue; }
+    if ((f.viaDeposit.has(x.key) && !free) || handTied(line) || f.payments.some((p) => p.joinGroup && x.payNos.includes(p.no))) { out.busy += 1; continue; } // 2.101.0: joinGroup
     const over = overLines([{ key: x.key, amount: Number(line.in), payNos: x.payNos }], f.ties, f.payments);
     if (over.length) { out.over.push(...over); continue; }
     if (claude) {
@@ -650,7 +654,7 @@ export async function routeChecked(sid, admin, list) {
       const ok = await db().runTransaction(async (tx) => {
         if (await lineBusy(sid, tx, line, t.payNos)) return false;
         const p = (await tx.get(db().doc(`${S(sid)}/payments/${t.payNos[0]}`))).data();
-        if (!p || p.status !== 'confirmed') return false;
+        if (!p || p.status !== 'confirmed' || p.joinGroup) return false;
         tx.create(db().doc(`${S(sid)}/statementLines/${line.key}`), { key: line.key, d: line.d, desc: line.desc, amount: Number(line.in), payNos: t.payNos, bp: p.bp || '',
           note: `Tied by the app: ${t.why}`.slice(0, 160), how: 'app', rule: t.rule, ruleV: t.ruleV, facts: t.facts, by: 'The app', byEmail: '', at: new Date() });
         return p.buddy ? 'buddy' : true;

@@ -200,7 +200,7 @@ async function laptopBack(make) {
     ok(await a.$('#app .back') !== null && await a.$('#todonext') !== null, `admin: the To do list ${t} has a Back button and the next-list button`);
   }
   // 2.47.0: othertasks opens Confirm with one tap; Other tools is a page of its own (super admins).
-  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'cash', 'reftip', 'look', 'how', 'othertasks', 'problems', 'storage', 'health']) { // 2.64.0: problems (Errors and slow calls); 2.70.0: reftip; 2.84.0: proposals; 2.91.2: health (App health)
+  for (const v of ['quick', 'log', 'add', 'admins', 'ledger', 'thisweek', 'society', 'topay', 'payers', 'pin', 'popiastats', 'notice', 'fixmoney', 'proposals', 'inbox', 'othertools', 'reconcile', 'bankgap', 'cash', 'joinfees', 'reftip', 'look', 'how', 'othertasks', 'problems', 'storage', 'health']) { // 2.64.0: problems (Errors and slow calls); 2.70.0: reftip; 2.84.0: proposals; 2.91.2: health (App health)
     await go(a, v); await a.waitForTimeout(500);
     ok(await a.$('#app .back') !== null, `admin: ${v} page has a Back button`);
   }
