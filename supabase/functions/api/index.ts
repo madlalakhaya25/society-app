@@ -2,6 +2,7 @@
 // Entry point for the api Edge Function. Wires the services, then hands every request to lib/app.js.
 import { env } from './lib/core.js';
 import { createStore } from './lib/store.js';
+import { closedGuard } from './lib/closemonth.js';
 import { createFiles } from './lib/files.js';
 import { handle } from './lib/app.js';
 import { keyHash, LOCAL_TEST_KEY } from './lib/robot.js';
@@ -17,7 +18,7 @@ env.url = url;
 env.local = local;
 env.key = key;
 env.publicKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
-env.db = createStore({ url, key });
+env.db = createStore({ url, key, guard: closedGuard }); // 2.107.0: nothing in a closed month is changed (closemonth.js)
 env.files = createFiles({ url, publicUrl: local ? 'http://127.0.0.1:54321' : url, key });
 // Admin sign-in methods that count. Production: Google only. The local test stack also allows email,
 // because Google sign-in is not available offline.

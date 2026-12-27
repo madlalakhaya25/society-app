@@ -39,6 +39,7 @@ import { lineRest, probableLine } from './bankexplain.js';
 import { caseIndex, caseOf } from './moneycases.js';
 import { familyMoney, paidSoFar } from './parts.js';
 import { bankGap, groupLines, headline, sidesWords } from './bankgap.js';
+import { span, movedSides } from './closemonth.js'; // 2.107.0
 import { backupAge } from './slipstore.js';
 import { memoryMap } from './payers.js';
 import { depositKeys, depositIds, rands, handTied } from './banklines.js';
@@ -280,6 +281,17 @@ export const CHECKS = [
       }
       if (items.length && out && out.open.length) items.push(`${out.open.length} money-out bank ${out.open.length === 1 ? 'line' : 'lines'} (${R(openTotal)}) not in the ledger yet: Fix the money, Money out`);
       return { items, note };
+    },
+  },
+  {
+    // 2.107.0 (WO-13): a closed month is locked (closemonth.js), but its numbers can still move: a payment confirmed later with a paid date in it
+    // is never stopped, nor is a change made outside the app. So its two sides now are compared with the ones kept when it was closed.
+    id: 'closed', title: 'Closed months have not changed', needs: ['ledger', 'bankStatements', 'bankLines', 'statementLines', 'deposits', 'payments'],
+    run: (d) => {
+      const closed = (d.bankStatements || []).filter((r) => r && r.closed && r.closed.sides).sort((a, b) => (a.from < b.from ? -1 : 1)), two = (s) => `${rands(s.bankMore)} and ${rands(s.appMore)}`;
+      const items = closed.map((r) => ({ r, g: statementGap(d, r) })).filter(({ r, g }) => g && movedSides(r.closed.sides, g.sides))
+        .map(({ r, g }) => `The month ${span(r)} was closed at ${two(r.closed.sides)}; now it is ${two(g.sides)}.`);
+      return { items, note: closed.length ? `${closed.length} closed ${closed.length === 1 ? 'month' : 'months'}. The first amount is what the bank has more, the second what the app has more.` : 'No month is closed.' };
     },
   },
   {

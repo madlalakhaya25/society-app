@@ -471,6 +471,10 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   // The lines of the statement that were not saved (a statement saved before 2.56.0): the rest of the bank's change.
   const B = cents(s.closing) - cents(s.opening), bankItems = [...items.values()].filter((x) => x.side === 'bank').reduce((t, x) => t + x.amt, 0);
   if (B !== bankItems) { const g = out.get('notSaved'); g.count = 1; g.net += B - bankItems; g.amount += Math.abs(B - bankItems); g.rows.push({ keys: [], d: s.to || '', desc: '', amount: B - bankItems, why: 'The lines of this statement were not saved' }); moves.push({ gid: 'notSaved', net: B - bankItems, ids: [] }); }
+  // 2.107.0 (closemonth.js lockOf): the payments and other money that stand with a line of this statement, or on a row still to fix.
+  const stands = new Set();
+  for (const b of bundles.values()) if (b.bank.length) { b.app.forEach((x) => stands.add(x.e.ref)); (b.f.wait || []).concat(b.f.undone || []).forEach((n) => stands.add(n)); }
+  for (const g of out.values()) if (g.fix) g.rows.forEach((r) => (r.refs || []).forEach((n) => stands.add(n)));
   const appChange = [...items.values()].filter((x) => x.side === 'app').reduce((t, x) => t + x.amt, 0);
   const groups = [...out.values()];
   for (const g of groups) g.rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
@@ -482,7 +486,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     groups: shown, toFix: shown.filter((g) => g.fix).reduce((t, g) => t + g.net, 0), explained,
     sides: { ...sidesOf(moves, [...match.certain, ...match.likely]), explained },
     fixGroups: shown.filter((g) => g.fix).length, okGroups: shown.filter((g) => !g.fix).length,
-    tied: { lines: tiedLines, amount: tiedAmount }, match,
+    tied: { lines: tiedLines, amount: tiedAmount }, match, linked: [...stands].filter((n) => /^[PM]-/.test(String(n || ''))),
     byApp: { lines: byApp.lines, amount: byApp.amount, rows: byApp.rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)) },
   };
 }

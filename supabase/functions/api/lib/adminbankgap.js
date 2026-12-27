@@ -46,6 +46,8 @@ import { KEEP_MS } from './kept.js';
 import { keepSides, keptSides, sidesOf } from './banksides.js';
 import { same } from './same.js';
 import { cashFeeSync } from './admincashfee.js';
+import { closeState, markShut } from './closestate.js'; // 2.107.0
+import { CLOSED, askedClosed, closedKeys, closedLocks, holdsAny } from './closemonth.js'; // 2.107.0: a closed month
 import { copyOf, copyLines, copyLinesOf, mayTake, takeOver, fromOf, handBack } from './undoneline.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -163,7 +165,7 @@ export async function autoTie(sid, by = THE_APP) {
   if (!autoOn(await societyOf(sid))) return { tied: 0, amount: 0, off: true };
   const f = await tieFacts(sid);
   const m = await matchNow(sid, f);
-  const noAuto = new Set(f.lines.filter((l) => l.noAuto).map((l) => l.key)), byKey = new Map(f.lines.map((l) => [l.key, l]));
+  const noAuto = new Set([...f.lines.filter((l) => l.noAuto).map((l) => l.key), ...await closedKeys(sid)]), byKey = new Map(f.lines.map((l) => [l.key, l])); // 2.107.0: nor a line of a closed month
   // A query on lineKey cannot run inside a transaction: a deposit that names the line is found first.
   let tied = 0, amount = 0;
   const learn = [], rules = {};
@@ -252,6 +254,8 @@ export const adminSaveBankLines = onCall(async (req) => {
   const r = cleanStatement(statement);
   if (r.error) fail(r.error);
   const { st, lines } = r;
+  // 2.107.0: a closed statement is not saved again. Its longer sister (the same first day, more days) is another statement and saves as always.
+  if ((await closedLocks(sid)).some((l) => l.id === st.id)) fail(CLOSED);
   const refs = lines.map((l) => db().doc(`${S(sid)}/bankLines/${l.key}`));
   let saved = 0;
   for (let i = 0; i < refs.length; i += 100) {
@@ -263,7 +267,9 @@ export const adminSaveBankLines = onCall(async (req) => {
     });
   }
   const t = lines.reduce((a, l) => ({ in: a.in + cents(l.in), out: a.out + cents(l.out), fee: a.fee + cents(l.fee) }), { in: 0, out: 0, fee: 0 });
-  await db().doc(`${S(sid)}/bankStatements/${st.id}`).set({ ...st, keys: lines.map((l) => l.key), count: lines.length, in: t.in / 100, out: t.out / 100, fees: t.fee / 100, by: admin.name, at: new Date() });
+  // 2.107.0: when it was closed and re-opened before stays with it (adminclosemonth.js).
+  const recRef = db().doc(`${S(sid)}/bankStatements/${st.id}`), closes = ((await recRef.get()).data() || {}).closes;
+  await recRef.set({ ...(closes ? { closed: null, closes } : {}), ...st, keys: lines.map((l) => l.key), count: lines.length, in: t.in / 100, out: t.out / 100, fees: t.fee / 100, by: admin.name, at: new Date() });
   // The statement's dates and balances, as before (the next statement is checked to carry on from this one).
   const ref = db().doc(`${S(sid)}/stats/statements`);
   const warnings = await db().runTransaction(async (tx) => {
@@ -347,7 +353,7 @@ export async function gapFor(sid, id, society = null) {
     .filter((l) => (l.suggest.keys || [l.key]).every((k) => !taken(k, l.suggest.payNos)) && !taken(l.key, l.suggest.payNos) && (l.suggest.keys || [l.key])[0] === l.key)
     .map((l) => ({ key: l.key, keys: l.suggest.keys || [l.key], payNos: l.suggest.payNos, by: l.suggest.by || 'Claude', why: l.suggest.why || '', ...(l.suggest.from ? { from: l.suggest.from } : {}) }));
   // 2.72.0: the money check's matches sent to the likely list (routeChecked) are suggestions too, marked "From the money check".
-  return { statements, gap, suggest, byKey, noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), auto, members };
+  return { statements, gap, suggest, byKey, noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), auto, members, bank };
 }
 
 /**
@@ -356,7 +362,7 @@ export async function gapFor(sid, id, society = null) {
  */
 export function forScreen(g, robot, byKey = new Map(), noAuto = new Set(), auto = true) {
   if (!g) return null;
-  const { match, ...rest } = g;
+  const { match, linked, ...rest } = g; // 2.107.0: linked is for the close only (closemonth.js)
   const bankOf = (r) => { const l = byKey.get(r.keys[0]); return l ? { in: Number(l.in || 0), fee: Number(l.fee || 0), bal: Number(l.bal || 0) } : null; };
   // 2.72.0: "N tied by the app" (the rows for "See them"; Claude gets numbers only).
   const byApp = { ...rest.byApp, rows: rest.byApp.rows.slice(0, 300).map((r) => (robot ? { ...r, desc: '' } : r)) };
@@ -382,6 +388,8 @@ export const adminBankGap = onCall(async (req) => {
     const busy = await waitingTies(sid);
     if (busy.length) gap.ties = gap.ties.map((t) => { const w = tieWaiting(t, busy, admin.email); return w ? { ...t, waiting: `Done · ${w}` } : t; });
   }
+  // 2.107.0: may it be closed, is it, and which rows a closed month holds (closestate.js).
+  if (gap) { await markShut(sid, gap); gap.close = await closeState(sid, admin, society, r.bank, gapOn, gap.id, r.gap); }
   // 2.106.0: the two sides just worked out, for the Money tab's row and Checks (banksides.js): the newest statement only.
   if (gap && !admin.robot && r.statements[0].id === gap.id) await keepSides(sid, sidesOf(r.gap));
   return { statements: r.statements, gap, suggest: r.suggest || [] };
@@ -435,12 +443,13 @@ export function cleanTies(list) {
 export async function checkTies(sid, ties) {
   const f = await tieFacts(sid);
   const byKey = new Map(f.lines.map((l) => [l.key, l])), byNo = new Map(f.payments.map((p) => [p.no, p]));
-  const ok = [], refused = [];
+  const ok = [], refused = [], shut = await closedLocks(sid); // 2.107.0
   const copies = ties.some((t) => t.keys.some((k) => f.tied.has(k) || f.viaDeposit.has(k))) ? await copyLinesOf(sid, f) : new Map();
   for (const t of ties) {
     const ls = t.keys.map((k) => byKey.get(k)), ps = t.payNos.map((n) => byNo.get(n));
     const pairs = t.keys.map((k) => copies.get(k)).filter(Boolean), other = pairs.find((c) => !mayTake(c, t.payNos, (n) => (byNo.get(n) || {}).topUpOf));
-    const why = ls.some((l) => !l) ? 'a bank line is not saved: save the statement first'
+    const why = shut.some((l) => holdsAny(l, [...t.keys, ...t.payNos])) ? CLOSED
+      : ls.some((l) => !l) ? 'a bank line is not saved: save the statement first'
       : ls.some((l) => !(cents(l.in) > 0)) ? 'only money-in lines are tied to payments'
         : other ? `a bank line was recorded as ${other.no}, undone as a copy of ${other.to}: it is the money of ${other.to}, and only ${other.to} can be tied to it`
         : ls.some((l) => f.tied.has(l.key) && !copies.has(l.key)) ? 'a bank line is already tied or has a note'
@@ -493,6 +502,7 @@ export const adminTieAsk = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   const c = cleanTies(ties);
   if (c.error) fail(c.error);
+  if (!admin.robot) await askedClosed(sid, c.ties); // 2.107.0
   const { ok, refused } = await checkTies(sid, c.ties);
   // Claude only suggests: kept on the first line of each tie, with its reason, for a person to tick (never asked, never approved, never
   // tied by Claude: askFix and the tie calls refuse the robot). Sending it again replaces Claude's own earlier suggestion on the line.
@@ -682,11 +692,13 @@ export async function routeChecked(sid, admin, list) {
   const out = { tied: 0, suggested: 0, already: 0, busy: 0, notSaved: [], over: [], kept: 0, refused: [] };
   const claude = !!admin.robot;
   let certain = null, copies = null;
+  const shut = await closedLocks(sid); // 2.107.0: a line of a closed month counts as busy
   const auto = autoOn(await societyOf(sid));
   const learn = [];
   for (const x of list) {
     const line = byKey.get(x.key);
     if (!line) { out.notSaved.push(x.key); continue; }
+    if (shut.some((l) => holdsAny(l, [x.key, ...x.payNos]))) { out.busy += 1; continue; }
     const had = tieBy.get(x.key);
     // 2.99.2: the line of an undone copy may be suggested for the payment it is a copy of (never tied here: two admins do it).
     const copy = (had || f.viaDeposit.has(x.key)) && x.payNos.length === 1 ? (copies = copies || await copyLinesOf(sid, f)).get(x.key) : null, free = !!copy && copy.to === x.payNos[0] && copy.owner.status === 'confirmed';

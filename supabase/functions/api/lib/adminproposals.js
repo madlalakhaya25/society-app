@@ -56,6 +56,7 @@ import './adminundocounted.js'; // 2.105.0 (WO-09): registers undoCounted
 import './adminpaircorrection.js'; // 2.105.0 (WO-09): registers pairCorrection
 import { covered, statementsFor } from './handkinds.js';
 import { effectOf } from './adminpropeffect.js'; // 2.105.0: what a proposal changes
+import { askedClosed } from './closemonth.js'; // 2.107.0: a closed month
 import { AFTER, effectLines, effectMoved, isLikely, proofLines } from './propeffect.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -373,6 +374,7 @@ export const adminProposalAdd = onCall(async (req) => {
   const plan = def.plan(prop, facts);
   if (plan.state !== 'ok') fail(`Not proposed: ${bare(plan.why)}.`);
   const slots = def.slots ? def.slots(prop) : [x.payNo];
+  await askedClosed(sid, slots); // 2.107.0: nothing is proposed for a closed month
   const capAmount = def.capAmount ? def.capAmount(plan) : plan.diff;
   const now = Date.now(), at = new Date(now);
   // A first look, so a refused one takes no Q number; the save checks it all again (below).
@@ -655,6 +657,7 @@ async function confirmOne(sid, admin, society, no, ov = null, batch = '') {
 async function made(sid, admin, society, prop, def, { one = false, ctx = {}, asAccepted = (x) => x, over = null } = {}) {
   // A put-back undoes a change: it is not counted in the R2,000 a day (the review of #327).
   // 2.85.0: a kind that moves no money counts the money it is about (dayAmount), so the R2,000 a day still holds it.
+  await askedClosed(sid, slotsOf(prop)); // 2.107.0: accepted before the month was closed: it waits, and is refused before it is started
   const amount = def.noDayCap ? 0 : def.dayAmount ? c2(def.dayAmount(prop)) : c2(Math.abs(Number((prop.change || {}).diff ?? ((prop.change || {}).to - (prop.change || {}).from)) || 0));
   let counted = null, acc = null, alone = null;
   const rid = runId();
@@ -844,6 +847,7 @@ export const adminProposalPutBack = onCall(async (req) => {
     if (plan.state !== 'ok') fail(`${no} cannot be put back in the app: ${bare(plan.why)}. Fix it by hand.`);
     made0 = { before: P.paySnapshot(p), change: { from: c2(p.amount), to: c2(p.amount + plan.back), diff: plan.back, lineKey: (orig.change || {}).lineKey }, slots: [orig.target.payNo] };
   }
+  await askedClosed(sid, made0.slots); // 2.107.0
   const q = await nextNo(sid, 'nextProposal', 'Q-');
   const at = new Date(), payNo = orig.target.payNo, slots = made0.slots;
   const doc = { no: q, kind: 'putBack', ...(made0.ofKind ? { ofKind: made0.ofKind, slots } : {}), label: P.kindOf('putBack').label, approvers: 2, of: no, ...(payNo ? { payNo } : {}), target: orig.target, before: made0.before,
@@ -871,6 +875,7 @@ export const adminProposalPutBack = onCall(async (req) => {
  */
 export async function askAsPerson(sid, admin, doc, slots, action) {
   person(admin);
+  await askedClosed(sid, slots); // 2.107.0
   const q = await nextNo(sid, 'nextProposal', 'Q-'), at = new Date();
   const full = { ...doc, no: q, status: 'accepted', accepted: { by: admin.name, byEmail: admin.email, at }, createdAt: at, expiresAt: P.expiresAt(at.getTime()), by: admin.name, forEmail: '' };
   await db().runTransaction(async (tx) => {

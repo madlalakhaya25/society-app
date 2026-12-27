@@ -57,6 +57,7 @@ export * from './withdraw.js'; // 2.82.0, an admin withdraws a payment they reco
 export { adminLinkSlip } from './adminlinkslip.js'; // 2.102.0, a slip linked to the payment already recorded from the bank
 export * from './adminproposals.js'; // 2.84.0, Claude proposes, two admins approve
 export { adminClaudeDid } from './claudedid.js'; // 2.106.0, What Claude did
+export { adminCloseMonth, adminReopenMonth } from './adminclosemonth.js'; // 2.107.0, close a month
 export { adminHoldClues } from './holdclues.js'; // 2.106.0, Check first for a member on hold
 export { adminAmountRight } from './amountright.js'; // 2.93.0, Put the amount right (less: a person asks, a different full admin confirms)
 export { adminUntieHand } from './adminbanktools.js'; // 2.85.0 (the security review of #331): a super admin asks, a second admin approves
