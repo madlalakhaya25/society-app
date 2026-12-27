@@ -2,6 +2,46 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.105.0] - 2026-12-27
+
+**Claude's proposals say what they change before anyone decides, and Help to finish says which family.** Also: two more things Claude may propose, a second
+copy of every new slip and certificate, and a check that keeps members' details out of the repo.
+
+### Added
+- **Help to finish says which family** (the owner, 27 Dec 2026). Your payments: "Help to finish for the late …" with the L number, on a gift's own row and on a payment that
+  carried help, also while it waits. The receipt says the amount and the family for each. No new words to translate. The admin's member page lists help given from money paid ahead
+  as its own rows, and a payment's row says which family and how much, early help too. The admin page reads the last 20 credit lines on the record, so an older gift from
+  money paid ahead is not in that list. No money changes.
+- **"If you do this:"** on Claude's proposals in Approvals: what the member owes, money paid ahead, a hold, and the bank against the app, before and after. The app works it out, not
+  Claude. Under it: what Claude checked, how sure it is, and which other payment or line it looked at.
+- **Two more kinds Claude may propose**, both off until a super admin switches each on (Bank and fixes, Checks on all records, Claude's proposals), both with two different admins:
+  - **Undo money that should not count.** A confirmed payment that is not in the bank, or whose bank line names another member, when the usual undo of a copy does not fit. It
+    makes the same full reverse as "Reverse a payment". It cannot be put back; the payment can be recorded again. Refused when the member would owe a contribution that is past due
+    or go on hold again, when Help to finish was given from it, for a copy (its own tool), a top-up, cash handed to an admin, and a payment admins already said is real.
+  - **Pair a correction with its payments.** Money out that was only written to correct payments counted too high, joined to those payments. Records only, exact to the cent, put back
+    within 30 days. This statement shows them together under "Corrections with their payments".
+- **A second copy of new slips and death certificates.** The nightly backup held every record but no file. The script now also copies the files of the last 90 days to the owner's
+  Google Drive, certificates first. It stops before Google's time limit and goes on the next night, never copies one twice and never deletes one. Storage and backups shows
+  "New files copied". **The owner pastes the new script in once** (`docs/restore.md`), and deletes old months of certificates in Drive by hand.
+- **`docs/restore.md`**: check a backup file, restore one into a practice database, a second Google account, and what to do when a night fails. `tools/backup/restore-check.mjs` reads a
+  backup file and runs the money check on it; with `--local` it loads it into a database on that computer only.
+- **A check for members' details in the repo** on every pull request (`tools/privacycheck.mjs`): cellphones, ID numbers, e-mail addresses, and a member number beside money or a
+  hold. It says the file and line, never what it found.
+- **Both sites send a Content-Security-Policy that only reports.** The browser notes in its console what a later, real one would stop. Nothing is stopped.
+
+### Changed
+- **Every proposal needs evidence**, or it is refused. Proposals made before this release have none: they open, and are decided and put back, as before.
+- **Accept is refused when a proposal would now do something else than the admin was shown.** The new effect is then on the card, to look at and decide again.
+- **One Claude is not certain of says "Claude is not certain: open it".** It has no box: it is opened and decided by itself, never with others.
+- **This statement: a payment undone after the statement was saved** is only a matter of time ("Undone after this statement"), and its bank line shows by itself. When it was undone as
+  another member's money, the row says so, and Put back frees the line so it can be recorded for its owner.
+- **A failed backup night says which part failed.** "BACKUP FAILED" in Google's mail means no records were saved. "The records were backed up, but the files were not all copied"
+  means the backup itself is fine. Before, a failed copy of slips was only in the log.
+
+### Removed
+- The money notes about single members left the handoff and older handoffs, and the old import script no longer holds admins' addresses. The money check skill's steps for writing to the
+  database by SQL are gone: a fix is a proposal, or a super admin's tool in the app.
+
 ## [2.104.0] - 2026-12-27
 
 **A payment is confirmed with its bank line, and a wrong one can be fully reversed.** When a saved bank statement already covers the day a payment was

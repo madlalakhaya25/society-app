@@ -377,6 +377,9 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 | bankLines.suggest.from | string | `'check'` (the money check) or, 2.102.0, `'admin'`: an admin said the line is a payment that waits (`adminLineIsPayment`). |
 | doubleChecks.robotNote | map | Claude's note on a pair: `{ text (up to 400 characters), verdict: 'same-money' \| 'both-real' \| 'unsure', at, robot, by }`. Advice only: a record with no `decision` leaves the pair open and frees no payment (`confirmgate.decided` reads `decision: 'both-real'` only). Kept when an admin then decides the pair. |
 | payments.noLine | map | 2.104.0: a saved statement covers the paid date, and the admin who confirmed it said why there is no bank line: `{ why, by, at }` (on a restore: who asked, with `byEmail`). The bank check still lists the payment under not seen. Only admins see it. |
+| proposals.evidence, proposals.effect | map | 2.105.0: `evidence` `{ agrees, sure, rival }` as Claude sent it, `effect` what the app worked out it would do (`propeffect.js`: owed, money paid ahead, hold, bank against app, before and after). Worked out again at Accept. Not on proposals made before 2.105.0. |
+| others.corrects | map or null | 2.105.0: this money out only corrected these payments (`pairCorrection`): `{ payNos, prop, by, approvedBy, at }`; null after it was put back (kept in `correctedBefore`). |
+| payments.reversed.prop | string | 2.105.0: the proposal (`undoCounted`) a full reverse was made for. |
 | payments.payerCheck | map | 2.26.0: the payer register's word on a payment, saved when it was recorded from a bank line or Claude read its slip: `{ known, suggest: [BP numbers the payer pays for], payers?, warn, from: 'statement' \| 'slip', at }`. `warn` is "Reference says BP-0907 but this account pays for BP-0939" (or "Recorded for … but this account pays for …"): shown in red on the payment card. Advice only: the admin decides which member the money is for. Members never see it (`reads.js`). |
 
 ## Files (Supabase Storage, private bucket `files`)
@@ -390,7 +393,9 @@ script copies slips of payments settled 90 days ago to the owner's Google Drive 
 driveId, size, driveSize }`). 2.66.0: the app's copy of a payment slip (only the slip sent with the payment) is deleted 120 days after
 the payment was settled, when the script has checked the Drive copy that night and nothing is open on the payment (`lib/slipstore.js`;
 then `file: ''`, `archived.deletedAt`, `deletedBy`, `checkedSize`); the backup and archive accept only the Google client set in
-`BACKUP_CLIENT_IDS`. Times in `stats/storage` (`backupAt`, `archiveAt`, `scriptV`, `deletedAt`, `oldScriptAt`). Death certificates
+`BACKUP_CLIENT_IDS`. 2.105.0 (`lib/recentcopy.js`): every night the script also copies the slips and certificates that came in during the last 90 days to
+that Drive; nothing on the payment or request changes. Times in `stats/storage` (`backupAt`, `archiveAt`, `scriptV`, `deletedAt`, `oldScriptAt`; 2.105.0 `recentAt`,
+`recentLeft`, `recentFailed`). Death certificates
 are deleted `certMonths` months after the family was paid or the request was not accepted (an owner sets it; not set: kept). The owner
 chose 6 months on 24 Dec 2026.
 

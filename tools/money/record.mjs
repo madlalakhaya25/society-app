@@ -2,8 +2,9 @@
 // (adminRecordFromStatement): a payment waiting to be checked ('to-check'), the statement line marked as used, a log line and
 // the next payment number. Never confirms: a different admin checks and confirms in the app (two-admin rule).
 //
+// 2.105.0: retired. Writing to the database by SQL is no longer a route: use robot.mjs record, or an admin records it in the app.
 // Usage: node tools/money/record.mjs context.json entries.json out.sql
-//   context.json: the result of the "context" query in .claude/skills/bank-statement-check/SKILL.md
+//   context.json: the result of the "context" query (in the skill until 2.104.0)
 //     { society: {levy, regFee, regFeeLive}, calls: [...open calls], nextPay, members: {bp: member}, payments: [...their payments] }
 //   entries.json: [{ bp, amount, date: 'YYYY-MM-DD', line: 'Payment Received: Bp-0042', bal: 1234.50, why: 'BP number' }]
 //   admin: --email <recorder's email> --name <recorder's name> (the owner who asked for this)

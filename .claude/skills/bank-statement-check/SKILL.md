@@ -110,17 +110,11 @@ twice), and refuses anything the robot may not do. It can never confirm.
    "already recorded" means stop and look (do not add `--allow-dup` without the owner).
 4. `node tools/money/robot.mjs owed BP-0042` checks one member at any time.
 
-**Otherwise: the SQL route** (no robot key). Record as the owner (their email and name).
-1. Read a context file for the members you will record (replace the BP list; save the result to the scratchpad):
-   `select json_build_object('society',(select json_build_object('levy',data->'levy','regFee',data->'regFee','regFeeLive',data->'regFeeLive') from public.docs where path='societies/busizwe-phuthuma'),'calls',(select json_agg(json_build_object('id',data->>'id','open',data->'open','amount',data->'amount','openedAt',data->'openedAt','due',data->'due','person','')) from public.docs where path ~ '^societies/busizwe-phuthuma/calls/[^/]+$' and (data->>'open')::boolean),'nextPay',(select data->'nextPay' from public.docs where path='societies/busizwe-phuthuma/private/counters'),'members',(select json_object_agg(data->>'bp',json_build_object('bp',data->>'bp','name',data->>'name','surname',data->>'surname','status',data->>'status','regFee',data->'regFee','calls',data->'calls','part',data->'part','arrears',data->'arrears','joinedAt',data->'joinedAt','onHold',data->'onHold','credit',data->'credit')) from public.docs where path ~ '^societies/busizwe-phuthuma/members/[^/]+$' and data->>'bp' = any(array['BP-0042'])),'payments',(select json_agg(json_build_object('no',data->>'no','bp',data->>'bp','amount',data->'amount','paidOn',data->>'paidOn','status',data->>'status','items',data->'items','receivedAt',data->'receivedAt','fileHash',data->>'fileHash','method',data->>'method')) from public.docs where path ~ '^societies/busizwe-phuthuma/payments/[^/]+$' and data->>'bp' = any(array['BP-0042'])))`
-2. entries.json: `[{"bp","amount","date","line","bal","why"}]`. `line` is the statement description exactly as
-   statement_check prints it, `bal` the balance after the line (it makes the line's id), `why` 'BP number' or 'name'.
-3. `node tools/money/record.mjs context.json entries.json write.sql --email <owner email> --name <owner name>`. It prints what
-   each payment pays (the app's own `rules.owedItems` / `planFor`) and any waiting payments or possible doubles; stop on any.
-   A short payment (R75 for two claims) pays the oldest and leaves the next owed, as the app does.
-4. Read write.sql, then run it with the Supabase tool. It is one guarded block: it changes nothing if the payment counter moved,
-   the line was used, a payment is waiting, or the member's holds changed. Check afterwards: the payment is `to-check`,
-   the deposit line points to it, `private/counters.nextPay` moved.
+**No robot key: nothing is written.** Since 2.105.0 is live, writing to the database by SQL is no longer a route, for recording or for any
+fix (the old steps with record.mjs are retired). The records are read for the check as before; what should be recorded goes on the owner's
+list, with the line, the date and the amount, and an admin records it in the app. What Claude can propose goes through `propose`; what it cannot, a
+super admin does with the app's own tools (Fix a payment, Reverse a payment, Bank and fixes). A change typed into the database shows in the nightly
+check as "changed outside the app" for 7 days.
 
 ## 6. Proof for the admins
 `python3 -I tools/money/proof.py statement.pdf payments.json members.json P-0101 P-0102 --out <folder>` (refresh payments.json
@@ -465,6 +459,25 @@ reason, never a name.
    the extra is the cash deposit fee, kept by the society. Say so in the reason ("R10 fee"). An EFT line must still be the payment's
    amount; top-ups stay at R5 (6i).
 4. Tell the owner: "N proposed (setPaidDate), waiting in Approvals". Never accept or confirm.
+
+## 6q. Money that should not count, and a correction with its payments (robot key only, 2.105.0)
+The same machinery as 6j: each kind is OFF until a super admin switches it on, A accepts, a different B opens the evidence and confirms. Evidence as in 6j.
+Rules: supabase/functions/api/lib/undocounted.js and paircorrection.js.
+1. `undoCounted`, only when `suggest-undo` cannot: a **confirmed** payment that was counted and should not be.
+   - `{ "kind": "undoCounted", "payNo": "P-0101", "code": "bank", "reason": "…", "evidence": { …, "sure": "certain" } }`: the money is not in the bank. Saved
+     statements hold every day around it, and no free line fits it.
+   - `{ …, "code": "someone", "lineKey": "L…" }`: its one bank line names one OTHER member alone. Once it is undone, a person taps Put back on that
+     line in This statement, and only then can the line be recorded for its owner.
+   - It runs the app's own "Reverse a payment": what the payment paid is owed again, credit it gave comes off. **It cannot be put back**; the payment
+     can be recorded again. So `sure` must be `certain`: anything less goes on the "please check" list.
+   - Refused, with why: it looks like a copy of another payment of the same member (use `suggest-undo`), a top-up, cash handed to an admin, a payment two
+     admins said is real or with a note, one a person marked as seen, one that gave Help to finish, one a later payment built on, or when the member would
+     owe a contribution that is past due or go on hold again. A super admin does those by hand.
+2. `pairCorrection`: `{ "kind": "pairCorrection", "no": "M-0004", "payNos": ["P-0101", "P-0102"], "reason": "…", "evidence": { … } }`. Other money OUT that was only
+   written to correct payments counted too high, with those payments (at most 6). Together they must be more than their bank lines by exactly the
+   money out, to the cent. Records only, no ledger entry; both sides then stand under "Corrections with their payments". Put back within 30 days.
+3. Not for a payment on the wrong line (Put back on This statement) and not for a bank line with no payment (`record`): one tool for each job.
+4. Tell the owner: "N proposed (undoCounted), waiting in Approvals; they cannot be put back". Never accept or confirm.
 
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
