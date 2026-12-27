@@ -97,3 +97,10 @@ test('where the old pages went: Claude\'s proposals to Society settings, Confirm
   assert.match(src('approvals.js'), /data-go="bankgap" data-tab="did">What Claude did/); assert.match(src('approvals.js'), /data-go="society" data-tab="claude">Claude's switch and limits/);
   assert.match(src('formembers.js'), /full\(\) \? `<details class="card fold" id="fm-claude">/); assert.match(src('super.js'), /\$\{claudeFold\(\)\}/);
 });
+
+test('2.108.0: a correction paired with money added by hand says whose it is, how much and the day', () => {
+  const c = { no: 'M-9001', amount: 230, payNos: ['P-9104'], entries: ['crd-BP-9111-1795420800000'], hands: [{ id: 'crd-BP-9111-1795420800000', bp: 'BP-9111', amount: 150, day: '2026-11-23' }] };
+  assert.match(didWords({ kind: 'pairCorrection', change: c })[0], /^M-9001, R230 money out, only corrects P-9104 and money added by hand for BP-9111 \(R150, .*23.*\), counted too high\.$/);
+  assert.match(didWords({ kind: 'pairCorrection', change: { ...c, payNos: [] } })[0], /only corrects money added by hand for BP-9111/);
+  assert.match(didWords({ kind: 'pairCorrection', change: { no: 'M-9001', amount: 75, payNos: ['P-9101'] } })[0], /only corrects P-9101, counted too high/);
+});

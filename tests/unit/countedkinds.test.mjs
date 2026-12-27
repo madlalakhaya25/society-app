@@ -12,6 +12,8 @@ import * as P from '../../supabase/functions/api/lib/proposals.js';
 import * as C from '../../supabase/functions/api/lib/paircorrection.js';
 import * as U from '../../supabase/functions/api/lib/undocounted.js';
 import * as E from '../../supabase/functions/api/lib/propeffect.js';
+import { pairedWords } from '../../supabase/functions/api/lib/pairwords.js';
+import { closedGuard, namedIn } from '../../supabase/functions/api/lib/closemonth.js';
 import '../../supabase/functions/api/lib/app.js'; // every kind is registered
 import { adminBankGap, adminTieAsk, adminTiePutBack } from '../../supabase/functions/api/lib/adminbankgap.js';
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
@@ -257,6 +259,177 @@ test('pairCorrection refuses money that really left the bank, money in, and a pa
   assert.match(run(facts({ saved: new Map() })).why, /not saved/);
   assert.match(run(facts({ boss: A })).why, /admin Claude works for/);
   assert.match(run(facts({ others: [{ no: 'M-9002', corrects: { payNos: ['P-9101'] } }] })).why, /already paired with M-9002/);
+});
+
+/* ---------------- 2.108.0: money added by hand, and a payment inside another ---------------- */
+
+const [H1, H2, H3, H4] = ['BP-9111', 'BP-9112', 'BP-9113', 'BP-9114'];
+const handAt = (day) => at(day, '12:00'), handId = (bp, day = '2026-11-23') => `crd-${bp}-${handAt(day).getTime()}`;
+/** A member with money paid ahead an admin added by hand, and taken off again (off: '' when it was not). */
+const handMember = (bp, amount, { off = '2026-11-25', by = 'Admin super' } = {}) => member(bp, { credit: off ? 0 : amount, creditLog: [{ amount, reason: 'Paid ahead by hand', by, at: handAt('2026-11-23') },
+  ...(off ? [{ amount: -amount, reason: 'Counted twice', by: 'Admin super', at: handAt(off) }] : [])] });
+const handEntry = (bp, amount, day = '2026-11-23') => ({ id: handId(bp, day), dir: 'in', kind: 'credit', amount, day, ref: bp, bp });
+/**
+ * R150, R150 and R80 added by hand with no bank line, and R100 added by hand for the money of P-9104 (R75) on one R100 line. held: the line is tied to
+ * the money added by hand too. One money out puts all of it right. more: extra bank lines nobody recorded.
+ */
+async function byHand(tick, { held = false, out = 455, more = [], members = {} } = {}) {
+  const b = bank([['2026-11-22', eft(H4), 100], ...more]);
+  if (held) b.lines[0].handTie = { entry: handId(H4), prop: 'Q-9001', day: '2026-11-23', amount: 100 };
+  const list = [[H1, 150], [H2, 150], [H3, 80], [H4, 100]];
+  const k = kase({ ...b, members: list.map(([bp, n]) => handMember(bp, n, members[bp])), calls: [call(9001, '2026-11-08')], payments: [pay(9104, H4, 75, '2026-11-22')],
+    extra: list.map(([bp, n]) => handEntry(bp, n)), ties: [tie(b.lines[0], ['P-9104'])] });
+  const docs = await world(k, tick), o = await adminOtherAdd(as('one', { dir: 'out', amount: out, day: '2026-11-25', reason: 'Correction: counted twice', bankRef: 'none' }));
+  tick();
+  await adminOtherDecide(as('two', { no: o.no, decision: 'confirmed' }));
+  tick();
+  return { docs, no: o.no, line: b.lines[0].key, ids: list.map(([bp]) => handId(bp)) };
+}
+const HAND = { kind: 'pairCorrection', reason: 'added by hand and also a payment' };
+
+test('pairCorrection with money added by hand (R150, R150, R80, and R100 with a payment of R75 on one R100 line): exact, shown, and put back', async (t) => {
+  for (const held of [false, true]) {
+    t.mock.timers.reset();
+    const tick = clock(t), { docs, no, line, ids } = await byHand(tick, { held }), before = await gapNow(), entries = Object.keys(docs).filter((k) => k.includes('/ledger/')).length;
+    const people = structuredClone(Object.entries(docs).filter(([k]) => k.includes('/members/')));
+    assert.deepStrictEqual([before.sides.bankMore, before.sides.appMore], held ? [45500, 45500] : [48000, 48000], 'the same money on both sides');
+    const r = await propose({ ...HAND, no, payNos: ['P-9104'], entries: ids });
+    assert.strictEqual(r.words, `${no}: R455 money out paired with P-9104 and money added by hand for BP-9111 (R150, 23 Nov), BP-9112 (R150, 23 Nov), BP-9113 (R80, 23 Nov), BP-9114 (R100, 23 Nov), counted R455 too high`);
+    const q = docs[`${S}/proposals/${r.no}`];
+    assert.deepStrictEqual([q.target, q.change.lineKeys, q.change.payNos, q.change.entries], [{ bps: [H4, H1, H2, H3] }, [line], ['P-9104'], ids]);
+    assert.ok(E.proofLines(q.evidence).includes('BP-9111: R150 added by hand. Money paid ahead an admin took off after that: R150 on 25 Nov 2026.'), E.proofLines(q.evidence).join(' | '));
+    const { seen, after } = await yes(docs, r, ['line']);
+    // B sees each one: whose, the day, the amount and its bank line, or that it has none. No names.
+    const shown = seen[0].facts.map(([k, v]) => `${k}: ${v}`);
+    assert.deepStrictEqual([seen[0].line.key, shown.length], [line, 5]);
+    assert.strictEqual(shown[0], 'Money paid ahead: BP-9111, 23 Nov 2026, R150. Added by hand, no bank line');
+    assert.match(shown[3], held ? /^Money paid ahead: BP-9114, .*Added by hand, bank line L\w{6}, R100\.00 on 22 Nov 2026$/ : /R100\. Added by hand, no bank line$/);
+    assert.match(shown[4], /^P-9104: BP-9114, R75, paid 22 Nov 2026\. Its bank line L\w{6}, R100\.00 on 22 Nov 2026$/);
+    assert.ok(!/Made|Up\d\d/.test(shown.join()), 'no names');
+    assert.deepStrictEqual(after.sides, { bankMore: 0, appMore: 0, explained: 0 });
+    assert.deepStrictEqual([docs[`${S}/others/${no}`].corrects.payNos, docs[`${S}/others/${no}`].corrects.entries], [['P-9104'], ids]);
+    assert.strictEqual(Object.keys(docs).filter((k) => k.includes('/ledger/')).length, entries, 'records only');
+    assert.deepStrictEqual(Object.entries(docs).filter(([k]) => k.includes('/members/')), people, 'no member changed');
+    assert.match(await errOf(adminOtherUndo(as('one', { no, reason: 'recorded by mistake' }))), /paired with P-9104 and money added by hand for BP-9111 \(23 Nov\)/);
+    const ask = await adminProposalPutBack(as('two', { no: r.no, reason: 'the pair is wrong' }));
+    tick();
+    assert.strictEqual((await adminProposalOpen(as('three', { no: ask.no, what: 'line' }))).facts.length, 5);
+    await adminProposalDecide(as('three', { step: 'confirm', no: ask.no }));
+    assert.strictEqual(docs[`${S}/others/${no}`].corrects, null);
+    assert.deepStrictEqual([groups(await gapNow()), (await gapNow()).sides], [groups(before), before.sides]);
+  }
+});
+
+test('pairCorrection with only money added by hand and no bank line at all: opened, confirmed (also in Approvals), and it hides nothing later', async (t) => {
+  const tick = clock(t), { docs, no, ids } = await byHand(tick, { out: 380 }), r = await propose({ ...HAND, no, entries: ids.slice(0, 3) }), q = docs[`${S}/proposals/${r.no}`];
+  assert.deepStrictEqual([q.change.payNos, q.change.lineKey, q.change.lineKeys], [[], '', []]);
+  assert.match(r.words, /^M-\d+: R380 money out paired with money added by hand for BP-9111 \(R150, 23 Nov\)/);
+  await adminProposalDecide(as('two', { step: 'accept', no: r.no }));
+  assert.match(await errOf(adminProposalDecide(as('three', { step: 'confirm', no: r.no }))), /^Open it on the card first\.$/);
+  const row = (await adminApprovals(as('three', {}))).rows.find((x) => x.no === r.no), ev = await adminApprovalOpen(as('three', { key: row.key }));
+  assert.deepStrictEqual([ev.lines.length, ev.facts.filter(([k]) => k === 'Money paid ahead').length], [0, 3]);
+  await adminProposalDecide(as('three', { step: 'confirm', no: r.no }));
+  const g = await gapNow();
+  assert.deepStrictEqual([g.sides.bankMore, g.sides.appMore, groups(g).outApp], [2500, 10000, undefined], 'only the money of the fourth member is left');
+  // Money out dated in another statement: the money added by hand stands under the corrections, and the row says whose it is.
+  const day = docs[`${S}/ledger/oth-${no}`].day;
+  docs[`${S}/ledger/oth-${no}`].day = '2026-10-30';
+  const far = await gapNow();
+  assert.deepStrictEqual([far.sides.appMore, far.sides.explained], [10000, -38000]);
+  assert.match(far.groups.find((x) => x.id === 'paired').rows[0].why, new RegExp(`^${no} corrects money added by hand for BP-9111 \\(R150, 23 Nov\\), .*, counted too high\\. The other part is in another statement`));
+  docs[`${S}/ledger/oth-${no}`].day = day;
+  // Each is in one pair only, and one taken back later makes both sides show again.
+  const o = await adminOtherAdd(as('one', { dir: 'out', amount: 150, day: '2026-11-25', reason: 'Correction: again', bankRef: 'none' }));
+  tick();
+  await adminOtherDecide(as('two', { no: o.no, decision: 'confirmed' }));
+  assert.match(await errOf(propose({ ...HAND, no: o.no, entries: [ids[0]] })), new RegExp(`money added by hand for BP-9111 \\(23 Nov\\) is already paired with ${no}`));
+  docs[`${S}/ledger/x-9111`] = { id: 'x-9111', dir: 'in', kind: 'credit', amount: -150, day: '2026-11-25', ref: H1, bp: H1, reverses: ids[0] };
+  assert.strictEqual(groups(await gapNow()).paired, undefined);
+  assert.strictEqual(groups(await gapNow()).outApp, 68000); // R380, the other R150, and the R150 taken back
+});
+
+test('pairCorrection with money added by hand refuses what is not certain', async (t) => {
+  const run = async (opts, x = {}, change = () => {}) => { t.mock.timers.reset(); const w = await byHand(clock(t), opts); change(w.docs, w); return errOf(propose({ ...HAND, no: w.no, payNos: ['P-9104'], entries: w.ids, ...x })); };
+  // A free line of that amount naming that member, 7 days before to 1 day after: it may be that very money.
+  assert.match(await run({ more: [['2026-11-16', eft(H1), 150]] }), /money added by hand for BP-9111 \(23 Nov\) has no bank line, but free bank line L\w{6} is R150\.00 and names BP-9111/);
+  assert.match(await run({ more: [['2026-11-20', eft(H1), 150], ['2026-11-24', eft(H1), 150]] }), /free bank line/, 'also when there are two');
+  for (const more of [[['2026-11-15', eft(H1), 150]], [['2026-11-25', eft(H1), 150]], [['2026-11-22', eft('BP-9199'), 150]], [['2026-11-22', eft(H1), 151]]]) assert.strictEqual(await run({ more }), '', JSON.stringify(more));
+  assert.match(await run({ out: 454 }), /are R455\.00 more than the bank, and M-\d+ is R454\.00: a pair must be exact/);
+  assert.match(await run({ held: true, out: 380 }, { payNos: [], entries: [handId(H1), handId(H2), handId(H4)] }), /is also P-9104/, 'its line is shared with a payment outside the pair');
+  assert.match(await run({}, {}, (docs, w) => { docs[`${S}/ledger/x-1`] = { id: 'x-1', dir: 'in', kind: 'credit', amount: -150, day: '2026-11-25', ref: H1, reverses: w.ids[0] }; }), /was taken back/);
+  assert.match(await run({}, {}, (docs) => { docs[`${S}/members/${H1}`].creditLog[0].reason = 'Used for L-9001 put back'; docs[`${S}/members/${H1}`].creditLog[0].payNo = 'P-9001'; }), /not in the credit log as money an admin added/);
+  assert.match(await run({}, {}, (docs, w) => { docs[`${S}/ledger/${w.ids[0]}`].kind = 'other'; }), /is not money paid ahead an admin added by hand/);
+  assert.match(await run({}, {}, (docs, w) => { delete docs[`${S}/ledger/${w.ids[0]}`]; }), /was not found/);
+  const more = ['7', '8'].map((n) => `crd-BP-912${n}-1763900000000`);
+  assert.match(await run({}, { entries: [...[H1, H2, H3, H4].map((b) => handId(b)), ...more] }), /at most 6 payments and money added by hand/);
+  assert.match(await run({}, { payNos: undefined, entries: undefined }), /payNos must be the payments/);
+  for (const entries of [['pay-P-9104'], [handId(H1), handId(H1)], ['crd-BP-9111']]) assert.match(await run({}, { entries }), /entries must be the money added by hand/);
+  // Nobody took the money paid ahead off again: not refused, but said on the card.
+  t.mock.timers.reset();
+  const w = await byHand(clock(t), { members: { [H1]: { by: 'Admin three' }, [H2]: { off: '' } } }), r = await propose({ ...HAND, no: w.no, payNos: ['P-9104'], entries: w.ids });
+  assert.ok(E.proofLines(w.docs[`${S}/proposals/${r.no}`].evidence).includes('BP-9112: R150 added by hand. The credit log shows no admin taking money paid ahead off after that: check that it was.'));
+  // Never by the admin who added it, nor about the membership of the admin Claude works for.
+  await adminProposalDecide(as('two', { step: 'accept', no: r.no }));
+  await adminProposalOpen(as('three', { no: r.no, what: 'line' }));
+  assert.match(await errOf(adminProposalDecide(as('three', { step: 'confirm', no: r.no }))), /recorded|added/i);
+  const f = { o: { no: 'M-9001', dir: 'out', amount: 150, status: 'confirmed', reason: 'x' }, entry: { id: 'oth-M-9001', dir: 'out', amount: 150, kind: 'other' }, boss: H1 };
+  assert.match(C.pairPlan({ change: { no: 'M-9001', payNos: [], entries: [handId(H1)] } }, f).why, /membership of the admin Claude works for/);
+});
+
+/** P-9102 (R75, no line) is inside P-9103 (R300, on a R300 line), and one money out of R75 puts it right. */
+async function inside(tick, { bp = A, small = 75, more = [], out = 75 } = {}) {
+  const b = bank([['2026-11-12', eft(A), 300], ...more]);
+  const k = kase({ ...b, members: [member(A), member(B)], calls: [call(9001, '2026-11-08')], payments: [pay(9102, bp, small, '2026-11-11'), pay(9103, A, 300, '2026-11-12')], ties: [tie(b.lines[0], ['P-9103'])] });
+  const docs = await world(k, tick), o = await adminOtherAdd(as('one', { dir: 'out', amount: out, day: '2026-11-25', reason: 'Correction: inside another', bankRef: 'none' }));
+  tick();
+  await adminOtherDecide(as('two', { no: o.no, decision: 'confirmed' }));
+  tick();
+  return { docs, no: o.no, line: b.lines[0].key };
+}
+const INSIDE = { kind: 'pairCorrection', payNos: ['P-9102', 'P-9103'], reason: 'R75 is inside the R300' };
+
+test('pairCorrection of a payment inside another of the same member: exact, shown, put back; refused when it is not certain', async (t) => {
+  const tick = clock(t), { docs, no, line } = await inside(tick), before = await gapNow();
+  assert.deepStrictEqual([before.sides.bankMore, before.sides.appMore], [7500, 7500]);
+  const r = await propose({ ...INSIDE, no });
+  assert.strictEqual(r.words, `${no}: R75 money out paired with P-9102, P-9103, counted R75 too high`);
+  const { seen, after } = await yes(docs, r, ['line']);
+  assert.deepStrictEqual([seen[0].line.key, seen[0].facts[0]], [line, ['P-9102', 'BP-9101, R75, paid 11 Nov 2026. No bank line: its money is inside another payment of BP-9101 here']]);
+  assert.deepStrictEqual(after.sides, { bankMore: 0, appMore: 0, explained: 0 });
+  const ask = await adminProposalPutBack(as('two', { no: r.no, reason: 'the pair is wrong' }));
+  tick();
+  await adminProposalOpen(as('three', { no: ask.no, what: 'line' }));
+  await adminProposalDecide(as('three', { step: 'confirm', no: ask.no }));
+  assert.deepStrictEqual((await gapNow()).sides, before.sides);
+  const run = async (opts, x = {}) => { t.mock.timers.reset(); const w = await inside(clock(t), opts); return errOf(propose({ ...INSIDE, no: w.no, ...x })); };
+  assert.match(await run({ bp: B }), /P-9102 has no bank line, so it is not known/, 'another member');
+  assert.match(await run({ small: 375, out: 375 }), /has no bank line/, 'more than the payment it would be inside');
+  assert.match(await run({}, { payNos: ['P-9102'] }), /has no bank line/, 'alone');
+  assert.match(await run({ more: [['2026-11-14', eft(A), 75]] }), /P-9102 has no bank line, but free bank line L\w{6} is R75\.00 and names BP-9101/);
+  assert.strictEqual(await run({ more: [['2026-11-15', eft(A), 75]] }), '', 'more than 3 days away');
+});
+
+test('a pair made before 2.108.0 (no entries on it) is read as before, and the words name every kind', async (t) => {
+  const tick = clock(t), { docs, no } = await tooHigh(tick), r = await propose({ ...PAIR, no });
+  await yes(docs, r, ['line']);
+  const o = docs[`${S}/others/${no}`], sides = (await gapNow()).sides;
+  assert.deepStrictEqual(o.corrects.entries, []);
+  delete o.corrects.entries; delete docs[`${S}/proposals/${r.no}`].change.entries; delete docs[`${S}/proposals/${r.no}`].change.hands;
+  assert.deepStrictEqual((await gapNow()).sides, sides);
+  assert.match(await errOf(adminOtherUndo(as('one', { no, reason: 'recorded by mistake' }))), /paired with P-9101, P-9102, which it corrects/);
+  const ask = await adminProposalPutBack(as('two', { no: r.no, reason: 'the pair is wrong' }));
+  tick();
+  await adminProposalOpen(as('three', { no: ask.no, what: 'line' }));
+  await adminProposalDecide(as('three', { step: 'confirm', no: ask.no }));
+  assert.strictEqual(o.corrects === null || docs[`${S}/others/${no}`].corrects === null, true);
+  const id = handId(H1);
+  assert.strictEqual(pairedWords({ payNos: ['P-9101'] }), 'P-9101');
+  assert.strictEqual(pairedWords({ entries: [id] }), 'money added by hand for BP-9111 (23 Nov)');
+  assert.deepStrictEqual(namedIn([`hand:${id}`, 'M-9001']), [id, 'M-9001'], 'a closed month finds it');
+  // The closed month: a pair with money added by hand that is dated in it, or on one of its lines, is refused.
+  const docs2 = { [`${S}/stats/closedMonths`]: { list: [{ id: ST, from: '2026-11-01', to: TO, lock: 'k1' }] }, [`${S}/monthLocks/k1`]: { id: ST, from: '2026-11-01', to: TO, keys: [], deps: [], sums: [], nos: [handId(H2)], waits: [], dated: [id] }, [`${S}/others/M-9001`]: { status: 'confirmed' } };
+  const pair = (entries) => closedGuard.check([{ op: 'update', path: `${S}/others/M-9001`, data: { corrects: { payNos: [], entries } } }], async (ps) => ps.map((p) => docs2[p] ?? null)).then(() => 'ok', () => 'shut');
+  assert.deepStrictEqual([await pair([id]), await pair([handId(H2)]), await pair([handId(H3)])], ['shut', 'shut', 'ok']);
 });
 
 test('both are off until switched on, need two admins, and show in Approvals in plain words', async (t) => {
