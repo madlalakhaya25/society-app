@@ -22,9 +22,9 @@ const BANK = [{ text: 'P-0440 R150 paid 2026-11-22: probably on bank line L1a2b3
 const AT = fmtWhen('2026-12-21T02:00:00Z');
 const night = (fails = {}) => ({ day: '2026-12-21', at: '2026-12-21T02:00:00Z', by: 'System', checks: CHECKS.map((c) => (fails[c.id] ? { ...bad(c.id), ...fails[c.id] } : ok(c.id))) });
 
-test('every one of the 16 checks shows under exactly one line; 8 lines, 5 quiet checks', () => {
-  assert.strictEqual(CHECKS.length, 16);
-  assert.strictEqual(LINES.length, 8);
+test('every one of the 17 checks shows under exactly one line; 9 lines, 5 quiet checks', () => {
+  assert.strictEqual(CHECKS.length, 17);
+  assert.strictEqual(LINES.length, 9);
   assert.deepStrictEqual([...QUIET].sort(), ['boost', 'early', 'robotLines', 'stopped', 'twoOpen']);
   const shown = [...LINES.flatMap(([, ids]) => ids), ...QUIET];
   assert.deepStrictEqual([...shown].sort(), CHECKS.map((c) => c.id).sort(), 'each check once');
@@ -47,14 +47,14 @@ test('the words: a verdict of 8 words or fewer; one grey line of 15 words or few
   assert.ok(wordCount(k.bad[0].note) <= 15);
 });
 
-test('all fine: no line to fix, one closed line "16 of 16 fine", the quiet checks named there', () => {
+test('all fine: no line to fix, one closed line "17 of 17 fine", the quiet checks named there', () => {
   const k = checkLines(night());
-  assert.deepStrictEqual([k.bad.length, k.passed, k.total, fineWords(k)], [0, 16, 16, '16 of 16 fine']);
-  assert.strictEqual(k.lines.length, 8, 'the quiet checks are not lines when they pass');
+  assert.deepStrictEqual([k.bad.length, k.passed, k.total, fineWords(k)], [0, 17, 17, '17 of 17 fine']);
+  assert.strictEqual(k.lines.length, 9, 'the quiet checks are not lines when they pass');
   assert.deepStrictEqual(fineList(k).slice(2, 4), ['Paid marks have money (3 checks)', 'Family payments add up (2 checks)']);
   assert.match(fineList(k).at(-1), /^5 quiet checks: /);
   const l = moneyLine(night());
-  assert.deepStrictEqual([l.red, l.text, l.go, l.count], [false, `16 of 16 fine (${AT})`, 'fixmoney', 0]);
+  assert.deepStrictEqual([l.red, l.text, l.go, l.count], [false, `17 of 17 fine (${AT})`, 'fixmoney', 0]);
 });
 
 test('example A: confirmed payments with no bank line, R215; each thing its own button, facts behind Facts; "Find them" opens the statement', () => {
@@ -116,7 +116,7 @@ test('example D and the groups: one member opens that member; paid marks and fam
   assert.strictEqual(k.bad[0].items[0].head, 'BP-0102 · Credit R150, its credit history adds up to R75');
   assert.deepStrictEqual(k.bad[1].go, { label: 'See the 3', open: true }, 'several things: the button opens the line');
   assert.strictEqual(k.bad[2].note, NOTE.parts, 'only part payments failed: the recount in Other tools');
-  assert.deepStrictEqual([k.passed, k.total, fineWords(k)], [11, 16, '11 of 16 fine']);
+  assert.deepStrictEqual([k.passed, k.total, fineWords(k)], [12, 17, '12 of 17 fine']);
   const m = moneyLine(night({ credit }));
   assert.ok(m.serious, 'credit stays a serious check (red badge)');
   assert.strictEqual(moneyLine(night({ credit, early: {} })).text, `2 things to look at (${AT})`);

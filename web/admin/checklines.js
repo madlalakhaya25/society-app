@@ -7,6 +7,7 @@
 //   Opened: one line per thing found, each with its own button that lands on it, and its facts behind a small "Facts" tap; under them at
 //   most one grey line of 15 words or fewer.
 //   Lines that passed: one closed line, "11 of 14 fine". The five quiet checks show only when they fail.
+// 2.107.0: a line for closed months (17 checks, 9 lines): the two sides of a closed month are not what they were when it was closed.
 // 2.103.0: two more lines, a change made outside the app and a night with no backup (16 checks, 8 lines); the statement line says both sides
 // ("Bank +R…, app +R…": what each has more; short, so it fits two lines at 320 px), never only what is left when one is taken off the other.
 // Only record numbers, dates and amounts are shown, never names (as casetext.js).
@@ -20,6 +21,7 @@ export const LINES = Object.freeze([
   ['paidMarks', ['calls', 'fee', 'collected']], // "paid marks have money"
   ['family', ['paidOut', 'parts']], // "family payments add up"
   ['statement', ['statement']],
+  ['closed', ['closed']], // 2.107.0
   ['bank', ['bank']],
   ['outside', ['outside']],
   ['backup', ['backup']],
@@ -38,6 +40,7 @@ export const VERDICT = Object.freeze({
   paidMarks: 'Paid marks with no money behind them',
   family: 'Family payments do not add up',
   statement: 'Bank and ledger apart',
+  closed: 'A closed month has changed',
   bank: 'Confirmed, but no bank line',
   outside: 'Changed outside the app',
   backup: 'No backup last night',
@@ -50,7 +53,7 @@ export const VERDICT = Object.freeze({
 /** A line that passed, in the "fine" fold. */
 export const FINE = Object.freeze({
   ledger: 'The ledger matches the records', credit: 'Credit adds up', paidMarks: 'Paid marks have money', family: 'Family payments add up',
-  statement: 'Bank and ledger agree', bank: 'Confirmed payments are in the bank',
+  statement: 'Bank and ledger agree', closed: 'Closed months have not changed', bank: 'Confirmed payments are in the bank',
   outside: 'No record changed outside the app', backup: 'The backup ran last night',
 });
 /** The quiet checks in a few words, for the "fine" fold. */
@@ -66,6 +69,7 @@ export const NOTE = Object.freeze({
   family: 'The family keeps what they received. Ask a developer first.',
   parts: 'A super admin counts them again in Other tools, below.',
   statement: 'Each side must be R50 or less.',
+  closed: 'Look what changed. To put it right, re-open that month.',
   bank: 'Not in the bank? Undoing it needs a second admin.',
   outside: 'Ask who made this change and why.',
   backup: 'Tell the owner today.',
@@ -89,6 +93,7 @@ export const WHAT_TO_DO = Object.freeze({
   paidOut: 'Open the support request and the contribution (Money): which payment was undone after the family was paid? The family keeps what they received. Tell the owner: the gap is covered by the fund or by members who still owe that contribution. Ask a developer before changing anything.',
   parts: 'A super admin: Other tools (super admin), at the end of this page, Part payments: type the member number and tap Check part payments. It counts them again from the confirmed payments and saves only after you look. A payment undone by hand: ask a developer.',
   statement: 'The bank has money the app does not have, or the app has money the bank does not have. Each side must be R50 or less: R1,000 each way is not R0. Open the statement in Money, Bank and app: it shows what makes up the gap, line by line, by what you must do. If its lines are not saved, upload the statement there.',
+  closed: 'This month was closed, and its two sides are not what they were then: the first amount is what the bank has more, the second what the app has more. Usually a payment was confirmed later with a paid date in that month. Open the month in Money, Bank and app. To put something right in it, a super admin re-opens it first and a different full admin approves.',
   bank: 'On the statement they are under Confirm, Match or Put right, or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": find it on the bank statement, then use its row in Approvals. On a confirmed payment one full admin taps Accept and a different full admin taps Confirm; on a payment still waiting for a check, tap Yes. Not seen takes the mark off.',
   outside: 'These records were changed straight in the database, not in the app, so no second admin saw it and the activity log may not say it. Ask who made this change and why. If nobody knows, tell the owner today. A change stays on this list for 7 days.',
   backup: 'Tell the owner: open the backup script in Google Apps Script, look at its last runs, and run it once by hand. A super admin sees the last backup in More, App health.',
@@ -115,6 +120,7 @@ const payAmount = (text) => { const m = /^P-\d{4,6} R([\d,]+(?:\.\d+)?)/.exec(St
 export function itemGo(id, c) {
   const text = String((c && c.text) || ''), bps = caseView(c).bps;
   if (id === 'statement') return /money-out bank line/.test(text) ? { label: 'Write them down', to: 't-moneyOut' } : { label: 'Open Bank and app', go: 'bankgap' };
+  if (id === 'closed') return { label: 'Open Bank and app', go: 'bankgap' };
   if (id === 'bank') return /probably on bank line/i.test(text) || !bps.length ? { label: 'Open the statement', go: 'bankgap', tab: 'find' } : { label: `Open ${bps[0]}`, bp: bps[0] };
   if (id === 'ledger') return { label: 'Open the ledger', go: 'ledger' };
   if (id === 'backup') return null;
@@ -131,6 +137,8 @@ export function itemGo(id, c) {
  */
 export function itemOf(id, c) {
   const raw = String((c && c.text) || ''), v = caseView(c), bps = v.bps;
+  const month = id === 'closed' && /^The month (.+?) was closed at (.+?); now it is (.+?)\.$/.exec(raw); // 2.107.0: the month, then both pairs of amounts, never cut
+  if (month) return { id, head: month[1], sub: `Closed at ${month[2]}, now ${month[3]}.`, facts: v.facts || [], go: itemGo(id, c) };
   // "BP-0102 L-0007: marked paid, but…": the BP number is said once, in front; what it is about, then what is odd.
   const at = raw.search(/: /), before = at > 0 && at < 60 ? raw.slice(0, at) : '', about = bps.reduce((t, b) => t.replace(b, ''), before).trim();
   const top = nice(about || (before ? raw.slice(at + 2) : raw)), rest = about ? nice(raw.slice(at + 2)) : '';
@@ -174,7 +182,7 @@ export const greyLine = (note, more) => [more ? `${more} more not shown.` : '', 
 export function lineGo(id, items, count) {
   if (items.length === 1 && count <= 1 && items[0].go) return items[0].go;
   if (id === 'bank') return { label: 'Find them', go: 'bankgap', tab: 'find' };
-  if (id === 'statement') return { label: 'Open Bank and app', go: 'bankgap' };
+  if (['statement', 'closed'].includes(id)) return { label: 'Open Bank and app', go: 'bankgap' };
   if (id === 'robotLines') return { label: 'Open Totals and Excel', go: 'reconcile' };
   if (id === 'ledger') return { label: 'Open the ledger', go: 'ledger' };
   return { label: `See the ${count}`, open: true };

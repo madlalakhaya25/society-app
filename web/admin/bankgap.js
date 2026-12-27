@@ -28,6 +28,7 @@
 // 2.106.0 (WO-12a): the page opens with both sides and "Do next", one list of everything to fix, the largest effect first (banknext.js); on
 // a laptop the opened row is beside the list. "By kind" is the same rows under their headings, with the tick boxes, as before. The sum and
 // what is explained stay folded below. No rule and no button changed what it does.
+// 2.107.0: under the two sides, closing the month (closemonth.js); a line a closed month holds has no buttons and no tick box.
 import { esc } from './format.js';
 import { recordForm } from './record.js';
 import { todoView } from './todo.js';
@@ -46,9 +47,10 @@ import { wireFixes } from './bankacts.js';
 import { parseCsvStatement, isCsvFile } from './bankcsv.js';
 import { byAppHtml, wireByApp } from './autoties.js'; // 2.72.0: "N tied by the app"
 import { sectionsOf, chipCounts, bankHead, sectionOf, dressBtns, ROW_TITLE, todoWords, HINTS, noteKey } from './bankplaces.js';
-import { nextList, nextRowHtml, nextCard, effectAsk, effectFoot, effectHtml, headHtml, spanWords } from './banknext.js'; // 2.106.0
+import { balanced, nextList, nextRowHtml, nextCard, effectAsk, effectFoot, effectHtml, headHtml, spanWords } from './banknext.js'; // 2.106.0
 import { beside, freshPane, onPanes, panes } from './beside.js';
 import { noteSides } from './nightcheck.js';
+import { closedWords, closeHtml, shutHtml, wireClose } from './closemonth.js'; // 2.107.0: close a month
 import { didInto } from './claudedid.js'; // 2.106.0: What Claude did, with Put back
 import { oldDepsInto } from './olddeps.js'; // 2.92.8: the old deposits typed by hand, under Say who paid
 
@@ -211,6 +213,7 @@ const lineHtml = (title, sub, chips, amount, body) => `<details class="bxd"><sum
  * then its buttons, one filled. What to do (g.todo from the server, or the row's own x.todo) is the last line.
  */
 function rowBtns(gid, x, i) {
+  if (x.shut) return []; // 2.107.0: shutHtml says why
   const main = MAIN[gid], btns = [];
   // The quick wins (26 Dec 2026): "Confirm it in To do" opens that payment's card in Payments to check (todo.js openPay), not only the list.
   const pay = gid === 'waiting' ? (x.refs || []).find((n) => /^P-\d+$/.test(n)) : '';
@@ -237,9 +240,9 @@ function rowFacts(gid, x, hint = true) {
     ['Bank date', x.bankDay && x.bankDay !== x.d ? nw(day(x.bankDay)) : ''], ['Paid date', x.paidOn && x.paidOn !== x.d ? nw(day(x.paidOn)) : ''], ['Why', esc(x.why || '')], ['Hint', h ? esc(h[1]) : ''], ['Note', note ? `${esc(note)}` : '']]);
 }
 function rowHtml(gid, x, i, g = {}) {
-  const hint = HINTS[x.hint], tick = tickHtml(gid, x, i);
+  const hint = HINTS[x.hint], tick = x.shut ? '' : tickHtml(gid, x, i);
   const body = `<div class="fix">${rowFacts(gid, x)}</div>
-    ${actsHtml(rowBtns(gid, x, i), g.fix || gid === 'parked')}${x.todo || g.todo ? `<p class="muted bxtodo">${esc(todoWords(x.todo || g.todo))}</p>` : ''}`; // 2.99.2: x.todo, a row that is not like the rest of its group (an undone copy)
+    ${shutHtml(x)}${actsHtml(rowBtns(gid, x, i), g.fix || gid === 'parked')}${!x.shut && (x.todo || g.todo) ? `<p class="muted bxtodo">${esc(todoWords(x.todo || g.todo))}</p>` : ''}`; // 2.99.2: x.todo, a row that is not like the rest of its group (an undone copy)
   return `<div class="bgrow bxr${tick ? ' tk' : ''}" data-bgrow="${gid}:${i}">${tick}${lineHtml(ROW_TITLE[gid] || esc(g.title || ''), (x.join ? [x.join.name] : [short(x.d), x.bp, ...(x.refs || [])]).filter(Boolean).map(x.join ? esc : nw).concat(x.desc ? [esc(x.desc)] : []).join(' · '), `${x.cash ? CASH_CHIP : ''}${hint ? `<span class="chip warn">${esc(hint[0])}</span>` : ''}`, x.amount, body)}</div>`;
 }
 
@@ -253,7 +256,7 @@ const mainAct = (what) => { const [k, go, tab] = what.split(':'); return `data-b
 export function likelyTies(r) {
   const g = r.gap, rows = new Map(), have = new Map();
   for (const grp of g.groups) for (const x of grp.rows) { x.keys.forEach((k) => rows.set(k, x)); (x.refs || []).forEach((n) => rows.set(n, x)); }
-  const ties = g.ties.filter((t) => t.tier === 'likely').map((t) => ({ ...t, by: '' }));
+  const ties = g.ties.filter((t) => t.tier === 'likely').map((t) => ({ ...t, by: '' })), shutOf = (keys) => (keys.map((k) => rows.get(k)).find((x) => x.shut) || {}).shut; // 2.107.0
   ties.forEach((t) => t.keys.forEach((k) => have.set(k, t)));
   for (const s of r.suggest || []) {
     const keys = s.keys || [s.key];
@@ -267,7 +270,7 @@ export function likelyTies(r) {
     // The app found another payment for this line: both are shown, Claude's unticked, so an admin chooses one.
     const other = keys.some((k) => have.has(k));
     ties.push({ keys, payNos: s.payNos, bank: keys.reduce((t, k) => t + Math.abs(rows.get(k).amount), 0), app: 0, why: other ? 'The app found another payment for this line: tick only one' : '',
-      ...(check ? { check: true } : said ? { said: s.by } : { claude: s.why || 'Claude read the statement' }), strong: !other && !check, other, by: '' });
+      ...(check ? { check: true } : said ? { said: s.by } : { claude: s.why || 'Claude read the statement' }), strong: !other && !check, other, by: '', ...(shutOf(keys) ? { shut: shutOf(keys) } : {}) });
   }
   return { ties, rows };
 }
@@ -284,23 +287,23 @@ function likelyHtml(r) {
   r.likely = ties;
   const why = (t) => [t.why ? esc(t.why) : '', tieSaid(t)].filter(Boolean).join('<br>');
   // 2.88.2: a tie already asked (waiting for a second admin) has no tick box: it says who asked, and Tie the ticked ones skips it.
-  ties.forEach((t) => { if (t.waiting) t.strong = false; });
+  ties.forEach((t) => { if (t.waiting || t.shut) t.strong = false; });
   const shown = ties.slice(0, 100), n = shown.filter((t) => t.strong).length, g = r.gap.groups.find((x) => x.id === 'likely') || {};
   const chip = (t, cls = 'info') => `<span class="chip ${cls}">${t}</span>`;
-  return `<div class="bgties">${tickBarHtml('likely', shown.filter((t) => !t.waiting).length, n)}<button class="btn sm" type="button" id="bg-tieall"${n ? '' : ' disabled'}>${tieLabel(n)}</button>
+  return `<div class="bgties">${tickBarHtml('likely', shown.filter((t) => !t.waiting && !t.shut).length, n)}<button class="btn sm" type="button" id="bg-tieall"${n ? '' : ' disabled'}>${tieLabel(n)}</button>
     ${shown.map((t, i) => { const first = rows.get(t.keys[0]) || {};
-    return `<div class="bgtiebox bxr${t.waiting ? '' : ' tk'}">${t.waiting ? '' : `<label class="bgtick"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}><span class="sr-only">Tick this tie</span></label>`}
+    return `<div class="bgtiebox bxr${t.waiting || t.shut ? '' : ' tk'}">${t.waiting || t.shut ? '' : `<label class="bgtick"><input type="checkbox" data-bgtie="${i}"${t.strong ? ' checked' : ''}><span class="sr-only">Tick this tie</span></label>`}
     ${lineHtml(`${ROW_TITLE.likely} ${t.payNos.length > 1 ? `${t.payNos.length} payments` : t.payNos.map(nw).join('')}`, [short(first.d), ...(t.payNos.length > 1 ? t.payNos : []), ...(t.bps || [])].filter(Boolean).map(nw).concat(first.desc ? [esc(first.desc)] : []).join(' · '),
       `${t.cash ? CASH_CHIP : ''}${t.keys.length > 1 ? chip(`${t.keys.length} lines, one payment`) : ''}${t.copy ? chip(`Its copy ${nw(t.copy)} was undone`) : ''}${t.claude ? chip('Suggested by Claude') : ''}${t.check ? chip('From the money check') : ''}${t.other || t.check ? `<span class="bxwhy">${[t.other ? esc(t.why) : '', t.check ? 'Check it before you tick it' : ''].filter(Boolean).join('. ')}</span>` : ''}${t.waiting ? `<span class="apchip wait">${esc(t.waiting)}</span>` : ''}`, t.bank,
       `<div class="fix">${facts([['Bank line', t.keys.map((k) => line(k, t.keys.length > 1)).join('<br>')], ['Payment', t.payNos.map(nw).join(', ')], ['Member', (t.bps || []).map(nw).join(', ')], ['Why', why(t)]])}</div>
-      ${t.mem ? actsHtml([`<button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Forget this payer</button>`], false) : ''}`)}</div>`; }).join('')}
+      ${shutHtml(t)}${t.mem && !t.shut ? actsHtml([`<button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Forget this payer</button>`], false) : ''}`)}</div>`; }).join('')}
     <p class="muted">${esc(todoWords(g.todo))} A tie is a note that the bank line is this payment's money: no money moves.</p></div>`;
 }
 
 /** The rows of Do next, kept on the answer (r.next, r.likely): the list, its heading and the "still to tidy up" line count the same. */
 function nextOf(r) {
   const g = r.gap, likely = likelyTies(r).ties;
-  likely.forEach((t) => { if (t.waiting) t.strong = false; }); // as likelyHtml: asked already
+  likely.forEach((t) => { if (t.waiting || t.shut) t.strong = false; }); // as likelyHtml: asked already
   r.likely = likely;
   return r.next = nextList(g.groups, [...g.ties.filter((t) => t.tier === 'certain').map((t) => ({ t, i: -1 })), ...likely.map((t, i) => ({ t, i }))]);
 }
@@ -309,12 +312,12 @@ function nextOf(r) {
  * has its one button here too: the sure ones are all tied together as before, a likely one is sent to a different full admin by itself.
  */
 export function nextHtml(r) {
-  const g = r.gap, list = nextOf(r), sure = g.ties.filter((t) => t.tier === 'certain'), by = new Map(g.groups.map((x) => [x.id, x])), me = { super: superAdmin() };
+  const g = r.gap, list = nextOf(r), sure = g.ties.filter((t) => t.tier === 'certain' && !t.shut), by = new Map(g.groups.map((x) => [x.id, x])), me = { super: superAdmin() };
   if (!list.length) return '<p class="msg ok">Nothing to fix. Nice work.</p>';
   const todo = (it) => (it.t && it.gid === 'certain' ? '' : it.x.todo || (by.get(it.gid) || {}).todo || '');
   const card = (it) => {
-    const { t, x, gid } = it, btns = t ? tieBtns(it, sure.length) : rowBtns(gid, x, Number(it.code.split(':')[1])), hint = !t && HINTS[x.hint], said = t ? tieSaid(t) : '';
-    return nextCard(it, { warn: `${hint ? `<p class="msg warn">${esc(hint[1])}</p>` : ''}${said ? `<p class="nxsaid">${said}</p>` : ''}`, btns: actsHtml(btns, true), facts: t ? '' : rowFacts(gid, x, false), todo: todoWords(t ? 'A tie is a note that the bank line is this payment\'s money: no money moves.' : todo(it)), eff: !!effectAsk(it, me) });
+    const { t, x, gid } = it, btns = t ? tieBtns(it, sure.length) : rowBtns(gid, x, Number(it.code.split(':')[1])), hint = !t && HINTS[x.hint], said = t ? tieSaid(t) : '', shut = shutHtml(t || x);
+    return nextCard(it, { warn: `${hint ? `<p class="msg warn">${esc(hint[1])}</p>` : ''}${said ? `<p class="nxsaid">${said}</p>` : ''}`, btns: shut + actsHtml(btns, true), facts: t ? '' : rowFacts(gid, x, false), todo: shut ? '' : todoWords(t ? 'A tie is a note that the bank line is this payment\'s money: no money moves.' : todo(it)), eff: !!effectAsk(it, me) });
   };
   const shown = ALL ? list : list.slice(0, SHOWN);
   if (AT && !shown.some((it) => it.key === AT) && list.some((it) => it.key === AT)) shown.push(list.find((it) => it.key === AT)); // the open one is always there
@@ -322,6 +325,7 @@ export function nextHtml(r) {
 }
 /** The buttons of a match on Do next. One asked already has none: a different full admin approves it in Approvals. */
 function tieBtns({ t, i, bps }, sure) {
+  if (t.shut) return []; // 2.107.0
   if (t.waiting) return ['<button class="link inl" type="button" data-bxmain="inbox" data-go="inbox">Open Approvals</button>'];
   const main = i < 0 ? `<button class="link inl" type="button" ${mainAct('tienow')}>${sure > 1 ? `Tie the ${sure} sure ones now` : 'Tie it now'}</button>` : `<button class="link inl" type="button" data-bxmain="tie" data-bgtieone="${i}">Ask to tie it</button>`;
   return [main, ...(bps.length ? [`<button class="link inl" type="button" data-bp="${esc(bps[0])}">Open ${esc(bps[0])}</button>`] : []), ...(t.mem && i >= 0 ? [`<button class="link inl" type="button" data-bgforget="${i}" aria-label="Forget that this payer pays for ${esc(t.mem.bp)}">Forget this payer</button>`] : [])];
@@ -348,12 +352,12 @@ const amtHtml = (c) => (Math.round(Number(c) || 0) ? `<b class="amt">${rc(c)}</b
 /** The rows of a group, with its buttons for many lines at once above them. */
 function rowsHtml(r, x, how) {
   if (x.id === 'likely') return likelyHtml(r);
-  const main = MAIN[x.id], rows = x.id === 'certain' ? x.rows.filter((row) => row.keys.length) : x.rows, shown = rows.slice(0, SHOWN), n = x.id === 'certain' ? tiesOf(r, 'certain') : 0;
-  const label = n ? `Tie ${n} now` : main && shown.length > 1 ? main[1] : '';
+  const main = MAIN[x.id], rows = x.id === 'certain' ? x.rows.filter((row) => row.keys.length) : x.rows, shown = rows.slice(0, SHOWN), n = x.id === 'certain' ? r.gap.ties.filter((t) => t.tier === 'certain' && !t.shut).length : 0;
+  const label = n ? `Tie ${n} now` : main && x.id !== 'certain' && shown.length > 1 && shown.some((row) => !row.shut) ? main[1] : '';
   // 2.71.0: the group's one button; filled for the sure matches (they have no other), outlined where each row has its own.
   const btn = label ? `<button class="btn${n ? '' : ' alt'} sm" type="button" ${mainAct(main[2])}>${esc(label)}</button>` : '';
   // "How ticking works" is said once in a section, under its rows.
-  const [bar, words] = tickButton(x.id, shown.filter((row) => tickable(x.id, row)).length).split('<details class="mhow">');
+  const [bar, words] = tickButton(x.id, shown.filter((row) => !row.shut && tickable(x.id, row)).length).split('<details class="mhow">');
   return `${btn}${bar}
     ${shown.map((row, i) => rowHtml(x.id, row, i, x)).join('')}
     ${x.id !== 'certain' && x.rows.length > shown.length ? `<button class="btn alt sm" type="button" data-bgall="${x.id}">Show all ${x.rows.length + (x.more || 0)}</button>` : ''}${how && words ? `<details class="mhow">${words}` : ''}`;
@@ -400,15 +404,16 @@ function paint(r, id) {
   const look = chipCounts(sectionsOf(g, countOf(r)).sections).all; // the same count as the All button and the sections
   const st = r.statements.length > 1 ? `<label for="bg-st" class="bxst"><span>Statement</span><select id="bg-st">${r.statements.map((s) => `<option value="${esc(s.id)}"${s.id === g.id ? ' selected' : ''}>${esc(spanWords(s.from, s.to))}${s.lines ? '' : ' (lines not saved)'}</option>`).join('')}</select></label>` : `<p class="muted bxsmall">Statement ${esc(spanWords(g.from, g.to))}</p>`;
   const agree = !g.apart && !fixes && !sides.bankMore && !sides.appMore; // 2.80.0: nothing apart and nothing left
+  const shut = closedWords(g.close); // 2.107.0
   const pick = (v, label) => `<button type="button" data-bxview="${v}" class="${v === VIEW ? 'on' : ''}" aria-pressed="${v === VIEW}">${label}</button>`;
-  box.innerHTML = `<div class="card bghead${head.ok && (g.apart || !fixes) ? ' ok' : ''}">${agree ? zeroApartHtml(g, 0, rc, markSvg()) + st : headHtml(sides, st, nextOf(r).length)}</div>
+  box.innerHTML = `<div class="card bghead${head.ok && (g.apart || !fixes) ? ' ok' : ''}">${shut ? headHtml(sides, st, 0, shut) : agree ? zeroApartHtml(g, 0, rc, markSvg()) + st : headHtml(sides, st, nextOf(r).length)}${closeHtml(g.close, { balanced: balanced(sides), sup: superAdmin() })}</div>
     ${look ? `<div class="bxdo"><h2 class="sec" id="bg-n"></h2>${look > 1 ? `<div class="tabs mtab" role="group" aria-label="Order">${pick('next', 'Biggest effect')}${pick('kind', 'By kind')}</div>` : ''}</div>` : ''}
     <div id="bg-list"></div>
     <div id="bg-didbox"></div>
     <label for="bg-f" class="btn alt">Upload a newer statement</label><p class="muted bxsmall">The PDF or the CSV file from Capitec. It is read on this phone.</p>
     ${restHtml(r)}
     <button class="btn alt" type="button" data-go="joinfees">Joining fees groups (before December 2026)${icon('chev', 'i ich')}</button>
-    <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, Do next lists what to do, starting with what moves the two sides most. "Sure" means the reference or a payer you linked names the member and the amount agrees; "likely" means check it first. By kind shows the same lines in groups, to do several at once: Confirm, Say who paid, Match, Put right, Money out, and Explained. Tap a line to see its buttons.</p><p>"Paid twice?" and "Odd amount" on a line to record are hints only: ask the member. "2 lines, one payment" in Match: those lines add up to one payment. Totals and Excel, under the list, has the joining fees and contributions against the bank, and every line for Excel.</p><p>"Explained" lines are fine as they are (a date in another statement, a bank fee, a note an admin saved). To fix and Explained together are always the whole gap.</p><p>"The bank has more" is money in the bank that the app does not have, or money out in the app that the bank does not show. "The app has more" is the other way round. They are never taken off each other: R1,000 each way is not R0. A bank line and the payment it looks like count as one.</p><p>A tie says which payment a bank line is. It never moves money and never confirms a payment. The app ties a line itself only when it is certain: the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits; or the same member paid the same amount more than once and the lines and payments pair up in date order; or a cash batch's code and exact total are on the line. Put back takes a tie off; the app then leaves that line to you. A super admin can switch this off.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Forget this payer".</p><p>Cash deposits (marked "Cash deposit") are looked for on the slip's date, one day either side, at exactly the slip's amount. The app ties one itself only when the BP number or the reference typed on the slip is in the line and nothing else fits. The depositor's name, or the times on several slips of the same amount and day (the bank lists a day's lines in order), only suggest a tie: two admins decide.</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>`;
+    <details class="card fold"><summary><h2>How this works</h2></summary><p>Bank is the statement's closing balance. App is its opening balance plus what the app recorded in its dates.</p><p>The bank and the app should go up by the same amount over a statement. When they do not, Do next lists what to do, starting with what moves the two sides most. "Sure" means the reference or a payer you linked names the member and the amount agrees; "likely" means check it first. By kind shows the same lines in groups, to do several at once: Confirm, Say who paid, Match, Put right, Money out, and Explained. Tap a line to see its buttons.</p><p>"Paid twice?" and "Odd amount" on a line to record are hints only: ask the member. "2 lines, one payment" in Match: those lines add up to one payment. Totals and Excel, under the list, has the joining fees and contributions against the bank, and every line for Excel.</p><p>"Explained" lines are fine as they are (a date in another statement, a bank fee, a note an admin saved). To fix and Explained together are always the whole gap.</p><p>"The bank has more" is money in the bank that the app does not have, or money out in the app that the bank does not show. "The app has more" is the other way round. They are never taken off each other: R1,000 each way is not R0. A bank line and the payment it looks like count as one.</p><p>A tie says which payment a bank line is. It never moves money and never confirms a payment. The app ties a line itself only when it is certain: the amount, the BP number (or a payer you linked) and the dates agree and nothing else fits; or the same member paid the same amount more than once and the lines and payments pair up in date order; or a cash batch's code and exact total are on the line. Put back takes a tie off; the app then leaves that line to you. A super admin can switch this off.</p><p>Tick all ticks every line in a list; the button says how many are ticked. Each ticked line still goes through the same steps and the same approvals as one on its own.</p><p>The app also suggests ties from a member's cellphone number in the reference, from what was read on the slip, and from payers it has seen before in ties you approved. These are only "likely": two admins decide. If it learned a payer wrongly, tap "Forget this payer".</p><p>Cash deposits (marked "Cash deposit") are looked for on the slip's date, one day either side, at exactly the slip's amount. The app ties one itself only when the BP number or the reference typed on the slip is in the line and nothing else fits. The depositor's name, or the times on several slips of the same amount and day (the bank lists a day's lines in order), only suggest a tie: two admins decide.</p><p>Claude can only suggest ties ("Suggested by Claude"). It never ties, approves or confirms anything.</p><p>Close this month: when each side is R50 or less, a super admin asks and a different full admin approves. Then nothing that changes its bank lines, their payments or the two sides is saved, until a super admin asks to re-open it, with a reason, and a different full admin approves. A longer statement can still be uploaded: only the lines of the closed month stay locked. A payment confirmed later with a paid date in the month can still move its numbers; the nightly check then says so.</p><p>The statement can be the PDF or the CSV file from the Capitec app. Either way it is kept only when every line adds up to the cent.</p></details>`;
   box.querySelectorAll('[data-bxview]').forEach((b) => { b.onclick = () => {
     if (VIEW === b.dataset.bxview) return;
     VIEW = b.dataset.bxview;
@@ -424,7 +429,7 @@ function drawList(r, id) {
   list.innerHTML = VIEW === 'kind' ? kindHtml(r) : nextHtml(r);
   if (old) { const who = list.querySelector('[data-bxsec="who"]'); if (who) who.after(old); else box.querySelector('#bg-exp, #bg-sum').before(old); }
   // How many there are to do: a line and a payment that one match puts together are one of them; by kind, each under its own heading.
-  if ($('bg-n')) $('bg-n').textContent = VIEW === 'kind' ? `To do (${chipCounts(sectionsOf(r.gap, countOf(r)).sections).all})` : `Do next (${r.next.length})`;
+  if ($('bg-n')) $('bg-n').textContent = VIEW === 'kind' ? `To do (${chipCounts(sectionsOf(r.gap, countOf(r)).sections).all})` : closedWords(r.gap.close) ? `Left over (${r.next.length})` : `Do next (${r.next.length})`; // 2.107.0: in a closed month there is nothing to do
   wire(r, id);
   if (VIEW !== 'kind') wireNext(r, id);
 }
@@ -513,6 +518,7 @@ function wire(r, id) {
   box.querySelectorAll('[data-bgtieone]').forEach((b) => { b.onclick = async () => { const t = r.likely[Number(b.dataset.bgtieone)]; if (t && await askTies([t])) again(); }; });
   wireRows(r, again);
   wireByApp(again, r.gap); // 2.72.0
+  wireClose(g, again); // 2.107.0
 }
 /** One row open at a time, so the list stays where it is; a row with a form in it stays open. */
 function oneOpen(box) {

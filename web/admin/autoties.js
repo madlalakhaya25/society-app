@@ -34,7 +34,7 @@ export function byAppHtml(g) {
 export function byAppList(g) {
   const rows = (g.byApp && g.byApp.rows) || [];
   return `<div class="bgapplist">${rows.map((x) => `<div class="bgrow mrow nt"><div class="mbody"><p class="mhead"><span>${nw(day(x.d))} · ${[x.bp, ...(x.refs || [])].filter(Boolean).map(nw).join(' · ')}</span><b class="amt">${rr(x.amount)}</b></p>
-    <p class="mwhy">Rule: ${esc(ruleWords(x.rule))}</p>${x.keys.length === 1 ? `<div class="mcact mlinks"><button class="link inl" type="button" data-appback="${esc(x.keys[0])}">Put back</button></div>` : ''}</div></div>`).join('')}
+    <p class="mwhy">Rule: ${esc(ruleWords(x.rule))}</p>${x.shut ? `<p class="mwhy">No Put back: ${esc(x.shut)} is closed.</p>` : x.keys.length === 1 ? `<div class="mcact mlinks"><button class="link inl" type="button" data-appback="${esc(x.keys[0])}">Put back</button></div>` : ''}</div></div>`).join('')}
     <p class="muted">A tie is a note: no money moved. Put back takes the tie off, and the app will never tie that line by itself again.</p></div>`;
 }
 export function wireByApp(again, g) {

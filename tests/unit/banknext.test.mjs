@@ -55,7 +55,7 @@ test('what it says it does: the member, the two sides, and when it counts; nothi
 
 test('the head: both sides, the statement, and one calm or amber line', () => {
   assert.deepStrictEqual([[5000, 5000], [5001, 0], [0, 5001]].map(([bankMore, appMore]) => balanced({ bankMore, appMore })), [true, false, false], 'R50 a side, as the nightly check');
-  assert.match(text(headHtml({ bankMore: 30000, appMore: 45000 }, '')), /^The bank has more R300 The app has more R450 Not balanced yet\. Each side must be R50 or less\.$/);
+  assert.match(text(headHtml({ bankMore: 30000, appMore: 45000 }, '')), /^The bank has more R300 The app has more R450 Not balanced yet\. To close this month, R300 and R450 must each be R50 or less\.$/); // 2.107.0
   assert.match(headHtml({ bankMore: 0, appMore: 4999 }, '', 2), /msg ok[^>]*>Balanced\. Each side is R50 or less\. 2 still to tidy up\./);
   assert.deepStrictEqual([spanWords('2026-01-01', '2026-01-31'), spanWords('2025-12-20', '2026-01-19')], ['1 Jan to 31 Jan 2026', '20 Dec 2025 to 19 Jan 2026']);
 });

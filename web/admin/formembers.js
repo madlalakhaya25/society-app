@@ -88,6 +88,6 @@ export function forMembersView() {
 
 /** Opens the part asked for (an old link to Member notice, Help number or Claude's proposals) and shows it. */
 export function openPart(at) {
-  const d = at && $('fm-' + at);
+  const d = at && ($('fm-' + at) || $('ss-' + at)); // 2.107.0: also a part of the society's rules ('alone')
   if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); }
 }

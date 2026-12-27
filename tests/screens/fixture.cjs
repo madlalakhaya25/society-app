@@ -360,8 +360,10 @@ const actions = {
   // 2.56.0, Bank vs app: a made-up statement (1 to 20 Dec 2026), worked out by the server's own code (lib/bankgap.js) so the groups add up.
   adminPayers: { payers: [], items: [] }, // 2.90.0: Who pays for whom (nobody yet)
   // 2.90.0: the statement is kept as it is chosen (Bank and fixes); the gap shown stays the made-up one below.
+  adminCloseMonth: { ok: true, waiting: true, no: 'F-0032', note: 'Sent to a second admin. Nothing has changed yet.' }, adminReopenMonth: { ok: true, waiting: true, no: 'F-0033', note: 'Sent to a second admin. Nothing has changed yet.' },
   adminSaveBankLines: (d) => ({ ok: true, id: '', lines: ((d.statement || {}).lines || []).length, tied: 0, marked: 0, warnings: [] }),
-  adminBankGap: async () => {
+  adminBankGap: async (d = {}) => {
+    if (MONTHS[d.id]) return monthGap(d.id); // 2.107.0: a month that can be closed, one that waits, one that is closed
     const { bankGap } = await import('../../supabase/functions/api/lib/bankgap.js');
     const { forScreen } = await import('../../supabase/functions/api/lib/adminbankgap.js');
     const { withHints } = await import('../../supabase/functions/api/lib/stmthints.js');
@@ -384,8 +386,8 @@ const actions = {
       memory: new Map([['INVENTEDMOM N', [{ bp: 'BP-0111', n: 3, last: '2026-11-15' }]]]) });
     GAP = hinted(forScreen(g, false, new Map(lines.map((l) => [l.key, l]))), withHints);
     Object.assign(GAP, withFits(GAP, g.match));
-    return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: lines.length }, { id: '2026-11-01_2026-11-30', from: '2026-11-01', to: '2026-11-30', lines: 0 }],
-      gap: GAP,
+    return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: lines.length }, ...monthList()],
+      gap: { ...GAP, close: { state: 'open', why: 'It cannot be closed yet.', may: false, wait: null } },
       suggest: [{ key: lines[13].key, keys: [lines[13].key], payNos: ['P-0512'], by: 'Claude for Owner', why: 'R225 on the slip and the line, branch 4471 on both, 5 days apart' }] };
   },
   // 2.106.0, "If you do this" on an opened row of Do next: the member owes R75, and the bank has the line's amount less more.
@@ -459,4 +461,25 @@ async function statementLines() {
 }
 /** 2.92.4: the hints the server puts on Say who paid rows (adminBankGap), with made-up members: BP-0108's joining fee is paid. */
 const hinted = (gap, withHints) => ({ ...gap, groups: withHints(gap.groups, [{ bp: 'BP-0108', regFee: { status: 'paid' } }, { bp: 'BP-0113', regFee: { status: 'paid' } }], { regFee: 65, levy: 75 }) });
+/**
+ * 2.107.0, close a month (made up): November can be closed, October waits for a second admin (this admin may approve), September is closed
+ * and so is August, so the hint about "Super admin confirms alone" shows. Each has two matched payments, R30 with no payment yet (one line
+ * still to tidy up) and a noted line. What a closed one holds is marked shut, as the server does (lib/closestate.js markShut).
+ */
+const MONTHS = { '2026-11-01_2026-11-30': 'open', '2026-10-01_2026-10-31': 'wait', '2026-09-01_2026-09-30': 'closed' };
+const monthList = () => Object.keys(MONTHS).map((id) => ({ id, from: id.slice(0, 10), to: id.slice(11), lines: 4 })).concat([{ id: '2026-08-01_2026-08-31', from: '2026-08-01', to: '2026-08-31', lines: 0 }]);
+async function monthGap(id) {
+  const { bankGap } = await import('../../supabase/functions/api/lib/bankgap.js'), { forScreen } = await import('../../supabase/functions/api/lib/adminbankgap.js'), { lineKey } = await import('../../supabase/functions/api/lib/reconcile.js');
+  const { span } = await import('../../supabase/functions/api/lib/closemonth.js');
+  const from = id.slice(0, 10), to = id.slice(11), m = from.slice(0, 7), state = MONTHS[id]; let bal = 250000;
+  const lines = [['04', 75, 'PAYMENT RECEIVED BP0101 MADEUP'], ['09', 150, 'PAYMENT RECEIVED BP0104 MADEUP'], ['17', 30, 'IMMEDIATE PAYMENT SOMEONE INVENTED'], ['28', 12.5, 'INTEREST RECEIVED']]
+    .map(([d, i, desc]) => { bal += Math.round(i * 100); const l = { d: `${m}-${d}`, in: i, out: 0, fee: 0, bal: bal / 100, desc }; return { ...l, key: lineKey(l) }; });
+  const ps = [{ no: 'P-0301', bp: 'BP-0101', amount: 75, paidOn: `${m}-04` }, { no: 'P-0302', bp: 'BP-0104', amount: 150, paidOn: `${m}-09` }].map((p) => ({ ...p, status: 'confirmed', method: 'EFT / app' }));
+  const g = forScreen(bankGap({ statement: { id, from, to, opening: 2500, closing: bal / 100 }, lines, payments: ps, entries: ps.map((p) => ({ id: `pay-${p.no}`, dir: 'in', kind: 'payment', amount: p.amount, day: p.paidOn, ref: p.no, bp: p.bp })),
+    ties: [{ key: lines[0].key, payNos: ['P-0301'], how: 'app', rule: 't0' }, { key: lines[1].key, payNos: ['P-0302'], how: 'admin' }, { key: lines[3].key, payNos: [], note: 'Bank interest, invented' }] }), false, new Map(lines.map((l) => [l.key, l])));
+  if (state === 'closed') g.groups.forEach((x) => x.rows.forEach((r) => { r.shut = span({ from, to }, true); }));
+  g.close = state === 'closed' ? { state, why: '', may: true, wait: null, moved: false, alone: true, closed: { at: new Date('2026-12-02T09:20:00Z'), by: 'Admin Two', askedBy: 'Owner', sides: { bankMore: g.sides.bankMore, appMore: g.sides.appMore } } }
+    : { state: 'open', why: '', may: state === 'open', wait: state === 'wait' ? { no: 'F-0031', kind: 'closeMonth', by: 'Admin Two', at: new Date('2026-12-02T09:20:00Z'), mine: false, may: true, reason: 'Balanced: each side is R50 or less' } : null };
+  return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: 17 }, ...monthList()], gap: g, suggest: [] };
+}
 module.exports = { docs, actions, SID, P };

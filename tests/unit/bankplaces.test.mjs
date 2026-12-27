@@ -87,7 +87,7 @@ test('part 1 as drawn: each group once, every line of it, its amounts, and nothi
   assert.ok(sum.includes(`<dt>The bank has more</dt><dd>${rc(r.gap.sides.bankMore)}</dd><dt>The app has more</dt><dd>${rc(r.gap.sides.appMore)}</dd>`));
   assert.doesNotMatch(listHtml({ ...r, gap: { ...r.gap, sides: undefined } }), /<dt>The bank has more/);
   const { headHtml } = await import('../../web/admin/banknext.js'), head = headHtml({ bankMore: 5000, appMore: 5001 }, '<p>Statement</p>'); // 2.106.0: the head is banknext.js's (was bankfix.js sidesHtml)
-  assert.match(head, /The bank has more<\/span><b class="bgside">R50<[\s\S]*The app has more<\/span><b class="bgside stbad">R50\.01<[\s\S]*Each side must be R50 or less\./);
+  assert.match(head, /The bank has more<\/span><b class="bgside">R50<[\s\S]*The app has more<\/span><b class="bgside stbad">R50\.01<[\s\S]*To close this month, R50 and R50\.01 must each be R50 or less\./); // 2.107.0
   assert.doesNotMatch(fn('bankgap.js', 'bankGapView'), /adminFixMoney|topUpSection|flagsInto|depositsBox/, 'part 2 is read on its own tab only');
 });
 
@@ -100,7 +100,7 @@ test('2.103.0: how long ago the last backup was: in hours while it is late and u
 
 test('part 2: every repair and every nightly check has one row, and each other tool one place', () => {
   assert.strictEqual(TOOLS.length, 4);
-  assert.strictEqual(CHECKS.length, 16); // 2.103.0: outside and backup
+  assert.strictEqual(CHECKS.length, 17); // 2.103.0: outside and backup; 2.107.0: closed
   const dries = Object.fromEntries(TOOLS.map(([id]) => [id, { error: 'made up' }]));
   const o = overview({ dries, check: { passed: 0, failed: CHECKS.length, checks: CHECKS.map((c) => ({ id: c.id, title: c.title, status: 'fail', count: 1, items: ['x'] })) }, fixes: [], me: 'a@x' });
   const keys = problemRows(o).map((x) => x.key);
