@@ -43,6 +43,7 @@ import { cleanEvidence } from './bankrepair.js';
 import { withHints } from './stmthints.js';
 import { withFits } from './rowfit.js';
 import { KEEP_MS } from './kept.js';
+import { keepSides, keptSides, sidesOf } from './banksides.js';
 import { same } from './same.js';
 import { cashFeeSync } from './admincashfee.js';
 import { copyOf, copyLines, copyLinesOf, mayTake, takeOver, fromOf, handBack } from './undoneline.js';
@@ -381,7 +382,21 @@ export const adminBankGap = onCall(async (req) => {
     const busy = await waitingTies(sid);
     if (busy.length) gap.ties = gap.ties.map((t) => { const w = tieWaiting(t, busy, admin.email); return w ? { ...t, waiting: `Done · ${w}` } : t; });
   }
+  // 2.106.0: the two sides just worked out, for the Money tab's row and Checks (banksides.js): the newest statement only.
+  if (gap && !admin.robot && r.statements[0].id === gap.id) await keepSides(sid, sidesOf(r.gap));
   return { statements: r.statements, gap, suggest: r.suggest || [] };
+});
+
+/** 2.106.0 (WO-12b): full admins: the two sides of the newest statement, at most 5 minutes old: { sides: { id, from, to, bankMore, appMore, apart (cents), age (ms) } or null }. */
+export const adminBankSides = onCall(async (req) => {
+  const { sid, fresh } = req.data || {};
+  const { society } = await asAdmin(req, sid, { full: true });
+  const had = fresh === true ? null : await keptSides(sid); // fresh: after Run it now
+  if (had) return { sides: had };
+  const bank = await bankNow(sid, society), s = bank.list[0];
+  const now = s ? sidesOf(gapOn(bank.data, s, bank.recs.find((x) => x.id === `${s.from}_${s.to}`))) : null;
+  await keepSides(sid, now);
+  return { sides: now && { ...now, age: 0 } };
 });
 
 export const adminAutoTie = onCall(async (req) => {

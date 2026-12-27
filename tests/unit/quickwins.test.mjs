@@ -25,7 +25,7 @@ test('the server\'s case texts say today\'s page names', () => {
 
 test('a check\'s one button lands on the thing: the statement at its section, the member by BP', () => {
   assert.deepStrictEqual(checkGo('bank', ['BP-0101', 'BP-0103']), { label: 'Open the statement', go: 'bankgap', tab: 'find' });
-  assert.deepStrictEqual(checkGo('statement'), { label: 'Open the statement', go: 'bankgap' });
+  assert.deepStrictEqual(checkGo('statement'), { label: 'Open Bank and app', go: 'bankgap' });
   assert.deepStrictEqual(checkGo('credit', ['BP-0102']), { label: 'Open BP-0102', bp: 'BP-0102' });
   assert.strictEqual(checkGo('credit', ['BP-0102', 'BP-0104']), null, 'several members: their BP numbers are the buttons');
   assert.deepStrictEqual(checkGo('fee', []), { label: 'Find the member', go: 'find' });

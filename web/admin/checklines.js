@@ -114,7 +114,7 @@ const payAmount = (text) => { const m = /^P-\d{4,6} R([\d,]+(?:\.\d+)?)/.exec(St
  */
 export function itemGo(id, c) {
   const text = String((c && c.text) || ''), bps = caseView(c).bps;
-  if (id === 'statement') return /money-out bank line/.test(text) ? { label: 'Write them down', to: 't-moneyOut' } : { label: 'Open the statement', go: 'bankgap' };
+  if (id === 'statement') return /money-out bank line/.test(text) ? { label: 'Write them down', to: 't-moneyOut' } : { label: 'Open Bank and app', go: 'bankgap' };
   if (id === 'bank') return /probably on bank line/i.test(text) || !bps.length ? { label: 'Open the statement', go: 'bankgap', tab: 'find' } : { label: `Open ${bps[0]}`, bp: bps[0] };
   if (id === 'ledger') return { label: 'Open the ledger', go: 'ledger' };
   if (id === 'backup') return null;
@@ -174,7 +174,7 @@ export const greyLine = (note, more) => [more ? `${more} more not shown.` : '', 
 export function lineGo(id, items, count) {
   if (items.length === 1 && count <= 1 && items[0].go) return items[0].go;
   if (id === 'bank') return { label: 'Find them', go: 'bankgap', tab: 'find' };
-  if (id === 'statement') return { label: 'Open the statement', go: 'bankgap' };
+  if (id === 'statement') return { label: 'Open Bank and app', go: 'bankgap' };
   if (id === 'robotLines') return { label: 'Open Totals and Excel', go: 'reconcile' };
   if (id === 'ledger') return { label: 'Open the ledger', go: 'ledger' };
   return { label: `See the ${count}`, open: true };
@@ -226,7 +226,19 @@ const rands = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R
 function sidesOf(st) {
   const s = st && st.sides;
   if (!s) return '';
+  if (st.live && s.bankMore <= 5000 && s.appMore <= 5000 && Math.abs(st.gap) <= 5000) return 'Bank and app balanced now'; // 2.106.0: fixed since the night
   return s.bankMore > 5000 || s.appMore > 5000 ? `Bank +${rands(s.bankMore)}, app +${rands(s.appMore)}` : `Bank and app ${rands(st.gap)} apart, all explained`;
+}
+/** The two sides as they are now (adminBankSides), in the same words, for the Money tab's row. */
+export const liveWords = (now) => sidesOf({ sides: now, gap: now.apart, live: true });
+/**
+ * 2.106.0 (WO-12b): the last check with the statement's two sides as they are now (pure), so this line, the Money tab's row and the page say
+ * the same numbers. live: the server's adminBankSides (cents), or null. Only a statement line that failed says numbers, so only that one
+ * changes; it stays on the list until the check runs again (Run it now). Never the check itself: a copy.
+ */
+export function withLiveSides(check, live) {
+  if (!check || !live) return check;
+  return { ...check, checks: (check.checks || []).map((c) => (c.id === 'statement' && c.status === 'fail' ? { ...c, sides: { bankMore: live.bankMore, appMore: live.appMore }, gap: live.apart, live: true } : c)) };
 }
 /**
  * The line on the first screen (pure): { text, red, serious, go, tab, count, sides?, gapTo?, at? } from the last check (adminMoneyCheck; null
@@ -245,7 +257,7 @@ export function moneyLine(c) {
   const gap = sidesOf(st) ? { sides: sidesOf(st), at, ...(to ? { gapTo: fmtDate(to) || to } : {}) } : {};
   if (count) {
     const serious = bad.some((x) => SERIOUS.includes(x.id)), one = k.bad.length === 1 && !k.unchecked.length ? k.bad[0] : null;
-    return { text: `${one ? lineText(one) : `${count} ${count === 1 ? 'thing' : 'things'} to look at`}${when}`, red: true, serious, go: 'fixmoney', tab: one ? lineKey(one.id) : '', count, ...gap };
+    return { text: `${one ? lineText(one) : `${count} ${count === 1 ? 'thing' : 'things'} to look at`}${one && st && st.live ? '' : when}`, red: true, serious, go: 'fixmoney', tab: one ? lineKey(one.id) : '', count, ...gap };
   }
   return { text: `${k.passed} of ${k.total} fine${when}`, red: false, serious: false, go: 'fixmoney', tab: '', count: 0 };
 }

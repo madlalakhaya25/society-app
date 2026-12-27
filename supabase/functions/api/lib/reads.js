@@ -47,7 +47,7 @@ export async function canRead(token, path, data, cache = {}) {
     case 'requests': return admin;
     case 'approvals': case 'admins': case 'log': return admin;
     // The member list stays on the server (adminRoster); 2.31.0: the nightly money check is for full admins.
-    case 'stats': return admin && id !== 'roster' && (id !== 'moneyCheck' || full);
+    case 'stats': return admin && id !== 'roster' && (!['moneyCheck', 'bankSides'].includes(id) || full);
     // 2.31.0: fixes waiting for a second full admin (fixes.js).
     case 'errors': case 'codeRequests': case 'creditChanges': case 'robotCalls': case 'cellChanges': case 'fixes': return full;
     // 2.84.2: Claude's flags (claudeFlags) are never read from a browser, by anyone: adminClaudeFlags serves them to full admins.

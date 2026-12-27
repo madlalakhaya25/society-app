@@ -7,7 +7,8 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
 import { LINES, QUIET, LINE_OF, lineKey, VERDICT, NOTE, WHAT_TO_DO, MAX_SHOWN, checkLines, fineWords, fineList, itemOf, lineText, wordCount } from '../../web/admin/checklines.js';
-import { moneyLine } from '../../web/admin/checklines.js';
+import { moneyLine, withLiveSides } from '../../web/admin/checklines.js';
+import { bankSub } from '../../web/admin/moneytab.js';
 import { allItems, placeOf, pageCounts } from '../../web/admin/aprows.js';
 import { TOOLS, HIDDEN_TOOLS } from '../../web/admin/fixtext.js';
 import { fmtWhen } from '../../web/admin/format.js';
@@ -71,9 +72,9 @@ test('example A: confirmed payments with no bank line, R215; each thing its own 
 test('example B: "Bank +R215.00, app +R1,407.90"; the money-out line lands on Write them down', () => {
   const st = { count: 2, gap: -119290, sides: { bankMore: 21500, appMore: 140790, explained: 0 }, items: ['2026-11-03 to 2026-12-20: The bank has R215.00 more, the app has R1,407.90 more. The bank went up R3500, the ledger up R4692.90.', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'] };
   const l = checkLines(night({ statement: st })).bad[0];
-  assert.deepStrictEqual([l.verdict, lineText(l), l.go.label], ['Bank +R215.00, app +R1,407.90', l.verdict, 'Open the statement']);
+  assert.deepStrictEqual([l.verdict, lineText(l), l.go.label], ['Bank +R215.00, app +R1,407.90', l.verdict, 'Open Bank and app']);
   assert.ok(wordCount(l.verdict) <= 8);
-  assert.deepStrictEqual(l.items.map((x) => x.go.label), ['Open the statement', 'Write them down']);
+  assert.deepStrictEqual(l.items.map((x) => x.go.label), ['Open Bank and app', 'Write them down']);
   assert.deepStrictEqual(l.items[1].go, { label: 'Write them down', to: 't-moneyOut' });
   assert.strictEqual(l.items[1].sub, '', 'a direction in words is never a line: the button lands there');
   const m = moneyLine(night({ statement: st }));
@@ -85,6 +86,18 @@ test('example B: "Bank +R215.00, app +R1,407.90"; the money-out line lands on Wr
   // A check saved before 2.103.0, or a statement with no saved lines: no old net on the rows.
   const old = moneyLine(night({ statement: { ...st, sides: undefined } }));
   assert.deepStrictEqual([old.text, old.sides], [`Bank and ledger apart (${AT})`, undefined]);
+});
+
+test('2.106.0: Checks and Money say the two sides as they are now, the same as the page; the line stays until the check runs again', () => {
+  const st = { count: 1, gap: -119290, sides: { bankMore: 21500, appMore: 140790, explained: 0 }, items: ['2026-11-03 to 2026-12-20: The bank has R215.00 more.'] }, c = night({ statement: st }), was = structuredClone(c);
+  const live = (bankMore, appMore, apart = bankMore - appMore) => ({ id: 'x', from: '2026-12-01', to: '2026-12-20', bankMore, appMore, apart }), said = (l) => moneyLine(withLiveSides(c, l)).text;
+  assert.strictEqual(said(live(30000, 45000)), 'Bank +R300.00, app +R450.00', 'no time of the night on numbers of now');
+  assert.strictEqual(bankSub(moneyLine(withLiveSides(c, live(30000, 45000))), 0, live(30000, 45000)), 'Bank +R300.00, app +R450.00 (statement to Sun, 20 Dec)');
+  assert.strictEqual(said(live(5000, 0)), 'Bank and app balanced now');
+  assert.strictEqual(said(live(0, 0, 29000)), 'Bank and app R290.00 apart, all explained');
+  assert.strictEqual(checkLines(withLiveSides(c, live(0, 0))).bad.length, 1, 'still on the list');
+  assert.deepStrictEqual([c, withLiveSides(c, null), withLiveSides(null, live(1, 1))], [was, c, null], 'the check itself is never changed');
+  const fine = night(); assert.deepStrictEqual(withLiveSides(fine, live(90000, 0)), fine, 'only a line that failed says numbers');
 });
 
 test('2.103.0: a change outside the app and a missed backup are lines of their own, with a red badge on To do', () => {

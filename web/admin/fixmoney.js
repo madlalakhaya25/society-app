@@ -22,7 +22,7 @@ import { S, $, superAdmin } from './state.js';
 import { view, loading, run, toast, twoStep, sentToSecond, waitSlot, readFailed } from './shell.js';
 import { icon } from './ui.js';
 import { recountText } from './robotread.js';
-import { loadMoneyCheck, runMoneyCheckNow } from './nightcheck.js';
+import { loadBankSides, loadMoneyCheck, runMoneyCheckNow, shownCheck } from './nightcheck.js';
 import { runCheckBtn } from './usedline.js';
 import { askText } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
@@ -76,6 +76,7 @@ async function load(openKey = '') {
   try { o = await run('adminFixMoney', {}, false); } catch (e) { readFailed(box, e, () => load(openKey)); return; }
   if (!box.isConnected) return;
   const mc = await loadMoneyCheck();
+  if (box.isConnected) await loadBankSides(); // 2.106.0: the statement line says the two sides as they are now, as Bank and app
   if (!box.isConnected) return;
   paint(o || {}, mc, openKey);
   const row = openKey && [...box.querySelectorAll('[data-fmrow]')].find((r) => r.dataset.fmrow === openKey);
@@ -95,7 +96,7 @@ const nightly = (o, mc) => (mc && Array.isArray(mc.checks) ? mc
  * line for everything that is fine.
  */
 function paint(o, mc, openKey) {
-  const c = nightly(o, mc), k = checkLines(c), hidden = HIDDEN_TOOLS.map((id) => tool(id)[2]);
+  const c = shownCheck(nightly(o, mc)), k = checkLines(c), hidden = HIDDEN_TOOLS.map((id) => tool(id)[2]);
   const tools = problemRows(o).filter((r) => r.kind === 'tool' && !HIDDEN_TOOLS.includes(r.item.id));
   const waiting = o.waiting || [], forMe = waiting.filter((w) => !w.mine).length;
   const clear = [...(o.clear || []).filter((t) => !hidden.includes(t)), ...(o.clearNotes || [])];

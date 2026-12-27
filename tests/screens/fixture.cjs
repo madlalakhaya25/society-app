@@ -379,6 +379,8 @@ const actions = {
     const x = at(d.key || d.nos[0]), c = x.amount;
     return { effect: { member: { bp: x.bp, before: { owes: 75, credit: 0 }, after: { owes: 0, credit: Math.max(0, c / 100 - 75) } }, sides: { before: { bankMore, appMore }, after: { bankMore: bankMore - (x.bank || 0), appMore } } } };
   },
+  // 2.106.0: Money's row and Checks: the two sides of the page above.
+  adminBankSides: async () => { if (!GAP) await actions.adminBankGap(); return { sides: { id: GAP.id, from: GAP.from, to: GAP.to, bankMore: GAP.sides.bankMore, appMore: GAP.sides.appMore, apart: GAP.apart, age: 0 } }; },
   adminTieAsk: { ok: true, waiting: true, no: 'F-0014', asked: 1, refused: [] },
   // 2.59.0: the payer memory (More > Payers, Learned from bank ties), admins only. Invented.
   adminPayerMemory: { rows: [{ key: 'pm0123456789abcdef', text: 'INVENTEDMOM N', forgot: 0, bps: [{ bp: 'BP-0111', n: 3, first: '2026-10-02', last: '2026-11-15' }] },

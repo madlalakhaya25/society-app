@@ -11,7 +11,7 @@ import { $, sp, S, full, superAdmin } from './state.js';
 import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck, loadExtras, stillHere, notLoaded } from './shell.js';
 import { addMemberAsk, adminWord, deputyStep, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
 import { ring, rowsNow, loadApprovals, approvalTabs, approvalsSub } from './todo.js';
-import { loadMoneyCheck, moneyLine } from './nightcheck.js';
+import { bankSides, loadBankSides, loadMoneyCheck, moneyLine, shownCheck } from './nightcheck.js';
 import { listRow, tile, foldTile, callRow, bankSub, checksSub } from './moneytab.js';
 import { approvers } from './todoitems.js';
 import { thanksReady, HOLD_DAYS } from './parts.js';
@@ -202,7 +202,9 @@ export async function callsView() {
   // The numbers on Bank and fixes come after the page: the last nightly check and the Approvals counts (both small, kept for 2 minutes).
   if (full()) {
     const check = await loadMoneyCheck(); await loadApprovals(); await loadExtras().catch(() => null); // extras: the payer links Approvals counts too (kept, usually read already)
-    if (S.cur === 'calls' && $('mbank')) $('mbank').innerHTML = bankRows(check, dep);
+    const draw = () => { if (S.cur === 'calls' && $('mbank')) $('mbank').innerHTML = bankRows(check, dep); };
+    draw();
+    if (!bankSides() && await loadBankSides()) draw(); // 2.106.0: the two sides as they are now; the row says the last check's until they are here
   }
 }
 /**
@@ -211,8 +213,8 @@ export async function callsView() {
  */
 function bankRows(check, dep) {
   // The quick wins (26 Dec 2026): one name and one number for Approvals, the page's own For me count, as on To do (todo.js approvalTabs).
-  const l = check ? moneyLine(check) : null, c = approvalTabs();
-  return listRow('bankgap', 'Bank and app', bankSub(l, dep && dep.open ? dep.open.length : 0)) + listRow('fixmoney', 'Checks', checksSub(l), l && l.red ? l.count : 0, l && l.tab ? ` data-tab="${esc(l.tab)}"` : '')
+  const l = check ? moneyLine(shownCheck(check)) : null, c = approvalTabs();
+  return listRow('bankgap', 'Bank and app', bankSub(l, dep && dep.open ? dep.open.length : 0, bankSides())) + listRow('fixmoney', 'Checks', checksSub(l), l && l.red ? l.count : 0, l && l.tab ? ` data-tab="${esc(l.tab)}"` : '')
     + listRow('inbox', 'Approvals', c ? approvalsSub(c) : '', c ? c.me : 0) + listRow('reftip', 'Reference reminders');
 }
 /**
