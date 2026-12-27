@@ -5,7 +5,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 ## [2.103.0] - 2026-12-27
 
 **The nightly check and the Money page say what is true.** Money the bank had and the app did not, and money the app had and the bank did not, used to
-be taken off each other: R1,000 each way read as "R0.00 apart" and passed. No payment, contribution, hold, credit or ledger entry changes. Admins only.
+be taken off each other: R1,000 each way read as "R0.00 apart" and passed. Also: who confirms payments, a deputy, and R5 or less over on a bank transfer
+stays the member's own money.
 
 ### Changed
 - **Bank and app: both sides.** Bank and fixes, the Money page, To do and Checks now say "The bank has R… more, the app R…". The nightly check is
@@ -16,6 +17,9 @@ be taken off each other: R1,000 each way read as "R0.00 apart" and passed. No pa
 - **The time of the check** is on the Money page and To do's line ("checked Mon, 21 Dec, 00:00"), so two admins who see different numbers know which is
   newer. A check saved before this version does not show its old number there; "Run it now" gives the new ones.
 - **A backup is late after 36 hours** (one missed night), not 2 days: on Storage and backups and in To do.
+- An admin made limited loses super admin, and does not get it back by being made full again.
+- Claude always works for the owner, never for a deputy.
+- Messages that said "super admin" for things only the owner does now say "the society owner"; taking over a payment now says "a super admin".
 
 ### Added
 - **"Changed outside the app"**: the nightly check fails when a record was changed straight in the database in the last 7 days, and says which record and
@@ -23,11 +27,22 @@ be taken off each other: R1,000 each way read as "R0.00 apart" and passed. No pa
   holds). It never stops or changes a write. If the list cannot be read, the check says "could not check".
 - **"No backup last night"**: every full admin sees it in the nightly check. Before, only super admins did, after 2 days.
 - Both have the small red badge in To do.
+- **Who confirms payments** (More, Society settings; off until a super admin switches it on, with a reason): for now only a super admin confirms
+  payments and top-ups, or restores one. Other full admins still record and reject. Families are never slowed by it. It says first when some payments
+  would have nobody to confirm them, and so does the payment's card.
+- **A deputy** (More, Admins and PINs; the owner only): a full admin becomes a super admin too, after 48 hours. Any full admin can stop it before then, and
+  payouts go on meanwhile. The owner can stop a deputy at once. A deputy cannot add or remove admins.
 
 ### Fixed
 - **A few rand more on a transfer is the member's own money.** Bank and fixes called up to R5 more on any line "the cash deposit fee" and said "No top-up
   for it". That is true only for cash and ATM deposits. On a transfer it is now under "Tied, but the amounts differ" and says a top-up is due: tap
   Put the amount right. The total difference is the same; only where it is shown changes. "Payments smaller than their bank line" already had it right.
+- **R5 or less over on a transfer is kept for the member when the payment is confirmed** (the owner's rule of 25 Dec 2026): R80 by EFT for R75 leaves R5
+  money paid ahead. Before, the app kept it for the fund, as on a cash deposit. Cash and ATM deposits stay as they were. The Pay page, the record form
+  and the card say the same. Payments confirmed before this are not changed.
+- **Early help offers only what can be kept.** A R40 that went to a contribution is not offered any more; when the member's next payment holds the money
+  over, that one is offered. What is left after a member helped every family still collecting is not offered.
+- **The "Joining fees groups" button** on Bank and fixes was the browser's plain grey button; it now looks like the others.
 - **A bank fee is no longer offered as money out** when an admin corrects an amount in the ledger to its bank line.
 
 ## [2.102.0] - 2026-12-27
