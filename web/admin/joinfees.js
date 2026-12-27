@@ -32,7 +32,7 @@ export function groupCard(g, ask = null) {
   const open = g.sum.short || g.sum.over;
   return `<div class="card jfgroup" data-jf="${esc(g.no)}"><h2 style="margin-top:0">${esc(g.name)}</h2><p class="muted"><span class="nw">${esc(g.no)}</span> · <span class="nw">${esc(day(g.from))}</span> to <span class="nw">${esc(day(g.to))}</span></p>
     <p class="msg ${open ? 'warn' : 'ok'}">${esc(g.words)}</p>${g.over ? `<p class="muted">${esc(g.over)}</p>` : ''}
-    ${g.sum.short ? '<p>Ask the members in this group for a slip, or the admin who took the cash.</p>' : ''}
+    ${g.sum.short ? '<p>Ask the members in this group for a slip, or ask the admin who recorded it.</p>' : ''}
     ${lists(g)}
     ${ask ? `<p class="muted">${esc(ask.op === 'undo' ? 'Undoing it' : 'A change')} waits for a second admin (${esc(ask.fix)}).</p>` : `<button class="btn alt" type="button" data-jfedit="${esc(g.no)}">Add or take out</button><div class="mcact mlinks"><button class="link inl" type="button" data-jfundo="${esc(g.no)}">Undo this group</button></div>`}</div>`;
 }

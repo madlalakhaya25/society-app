@@ -73,7 +73,10 @@ The money work below is with the admins; Claude checks each step live.
     P-0676; P-0788 after its slip is looked at. PY-0070: take off BP-0011.
   - **Asked first, then maybe undone** (each looks like one deposit counted twice): M-0001, M-0008, P-0575, P-0444. If all four go, the gap rises R260.
   - **November joining fees:** once 2.101.0 is live, and every deposit whose owner can be found is tied, an admin makes one group (Bank and fixes,
-    Joining fees groups) and another approves it. What it does not cover (about 4 fees) stays to do: ask those members, or the admin who took the cash.
+    Joining fees groups) and another approves it. What it does not cover (about 4 fees) stays to do: ask those members.
+  - **No cash was ever handed to an admin** (the owner, 27 Dec 2026): "Cash to an admin" was the word of the first versions for a deposit or an EFT
+    (until 28 Nov the admin form had nothing else). So such a payment with no bank line was not paid, or its money is under another payment.
+    P-0351 (BP-0172) and P-0432 (BP-0206) are one 30 Nov R75 line: ask both members first.
   - **Never "Tick all" and never record the lists as they are.** Most lines "not recorded" or "payer not known" are already in the app and
     need a tie.
   - **Done on 27 Dec:** P-1059 to P-1063 confirmed, P-0643 brought back; P-0951, P-0904, P-0273 and P-0875 undone; P-0634's date; the lines of

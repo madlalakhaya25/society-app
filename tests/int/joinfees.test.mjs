@@ -19,7 +19,7 @@ const CSV = `Nr,Account,Posting Date,Transaction Date,Description,Original Descr
 `;
 const parsed = parseCsvStatement(CSV), KEYS = parsed.lines.map((l) => ({ d: l.d, key: lineKey(l) }));
 const keyOf = (d) => KEYS.find((l) => l.d === d).key;
-const PAYS = [1, 2, 3, 4, 5].map((i) => ({ no: `P-000${i}`, bp: `BP-000${i}`, amount: 65, items: ['REG'], applied: { paid: ['REG'] }, paidOn: '2026-11-15', status: 'confirmed', method: 'Cash to an admin' }));
+const PAYS = [1, 2, 3, 4, 5].map((i) => ({ no: `P-000${i}`, bp: `BP-000${i}`, amount: 65, items: ['REG'], applied: { paid: ['REG'] }, paidOn: '2026-11-14', status: 'confirmed', method: 'Cash to an admin' }));
 const want = { sid: SID, name: 'November 2026 joining fees', from: '2026-11-01', to: '2026-11-30', reason: 'Before the app kept references' };
 const row = async () => (await A.call('adminBankGap', { sid: SID })).gap;
 
