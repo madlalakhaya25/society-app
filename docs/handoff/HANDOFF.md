@@ -8,7 +8,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 
 Last updated: **27 Dec 2026**, night. Live: **2.108.0** since 27 December 2026 (function v337, checked, no errors). The five releases of the bank and app plan (2.103.0 to 2.107.0) are live too.
 2.108.0: `pairCorrection` also takes money an admin added by hand (`entries`), and a payment with no bank line that is inside another payment of the same member.
-**2.109.0 is in progress** (branch `claude/release-2.108.1`, not pushed): the top-up list marks what was already given by hand (`alreadygiven.js`), "Join to money added by hand" (`adminhandjoin.js`, fix kind
+**2.109.0 is in progress** (branch `claude/release-2.109.0`): the top-up list marks what was already given by hand (`alreadygiven.js`), "Join to money added by hand" (`adminhandjoin.js`, fix kind
 `joinHand`: a super admin asks, a different full admin approves; `banktools.handTiePlan` with `person`) and "Put one line back" for a payment on two lines (`paylines.js`). Once live: go through the
 top-up list, the two-line rows first, then join the lines that come free.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
