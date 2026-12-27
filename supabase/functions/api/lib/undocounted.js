@@ -16,6 +16,7 @@ import { bankWindow, covered, fitsIn, someoneElse } from './handkinds.js';
 import { namesOnly, NEAR_DAYS, payDays } from './banktools.js';
 import { isCash, seenCounts } from './banked.js';
 import { rand } from './fmt.js';
+import { same } from './same.js'; // the database does not keep the order of an object's keys
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const PAY_NO = /^P-\d{4,6}$/, LINE_KEY = /^L[0-9a-f]{16}$/;
@@ -75,7 +76,7 @@ export function countedPlan(prop, f = {}) {
     if (ties.length || loose.length) return hand(`${p.no} has a bank record: it is not "not in the bank"`);
     const w = bankWindow(p);
     if (!w) return hand(`${p.no} has no paid date`);
-    if (ch.window && JSON.stringify(w) !== JSON.stringify(ch.window)) return stale(`${p.no}'s dates changed since Claude proposed this`);
+    if (ch.window && !same(w, ch.window)) return stale(`${p.no}'s dates changed since Claude proposed this`);
     if (!covered(f.statements || [], w)) return hand(`the saved bank statements with their lines do not hold every day from ${w.from} to ${w.to}`);
     // A line of this amount that is another payment's money is not this one's; a line that names this member is always looked at by a person.
     const fit = fitsIn(p, w, f.lines || [], people).find((l) => !taken.has(l.key) || (namesOnly(l.desc, p.bp, people) && c2(l.in) === c2(p.amount)));

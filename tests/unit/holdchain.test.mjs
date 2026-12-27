@@ -13,6 +13,7 @@ import * as chain from '../../supabase/functions/api/lib/holdchain.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { holdChainText } from '../../web/admin/holdchain.js';
 import { memDb } from './memdb.mjs';
+import { canon } from '../../supabase/functions/api/lib/same.js'; // the database does not keep the order of an object's keys
 
 const SID = 'demo', S = `societies/${SID}`;
 const OWNER = 'o@test.local', B = 'b@test.local', C = 'c@test.local';
@@ -237,12 +238,12 @@ test('the repair: asked by the super admin, never approved by the asker, approve
   await assert.rejects(adminFixDecide(as(OWNER, { no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
   await assert.rejects(adminHoldChainRepair(as(OWNER, { reason: 'Again' })), /already waiting/);
 
-  const keep = JSON.stringify([pick('payments'), member('BP-0071').calls, member('BP-0071').credit, member('BP-0071').creditLog]);
+  const keep = canon([pick('payments'), member('BP-0071').calls, member('BP-0071').credit, member('BP-0071').creditLog]);
   const r = (await adminFixDecide(as(C, { no: asked.no, decision: 'confirmed' }))).result;
   assert.deepStrictEqual(r.holds.map((h) => [h.bp, h.callId, h.how]), [['BP-0071', 'L-0003', 'back'], ['BP-0071', 'L-0004', 'void']]);
   assert.strictEqual(r.requests, 2);
   const m = member('BP-0071');
-  assert.strictEqual(JSON.stringify([pick('payments'), m.calls, m.credit, m.creditLog]), keep, 'money, credit and contributions do not change');
+  assert.strictEqual(canon([pick('payments'), m.calls, m.credit, m.creditLog]), keep, 'money, credit and contributions do not change');
   const [, h3, h4] = m.holds;
   assert.deepStrictEqual([h3.void, h3.endedBy, h3.ref, ms(h3.until), h3.repair, h3.chain.how, h3.chain.was.void, h3.chain.by, h3.chain.approvedBy, h3.restored.from],
     [undefined, 'payment', 'P-0320', ms(t('2026-12-15T12:00:00Z')), 'hold-after-restore-2.39.1', 'back', true, 'Owner Person', 'Admin C', 'P-0312']);
