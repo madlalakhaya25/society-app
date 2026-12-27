@@ -7,7 +7,7 @@
 // Admins only: members never see any of this.
 import { esc, R, fmtWhen } from './format.js';
 
-/** What a flag says on the member page: "linked to BP-0002, because same cellphone (ending 1234)", "Paid late twice (60 days): on hold 2 times …". */
+/** What a flag says on the member page: "linked to BP-…, because same cellphone (ending 1234)", "Paid late twice (60 days): on hold 2 times …". */
 export function flagLine(f, bp) {
   if (f.kind === 'linked') return `Linked to ${f.bps.find((b) => b !== bp) || f.bps[1]}, because ${f.why.join('; ')}`;
   if (f.kind === 'late') return `Paid late twice (60 days): ${f.why.join('; ')}`;

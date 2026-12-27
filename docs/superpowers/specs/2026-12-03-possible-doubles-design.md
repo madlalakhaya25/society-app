@@ -30,7 +30,7 @@ the **same paid-on date**.
 - `rules.possibleDoubles(p, others, days = 2)`: the other payments that match the rule (not rejected, same bp, same amount, received
   within 2 days or same paidOn).
 - Admin filing (`filePayment`): the current twin check is replaced by this rule. Without `allowDup` it fails with
-  "Possible double: BP-0103 already has P-0527 for R75 (from the member, 4 h ago). Same slip?" and the form offers Save anyway /
+  "Possible double: BP-… already has P-… for R75 (from the member, 4 h ago). Same slip?" and the form offers Save anyway /
   Don't save (the existing allowDup path). When saved anyway, or the exact-file check is passed with allowDup, the match is stored.
 - Every new payment (admin or member) stores `doubles: ['P-0527', …]` and a note in `checks` ("Possible double of P-0527 (R75, from the
   member)"). Member filing never fails for it.

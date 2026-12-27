@@ -343,7 +343,7 @@ export const adminSettleLines = onCall(async (req) => {
     if (bad.length) fail(`Claude must give a reason from the list for a line without a payment (${bad.slice(0, 5).map((l) => l.key).join(', ')}): ${Object.keys(ROBOT_LINE_REASONS).join(', ')}.`);
     clean.forEach((l) => { if (l.reasonCode) l.note = `${ROBOT_LINE_REASONS[l.reasonCode]}${l.note ? ` · ${l.note}` : ''}`.slice(0, 160); });
   }
-  if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-0157 extra R125, kept by the fund".');
+  if (clean.some((l) => !l.payNos.length && l.note.length < 3)) fail('Say what the line is, for example "BP-… extra R125, kept by the fund".');
   let saved = 0, skipped = 0, over = [], routed = null;
   const tiedKeys = []; // a person's note on a line that is more than a note: not saved
   // Every bank line with payments (a person's or Claude's) goes through the tiers; for Claude that means a suggestion only.

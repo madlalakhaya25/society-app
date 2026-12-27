@@ -18,13 +18,10 @@ var MIGRATE_SID = 'busizwe-phuthuma';
 var MIGRATE_SOCIETY = {
   name: 'Busizwe Phuthuma', regFee: 65, levy: 65, payout: 15000, maxMembers: 400, popiaVersion: '2026-11-20', supportOpen: true,
   bank: { bank: 'Capitec', accountName: 'Busizwe PHUTHUMA', accountNumber: '2613994165', branchCode: '470010' },
-  owners: ['madlalakhaya@yahoo.com'], memberUrl: 'https://society-app-a8c32.web.app'
+  owners: ['admin@example.com'], memberUrl: 'https://society-app-a8c32.web.app'
 };
-var MIGRATE_ADMINS = [
-  { name: 'Khaya', email: 'madlalakhaya@yahoo.com', role: 'full' },
-  { name: 'Ntombi', email: 'madlalantosh@gmail.com', role: 'full' },
-  { name: 'Zoliswa', email: 'audreyjoni@gmail.com', role: 'full' }
-];
+// 2.105.0: the admins' names and addresses are no longer kept here (the repo is read by others). The script no longer works anyway.
+var MIGRATE_ADMINS = [{ name: 'Admin', email: 'admin@example.com', role: 'full' }];
 
 function migrateDryRun() { return migrateSend_('dry'); }
 function migrateWrite() { return migrateSend_('write'); }

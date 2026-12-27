@@ -124,7 +124,7 @@ export function copyLineText(l) {
 
 /**
  * What undoing one copy changes, from the server's dry run (the same as "Undo" on one payment): "R75 comes out of the money record.
- * BP-0042 will owe L-0007 again. Credit goes down by R75 (to R0)." Or, when it cannot be undone, why: it is then left out.
+ * BP-… will owe L-0007 again. Credit goes down by R75 (to R0)." Or, when it cannot be undone, why: it is then left out.
  */
 export function copyDryText(r) {
   if (!r) return '';

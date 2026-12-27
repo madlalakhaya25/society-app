@@ -49,6 +49,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm test --prefix tests
+      - name: No member's details in the repo # tools/privacycheck.mjs: says the file and line, never what it found
+        run: node tools/privacycheck.mjs
       - name: Both sites use the same server module
         run: |
           for f in backend.js theme.css ui.js money.js fmt.js; do cmp web/member/$f web/admin/$f; done

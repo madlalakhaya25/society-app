@@ -31,27 +31,19 @@ Member names and cellphone numbers are kept out of the repo. The member is named
 
 ## 3. Live data changed by hand (the owner asked for each)
 Direct SQL on `public.docs` in one transaction each, with an admin log line. Next time prefer `doc_commit`, as HANDOFF-1.55.0 says.
-1. **BP-0345 and BP-0346 were the same person** (same cellphone). Everything was on BP-0345: registration fee P-0243, L-0001 P-0475, 13 family members, the login code. BP-0345's surname was changed to the one the member wanted. BP-0346, which was empty and unpaid, was marked left: "Duplicate of BP-0345 (same person…)". The roster and counts were updated.
-2. **BP-0151: P-0653 combined into P-0650.** The member's slip was R150 (bank 4 Dec, R150) but P-0650 was captured as R75, and the owner added P-0653 (R75) for the difference. Now:
-   - P-0650 is R150: L-0002 plus 1 contribution ahead, so the member has R75 credit. Ledger `pay-P-0650` is R150.
-   - P-0653 is `rejected`, with the reason "Combined into P-0650".
-   - The statement lines were re-paired: the 4 Dec R150 goes to P-0650, the 30 Nov R75 to P-0345. P-0345 shows R150 but was corrected to R75 by a credit entry on 29 Nov.
-   - Bank and app now both total R290 for BP-0151.
+Two repairs: one person who was in the app twice was kept once, and two payments for one deposit became one. The details are in the activity log
+of the app.
 
 ## 4. Money
 **Statement 3 Nov – 5 Dec** (Capitec stokvel account): money in R54,242.30, out R30,150, fees R108.86, interest R18.65. Closing balance **R23,983.44**.
 - Money out included the setup payments in November, R15,050 on 2 Dec (the first claim), and three payments to Khaya on 3 Dec (R400, R150, R550 = INV-003).
 - On 5 Dec Khaya ran the Money check and saved it: 516 lines remembered, 518 payments marked as seen. All 516 are linked to payments; none were waved through.
 - **Still to do** from that statement (re-run Money check to see the live list):
-  - In the bank, member known, not in the app: 33 lines, R3,610 (21 with a BP number, 12 name only). With 2.3.0 these can be done with Record or Record all. Check BP-0046's three R75s first.
+  - In the bank, member known, not in the app: 33 lines, R3,610 (21 with a BP number, 12 name only). With 2.3.0 these can be done with Record or Record all.
   - Payer not identified: 80 lines, R6,909.
   - Odd amounts: 25.
   - In the app, not found in the bank: 110, R8,275.
-- **Waiting payments, 5 Dec:**
-  - P-0657 (BP-0193) is in the bank on 3 Dec. It can be confirmed, but not by Zoliswa, who recorded it.
-  - P-0656 (BP-0163) is in the bank on 5 Dec (Capitec SMS); confirm it.
-  - P-0639 (BP-0112, R225): the bank has R150 on 4 Dec with a reference that could be this member or BP-0008. Check the slip.
-  - P-0643, P-0646, P-0652 were not on the statement yet.
+- Waiting payments: in the app, To do.
 
 **How to check a statement from a session** (instead of the app's Money check): export the app's figures with this SQL, then run `parseStatement` and `reconcile` from `web/admin/reconcile.js` on the statement text (`pdftotext -layout`).
 ```sql

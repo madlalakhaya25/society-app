@@ -120,7 +120,7 @@ export function withReview(f, review) {
   return { ...f, status, note: status === 'open' ? '' : r.note || '', by: status === 'open' ? '' : r.by || '', at: status === 'open' ? null : ms(r.at) || null, firstSeen: ms(r.firstSeen) || null, again: r.status === 'fine' && !same };
 }
 
-/** How a flag reads on the member page: "linked to BP-0002, because same cellphone (ending 1234)", "Watch: on hold 2 times …". */
+/** How a flag reads on the member page: "linked to BP-…, because same cellphone (ending 1234)", "Watch: on hold 2 times …". */
 export function flagText(f, bp) {
   if (f.kind === 'linked') return `linked to ${f.bps.find((b) => b !== bp) || f.bps[1]}, because ${f.why.join('; ')}`;
   if (f.kind === 'late') return `Watch: ${f.why.join('; ')}`;

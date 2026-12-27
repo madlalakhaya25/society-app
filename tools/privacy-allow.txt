@@ -1,0 +1,34 @@
+# What tools/privacycheck.mjs lets stand, and why: file | exact text | why. "*" is every file. "emails 1" lets one address line stand.
+# Only for examples and for papers that must name somebody. Never put a real member's number, name or money here to make the check pass.
+* | 082 123 4567 | example number in the forms and the comments
+* | 0821234567 | the same example, written together
+* | 27821234567 | the same example, as WhatsApp wants it
+* | 27 82 123 4567 | the same example, with spaces
+* | 0821230000 | example number
+* | 27821230000 | the same example, as WhatsApp wants it
+* | 072 123 4567 | example number
+* | 072 123 4560 | example number in "Add … ?"
+* | 071 234 5678 | example number, spaced out
+* | 082 123 0000 | example number, spaced out
+* | 27 82 123 0000 | the same example, as WhatsApp writes it
+docs/society/Society App 2.0 Prototype.html | 072 555 0142 | made-up member of the prototype
+docs/society/Society App 2.0 Prototype.html | 072 555 0199 | made-up member of the prototype
+docs/society/Society App 2.0 Prototype.html | 083 000 0099 | made-up member of the prototype
+.claude/skills/bank-statement-check/SKILL.md | BP-0042 | the example member of the skill
+CHANGELOG.md | ref BP-0042 | the example of what a slip says
+CHANGELOG.md | "Reference: BP-0101" | the example of a payment reference
+tools/money/robot.mjs | BP-0042 | the example member of the comments
+web/admin/shell.js | (for example BP-0123) | the example of a payment reference in the WhatsApp message
+supabase/config.toml | admin@email.com | the example of the Supabase template
+docs/society/Society App 2.0 Prototype.html | BP-0144 | made-up member of the prototype
+docs/society/Society App 2.0 Prototype.html | BP-0102 | made-up member of the prototype
+docs/society/Society App 2.0 Prototype.html | BP-0103 | made-up member of the prototype
+docs/society/Society App 2.0 Prototype.html | BP-0007 | made-up member of the prototype
+docs/society/Society App 2.0 Prototype.html | BP-0240 | made-up member of the prototype
+docs/society/Society App 2.0 Prototype.html | BP-0013 | made-up member of the prototype
+docs/society/Busizwe Phuthuma - POPIA privacy policy and admin procedures.md | emails 1 | a paper for the admins to decide on, which names its contact
+docs/society/Busizwe Phuthuma app - ownership and licence agreement.md | emails 1 | a paper to sign, which must name the account
+* | 082-123-4567 | the first example, with dashes
+* | 0821 234 567 | the first example, grouped another way
+docs/society/Society App 2.0 Prototype.html | BP-0210 | made-up member of the prototype
+docs/society/Society App 2.0 Prototype.html | BP-0331 | made-up member of the prototype
