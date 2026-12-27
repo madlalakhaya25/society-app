@@ -305,15 +305,8 @@ const askReverse = (docs, no, bp) => { docs[`${S}/fixes/F-9001`] = { no: 'F-9001
   reason: 'recorded for the wrong member', status: 'to-check', askedBy: 'Admin super', askedByEmail: 'super@test.local', askedSuper: true, at: new Date() }; };
 const approve = (by) => adminFixDecide(as(by, { no: 'F-9001', decision: 'confirmed' }));
 
-test('case 9, a reverse is not a fix the app knows today', async () => {
-  // WO-06 replaces this test with the two below.
-  const { docs } = await confirmed('joining');
-  askReverse(docs, 'P-9014', 'BP-9013');
-  await assert.rejects(approve('two'), /This fix can no longer be made/);
-  assert.strictEqual(payIn(docs, 'P-9014').status, 'confirmed');
-});
 for (const name of ['joining', 'part', 'credit']) {
-  later('WO-06', `case 9 wanted: a reverse approved by a different full admin (${name}): undone, with its steps, and R0 left in the ledger`, async () => {
+  test(`case 9, a reverse approved by a different full admin (${name}): undone, with its steps, and R0 left in the ledger`, async () => {
     const { docs } = await confirmed(name);
     askReverse(docs, 'P-9014', 'BP-9013');
     await approve('two');
@@ -324,7 +317,7 @@ for (const name of ['joining', 'part', 'credit']) {
     assert.strictEqual(fromStore(docs, {}).entries.filter((e) => e.ref === 'P-9014').length, 2);
   });
 }
-later('WO-06', 'case 9 wanted: a payment in a joining fees group is not reversed until it is taken out', async () => {
+test('case 9, a payment in a joining fees group is not reversed until it is taken out', async () => {
   const docs = store(cases.joiningFees('group'));
   askReverse(docs, 'P-9010', 'BP-9008');
   await assert.rejects(approve('two'), /P-9010 is in the joining fees group JF-9001/);

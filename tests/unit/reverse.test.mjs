@@ -8,9 +8,11 @@ import { as, call, eft, bank, fromStore, kase, member, pay, S, store } from './c
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import '../../supabase/functions/api/lib/app.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
-import { adminReversePreview } from '../../supabase/functions/api/lib/adminreverse.js';
+import { adminReversePayment, adminReversePreview } from '../../supabase/functions/api/lib/adminreverse.js';
 import { reversePlan } from '../../supabase/functions/api/lib/reverse.js';
-import { byHand, reverseHtml } from '../../web/admin/reverseview.js';
+import { adminReopenPayment } from '../../supabase/functions/api/lib/adminsuper.js';
+import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
+import { byHand, reverseAsk, reverseHtml } from '../../web/admin/reverseview.js';
 
 const BP = 'BP-9001', DAYS = ['2026-11-02', '2026-11-04', '2026-11-06'];
 const CALLS = () => DAYS.map((d, i) => call(9001 + i, d));
@@ -191,4 +193,96 @@ test('the page: asks only when the usual undo says by hand, and shows the steps 
   for (const w of ['The app cannot undo this the usual way. This is what a full reverse would do:', 'L-9001 is owed again.', 'Now: owes nothing. Money paid ahead R0', 'After: owes Contribution L-9001 R75', 'Nothing is changed yet.']) assert.ok(html.includes(w), w);
   assert.match(reverseHtml({ ok: false, no: 'P-9001', refuse: 'It stays by <hand>.' }), /cannot reverse P-9001 either: It stays by &lt;hand&gt;\./);
   assert.strictEqual(reverseHtml(null), '');
+});
+
+// The reverse itself (2.104.0): asked by a super admin, approved by a different full admin, made in one save.
+const WHY = { reason: 'Recorded for the wrong member', memberWhy: 'other' };
+const ask = (who = 'super', no = 'P-9001', more = {}) => adminReversePayment(as(who, { no, ...WHY, ...more }));
+const decide = (who, no, more = {}) => adminFixDecide(as(who, { no, decision: 'confirmed', ...more }));
+const net = (docs, no) => Object.values(docs).filter((d) => d && d.ref === no && d.dir).reduce((x, e) => x + (e.dir === 'in' ? 1 : -1) * e.amount, 0);
+const logs = (docs) => Object.entries(docs).filter(([k]) => k.startsWith(`${S}/log/`)).map(([, d]) => `${d.action}: ${d.details}`);
+
+test('asked and approved: the member is what the plan said, the ledger nets to R0, both names are kept, and it can be recorded again', async (t) => {
+  const tick = clock(t), docs = await made(tick, [[9001, 140, ['REG', 'L-9001']]], { who: UNPAID }), was = structuredClone(docs);
+  const want = plan(docs, 9001).member.after, f = await ask();
+  assert.ok(f.waiting);
+  for (const k of ['members/BP-9001', 'payments/P-9001']) assert.deepStrictEqual(docs[`${S}/${k}`], was[`${S}/${k}`], 'asking changes nothing');
+  await assert.rejects(decide('super', f.no), /You asked for this yourself/);
+  await assert.rejects(ask(), new RegExp(`already waiting for a second admin.*${f.no}`));
+  const old = structuredClone(docs[`${S}/ledger/pay-P-9001`]);
+  tick();
+  const r = await decide('two', f.no), p = docs[`${S}/payments/P-9001`], m = M(docs);
+  assert.deepStrictEqual(r.result, { ok: true, owes: ['L-9001'], where: 'undone' });
+  assert.deepStrictEqual(state(m), state(want));
+  assert.strictEqual(m.regFee.due.getTime(), Date.now() + 7 * 864e5, 'the days start again when it is approved, not when it was asked');
+  assert.deepStrictEqual([p.status, p.undoneBy, p.memberWhy, p.undoOwes, p.reversed.steps.length, p.fixes.at(-1).what], ['undone', 'Admin super, approved by Admin two', 'other', ['L-9001'], 3, 'reverse']);
+  assert.deepStrictEqual([net(docs, 'P-9001'), docs[`${S}/ledger/pay-P-9001`]], [0, old], 'a new entry; the first one is as it was');
+  assert.ok(logs(docs).some((x) => /^Payment reversed: P-9001 BP-9001 R140: Recorded for the wrong member\. The joining fee is owed again/.test(x)));
+  await assert.rejects(decide('three', f.no), /already|decided|no longer/i);
+  // Recorded again, for the right amount: the member is as if only that one was ever paid.
+  docs[`${S}/payments/P-9002`] = pay(9002, BP, 65, '2026-11-20', { status: 'to-check', items: ['REG'], doubles: [] });
+  await adminDecidePayment(as('one', { no: 'P-9002', decision: 'confirmed', handOk: true }));
+  assert.deepStrictEqual([state(M(docs)), net(docs, 'P-9002')], [{ reg: true, calls: {}, part: {}, before: {}, credit: 0 }, 65]);
+});
+
+test('money paid ahead that was used: every credit line is there and adds up', async (t) => {
+  const tick = clock(t), docs = await made(tick, [[9001, 215, ['L-9001']]]), at0 = M(docs).credit;
+  docs[`${S}/calls/L-9002`].open = false; // the usual undo cannot give this one back
+  const sum = (m) => Math.round(m.creditLog.reduce((x, e) => x + e.amount, 0) * 100) / 100;
+  assert.deepStrictEqual([at0, sum(M(docs)), M(docs).calls], [65, 65, { 'L-9001': 'paid', 'L-9002': 'credit' }]);
+  const f = await ask(); tick(); await decide('two', f.no);
+  const m = M(docs);
+  assert.deepStrictEqual([m.credit, sum(m), m.calls, m.arrears['L-9002'].amount], [0, 0, {}, 75]);
+  assert.deepStrictEqual(docs[`${S}/payments/P-9001`].undoClosed, ['L-9002']);
+  assert.match(m.creditLog.map((e) => e.reason).join('\n'), /Undone: P-9001 \(Recorded for the wrong member\)/);
+});
+
+test('the records changed after it was asked: nothing is made, and the fix can be turned down and asked again', async (t) => {
+  const tick = clock(t), docs = await made(tick, [[9001, 140, ['REG', 'L-9001']]], { who: UNPAID }), f = await ask();
+  tick(); docs[`${S}/calls/L-9001`].open = false; // closed in between: it would be kept owing now
+  const was = structuredClone(docs);
+  await assert.rejects(decide('two', f.no), /^Error: The records changed since this was asked, so reversing P-9001 would do something else now\. Nothing was changed\. Turn this down and ask again\.$/);
+  for (const k of ['members/BP-9001', 'payments/P-9001']) assert.deepStrictEqual(docs[`${S}/${k}`], was[`${S}/${k}`]);
+  assert.deepStrictEqual([docs[`${S}/fixes/${f.no}`].status, net(docs, 'P-9001')], ['to-check', 140]);
+  await decide('two', f.no, { decision: 'rejected', note: 'It changed' });
+  const again = await ask(); tick(); await decide('two', again.no);
+  assert.deepStrictEqual([M(docs).arrears['L-9001'].amount, net(docs, 'P-9001')], [75, 0]);
+});
+
+test('reversed by mistake: Bring it back sends it to To do, another admin confirms it, and it can be reversed again', async (t) => {
+  const tick = clock(t), docs = await made(tick, [[9001, 65, ['REG']]], { who: UNPAID });
+  tick(); await decide('two', (await ask()).no);
+  tick(); await adminReopenPayment(as('super', { no: 'P-9001', reason: 'The money is on the bank statement' }));
+  const p = () => docs[`${S}/payments/P-9001`];
+  assert.deepStrictEqual([p().status, p().reversed, p().earlier[0].reversed.steps.length], ['to-check', null, 2]);
+  tick(); await adminDecidePayment(as('one', { no: 'P-9001', decision: 'confirmed', handOk: true }));
+  assert.deepStrictEqual([M(docs).regFee.status, net(docs, 'P-9001')], ['paid', 65]);
+  tick(); await decide('two', (await ask()).no);
+  assert.deepStrictEqual([M(docs).regFee.status, net(docs, 'P-9001'), Object.values(docs).filter((d) => d && d.ref === 'P-9001' && d.dir).length], ['unpaid', 0, 4]);
+});
+
+test('who may: a super admin asks; not without both reasons, not when the usual undo works, not one that must stay by hand', async (t) => {
+  const docs = await made(clock(t), [[9001, 65, ['REG']], [9002, 75, ['L-9001']]], { who: UNPAID });
+  await assert.rejects(ask('one'), { code: 'permission-denied' });
+  await assert.rejects(ask('super', 'P-9001', { reason: 'x' }), /reason|why/i);
+  await assert.rejects(ask('super', 'P-9001', { memberWhy: 'because' }), /Choose the reason the member reads/);
+  await assert.rejects(ask('super', 'P-9002'), /The usual undo works for P-9002/);
+  docs[`${S}/payments/P-9001`].joinGroup = 'JF-9001';
+  await assert.rejects(ask(), /in the joining fees group JF-9001/);
+  assert.ok(!Object.keys(docs).some((k) => k.startsWith(`${S}/fixes/`)));
+});
+
+test('"Super admin confirms alone": the super admin who asked may approve it while it is on, marked as confirmed alone', async (t) => {
+  const tick = clock(t), docs = await made(tick, [[9001, 65, ['REG']]], { who: UNPAID, society: { superAlone: { on: true } } });
+  docs[`${S}/admins/super@test.local`].notMember = true;
+  const f = await ask(); tick(); await decide('super', f.no);
+  assert.deepStrictEqual([docs[`${S}/payments/P-9001`].status, !!docs[`${S}/fixes/${f.no}`].alone], ['undone', true]);
+});
+
+test('the pages: the button to ask only when the usual undo does not work; the second admin sees each step', () => {
+  const d = { ok: true, no: 'P-9001', steps: ['One.', 'Two.'], before: {}, after: {}, familyPaid: [{ text: 'The family was paid.' }] };
+  assert.match(reverseHtml(d, '<select id="ask-w"></select>'), /ask-w.*Reverse this payment.*Another full admin approves it/s);
+  assert.doesNotMatch(reverseHtml({ ...d, usual: true }, '<select id="ask-w"></select>'), /su-rev-go/);
+  assert.deepStrictEqual(reverseAsk({ kind: 'reversePayment', data: { steps: d.steps } }), [['Step 1', 'One.'], ['Step 2', 'Two.']]);
+  assert.deepStrictEqual(reverseAsk({ kind: 'undoPayment', data: {} }), []);
 });

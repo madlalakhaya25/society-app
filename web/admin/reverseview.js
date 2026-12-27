@@ -8,12 +8,17 @@ export const byHand = (message) => /\bby hand\b/i.test(String(message || ''));
 const owes = (list) => ((list || []).length ? list.map((o) => `${itemText(o.no)} ${R(o.amount)}`).join(', ') : 'nothing');
 /** One line of the member's money, now or after: "owes nothing. Money paid ahead R75". */
 const line = (s) => `owes ${esc(owes(s && s.owes))}. Money paid ahead ${esc(R((s && s.credit) || 0))}`;
-/** What adminReversePreview answered: the steps, now and after, or why it cannot be done here. */
-export function reverseHtml(d) {
+/** On the card in Needs your approval: each step, so the second admin approves what the first one saw. */
+export const reverseAsk = (x) => (x && x.kind === 'reversePayment' ? ((x.data || {}).steps || []).map((s, i) => [`Step ${i + 1}`, s]) : []);
+/**
+ * What adminReversePreview answered: the steps, now and after, or why it cannot be done here. why: the list of reasons the member reads
+ * (todoitems.js whyPick) and the button that asks for it; not when the usual undo works.
+ */
+export function reverseHtml(d, why = '') {
   if (!d) return '';
   if (!d.ok) return `<div class="revbox" role="status"><p>The app cannot reverse ${esc(d.no)} either: ${esc(d.refuse)}</p></div>`;
   return `<div class="revbox" role="status"><p><b>The app cannot undo this the usual way. This is what a full reverse would do:</b></p>
     <ul>${(d.steps || []).map((s) => `<li>${esc(s)}</li>`).join('')}</ul>
     <p>Now: ${line(d.before)}<br>After: ${line(d.after)}</p>${(d.familyPaid || []).map((f) => `<p class="msg warn">${esc(f.text)}</p>`).join('')}
-    <p class="muted">Nothing is changed yet.</p></div>`;
+    <p class="muted">Nothing is changed yet.</p>${why && !d.usual ? `${why}<button class="btn bad" type="button" id="su-rev-go">Reverse this payment</button><p class="muted">Another full admin approves it. The payment can be recorded again after that.</p>` : ''}</div>`;
 }
