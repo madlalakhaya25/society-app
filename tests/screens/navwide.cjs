@@ -26,6 +26,16 @@ module.exports = async ({ browser, handle, BASE, ok, seen, go, fails }) => {
   const out = await open('');
   ok(!(await out.isVisible('#topnav')), 'wide: no menu when signed out');
   ok(await out.evaluate(() => document.querySelector('#v-home .tiles').getBoundingClientRect().left > document.getElementById('front').getBoundingClientRect().right), 'wide: the signed-out page has two columns');
+  // 2.99.6: the admin sign-in is in the middle of a big screen, and its boxes and buttons are as wide as each other.
+  for (const width of [900, 1440, 1920]) {
+    const lg = await open('', width, '/admin/index.html');
+    const box = await lg.evaluate(() => {
+      const w = document.body.getBoundingClientRect().width, r = (q) => document.querySelector(q).getBoundingClientRect(), off = (q) => Math.abs(r(q).left - (w - r(q).right));
+      return { off: Math.max(...['.lgcard', '.lghero img', '.motto2', '#lpin', '#lpingo', '#lgo'].map(off)), card: r('.lgcard').width };
+    });
+    ok(box.off <= 2 && box.card <= 480, `wide: the admin sign-in is in the middle at ${width}px (off by ${box.off}, card ${box.card})`);
+    await lg.context().close();
+  }
   const quiet = await open('BP-0103');
   ok(await quiet.evaluate(() => document.body.classList.contains('quiet')) && !(await quiet.isVisible('#topnav')), 'wide: a family dealing with a death has no menu');
   const p = await open('BP-0108');

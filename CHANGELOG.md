@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.99.6] - 2026-12-27
+
+**The admin sign-in is in the middle of a big screen** (the owner, 27 Dec 2026: "sign in page in big screen not centered"). From 900px wide
+only; a phone looks as before.
+
+### Fixed
+- **Admin, Sign in:** the card sat left of the middle on a laptop, with "Hands wash each other" further left. It is now one narrow card in the
+  middle, with its boxes and buttons as wide as the card.
+- The other admin pages with no menu beside them (the first-time privacy page, and "Welcome back" when the app could not start) are in the
+  middle too.
+
 ## [2.99.5] - 2026-12-27
 
 **Other money has its own view in the Money ledger** (the owner, 27 Dec 2026, looking for the Undo of an M- entry: "there is no undo"). The
