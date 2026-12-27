@@ -67,16 +67,19 @@ The money work below is with the admins; Claude checks each step live.
   bank and not in the app, and R1,910 in the app and not in the bank. The R50 limit of the check stays.
   - **The fees:** once 2.100.0 is live and the two lists are sorted out, a super admin turns on "Add cash deposit fees to the ledger"
     (More, Society settings). Not before: the check could pass while money both ways is still not explained.
-  - **Next:** put back 7 lines (P-0730, P-0676, P-0401, P-0548, P-0447, P-0565, P-0400) and look at the slip of P-0788 first; then Claude suggests
-    the ties.
+  - **Next (27 Dec, evening):** waiting in the app for the owner: 3 ties in Match (P-1060, P-0093, P-0182; leave P-0605) and 8 line moves in Fix
+    the money, Bank lines (to P-0144, P-0080, P-0091, P-0124, P-0212, P-0230, P-0235, P-0268). After those: a second round of moves
+    (P-0201 to P-0035, P-0194 to P-0113, P-0160 to P-0162, P-0548 to P-0401), then P-0447, P-0565 and P-0400. Put back by hand only P-0730 and
+    P-0676; P-0788 after its slip is looked at. PY-0070: take off BP-0011.
+  - **Asked first, then maybe undone** (each looks like one deposit counted twice): M-0001, M-0008, P-0575, P-0444. If all four go, the gap rises R260.
   - **November joining fees:** once 2.101.0 is live, and every deposit whose owner can be found is tied, an admin makes one group (Bank and fixes,
     Joining fees groups) and another approves it. What it does not cover (about 4 fees) stays to do: ask those members, or the admin who took the cash.
   - **Never "Tick all" and never record the lists as they are.** Most lines "not recorded" or "payer not known" are already in the app and
     need a tie.
   - **Done on 27 Dec:** P-1059 to P-1063 confirmed, P-0643 brought back; P-0951, P-0904, P-0273 and P-0875 undone; P-0634's date; the lines of
     P-0422, P-0440, P-0459, P-0473, P-0654, P-0989 and P-0270; ties of P-0108, P-0128, P-0169, P-0171, P-0175, P-0285, P-0635, P-0643, P-0710.
-    P-1064 was rejected (the same slip as P-0794). M-0006, M-0007 and M-0009 undone; ties of P-0679, P-1054, P-1057, P-1058. Later the same day: P-1066 (top-up of P-0631), P-1067, M-0011 and M-0012, and the R75 credit off BP-0030. **Keep M-0001,
-    M-0002, M-0003 and M-0008.**
+    P-1064 was rejected (the same slip as P-0794). M-0006, M-0007 and M-0009 undone; ties of P-0679, P-1054, P-1057, P-1058. Later the same day: P-1066 (top-up of P-0631), P-1067, M-0011 and M-0012, and the R75 credit off BP-0030. **Keep M-0002
+    and M-0003**; M-0001 and M-0008: see above.
   - **Next, two members short by R75 each** (BP-0267 and BP-0230). Their wrong lines were put back on 27 Dec and Claude suggested the right ones: P-0631 to
     22214.32, P-0320 to 3497.13, P-0352 to 12771.69. P-0631 is topped up (P-1066). Once they are tied: record 5 Dec R75 (25146.34) for BP-0230, unless P-1067 is that money. In Match
     that line is wrongly offered to P-0352 again: do not tick it.
