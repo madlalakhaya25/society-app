@@ -21,6 +21,9 @@ nothing new, and no rule about holds, support or who may confirm changed.
 - After two closed months in a row, while "Super admin confirms alone" is on, a super admin sees a quiet line that it may not be needed any more, with a button to that setting. The
   app never switches it.
 
+### Fixed
+- Bank and app: two statements chosen quickly after each other could show the first one's numbers when its answer came last. Only the one chosen last is shown now.
+
 ### Never in the way
 - Paying a family, support requests, holds, a contribution paid from money paid ahead, and new payments are never looked at. A waiting payment can be confirmed unless its bank line is
   in a closed month, and turned down unless it is tied to such a line.

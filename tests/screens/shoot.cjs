@@ -275,7 +275,8 @@ function audit() {
   // 2.107.0 (WO-13), close a month: one that can be closed, one that waits for this admin's approval, and a closed one, whose lines have no
   // button and no tick box but say why, with the quiet hint about "Super admin confirms alone" and its button to that setting.
   const month = async (id, name) => {
-    await go(a, 'bankgap'); await a.waitForSelector('#bg-st'); await a.selectOption('#bg-st', id); await a.waitForSelector('#bg-close', { timeout: 5000 }).catch(() => {});
+    await go(a, 'bankgap'); await a.waitForTimeout(500); await a.waitForSelector('#bg-st'); await a.selectOption('#bg-st', id); // the wait: the page before may be this same one, with its own list
+    await a.waitForFunction((v) => (document.getElementById('bg-st') || {}).value === v && !!document.getElementById('bg-close'), id, { timeout: 5000 }).catch(() => {});
     await a.click('#bg-next .bxnext > summary').catch(() => {}); await a.waitForTimeout(300);
     const r = await a.evaluate(() => { const card = [...document.querySelectorAll('.nxcard')].find((e) => e.offsetParent); return { state: (document.getElementById('bg-state') || {}).textContent, main: [...document.querySelectorAll('#bg-close .btn')].map((b) => b.textContent).join('|'), wait: (document.querySelector('#bg-close .apchip') || {}).textContent || '',
       row: card ? card.querySelectorAll('.bxacts button').length : -1, why: card ? (card.querySelector('.bxshut') || {}).textContent || '' : '', hint: !!document.querySelector('.clhint [data-tab="alone"]'), beads: document.querySelectorAll('.bghead .beadsvg').length }; });

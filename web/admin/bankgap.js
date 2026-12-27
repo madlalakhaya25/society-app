@@ -92,12 +92,14 @@ let AT = '', ALL = false;
 const totalsFold = `<details class="acc grp" id="mc-fold"><summary><span>Totals and Excel</span></summary><p class="muted accnote">Joining fees and contributions, bank against the app, and every line of this statement for Excel.</p>
     <div id="mc-out"></div></details>`;
 
+let ASKED = 0; // 2.107.0: two statements chosen quickly: only the answer for the last one is shown, whichever comes first
 /**
  * Bank and fixes, This statement. at: a section or a group ('match', 'likely'), or an old name of either ('find', 'twice'), opens
  * there; 'explained' (or one of its groups) opens Explained; 'totals' (and the old line by line check's names) opens Totals and Excel.
  */
 export async function bankGapView(id, at = '') {
   if (!full()) return todoView();
+  const mine = ASKED += 1;
   if (TOT && $('mc-fold')) TOT.open = $('mc-fold').open;
   view(`<section class="bgpage">${bankHead('bankgap')}${waitSlot()}<div id="bg-out">${loading('Adding up…')}</div>${totalsFold}
     <input id="bg-f" type="file" accept=".csv,text/csv,text/comma-separated-values,application/pdf,.pdf" class="sr-only" aria-label="Choose the statement: the PDF, or the CSV file from Capitec"></section>`);
@@ -106,8 +108,8 @@ export async function bankGapView(id, at = '') {
   if (TOT && TOT.who !== S.me.email) TOT = null;
   const sec = sectionOf(at);
   let r;
-  try { r = await run('adminBankGap', id ? { id } : {}, false); } catch (e) { if (!$('bg-out')) return; readFailed($('bg-out'), e, () => bankGapView(id, at)); return; }
-  if (!$('bg-out')) return; // another page was opened while it was adding up
+  try { r = await run('adminBankGap', id ? { id } : {}, false); } catch (e) { if (!$('bg-out') || mine !== ASKED) return; readFailed($('bg-out'), e, () => bankGapView(id, at)); return; }
+  if (!$('bg-out') || mine !== ASKED) return; // another page, or another statement, was opened while it was adding up
   const g = r.gap;
   if (g && g.sides && r.statements[0] && r.statements[0].id === g.id) noteSides({ id: g.id, from: g.from, to: g.to, bankMore: g.sides.bankMore, appMore: g.sides.appMore, apart: g.apart }); // Money's row and Checks say these
   // 2.106.0: opened anew (not Back, nor after a fix here), it starts at the top of Do next; a link to one kind opens that kind.
