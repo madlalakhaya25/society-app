@@ -11,7 +11,7 @@ import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { maybeApplyHolds } from './adminmembers.js';
 import { RULES_VERSION, RULES_NEW, RULES_WAIT_FROM, rulesAccepted } from './rules.js';
-import { adminChangeWaits, propose, applyIfDue, bpFields } from './guard.js';
+import { adminChangeWaits, propose, applyIfDue, bpFields, superFields, describe } from './guard.js';
 import { cleanAwayUntil } from './proposals.js';
 
 export * from './adminauth.js';
@@ -121,11 +121,51 @@ export const adminSetAdmin = onCall(async (req) => {
     await db().runTransaction(async (tx) => {
       const now = (await tx.get(ref)).data();
       if (!now) fail('This admin was removed a moment ago. Open the page again.');
-      tx.set(ref, { email: e, name: clean, role, ...bpFields(now, own, e !== admin.email) }, { merge: true });
+      tx.set(ref, { email: e, name: clean, role, ...superFields(now, role), ...bpFields(now, own, e !== admin.email) }, { merge: true });
     });
     await log(sid, admin, 'Set admin', `${clean} (${e}): ${role}${own ? `, own membership ${own}` : own === '' ? ', not a member' : ''}`);
     if (own) return { ok: true, bp: own };
   }
+  return { ok: true };
+});
+
+/**
+ * 2.103.0 (the owner's yes of 27 Dec 2026): a deputy, a full admin who is a super admin too, so the society does not hang on one person.
+ * The society owner only: { email, on }. on: it gives more power, so it waits 48 hours, every full admin sees it and any of them can stop
+ * it (guard.js). Off: at once, it only takes power away (and it stops one that still waits). For an existing full admin; never a limited
+ * admin, never yourself, never an owner (their super admin is set by data and is not given or taken here). A deputy confirms payments,
+ * confirms alone while that switch is on, and changes the society settings; they are not an owner, so they never add, change or remove an
+ * admin, nor choose who approves payouts. Kept on the admin's record: super: true and deputy { by, byEmail, at }. Claude keeps working for
+ * the owner, never for a deputy (robot.js bossOf). Logged. Never Claude (asAdmin refuses the robot).
+ */
+export const adminSetDeputy = onCall(async (req) => {
+  const { sid, email, on } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  const owners = (society.owners || []).map((x) => String(x).toLowerCase());
+  if (!owners.includes(admin.email)) throw new HttpsError('permission-denied', 'Only the society owner can make or stop a deputy.');
+  if (typeof on !== 'boolean') fail('Say whether they are a deputy.');
+  const e = String(email || '').trim().toLowerCase();
+  if (!/^[^@\s/]+@[^@\s/]+\.[^@\s/]+$/.test(e)) fail('Choose the admin.');
+  if (owners.includes(e)) fail(e === admin.email ? 'You are the owner, so you are not a deputy. Nothing changes for you.' : 'They are an owner, not a deputy.');
+  const ref = db().doc(`societies/${sid}/admins/${e}`), cur = (await ref.get()).data();
+  if (!cur) fail('Admin not found.');
+  if (on) {
+    if (cur.role !== 'full') fail('Only a full admin can be a deputy. Make them a full admin first.');
+    if (cur.super === true) fail(`${cur.name || e} is a super admin already.`);
+    const c = await propose(sid, admin, { kind: 'deputy', admin: { email: e, name: cur.name || e } });
+    return { ok: true, waiting: true, applyAtMs: c.applyAtMs };
+  }
+  const socRef = db().doc(`societies/${sid}`);
+  await db().runTransaction(async (tx) => {
+    const [a, s] = await Promise.all([tx.get(ref), tx.get(socRef)]);
+    const now = a.data(), c = (s.data() || {}).pendingChange;
+    const waits = !!c && c.kind === 'deputy' && c.admin.email === e;
+    if (!now) fail('Admin not found.');
+    if (now.super !== true && !now.deputy && !waits) fail(`${now.name || e} is not a deputy.`);
+    tx.update(ref, { super: false, deputy: null });
+    if (waits) tx.update(socRef, { pendingChange: null, recentChange: { text: `Stopped by ${admin.name}: ${describe(c)}`, atMs: Date.now() } });
+    log(sid, admin, 'Stopped a deputy', `${now.name || e} (${e}): not a super admin any more, still a ${now.role} admin`, tx);
+  });
   return { ok: true };
 });
 

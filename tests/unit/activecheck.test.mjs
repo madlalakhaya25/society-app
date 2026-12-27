@@ -217,7 +217,7 @@ test('an older claim that ran out is logged as before; the owner\'s take-over wi
   await adminChecking(as(B, { live: true }));
   assert.strictEqual(logs().find((l) => l.action === 'Took over a payment').details, 'P-0601 BP-0103 from Admin A (their 10 minutes had run out)');
   // Admin B is active; the owner takes it over early, with a reason.
-  await assert.rejects(adminChecking(as(A, { takeOver: true, reason: 'in a hurry' })), /Only the owner \(super admin\)/);
+  await assert.rejects(adminChecking(as(A, { takeOver: true, reason: 'in a hurry' })), /Only a super admin can take a payment over/);
   const t = await adminChecking(as(O, { live: true, takeOver: true, reason: 'Admin B is offline' }));
   assert.deepStrictEqual([t.mine, t.tookOver], [true, true]);
   assert.ok(logs().some((l) => l.details === 'P-0601 BP-0103 from Admin B, while they were still checking it: Admin B is offline'));

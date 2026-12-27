@@ -9,7 +9,7 @@ import { db, collection, query, where, orderBy, limit, getDocs, admin } from './
 import { esc, fmtDate, fmtWhen, R, wa, nameCase, first } from './format.js';
 import { $, sp, S, full, superAdmin } from './state.js';
 import { kv, shareWa, afterMsg, callRemindMsg, groupMsg, busy, roster, toast, run, view, backMore, backFind, empty, twoStep, loadTodo, linkOut, wireCopy, pageCheck, loadExtras, stillHere, notLoaded } from './shell.js';
-import { addMemberAsk, roleWord, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
+import { addMemberAsk, adminWord, deputyStep, removedLabel, awayUntil, saToday, awayLast, AWAY_MAX_DAYS } from './adminux.js';
 import { ring, rowsNow, loadApprovals, approvalTabs, approvalsSub } from './todo.js';
 import { loadMoneyCheck, moneyLine } from './nightcheck.js';
 import { listRow, tile, foldTile, callRow, bankSub, checksSub } from './moneytab.js';
@@ -281,7 +281,7 @@ export function addView() {
     wireCopy($('nm-out'));
   }, (e) => { $('nm-e').textContent = e.message; });
 }
-const waitMsg = (r) => `Asked. It takes effect on ${fmtWhen(r.applyAtMs)} unless an admin stops it (shown at the top of To do). Payouts are paused until then.`;
+const waitMsg = (r, deputy = false) => `Asked. It takes effect on ${fmtWhen(r.applyAtMs)} unless an admin stops it (shown at the top of To do). ${deputy ? 'Paying families goes on as normal.' : 'Payouts are paused until then.'}`;
 export async function adminsView() {
   const here = stillHere();
   busy(true);
@@ -289,7 +289,7 @@ export async function adminsView() {
   try { rows = (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()); } catch (e) { notLoaded(here, e, adminsView); } finally { busy(false); }
   if (!here()) return;
   const self = rows.find((a) => a.email === S.me.email); // 2.89.0: my own BP number as it is now (alone.js)
-  if (self) { S.me.bp = self.bp || ''; S.me.notMember = !!self.notMember; }
+  if (self) { S.me.bp = self.bp || ''; S.me.notMember = !!self.notMember; S.me.super = self.role === 'full' && self.super === true; } // 2.103.0: super, made or stopped as deputy
   // 2.29.0: an admin makes only their own new PIN (signed in with Google, so a stolen PIN cannot make another); the owner resets
   // another admin's PIN with a one-time link that admin uses to choose a new one. Nobody else ever sees a PIN.
   const google = !(admin.session && admin.session.pin);
@@ -298,12 +298,21 @@ export async function adminsView() {
   // 2.88.9: "(away until …)" next to a full admin a super admin marked away (only here; Approvals shows only the numbers).
   const away = (a) => (a.role === 'full' ? awayUntil(a) : '');
   const backBtn = (a) => (superAdmin() && away(a) ? ` <button class="mini alt" type="button" data-awayback="${esc(a.email)}">Back now</button>` : '');
-  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b>${away(a) ? ` <span class="muted">(away until ${esc(fmtDate(`${away(a)}T12:00:00`))})</span>` : ''} · ${esc(a.email)} · ${esc(roleWord(a.role))}${a.bp ? ` · member ${esc(a.bp)}` : ''}${a.hasPin ? ' · has a PIN' : ''}</span><span>${pinBtn(a)}${backBtn(a)}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
+  // 2.103.0: a deputy (admin.js adminSetDeputy): the owner makes one of the full admins a super admin too (waits 48 hours), or stops it at once.
+  const canBe = S.me.owner ? rows.filter((a) => deputyStep(a, S.soc.owners) === 'make') : [];
+  const stopBtn = (a) => (S.me.owner && deputyStep(a, S.soc.owners) === 'stop' ? ` <button class="mini alt" type="button" data-undeputy="${esc(a.email)}">Stop being deputy</button>` : '');
+  view(`<section>${backMore()}<h1>Admins</h1><div class="card">${rows.map((a) => `<div class="urow"><span><b>${esc(a.name)}</b>${away(a) ? ` <span class="muted">(away until ${esc(fmtDate(`${away(a)}T12:00:00`))})</span>` : ''} · ${esc(a.email)} · ${esc(adminWord(a))}${a.bp ? ` · member ${esc(a.bp)}` : ''}${a.hasPin ? ' · has a PIN' : ''}</span><span>${pinBtn(a)}${backBtn(a)}${stopBtn(a)}${a.email !== S.me.email ? ` <button class="mini alt" type="button" data-rmadm="${esc(a.email)}">Remove</button>` : ''}</span></div>`).join('')}</div>
     <div id="pin-out"></div>
     ${superAdmin() && rows.some((a) => a.role === 'full') ? `<details class="card fold"><summary><h2>Mark an admin away</h2></summary><p class="muted">While an admin is away, Claude's proposals do not count them as an admin who can confirm, so the warnings say who can really confirm. They can still sign in and do everything. It ends by itself after the day you choose (at most ${AWAY_MAX_DAYS} days ahead).</p>
       <label for="aw-e">Admin</label><select id="aw-e">${rows.filter((a) => a.role === 'full').map((a) => `<option value="${esc(a.email)}">${esc(a.name)}</option>`).join('')}</select>
       <label for="aw-d">Away until (the last day away)</label><input id="aw-d" type="date" min="${esc(saToday())}" max="${esc(awayLast())}">
       <button class="btn" type="button" id="aw-go">Mark away</button></details>` : ''}
+    ${canBe.length ? `<details class="card fold" id="dp-fold"><summary><h2>Make a deputy</h2></summary><p>A deputy is a full admin who is a super admin too, so the work goes on when you are not there. A deputy may:</p>
+      <ul><li>confirm payments, also while only super admins confirm them</li><li>confirm alone, while "Super admin confirms alone" is on and their own BP number is filled in (or they said they are not a member)</li><li>change the society settings and use the super admin tools</li></ul>
+      <p>A deputy is not an owner. They cannot add, change or remove an admin, or choose who approves payouts. A family is still paid only after two approvals.</p>
+      <p class="muted">It takes effect after 48 hours. Every full admin sees it at the top of To do and can stop it before then. You can stop a deputy here at any time, at once.</p>
+      <label for="dp-e">Admin</label><select id="dp-e">${canBe.map((a) => `<option value="${esc(a.email)}">${esc(a.name)}</option>`).join('')}</select>
+      <button class="btn" type="button" id="dp-go">Make deputy</button></details>` : ''}
     ${S.me.owner ? `<h2 class="sec">Who approves payouts</h2><div class="card"><p class="muted">Tick 2 to 5 full admins. Any 2 of the people ticked must approve a payout to a family before the money is sent (both, when 2 are ticked). A change to this list waits 48 hours, unless a second owner confirms it.</p>
       ${rows.filter((a) => a.role === 'full').map((a) => `<label class="check"><input type="checkbox" data-appr="${esc(a.email)}" ${approvers().some((x) => x.email === a.email) ? 'checked' : ''}><span>${esc(a.name)}</span></label>`).join('')}
       <button class="btn" type="button" id="ap-go">Save</button></div>` : ''}
@@ -327,6 +336,8 @@ export async function adminsView() {
     wireCopy($('pin-out'));
   }, (e) => toast(e))); });
   $('app').querySelectorAll('[data-rmadm]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetAdmin', { email: b.dataset.rmadm, role: null }, 'Removing…').then(() => { toast('Removed. Their access stopped at once.', 'done'); adminsView(); }, (e) => toast(e))); });
+  if ($('dp-go')) $('dp-go').onclick = () => twoStep($('dp-go'), () => run('adminSetDeputy', { email: $('dp-e').value, on: true }, 'Saving…').then((r) => { toast(waitMsg(r, true), 'sent'); adminsView(); }, (e) => toast(e)));
+  $('app').querySelectorAll('[data-undeputy]').forEach((b) => { b.onclick = () => twoStep(b, () => run('adminSetDeputy', { email: b.dataset.undeputy, on: false }, 'Saving…').then(() => { toast('Done. They are an ordinary full admin again.', 'done'); adminsView(); }, (e) => toast(e))); });
   // 2.88.9: a super admin marks a full admin away until a day, or back now (the server checks the day and logs it).
   if ($('aw-go')) $('aw-go').onclick = () => {
     const until = $('aw-d').value;

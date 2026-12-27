@@ -36,6 +36,7 @@ import * as rules from './rules.js';
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log, nextNo, notOwnBp } from './adminauth.js';
 import { isAlone, aloneFix, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { confirmFixBlock } from './confirmby.js'; // 2.103.0
 
 /** How each kind is made: { label, run(sid, admin, society, data) => result }. Filled in by the modules that own them. */
 const KINDS = new Map();
@@ -190,6 +191,8 @@ export const adminFixDecide = onCall(async (req) => {
   const ref = fixRef(sid, no);
   const first = (await ref.get()).data();
   if (!first) fail('Fix not found.');
+  // 2.103.0: a fix that makes a payment confirmed again (a restore) follows "Who confirms payments" too (confirmby.js). Other fixes do not.
+  if (decision === 'confirmed') { const only = confirmFixBlock(society, admin, first.kind); if (only) fail(only); }
   if (decision === 'confirmed') for (const b of [first.bp, ...(first.bps || [])].filter(Boolean)) notOwnBp(admin, b, 'this fix');
   const def = KINDS.get(first.kind);
   if (decision === 'confirmed' && !def) fail('This fix can no longer be made. Turn it down and ask again.');

@@ -38,6 +38,7 @@ import * as A from './admin.js';
 import { adminFixDecide, approveBlock } from './fixes.js';
 import { acceptCopy } from './admindoubles.js';
 import { cardBlock } from './claim.js';
+import { confirmByBlock } from './confirmby.js'; // 2.103.0
 import { isAlone, isOwnBp, ALONE_WORDS } from './alone.js'; // 2.89.0
 import { robotFor } from './robot.js';
 import { hasSlip } from './topup.js';
@@ -70,7 +71,7 @@ const OPEN_KEEP = 20, SLIPS_MAX = 4, LINES_MAX = 4;
 /* ---------------- the inbox ---------------- */
 
 /** Everything waiting for a person, as rows (approvals.js), with whether this admin opened each one. */
-async function collect(req, sid, admin) {
+async function collect(req, sid, admin, society) {
   const col = (c) => db().collection(`${S(sid)}/${c}`);
   // 2.88.2: the whole-collection reads are kept while the collection does not change (ledger.keptData).
   const kept = (c, id, q, key, what) => ledger.keptData(`${S(sid)}/${c}`, id, q, key, what);
@@ -103,7 +104,7 @@ async function collect(req, sid, admin) {
   for (const p of confirmed.filter((x) => x.topUpSuggest && !x.topUpOpen)) add(AP.topUpSuggestRow(p, admin), p);
   for (const p of toCheck.filter((x) => x.topUpOf && x.topUp && (x.topUp.suggestedBy || x.topUp.proposal))) {
     const own = isOwnBp(admin, p.bp) ? `${p.no} is about your own membership. A different admin must confirm it.` : '';
-    add(AP.topUpWaitRow(p, own || cardBlock(admin.email, p, isAlone(admin)) || 'yes'), p); // 2.89.0: cardBlock (the same two rules, claim.js)
+    add(AP.topUpWaitRow(p, confirmByBlock(society, admin) || own || cardBlock(admin.email, p, isAlone(admin)) || 'yes'), p); // 2.89.0: cardBlock (the same two rules, claim.js)
   }
   // Claude's tie suggestions (not the money check's, marked from 'check'), while every line of it is still free and no tie fix waits for it.
   const busy = new Set([...ties.map((t) => t.key), ...deps.filter((d) => d.lineKey && d.status !== 'deleted').map((d) => d.lineKey)]);
@@ -149,7 +150,7 @@ async function collect(req, sid, admin) {
 /** Full admins (people): { op?: 'count' } -> { groups, rows, counts, limits, chips } (or { counts } for To do's line). Only reads. */
 export const adminApprovals = onCall(async (req) => {
   const { sid, op } = req.data || {};
-  const { admin } = await asAdmin(req, sid, { full: true });
+  const { admin, society } = await asAdmin(req, sid, { full: true });
   // 2.87.2: To do asks for the count on every load; the whole inbox is read at most every 2 minutes for each admin, and at once after
   // anything was decided here (adminApprovalsDecide clears it). Decisions made on the older pages show within the 2 minutes.
   if (op === 'count') {
@@ -157,7 +158,7 @@ export const adminApprovals = onCall(async (req) => {
     if (AP.countFresh(mine.data(), cleared.data())) return { ok: true, counts: mine.data().counts };
   }
   const from = new Date(); // before reading, so a decision made while reading is never hidden by this count
-  const { rows, proposalsError } = await collect(req, sid, admin);
+  const { rows, proposalsError } = await collect(req, sid, admin, society);
   const counts = AP.countsOf(rows);
   await countRef(sid, admin.email).set({ from, counts }).catch(() => {}); // only a shortcut: a failed save is read again next time
   if (op === 'count') return { ok: true, counts };
