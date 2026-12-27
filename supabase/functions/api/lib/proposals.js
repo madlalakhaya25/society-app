@@ -36,6 +36,9 @@
 // switches each one on), and can be put back. The one-a-payment rule became one-a-thing (slots: a payment, a bank line, a hand entry).
 // 2.86.0, "Move a payment to its own bank line" (linemove.js, adminlinemove.js): moveToLine, a confirmed payment moved from the bank line
 // it is on to its own free line; records only, two admins, off until switched on, put back within 30 days. B opens both bank lines.
+// 2.105.0 (WO-08): every proposal of a kind that changes money or records says what agrees (cleanProof: amount, date, reference, slip), how
+// sure Claude is and what else it could be. One that is only "likely" is decided on its own, never with others (likelyBlock). What it
+// changes is worked out and shown (propeffect.js), and worked out again when it is accepted.
 import * as rules from './rules.js';
 import { EVIDENCE_WORDS } from './bankrepair.js';
 import { mourning } from './pledge.js';
@@ -179,16 +182,18 @@ export const REASON_WORDS = new Set([...EVIDENCE_WORDS, 'real', 'new', 'set', 'c
   // 2.88.0, the by-hand fixes: turning down a waiting payment, booking a bank line.
   'test', 'interest', 'charges', 'charge', 'fees', 'fits', 'window', 'nobody', 'someone', 'else', 'names',
   // 2.88.1, more by-hand fixes: money inside another payment, a second bank line, the paid date.
-  'inside', 'untie', 'untied', 'holds', 'room', 'whole', 'dated']);
+  'inside', 'untie', 'untied', 'holds', 'room', 'whole', 'dated',
+  // 2.105.0: what else it could be, money that is not in the bank, a correction and the payments it corrects.
+  'could', 'looks', 'also', 'different', 'account', 'gone', 'correction', 'corrections', 'corrects', 'pair', 'same']);
 /**
- * Claude's reason, cleaned (up to 160 characters), or { error }. Numbers, amounts, dates, P-, BP-, L-, C-, K-, F-, Q- numbers, line keys
+ * Claude's reason, cleaned (up to 160 characters), or { error }. Numbers, amounts, dates, P-, BP-, L-, C-, K-, F-, Q-, M- numbers, line keys
  * and REASON_WORDS only: never a name. The refusal never repeats what was sent (a robot call's error is kept in robotCalls).
  */
 export function cleanReason(v) {
   const w = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (w.length < 3) return { error: 'Give the reason in numbers and plain words (the slip, the bank line and your read).' };
   const tokens = w.split(/[\s,;:()[\]+=/·|"'?!]+/).map((t) => t.replace(/^[.-]+|[.-]+$/g, '')).filter(Boolean);
-  const ok = (t) => /^R?\d[\d.,:-]*%?$/.test(t) || /^(BP|P|L|C|K|F|Q)-\d{3,6}$/i.test(t) || /^L[0-9a-f]{6,16}$/.test(t) || REASON_WORDS.has(t.toLowerCase());
+  const ok = (t) => /^R?\d[\d.,:-]*%?$/.test(t) || /^(BP|P|L|C|K|F|Q|M)-\d{3,6}$/i.test(t) || /^L[0-9a-f]{6,16}$/.test(t) || REASON_WORDS.has(t.toLowerCase());
   // The review of #327: 9 or more digits in a row look like a cellphone, ID or account number (a line key is fine).
   const longDigits = (t) => !/^L[0-9a-f]{16}$/.test(t) && /\d{9,}/.test(t.replace(/[.,]/g, ''));
   // The re-review: also when spaced out ("071 234 5678"): the spaces between digits are taken out first (line keys left aside).
@@ -196,6 +201,38 @@ export function cleanReason(v) {
   if (tokens.some(longDigits) || /\d{9,}/.test(spaced)) return { error: 'The reason may not hold a cellphone, ID or account number (9 or more digits). Nothing was saved.' };
   if (!tokens.every(ok)) return { error: 'The reason may hold only numbers, amounts, dates, record numbers, line keys and plain words such as "bank line", "slip read" (never a name). Nothing was saved.' };
   return { reason: w };
+}
+
+/* ---------------- Claude's evidence: what agrees, how sure, what else it could be (2.105.0) ---------------- */
+
+/** What can agree between the payment and the bank. 'slip': the slip shows it too. */
+export const AGREES = Object.freeze(['amount', 'date', 'reference', 'slip']);
+export const SURE = Object.freeze(['certain', 'likely']);
+/** No other money it could be (Claude looked). */
+export const NO_RIVAL = 'none found';
+/**
+ * The evidence every proposal of a kind that changes money or records must have: { lineKey?, agrees, sure, rival }, cleaned ({ proof })
+ * or { error }. rival: 'none found', or { what: the record or bank line it could be instead, why }. keys: the proposal's own bank lines.
+ */
+export function cleanProof(v, keys = []) {
+  const e = v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+  if (!e) return { error: 'Say what agrees: evidence { agrees, sure, rival }. Without it nothing is proposed.' };
+  const agrees = Array.isArray(e.agrees) ? [...new Set(e.agrees.map(String))] : [];
+  if (!agrees.length || !agrees.every((a) => AGREES.includes(a))) return { error: `Say what agrees: one or more of ${AGREES.join(', ')}.` };
+  if (!SURE.includes(e.sure)) return { error: `Say how sure you are: ${SURE.join(' or ')}.` };
+  if (e.lineKey != null && !keys.includes(e.lineKey)) return { error: 'The evidence names a bank line this proposal is not about.' };
+  const out = { agrees: AGREES.filter((a) => agrees.includes(a)), sure: e.sure };
+  if (e.rival === NO_RIVAL) return { proof: { ...out, rival: NO_RIVAL } };
+  const r = e.rival && typeof e.rival === 'object' ? e.rival : null, what = String((r && r.what) || '');
+  if (!r || !/^(?:(?:BP|P|M|C|K)-\d{3,6}|L[0-9a-f]{16}|crd-BP-\d{3,6}-\d{10,14})$/.test(what)) return { error: `Say what else it could be: rival '${NO_RIVAL}', or { what: a record number or line key, why }.` };
+  const why = cleanReason(r.why);
+  if (why.error) return why;
+  return { proof: { ...out, rival: { what, why: why.reason } } };
+}
+/** Why these proposals may not be decided together, or '': one Claude is not certain of is opened and decided on its own. */
+export function likelyBlock(list) {
+  const l = (list || []).filter((p) => p && p.evidence && p.evidence.sure === 'likely').map((p) => p.no);
+  return l.length && list.length > 1 ? `Claude is not certain of ${l.join(', ')}. Open ${l.length > 1 ? 'each one' : 'it'} and decide it on its own.` : '';
 }
 
 /* ---------------- caps ---------------- */
@@ -729,6 +766,17 @@ export function setAmountPlan(prop, facts = {}) {
   const ps = ap.parts || {}, fromExtra = c2(Math.min(diff, Math.max(0, Number(ps.extra || 0)))), fromAhead = c2(diff - fromExtra);
   return { state: 'ok', diff, from, to, took: u.took, credit: u.credit, calls: u.calls, unpay: u.unpay, back: u.back, backAmount: u.backAmount, part: u.part, partBeforeCredit: u.partBeforeCredit,
     parts: { reg: 0, contrib: 0, ahead: c2(0 - fromAhead), extra: c2(0 - fromExtra) } };
+}
+
+/**
+ * The member as this plan leaves them: money paid ahead first; a contribution credit paid is owed again, as an undo does it. The one
+ * place it is written: the save uses it (adminproposals.applySetAmount) and what the admin is shown before (propeffect.js). Changes m.
+ */
+export function setAmountMember(m, plan) {
+  m.calls = plan.calls; m.credit = plan.credit;
+  if (Object.keys(plan.part || {}).length) m.part = plan.part; else delete m.part;
+  if (Object.keys(plan.partBeforeCredit || {}).length) m.partBeforeCredit = plan.partBeforeCredit; else delete m.partBeforeCredit;
+  return m;
 }
 
 /**

@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, listDocs, newSid, adminToken, errOf } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
+import { PROOF } from '../unit/evidence.mjs';
 
 const SID = newSid('proposals');
 const tag = SID.slice(-6);
@@ -38,7 +39,7 @@ test.before(async () => {
 });
 
 test("Claude's proposals are off until a super admin switches them on; only a super admin can", async () => {
-  const ask = () => R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON });
+  const ask = () => R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON });
   assert.match(await errOf(ask()), /switched off/);
   assert.match(await errOf(A.call('adminProposalSwitch', { sid: SID, on: true })), /Only a super admin/);
   assert.match(await errOf(R.call('adminProposalSwitch', { sid: SID, on: true })), /Claude \(the robot\) cannot do this/);
@@ -46,9 +47,9 @@ test("Claude's proposals are off until a super admin switches them on; only a su
 });
 
 test('Claude proposes; it cannot accept or confirm; the owner accepts but never confirms; the recorder cannot confirm; B confirms', async () => {
-  assert.match(await errOf(A.call('adminProposalAdd', { sid: SID, kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON })), /Only Claude makes proposals/);
+  assert.match(await errOf(A.call('adminProposalAdd', { sid: SID, kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON })), /Only Claude makes proposals/);
   assert.match(await errOf(R.call('adminProposalAdd', { sid: SID, kind: 'liftHold', payNo: 'P-0101' })), /Claude may never propose this/);
-  const r = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON });
+  const r = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON });
   assert.strictEqual(r.no, 'Q-0001');
   for (const step of ['accept', 'confirm']) assert.match(await errOf(R.call('adminProposalDecide', { sid: SID, step, no: 'Q-0001' })), /Claude \(the robot\) cannot do this/);
   assert.match(await errOf(R.call('adminProposalOpen', { sid: SID, no: 'Q-0001', what: 'line' })), /Claude \(the robot\) cannot do this/);
@@ -86,7 +87,7 @@ test('the owner Claude works for is never B without a reason, even when another 
   [`${S}/bankLines/Lb1b2c3d4e5f6a7b8`]: { key: 'Lb1b2c3d4e5f6a7b8', d: '2026-12-05', in: 75, out: 0, fee: 0, bal: 1150 },
   [`${S}/statementLines/Lb1b2c3d4e5f6a7b8`]: { key: 'Lb1b2c3d4e5f6a7b8', d: '2026-12-05', amount: 75, payNos: ['P-0102'], how: 'admins' } }, true);
   await seed({ [`${S}/members/BP-0001`]: { credit: 100 } }, true); // the R100 P-0102 added as paid ahead
-  const r = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', payNo: 'P-0102', to: 75, read: 75, lineKey: 'Lb1b2c3d4e5f6a7b8', reason: 'bank line 5 Dec R75; P-0102 captured as R100' });
+  const r = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', evidence: PROOF, payNo: 'P-0102', to: 75, read: 75, lineKey: 'Lb1b2c3d4e5f6a7b8', reason: 'bank line 5 Dec R75; P-0102 captured as R100' });
   await A.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no });
   await SU.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
   assert.match(await errOf(SU.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no })), /Claude works for you/);

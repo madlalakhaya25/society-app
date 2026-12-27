@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, listDocs, newSid, adminToken, errOf } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
+import { PROOF } from '../unit/evidence.mjs';
 
 const SID = newSid('linemove');
 const tag = SID.slice(-6);
@@ -16,7 +17,7 @@ const SU = client(), A = client(), B = client(), REC = client(), R = client();
 const S = `societies/${SID}`;
 const KX = 'L0a1b2c3d4e5f6a7b', KY = 'L0b2c3d4e5f6a7b8c';
 const HAND_AT = new Date('2026-11-29T08:00:00Z'), ENTRY = `crd-BP-0001-${HAND_AT.getTime()}`;
-const ask = () => R.call('adminProposalAdd', { sid: SID, kind: 'moveToLine', payNo: 'P-0301', fromKey: KX, lineKey: KY,
+const ask = () => R.call('adminProposalAdd', { sid: SID, kind: 'moveToLine', evidence: PROOF, payNo: 'P-0301', fromKey: KX, lineKey: KY,
   reason: 'P-0301 sits on bank line 2026-11-29 R150, money added by hand; its own line 2026-12-03 R150 is free' });
 
 test.before(async () => {

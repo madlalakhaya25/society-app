@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, listDocs, newSid, adminToken, errOf } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
+import { PROOF } from '../unit/evidence.mjs';
 
 const SID = newSid('approvals');
 const tag = SID.slice(-6);
@@ -44,8 +45,8 @@ test.before(async () => {
 });
 
 test('expand, then confirm in one tap: A accepts, B must open each, then B confirms both; Claude never decides', async () => {
-  const q1 = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: K1, reason: 'bank line 3 Dec R75; P-0101 captured as R150' });
-  const q2 = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', payNo: 'P-0201', to: 75, read: 75, lineKey: K2, reason: 'bank line 3 Dec R75; P-0201 captured as R100' });
+  const q1 = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: K1, reason: 'bank line 3 Dec R75; P-0101 captured as R150' });
+  const q2 = await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', evidence: PROOF, payNo: 'P-0201', to: 75, read: 75, lineKey: K2, reason: 'bank line 3 Dec R75; P-0201 captured as R100' });
   const keys = [`prop:${q1.no}`, `prop:${q2.no}`];
   for (const fn of ['adminApprovals', 'adminApprovalOpen', 'adminApprovalsDecide']) assert.match(await errOf(R.call(fn, { sid: SID, key: keys[0], keys, step: 'accept' })), /Claude \(the robot\) cannot do this|not allowed/);
 

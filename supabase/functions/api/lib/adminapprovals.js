@@ -34,6 +34,7 @@ import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as AP from './approvals.js';
 import * as P from './proposals.js';
+import { effectLines, isLikely, proofLines } from './propeffect.js'; // 2.105.0
 import * as A from './admin.js';
 import { adminFixDecide, approveBlock } from './fixes.js';
 import { acceptCopy } from './admindoubles.js';
@@ -236,6 +237,7 @@ async function evidence(req, sid, key) {
       try { const r = await A.adminProposalOpen(sub(req, { no, what: 'from' })); if (r.line) { out.lines.push(r.line); out.facts.push(['Now on bank line', `${r.line.d} ${rand(r.line.in)}`]); } } catch (e) { out.facts.push(['Bank line it is on now', errText(e)]); }
     }
     out.facts.push(['Why', String(prop.reason || '')]);
+    return prop;
   };
   if (kind === 'prop') { await viaProposal(id); out.v = AP.versionOf(key, (await db().doc(`${S(sid)}/proposals/${id}`).get()).data()); }
   else if (kind === 'tus') {
@@ -247,7 +249,11 @@ async function evidence(req, sid, key) {
     const p = await payOf(sid, id); if (!p || !p.topUpOf) fail(`${id} is not a top-up.`);
     const t = p.topUp || {};
     out.v = AP.versionOf(key, p);
-    if (t.proposal) await viaProposal(t.proposal);
+    if (t.proposal) {
+      const prop = await viaProposal(t.proposal);
+      if (prop.effect) out.facts.push(['If you do this', effectLines(prop.effect).join(' ')]); // 2.105.0: a proposal's own row has it already
+      for (const l of proofLines(prop.evidence)) out.facts.push(['Checked', l]);
+    }
     else { await slips([p.topUpOf]); await lines(t.key ? [t.key] : await tiedKeys(sid, p.topUpOf)); }
   } else if (kind === 'tie') {
     const l = (await db().doc(`${S(sid)}/bankLines/${id}`).get()).data();
@@ -393,10 +399,12 @@ async function inlineOpen(sid, admin, keys) {
 
 /* ---------------- deciding several at once ---------------- */
 
-/** What a row is, from its record (never what the page says): { key, group, kind?, fixKind? }. */
+/** A proposal's row from its record. 2.105.0: likely, one Claude is not certain of (decided on its own: approvals.bulkBlock). */
+const propFacts = (key, p) => ({ key, group: 'prop', kind: (p && (p.ofKind && p.kind === 'putBack' ? 'putBack' : p.kind)) || '', ...(isLikely(p) ? { likely: true } : {}) });
+/** What a row is, from its record (never what the page says): { key, group, kind?, fixKind?, likely? }. */
 async function rowFacts(sid, key) {
   const kind = AP.kindOfKey(key), id = AP.idOfKey(key);
-  if (kind === 'prop') { const p = (await db().doc(`${S(sid)}/proposals/${id}`).get()).data(); return { key, group: 'prop', kind: (p && (p.ofKind && p.kind === 'putBack' ? 'putBack' : p.kind)) || '' }; }
+  if (kind === 'prop') return propFacts(key, (await db().doc(`${S(sid)}/proposals/${id}`).get()).data());
   if (kind === 'fix') { const f = (await db().doc(`${S(sid)}/fixes/${id}`).get()).data(); return { key, group: 'fix', fixKind: (f && f.kind) || '' }; }
   return { key, group: kind };
 }
@@ -412,7 +420,7 @@ async function rowFactsAll(sid, keys) {
   const got = new Map(need.map((k, i) => [k, snaps[i].data() || null]));
   const rows = keys.map((key) => {
     const kind = AP.kindOfKey(key), x = got.get(key);
-    if (kind === 'prop') return { key, group: 'prop', kind: (x && (x.ofKind && x.kind === 'putBack' ? 'putBack' : x.kind)) || '' };
+    if (kind === 'prop') return propFacts(key, x);
     if (kind === 'fix') return { key, group: 'fix', fixKind: (x && x.kind) || '' };
     return { key, group: kind };
   });
@@ -494,6 +502,10 @@ const nextOne = (admin) => (isAlone(admin) ? 'you, or a different full admin,' :
 /** Step A for one row. */
 async function acceptOne(req, sid, admin, row) {
   const id = AP.idOfKey(row.key);
+  if (row.likely) { // 2.105.0: Claude is not certain, so its slip and bank line are looked at before the accept too, not only before the confirm
+    const block = AP.openBlock(row.key, ((await openRef(sid, row.key).get()).data() || {}).opened, admin.email, Date.now(), AP.versionOf(row.key, await recordOf(sid, row.key)));
+    if (block) fail(block);
+  }
   if (row.group === 'prop') { const x = first(await A.adminProposalDecide(sub(req, { step: 'accept', no: id }))); return ok(row.key, x.status || 'accepted', x.topUpNo ? `top-up ${x.topUpNo} asked` : ''); }
   if (row.group === 'tus') {
     const p = await payOf(sid, id); const s = p && p.topUpSuggest;

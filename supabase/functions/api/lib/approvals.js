@@ -17,6 +17,7 @@ import { scrub } from './errlog.js'; // the security review of #343: what the lo
 import { maskAccounts } from './checks.js';
 import { isAlone, isOwnBp } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { undoAcceptBlock, undoConfirmBlock } from './undorules.js';
+import { effectLines, effectShort, proofLines, isLikely } from './propeffect.js'; // 2.105.0
 export { undoAcceptBlock, undoConfirmBlock, undoStep, madeBy } from './undorules.js';
 
 const low = (e) => String(e || '').toLowerCase();
@@ -118,7 +119,7 @@ export function countsOf(rows) {
 }
 
 /**
- * Why these rows cannot be sent in one tap, or ''. step: 'accept' | 'confirm' | 'reject'. rows: [{ key, group, kind?, fixKind? }].
+ * Why these rows cannot be sent in one tap, or ''. step: 'accept' | 'confirm' | 'reject'. rows: [{ key, group, kind?, fixKind?, likely? }].
  * Confirm: at most MONEY_MAX that move money, and at most RECORDS_MAX in all (kinds that change records or notes). Accept and turn down: at
  * most STEP_MAX. Never none, never the same row twice.
  */
@@ -127,6 +128,9 @@ export function bulkBlock(step, rows) {
   if (!['accept', 'confirm', 'reject', 'unaccept'].includes(step)) return 'Choose Accept, Confirm, Turn down or Take back my accept.';
   if (!list.length) return 'Tick at least one.';
   if (new Set(list.map((r) => r.key)).size !== list.length) return 'A row is ticked twice.';
+  // 2.105.0: one of Claude's proposals it is not certain of is opened and decided on its own, never with others.
+  const likely = list.filter((r) => r.likely).map((r) => idOfKey(r.key));
+  if (likely.length && list.length > 1) return `Claude is not certain of ${likely.join(', ')}. Untick ${likely.length > 1 ? 'them: open each one' : 'it: open it'} and decide it on its own.`;
   if (step !== 'confirm') return list.length > STEP_MAX ? `At most ${STEP_MAX} at a time. Untick some and tap again for the rest.` : '';
   const money = list.filter((r) => changesOf(r) === 'money').length;
   if (money > MONEY_MAX) return `At most ${MONEY_MAX} that change money in one tap (${money} ticked). Untick some and tap again for the rest.`;
@@ -162,7 +166,7 @@ export function versionOf(key, rec) {
   const kind = kindOfKey(key), id = idOfKey(key), r = rec;
   const u = r.robotUndo || {}, s = r.topUpSuggest || {}, t = r.topUp || {}, g = r.suggest || {};
   const parts = {
-    prop: () => [toMs(r.createdAt), toMs((r.accepted || {}).at)],
+    prop: () => [toMs(r.createdAt), toMs((r.accepted || {}).at), ...(r.effect ? [toMs(r.effect.at)] : [])], // 2.105.0: what it does, worked out again, is shown again
     undo: () => [u.copyOf || '', toMs(u.at)],
     tus: () => [toMs(s.at), c2(s.total)],
     tuw: () => [toMs(t.at), c2(r.amount), c2(t.total)],
@@ -285,7 +289,9 @@ export function propRow(p) {
   return { key: `prop:${p.no}`, group: 'prop', kind: p.kind, no: p.no, bps: [t.bp, ...(t.bps || [])].filter(Boolean), payNo: t.payNo || '', amount,
     what: `${p.no} ${p.words || P.propWords(p)}`, why: String(p.reason || ''), next: p.statusNow === 'proposed' ? 'accept' : 'confirm',
     mayAccept: p.mayAccept || '', mayConfirm: p.mayConfirm || '', ...(p.mayOverride ? { mayOverride: true } : {}), slip: !!p.needSlip, opened: !!(p.mine && p.mine.line && (!p.needSlip || p.mine.slip)),
-    ...(['own', 'super'].includes(p.mayUnaccept) ? { mayUnaccept: p.mayUnaccept } : {}), ...whoCanConfirm(p) }; // 2.88.9: who may take the accept back
+    ...(['own', 'super'].includes(p.mayUnaccept) ? { mayUnaccept: p.mayUnaccept } : {}), ...whoCanConfirm(p), // 2.88.9: who may take the accept back
+    // 2.105.0: "If you do this:" (on the row itself when it changes something), what Claude says agrees, and one it is not certain of.
+    ...(p.effect ? { does: effectLines(p.effect), ...(effectShort(p.effect) ? { doesShort: effectShort(p.effect) } : {}) } : {}), ...(isLikely(p) ? { likely: true } : {}), ...(proofLines(p.evidence).length ? { proof: proofLines(p.evidence) } : {}) };
 }
 /**
  * 2.88.5: how many other full admins could confirm a proposal (if this admin accepts it now, or as it was accepted) and whether only a
@@ -412,9 +418,11 @@ const WHO = /your own membership|Claude works for you|You accepted|You asked|You
  *   over    2.88.6: this super admin confirms it as the admin Claude works for (the page asks once for the reason and the tick)
  *   stuck   2.88.6: accepted, this admin cannot confirm it, and nobody can (2.88.8: not one admin, not a super admin with the override):
  *           it may be ticked to turn it down; never for the admin who accepted it
+ * 2.105.0: one Claude is not certain of (likely) is always skipAll: it is opened and decided by itself.
  * a: stepAOf (or null); email: this admin; refused: refusedFresh (or null).
  */
-export function rowState(row, a, email, refused = null) {
+export const rowState = (row, a, email, refused = null) => ({ ...stateOf(row, a, email, refused), ...(row.likely ? { skipAll: true } : {}) });
+function stateOf(row, a, email, refused) {
   const me = low(email);
   if (row.next === 'dismiss') return { state: 'look', tick: 'dismiss', chip: '', whyNot: '', dismiss: false, skipAll: false };
   if (row.next === 'confirm') {
@@ -560,7 +568,7 @@ export function alreadyDone(step, row, rec, admin) {
 // The review of #344: tieHandMoney is not one of them: it counts in the rand caps and decides whose money a bank line is, so it keeps Open.
 export const INLINE_KINDS = Object.freeze(['setMethod', 'setPaidDate']);
 /** May this row's evidence be shown on the row (by its stored kind)? */
-export const inlineKind = (row) => !!row && row.group === 'prop' && INLINE_KINDS.includes(row.kind);
+export const inlineKind = (row) => !!row && row.group === 'prop' && !row.likely && INLINE_KINDS.includes(row.kind);
 
 /**
  * Why this proposal's evidence cannot be shown on the row and counted as opened, or '' (pure). prop: the stored proposal; pay: its
@@ -575,6 +583,7 @@ export function inlineBlock(row, prop, pay, lines) {
   if (!inlineKind({ group: 'prop', kind: prop.ofKind && prop.kind === 'putBack' ? 'putBack' : prop.kind })) return `${no} is not shown on its line: open it on its own (tap Open).`;
   const st = P.statusNow(prop);
   if (!P.WAITING.includes(st)) return `${no} is ${st} now.`;
+  if (isLikely(prop)) return `Claude is not certain of ${no}: open it on its own (tap Open).`; // 2.105.0
   if (prop.needStatement) return `${no} needs its bank statement: tap Open.`;
   const need = needLines(prop);
   if (!need.length && !slipOn(pay)) return `${no} has no bank line or slip to show: tap Open.`;
@@ -606,5 +615,6 @@ export function inlineEvidence(prop, pay, lines) {
   }[prop.kind];
   if (change) out.facts.push(['Change', change()]);
   if (prop.reason) out.facts.push(['Why', String(prop.reason)]);
+  if (prop.effect) out.facts.push(['If you do this', effectLines(prop.effect).join(' ')]); // 2.105.0
   return out;
 }

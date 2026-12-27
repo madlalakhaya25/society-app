@@ -21,6 +21,7 @@ import * as ledger from './ledger.js';
 import * as P from './proposals.js';
 import * as M from './linemove.js';
 import { robotFor } from './robot.js';
+import { AFTER } from './propeffect.js';
 import { bankTies, bankRecords, hasSlip, tieIndex } from './topup.js';
 import { depositId } from './banklines.js';
 import { rand } from './fmt.js';
@@ -214,6 +215,11 @@ P.registerKind('moveToLine', {
     ...(f.p && f.p.robotRead && Number(f.p.robotRead.amount) > 0 ? { slipRead: c2(f.p.robotRead.amount) } : {}) }),
   // B opens both bank lines (proposals.confirmBlock: change.fromKey), and the slip when there is one.
   needSlip: (f) => hasSlip(f.p), recorders: (f) => recordersOf(f.p), recorderNames: () => [],
+  // 2.105.0: the old line may be tied to money added by hand in the same save, by the save's own rule (handTieOf).
+  bankAfter: async (sid, prop, plan, f) => {
+    const { tie } = await handTieOf(sid, { get: (r) => r.get() }, { prop, p: f.p, member: f.member, from: f.from, handTies: f.handTies, f, next: plan.next });
+    return (d) => AFTER.moved(d, { p: f.p, from: f.from, to: f.to, fee: plan.fee, tie, deposits: f.fromDeps.map((x) => x.id) });
+  },
   doneRef: moveBack.doneRef, isDone: (d, prop) => !!M.moveOf(d, prop.no), back: { ...moveBack, ask: askBack },
 });
 

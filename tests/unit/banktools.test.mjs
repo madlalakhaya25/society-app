@@ -22,6 +22,7 @@ import { adminDepositAssign, adminDeposits, lineHeld } from '../../supabase/func
 import { adminUntieHand } from '../../supabase/functions/api/lib/adminbanktools.js';
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
+import { PROOF } from './evidence.mjs';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => rules.saDay(NOW - d * DAY); // the South African day, as the app counts it
 const K1 = 'L00000000000000a1', K2 = 'L00000000000000b2', K3 = 'L00000000000000c3', K4 = 'L00000000000000d4', K5 = 'L00000000000000e5';
@@ -71,9 +72,9 @@ function world() {
   env.db = memDb(docs); env.secret = () => 'x'; env.files = { upload: async () => {}, remove: async () => {}, signedUrl: async () => 'https://files.invalid/x' }; env.waitUntil = null;
 }
 const WHY = 'same line 75 recorded twice';
-const proposeCopy = (extra = {}) => adminProposalAdd(robot({ kind: 'removeCopy', payNo: 'P-0002', lineKey: K1, copyOf: 'P-0001', reason: WHY, ...extra }));
-const proposeTie = (extra = {}) => adminProposalAdd(robot({ kind: 'tieHandMoney', bp: 'BP-0002', entry: ENTRY, lineKey: K3, reason: 'bank line 150 matches money added by hand', ...extra }));
-const proposeMethod = (extra = {}) => adminProposalAdd(robot({ kind: 'setMethod', payNo: 'P-0003', lineKey: K4, method: 'Cash deposit', reason: 'bank line shows cash deposit', ...extra }));
+const proposeCopy = (extra = {}) => adminProposalAdd(robot({ kind: 'removeCopy', evidence: PROOF, payNo: 'P-0002', lineKey: K1, copyOf: 'P-0001', reason: WHY, ...extra }));
+const proposeTie = (extra = {}) => adminProposalAdd(robot({ kind: 'tieHandMoney', evidence: PROOF, bp: 'BP-0002', entry: ENTRY, lineKey: K3, reason: 'bank line 150 matches money added by hand', ...extra }));
+const proposeMethod = (extra = {}) => adminProposalAdd(robot({ kind: 'setMethod', evidence: PROOF, payNo: 'P-0003', lineKey: K4, method: 'Cash deposit', reason: 'bank line shows cash deposit', ...extra }));
 /** A accepts, B opens what the card asks, B confirms. */
 async function twoAdmins(no, a = 'one', b = 'two') {
   await adminProposalDecide(as(a, { step: 'accept', no }));
@@ -263,7 +264,7 @@ test('removeCopy: switched off by default; Claude proposes, A accepts, B opens a
   assert.deepStrictEqual([q.kind, q.change.diff, q.change.amount, q.payNo, q.recorders], ['removeCopy', 0, 75, 'P-0002', ['rec@test.local']]);
   assert.match(await err(proposeCopy()), /P-0002 already has a proposal waiting/);
   // Never a person proposing; the robot never accepts or confirms.
-  assert.match(await err(adminProposalAdd(as('one', { kind: 'removeCopy', payNo: 'P-0002', lineKey: K1, copyOf: 'P-0001', reason: WHY }))), /Only Claude/);
+  assert.match(await err(adminProposalAdd(as('one', { kind: 'removeCopy', evidence: PROOF, payNo: 'P-0002', lineKey: K1, copyOf: 'P-0001', reason: WHY }))), /Only Claude/);
   assert.match(await err(adminProposalDecide(robot({ step: 'accept', no: r.no }))), /robot|cannot/i);
   await adminProposalDecide(as('one', { step: 'accept', no: r.no }));
   // B: never A, never the admin Claude works for, never who recorded the copy; and only after opening the bank line.
@@ -391,7 +392,7 @@ function handWorld() {
   docs[`${S}/payments/P-0005`] = { no: 'P-0005', bp: 'BP-0002', amount: 150, status: 'to-check', method: 'Bank deposit', paidOn: HAND_DAY, items: [], recordedBy: 'rec@test.local', receivedAt: ago(3), source: 'statement' };
   docs[`${S}/deposits/dep-0005`] = { id: 'dep-0005', date: HAND_DAY, amount: 150, status: 'assigned', bp: 'BP-0002', payNo: 'P-0005', lineKey: K5 };
 }
-const proposeHandCopy = () => adminProposalAdd(robot({ kind: 'removeCopy', payNo: 'P-0005', lineKey: K5, copyOf: ENTRY, reason: 'same line 150 added by hand' }));
+const proposeHandCopy = () => adminProposalAdd(robot({ kind: 'removeCopy', evidence: PROOF, payNo: 'P-0005', lineKey: K5, copyOf: ENTRY, reason: 'same line 150 added by hand' }));
 async function confirmed(no) {
   await adminProposalDecide(as('one', { step: 'accept', no }));
   await adminProposalOpen(as('two', { no, what: 'line' }));

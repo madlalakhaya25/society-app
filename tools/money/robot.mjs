@@ -141,7 +141,14 @@
 //   node tools/money/robot.mjs propose fixes.json
 //       proposes fixes, each for a full admin to accept and a DIFFERENT full admin to confirm (never the admin you work for):
 //       [{ "kind": "setAmount", "payNo": "P-0101", "to": 75, "read": 75, "lineKey": "L0123456789abcdef",
-//          "reason": "bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as R150" }]
+//          "reason": "bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as R150",
+//          "evidence": { "agrees": ["amount", "date", "slip"], "sure": "certain", "rival": "none found" } }]
+//       evidence (2.105.0) is needed for EVERY kind below too; without it the server refuses. "agrees": one or more of amount, date,
+//          reference, slip (what you checked yourself; slip only when the payment has one). "sure": "certain", or "likely" (an admin then
+//          opens and decides it on its own, never with others). "rival": "none found", or what else it could be:
+//          { "what": "P-0102" (or a BP, M, C or K number, a line key, or a hand entry crd-…), "why": "same amount and date" }.
+//       The answer says what it will do ("if done: …"), worked out by the server for the member and for Bank vs app. Read it: when it is
+//          not what you meant, tell the owner to turn it down. It is worked out again when an admin accepts.
 //       setAmount: a CONFIRMED payment captured for more than the bank shows, set to the bank line's amount. "to" is the bank line's
 //       money in, "read" what you read on the slip (the same; with no slip, the same as "to"; a phone read must agree too), and the
 //       line must be the payment's ONLY bank record, tied to it alone, for exactly "to" (a payment over two lines is by hand). Only the
@@ -499,9 +506,11 @@ async function propose(file) {
       const r = await call('adminProposalAdd', { kind: f.kind || 'setAmount', payNo: f.payNo, to: f.to, read: f.read, lineKey: f.lineKey, reason: f.reason,
         ...(f.bp ? { bp: f.bp } : {}), ...(f.entry ? { entry: f.entry } : {}), ...(f.copyOf ? { copyOf: f.copyOf } : {}), ...(f.method ? { method: f.method } : {}),
         ...(f.fromKey ? { fromKey: f.fromKey } : {}), // 2.86.0: moveToLine
-        ...(f.date ? { date: f.date } : {}) }); // 2.88.1: setPaidDate
+        ...(f.date ? { date: f.date } : {}), // 2.88.1: setPaidDate
+        ...(f.evidence ? { evidence: f.evidence } : {}) }); // 2.105.0: needed for every fix that changes a record or money
       made += 1;
       console.log(`${r.no} proposed: ${r.words}. A full admin accepts it and a different full admin confirms it.`);
+      for (const l of r.effect || []) console.log(`  if done: ${l}`); // 2.105.0: worked out by the server; read it before the next one
     } catch (e) { console.log(`NOT proposed (${f.payNo || f.bp || '?'}): ${e.message}`); process.exitCode = 2; }
   }
   console.log(`${made} of ${fixes.length} proposed.`);

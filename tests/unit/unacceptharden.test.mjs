@@ -11,6 +11,7 @@ import * as P from '../../supabase/functions/api/lib/proposals.js';
 import { forgetKept } from '../../supabase/functions/api/lib/kept.js';
 import { adminProposalAdd, adminProposalDecide, adminProposalOpen } from '../../supabase/functions/api/lib/adminproposals.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
+import { PROOF } from './evidence.mjs';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
 const adm = (n, more = {}) => ({ name: `Admin ${n}`, email: `${n}@test.local`, role: 'full', popia: { version: '1', acceptedAt: ago(30) }, ...more });
@@ -47,7 +48,7 @@ function world() {
   forgetKept();
   return w;
 }
-const propose = async () => (await adminProposalAdd(robot({ kind: 'setMethod', payNo: NO, lineKey: KEY, method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no;
+const propose = async () => (await adminProposalAdd(robot({ kind: 'setMethod', evidence: PROOF, payNo: NO, lineKey: KEY, method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no;
 const decide = (who, step, no, extra = {}) => adminProposalDecide(as(who, { step, no, ...extra }));
 const open = (who, no, what) => adminProposalOpen(as(who, { no, what }));
 const prop = (w, no) => w.docs[`${S}/proposals/${no}`];

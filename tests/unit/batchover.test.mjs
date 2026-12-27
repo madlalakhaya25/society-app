@@ -18,6 +18,7 @@ import { adminProposalAdd, adminProposalDecide } from '../../supabase/functions/
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { sendInBatches } from '../../web/admin/apbatch.js';
 import { overrideAsk, stuckOf, skipNote, stuckNote } from '../../web/admin/apwarn.js';
+import { PROOF } from './evidence.mjs';
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
@@ -58,7 +59,7 @@ function world(n, recBy = () => 'rec@test.local') {
 }
 const propose = async (from, to) => {
   const out = [];
-  for (let i = from; i <= to; i++) out.push(`prop:${(await adminProposalAdd(robot({ kind: 'setMethod', payNo: payNo(i), lineKey: keyOf(i), method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no}`);
+  for (let i = from; i <= to; i++) out.push(`prop:${(await adminProposalAdd(robot({ kind: 'setMethod', evidence: PROOF, payNo: payNo(i), lineKey: keyOf(i), method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no}`);
   return out;
 };
 /** two accepts them; the owner shows them on their rows (opened, as Open keeps it). */

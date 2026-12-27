@@ -13,6 +13,7 @@ import { adminProposalAdd, adminProposals, adminProposalSwitch } from '../../sup
 import { adminApprovals, adminApprovalOpen, adminApprovalsDecide } from '../../supabase/functions/api/lib/adminapprovals.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
+import { PROOF } from './evidence.mjs';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
 const K1 = 'L00000000000000a1', K4 = 'L00000000000000d4', KX = 'L00000000000000e1', KY = 'L00000000000000f2';
@@ -65,9 +66,9 @@ function world() {
   };
   env.db = memDb(docs); env.secret = () => 'x'; env.files = { upload: async () => {}, remove: async () => {}, signedUrl: async () => 'https://files.invalid/x' }; env.waitUntil = null;
 }
-const proposeCopy = () => adminProposalAdd(robot({ kind: 'removeCopy', payNo: 'P-0002', lineKey: K1, copyOf: 'P-0001', reason: 'same line 75 recorded twice' }));
-const proposeMethod = () => adminProposalAdd(robot({ kind: 'setMethod', payNo: 'P-0003', lineKey: K4, method: 'Cash deposit', reason: 'bank line shows cash deposit' }));
-const proposeMove = () => adminProposalAdd(robot({ kind: 'moveToLine', payNo: 'P-0101', fromKey: KX, lineKey: KY, reason: `P-0101 sits on bank line ${day(25)} R150, money added by hand; its own line ${day(21)} R150 is free, slip read R150` }));
+const proposeCopy = () => adminProposalAdd(robot({ kind: 'removeCopy', evidence: PROOF, payNo: 'P-0002', lineKey: K1, copyOf: 'P-0001', reason: 'same line 75 recorded twice' }));
+const proposeMethod = () => adminProposalAdd(robot({ kind: 'setMethod', evidence: PROOF, payNo: 'P-0003', lineKey: K4, method: 'Cash deposit', reason: 'bank line shows cash deposit' }));
+const proposeMove = () => adminProposalAdd(robot({ kind: 'moveToLine', evidence: PROOF, payNo: 'P-0101', fromKey: KX, lineKey: KY, reason: `P-0101 sits on bank line ${day(25)} R150, money added by hand; its own line ${day(21)} R150 is free, slip read R150` }));
 /** n waiting proposals of a kind, made up (each its own invented payment), as the save sees them (private/proposalsOpen). */
 function waiting(kind, n, from) {
   const open = { ...((docs[`${S}/private/proposalsOpen`] || {}).open || {}) };

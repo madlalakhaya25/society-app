@@ -19,6 +19,7 @@ import { batchesOf, doneNow } from '../../web/admin/apbatch.js';
 import { acceptWarn, stuckNote, mineOf, YOURS_BACK } from '../../web/admin/apwarn.js';
 import { awayUntil, awayLast, saToday, AWAY_MAX_DAYS } from '../../web/admin/adminux.js';
 import { unacceptProblem } from '../../web/admin/propwait.js';
+import { PROOF } from './evidence.mjs';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
 const sa = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
@@ -58,7 +59,7 @@ function world(n, more = {}) {
 }
 const propose = async (from, to) => {
   const out = [];
-  for (let i = from; i <= to; i++) out.push((await adminProposalAdd(robot({ kind: 'setMethod', payNo: payNo(i), lineKey: keyOf(i), method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no);
+  for (let i = from; i <= to; i++) out.push((await adminProposalAdd(robot({ kind: 'setMethod', evidence: PROOF, payNo: payNo(i), lineKey: keyOf(i), method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no);
   return out;
 };
 const accept = async (who, nos) => {

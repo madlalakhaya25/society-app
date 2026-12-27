@@ -16,6 +16,7 @@ import { adminProposalAdd, adminProposals, adminProposalOpen, adminProposalDecid
 import { ROBOT_EMAIL, robotWhat } from '../../supabase/functions/api/lib/robot.js';
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { groupOf } from '../../supabase/functions/api/lib/approvals.js';
+import { PROOF } from './evidence.mjs';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
 const KA = 'L00000000000000a1', KB1 = 'L00000000000000b1', KB2 = 'L00000000000000b2', KD = 'L00000000000000d1';
@@ -147,7 +148,7 @@ test('the cash fee on the small store: the moved line keeps R10 as the fee, on t
   docs[`${S}/bankLines/${KX}`] = { key: KX, d: day(22), desc: 'BP0001 PAYMENT RECEIVED', in: 150, out: 0, fee: 0, bal: 150 };
   docs[`${S}/statementLines/${KX}`] = { key: KX, d: day(22), desc: 'BP0001 PAYMENT RECEIVED', amount: 150, payNos: ['P-0501'], bp: 'BP-0001', how: 'app' };
   docs[`${S}/bankLines/${KY}`] = { key: KY, d: day(17), desc: 'CASH DEPOSIT BP0001', in: 161, out: 0, fee: 0, bal: 311 };
-  const add = () => adminProposalAdd(robot({ kind: 'moveToLine', payNo: 'P-0501', fromKey: KX, lineKey: KY, reason: `bank line ${day(17)} R160 cash deposit is its own, R10 fee` }));
+  const add = () => adminProposalAdd(robot({ kind: 'moveToLine', evidence: PROOF, payNo: 'P-0501', fromKey: KX, lineKey: KY, reason: `bank line ${day(17)} R160 cash deposit is its own, R10 fee` }));
   assert.match(await err(add()), /more than R10 more/);
   docs[`${S}/bankLines/${KY}`] = { ...docs[`${S}/bankLines/${KY}`], in: 160 };
   const r = await add();
@@ -201,7 +202,7 @@ test('setPaidDate on the small store: the date and an R0 correction entry in the
   world();
   const c = await adminProposals(robot({ op: 'candidates', what: 'dates' }));
   assert.deepStrictEqual(c.list.map((x) => [x.payNo, x.was, x.date, x.lineKey]), [['P-0301', '2026-11-12', '2026-11-10', KD]]);
-  const r = await adminProposalAdd(robot({ kind: 'setPaidDate', payNo: 'P-0301', date: '2026-11-10', lineKey: KD, reason: 'bank line 2026-11-10 R75, paid date 2026-11-12' }));
+  const r = await adminProposalAdd(robot({ kind: 'setPaidDate', evidence: PROOF, payNo: 'P-0301', date: '2026-11-10', lineKey: KD, reason: 'bank line 2026-11-10 R75, paid date 2026-11-12' }));
   assert.match(r.words, /P-0301 BP-0003: paid date 2026-11-12 to 2026-11-10 \(bank line L000000\)/);
   await twoAdmins(r.no, ['line']);
   const p = pay('P-0301');
@@ -212,7 +213,7 @@ test('setPaidDate on the small store: the date and an R0 correction entry in the
   assert.strictEqual(ledger.withCorrections(of('ledger')).find((e) => e.id === 'pay-P-0301').day, '2026-11-10');
   assert.strictEqual((docs[`${S}/private/proposalDays`] || {}).confirmed || 0, 0, 'records only');
   // Proposed again: already that date.
-  assert.match(await err(adminProposalAdd(robot({ kind: 'setPaidDate', payNo: 'P-0301', date: '2026-11-10', lineKey: KD, reason: 'bank line 2026-11-10' }))), /already has the paid date/);
+  assert.match(await err(adminProposalAdd(robot({ kind: 'setPaidDate', evidence: PROOF, payNo: 'P-0301', date: '2026-11-10', lineKey: KD, reason: 'bank line 2026-11-10' }))), /already has the paid date/);
   await new Promise((ok) => setTimeout(ok, 5)); // a correction entry's id is its time
   const pb = await adminProposalPutBack(as('one', { no: r.no, reason: 'the slip date was right' }));
   await adminProposalOpen(as('two', { no: pb.no, what: 'line' }));
@@ -224,7 +225,7 @@ test('setPaidDate on the small store: the date and an R0 correction entry in the
 
 test('This week counts each kind; the log carries numbers only', async () => {
   world();
-  const r = await adminProposalAdd(robot({ kind: 'setPaidDate', payNo: 'P-0301', date: '2026-11-10', lineKey: KD, reason: 'bank line 2026-11-10 R75' }));
+  const r = await adminProposalAdd(robot({ kind: 'setPaidDate', evidence: PROOF, payNo: 'P-0301', date: '2026-11-10', lineKey: KD, reason: 'bank line 2026-11-10 R75' }));
   await twoAdmins(r.no, ['line']);
   const w = weekNumbers({ proposals: of('proposals'), now: Date.now() });
   const tools = (w.claude || w.props || {}).bankTools || w.bankTools || {};

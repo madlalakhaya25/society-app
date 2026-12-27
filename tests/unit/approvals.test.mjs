@@ -15,6 +15,7 @@ import { adminProposalAdd } from '../../supabase/functions/api/lib/adminproposal
 import { ROBOT_ACTIONS, ROBOT_EMAIL, robotMay } from '../../supabase/functions/api/lib/robot.js';
 import { canRead } from '../../supabase/functions/api/lib/reads.js';
 import { ACTION_NAMES } from '../../supabase/functions/api/lib/app.js';
+import { PROOF } from './evidence.mjs';
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const SID = 'demo', S = `societies/${SID}`, t = (s) => new Date(s);
@@ -72,7 +73,7 @@ function world() {
   env.db = memDb(docs);
   env.files = { signedUrl: async (p) => `https://files.invalid/${encodeURIComponent(p)}`, upload: async () => {} };
 }
-const propose = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON, ...extra }));
+const propose = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON, ...extra }));
 const rowsOf = async (who) => (await adminApprovals(as(who, {})));
 const row = (r, key) => r.rows.find((x) => x.key === key);
 

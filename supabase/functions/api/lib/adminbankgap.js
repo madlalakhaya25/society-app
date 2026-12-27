@@ -281,23 +281,34 @@ export const adminSaveBankLines = onCall(async (req) => {
 
 /* ---------------- the gap ---------------- */
 
-/** Everything bankGap needs for one statement (the same records as the nightly check, nightcheck.js statementGap). */
-export async function gapFor(sid, id, society = null) {
-  const auto = autoOn(society || await societyOf(sid));
+/** The saved statements that can be compared (newest first), and the ones whose lines were kept (bankStatements). */
+export async function statementList(sid) {
   const [stats, recs] = await Promise.all([db().doc(`${S(sid)}/stats/statements`).get().then((d) => (d.data() || {}).list || []), all(sid, 'bankStatements', 'id')]);
-  const list = stats.filter((s) => s && s.from && s.to && s.opening != null && s.closing != null).sort((a, b) => (a.to < b.to ? 1 : -1));
-  const s = id ? list.find((x) => `${x.from}_${x.to}` === id) : list[0];
-  const statements = list.slice(0, 24).map((x) => ({ id: `${x.from}_${x.to}`, from: x.from, to: x.to, lines: (recs.find((r) => r.id === `${x.from}_${x.to}`) || {}).count || 0 }));
-  if (!s) return { statements, gap: null };
-  const rec = recs.find((r) => r.id === `${s.from}_${s.to}`);
+  return { list: stats.filter((s) => s && s.from && s.to && s.opening != null && s.closing != null).sort((a, b) => (a.to < b.to ? 1 : -1)), recs };
+}
+/** Every record bankGap reads (the same as the nightly check, nightcheck.js statementGap). 2.105.0: apart, so the effect of a proposal is worked out on them too. */
+export async function gapData(sid, auto) {
   const [lines, ties, deposits, payments, entries, requests, others, outLines, members, credits, ppl] = await Promise.all([
     all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'), all(sid, 'payments', 'no'), all(sid, 'ledger', 'id'),
     all(sid, 'requests', 'no'), all(sid, 'others', 'no'), all(sid, 'bankOut', 'key'), all(sid, 'members', 'bp'), readCredits(sid), people(sid)]);
-  const byKey = new Map(lines.map((l) => [l.key, l])), mine = rec ? (rec.keys || []).map((k) => byKey.get(k)).filter(Boolean) : [];
-  const depKey = depositKeys(deposits, lines, await depositIds(lines));
-  const gap = bankGap({ statement: { id: `${s.from}_${s.to}`, from: s.from, to: s.to, opening: s.opening, closing: s.closing }, lines: mine, entries, payments, requests, others, ties,
-    deposits, depositKey: depKey, outLines, members: withFullCredit(members, credits), payers: ppl.payers, people: ppl.people,
-    noAuto: new Set(lines.filter((l) => l.noAuto).map((l) => l.key)), memory: ppl.memory, autoOff: !auto, handLines: lines.filter(handTied) });
+  return { lines, ties, deposits, payments, entries, requests, others, outLines, members, credits, ppl, auto, depKey: depositKeys(deposits, lines, await depositIds(lines)) };
+}
+/** Bank vs app for one statement (s, of statementList; rec: its lines) from these records. */
+export function gapOn(d, s, rec) {
+  const byKey = new Map(d.lines.map((l) => [l.key, l])), mine = rec ? (rec.keys || []).map((k) => byKey.get(k)).filter(Boolean) : [];
+  return bankGap({ statement: { id: `${s.from}_${s.to}`, from: s.from, to: s.to, opening: s.opening, closing: s.closing }, lines: mine, entries: d.entries, payments: d.payments, requests: d.requests, others: d.others, ties: d.ties,
+    deposits: d.deposits, depositKey: d.depKey, outLines: d.outLines, members: withFullCredit(d.members, d.credits), payers: d.ppl.payers, people: d.ppl.people,
+    noAuto: new Set(d.lines.filter((l) => l.noAuto).map((l) => l.key)), memory: d.ppl.memory, autoOff: !d.auto, handLines: d.lines.filter(handTied) });
+}
+/** Bank vs app for one statement, as the page shows it. */
+export async function gapFor(sid, id, society = null) {
+  const auto = autoOn(society || await societyOf(sid));
+  const { list, recs } = await statementList(sid);
+  const s = id ? list.find((x) => `${x.from}_${x.to}` === id) : list[0];
+  const statements = list.slice(0, 24).map((x) => ({ id: `${x.from}_${x.to}`, from: x.from, to: x.to, lines: (recs.find((r) => r.id === `${x.from}_${x.to}`) || {}).count || 0 }));
+  if (!s) return { statements, gap: null };
+  const d = await gapData(sid, auto), { lines, ties, deposits, payments, members, depKey } = d;
+  const gap = gapOn(d, s, recs.find((r) => r.id === `${s.from}_${s.to}`)), byKey = new Map(lines.map((l) => [l.key, l]));
   // Claude's suggestions, kept on the lines (adminTieAsk): shown as "Suggested by Claude", with its reason, in the likely group. Only
   // while every line of the suggestion is still free (not tied, noted or recorded).
   const busy = new Set(ties.map((t) => t.key));

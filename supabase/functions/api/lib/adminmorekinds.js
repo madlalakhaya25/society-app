@@ -15,6 +15,7 @@ import * as ledger from './ledger.js';
 import * as P from './proposals.js';
 import * as K from './morekinds.js';
 import { robotFor } from './robot.js';
+import { AFTER } from './propeffect.js';
 import { bankTies, hasSlip, tieIndex } from './topup.js';
 import { bankFacts, savedLine, tiesAgain } from './adminbanktools.js';
 
@@ -116,6 +117,7 @@ P.registerKind('setPaidDate', {
     ...(f.p && !x.lineKey ? { slipDate: K.slipDate(f.p) } : {}) }),
   // B opens the bank line, or the slip when the date is the slip's.
   needSlip: (f) => hasSlip(f.p), needLine: (prop) => !!(prop.change || {}).lineKey, recorders: (f) => recordersOf(f.p), recorderNames: () => [],
+  bankAfter: (sid, prop, plan, f) => (d) => AFTER.paidDate(d, { p: f.p, to: plan.now, was: plan.was }), // 2.105.0
   doneRef: dateBack.doneRef, isDone: (d, prop) => !!K.dateFixOf(d, prop.no), back: { ...dateBack, ask: askDateBack },
 });
 
