@@ -205,6 +205,7 @@ export function withdrawBlock(email, p) {
   if (p.applied) return `Money from ${p.no} was already counted. A different admin must deal with it.`;
   if (p.early || p.earlyDone) return `${p.no} has early help marked for Help to finish. Take the mark off first, or ask a different admin to reject it.`;
   const proofByOther = !!(p.proofAddedBy || p.proofAddedByEmail) && String(p.proofAddedByEmail || '').toLowerCase() !== String(email).toLowerCase();
-  if (!WITHDRAW_SOURCES.includes(p.source) || proofByOther) return CASH_SLIP_NO;
+  // 2.102.0: nor one that carries the member's own slip now (linkslip.js), whoever linked it.
+  if (!WITHDRAW_SOURCES.includes(p.source) || proofByOther || p.slipLink) return CASH_SLIP_NO;
   return '';
 }

@@ -1064,4 +1064,17 @@ export default {
   "You are signed out": "Ukhutshiwe",
   "This could not open": "Oku akukwazanga ukuvuleka",
   "Nothing was changed.": "Akukho nto itshintshiweyo.",
+  // 2.102.0: "Is this the same payment?" on Pay, a payment recorded from the bank already. DRAFT for first-language review.
+  "We may already have this payment.": "Kunokwenzeka ukuba sele sinayo le ntlawulo.",
+  "We saw R{amount} in the bank on {date}. Is this the same payment?": "Sibone i-R{amount} ebhankini ngomhla we-{date}. Ingaba yiyo le ntlawulo?",
+  "We saw these payments of yours in the bank. Is it one of them?": "Sibone ezi ntlawulo zakho ebhankini. Ingaba yenye yazo?",
+  "Yes, it is the same": "Ewe, yiyo le",
+  "Yes, R{amount} on {date}": "Ewe, i-R{amount} ngomhla we-{date}",
+  "No, this is another payment": "Hayi, le yenye intlawulo",
+  "If you are not sure, choose No. An admin will check it.": "Ukuba awuqinisekanga, khetha u-Hayi. Umlawuli uza kuyijonga.",
+  "Your slip is saved": "Isilipi sakho sigciniwe",
+  "Linked to payment {no}": "Idityaniswe nentlawulo {no}",
+  "We counted this payment already. You do not need to do anything else.": "Sele siyibalile le ntlawulo. Akukho nto yimbi ekufuneka uyenze.",
+  "An admin is still checking this payment. You do not need to send the slip again.": "Umlawuli usayijonga le ntlawulo. Akufuneki uthumele isilipi kwakhona.",
+  "Your slip {no} is linked to this payment.": "Isilipi sakho {no} sidityaniswe nale ntlawulo.",
 };

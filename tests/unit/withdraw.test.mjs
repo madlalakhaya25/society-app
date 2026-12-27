@@ -180,6 +180,7 @@ test('a deposit added by hand and linked: withdrawn, it is back on the list as b
 test('the bank records are read again in the save itself', () => {
   const w = src('supabase/functions/api/lib/withdraw.js');
   const save = w.slice(w.indexOf('await withMember('));
+  assert.match(save, /const r = await recordsOf\(sid, tx, p\);/, 'read with the save itself (2.102.0: one function, also for linking a slip)');
   assert.match(save, /where\('payNo', '==', no\)/, 'the deposits naming it, on every try of the save');
   assert.match(save, /all\(sid, 'statementLines', 'key'\)/, 'the ties naming it');
   assert.match(save, /await tx\.getAll\(batchRef, \.\.\.deposits\.map/, 'each one found is read in the transaction');

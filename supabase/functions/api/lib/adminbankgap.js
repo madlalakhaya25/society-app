@@ -305,7 +305,9 @@ export async function gapFor(sid, id, society = null) {
   // 2.99.2: the line of an undone copy is free for the payment it is a copy of, and for no other (undoneline.js).
   const payBy = new Map(payments.map((p) => [p.no, p])), copies = copyLines({ ties, deposits, depKey, payOf: (n) => payBy.get(n) || null });
   const taken = (k, nos) => busy.has(k) && !(copies.has(k) && mayTake(copies.get(k), nos, (n) => (payBy.get(n) || {}).topUpOf));
-  const suggest = lines.filter((l) => l.suggest && (l.suggest.payNos || []).length)
+  // 2.102.0: what an admin said when recording (from 'admin') is offered once that payment is confirmed; until then the line waits with it.
+  const saidWaits = (x) => x.from === 'admin' && (payBy.get(x.payNos[0]) || {}).status !== 'confirmed';
+  const suggest = lines.filter((l) => l.suggest && (l.suggest.payNos || []).length && !saidWaits(l.suggest))
     .filter((l) => (l.suggest.keys || [l.key]).every((k) => !taken(k, l.suggest.payNos)) && !taken(l.key, l.suggest.payNos) && (l.suggest.keys || [l.key])[0] === l.key)
     .map((l) => ({ key: l.key, keys: l.suggest.keys || [l.key], payNos: l.suggest.payNos, by: l.suggest.by || 'Claude', why: l.suggest.why || '', ...(l.suggest.from ? { from: l.suggest.from } : {}) }));
   // 2.72.0: the money check's matches sent to the likely list (routeChecked) are suggestions too, marked "From the money check".
@@ -641,7 +643,7 @@ export async function routeChecked(sid, admin, list) {
     const over = overLines([{ key: x.key, amount: Number(line.in), payNos: x.payNos }], f.ties, f.payments);
     if (over.length) { out.over.push(...over); continue; }
     if (claude) {
-      if (line.suggest && line.suggest.from === 'check') { out.kept += 1; continue; } // a person's match waits as it is
+      if (line.suggest && ['check', 'admin'].includes(line.suggest.from)) { out.kept += 1; continue; } // a person's match waits as it is
       const w = cleanWhy(x.why);
       if (w.error) { out.refused.push({ key: x.key, why: `${x.payNos.join(' and ')}: ${w.error}` }); continue; }
       await db().doc(`${S(sid)}/bankLines/${line.key}`).update({ suggest: { keys: [line.key], payNos: x.payNos, by: admin.name, why: w.why, at: new Date() } });

@@ -2,6 +2,33 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.102.0] - 2026-12-27
+
+**"We may already have this payment"** (the owner, 27 Dec 2026: "when we record and then when the member uploads the same payment, we should not
+necessarily reject the members but find a way to swallow it and link it to the one we recorded"). A payment recorded from the bank statement and
+the slip the member sends later become one payment. No amount, contribution, hold, credit or ledger entry changes when a slip is linked.
+
+### Added
+- **Pay asks the member**, before anything is sent, when the slip fits a payment of theirs that was recorded from the bank and has no slip yet
+  (the same amount, at most 3 days apart; for cash, R5 more or less): "We saw R75 in the bank on Sat, 5 Dec. Is this the same payment?"
+  - **Yes, it is the same:** no new payment is made. The slip is saved on the payment that was recorded, and the member reads that it is linked.
+  - **No, this is another payment:** it is sent as always, with a note for the admins: "The member says this is not P-0101". If two fit, the member
+    chooses which one.
+  - The server decides again when it saves. When the answer does not fit (that payment was undone, or has a slip by then), the slip is saved as a
+    normal payment to check with a note why. The member is never refused because of the question.
+- **"Same payment: link the slip to P-0101"** in To do (Possible doubles, and the payment's own card), for slips that came in as their own payment: from
+  an older app, or recorded from the statement after the member sent it. The slip moves to the recorded payment and the other one is closed. The
+  member never reads that a payment was not accepted; the payment says "Your slip P-0105 is linked to this payment". One full admin, as for Reject; never
+  Claude, never on your own membership, and never when both payments are confirmed: undo one first.
+- **Recording a bank line whose money already waits as a member's slip** now says which payment it is and offers "Yes, it is P-0105". Nothing is
+  recorded: the line waits with that payment, and is offered to tie to it once the payment is confirmed.
+
+### Changed
+- **Possible doubles** also holds a slip and a payment recorded from the bank for the same money up to 3 days apart. Before, days could pass between
+  the two and nothing said they may be the same. "Both are real" still lets both count.
+- A picture of the bank line that Claude added does not count as the member's slip. When a slip is linked, the picture is kept beside it.
+- "Withdraw my recording" is refused for a payment that has the member's slip.
+
 ## [2.101.0] - 2026-12-27
 
 **Joining fees groups in Bank and fixes** (the owner, 27 Dec 2026: "a few November cash deposits that show only a branch, these are most likely

@@ -32,6 +32,10 @@ test('the member and admin sites have the same holdline.js', () => {
   assert.strictEqual(read('web/member/holdline.js'), read('web/admin/holdline.js'), 'copy web/admin/holdline.js to web/member/holdline.js');
 });
 
+// 2.102.0: when a slip may be the payment recorded from the bank: Pay asks the member with the rules the server decides with.
+test('the member site has the server\'s slipmatch.js', () => {
+  assert.strictEqual(read('web/member/slipmatch.js'), read('supabase/functions/api/lib/slipmatch.js'), 'copy supabase/functions/api/lib/slipmatch.js to web/member/slipmatch.js');
+});
 // The waiting period (2.21.0, waiting.js): the "Supported from" date a member or admin sees is the date the server checks.
 test('the member and admin sites have the same waiting.js', () => {
   assert.strictEqual(read('web/member/waiting.js'), read('web/admin/waiting.js'), 'copy web/admin/waiting.js to web/member/waiting.js');

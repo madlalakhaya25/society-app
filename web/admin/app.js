@@ -15,7 +15,7 @@ import { view, busy, run, loadTodo, toast, stillHere, samsungNet, chromeLink, tw
 import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { seenDecide } from './nightcheck.js';
-import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblProof, takeOver, superConfirm, bossConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
+import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblLink, dblProof, takeOver, superConfirm, bossConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
 import { takeShared, quickView, findView, memberView, endQueue } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, pinView, popiaStatsView, howView } from './more.js';
@@ -365,6 +365,7 @@ document.addEventListener('click', (ev) => {
   if (d.undo) return doUndo();
   if (d.dundo) { const [i, side] = d.dundo.split(':'); return dblUndo(Number(i), side); }
   if (d.dreject) { const [i, side] = d.dreject.split(':'); return dblReject(Number(i), side); }
+  if (d.dlink) return dblLink(...d.dlink.split(':')); // 2.102.0
   if (d.dkeep != null) return dblKeep(Number(d.dkeep));
   if (d.cpygo) return copiesGo();
   if (d.cpyno) return copyDismiss(d.cpyno);

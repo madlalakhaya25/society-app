@@ -263,6 +263,8 @@ export async function bytesHash(buf) { return Array.from(new Uint8Array(await cr
 const cleanRef = (s) => String(s || '').replace(/[^A-Za-z0-9 .\-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
 /** Where an admin-recorded payment came from, as shown on the confirm card. */
+/** Recorded from the bank: a statement line or a bank deposit. */
+const isBank = (source) => ['statement', 'deposit'].includes(source);
 const SOURCES = ['cash', 'proof', 'statement', 'deposit', 'topup']; // 2.83.0: topup, the difference of a confirmed payment (admintopup.js)
 
 /** A member's owed list, credit and limits for recording a payment (adminOwed and filePayment use the same reads). */
@@ -453,12 +455,20 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   // can confirm it until an admin decides on the Doubles page. Becoming paid ahead within 3 days of about the same amount needs
   // a reason and the bank line there (2.6.0).
   const plan = { paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts };
-  const draft = { bp: member.bp, amount: amt, paidOn, items: its, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date(), ...(topUp ? { topUpOf: topUp.of, topUp } : {}) }; // 2.88.2: with its lines (rules.ownLineTopUps)
+  const draft = { bp: member.bp, amount: amt, paidOn, items: its, plan, fileHash, doubles, status: 'to-check', receivedAt: new Date(), source: SOURCES.includes(source) ? source : 'cash', method, from, ...(topUp ? { topUpOf: topUp.of, topUp } : {}) }; // 2.88.2: with its lines (rules.ownLineTopUps)
   const stops = rules.doubleStops(draft, { ...(await stopContext(sid, draft)), member });
   const second = stops.find((s) => s.line);
   if (!warn && second) {
     const d = rules.doubleOf(mine.find((x) => x.no === second.no) || second);
     warn = `${member.bp} already has ${d.no} for ${rand(d.amount)} (${d.by === 'the member' ? 'from the member' : 'recorded by ' + d.by}, ${when(d)}), and this one would be paid ahead. Same money?`;
+  }
+  // 2.102.0 (slipmatch.js): the money of a bank line that the member sent a slip for already, still waiting (up to 3 days from the line's
+  // date, however long ago it was sent): the admin is told to use that payment. And a slip for a payment recorded from the bank already.
+  const bank = stops.filter((s) => s.kinds.includes('bank')).map((s) => mine.find((x) => x.no === s.no))[0];
+  if (bank && !(warn && fileHash && /^this proof/.test(warn))) {
+    const said = `${member.bp} already has ${bank.no} for ${rand(bank.amount)} (${bank.recordedByName ? 'recorded by ' + bank.recordedByName : 'from the member'}, ${when(rules.doubleOf(bank))})`;
+    warn = !isBank(source) ? `${said}, from the bank statement and with no slip. Save this one and it is held: then choose "Same payment: link the slip to ${bank.no}" on the Doubles page.`
+      : `${said}, waiting for a check. This bank line may be that payment.`;
   }
   if (warn && !allowDup) fail(`Possible duplicate: ${warn}`);
   const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';

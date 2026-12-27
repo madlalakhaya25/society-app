@@ -13,6 +13,7 @@ import { FieldValue } from './store.js';
 import { onCall, HttpsError, fail, db, env } from './core.js';
 import { log, memberBy } from './adminauth.js';
 import { lineNow } from './callline.js';
+import { linkFromMember, notSameNote } from './linkslip.js'; // 2.102.0
 export const MAX_PAY_BYTES = 3 * 1024 * 1024;
 /** 2.68.0: what the "slip picture looks like" check reads of other payments (checks.nearCopies and the admin's note). */
 export const NEAR_FIELDS = ['no', 'bp', 'amount', 'phash', 'fileHash', 'status'];
@@ -102,6 +103,9 @@ export function sniffType(buf) {
   return '';
 }
 
+/** SHA-256 of a file's bytes, to notice the same file sent again. */
+export const fileHashOf = async (buf) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+
 /**
  * 2.81.0: the checks of a proof that need nothing from the store (amount, date, the file), so a link is not claimed for a proof that
  * cannot be saved (paylink.js, buddy.js). saveSlip checks them again.
@@ -162,22 +166,27 @@ export const acceptPopia = onCall(async (req) => {
   return { ok: true, ...(seen ? { rulesVersion: seen } : {}) };
 });
 
-/** Proof of payment for the registration fee and/or contribution calls. */
+/**
+ * Proof of payment for the registration fee and/or contribution calls. 2.102.0 (linkslip.js): sameAs, the payment recorded from the bank
+ * that the member says this is: the slip is linked to it and no new payment is made. notSame: the ones they said it is not.
+ */
 export const submitPayment = onCall(async (req) => {
   const { sid, bp } = who(req);
   const d = req.data || {};
   return once(sid, d.rid, async () => {
     const { society, member } = await load(sid, bp);
-    return saveSlip(sid, bp, d, society, member);
+    const link = d.sameAs ? await linkFromMember(sid, bp, d) : {};
+    if (link.result) return link.result;
+    return saveSlip(sid, bp, d, society, member, '', { note: link.note || await notSameNote(sid, bp, d) });
   });
 });
 
 /** Save a proof of payment for this member (submitPayment, and 2.52.0 buddyPay: buddy, the name of the person who paid for them). */
 /**
  * payLink (2.81.0): { by, byEmail }, the admin who made the member's pay link the proof came with: kept on the payment (payLinkBy), so
- * that admin never confirms it (claim.js confirmBlock).
+ * that admin never confirms it (claim.js confirmBlock). note (2.102.0): what the member said about a payment recorded already, for the admins.
  */
-export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLink = null } = {}) {
+export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLink = null, note: said = '' } = {}) {
   const [callsSnap, pendingSnap] = await Promise.all([
     db().collection(`societies/${sid}/calls`).where('open', '==', true).get(),
     db().collection(`societies/${sid}/payments`).where('bp', '==', bp).where('status', '==', 'to-check').get(),
@@ -225,13 +234,13 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLin
   const method = ['EFT', 'Cash deposit', 'Cash to an admin'].includes(d.method) ? d.method : 'Other';
   const f = takeFile(d.file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please send a photo of the slip instead.');
   // The same file sent again: refused for this member (already sent), flagged when it is on someone else's payment.
-  const fileHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', f.buf))).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const fileHash = await fileHashOf(f.buf);
   const sameFile = (await db().collection(`societies/${sid}/payments`).where('fileHash', '==', fileHash).limit(ledger.LEDGER_MAX).get()).docs.map((x) => x.data())
     .filter((x) => !['rejected', 'undone', 'withdrawn'].includes(x.status)); // 2.82.0: a withdrawn recording is gone
   if (sameFile.some((x) => x.bp === bp)) fail('You already sent this slip. Look under My payments: it is waiting for a check or already counted.');
 
   const due = Math.round((owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0)) * 100) / 100;
-  const checks = [];
+  const checks = said ? [said] : [];
   if (buddy) checks.push(`Paid by a buddy, ${buddy}, with the member's own link`);
   if (payLink) checks.push(`Sent with the member's own pay link (no sign-in), made by ${payLink.by || 'an admin'}`); // 2.81.0 (paylink.js)
   const a = rules.planFor(rest, items, owed, society);

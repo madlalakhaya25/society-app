@@ -34,7 +34,7 @@ const READS = [
 
 /** The money and member-changing actions the owner named (2.64.0): each must be an action, sorted as a change, and log. */
 const MUST_LOG = [
-  'adminDecidePayment', 'adminUndoPayment', 'adminUndoClosedPayment', 'adminFixAmount', 'adminRecordCash', 'adminReopenPayment', 'adminRestorePayment', 'adminWithdrawPayment', // payments (2.82.0: withdraw my recording)
+  'adminDecidePayment', 'adminUndoPayment', 'adminUndoClosedPayment', 'adminFixAmount', 'adminRecordCash', 'adminReopenPayment', 'adminRestorePayment', 'adminWithdrawPayment', 'adminLinkSlip', 'adminLineIsPayment', // payments (2.82.0: withdraw my recording; 2.102.0: a slip linked to a recorded payment)
   'adminProposalAdd', 'adminProposalOpen', 'adminProposalDecide', 'adminProposalPutBack', 'adminProposalSwitch', // 2.84.0: Claude proposes, two admins approve
   'adminEarly', 'adminBoost', 'adminPot', 'memberBoost', // early help, Help to finish, the pot
   'memberBuddy', 'buddyPay', // buddy

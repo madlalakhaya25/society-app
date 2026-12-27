@@ -392,6 +392,9 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       const main = b.bank.find((x) => !x.fee) || b.bank[0];
       if (main.fee || cents(main.line.out) > 0) { add('outBank', b, net, rowOf(b, main.fee ? 'A bank fee not booked yet' : 'Money out not in the ledger yet')); continue; }
       if (main.line.park) { const k = main.line.park; add('parked', b, net, { ...rowOf(b, 'Parked: payer not known yet'), park: { note: k.note || '', who: k.who || '', asked: k.asked || '', by: k.by || '' } }); continue; }
+      // 2.102.0: an admin said this line is a payment that waits for a check, instead of recording it again (adminLineIsPayment).
+      const said = main.line.suggest && main.line.suggest.from === 'admin' && payOf.get((main.line.suggest.payNos || [])[0]);
+      if (said && said.status === 'to-check') { add('waiting', b, net, { ...rowOf(b, `${main.line.suggest.by || 'An admin'} said this line is ${said.no}, which waits for a check`), refs: [said.no], bp: said.bp }); continue; }
       const key = main.line.key, tier = inTie.get(key);
       if (tier) { add(tier, b, net, rowOf(b, tieWhy(match, key))); continue; }
       const w = waitOf.get(key);

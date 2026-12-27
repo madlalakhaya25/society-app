@@ -7,7 +7,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 
 Last updated: **27 Dec 2026**, afternoon. Live: **2.101.0** (joining fees groups); 2.100.0 (cash deposit fees in the ledger) is
 live too, switched off until a super admin turns it on. In progress: 2.102.0 (`claude/link-slip-to-recorded`): a member's slip for a payment
-already recorded from the statement is linked to it, not counted twice (the owner's request, 27 Dec).
+already recorded from the statement is linked to it, not counted twice (the owner's request, 27 Dec). In review; its zu, xh, st and tn words are drafts.
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
@@ -30,6 +30,7 @@ already recorded from the statement is linked to it, not counted twice (the owne
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
+| 2.102.0 (in review) | `claude/link-slip-to-recorded` | A slip sent after the payment was recorded from the bank is linked to it: Pay asks the member, To do has "Same payment" (`slipmatch.js`, `linkslip.js`, `adminlinkslip.js`; `adminLineIsPayment` for a line whose slip waits) |
 | 2.101.0 | `claude/joining-fee-group` | Joining fees groups: November deposits with no payer and joining fees with no bank line kept together (`joinfees.js`, `adminjoinfees.js`, fix kind `joinFees`); on top of 2.100.0 |
 | 2.100.0 | `claude/cash-fee-ledger` | The app adds each cash deposit fee to the ledger (`cashfees.js`, `admincashfee.js`); a switch in Society settings, off at first |
 | 2.99.6 | `claude/signin-centre` | Admin sign-in, and pages with no menu, in the middle of a big screen (`web/admin/wide.css`) |

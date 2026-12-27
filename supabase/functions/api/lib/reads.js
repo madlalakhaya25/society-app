@@ -7,6 +7,7 @@ import { maskAccounts } from './checks.js';
 import { isPayReason } from './payreasons.js';
 import { memberEarly } from './earlyrules.js';
 import { setTotal, payRound } from './ledger.js';
+import { wantsSlip, bankCash } from './slipmatch.js'; // 2.102.0
 
 const SID_RE = /^[a-z0-9-]{3,40}$/;
 const ROLES = ['full', 'limited'];
@@ -137,6 +138,10 @@ function memberPayment(data) {
   const out = Object.fromEntries(MEMBER_PAY_FIELDS.filter((k) => k in data).map((k) => [k, data[k]]));
   if (data.held) out.held = true;
   if (data.recordedBy) out.recordedBy = true;
+  // 2.102.0 (slipmatch.js): recorded from the bank and no slip of theirs yet, so Pay can ask "Is this the same payment?"; cash: a cash
+  // deposit (the R5 fee). slipOf: the number their slip had before an admin linked it here. Never the bank's words, or who linked it.
+  if (wantsSlip(data)) { out.noSlip = true; if (bankCash(data)) out.cash = true; }
+  if (data.slipLink && /^P-\d{4,6}$/.test(String(data.slipLink.from || ''))) out.slipOf = data.slipLink.from;
   // 2.84.0: its amount was set to the real amount (adminproposals.js): only that, never by whom, Claude, or what it was.
   if (Math.abs(setTotal(data, payRound(data))) >= 0.005) out.corrected = true;
   // 2.83.0: a top-up (topup.js): which payment it adds to, its real amount and day. Never who asked, why or the bank line.

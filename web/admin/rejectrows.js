@@ -22,7 +22,8 @@ export function payTicks(list, { checking = () => false } = {}) {
  * 2.91.1, the review of #356: never a pair that may be two real payments: each has its own bank line (the server's twoLines), Claude's
  * note says both are real, or the two are different members' payments. Those stay one by one on their cards.
  */
-const mayBeBoth = (x) => !!x.twoLines || (x.robotNote && x.robotNote.verdict === 'both-real') || String(x.a.bp || '') !== String(x.b.bp || '');
+// 2.102.0: nor a slip that can be linked to the payment recorded from the bank (link): its button links it, and the member reads no rejection.
+const mayBeBoth = (x) => !!x.twoLines || !!x.link || (x.robotNote && x.robotNote.verdict === 'both-real') || String(x.a.bp || '') !== String(x.b.bp || '');
 export function doubleTicks(pairs, { checking = () => false } = {}) {
   const rows = [];
   for (const x of pairs || []) {

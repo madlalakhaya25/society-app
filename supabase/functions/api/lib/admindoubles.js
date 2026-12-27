@@ -21,6 +21,8 @@ import { twoLines } from './bankfix.js';
 import { undoStep, undoAcceptBlock } from './undorules.js'; // 2.89.0: undoing one of Claude's copies needs two admins, here as in Approvals
 import { robotFor } from './robot.js';
 import { inGroup } from './banklines.js'; // 2.101.0: a payment in a joining fees group
+import { isSlip, wantsSlip, linkPair, CASH_DIFF } from './slipmatch.js'; // 2.102.0: a slip and a payment recorded from the bank
+import { linkStop } from './adminlinkslip.js';
 import { aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
@@ -79,7 +81,21 @@ export const adminDoubles = onCall(async (req) => {
  */
 export const DOUBLE_FIELDS = ['no', 'bp', 'member', 'status', 'amount', 'receivedAt', 'paidOn', 'items', 'fileHash', 'doubles', 'plan', 'boost',
   'helps', 'applied', 'recordedByName', 'file', 'archived', 'driveUrl', 'robotUndo', 'restored', 'topUpOf', 'topUp', // 2.88.2: top-ups (rules.topUpPair, ownLineTopUps)
-  'recordedBy', 'recordedByEmail', 'proofAddedBy', 'proofAddedByEmail']; // 2.89.0: who may confirm an undo of a copy (undorules.undoStep)
+  'recordedBy', 'recordedByEmail', 'proofAddedBy', 'proofAddedByEmail', // 2.89.0: who may confirm an undo of a copy (undorules.undoStep)
+  'source', 'proofAddedVia', 'slipLink']; // 2.102.0: which were recorded from the bank and have no slip (slipmatch.js)
+/**
+ * 2.102.0: the few payments a slip may be linked to, and those slips, read whole: the dates read on the slip and the bank's words are not
+ * in DOUBLE_FIELDS (they would be read for every payment), and this list must say the same as the confirm (confirmgate.js, whole reads).
+ */
+async function slipPairs(sid, byBp) {
+  const nos = new Set();
+  for (const list of Object.values(byBp)) {
+    const slips = list.filter((p) => p.status === 'to-check' && isSlip(p)), recs = slips.length ? list.filter(wantsSlip) : [];
+    for (const s of slips) for (const r of recs) if (Math.abs(Number(s.amount) - Number(r.amount)) <= CASH_DIFF + 0.005) { nos.add(s.no); nos.add(r.no); }
+  }
+  const snaps = nos.size ? await db().getAll(...[...nos].map((n) => db().doc(`societies/${sid}/payments/${n}`))) : [];
+  return new Map(snaps.filter((x) => x.exists).map((x) => [x.data().no, x.data()]));
+}
 /**
  * The open pairs (with Claude's note, if any) and the last 60 decided ones, worked out from all payments. Also used by the
  * robot's queue (adminrobot.js). pays: every payment, with the DOUBLE_FIELDS only (2.68.0); kept: the pairs decided "Both are real".
@@ -97,6 +113,7 @@ export async function openDoubles(sid) {
     (byBp[p.bp] = byBp[p.bp] || []).push(p); byNo[p.no] = p;
     if (p.fileHash) (byHash[p.fileHash] = byHash[p.fileHash] || []).push(p);
   }
+  const whole = await slipPairs(sid, byBp), full = (p) => whole.get(p.no) || p;
   // Members whose waiting payments may become paid ahead (what is already paid decides it).
   const waitBps = [...new Set(pays.filter((p) => p.status === 'to-check').map((p) => p.bp))].filter((bp) => /^BP-\d{4,6}$/.test(String(bp || '')));
   const members = Object.fromEntries((waitBps.length ? await db().getAll(...waitBps.map((bp) => db().doc(`societies/${sid}/members/${bp}`))) : [])
@@ -115,19 +132,21 @@ export async function openDoubles(sid) {
   for (const list of Object.values(byBp)) for (const p of list) if (LIVE.includes(p.status)) for (const q of rules.possibleDoubles(p, list)) add(p, q, ['double'], false, null);
   for (const p of pays) {
     if (!LIVE.includes(p.status)) continue;
-    const ctx = { mine: byBp[p.bp] || [], sameFile: byHash[p.fileHash] || [], linked: (p.doubles || []).map((d) => byNo[d && d.no]).filter(Boolean), member: members[p.bp] || {}, done: seen };
-    for (const s of rules.doubleStops(p, ctx)) add(p, byNo[s.no], s.kinds, s.line, p);
+    const ctx = { mine: (byBp[p.bp] || []).map(full), sameFile: byHash[p.fileHash] || [], linked: (p.doubles || []).map((d) => byNo[d && d.no]).filter(Boolean), member: members[p.bp] || {}, done: seen };
+    for (const s of rules.doubleStops(full(p), ctx)) add(p, byNo[s.no], s.kinds, s.line, p);
   }
   // 2.58.0: a pair where each payment has its own bank line is two real payments: the page says so instead of offering Undo.
   const t = pairs.size ? await bankTies(sid) : { deposits: [], lines: [] };
   const open = [...pairs.values()].map((x) => {
     const two = twoLines(x.a, x.b, t.deposits, t.lines);
-    return { ...x, ...(two ? { twoLines: two } : {}), ...(notes[x.key] ? { robotNote: noteOut(notes[x.key]) } : {}) };
+    // 2.102.0: one is a slip and the other was recorded from the bank with no slip: "Same payment: link the slip to P-0101".
+    const l = two ? null : linkPair(full(byNo[x.a.no]), full(byNo[x.b.no])), link = l && !linkStop(full(byNo[l.from]), full(byNo[l.to])) ? { link: l } : {};
+    return { ...x, ...link, ...(two ? { twoLines: two } : {}), ...(notes[x.key] ? { robotNote: noteOut(notes[x.key]) } : {}) };
   });
   const last = (x) => Math.max(x.a.at || 0, x.b.at || 0);
   open.sort((x, y) => (y.stops.length ? 1 : 0) - (x.stops.length ? 1 : 0) || last(y) - last(x)); // the ones stopping a confirm first
   const done = checks.sort((x, y) => rules.toMs(y.at) - rules.toMs(x.at)).slice(0, 60)
-    .map((c) => ({ key: c.key, bp: c.bp, member: c.member || '', pair: c.pair || [], decision: c.decision, undone: c.undone || '', reason: c.reason || '', line: c.line || '', by: c.by || '', at: rules.toMs(c.at) || null, proof: c.proof || '', ...(c.robotNote ? { robotNote: noteOut(c.robotNote) } : {}) }));
+    .map((c) => ({ key: c.key, bp: c.bp, member: c.member || '', pair: c.pair || [], decision: c.decision, undone: c.undone || '', ...(c.linked ? { linked: c.linked } : {}), reason: c.reason || '', line: c.line || '', by: c.by || '', at: rules.toMs(c.at) || null, proof: c.proof || '', ...(c.robotNote ? { robotNote: noteOut(c.robotNote) } : {}) }));
   return { open, done, pays, kept: new Set(checks.filter((c) => c.decision === 'both-real').map((c) => c.key)) };
 }
 /** Claude's note as the page shows it. */
