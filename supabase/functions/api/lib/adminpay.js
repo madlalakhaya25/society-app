@@ -173,7 +173,7 @@ export const adminDecidePayment = onCall(async (req) => {
           helpWant = 0;
         }
       }
-      const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant - earlyWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already });
+      const a = rules.allocate({ amount: Math.round((Number(p.amount) - helpWant - earlyWant) * 100) / 100, items: p.items, regFee: society.regFee, levy: society.levy, callAmounts, part: member.part || {}, paid: already, keepRound: rules.keepsRound(p) });
       // 2.76.0: to the cent, so no round-up is kept by the fund from it either.
       if (stopped.length && a.roundup > 0) { a.credit = ledger.cents(a.credit + a.roundup); a.parts.ahead = ledger.cents(a.parts.ahead + a.roundup); a.roundup = 0; a.parts.extra = 0; }
       if (helpWant + earlyWant > 0) { a.credit = ledger.cents(a.credit + helpWant + earlyWant); a.parts.ahead = ledger.cents(a.parts.ahead + helpWant + earlyWant); }
@@ -330,7 +330,7 @@ export const adminFixAmount = onCall(async (req) => {
   if (adv) its.push('ADV' + adv);
   if (!its.length && !give) fail('Nothing to pay with this amount.');
   const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
-  const a = rules.planFor(rest, its, owed, society);
+  const a = rules.planFor(rest, its, owed, society, { keepRound: rules.keepsRound({ ...p1, pot: 0 }) });
   const boost = give && oldShape ? p1.boost : null, helps = give && !oldShape ? rules.helpsOf(p1).map((h) => h.no) : null;
   const plan = { ...(give ? (oldShape ? { boost: give } : { helps: { ...p1.plan.helps } }) : {}), paid: a.paid, took: a.took, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, ...(a.closed ? { closed: a.closed } : {}) };
   const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy);
@@ -357,7 +357,7 @@ export const adminFixAmount = onCall(async (req) => {
   const noHelp = help > 0 && !give ? `The ${rand(help)} to help finish for ${rules.helpsOf(p1).map((h) => h.no).join(' and ')} no longer fits ${rand(amt)}, so it is not given: the money pays what the member owes, and the rest is theirs` : '';
   const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t) && !(noHelp && /^R[\d,]+(\.\d+)? of this is to help finish for /.test(t)));
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
-  const checks = [say, heldTxt, noHelp, earlyNote, its.length ? rules.amountNote(rest, due, { ahead: its.every((x) => /^ADV/.test(x)) }) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
+  const checks = [say, heldTxt, noHelp, earlyNote, its.length ? rules.amountNote(rest, due, { ahead: its.every((x) => /^ADV/.test(x)), keepRound: rules.keepsRound({ ...p1, pot: 0 }) }) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
   return db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data();
     if (!p || p.status !== 'to-check') fail('Another admin already dealt with this payment.');
@@ -434,7 +434,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   if (!its.length) fail('Choose what the payment was for.');
   if (!rules.validPastDate(String(paidOn || ''), 2020)) fail('Please check the date.');
   const due = owed.filter((o) => its.includes(o.no)).reduce((t, o) => t + o.amount, 0) + adv * Number(society.levy || 0);
-  const a = rules.planFor(amt, its, owed, society);
+  const a = rules.planFor(amt, its, owed, society, { keepRound: rules.keepsRound({ method, from, ...(topUp ? { topUpOf: topUp.of } : {}) }) });
   const over = rules.overLimitNote(a.credit, rules.creditRoom(society, member, pend), society.levy); // money already paid: kept, never refused
   const f = file && file.data ? takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a photo of the slip.') : null;
   const fileHash = f ? await bytesHash(f.buf) : '';
@@ -477,7 +477,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';
   const held = heldNote(stops);
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
-  const checks = [anyway, heldTxt, rules.amountNote(amt, due, { ahead: its.every((x) => /^ADV/.test(x)) }), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
+  const checks = [anyway, heldTxt, rules.amountNote(amt, due, { ahead: its.every((x) => /^ADV/.test(x)), keepRound: rules.keepsRound({ method, from, ...(topUp ? { topUpOf: topUp.of } : {}) }) }), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
   const row = (no, path) => ({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
     recordedBy: admin.email, recordedByName: admin.name, ...(admin.via ? { recordedVia: admin.via } : {}), source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,

@@ -6,7 +6,7 @@ import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { applyLook, setSocietyLook, setSocietyLoader, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate, clearStop, showFail, failKind, FAIL_WORDS } from './ui.js';
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
-import { planFor, defaultItems, quickSteps, stillOwed, helpCounts, topUpWords } from './money.js';
+import { planFor, keepsRound, defaultItems, quickSteps, stillOwed, helpCounts, topUpWords } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
@@ -1622,9 +1622,11 @@ function payShow() {
   };
   // 2.33.0: only when the amount is not exactly what is owed (then it pays the list above as it is, and saying so again is clutter).
   if (!(a > 0) || (OWED.length && Math.abs(a - OWED_TOTAL) < 0.005)) { show(''); return; }
+  const how = (document.querySelector('input[name="pay-how"]:checked') || {}).value || '';
   const give = helpGive(), its = payPlanItems(), rest = Math.round((a - give) * 100) / 100;
   if (!its.length && !give) { show(''); return; }
-  const plan = its.length && rest > 0 ? planFor(rest, its, OWED, { regFee: SOC.regFee, levy: SOC.levy }) : {};
+  const plan = its.length && rest > 0 ? planFor(rest, its, OWED, { regFee: SOC.regFee, levy: SOC.levy }, { keepRound: potAdd() > 0 || keepsRound({ method: how }) }) : {};
+  if (!how && !potAdd()) plan.roundup = 0; // where R5 over goes depends on how it was paid: said once that is chosen
   show(`<ul class="plan il">${payPlanLines(plan).map(([k, x, id]) => `<li class="pl-${k} ${MARK[k]}">${esc(x)}${codeTag(id)}</li>`).join('')}</ul>`);
 }
 /**
@@ -1873,6 +1875,7 @@ async function payKindAsked(method) {
 }
 $('pay-next1').onclick = () => payGo(2);
 document.querySelectorAll('input[name="pay-how"]').forEach((r) => r.addEventListener('change', kindReset)); // 2.75.0: a new choice, a new question
+document.querySelectorAll('input[name="pay-how"]').forEach((r) => r.addEventListener('change', payShow)); // 2.103.0: where R5 over goes depends on how it was paid
 /**
  * 2.102.0 (the owner, 27 Dec 2026): an admin may have recorded this payment from the bank statement already (slipmatch.js recordedFor: the
  * member's own payment, no slip yet, the same money within 3 days): "Is this the same payment?" once, before anything is sent, in the box of

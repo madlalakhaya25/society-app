@@ -110,7 +110,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
     if (q('a')) q('a').oninput = show;
     if (q('d')) q('d').onchange = show;
     if (q('ch')) q('ch').onclick = () => { const open = q('for').hidden; q('for').hidden = !open; q('ch').setAttribute('aria-expanded', String(open)); if (open) forBox(); else { chosen = null; show(); } };
-    if (q('m')) q('m').onchange = () => { if (!sharedFile) q('pf').hidden = q('m').value === 'Cash to an admin'; };
+    if (q('m')) q('m').onchange = () => { if (!sharedFile) q('pf').hidden = q('m').value === 'Cash to an admin'; show(); };
     if (q('shx')) q('shx').onclick = () => { sharedFile = null; q('sh').remove(); q('pf').hidden = false; };
     q('go').onclick = go;
     show();
@@ -150,7 +150,7 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
     if (!(a > 0)) { out.innerHTML = diff; return; }
     const its = items();
     if (!its.length) { out.innerHTML = '<p class="msg err">Choose what it is for.</p>'; return; }
-    const plan = planFor(a, its, info.owed, soc());
+    const plan = planFor(a, its, info.owed, soc(), { keepRound: keepsRound(fixed ? { from: fixed.line } : { method: q('m').value }) });
     const over = plan.credit > info.room + ROUND;
     out.innerHTML = `${diff}${planHtml(plan, info.levy)}${over ? `<p class="muted">More than the usual limit: ${esc(info.bp)} can hold ${R(info.room)} more within 6 contributions ahead. The money is already paid, so the extra ${R(plan.credit - info.room)} is kept as their credit too.</p>` : ''}`;
   };

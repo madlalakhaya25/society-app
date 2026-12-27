@@ -12,6 +12,19 @@ const CENT = 0.005;
 const SHORT_OK = 0;
 
 /**
+ * 2.103.0 (the owner's decision of 25 Dec 2026): is R5 or less over kept by the fund? On a cash or ATM deposit yes, it is the cash
+ * deposit fee. On a bank transfer no: every rand is the member's own and becomes money paid ahead, unless the member chose to add it to
+ * the boost pot. A transfer is an EFT, or a bank line that says "Payment Received"; a line that says cash or ATM is a cash deposit. A
+ * top-up is always the member's own money: the cash deposit fee came off before it was asked for (topup.js).
+ */
+const keepsRound = (p) => {
+  const from = String((p && p.from) || '');
+  if (!p || p.pot) return true;
+  if (p.topUpOf) return false;
+  return /\b(?:cash|atm)\b/i.test(from) || !(p.method === 'EFT' || /\bpayment received\b/i.test(from));
+};
+
+/**
  * Where the money of a confirmed payment goes, when the amount is not exactly what was due.
  *   amount: rand paid   items: what it was for ('REG', 'L-…', 'ADVn')   regFee, levy: the society's amounts
  *   callAmounts: { callId: rand }   part: what the member already part-paid ({ callId: rand })   paid: items already paid (skipped)
@@ -23,7 +36,7 @@ const SHORT_OK = 0;
  * Returns { paid: [items now paid in full], took: { item: rand used for it }, part: { callId: rand still part-paid }, credit, roundup, short: { item: rand
  * still to pay }, parts: { reg, contrib, ahead, extra } } where the parts add up to the amount (for the ledger).
  */
-function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part = {}, paid = [] }) {
+function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part = {}, paid = [], keepRound = true }) {
   let left = Math.max(0, Math.round(Number(amount || 0) * 100) / 100);
   const done = new Set(paid), out = { paid: [], took: {}, part: { ...part }, credit: 0, roundup: 0, short: {}, parts: { reg: 0, contrib: 0, ahead: 0, extra: 0 } };
   const list = (items || []).map(String);
@@ -41,13 +54,13 @@ function allocate({ amount, items, regFee = 0, levy = 0, callAmounts = {}, part 
       out.short[it] = Math.round((need - take) * 100) / 100;
     }
   }
-  const adv = advanceCount(list);
+  const adv = advanceCount(list), round = keepRound ? ROUND : 0; // 2.103.0: on a bank transfer nothing is kept (keepsRound)
   if (adv) {
     const want = adv * Number(levy || 0);
     // Paid ahead: the credit is what was paid. Up to R5 over the advance asked for is a round-up; less is never made up (2.30.0).
-    if (left > want + ROUND || left < want) out.credit = left; else { out.credit = want; out.roundup = Math.max(0, left - want); }
+    if (left > want + round || left < want) out.credit = left; else { out.credit = want; out.roundup = Math.max(0, left - want); }
     out.parts.ahead = left - out.roundup;
-  } else if (left > ROUND) { out.credit = left; out.parts.ahead = left; } else { out.roundup = left; }
+  } else if (left > round) { out.credit = left; out.parts.ahead = left; } else { out.roundup = left; }
   out.parts.extra = out.roundup;
   for (const k of Object.keys(out.parts)) out.parts[k] = Math.round(out.parts[k] * 100) / 100;
   out.credit = Math.round(out.credit * 100) / 100; out.roundup = Math.round(out.roundup * 100) / 100;
@@ -69,12 +82,12 @@ function defaultItems(owed, amount, levy) {
 }
 
 /** allocate() for a payment being recorded now, from the member's owed list (each item's full amount and part already paid). */
-function planFor(amount, items, owed, society) {
+function planFor(amount, items, owed, society, { keepRound = true } = {}) {
   const callAmounts = {}, part = {};
   // 2.30.0: credit that counts towards a contribution (owedItems) is planned as already paid towards it, as a part payment is.
   (owed || []).forEach((o) => { if (o.no !== 'REG') callAmounts[o.no] = o.full; if (o.part || o.credit) part[o.no] = Math.round((Number(o.part || 0) + Number(o.credit || 0)) * 100) / 100; });
   const regRow = (owed || []).find((o) => o.no === 'REG');
-  const plan = allocate({ amount, items, regFee: regRow ? regRow.full : Number(society.regFee || 0), levy: Number(society.levy || 0), callAmounts, part });
+  const plan = allocate({ amount, items, regFee: regRow ? regRow.full : Number(society.regFee || 0), levy: Number(society.levy || 0), callAmounts, part, keepRound });
   // Contributions that were closed with this member kept owing: named on the payment card so admins see the old debt was paid.
   const closed = (owed || []).filter((o) => o.closed && (items || []).includes(o.no)).map((o) => o.no);
   if (closed.length) plan.closed = closed;
@@ -168,4 +181,4 @@ function topUpWords(p) {
   return { key, vars: { amount: Number(p.amount), paid: Number(p.topUp.total), date: p.topUp.day || p.paidOn || '' } };
 }
 
-export { allocate, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, helpCounts, quickSteps, stillOwed, topUpWords };
+export { allocate, keepsRound, ROUND, SHORT_OK, MAX_ADVANCE, advanceCount, defaultItems, planFor, helpCounts, quickSteps, stillOwed, topUpWords };
