@@ -66,7 +66,7 @@ const chips = ({ x, t }) => [HINTS[x.hint] && !t ? `<span class="chip warn">${es
 /** One row, closed: what to do and the amount; who, when and how sure; body: what it opens to. */
 export function nextRowHtml(it, body, open = false) {
   const who = it.x.join && !it.t ? it.x.join.name : it.bps.length > 2 ? `${it.bps.length} members` : it.bps.join(', '), sub = [who, it.d ? shortDay(it.d) : '', it.word].filter(Boolean), c = chips(it);
-  return `<details class="acc req bxnext" data-fold="${esc(it.key)}"${open ? ' open' : ''}><summary><span class="srq"><span class="srqh"><b>${esc(it.title)}</b></span><span class="srqs"><span>${sub.map(nw).join(' · ')}</span>${c}</span></span></summary>${body}</details>`;
+  return `<details class="acc req bxnext" data-fold="${esc(it.key)}"${open ? ' open' : ''}><summary><span class="srq"><span class="srqh"><b>${esc(it.title)}</b></span><small class="srqs"><span>${sub.map(nw).join(' · ')}</span>${c}</small></span></summary>${body}</details>`;
 }
 
 /** Who it most likely is, and who else it could be: a name or two in bold, and in small what agrees. */
