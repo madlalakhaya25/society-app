@@ -5,8 +5,8 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **27 Dec 2026**, morning. Live: **2.99.3** (PR #388: no number on Talk to them today for
-members on hold nobody has contacted yet). Open: **2.99.4** (PR #389: "Should not have been confirmed" also offers Undo; Put the bank line back).
+Last updated: **27 Dec 2026**, midday. Live: **2.99.4** (PR #389: "Should not have been confirmed" also offers Undo; Put the bank line back).
+Nothing is open; the money work below is with the admins.
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
@@ -29,7 +29,7 @@ members on hold nobody has contacted yet). Open: **2.99.4** (PR #389: "Should no
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
-| 2.99.4 | #389 | Fix a payment: "Should not have been confirmed" also offers Undo; Put the bank line back (open) |
+| 2.99.4 | #389 | Fix a payment: "Should not have been confirmed" also offers Undo; Put the bank line back |
 | 2.99.3 | #388 | Talk to them today: no number for members on hold not contacted yet |
 | 2.99.2 | #386 | The bank line of an undone copy goes to the payment it is a copy of |
 | 2.99.1 | #385 | Pay that could not load shows only the card; Back returns to the exact place |
@@ -57,35 +57,36 @@ members on hold nobody has contacted yet). Open: **2.99.4** (PR #389: "Should no
   "Accept all".** Accept: P-0381, P-0382. Not seen: P-0003 (accepted already: the second admin must not confirm), P-0273, P-0316,
   P-0446. Look at the slip first: P-0076, P-0091, P-0166, P-0266, P-0270, P-0422, P-0440, P-0447, P-0459 (for the last six the likely line
   is tied to another payment). The confirm is by a different full admin, never the owner.
-- **The gap, statement to 26 Dec: R25.37** on 26 Dec, 21:30 UTC (it was R535.37; bank R39,046.54, app R39,021.17). A small gap does not mean all
-  is matched: money missing on one side hides money missing on the other. Done that evening: P-1045 to P-1054 confirmed, top-ups of P-0456 and
-  P-0490, copies P-0997 and P-0998 undone, Q-0168 to Q-0171 confirmed.
-  - 27 Dec: the bank fees (R7.28) are approved, so the gap is R32.65. Waiting for two admins: the top-up of P-0289 (R75, suggested by Claude;
-    checked against every credit added by hand: it was never given). With it and P-0283's R15, the app is about R57 above the bank: expected.
-  - P-0283 needs R15 more and P-0289 R75 more. 2.99.2 is live, and Money > Bank and fixes > Match offers each its bank line, ticked: one admin
-    ties both, a different one approves; then Put the amount right on each (R15 and R75; no top-up of either waits now). Never "Bring it
-    back" on P-0997 or P-0998: it counts the money twice.
-  - Q-0172 is confirmed: tie P-0974 to its line (24 Dec, R40; ticked in Match). Never tie P-1054 to a 24 Dec line: its slip is of 26 Dec.
-  - P-0951 (R150): undo it (Fix a payment, Counted wrongly, Undo; reason "Money not in the bank yet"). The owner searched the bank on 27 Dec:
-    it never came. BP-0123's bank money is R65, R150 (30 Nov, added by hand that day) and R300, all in the app without it; they keep R150
-    ahead and owe nothing. The gap then goes up by R150, to about R182.65: expected.
-  - The 30 Nov R150 line (balance after 14953.33) is BP-0123's hand credit, but is tied to P-0730 and P-0913 of BP-0153, whose own lines are the
-    two R75 of 8 Dec (15947.50 and 16022.50). **Never record those two as new.** It is in no group of This statement, so 2.99.4 adds
-    Put the bank line back (Fix a payment, On the wrong bank line, P-0730); then Claude suggests the right ties.
-  - A free R65 line of 17 Nov (5602.22), 7 minutes after BP-0123's joining fee: nobody's R65 was added by hand. P-0076
-    (BP-0190) and P-0091 (BP-0118) are EFT joining fees of that day with no line: ask those two who paid. Until then, Park it.
-  - The bank showed R39,241.54 on 27 Dec, 09:14: R195 more than the last statement. A new statement is needed.
-  - P-0989 (R75) is real: its slip is of 8 Dec. Claude marked it as seen; two admins confirm in Approvals. It has no line because R75 lines are
-    each on the wrong payment: P-0268, P-0401, P-0548, P-0447, P-0565 and P-0400. No balance is wrong. To put right: 8 Dec (balance after
-    21509.94) to P-0989, 28 Nov (5140.03) to P-0268, 30 Nov (18076.27) to P-0401, 3 Dec (15011.60) to P-0548, 1 Dec (20438.94) to P-0447,
-    3 Dec (16196.60) to P-0565. P-0400's own line is the free R150 cash deposit of 30 Nov (16853.53). Never top up P-0400: BP-0214 got
-    the other R75 by hand that day.
-  - By hand: P-0634's date to 4 Dec 2026 (typed as 2024); undo M-0006, M-0007 and M-0009; undo M-0003, record R380 and give BP-0267 R75
-    credit back. M-0008: keep, but no refund to BP-0007 (its reason names BP-0139's line).
-  - By hand, too much in the app: P-0904 R150 (same slip as P-0916's line, marked "both real"), P-0316 R75, P-0273 R75, P-0345 R75 (BP-0151, the bank
-    shows R75), P-0446 R75 (paid to another account; the owner decides). Look: P-0875 R75. P-0438 is BP-0139's line: undoing it
-    makes BP-0007 owe L-0004, so the owner decides.
-  - Admins only can close: 17 bank lines with no known owner (R1,705) and 21 "cash to an admin" payments with no bank line (R1,460).
+- **The balance, statement to 27 Dec (uploaded): bank R39,241.54, app R39,168.89, R72.65 apart.** Checked by three money-checkers on 27 Dec.
+  The app's total rebuilds to the cent; money out and bank fees all match. **The right end is not R0:** the bank stays about R205 to R300
+  above the app (R230 of cash deposit fees kept, less R25 of five payments accepted R5 short). On the way the gap first goes up, to about R371.
+  - **Never "Tick all" and never record the lists as they are.** 26 of the 44 lines "not recorded" or "payer not known" (R2,155) are
+    already in the app and need a tie.
+  - **New money, record it (a different admin confirms):** the 27 Dec R75 (balance after 39201.54) for BP-0014; the second R75 of 8 Dec
+    (24731.58) for BP-0118 (P-0770 was undone as a copy, but the bank shows both). The 4 Dec R75 (22964.32) is BP-0236's: P-0643 was
+    rejected with no reason; look at its slip, then Bring it back, and tie it. Not P-0605's line.
+  - **Counted twice, undo in Fix a payment:** P-0951 R150, P-0904 R150 (kept as "both real" with P-0916, but the other R150 line is P-0746's),
+    P-0273 R75, P-0875 R75 (open the slip first). Nobody owes anything after these. **By hand** (the app refuses, L-0001 is closed): P-0316: take R75
+    credit off BP-0030 and record R75 other money out. P-0345: R75 other money out only (its credit was already cut). P-0446: the owner decides.
+  - **Other money:** undo M-0006, M-0007 and M-0009. **Keep M-0003** (this replaces "undo it and record R380"): BP-0267's R75 comes back through a
+    top-up of P-0631 to R150 once its line (4 Dec, 22214.32) is tied to it alone; never do both. Keep M-0001, M-0002 and M-0008.
+  - P-0634's date to 4 Dec 2026 (typed as 2024).
+  - **Sent by Claude on 27 Dec, two admins decide:** ties for P-0108, P-0128, P-0169, P-0171, P-0175; line moves to P-0422, P-0440, P-0459,
+    P-0473; top-ups of P-0283 (R15) and P-0511 (R5). After the moves, tie P-0635 (21214.32), P-0285 (7283.91), P-0710 (28526.86), and
+    P-0654 (23569.32, then P-0679 to 25746.34).
+  - **Wrong in Match, do not tick:** P-0473 with the 6 Dec line and P-0605 with 22964.32. The three lines noted "BP-0046" are P-0381 (15969.69), P-0382
+    (16044.69) and P-0605 (19408.66): take the notes off, then tie.
+  - **Put the bank line back, then tie:** P-0730 (30 Nov 14953.33 is BP-0123's hand credit; P-0730 to 15947.50, P-0913 to 16022.50; never record
+    those two); P-0676 (16194.69 is BP-0059's hand credit; P-0676 to 26732.98, P-0835 to 30720.44); P-0788 (12971.69 is BP-0113's hand credit; P-0788 to
+    25153.78); P-0352 (to 12771.69; then the 5 Dec R75, 25146.34, is new for BP-0230); P-0602 (keeps 18901.60; 3860.03 is BP-0105's hand credit).
+  - Two chains, records only. P-0989's: 8 Dec 21509.94 to P-0989, 5140.03 to P-0268, 18076.27 to P-0401, 15011.60 to P-0548, 20438.94 to
+    P-0447, 16196.60 to P-0565, 16853.53 to P-0400 (never top it up). P-0270's: 11034.22 to P-0504, 5215.03 to P-0255, 4610.03 to P-0270.
+  - **People must say:** five lines with no owner found, R745: R220 (2 Dec 8607.94), R200 (2 Dec 8880.14), R75 (6 Dec 28011.86), R80 (7 Dec
+    13554.74), R170 (12 Dec 30910.30). The R20 of 24 Dec (37130.88) is probably BP-0230's. P-0399 (R150 cash, 30 Nov): the bank shows only R85.
+  - **13 joining fees recorded as cash (R845) have no deposit named**, and at least 7 or 8 cannot have one: P-0080, 0093, 0119, 0124, 0141, 0144, 0172, 0200,
+    0208, 0210, 0212, 0229, 0247. Ask the admins where that cash went; nothing is wrong until they say. The free R65 of 17 Nov (5602.22)
+    is most likely P-0076's.
+  - P-0438 is BP-0139's line: undoing it makes BP-0007 owe L-0004, so the owner decides. Never "Bring it back" on P-0997 or P-0998.
 - Delete PR body footers on #362 and later by hand.
 - Close the 38 old deposits (Old deposits screen).
 - Delete Supabase secrets: FIRST_MIGRATORS, MIGRATE_ON, MIGRATE_CLIENT_IDS.
