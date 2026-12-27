@@ -59,3 +59,8 @@ test('the head: both sides, the statement, and one calm or amber line', () => {
   assert.match(headHtml({ bankMore: 0, appMore: 4999 }, '', 2), /msg ok[^>]*>Balanced\. Each side is R50 or less\. 2 still to tidy up\./);
   assert.deepStrictEqual([spanWords('2026-01-01', '2026-01-31'), spanWords('2025-12-20', '2026-01-19')], ['1 Jan to 31 Jan 2026', '20 Dec 2025 to 19 Jan 2026']);
 });
+
+test('the line "still to tidy up" and the heading Do next count the same rows', async () => {
+  const { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../../web/admin/bankgap.js', import.meta.url), 'utf8');
+  assert.match(src, /headHtml\(sides, st, nextOf\(r\)\.length\)/); assert.match(src, /list = nextOf\(r\)/); assert.match(src, /`Do next \(\$\{r\.next\.length\}\)`/);
+});
