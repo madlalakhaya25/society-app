@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.41.0, money out from the bank statement, booked in the ledger (the owner, 21 December 2026: "was hoping you would record and
-// balance out everything"). The nightly check "The ledger matches the last bank statement" (nightcheck.js 'statement') compares what
+// balance out everything"). The nightly check "Bank and ledger: each side within R50" (nightcheck.js 'statement') compares what
 // the bank went up by with what the ledger went up by. Money that left the bank and was never booked (society costs paid by
 // transfer, the bank's own charges, the bank fee on a payment to a family) makes the two differ. Until now each had to be typed by
 // hand in Record other money, and a bank fee on a family's payment could not be booked against the payout at all.

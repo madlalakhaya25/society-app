@@ -56,15 +56,17 @@ test('"Run it now": each break is found, with record numbers only; saved and log
     'Known: 2 confirmed payments (R150) not seen in the bank yet']); // 2.48.0: how much of it is known
   assert.deepStrictEqual(x.twoOpen.items, ['C-0001: L-0001 and L-0002 are both open']);
   assert.deepStrictEqual(x.robotLines.items, ['Line 000000 · −R7.50 on 2026-12-02: Bank charges or fees. A person should look at it']);
+  // 2.103.0: no backup is known for this society; every write so far went through the app's own way in, so none is listed.
+  assert.deepStrictEqual([x.backup.items, x.outside.status, x.outside.items], [['No backup found'], 'ok', []]);
   // 2.55.0: help to finish; 2.55.8: early help; 2.55.13: no family paid more than collected, and part payments; 2.76.0: a stopped contribution.
   assert.deepStrictEqual([x.calls.status, x.fee.status, x.collected.status, x.boost.status, x.early.status, x.paidOut.status, x.parts.status, x.stopped.status], ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']);
-  assert.deepStrictEqual([c.failed, c.unchecked, c.passed, c.by, c.counts], [6, 0, 8, 'Admin A', { payments: 2, members: 3, entries: 1 }]);
+  assert.deepStrictEqual([c.failed, c.unchecked, c.passed, c.by, c.counts], [7, 0, 9, 'Admin A', { payments: 2, members: 3, entries: 1 }]);
   assert.ok(!/Member\d|Nighttest/.test(JSON.stringify(c)), 'never a name');
   const saved = await readDoc(`${S}/stats/moneyCheck`);
-  assert.deepStrictEqual([saved.failed, saved.by], [6, 'Admin A']);
+  assert.deepStrictEqual([saved.failed, saved.by], [7, 'Admin A']);
   const logs = (await listDocs(`${S}/log`)).filter((l) => l.action === 'Money check');
   assert.strictEqual(logs.length, 1);
-  assert.match(logs[0].details, /^8 of 14 checks passed\. Failed: The money ledger matches payments, payouts, other money and refunds \(1\); .*One contribution per support request \(1\)/);
+  assert.match(logs[0].details, /^9 of 16 checks passed\. Failed: The money ledger matches payments, payouts, other money and refunds \(1\); .*One contribution per support request \(1\)/);
   // At most every 5 minutes: sooner gives the last one, and when it can run again.
   const again = await A.call('adminMoneyCheck', { sid: SID, run: true });
   assert.ok(again.again > Date.now());
@@ -72,7 +74,7 @@ test('"Run it now": each break is found, with record numbers only; saved and log
 });
 
 test('only full admins can read the saved result', async () => {
-  assert.strictEqual((await A.read({ path: `${S}/stats/moneyCheck` })).data.failed, 6);
+  assert.strictEqual((await A.read({ path: `${S}/stats/moneyCheck` })).data.failed, 7);
   assert.match(await errOf(L.read({ path: `${S}/stats/moneyCheck` })), /insufficient permissions/);
 });
 

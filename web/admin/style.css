@@ -716,7 +716,7 @@ details.prob>summary .psub{display:block;margin-top:4px;font-weight:400;font-siz
 details.prob .urow{overflow-wrap:anywhere}
 .logf .logrow{display:flex;gap:8px;flex-wrap:wrap}.logf .logrow>div{flex:1 1 140px;min-width:0}
 /* 2.66.0: Storage and backups (storage.js): one number per line, the number on the right */
-.strows .urow b{text-align:right;white-space:nowrap}.strows .urow b.stbad{color:var(--bad-ink)}
+.strows .urow b{text-align:right;white-space:nowrap}.strows .urow b.stbad{color:var(--bad-ink)}.strows .urow b.bgside{font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
 /* 2.72.0, auto-linking: "N tied by the app" under the Bank vs app headline, and the cash batches card (a code to type at the bank). */
 .bgapp{margin:8px 0;display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
 .cbcode{font-variant-numeric:tabular-nums;letter-spacing:.04em;white-space:nowrap}

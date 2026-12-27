@@ -1,17 +1,19 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.92.6, checks made simple (the owner, 26 Dec 2026: the check drop-downs are "too information centric... the way it's displayed is
-// tedious"). The 14 nightly money checks (supabase/functions/api/lib/nightcheck.js CHECKS, unchanged) shown as 6 lines on Checks on all
+// tedious"). The nightly money checks (supabase/functions/api/lib/nightcheck.js CHECKS) shown as a few lines on Checks on all
 // records, the one page for them (the Nightly check page is folded into it). Pure words and shapes, tested with made-up data
 // (tests/unit/checklines.test.mjs); fixmoney.js draws them, nightcheck.js uses them for To do's and Money's one line.
 //   A line that failed, closed: what is wrong in 8 words or fewer, the count, the amount, one button.
 //   Opened: one line per thing found, each with its own button that lands on it, and its facts behind a small "Facts" tap; under them at
 //   most one grey line of 15 words or fewer.
 //   Lines that passed: one closed line, "11 of 14 fine". The five quiet checks show only when they fail.
+// 2.103.0: two more lines, a change made outside the app and a night with no backup (16 checks, 8 lines); the statement line says both sides
+// ("The bank has R… more, the app R…"), never only what is left when one is taken off the other.
 // Only record numbers, dates and amounts are shown, never names (as casetext.js).
-import { R, fmtDate } from './format.js';
+import { R, fmtDate, fmtWhen } from './format.js';
 import { caseView, nice } from './casetext.js';
 
-/** The six lines and the checks in each, in the order they show. Two lines group checks that say one thing. */
+/** The lines and the checks in each, in the order they show. Two lines group checks that say one thing. */
 export const LINES = Object.freeze([
   ['ledger', ['ledger']],
   ['credit', ['credit']],
@@ -19,6 +21,8 @@ export const LINES = Object.freeze([
   ['family', ['paidOut', 'parts']], // "family payments add up"
   ['statement', ['statement']],
   ['bank', ['bank']],
+  ['outside', ['outside']],
+  ['backup', ['backup']],
 ]);
 /** The quiet checks: they keep running every night and show only when they fail (finance review, 26 Dec 2026: 0 failures in 24 runs). */
 export const QUIET = Object.freeze(['twoOpen', 'stopped', 'boost', 'early', 'robotLines']);
@@ -35,6 +39,8 @@ export const VERDICT = Object.freeze({
   family: 'Family payments do not add up',
   statement: 'Bank and ledger apart',
   bank: 'Confirmed, but no bank line',
+  outside: 'Changed outside the app',
+  backup: 'No backup last night',
   twoOpen: 'Two contributions open for one request',
   stopped: 'Stopped contribution not finished',
   boost: 'Help to finish does not add up',
@@ -45,6 +51,7 @@ export const VERDICT = Object.freeze({
 export const FINE = Object.freeze({
   ledger: 'The ledger matches the records', credit: 'Credit adds up', paidMarks: 'Paid marks have money', family: 'Family payments add up',
   statement: 'Bank and ledger agree', bank: 'Confirmed payments are in the bank',
+  outside: 'No record changed outside the app', backup: 'The backup ran last night',
 });
 /** The quiet checks in a few words, for the "fine" fold. */
 export const QUIET_WORDS = Object.freeze({ twoOpen: 'one contribution per request', stopped: 'stopped contributions', boost: 'Help to finish', early: 'Early help', robotLines: 'bank lines Claude set aside' });
@@ -58,8 +65,10 @@ export const NOTE = Object.freeze({
   paidMarks: 'Payment undone or never confirmed? The contribution is owed again.',
   family: 'The family keeps what they received. Ask a developer first.',
   parts: 'A super admin counts them again in Other tools, below.',
-  statement: '',
+  statement: 'Each side must be R50 or less.',
   bank: 'Not in the bank? Undoing it needs a second admin.',
+  outside: 'Ask who made this change and why.',
+  backup: 'Tell the owner today.',
   twoOpen: 'Close the extra contribution, or ask a developer.',
   stopped: 'The app tries again by itself. Do not pay the family.',
   boost: 'Only the app changes it: ask a developer, never by hand.',
@@ -79,8 +88,10 @@ export const WHAT_TO_DO = Object.freeze({
   // 2.55.13: a family paid more than its contribution collected now (usually a payment undone after the family was paid).
   paidOut: 'Open the support request and the contribution (Money): which payment was undone after the family was paid? The family keeps what they received. Tell the owner: the gap is covered by the fund or by members who still owe that contribution. Ask a developer before changing anything.',
   parts: 'A super admin: Other tools (super admin), at the end of this page, Part payments: type the member number and tap Check part payments. It counts them again from the confirmed payments and saves only after you look. A payment undone by hand: ask a developer.',
-  statement: 'Open the statement in Money, Bank and fixes: it shows what makes up the gap, line by line, by what you must do. If its lines are not saved, upload the statement there.',
+  statement: 'The bank has money the app does not have, or the app has money the bank does not have. Each side must be R50 or less: R1,000 each way is not R0. Open the statement in Money, Bank and fixes: it shows what makes up the gap, line by line, by what you must do. If its lines are not saved, upload the statement there.',
   bank: 'On the statement they are under Confirm, Match or Put right, or tied by the app. If one is not there, ask the member for the slip. Undo it only with a second admin. "Claude saw it on the statement": find it on the bank statement, then use its row in Approvals. On a confirmed payment one full admin taps Accept and a different full admin taps Confirm; on a payment still waiting for a check, tap Yes. Not seen takes the mark off.',
+  outside: 'These records were changed straight in the database, not in the app, so no second admin saw it and the activity log may not say it. Ask who made this change and why. If nobody knows, tell the owner today. A change stays on this list for 7 days.',
+  backup: 'Tell the owner: open the backup script in Google Apps Script, look at its last runs, and run it once by hand. A super admin sees the last backup in More, App health.',
   twoOpen: 'Close the extra contribution, or ask a developer.',
   stopped: 'The app tries again by itself. If it is still here tomorrow, open the members named, and ask a developer. Do not pay the family.',
   robotLines: 'Claude saved these bank lines as dealt with, with a reason from the list. Look at each on the bank statement and save it yourself if it is right.',
@@ -106,6 +117,7 @@ export function itemGo(id, c) {
   if (id === 'statement') return /money-out bank line/.test(text) ? { label: 'Write them down', to: 't-moneyOut' } : { label: 'Open the statement', go: 'bankgap' };
   if (id === 'bank') return /probably on bank line/i.test(text) || !bps.length ? { label: 'Open the statement', go: 'bankgap', tab: 'find' } : { label: `Open ${bps[0]}`, bp: bps[0] };
   if (id === 'ledger') return { label: 'Open the ledger', go: 'ledger' };
+  if (id === 'backup') return null;
   if (id === 'robotLines') return { label: 'Open Totals and Excel', go: 'reconcile' };
   if (bps.length === 1 && (MEMBER.includes(id) || id === 'collected')) return { label: `Open ${bps[0]}`, bp: bps[0] };
   if (id === 'paidOut') return { label: 'Open Families to pay', go: 'topay' };
@@ -138,8 +150,7 @@ const cut = (t, n) => (t.length <= n ? t : `${t.slice(0, n).replace(/\s+\S*$/, '
 const found = (c) => c.cases || (c.items || []).map((text) => ({ text }));
 
 /**
- * One line from its checks (pure): { id, ids, status ('fail' | 'unchecked' | 'ok'), count, amount (rand, 0: none), said (the amount
- * is in the verdict), items (shown, at most
+ * One line from its checks (pure): { id, ids, status ('fail' | 'unchecked' | 'ok'), count, amount (rand, 0: none), items (shown, at most
  * MAX_SHOWN), more (not shown), verdict, note, go (the closed row's one button), checks }.
  */
 export function lineOf(id, checks) {
@@ -147,11 +158,12 @@ export function lineOf(id, checks) {
   const all = bad.flatMap((c) => found(c).map((x) => itemOf(c.id, x)));
   const count = bad.reduce((t, c) => t + Number(c.count || 0), 0), items = all.slice(0, MAX_SHOWN), more = Math.max(0, count - items.length);
   const st = bad.find((c) => c.id === 'statement');
-  const amount = id === 'bank' ? bad.flatMap((c) => found(c)).reduce((t, x) => t + payAmount(x.text), 0) : st && Number.isFinite(Number(st.gap)) ? Math.abs(Number(st.gap)) / 100 : 0;
+  const amount = id === 'bank' ? bad.flatMap((c) => found(c)).reduce((t, x) => t + payAmount(x.text), 0) : 0;
   const note = id === 'family' && !bad.some((c) => c.id === 'paidOut') && bad.some((c) => c.id === 'parts') ? NOTE.parts : NOTE[id] || '';
-  // Example B of the review: "Bank and ledger R1,192.90 apart", the amount in the verdict (said once).
-  const said = id === 'statement' && amount > 0, verdict = said ? `Bank and ledger ${R(amount)} apart` : VERDICT[id] || (checks[0] && checks[0].title) || id;
-  return { id, ids: checks.map((c) => c.id), status, count, amount, said, items, more, verdict, note: status === 'fail' ? greyLine(note, more) : '', go: lineGo(id, items, count), checks };
+  // Example B of the review: the amounts in the verdict. 2.103.0: both sides; a check saved before 2.103.0 has only what was left when one
+  // side was taken off the other, so its amount is not shown any more.
+  const verdict = sidesOf(st) || VERDICT[id] || (checks[0] && checks[0].title) || id;
+  return { id, ids: checks.map((c) => c.id), status, count, amount, items, more, verdict, note: status === 'fail' ? greyLine(note, more) : '', go: lineGo(id, items, count), checks };
 }
 /** The grey line: "N more not shown." first when the list is cut (15 words at most). */
 export const greyLine = (note, more) => [more ? `${more} more not shown.` : '', note].filter(Boolean).join(' ');
@@ -195,30 +207,42 @@ export function fineList(k) {
 }
 
 /** "Confirmed, but no bank line · R215.00", for To do's and Money's one line (pure). */
-export const lineText = (l) => [l.verdict, l.amount && !l.said ? R(l.amount) : ''].filter(Boolean).join(' · ');
+export const lineText = (l) => [l.verdict, l.amount ? R(l.amount) : ''].filter(Boolean).join(' · ');
 
 /* ---------- To do's line and Money's Checks row (were in nightcheck.js) ---------- */
 
 /**
  * 2.56.0 (the owner, 23 Dec 2026: "the red money check banner is a bit in your face"): the checks that are serious enough for a small
- * red badge: a family paid more than was collected, the ledger or a member's credit not adding up. Everything else is a calm row.
+ * red badge: a family paid more than was collected, the ledger or a member's credit not adding up. Everything else is a calm row. 2.103.0: and a
+ * record changed outside the app, and a night with no backup.
  */
-export const SERIOUS = Object.freeze(['paidOut', 'ledger', 'credit']);
+export const SERIOUS = Object.freeze(['paidOut', 'ledger', 'credit', 'outside', 'backup']);
 /** Cents as "R1,344.30". */
 const rands = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
 /**
- * The line on the first screen (pure): { text, red, serious, go, tab, count, gap?, gapTo? } from the last check (adminMoneyCheck; null
+ * 2.103.0: the statement check's two sides in 8 words or fewer (pure), '' when it did not save them. Both sides within R50: what is red
+ * is the whole difference, made of lines that are explained or parked.
+ */
+function sidesOf(st) {
+  const s = st && st.sides;
+  if (!s) return '';
+  return s.bankMore > 5000 || s.appMore > 5000 ? `The bank has ${rands(s.bankMore)} more, the app ${rands(s.appMore)}` : `Bank and app ${rands(st.gap)} apart, all explained`;
+}
+/**
+ * The line on the first screen (pure): { text, red, serious, go, tab, count, sides?, gapTo?, at? } from the last check (adminMoneyCheck; null
  * when it has never run). red: something to look at (a line failed or a check could not run); serious: one of SERIOUS found something.
  * 2.92.6: it always opens Checks on all records ('fixmoney'), at the failing line when only one failed (tab: its row key); count is the
  * number of lines that failed (as Checks shows them), and of checks that could not run.
  */
 export function moneyLine(c) {
   if (!c) return { text: 'Not run yet. It runs every night.', red: false, serious: false, go: 'fixmoney', tab: '', count: 0 };
-  const when = c.day ? ` (${fmtDate(c.day) || c.day})` : ''; // 2.56.1: "Mon, 21 Dec", never 2026-12-21
+  // 2.56.1: "Mon, 21 Dec", never 2026-12-21. 2.103.0: with the time, so two admins with different numbers see which is newer.
+  const at = fmtWhen(c.at) || fmtDate(c.day) || c.day || '', when = at ? ` (${at})` : '';
   const k = checkLines(c), bad = (c.checks || []).filter((x) => x.status === 'fail'), count = k.bad.length + k.unchecked.length;
-  // 2.90.0: gap, the last statement's gap in rand, for the Money tab. The quick wins: and which statement it is about (its last day).
+  // 2.90.0: the last statement's difference, for the Money tab (2.103.0: both sides). The quick wins: and which statement it is about (its
+  // last day), and when it was checked.
   const st = bad.find((x) => x.id === 'statement'), to = st && (/^\d{4}-\d\d-\d\d to (\d{4}-\d\d-\d\d)/.exec(String((st.items || [])[0] || '')) || [])[1];
-  const gap = st && Number.isFinite(Number(st.gap)) ? { gap: rands(st.gap), ...(to ? { gapTo: fmtDate(to) || to } : {}) } : {};
+  const gap = sidesOf(st) ? { sides: sidesOf(st), at, ...(to ? { gapTo: fmtDate(to) || to } : {}) } : {};
   if (count) {
     const serious = bad.some((x) => SERIOUS.includes(x.id)), one = k.bad.length === 1 && !k.unchecked.length ? k.bad[0] : null;
     return { text: `${one ? lineText(one) : `${count} ${count === 1 ? 'thing' : 'things'} to look at`}${when}`, red: true, serious, go: 'fixmoney', tab: one ? lineKey(one.id) : '', count, ...gap };

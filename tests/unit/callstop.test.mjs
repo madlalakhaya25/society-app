@@ -71,7 +71,7 @@ const total = () => Math.round(list('members').reduce((t, m) => t + m.credit, 0)
 const full = () => withFullCredit(list('members').map((m) => structuredClone(m)), list('credits'));
 /** What the nightly checks say about these records: the ids that are not ok, with why. */
 const checks = () => moneyChecks({ society: docs[S], members: full(), payments: list('payments'), ledger: list('ledger'), requests: list('requests'), calls: list('calls'), boosts: list('boosts'),
-  others: [], deposits: [], statementLines: [], statements: [], outBookings: [], bankOut: [] }, { now: NOW }).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${(c.items || []).join('; ')}`);
+  others: [], deposits: [], statementLines: [], statements: [], outBookings: [], bankOut: [], outside: { on: true, count: 0, list: [] }, backup: { at: new Date(NOW) } }, { now: NOW }).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${(c.items || []).join('; ')}`);
 const see = () => cs.adminStopCall(as(A, { no: 'C-0005', op: 'see' })), ask = (email = A) => cs.adminStopCall(as(email, { no: 'C-0005', op: 'ask', reason: 'Approved by mistake' }));
 const approve = (no, email = B) => adminFixDecide(as(email, { no, decision: 'confirmed' }));
 const stopIt = async () => approve((await ask()).no);

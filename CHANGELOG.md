@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.103.0] - 2026-12-27
+
+**The nightly check and the Money page say what is true.** Money the bank had and the app did not, and money the app had and the bank did not, used to
+be taken off each other: R1,000 each way read as "R0.00 apart" and passed. No payment, contribution, hold, credit or ledger entry changes. Admins only.
+
+### Changed
+- **Bank and app: both sides.** Bank and fixes, the Money page, To do and Checks now say "The bank has R… more, the app R…". The nightly check is
+  called "Bank and ledger: each side within R50" and fails when either side is over R50 (the owner, 27 Dec 2026). What failed before still fails:
+  more than R50 apart is red even when every line of it is explained. When it fails it always lists the groups to fix.
+  - Two lines that go opposite ways are never taken off each other, not even inside one group. A bank line and the payment it looks like count as one.
+  - A statement with no saved lines keeps the old check: one difference, within R50.
+- **The time of the check** is on the Money page and To do's line ("checked Mon, 21 Dec, 00:00"), so two admins who see different numbers know which is
+  newer. A check saved before this version does not show its old number there; "Run it now" gives the new ones.
+- **A backup is late after 36 hours** (one missed night), not 2 days: on Storage and backups and in To do.
+
+### Added
+- **"Changed outside the app"**: the nightly check fails when a record was changed straight in the database in the last 7 days, and says which record and
+  when. Ask who made this change and why. The database keeps the list (what was changed, how, when, and the database role: never what the record
+  holds). It never stops or changes a write. If the list cannot be read, the check says "could not check".
+- **"No backup last night"**: every full admin sees it in the nightly check. Before, only super admins did, after 2 days.
+- Both have the small red badge in To do.
+
 ## [2.102.0] - 2026-12-27
 
 **"We may already have this payment"** (the owner, 27 Dec 2026: "when we record and then when the member uploads the same payment, we should not

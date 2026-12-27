@@ -12,7 +12,7 @@
 // 2.90.0: it is part 2 of Money > Bank and fixes, "Checks on all records"; every row, step and call is the same.
 // 2.92.6, checks made simple (the owner, 26 Dec 2026: the check drop-downs are "too information centric... the way it's displayed is
 // tedious"): the one page for the checks. Its head says when the nightly check last ran, with Run it now (the Nightly check page is
-// folded in here; its old name opens this page). The 14 nightly checks show as 6 lines (checklines.js): closed, what is wrong, the
+// folded in here; its old name opens this page). The nightly checks show as a few lines (checklines.js): closed, what is wrong, the
 // count, the amount and one button; opened, one line per thing found, each with its own button, and its facts behind "Facts". The
 // checks that passed are one line, "11 of 14 fine"; the five quiet checks show only when they fail. The usedLine and holdChain repairs
 // did their work: their rows are hidden here (the server keeps them, and anything of theirs waiting is in Approvals). Other tools (More,
@@ -117,8 +117,8 @@ function paint(o, mc, openKey) {
   }));
 }
 
-/** A line's amount ("R215"), when it has one not said in the verdict, next to its one button (the verdict stays two lines at 320 px). */
-const amountWords = (l) => (l.amount && !l.said ? R(l.amount) : '');
+/** A line's amount ("R215"), when it has one, next to its one button (the verdict stays two lines at 320 px). */
+const amountWords = (l) => (l.amount ? R(l.amount) : '');
 /**
  * One nightly check line that failed (example A of the review). Closed: what is wrong, the count and the amount, and its one button
  * (it lands on the thing, or "See the N" opens the line). Opened: one line per thing found, each with its own button and its facts

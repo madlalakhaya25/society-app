@@ -16,6 +16,8 @@ import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import { runMoneyCheck } from '../../supabase/functions/api/lib/nightcheck.js';
 import { boostMineLine } from '../../web/member/memberux.js';
 
+/** The nightly check, on a night the backup ran (2.103.0: it checks that too). */
+const nightCheck = () => { docs['societies/demo/stats/storage'] = { backupAt: new Date() }; return runMoneyCheck('demo'); };
 const S = 'societies/demo', DAY = 864e5, ago = (d) => new Date(Date.now() - d * DAY);
 const today = () => new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
 const bpOf = (n) => `BP-${String(n).padStart(4, '0')}`;
@@ -57,7 +59,7 @@ const stop = async () => {
   return { q, r: (await adminFixDecide(as('one', { no: q.no, decision: 'confirmed' }))).result };
 };
 /** The nightly money checks that are not ok (the bank ones have no statement here). */
-const checks = async () => (await runMoneyCheck('demo')).checks.filter((c) => ['boost', 'credit', 'early', 'stopped', 'calls', 'parts', 'ledger'].includes(c.id) && c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
+const checks = async () => (await nightCheck()).checks.filter((c) => ['boost', 'credit', 'early', 'stopped', 'calls', 'parts', 'ledger'].includes(c.id) && c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
 
 test('one payment helped both families: only the stopped family\'s help goes back, to the cent, and once', async () => {
   setup(); await startBoth();

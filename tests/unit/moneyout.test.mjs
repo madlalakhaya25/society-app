@@ -253,7 +253,7 @@ test('check, ask, the asker and the suggester refused, then approved by a differ
 
 test('Fix the money: full admins see failed checks and waiting fixes; super admins also see each fix\'s count; Claude cannot', async () => {
   await saved();
-  docs[`${S}/stats/moneyCheck`] = { at: new Date(), passed: 7, failed: 1, unchecked: 0, checks: [{ id: 'statement', title: 'The ledger matches the last bank statement (within R50)', status: 'fail', count: 1, items: ['2026-11-03 to 2026-12-20: R1192.90 apart'] }, { id: 'fee', title: 'Fees', status: 'ok', count: 0, items: [] }] };
+  docs[`${S}/stats/moneyCheck`] = { at: new Date(), passed: 7, failed: 1, unchecked: 0, checks: [{ id: 'statement', title: 'Bank and ledger: each side within R50', status: 'fail', count: 1, items: ['2026-11-03 to 2026-12-20: R1192.90 apart'] }, { id: 'fee', title: 'Fees', status: 'ok', count: 0, items: [] }] };
   const sup = await adminFixMoney(as(OWNER, {}));
   assert.strictEqual(sup.super, true);
   const out = sup.tools.find((t) => t.id === 'moneyOut');

@@ -8,8 +8,8 @@ import { beadIcon } from './beads.js';
 
 /** "today", "1 day ago", "5 days ago" (pure). */
 export const daysAgo = (d) => (d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`);
-/** "Last backup: 5 days ago" (pure); no backup known: "No backup found". */
-export const backupWords = (b) => (b && b.at ? `Last backup: ${daysAgo(b.days)}` : 'No backup found');
+/** "Last backup: 5 days ago" (pure); 2.103.0: in hours for the first 2 days ("41 hours ago": one missed night); none known: "No backup found". */
+export const backupWords = (b) => (b && b.at ? `Last backup: ${b.late && b.hours && b.hours < 48 ? `${b.hours} hours ago` : daysAgo(b.days)}` : 'No backup found');
 
 /** One line per number, the number on the right (a long label wraps, the number stays readable at 320 px); red: bad. */
 const rows = (list) => `<div class="strows">${list.filter((r) => r[1] !== '').map(([l, v, bad]) => `<div class="urow"><span>${esc(l)}</span><b${bad ? ' class="stbad"' : ''}>${esc(v)}</b></div>`).join('')}</div>`;
@@ -40,7 +40,7 @@ export async function storageInto(box) {
   box.innerHTML = storageHtml(s);
 }
 
-/** To do (super admins): a red row when the last nightly backup is more than 2 days old (adminAlerts' backup). '' otherwise (pure). */
+/** To do (super admins): a red row when the last nightly backup is more than 36 hours old (adminAlerts' backup). '' otherwise (pure). */
 export function backupLineHtml(a) {
   const b = a && a.backup;
   if (!b || !b.late) return '';

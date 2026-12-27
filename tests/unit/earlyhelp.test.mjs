@@ -20,6 +20,8 @@ import { memberCreditLine } from '../../supabase/functions/api/lib/reads.js';
 import { advanceFigures } from '../../supabase/functions/api/lib/advance.js';
 import * as robot from '../../supabase/functions/api/lib/robot.js';
 
+/** The nightly check, on a night the backup ran (2.103.0: it checks that too). */
+const nightCheck = () => { docs['societies/demo/stats/storage'] = { backupAt: new Date() }; return runMoneyCheck('demo'); };
 const S = 'societies/demo', DAY = 864e5, ago = (d) => new Date(Date.now() - d * DAY), limit = 15000;
 const bpOf = (n) => `BP-${String(n).padStart(4, '0')}`;
 let docs;
@@ -29,7 +31,7 @@ const me = (bp, data) => ({ auth: { uid: 'm', token: { role: 'member', sid: 'dem
 const member = (bp) => docs[`${S}/members/${bp}`];
 const boost = (no) => docs[`${S}/boosts/${no}`];
 const lines = (bp) => member(bp).creditLog.map((e) => [e.amount, e.reason]);
-const checksFail = async () => (await runMoneyCheck('demo')).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
+const checksFail = async () => (await nightCheck()).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
 const ON = { op: 'on', why: 'WhatsApp poll, 21 December: most voted yes' };
 
 /**

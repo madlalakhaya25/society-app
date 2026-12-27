@@ -17,6 +17,8 @@ import { adminRefundPrepare, adminRefundPaid } from '../../supabase/functions/ap
 import { runMoneyCheck } from '../../supabase/functions/api/lib/nightcheck.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 
+/** The nightly check, on a night the backup ran (2.103.0: it checks that too). */
+const nightCheck = () => { docs['societies/demo/stats/storage'] = { backupAt: new Date() }; return runMoneyCheck('demo'); };
 const S = 'societies/demo', DAY = 864e5, HOUR = 36e5, ago = (d) => new Date(Date.now() - d * DAY), limit = 15000;
 const bpOf = (n) => `BP-${String(n).padStart(4, '0')}`;
 let docs;
@@ -24,7 +26,7 @@ const admin = (data, email = 'one@test.local') => ({ auth: { uid: 'a', token: { 
 const adm = (n, more = {}) => ({ name: `Admin ${n}`, email: `${n}@test.local`, role: 'full', active: true, popiaAt: ago(30), popia: { version: '1', acceptedAt: ago(30) }, ...more });
 const member = (bp) => docs[`${S}/members/${bp}`];
 const pay = (no) => docs[`${S}/payments/${no}`];
-const checks = async () => Object.fromEntries((await runMoneyCheck('demo')).checks.map((c) => [c.id, c]));
+const checks = async () => Object.fromEntries((await nightCheck()).checks.map((c) => [c.id, c]));
 const logs = (action) => Object.entries(docs).filter(([k, v]) => k.startsWith(`${S}/log/`) && v.action === action).map(([, v]) => v.details);
 
 /**

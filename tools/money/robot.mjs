@@ -103,7 +103,7 @@
 //       checked again there, and a different full admin approves. A row already sent (in any status, a dropped one too) is
 //       left as it is. You can never apply, approve, move, undo or drop anything.
 //
-// Money out from the bank statement (2.41.0): the nightly check "The ledger matches the last bank statement" is apart when money left
+// Money out from the bank statement (2.41.0): the nightly check "Bank and ledger: each side within R50" fails when money left
 // the bank and was never booked in the ledger (society costs, bank charges, a bank fee on a payment to a family).
 //   node tools/money/robot.mjs book-out rows.json [--dry-run]
 //       rows.json: [{ "kind": "cost", "line": { "d": "2026-12-03", "out": 400, "fee": 0, "bal": 12345.67, "desc": "..." }, "amount": 400,
@@ -475,7 +475,7 @@ async function gap(id) {
   const r = await call('adminBankGap', id ? { id } : {});
   const g = r.gap;
   if (!g) { console.log('No bank statement saved yet: an admin saves it in Money > Bank vs app (PDF or the CSV from Capitec).'); return; }
-  console.log(JSON.stringify({ statement: g.id, head: g.head && g.head.text, groups: g.groups.map((x) => ({ id: x.id, title: x.title, count: x.count, net: x.net, fix: x.fix })),
+  console.log(JSON.stringify({ statement: g.id, head: g.head && g.head.text, sides: g.sides, groups: g.groups.map((x) => ({ id: x.id, title: x.title, count: x.count, net: x.net, fix: x.fix })),
     likely: g.ties.filter((t) => t.tier === 'likely').map(({ keys, payNos, bps, why, strong }) => ({ keys, payNos, bps, why, strong })),
     yourSuggestions: (r.suggest || []).map(({ keys, payNos, why }) => ({ keys, payNos, why })) }, null, 2));
 }

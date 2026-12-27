@@ -22,6 +22,8 @@ import { advanceFigures } from '../../supabase/functions/api/lib/advance.js';
 import { undoPlan } from '../../supabase/functions/api/lib/rules.js';
 import { canRead } from '../../supabase/functions/api/lib/reads.js';
 
+/** The nightly check, on a night the backup ran (2.103.0: it checks that too). */
+const nightCheck = () => { docs['societies/demo/stats/storage'] = { backupAt: new Date() }; return runMoneyCheck('demo'); };
 const S = 'societies/demo', DAY = 864e5, ago = (d) => new Date(Date.now() - d * DAY), limit = 15000;
 const bpOf = (n) => `BP-${String(n).padStart(4, '0')}`;
 let docs;
@@ -66,7 +68,7 @@ function ahead(n, amount) {
   Object.assign(member(bp), { credit: amount, creditLog: [{ amount, reason: `Paid R${amount} in advance (${no})`, ref: no, by: 'Admin two', at }] });
 }
 const startIt = async () => { await adminBoost(admin(ON)); return adminBoost(admin({ op: 'start', no: 'C-0001' }, 'two@test.local')); };
-const checksFail = async () => (await runMoneyCheck('demo')).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
+const checksFail = async () => (await nightCheck()).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
 
 /* ---------- the rules, pure ---------- */
 

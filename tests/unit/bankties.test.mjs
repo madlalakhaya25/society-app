@@ -125,7 +125,8 @@ test('the screen: the headline and the groups add up to the gap; Claude reads nu
   const g = r.gap;
   assert.strictEqual(g.sum, g.apart);
   assert.strictEqual(g.groups.reduce((t, x) => t + x.net, 0), g.apart);
-  assert.match(g.head.text, /^Bank R[\d,]+\.\d\d · App R[\d,]+\.\d\d · R[\d,]+\.\d\d to explain$/);
+  assert.match(g.head.text, /^The bank has R[\d,]+\.\d\d more, the app has R[\d,]+\.\d\d more · Bank R[\d,]+\.\d\d · App R[\d,]+\.\d\d$/); // 2.103.0: both sides
+  assert.strictEqual(g.sides.bankMore - g.sides.appMore + g.sides.explained, g.apart);
   assert.deepStrictEqual(r.statements.map((x) => [x.id, x.lines]), [['2026-12-01_2026-12-20', 5], ['2026-11-01_2026-11-30', 0]]);
   assert.ok(g.groups.find((x) => x.id === 'outBank'), 'the R400 transfer is money out not in the ledger');
   const rb = await asRobot('adminBankGap', {});

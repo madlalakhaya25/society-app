@@ -37,7 +37,7 @@ const stopIt = async () => { const r = await fix((await cs.adminStopCall(as(A, {
 const bank = async () => structuredClone({ gap: await adminBankGap(as(B, {})), batches: await adminCashBatches(as(B, {})),
   saved: Object.fromEntries(['statementLines', 'bankLines', 'deposits', 'cashBatches', 'payerMemory', 'payers', 'bankStatements', 'others', 'ledger'].map((c) => [c, list(c)])) });
 const checks = () => moneyChecks({ society: docs[S], members: withFullCredit(list('members').map((m) => structuredClone(m)), list('credits')), payments: list('payments'), ledger: list('ledger'), requests: list('requests'), calls: list('calls'), boosts: list('boosts'),
-  others: list('others'), deposits: list('deposits'), statementLines: list('statementLines'), statements: docs[`${S}/stats/statements`].list, bankStatements: list('bankStatements'), bankLines: list('bankLines'), payerMemory: list('payerMemory'), outBookings: [], bankOut: [] }, { now: NOW }).checks;
+  others: list('others'), deposits: list('deposits'), statementLines: list('statementLines'), statements: docs[`${S}/stats/statements`].list, bankStatements: list('bankStatements'), bankLines: list('bankLines'), payerMemory: list('payerMemory'), outBookings: [], bankOut: [], outside: { on: true, count: 0, list: [] }, backup: { at: new Date(NOW) } }, { now: NOW }).checks;
 /** The nightly checks that are not ok, without the two that list what is still to be found in the bank. */
 const bad = () => checks().filter((c) => c.status !== 'ok' && !['statement', 'bank'].includes(c.id)).map((c) => `${c.id}: ${JSON.stringify(c.items)}`);
 const unseen = () => notSeenInBank({ payments: list('payments'), deposits: list('deposits'), statementLines: list('statementLines') }, NOW).payments.map((p) => p.no).sort();

@@ -41,6 +41,8 @@ function clean() {
     deposits: [],
     statementLines: [{ key: 'L0123456789abcdef', d: '2026-12-01', amount: 205, payNos: ['P-0001', 'P-0002'], by: 'Admin A' }, { key: 'L00000000000000aa', d: '2026-12-02', amount: 100, payNos: ['P-0003'], by: 'Admin A' }],
     statements: [{ from: '2026-12-01', to: '2026-12-10', opening: 1000, closing: 1305 }],
+    outside: { on: true, count: 0, list: [] }, // 2.103.0: nothing changed outside the app
+    backup: { at: at('2026-12-19') }, // 2.103.0: last night's backup ran
   };
 }
 const run = (d, o = {}) => moneyChecks(d, { now: NOW, ...o });
@@ -81,6 +83,10 @@ test('money check: each check finds its own break, with record numbers and no na
     // 2.55.8: early help says BP-0102 has R20 kept for Help to finish, but the credit history has no line that kept it.
     ['early', (d) => { d.members[1].early = { left: 20, marks: [{ pay: 'P-0002', amount: 20, left: 20, gave: {}, back: 0, fams: [] }] }; },
       ['BP-0102 P-0002: R20 kept, the credit history shows R0']],
+    // 2.103.0: a record changed straight in the database, and one of the society itself; the times are South African.
+    ['outside', (d) => { d.outside = { on: true, count: 1, list: [{ at: '2026-12-18T12:05:00Z', op: 'UPDATE', path: 'societies/demo/members/BP-0101' }] }; }, ['Changed 2026-12-18 at 14:05: record members/BP-0101']],
+    // 2.103.0: the last backup is 58 hours old: at least one night was missed.
+    ['backup', (d) => { d.backup = { at: new Date('2026-12-17T00:00:00Z') }; }, ['No backup since 2026-12-17 at 02:00']],
   ];
   assert.deepStrictEqual(cases.map((c) => c[0]).sort(), CHECKS.map((c) => c.id).sort(), 'every check is broken once');
   for (const [id, breakIt, items] of cases) {
@@ -120,7 +126,18 @@ test('money check: a check whose records could not be read, or that breaks while
   const r2 = run(d);
   assert.deepStrictEqual(r2.checks.filter((c) => c.status === 'unchecked').map((c) => c.id), ['collected', 'paidOut', 'parts', 'twoOpen', 'stopped']);
   assert.strictEqual(byId(r2).twoOpen.note, 'Could not check: something went wrong while checking.');
-  assert.match(logLine(r2), /^9 of 14 checks passed\. Could not check: What each contribution collected matches the money for it; No family was paid more than was collected; Part payments match confirmed payments; One contribution per support request; Nothing is left on a stopped contribution$/);
+  assert.match(logLine(r2), /^11 of 16 checks passed\. Could not check: What each contribution collected matches the money for it; No family was paid more than was collected; Part payments match confirmed payments; One contribution per support request; Nothing is left on a stopped contribution$/);
+});
+
+test('2.103.0: changed outside the app: a list that is not kept is "could not check"; more than 50 are still counted; backups: 36 hours', () => {
+  const o = (outside) => byId(run({ ...clean(), outside })).outside, b = (at2) => byId(run({ ...clean(), backup: { at: at2 } })).backup;
+  for (const w of [null, undefined, { on: false, count: 0, list: [] }]) assert.strictEqual(o(w).status, 'unchecked');
+  assert.strictEqual(byId(run(clean(), { missing: ['outside', 'backup'] })).backup.status, 'unchecked');
+  const x = (op, path) => ({ at: '2026-12-18T22:30:00Z', op, path });
+  const many = o({ on: true, count: 73, list: Array.from({ length: 50 }, () => x('INSERT', 'societies/demo/fixes/F-0001')) });
+  assert.deepStrictEqual([many.status, many.count, many.items.length, many.items[0]], ['fail', 73, MAX_ITEMS, 'Added 2026-12-19 at 00:30: record fixes/F-0001']);
+  assert.strictEqual(o({ on: true, count: 1, list: [x('DELETE', 'societies/demo')] }).items[0], 'Deleted 2026-12-19 at 00:30: record societies/demo');
+  assert.deepStrictEqual([b(new Date(NOW - 36 * 36e5)).status, b(new Date(NOW - 36 * 36e5 - 1)).status, b(null).items], ['ok', 'fail', ['No backup found']]);
 });
 
 test('money check: at most 50 numbers are kept for one check; the count says how many there are', () => {

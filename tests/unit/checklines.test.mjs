@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.92.6, checks made simple: the 14 nightly checks as 6 lines on Checks on all records (web/admin/checklines.js), the one line on To do
+// 2.92.6, checks made simple: the nightly checks as a few lines on Checks (2.103.0: 16 checks, 8 lines) on all records (web/admin/checklines.js), the one line on To do
 // and Money (nightcheck.js moneyLine), Claude's seen marks and other money as rows in Approvals (aprows.js), and "Reject (recorded
-// twice)" gone. The checks themselves are unchanged. All data is invented.
+// twice)" gone. All data is invented.
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -10,17 +10,20 @@ import { LINES, QUIET, LINE_OF, lineKey, VERDICT, NOTE, WHAT_TO_DO, MAX_SHOWN, c
 import { moneyLine } from '../../web/admin/checklines.js';
 import { allItems, placeOf, pageCounts } from '../../web/admin/aprows.js';
 import { TOOLS, HIDDEN_TOOLS } from '../../web/admin/fixtext.js';
+import { fmtWhen } from '../../web/admin/format.js';
 
 const src = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 const ok = (id) => ({ id, title: id, status: 'ok', count: 0, items: [] });
 const bad = (id, more) => ({ id, title: id, status: 'fail', count: 1, items: ['x'], ...more });
 const BANK = [{ text: 'P-0440 R150 paid 2026-11-22: probably on bank line L1a2b3c (R300, 2026-11-23): R150 of it is not used by P-0441. Look at the slips, then use Bank lines', bps: ['BP-0101'], facts: [['Payment', 'P-0440 · R150']] },
   { text: 'P-0401 R65 paid 2026-11-02: confirmed but not seen in the bank', bps: ['BP-0103'], facts: [['Payment', 'P-0401 · R65']] }];
+/** 2.103.0: when the check ran, with the time, as the pages write it. */
+const AT = fmtWhen('2026-12-21T02:00:00Z');
 const night = (fails = {}) => ({ day: '2026-12-21', at: '2026-12-21T02:00:00Z', by: 'System', checks: CHECKS.map((c) => (fails[c.id] ? { ...bad(c.id), ...fails[c.id] } : ok(c.id))) });
 
-test('every one of the 14 checks shows under exactly one line; 6 lines, 5 quiet checks', () => {
-  assert.strictEqual(CHECKS.length, 14);
-  assert.strictEqual(LINES.length, 6);
+test('every one of the 16 checks shows under exactly one line; 8 lines, 5 quiet checks', () => {
+  assert.strictEqual(CHECKS.length, 16);
+  assert.strictEqual(LINES.length, 8);
   assert.deepStrictEqual([...QUIET].sort(), ['boost', 'early', 'robotLines', 'stopped', 'twoOpen']);
   const shown = [...LINES.flatMap(([, ids]) => ids), ...QUIET];
   assert.deepStrictEqual([...shown].sort(), CHECKS.map((c) => c.id).sort(), 'each check once');
@@ -43,14 +46,14 @@ test('the words: a verdict of 8 words or fewer; one grey line of 15 words or few
   assert.ok(wordCount(k.bad[0].note) <= 15);
 });
 
-test('all fine: no line to fix, one closed line "14 of 14 fine", the quiet checks named there', () => {
+test('all fine: no line to fix, one closed line "16 of 16 fine", the quiet checks named there', () => {
   const k = checkLines(night());
-  assert.deepStrictEqual([k.bad.length, k.passed, k.total, fineWords(k)], [0, 14, 14, '14 of 14 fine']);
-  assert.strictEqual(k.lines.length, 6, 'the quiet checks are not lines when they pass');
+  assert.deepStrictEqual([k.bad.length, k.passed, k.total, fineWords(k)], [0, 16, 16, '16 of 16 fine']);
+  assert.strictEqual(k.lines.length, 8, 'the quiet checks are not lines when they pass');
   assert.deepStrictEqual(fineList(k).slice(2, 4), ['Paid marks have money (3 checks)', 'Family payments add up (2 checks)']);
   assert.match(fineList(k).at(-1), /^5 quiet checks: /);
   const l = moneyLine(night());
-  assert.deepStrictEqual([l.red, l.text, l.go, l.count], [false, '14 of 14 fine (Mon, 21 Dec)', 'fixmoney', 0]);
+  assert.deepStrictEqual([l.red, l.text, l.go, l.count], [false, `16 of 16 fine (${AT})`, 'fixmoney', 0]);
 });
 
 test('example A: confirmed payments with no bank line, R215; each thing its own button, facts behind Facts; "Find them" opens the statement', () => {
@@ -65,16 +68,31 @@ test('example A: confirmed payments with no bank line, R215; each thing its own 
   assert.deepStrictEqual([m.red, m.go, m.tab, m.count, m.serious], [true, 'fixmoney', 'c-bank', 1, false], "To do's line opens Checks at the failing line");
 });
 
-test('example B: "Bank and ledger R1,192.90 apart"; the money-out line lands on Write them down', () => {
-  const st = { count: 2, gap: 119290, items: ['2026-11-03 to 2026-12-20: the bank went up R3500, the ledger up R4692.90: R1192.90 apart', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'] };
+test('example B: "The bank has R215.00 more, the app R1,407.90"; the money-out line lands on Write them down', () => {
+  const st = { count: 2, gap: -119290, sides: { bankMore: 21500, appMore: 140790, explained: 0 }, items: ['2026-11-03 to 2026-12-20: The bank has R215.00 more, the app has R1,407.90 more. The bank went up R3500, the ledger up R4692.90.', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'] };
   const l = checkLines(night({ statement: st })).bad[0];
-  assert.deepStrictEqual([l.verdict, l.said, l.go.label], ['Bank and ledger R1,192.90 apart', true, 'Open the statement']);
+  assert.deepStrictEqual([l.verdict, lineText(l), l.go.label], ['The bank has R215.00 more, the app R1,407.90', l.verdict, 'Open the statement']);
   assert.ok(wordCount(l.verdict) <= 8);
   assert.deepStrictEqual(l.items.map((x) => x.go.label), ['Open the statement', 'Write them down']);
   assert.deepStrictEqual(l.items[1].go, { label: 'Write them down', to: 't-moneyOut' });
   assert.strictEqual(l.items[1].sub, '', 'a direction in words is never a line: the button lands there');
   const m = moneyLine(night({ statement: st }));
-  assert.deepStrictEqual([m.text, m.gap, m.gapTo], ['Bank and ledger R1,192.90 apart (Mon, 21 Dec)', 'R1,192.90', 'Sun, 20 Dec']);
+  assert.deepStrictEqual([m.text, m.sides, m.gapTo, m.at], [`${l.verdict} (${AT})`, l.verdict, 'Sun, 20 Dec', AT]);
+  // R1,000 each way is R0 apart: both sides are said, never "R0.00". Both within R50 and still red: the explained lines.
+  const say = (x) => checkLines(night({ statement: { ...st, ...x } })).bad[0].verdict;
+  assert.strictEqual(say({ gap: 0, sides: { bankMore: 100000, appMore: 100000, explained: 0 } }), 'The bank has R1,000.00 more, the app R1,000.00');
+  assert.strictEqual(say({ gap: 29000, sides: { bankMore: 0, appMore: 0, explained: 29000 } }), 'Bank and app R290.00 apart, all explained');
+  // A check saved before 2.103.0, or a statement with no saved lines: no old net on the rows.
+  const old = moneyLine(night({ statement: { ...st, sides: undefined } }));
+  assert.deepStrictEqual([old.text, old.sides], [`Bank and ledger apart (${AT})`, undefined]);
+});
+
+test('2.103.0: a change outside the app and a missed backup are lines of their own, with a red badge on To do', () => {
+  const night1 = night({ outside: { count: 2, items: ['Changed 2026-12-20 at 14:05: record members/BP-0101', 'Deleted 2026-12-20 at 14:06: record fixes/F-0001'] } }), l = checkLines(night1).bad[0];
+  assert.deepStrictEqual([l.id, l.verdict, l.note, l.count], ['outside', 'Changed outside the app', 'Ask who made this change and why.', 2]);
+  assert.deepStrictEqual([moneyLine(night1).serious, moneyLine(night1).tab], [true, 'c-outside']);
+  const b = night({ backup: { items: ['No backup since 2026-12-19 at 02:14'] } });
+  assert.deepStrictEqual([checkLines(b).bad[0].verdict, moneyLine(b).serious, moneyLine(b).text], ['No backup last night', true, `No backup last night (${AT})`]);
 });
 
 test('example D and the groups: one member opens that member; paid marks and family payments group their checks; quiet checks only when they fail', () => {
@@ -85,10 +103,10 @@ test('example D and the groups: one member opens that member; paid marks and fam
   assert.strictEqual(k.bad[0].items[0].head, 'BP-0102 · Credit R150, its credit history adds up to R75');
   assert.deepStrictEqual(k.bad[1].go, { label: 'See the 3', open: true }, 'several things: the button opens the line');
   assert.strictEqual(k.bad[2].note, NOTE.parts, 'only part payments failed: the recount in Other tools');
-  assert.deepStrictEqual([k.passed, k.total, fineWords(k)], [9, 14, '9 of 14 fine']);
+  assert.deepStrictEqual([k.passed, k.total, fineWords(k)], [11, 16, '11 of 16 fine']);
   const m = moneyLine(night({ credit }));
   assert.ok(m.serious, 'credit stays a serious check (red badge)');
-  assert.strictEqual(moneyLine(night({ credit, early: {} })).text, '2 things to look at (Mon, 21 Dec)');
+  assert.strictEqual(moneyLine(night({ credit, early: {} })).text, `2 things to look at (${AT})`);
   const un = checkLines({ checks: [ok('ledger'), { id: 'bank', title: 'Confirmed payments seen in the bank', status: 'unchecked', count: 0, items: [] }] });
   assert.deepStrictEqual([un.unchecked, un.bad.length], [['Confirmed payments seen in the bank'], 0]);
   assert.strictEqual(moneyLine({ checks: un.lines.flatMap((l) => l.checks) }).red, true, 'a check that could not run is said');

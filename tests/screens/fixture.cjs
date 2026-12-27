@@ -268,9 +268,9 @@ const actions = {
   },
   adminCloseCall: { ok: true, kept: [] }, // 2.95.1: a contribution closed (nav.cjs: Back does not return to its page)
   adminApprovalOpen: { ok: true, key: 'undo:P-0421', slips: [{ payNo: 'P-0421', url: 'about:blank' }], lines: [{ key: 'L00000000000000bb', d: '2026-11-28', in: 75, bal: 1500, desc: 'MADE UP LINE BP-0106' }], facts: [['Copy of', 'P-0420']] },
-  // 2.92.6, checks made simple: the last nightly check in full (every check, passed or not; made-up numbers), drawn as 6 lines on Checks
+  // 2.92.6, checks made simple: the last nightly check in full (every check, passed or not; made-up numbers), drawn as a few lines on Checks
   // on all records, and what waits for a yes outside the inbox (Claude's seen marks, other money), rows in Approvals.
-  adminMoneyCheck: { ok: true, check: { day: '2026-12-21', at: '2026-12-21T02:00:00Z', by: 'System', passed: 11, failed: 3, unchecked: 0, counts: { payments: 120, members: 40, entries: 300 },
+  adminMoneyCheck: { ok: true, check: { day: '2026-12-21', at: '2026-12-21T02:00:00Z', by: 'System', passed: 13, failed: 3, unchecked: 0, counts: { payments: 120, members: 40, entries: 300 },
     checks: [
       ok('ledger', 'The money ledger matches payments, payouts, other money and refunds'),
       { id: 'credit', title: "Each member's credit adds up", status: 'fail', count: 1, items: ['BP-0102: credit R150, its credit history adds up to R75'],
@@ -278,12 +278,13 @@ const actions = {
       ok('calls', 'Contributions marked paid have the money behind them'), ok('fee', 'Joining fees marked paid have a confirmed payment'),
       ok('collected', 'What each contribution collected matches the money for it'), ok('paidOut', 'No family was paid more than was collected'),
       ok('parts', 'Part payments match confirmed payments'),
-      { id: 'statement', title: 'The ledger matches the last bank statement (within R50)', status: 'fail', count: 2, gap: 119290,
-        items: ['2026-11-03 to 2026-12-20: the bank went up R3500, the ledger up R4692.90: R1192.90 apart', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'],
+      { id: 'statement', title: 'Bank and ledger: each side within R50', status: 'fail', count: 2, gap: -119290, sides: { bankMore: 21500, appMore: 140790, explained: 0 },
+        items: ['2026-11-03 to 2026-12-20: The bank has R215.00 more, the app has R1,407.90 more. The bank went up R3500, the ledger up R4692.90.', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'],
         note: 'Statement 2026-11-03 to 2026-12-20.' },
       { id: 'bank', title: 'Confirmed payments seen in the bank', status: 'fail', count: 2, items: bankCases.map((c) => c.text), cases: bankCases, note: '1 of 2 is probably on a bank line already saved.' },
       ok('twoOpen', 'One contribution per support request'), ok('stopped', 'Nothing is left on a stopped contribution'), ok('boost', 'Help to finish adds up'),
       ok('early', 'Early help adds up'), ok('robotLines', 'Bank lines Claude saved as dealt with without a payment'),
+      ok('outside', 'No record changed outside the app'), ok('backup', 'Backup ran last night'), // 2.103.0
     ] } },
   adminWaitingMoney: { ok: true,
     seen: [{ no: 'P-0452', bp: 'BP-0108', amount: 75, paidOn: '2026-11-25', method: 'EFT', status: 'confirmed', from: '2026-11-03', to: '2026-12-20', step: 'accept' },
@@ -302,7 +303,7 @@ const actions = {
     checks: [{ id: 'bank', group: 'bank', title: 'Confirmed payments seen in the bank', count: 2, items: ['P-0440 R150 paid 2026-11-22: confirmed but not seen in the bank'],
       cases: [{ text: 'P-0440 R150 paid 2026-11-22: probably on bank line L1a2b3c (R300, 2026-11-23): R150 of it is not used by P-0441. Look at the slips, then use Bank lines', bps: ['BP-0101'], facts: [['Payment', 'P-0440 · R150'], ['Paid on', '2026-11-22'], ['Status', 'Confirmed'], ['Paid for', 'L-0006'], ['Kept as credit', 'R75'], ['The slip shows', 'R150'], ['Bank line', 'None linked']] },
         { text: 'P-0401 R65 paid 2026-11-02: confirmed but not seen in the bank', bps: ['BP-0103'], facts: [['Payment', 'P-0401 · R65'], ['Paid on', '2026-11-02'], ['Status', 'Confirmed'], ['Paid for', 'joining fee'], ['Bank line', 'None linked']] }] },
-    { id: 'statement', group: 'out', title: 'The ledger matches the last bank statement (within R50)', count: 2, items: ['2026-11-03 to 2026-12-20: the bank went up R3500, the ledger up R4692.90: R1192.90 apart', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'] }],
+    { id: 'statement', group: 'out', title: 'Bank and ledger: each side within R50', count: 2, items: ['2026-11-03 to 2026-12-20: The bank has R215.00 more, the app has R1,407.90 more. The bank went up R3500, the ledger up R4692.90.', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'] }],
     check: { at: '2026-12-21T02:00:00Z', passed: 8, failed: 1, unchecked: 0 },
     waiting: [{ no: 'F-0012', kind: 'bookOut', group: 'out', label: 'Money out from the bank statement, booked in the ledger', summary: 'Book R50 of money out in the ledger: 1 bank fee on a family\'s payment (C-0003, R50)', reason: 'Bank statement 3 Nov to 20 Dec', askedBy: 'Admin Two', at: '2026-12-21T07:00:00Z', mine: false }] },
   adminBookOut: (d) => (d.dryRun ? { ok: true, dryRun: true, later: 0, waiting: '', summary: 'Book R1,142.90 of money out in the ledger: 3 society costs (R1,100), bank charges for Dec 2026 (R42.90) · 1 not booked yet (by hand or waiting)',

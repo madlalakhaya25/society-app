@@ -124,8 +124,11 @@ export function hintRows(hints) {
 export const CHECK_ROW = Object.freeze({
   ledger: ['Ledger and records differ', 'The money ledger does not match a payment, a payment to a family, other money or a refund.', 'Open the money ledger', 'ledger'],
   // 2.56.0: the bank and the app over the last statement, explained group by group, is Bank vs app.
-  statement: ['The bank and the app do not agree', 'The bank and the money ledger did not go up by the same amount over the last bank statement.', 'Open the statement', 'bankgap'],
+  statement: ['The bank and the app do not agree', 'The bank has money the app does not have, or the app has money the bank does not have. Each side must be R50 or less.', 'Open the statement', 'bankgap'],
   bank: ['Payments not seen in the bank', 'These payments were confirmed, but no bank line is linked to them.', 'Open the statement', 'bankgap'],
+  // 2.103.0: about the records and the backup, with no page of their own to open.
+  outside: ['Changed outside the app', 'A record was changed straight in the database. Ask who made this change and why.', '', ''],
+  backup: ['No backup last night', 'The nightly backup did not run. Tell the owner today.', '', ''],
   // 2.92.4: Claude's notes are in This statement, Explained (Note kept), where each can be taken off.
   robotLines: ['Bank lines Claude set aside', 'Claude marked these bank lines as dealt with. An admin should look at them.', 'Open the notes', 'bankgap'],
   credit: ['Credit does not add up', 'A member\'s money paid ahead is not the same as their credit history.', 'Find the member', 'find'],
