@@ -13,7 +13,7 @@ export function lineAskHtml(x, b) {
   const lines = b.lines || [];
   const row = (l, i) => `<div class="laline"><p><b>${esc(fmtDate(l.d))} · ${esc(R(l.amount))}</b><br>${esc(l.desc)}<br><small class="muted">${esc(l.says)}</small></p>
     <${btn} class="btn alt sm" data-la="${i}" aria-label="This is its bank line: ${esc(fmtDate(l.d))}, ${esc(R(l.amount))}">This is its bank line</button></div>`;
-  const none = b.topUp ? '<p class="muted">Its line cannot be chosen here: two admins tie it in Bank and fixes.</p>' : `<p class="muted">No free line of ${esc(R(x.amount))} within 3 days of ${esc(fmtDate(x.paidOn))} fits this member.</p>`;
+  const none = b.topUp ? '<p class="muted">Its line cannot be chosen here: two admins tie it in Bank and app.</p>' : `<p class="muted">No free line of ${esc(R(x.amount))} within 3 days of ${esc(fmtDate(x.paidOn))} fits this member.</p>`;
   return `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">The bank line of ${esc(x.no)}</h2>
     <p>${esc(b.stop)}</p>${lines.length ? lines.map(row).join('') : none}
     <${btn} class="btn alt" id="ask-none" aria-expanded="false" aria-controls="ask-nw">No bank line: say why</button>

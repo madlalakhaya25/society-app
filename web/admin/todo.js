@@ -327,7 +327,7 @@ export function renderTodo() {
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
   const off = confirmOff(); // 2.103.0: no button for an admin who confirms no payment now: the plain sentence
-  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in Bank and fixes.</p>${off ? `<p class="msg infonote">${esc(off)}</p>` : `<button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button>`}</div>` : '';
+  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in Bank and app.</p>${off ? `<p class="msg infonote">${esc(off)}</p>` : `<button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button>`}</div>` : '';
   // 2.78.0: this admin's own payments wait for a different admin: one button to tell the others (waitfor.js).
   const waitBar = S.tab === 'payments' ? waitCard(waitingMine(list, S.me.email, aloneNow())) : '';
   const rejBar = S.tab === 'payments' ? rejectBar('pay') : ''; // 2.91.1: Reject several, under the list (the first payment stays where it was)

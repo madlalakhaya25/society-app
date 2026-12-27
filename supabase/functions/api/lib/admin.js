@@ -40,6 +40,7 @@ export * from './adminholdchain.js';
 export * from './adminbankrepair.js';
 export * from './adminmoneyout.js';
 export * from './adminbankgap.js'; // 2.56.0, Bank vs app
+export { adminBankEffect } from './bankeffect.js'; // 2.106.0, "If you do this" on a row of Bank and app
 export * from './adminolddeposits.js'; // 2.92.8, the old deposits list: each open one linked to its saved bank line, then retired
 export * from './admincash.js'; // 2.72.0, cash batches
 export { adminJoinFees, adminJoinFeesAsk } from './adminjoinfees.js'; // 2.101.0, joining fees groups

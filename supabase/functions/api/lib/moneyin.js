@@ -65,7 +65,7 @@ export function inCheck(r, f = {}) {
   const hand = (why) => ({ state: 'hand', why }), gone = (why) => ({ state: 'gone', why });
   const key = (((r && r.items) || [])[0] || {}).key, k = `bank line ${short(key)}`;
   const { line = null, lineTie = null, deps = [], others = [], payments = [], people = [] } = f;
-  if (!line) return hand(`${k} is not saved: upload the statement in Bank and fixes first`);
+  if (!line) return hand(`${k} is not saved: upload the statement in Bank and app first`);
   const mine = (others || []).find((o) => o && o.line === key && o.status !== 'rejected' && !o.reverses && !o.reversedBy);
   if (mine) return gone(`${k} is booked already (${mine.no})`);
   if (lineTie && lineTie.how === 'booked') return gone(`${k} is booked already${lineTie.other ? ` (${lineTie.other})` : ''}`);

@@ -34,9 +34,9 @@ export const HAND_TIED = 'This bank line is tied to money paid ahead that an adm
  * 2.101.0 (joinfees.js): what a person reads when a payment that is in a joining fees group is undone, topped up, tied or put in a cash
  * batch: it is taken out of the group first, by two admins like the group itself. '' when it is in none.
  */
-export const inGroup = (p, act) => (p && p.joinGroup ? `${p.no} is in the joining fees group ${p.joinGroup}. Take it out there first (Bank and fixes, Joining fees groups), then ${act}.` : '');
+export const inGroup = (p, act) => (p && p.joinGroup ? `${p.no} is in the joining fees group ${p.joinGroup}. Take it out there first (Bank and app, Joining fees groups), then ${act}.` : '');
 /** The same for a bank line's record (statementLines) that is in a group. */
-export const lineInGroup = (t) => (t && t.joinGroup ? `This bank line is in the joining fees group ${t.joinGroup}. Take it out there first (Bank and fixes, Joining fees groups).` : '');
+export const lineInGroup = (t) => (t && t.joinGroup ? `This bank line is in the joining fees group ${t.joinGroup}. Take it out there first (Bank and app, Joining fees groups).` : '');
 /** Whole cents, so a statement is added up exactly. */
 /**
  * 2.92.8: the status of a deposit typed by hand (before every statement line was kept) that an admin closed into its saved bank line

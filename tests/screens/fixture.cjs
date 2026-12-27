@@ -2,6 +2,7 @@
 const D = (s) => ({ $date: new Date(s).toISOString() });
 const SID = 'busizwe-phuthuma', P = `societies/${SID}`;
 const docs = {};
+let GAP = null; // the statement the bank page shows (adminBankGap), for what a row's button does (adminBankEffect)
 const put = (path, data) => { docs[path] = data; };
 const fam = (n) => [...Array(n)].map((_, i) => ({ id: 'f' + i, name: ['Nomsa','Lwazi','Zinhle','Thandeka','Ayanda','Lerato','Bongani','Sizwe','Nandi','Mpho','Busi','Anele','Sipho','Jabu'][i] + ' Sample', role: i ? 'dependent' : 'next-of-kin', relationship: i ? (i % 3 ? 'Child' : 'Parent') : 'Spouse', cell: i ? '' : '0821234567', addedAt: D('2026-11-20T08:00Z'), keyedBy: 'Member' }));
 put(P, { name: 'Busizwe Phuthuma', levy: 75, regFee: 65, payout: 15000, maxMembers: 400, regDays: 7, regFeeLive: true, supportOpen: true, popiaVersion: '2026-11-20', rulesVersion: '2026-11-27',
@@ -346,6 +347,7 @@ const actions = {
     const { bankGap } = await import('../../supabase/functions/api/lib/bankgap.js');
     const { forScreen } = await import('../../supabase/functions/api/lib/adminbankgap.js');
     const { withHints } = await import('../../supabase/functions/api/lib/stmthints.js');
+    const { withFits } = await import('../../supabase/functions/api/lib/rowfit.js'); // 2.106.0: how sure, and who else
     const { lines, closing } = await statementLines();
     lines[9].park = { note: 'Same surname as a member; not sure which one', who: 'A cousin of BP-0102?', asked: 'Admins group', by: 'Admin Two', at: new Date('2026-12-14T08:00:00Z') };
     const pay = (no, bp, amount, paidOn, status = 'confirmed') => ({ no, bp, amount, paidOn, status, method: 'EFT / app' });
@@ -362,9 +364,20 @@ const actions = {
         { key: lines[16].key, payNos: [], note: 'Bank interest, invented' }], // 2.92.4: a note an admin saved (Explained, with Take the note off)
       people: [{ bp: 'BP-0102', n: 'Sipho', s: 'Madeupname' }, { bp: 'BP-0110', n: 'Lindiwe', s: 'Madeup', c: '0725550188' }],
       memory: new Map([['INVENTEDMOM N', [{ bp: 'BP-0111', n: 3, last: '2026-11-15' }]]]) });
+    GAP = hinted(forScreen(g, false, new Map(lines.map((l) => [l.key, l]))), withHints);
+    Object.assign(GAP, withFits(GAP, g.match));
     return { statements: [{ id: '2026-12-01_2026-12-20', from: '2026-12-01', to: '2026-12-20', lines: lines.length }, { id: '2026-11-01_2026-11-30', from: '2026-11-01', to: '2026-11-30', lines: 0 }],
-      gap: hinted(forScreen(g, false, new Map(lines.map((l) => [l.key, l]))), withHints),
+      gap: GAP,
       suggest: [{ key: lines[13].key, keys: [lines[13].key], payNos: ['P-0512'], by: 'Claude for Owner', why: 'R225 on the slip and the line, branch 4471 on both, 5 days apart' }] };
+  },
+  // 2.106.0, "If you do this" on an opened row of Do next: the member owes R75, and the bank has the line's amount less more.
+  adminBankEffect: async (d) => {
+    if (!GAP) await actions.adminBankGap();
+    const { bankMore, appMore } = GAP.sides, at = (id) => GAP.groups.flatMap((g) => g.rows).find((x) => x.keys.includes(id) || (x.refs || []).includes(id));
+    if (d.kind === 'tie') { const l = at(d.keys[0]), p = at(d.nos[0]), bps = [...new Set(d.nos.map((n) => at(n).bp).join(', ').split(', '))], n = l === p ? 0 : Math.min(l.bank || 0, p.app || 0); return { effect: { member: null, same: bps, sides: { before: { bankMore, appMore }, after: { bankMore: bankMore - n, appMore: appMore - n } } } }; }
+    if (d.kind === 'date') return { effect: null };
+    const x = at(d.key || d.nos[0]), c = x.amount;
+    return { effect: { member: { bp: x.bp, before: { owes: 75, credit: 0 }, after: { owes: 0, credit: Math.max(0, c / 100 - 75) } }, sides: { before: { bankMore, appMore }, after: { bankMore: bankMore - (x.bank || 0), appMore } } } };
   },
   adminTieAsk: { ok: true, waiting: true, no: 'F-0014', asked: 1, refused: [] },
   // 2.59.0: the payer memory (More > Payers, Learned from bank ties), admins only. Invented.

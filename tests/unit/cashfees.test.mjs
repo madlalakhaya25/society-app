@@ -162,7 +162,7 @@ const ent = (p) => ({ id: `pay-${p.no}`, dir: 'in', kind: 'payment', amount: p.a
 const gapOf = (w, entries) => bankGap({ statement: { ...ST, closing: 1000 + w.bankLines.reduce((t, l) => t + l.in, 0) }, lines: w.bankLines, entries, payments: w.payments, ties: w.statementLines });
 const groupOf = (g, key) => (g.groups.find((x) => x.rows.some((r) => (r.keys || []).includes(key))) || {}).id;
 
-test('Bank and fixes: once added the line is explained and in no group; a small top-up still owed is not hidden; put back, the line is free again', () => {
+test('Bank and app: once added the line is explained and in no group; a small top-up still owed is not hidden; put back, the line is free again', () => {
   const w = one(80, [pay('P-0001', 75)]), key = w.bankLines[0].key, pays = w.payments.map(ent);
   assert.deepStrictEqual([gapOf(w, pays).apart, groupOf(gapOf(w, pays), key)], [500, 'spare']);
   const g = gapOf(w, pays.concat(after(w)));

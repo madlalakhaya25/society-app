@@ -54,7 +54,7 @@ registerFix('restorePayment', { label: 'Restore a payment undone by mistake', ru
 function noLineAsk(f, proof) {
   if (proof.error || proof.how === 'bank') return '';
   const stop = rules.bankStop(f.b, { covered: f.covered });
-  return stop && `${stop} To choose its line, tie it to ${f.a.no} in Bank and fixes first (two admins).`;
+  return stop && `${stop} To choose its line, tie it to ${f.a.no} in Bank and app first (two admins).`;
 }
 /** The reason typed for it, or a refusal. */
 function noLineOf(asked, why) {

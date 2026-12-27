@@ -68,7 +68,7 @@ async function undoOther(sid, who, society, d) {
     const block = undoOtherBlock(o, es.exists ? es.data() : null);
     if (block) fail(block);
     // A correction made in Bank and fixes meanwhile (its first entry), or this undo made already: never twice.
-    if (fs.exists) fail(`${n} was corrected in Bank and fixes. Put it right there, so its bank line and its corrections stay together.`);
+    if (fs.exists) fail(`${n} was corrected in Bank and app. Put it right there, so its bank line and its corrections stay together.`);
     if (us.exists) fail(`${n} was already undone.`);
     fixOnce(tx, sid, who);
     const at = new Date(), byEmail = who.approvedByEmail || who.email;

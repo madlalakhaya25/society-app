@@ -19,7 +19,7 @@ const READS = [
   'memberHold', 'memberRequests', 'requestStatus', 'findMyNumber', 'buddyInfo', 'payLinkInfo', 'helpInfo', 'joinInfo', 'memberRefTip',
   // admins
   'adminAlerts', 'adminOwed', 'adminDeposits', 'adminDoubles', 'adminPayers', 'adminPayerMemory', 'adminFlags',
-  'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
+  'adminTodoMore', 'adminTodoExtras', 'adminThisWeek', 'adminRoster', 'adminPopiaStats', 'adminBankGap', 'adminBankEffect', 'adminFixMoney', 'adminPayHistory', 'adminPayoutBanked',
   'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
   'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches', 'adminSeenPending',
   'adminProposals', // 2.84.0: Claude's proposals, the list

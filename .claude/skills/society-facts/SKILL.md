@@ -40,7 +40,7 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - **Undoing other money** (2.91.1, admins only, **the owner, 26 Dec 2026**: "build undo for other money"): confirmed other money in or
   out (an M- number) can be undone: a full admin asks with a reason, a different full admin approves (a super admin alone while "Super
   admin confirms alone" is on). It stays in the ledger as undone, with a new entry taking it back out. Not for money booked from a bank
-  line by Claude, or corrected in Bank and fixes. Never Claude. Never in a post.
+  line by Claude, or corrected in Bank and app. Never Claude. Never in a post.
 - **The cash deposit fee** (the owner's decision of 24 Dec 2026): a member who pays by cash deposit or at an ATM adds R5 for the
   bank's charge (R80 for R75, R70 for R65). Those R5 are the cash deposit fee, kept by the society: never money paid ahead, never
   given back, no top-up. When a cash or ATM line holds more than R5 extra, R5 is still taken off once per cash line (R155 in cash

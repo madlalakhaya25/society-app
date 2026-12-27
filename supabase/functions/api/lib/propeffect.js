@@ -62,7 +62,17 @@ export const AFTER = Object.freeze({
   /** setPaidDate: the date on the payment, and the R0 correction that moves its ledger entry to that day. */
   paidDate: (d, { p, to, was }) => ({ ...d, payments: change(d.payments, isPay(p.no), () => ({ paidOn: to })),
     entries: d.entries.concat([ledger.paidDateCorrection(p, ledger.payEntryId(p.no, ledger.payRound(p)), { day: to, was, reason: '', at: new Date() })]) }),
+  /** 2.106.0 (bankeffect.js): a payment recorded from a bank line, or one that waited, is confirmed: its ledger entry, and its line's tie. */
+  confirmed: (d, { p, applied, society, callAmounts, line }) => ({ ...d, payments: d.payments.some(isPay(p.no)) ? change(d.payments, isPay(p.no), () => ({ status: 'confirmed', applied })) : d.payments.concat([{ ...p, status: 'confirmed', applied }]),
+    entries: d.entries.concat([ledger.paymentEntry({ ...p, applied }, society, callAmounts, { by: '', byEmail: '', at: new Date() })]), ties: line ? withTies(d.ties, [line], [p.no]) : d.ties }),
+  /** 2.106.0 (bankeffect.js): bank lines tied to payments by two admins. */
+  tied: (d, { lines, payNos }) => ({ ...d, ties: withTies(d.ties, lines, payNos) }),
 });
+/** The ties with these lines tied to these payments; a line that already has a tie keeps it. */
+function withTies(ties, lines, payNos) {
+  const had = new Set((ties || []).map((t) => t.key));
+  return (ties || []).concat(lines.filter((l) => !had.has(l.key)).map((l) => ({ key: l.key, d: l.d, desc: l.desc || '', amount: Number(l.in), payNos, how: 'admins' })));
+}
 
 /**
  * The saved statement a change shows on: the newest one that holds the bank line (key), or else the newest one with the day. list: the

@@ -228,6 +228,14 @@ function audit() {
   // the bank" lines' button appears once a line is ticked, with the count. The money check: "Dealt with N ticked…" in a group. Payments
   // recorded twice: Tick all and "Undo N ticked".
   await go(a, 'bankgap'); await a.waitForTimeout(900);
+  // 2.106.0 (WO-12a): it opens on Do next, one list, the largest effect first; a row opens to one card with one filled button and, where
+  // the server can work it out, "If you do this". On a phone it opens in place, one at a time.
+  await a.click('#bg-next [data-fold^="row|"]:has([data-bgrec]) > summary').catch(() => {}); await a.waitForTimeout(400);
+  const nx = await a.evaluate(() => { const o = [...document.querySelectorAll('#bg-next .bxnext[open]')], b = o[0]; return { rows: document.querySelectorAll('#bg-next .bxnext').length, n: (document.getElementById('bg-n') || {}).textContent, state: (document.getElementById('bg-state') || {}).textContent, open: o.length, filled: b ? b.querySelectorAll('.bxacts .btn:not(.alt)').length : 0, eff: b ? b.querySelector('.nxeff').textContent : '', beads: document.querySelectorAll('#bg-next .beadsvg').length, sum: (document.getElementById('bg-sum') || {}).open }; });
+  await shot(a, 'a-bankgap-next');
+  if (nx.n !== `Do next (${nx.rows})` || !nx.rows || nx.open !== 1 || nx.filled !== 1 || !/If you do this/.test(nx.eff) || !/owes R0 \(was R75\)/.test(nx.eff) || nx.state !== 'Not balanced yet. Each side must be R50 or less.' || nx.beads || nx.sum) { payBad = true; console.log('BANK AND APP (2.106.0): expected Do next with its count, one row open with one filled button and what it does, no beads, and the sum folded; got ' + JSON.stringify(nx)); }
+  else console.log(`ok: Bank and app: ${nx.n}, one row open, what it does is said`);
+  await a.click('[data-bxview="kind"]').catch(() => {}); await a.waitForTimeout(200); // the headings and tick boxes, as before
   await a.click('[data-bxsec="match"] > summary').catch(() => {}); await a.click('[data-bxsec="who"] > summary').catch(() => {}); await a.waitForTimeout(200); // 2.90.0: each section is closed at first
   const tie = async () => a.evaluate(() => ({ bar: (document.querySelector('[data-tickbar="likely"] .tbn') || {}).textContent || '', btn: (document.getElementById('bg-tieall') || {}).textContent || '', off: !!(document.getElementById('bg-tieall') || {}).disabled, boxes: document.querySelectorAll('[data-bgtie]').length }));
   const t0 = await tie();
@@ -243,7 +251,7 @@ function audit() {
   if (rec0 || !rec1 || rec1.hide || rec1.text !== 'Record 2 ticked as one payment' || rec1.each) { payBad = true; console.log('BANK VS APP (2.71.0): expected the record button hidden until a line is ticked, then "Record 2 ticked as one payment" (no "each" without members); got ' + JSON.stringify({ rec0, rec1 })); }
   // 2.90.0: Bank and fixes. The list says it adds up to the gap; a row opens in place with one filled button, one row at a time; the
   // money in and money out buttons only hide lines. Money: a contribution is one closed row that opens to its card with the bead cloth.
-  await go(a, 'bankgap'); await a.waitForTimeout(900);
+  await go(a, 'bankgap'); await a.waitForTimeout(900); await a.click('[data-bxview="kind"]').catch(() => {}); await a.waitForTimeout(200);
   await a.evaluate(() => ['who', 'right'].forEach((x) => { document.querySelector(`[data-bxsec="${x}"]`).open = true; })); await a.waitForTimeout(200); // 2.92.4: Put right (was find)
   await a.click('[data-bgrow="unknown:0"] summary').catch(() => {}); await a.click('[data-bgrow="notSeen:0"] summary').catch(() => {}); await a.waitForTimeout(200);
   const bx = await a.evaluate(() => { const o = [...document.querySelectorAll('.bxd[open]')]; return { sum: !!document.getElementById('bg-sum') && !document.querySelector('#bg-sum .msg.err'), open: o.length, filled: o[0] ? o[0].querySelectorAll('.bxacts .btn:not(.alt)').length : 0, secs: document.querySelectorAll('[data-bxsec]:not([data-bxsec="olddeps"])').length }; });
@@ -258,9 +266,9 @@ function audit() {
   bx.unnote = await a.evaluate(() => document.querySelectorAll('#bg-exp [data-bgunnote]').length);
   if (!bx.sum || bx.open !== 1 || bx.filled !== 1 || bx.secs !== 5 || bx.out !== 'out' || bx.names !== 'Confirm|Say who paid|Match|Put right|Money out' || bx.hints !== 'Paid twice?|Odd amount' || bx.unnote !== 1 || !bx.old) { payBad = true; console.log('BANK AND FIXES (2.92.4, 2.92.8: old deposits after Say who paid): expected a list that adds up in 5 action groups and Explained, one row open with one filled button, one Money out, the hints and a note to take off; got ' + JSON.stringify(bx)); }
   await go(a, 'calls'); await a.waitForTimeout(900);
-  const mt = await a.evaluate(() => { const d = document.querySelector('.mcall'), was = !!d && d.open; if (d) d.open = true; return { was, parts: [...document.querySelectorAll('#app h2.sec')].map((h) => h.textContent).filter((t) => /^(Money in|Families|Bank and fixes|Books)$/.test(t)).join('|'), cloth: !!(d && d.querySelector('.curcall .beadsvg.cloth')) }; });
+  const mt = await a.evaluate(() => { const d = document.querySelector('.mcall'), was = !!d && d.open; if (d) d.open = true; return { was, parts: [...document.querySelectorAll('#app h2.sec')].map((h) => h.textContent).filter((t) => /^(Money in|Families|Bank and app|Books)$/.test(t)).join('|'), cloth: !!(d && d.querySelector('.curcall .beadsvg.cloth')) }; });
   await shot(a, 'a-calls-open');
-  if (mt.was || mt.parts !== 'Money in|Families|Bank and fixes|Books' || !mt.cloth) { payBad = true; console.log('MONEY (2.90.0): expected four parts and a closed contribution that opens to its bead cloth; got ' + JSON.stringify(mt)); }
+  if (mt.was || mt.parts !== 'Money in|Families|Bank and app|Books' || !mt.cloth) { payBad = true; console.log('MONEY (2.90.0): expected four parts and a closed contribution that opens to its bead cloth; got ' + JSON.stringify(mt)); }
   // 2.92.4 (one statement, one list): the old line by line check's name opens This statement at Totals and Excel: the work list for
   // Excel at once, and the totals of the saved statement once it is open. No second list, no "Dealt with…", no "Save this check".
   await go(a, 'reconcile'); await a.waitForTimeout(700);

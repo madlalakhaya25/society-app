@@ -386,7 +386,7 @@ test('a repair move: an undone copy\'s line goes to its pair only; a line only a
   const tied = { lines: [{ key, d: day(10), amount: 90, payNos: ['P-0002'] }], pays };
   assert.deepStrictEqual([moveCheck(move('P-0002', 'P-0003'), tied).state, moveCheck(move('P-0002', 'P-0001'), tied).state], ['hand', 'ok']);
   const only = { deposits: [{ id: 'd', status: 'assigned', payNo: 'P-0002', lineKey: key }], pays };
-  assert.match(moveCheck(move('P-0002', 'P-0001'), only).why, /tie it to P-0001 in Bank and fixes \(Match\)$/);
+  assert.match(moveCheck(move('P-0002', 'P-0001'), only).why, /tie it to P-0001 in Bank and app \(Match\)$/);
   assert.match(moveCheck(move('P-0003', 'P-0004'), { ...only, deposits: [{ id: 'd', status: 'assigned', payNo: 'P-0003', lineKey: key }] }).why, /a super admin moves it/);
   assert.match(moveCheck(move('P-0003', 'P-0004'), { pays }).why, /is not saved any more/);
 });

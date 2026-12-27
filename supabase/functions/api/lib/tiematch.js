@@ -29,6 +29,8 @@
 //       exact amount, a day either side of the slip), accepted only when nothing else could be that line or that payment here either
 //       (the same test as t0). It is decided before t0 and t1. cd-name and cd-time are only likely; one of them is dropped when t0 or t1
 //       ties any of its lines or payments, so one rule decides each line. RULE_VERSION 3.
+// 2.106.0: rivals, every payment that could be a line, with how strongly it points there, also when another one was chosen: "Also possible"
+//       on Bank and app (rowfit.js). It decides nothing: which line is tied to which payment is as before.
 import { refBps, last4Of, lineFacts, matchPayers, payerText, samePerson, cleanName, memoryKey } from './payers.js';
 import { depositMatch, depositRow, lineOrder } from './depositmatch.js';
 import { rand } from './fmt.js';
@@ -166,7 +168,7 @@ export function payRow(p) {
  *   memory:  the payer memory (payers.memoryMap), 2.59.0
  * Pays may carry slip reads (payRow: slipRef, slipPayer, slipAmounts, slipDates). Returns { certain: [tie], likely: [tie], waiting: [{ key, nos, bp, why }], who: Map(line key => whoOf) }, each tie
  * { keys, payNos, bps, bank (cents), app (cents), days, why, strong, mem? ({ key, bp }: the payer memory record that made it, for Forget; never its words) }.
- * A line and a payment are in one tie at most.
+ * A line and a payment are in one tie at most. 2.106.0: and rivals: Map(line key => [{ no, bp, ev, fit, days }], the strongest first).
  */
 export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], people = [], memory = new Map(), allLines = [] } = {}) {
   const open = lines.filter((l) => l && l.key && c(l.in) > 0);
@@ -287,7 +289,14 @@ export function tieMatch({ lines = [], pays = [], waiting = [], payers = [], peo
     ls.forEach((l) => lineUsed.add(l.key)); payUsed.add(p.no);
     likely.push(tie(ls, [p], `${ls.length} bank lines of ${p.bp} add up to ${p.no} exactly`, true, Math.max(...ls.map((l) => apart(l.d, p.paidOn)))));
   }
-  return { certain, likely: [...depKept, ...likely], waiting: waits, who };
+  // 2.106.0: for the admins to read only. The payments of the grid, then (one line) those with only the same amount, at most a day apart.
+  const rivals = new Map();
+  for (const l of ins) {
+    const g = grid.get(l.key), had = new Set(g.map((x) => x.p.no)), score = (x) => x.f.w * 10 + (x.f.a === 'near' ? 0 : 4) - x.f.days / 10;
+    const same = all.filter((p) => !had.has(p.no) && c(p.amount) === c(l.in) && apart(p.paidOn, l.d) <= 1).map((p) => ({ p, f: { ev: 'amount', w: 0, a: 'exact', days: apart(p.paidOn, l.d) } }));
+    rivals.set(l.key, [...g, ...same].sort((a, b) => score(b) - score(a) || (a.p.no < b.p.no ? -1 : 1)).map(({ p, f }) => ({ no: p.no, bp: p.bp, ev: f.ev, fit: f.a, days: Math.round(f.days) })));
+  }
+  return { certain, likely: [...depKept, ...likely], waiting: waits, who, rivals };
 }
 
 /**

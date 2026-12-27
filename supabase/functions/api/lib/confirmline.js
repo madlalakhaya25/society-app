@@ -59,7 +59,7 @@ function notFree(f, p, line, busy) {
   if (tie) return lineInGroup(tie) || `That bank line is already tied${(tie.payNos || []).length ? ` to ${tie.payNos.join(' and ')}` : ' or has a note'}. Choose another line, or say why there is none.`;
   if (f.viaDeposit.has(line.key)) { const d = f.viaDeposit.get(line.key); return d.status === 'assigned' ? `That bank line was recorded as ${d.payNo}. Choose another line, or say why there is none.` : 'That bank line was set aside. Choose another line, or say why there is none.'; }
   if (line.park) return 'That bank line is parked in Bank vs app. Take it off the parked list first.';
-  if ((line.noAutoWith || []).includes(p.no)) return `That bank line was put back from ${p.no} before. Two admins tie it in Bank and fixes.`;
+  if ((line.noAutoWith || []).includes(p.no)) return `That bank line was put back from ${p.no} before. Two admins tie it in Bank and app.`;
   const code = codesIn(line.desc).find((k) => (f.batches || []).some((b) => b && b.no === k && b.status !== 'deleted'));
   if (code) return `That bank line is of the cash batch ${code}.`;
   const w = tieWaiting({ keys: [line.key], payNos: [p.no] }, busy);
@@ -81,7 +81,7 @@ export async function linePre(sid, p, lineKey = '') {
   // The page chose the line it has already (recorded from it): nothing to tie.
   if (records.includes(`statementLines/${lineKey}`) || (f.viaDeposit.get(lineKey) || {}).payNo === p.no) return { covered, records, line: null };
   if (records.length) fail(`${p.no} already has a bank line. Open the payment again.`);
-  if (p.topUpOf) fail(`${p.no} is a top-up: its bank line is the one of ${p.topUpOf}. Tie that line to ${p.topUpOf} in Bank and fixes, reject this top-up and ask again from the line. Or say why there is none.`);
+  if (p.topUpOf) fail(`${p.no} is a top-up: its bank line is the one of ${p.topUpOf}. Tie that line to ${p.topUpOf} in Bank and app, reject this top-up and ask again from the line. Or say why there is none.`);
   if (p.joinGroup) fail(inGroup(p, 'choose its line'));
   const line = f.lines.find((l) => l.key === lineKey), bad = notFree(f, p, line, busy);
   if (bad) fail(bad);

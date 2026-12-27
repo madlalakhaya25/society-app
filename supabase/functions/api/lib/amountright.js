@@ -68,7 +68,7 @@ export const adminAmountRight = onCall(async (req) => {
   const all = (c, k) => ledger.keptAll(`${S(sid)}/${c}`, 'all', db().collection(`${S(sid)}/${c}`), k, c).then((d) => d.map((x) => ({ ...x.data(), id: x.id })));
   const [deposits, lines] = await Promise.all([all('deposits', 'id'), all('statementLines', 'key')]);
   const { ties } = bankTies(no, deposits, lines, await bankOf(sid, deposits));
-  if (!ties.length) fail(`${no} has no bank line tied. Tie its bank line first (Money > Bank and fixes), then put the amount right.`);
+  if (!ties.length) fail(`${no} has no bank line tied. Tie its bank line first (Money > Bank and app), then put the amount right.`);
   const lineKey = ties[0].key;
   const prop = { kind: KIND, target: { payNo: no, bp: p.bp }, before: P.paySnapshot(p), change: { from: c2(p.amount), to: amount, lineKey } };
   const def = P.kindOf(KIND), facts = await def.facts(sid, society, prop);

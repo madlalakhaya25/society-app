@@ -171,7 +171,7 @@ function bankedHtml(x, i) {
   if (b.bypass) return `<p class="msg ok ppbank">${esc(line)} ${esc(b.bypass.approvedBy || 'A second admin')} allowed paying more than that${b.bypass.askedBy ? ` (asked by ${esc(b.bypass.askedBy)})` : ''}: ${esc(b.bypass.reason || '')}</p>`;
   // 2.97.0: the amber clear stop with the bar (moneystop.js); the payments not seen yet are behind one line.
   const unseen = b.unseen || [];
-  return seenStop(b, `<p>What to do: upload the newest bank statement in Money, Bank and fixes, and link its lines.${esc(cash)}</p>
+  return seenStop(b, `<p>What to do: upload the newest bank statement in Money, Bank and app, and link its lines.${esc(cash)}</p>
     ${unseen.length ? `<details class="fold ppunseen"><summary>Payments not seen yet</summary><p>${esc(unseen.join(', '))}${unseen.length >= 30 ? ' (the first 30)' : ''}.</p></details>` : ''}
     <p>To pay it anyway, a different full admin must agree, with the reason.</p>
     <label for="pbr${i}">Why pay more than the bank has shown</label><input id="pbr${i}" maxlength="160"><button class="btn alt" type="button" data-pbank="${i}">Ask to pay more than banked</button>`);

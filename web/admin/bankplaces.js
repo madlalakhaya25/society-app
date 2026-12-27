@@ -111,6 +111,6 @@ export const chipCounts = (sections) => {
 /** The top of the page: Back to Money and the name on one line, then the two parts. on: 'bankgap' or 'fixmoney'. */
 export const bankHead = (on) => {
   const tab = (v, label) => `<button type="button" data-go="${v}"${v === on ? ' class="on" aria-current="page"' : ''}>${esc(label)}</button>`;
-  return `<div class="phead"><button class="back" type="button" data-go="calls" aria-label="Back to Money"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button><h1>Bank and fixes</h1></div>
+  return `<div class="phead"><button class="back" type="button" data-go="calls" aria-label="Back to Money"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></button><h1>Bank and app</h1></div>
     <div class="tabs bxtabs">${tab('bankgap', 'This statement')}${tab('fixmoney', 'Checks on all records')}</div>`;
 };

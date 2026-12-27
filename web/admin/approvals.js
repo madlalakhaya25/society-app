@@ -79,7 +79,7 @@ import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from '.
 const CHIPS = [['wrong', 'Wrong record'], ['fixed', 'Already fixed'], ['unsure', 'Not sure']];
 // 2.90.0 names: Fix the money is Checks on all records, Bank vs app is Bank and fixes (both in Money).
 /** Where a row's own page is, to do it by hand or see more. 2.93.1: none for Claude's proposals (decided here only). */
-const PAGE = { tus: ['fixmoney', 'Checks on all records'], tuw: ['todo', 'To do'], tie: ['bankgap', 'Bank and fixes'], rep: ['fixmoney', 'Checks on all records'], undo: ['fixmoney', 'Checks on all records'], fix: ['todo', 'To do'], flag: ['fixmoney', 'Checks on all records'], ask: ['fixmoney', 'Checks on all records'] };
+const PAGE = { tus: ['fixmoney', 'Checks on all records'], tuw: ['todo', 'To do'], tie: ['bankgap', 'Bank and app'], rep: ['fixmoney', 'Checks on all records'], undo: ['fixmoney', 'Checks on all records'], fix: ['todo', 'To do'], flag: ['fixmoney', 'Checks on all records'], ask: ['fixmoney', 'Checks on all records'] };
 const ticked = new Set();
 const opened = new Set();
 /** Rows done in this visit (2.88.2): they say Done until the inbox is read again. */
