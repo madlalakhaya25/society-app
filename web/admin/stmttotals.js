@@ -20,7 +20,7 @@ const cell = (c) => (Math.round(Number(c) || 0) / 100).toFixed(2);
  * Explained), with the hint of the old check ("Paid twice?", "Odd amount") on its row. todo: the words a group says (todoWords).
  */
 export function gapWorklist(g, todo = (t) => t) {
-  const order = ['waiting', 'unrecorded', 'unknown', 'joinFees', 'parked', 'certain', 'likely', 'differs', 'dateFar', 'notSeen', 'undone', 'notSaved', 'outBank', 'outApp', 'app', 'timing', 'spare', 'fees', 'joinDone', 'noted'];
+  const order = ['waiting', 'unrecorded', 'unknown', 'joinFees', 'parked', 'certain', 'likely', 'differs', 'dateFar', 'notSeen', 'undone', 'notSaved', 'outBank', 'outApp', 'app', 'timing', 'spare', 'fees', 'joinDone', 'paired', 'noted'];
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   const groups = [...((g && g.groups) || [])].sort((a, b) => rank(a.id) - rank(b.id));
   return groups.flatMap((x) => x.rows.map((r) => [sectionName(x.id), [ROW_TITLE[x.id] || x.title, r.hint && HINTS[r.hint] ? HINTS[r.hint][0] : ''].filter(Boolean).join(' · '),

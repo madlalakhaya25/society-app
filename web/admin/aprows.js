@@ -23,7 +23,8 @@ export const placeOf = (name) => PLACE[name] || ['me', ''];
 // 2.91.7: topUp, undoInsideCopy and untieSecondLine are retired (none was made); their titles stay so an old row reads.
 const PROP = { setAmount: 'Wrong amount', amountDown: 'Put the amount right', topUp: 'Paid more than recorded', putBack: 'Put a change back', removeCopy: 'Recorded twice: remove one', tieHandMoney: 'Join to bank line',
   setMethod: 'Wrong way of paying', moveToLine: 'On the wrong bank line', declinePending: 'Turn down a payment', bookBankLine: 'Not in the ledger yet',
-  undoInsideCopy: 'Recorded twice: undo one', untieSecondLine: 'On two bank lines', setPaidDate: 'Wrong paid date' };
+  undoInsideCopy: 'Recorded twice: undo one', untieSecondLine: 'On two bank lines', setPaidDate: 'Wrong paid date',
+  undoCounted: 'Counted, not their money', pairCorrection: 'Pair a correction' }; // 2.105.0
 const GROUP = { tus: 'Paid more than recorded', tuw: 'Paid more than recorded', tie: 'Join to bank line', undo: 'Recorded twice: undo one', seen: 'Claude saw it in the bank' };
 const FIX = { undoPayment: 'Undo a payment', undoClosedPayment: 'Undo a payment', reversePayment: 'Reverse a payment', undoCopies: 'Recorded twice: undo', moveLine: 'On the wrong bank line', askedDay: 'Wrong day a person was asked for',
   waitFrom: 'Start of the waiting period', restorePayment: 'Undone by mistake: put it back', usedLine: 'Missing "Used for" line', holdChain: 'Support holds to correct', bankRepair: 'Bank lines to put right',

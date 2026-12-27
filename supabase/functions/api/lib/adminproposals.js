@@ -52,6 +52,8 @@ import { proposalCandidates } from './adminbanktools.js'; // registers removeCop
 import { moveCandidates } from './adminlinemove.js'; // 2.86.0: registers moveToLine
 import { statementsOf } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine (2.91.7: no new ones)
 import { moreCandidates } from './adminmorekinds.js'; // 2.88.1: registers setPaidDate (2.91.7: undoInsideCopy and untieSecondLine retired)
+import './adminundocounted.js'; // 2.105.0 (WO-09): registers undoCounted
+import './adminpaircorrection.js'; // 2.105.0 (WO-09): registers pairCorrection
 import { covered, statementsFor } from './handkinds.js';
 import { effectOf } from './adminpropeffect.js'; // 2.105.0: what a proposal changes
 import { AFTER, effectLines, effectMoved, isLikely, proofLines } from './propeffect.js';
@@ -534,6 +536,9 @@ export const adminProposalOpen = onCall(async (req) => {
     const l = (await db().doc(`${S(sid)}/bankLines/${key}`).get()).data();
     if (!l) fail('The bank line is not saved any more.');
     out = { line: { key, d: l.d || '', in: c2(l.in), bal: c2(l.bal), desc: String(l.desc || '') }, ...(what === 'from' ? { old: true } : {}) };
+    // 2.105.0 (pairCorrection): the bank line of each payment, all shown at once.
+    const more = what === 'line' ? ((prop.change || {}).lineKeys || []).filter((k) => k !== key) : [];
+    if (more.length) out.more = (await db().getAll(...more.map((k) => db().doc(`${S(sid)}/bankLines/${k}`)))).map((s, i) => ({ s, key: more[i] })).map(({ s, key: k }) => { if (!s.exists) fail('A bank line is not saved any more.'); const x = s.data(); return { key: k, d: x.d || '', in: c2(x.in), bal: c2(x.bal), desc: String(x.desc || '') }; });
   }
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(propRef(sid, no))).data();

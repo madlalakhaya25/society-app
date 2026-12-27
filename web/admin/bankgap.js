@@ -203,7 +203,8 @@ function rowHtml(gid, x, i, g = {}) {
   // 2.92.4: "Add a note" on every line or payment the line by line check had "Dealt with…" on (a note only: the line moves to Explained).
   if (noteKey(gid, x)) btns.push(`<button class="link inl" type="button" data-bgnote="${gid}:${i}">Add a note</button>`);
   if (gid === 'noted' && x.noted && x.noted.key) btns.push(`<button class="link inl" type="button" data-bgunnote="${esc(x.noted.key)}">Take the note off</button>`);
-  if ((gid === 'app' || gid === 'differs') && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="link inl" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
+  // 2.105.0: also on a line whose payment was undone as another member's money (x.other).
+  if ((gid === 'app' || gid === 'differs' || (gid === 'undone' && x.other)) && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="link inl" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
   btns.push(...rowFixButtons(gid, x, i, { super: superAdmin() }));
   if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="link inl" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
   if (x.join) btns.push('<button class="link inl" type="button" data-bxmain="join" data-go="joinfees">Open the group</button>'); // 2.101.0

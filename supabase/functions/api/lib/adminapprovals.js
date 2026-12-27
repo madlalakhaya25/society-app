@@ -219,7 +219,7 @@ async function evidence(req, sid, key) {
       if (!r || !(r.url || r.drive)) fail(SLIP_FAILED(pay.no));
       out.slips.push({ payNo: pay.no, ...(r.url ? { url: r.url } : { drive: r.drive }) });
     }
-    if (prop.needLine !== false) { try { const r = await A.adminProposalOpen(sub(req, { no, what: 'line' })); if (r.line) out.lines.push(r.line); } catch (e) { out.facts.push(['Bank line', errText(e)]); } }
+    if (prop.needLine !== false) { try { const r = await A.adminProposalOpen(sub(req, { no, what: 'line' })); if (r.line) out.lines.push(r.line, ...(r.more || [])); } catch (e) { out.facts.push(['Bank line', errText(e)]); } }
     // 2.88.0 (declinePending, "no money in the bank"): the saved statement's money-in lines of those days, opened as on its card.
     if (prop.needStatement) {
       try {

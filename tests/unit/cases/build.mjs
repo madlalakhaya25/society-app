@@ -52,7 +52,7 @@ export function store(k, society = {}) {
   docs[`${S}/admins/super@test.local`] = adm('super', { super: true });
   const put = (col, list, id) => { for (const x of list || []) docs[`${S}/${col}/${x[id]}`] = structuredClone(x); };
   put('members', k.members, 'bp'); put('calls', k.calls, 'id'); put('payments', k.payments, 'no'); put('ledger', k.entries, 'id');
-  put('bankLines', k.lines, 'key'); put('statementLines', k.ties, 'key'); put('deposits', k.deposits, 'id');
+  put('bankLines', k.lines, 'key'); put('statementLines', k.ties, 'key'); put('deposits', k.deposits, 'id'); put('others', k.others, 'no');
   if (k.statement) {
     const { from, to, opening, closing } = k.statement;
     docs[`${S}/bankStatements/${from}_${to}`] = { ...k.statement, keys: k.lines.map((l) => l.key), count: k.lines.length };
@@ -65,7 +65,7 @@ export function store(k, society = {}) {
 /** The case as the store has it now, for gapOf. */
 export function fromStore(docs, k) {
   const all = (col) => Object.entries(docs).filter(([p]) => p.startsWith(`${S}/${col}/`)).map(([p, d]) => ({ id: p.split('/').pop(), ...structuredClone(d) }));
-  return { ...k, members: all('members'), calls: all('calls'), payments: all('payments'), entries: all('ledger'), ties: all('statementLines'), deposits: all('deposits'), lines: all('bankLines') };
+  return { ...k, members: all('members'), calls: all('calls'), payments: all('payments'), entries: all('ledger'), ties: all('statementLines'), deposits: all('deposits'), others: all('others'), lines: all('bankLines') };
 }
 /** Does this payment have a bank line, as the app counts it (banked.js)? */
 export const hasLine = (docs, no) => { const k = fromStore(docs, {}); return bankLineNos(k.deposits, k.ties).has(no); };

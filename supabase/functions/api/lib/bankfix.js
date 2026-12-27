@@ -131,6 +131,7 @@ export const OTHER_REJECT_GONE = 'Reject (recorded twice) is no longer here. To 
 export function otherFixPlan(o, fx, { how, amount, line } = {}) {
   if (!o || o.status !== 'confirmed') return { error: 'Only other money that was confirmed is corrected here.' };
   if (o.dir !== 'out') return { error: 'Only money out is corrected here.' };
+  if (o.corrects) return { error: `${o.no} is paired with ${(o.corrects.payNos || []).join(', ')}, the payments it corrects. Put that back first, in Claude's proposals.` }; // 2.105.0
   const was = fx ? cents(fx.now) : cents(o.amount), n = (fx ? Number(fx.n || 0) : 0) + 1;
   if (!(was > 0)) return { error: `${o.no} was already taken back out.` };
   // 2.92.6 (the owner's decision of 26 Dec 2026): "Reject (recorded twice)" is gone. Undo M-… on the money ledger (undoOther, two admins)

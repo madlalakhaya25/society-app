@@ -17,7 +17,8 @@
 //                   is booked twice.
 // 2.91.7 (the owner, 26 Dec 2026, "tools that do the same job? ... use one"): Claude no longer proposes either kind (Reject in To do
 // and Money out do the same jobs), so the hints Claude read are gone. The rules stay for one already made: it is still decided by two
-// admins and can be put back, until proposals.js STOP_NEW_UNTIL (24 Jan 2027). After that day this file can go.
+// admins and can be put back, until proposals.js STOP_NEW_UNTIL (24 Jan 2027). After that day this file can go, except what undoCounted
+// (2.105.0, undocounted.js) uses too: bankWindow, withLines, statementsFor, covered, fitsIn, someoneElse and namedOther (move them there).
 import * as rules from './rules.js';
 import { cleanReason, paySnapshot, snapshotDiff } from './proposals.js';
 import { goneBlock, namesOnly, everDecided, NEAR_DAYS } from './banktools.js';
@@ -150,13 +151,8 @@ export function declinePlan(prop, f = {}) {
     if (fit) return hand(`bank line ${short(fit.key)} (${fit.d}, ${rand(fit.in)}) may be this money`);
     what = `no money in the bank from ${w.from} to ${w.to}`;
   } else if (code === 'someone') {
-    const w = whoOf(String(line.desc || ''), { people, payers: f.payers || [], memory: f.memory || new Map() });
-    const other = namedOther(w);
-    if (!other) return hand(`bank line ${short(ch.lineKey)} does not name one member alone`);
-    if (other === p.bp) return hand(`bank line ${short(ch.lineKey)} names ${p.bp} itself`);
-    // The security review of #340: the payer register or the payer memory may say this payer pays for both members (a family): then the
-    // line naming the other member proves nothing.
-    if (w.pays.includes(p.bp) || w.mem.some((m) => m.bp === p.bp) || w.cells.includes(p.bp)) return hand(`the payer of bank line ${short(ch.lineKey)} is linked to ${p.bp} too`);
+    const { other, why } = someoneElse(line, ch.lineKey, p.bp, { people, payers: f.payers, memory: f.memory });
+    if (why) return hand(why);
     // And the other member must have a payment of this money: otherwise it may be this member's after all.
     if (!(f.otherPays || []).some((x) => x && x.bp === other && !GONE.includes(x.status) && c2(x.amount) === c2(p.amount))) return hand(`${other} has no payment of ${rand(p.amount)}`);
     what = `bank line ${short(ch.lineKey)} names ${other}`;
@@ -167,6 +163,18 @@ export function declinePlan(prop, f = {}) {
   return { state: 'ok', diff: 0, amount: c2(p.amount), memberWhy: DECLINE_CODES[code], what };
 }
 
+/**
+ * The one other member whose money a line is ({ other }), or why that is not certain ({ why }). Shared with undoCounted (undocounted.js).
+ * The security review of #340: the payer register or the payer memory may say this payer pays for both members (a family): then the line
+ * naming the other member proves nothing.
+ */
+export function someoneElse(line, key, bp, { people = [], payers = [], memory = new Map() } = {}) {
+  const L = `bank line ${short(key)}`, w = whoOf(String(line.desc || ''), { people, payers: payers || [], memory: memory || new Map() }), other = namedOther(w);
+  if (!other) return { why: `${L} does not name one member alone` };
+  if (other === bp) return { why: `${L} names ${bp} itself` };
+  if (w.pays.includes(bp) || w.mem.some((m) => m.bp === bp) || w.cells.includes(bp)) return { why: `the payer of ${L} is linked to ${bp} too` };
+  return { other };
+}
 /** The one other member a line names (BP number alone, or one name with no BP number), or ''. who: tiematch.whoOf. */
 export function namedOther(who) {
   if (!who || who.bps.length > 1) return '';

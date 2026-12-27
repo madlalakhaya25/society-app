@@ -76,7 +76,8 @@ export function rowFixButtons(gid, x, i, me = {}) {
   // 2.85.0 (the security review of #331): a line tied to money added by hand, untied by two admins (a super admin asks), at any time.
   if (x.how === 'hand' && x.keys.length === 1 && me.super) b.push(`<button class="link inl" type="button" data-bguntie="${esc(x.keys[0])}">Untie from money added by hand</button>`);
   // 2.93.0: Bring it back (bringback.js): Restore for an undone copy (super admins), Re-open for any other undone payment (full admins).
-  if (gid === 'undone' && x.undone && (me.super || !x.undoneCopy)) b.push(`<button class="link inl" type="button" data-bgrestore="${esc(x.undone)}" data-copy="${x.undoneCopy ? '1' : ''}" aria-label="Bring ${esc(x.undone)} back">Bring it back</button>`);
+  // 2.105.0: never for one undone because its money is another member's (x.other).
+  if (gid === 'undone' && x.undone && !x.other && (me.super || !x.undoneCopy)) b.push(`<button class="link inl" type="button" data-bgrestore="${esc(x.undone)}" data-copy="${x.undoneCopy ? '1' : ''}" aria-label="Bring ${esc(x.undone)} back">Bring it back</button>`);
   if (gid === 'outApp' && otherNo(x)) {
     // 2.92.6 (the owner, 26 Dec 2026): no "Reject (recorded twice)" here: Undo M-… on its ledger row is the one way to take it back.
     b.push(`<button class="link inl" type="button" data-bgcorrect="${code}">Correct</button>`);

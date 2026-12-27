@@ -25,6 +25,8 @@
 // their words stay). No new turning down of a waiting payment or booking of a bank line; one already made still shows here and can be put back.
 // 2.93.1 (26 Dec 2026): the switch, the limits and the history only. A waiting one shows where it stands, with no button: every yes, turn
 // down and take back is in Approvals (approvals.js), with the slip and the bank line there. Put back stays here, on the decided ones.
+// 2.105.0: two more kinds, each off until switched on: undoCounted (money counted that is not in the bank, or another member's; it cannot be
+// put back) and pairCorrection (money out that only corrects payments counted too high, paired with them; records only).
 import { esc, fmtWhen, fmtDate, R } from './format.js';
 import { S, $, superAdmin } from './state.js';
 import { mayOpen, cantConfirmText } from './propwait.js';
@@ -64,6 +66,9 @@ const what = (p) => {
   if (kind === 'untieSecondLine') return `${who}: ${esc(R(c.amount))} is on two bank lines. ${p.kind === 'putBack' ? `Putting it back ties the line of ${esc(c.fromD || '')} to it again.` : `Confirming takes it off the line of ${esc(c.fromD || '')} and keeps it on the line of ${esc(c.toD || '')}. No money moves.`}`;
   if (kind === 'setPaidDate') return `${who}: paid date ${esc(c.was || 'none')} to ${esc(c.date || '')}, the date of its ${c.lineKey ? 'bank line' : 'slip'}. ${p.kind === 'putBack' ? `Putting it back sets ${esc(c.was || '')} again.` : 'No money moves.'}`;
   if (kind === 'setMethod') return `${who}: "${esc(c.was || 'Cash to an admin')}" to "${esc(c.method || '')}", as its bank line shows. ${p.kind === 'putBack' ? 'Putting it back sets it as it was.' : 'The amount does not change.'}`;
+  // 2.105.0: money counted that is not in the bank or is another member's, and a correction with the payments it corrects.
+  if (kind === 'undoCounted') return `${who}: ${esc(R(c.amount))} was counted, but ${c.code === 'someone' ? `its bank line names ${esc((t.bps || [])[0] || 'another member')}` : `it is not in the bank (${esc((c.window || {}).from || '')} to ${esc((c.window || {}).to || '')})`}. Confirming undoes it: ${esc((c.steps || []).join(' '))} It cannot be put back; the payment can be recorded again.`;
+  if (kind === 'pairCorrection') return `${esc(c.no || '')}, ${esc(R(c.amount))} money out, only corrects ${esc((c.payNos || []).join(', '))}, counted too high. ${p.kind === 'putBack' ? 'Putting it back shows both sides in Bank vs app again.' : 'Confirming pairs them, so Bank vs app shows them as explained. No money moves.'}`;
   return `${who}: ${esc(R(c.from))} to ${esc(R(c.to))}`;
 };
 
@@ -71,7 +76,7 @@ function paint(o) {
   const list = o.list || [], waiting = list.filter((p) => ['proposed', 'accepted'].includes(p.statusNow)), done = list.filter((p) => !waiting.includes(p));
   const caps = o.caps || {}, today = o.today || {};
   $('qp').innerHTML = `${switchHtml(o)}
-    <p class="muted lead0">Claude only proposes; admins say yes or no in Approvals. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new.</p>
+    <p class="muted lead0">Claude only proposes; admins say yes or no in Approvals. Members see only the new amount and "The amount was corrected to match the bank." The bank-line tools move no money, and members see nothing new. Only "Undo money that should not count" takes money off a member; they see the payment as undone, and why.</p>
     <p class="muted">Today: ${Number(today.made || 0)} of ${Number(caps.made || 100)} made, ${esc(R(today.confirmed || 0))} of ${esc(R(caps.day || 2000))} confirmed. At most ${esc(R(caps.each || 500))} a proposal, ${Number(caps.waiting || 100)} waiting.${ownCapsText(o)}</p>
     ${waiting.length ? `<p class="muted">Waiting ones are in Approvals. <button class="link inl" type="button" data-go="inbox">Open Approvals</button></p>${waiting.map(cardHtml).join('')}` : '<p class="msg ok">Nothing waiting.</p>'}
     ${done.length ? `<details class="acc grp"><summary><span>Decided (${done.length})</span></summary>${done.map(cardHtml).join('')}</details>` : ''}`;
@@ -113,7 +118,7 @@ function cardHtml(p) {
   const facts = [
     `<p><b>${esc(p.no)}</b> ${status}${p.kind === 'putBack' ? ` <small class="muted">puts back ${esc(p.of || '')}</small>` : ''}</p>`,
     `<p>${what(p)}</p>`,
-    `<p class="muted">${esc(p.label || '')}${p.ofKind ? ` (${esc(p.ofKind === 'removeCopy' ? 'a removed copy' : p.ofKind === 'tieHandMoney' ? 'a bank line tied to money added by hand' : p.ofKind === 'moveToLine' ? 'a payment moved' : p.ofKind === 'declinePending' ? 'a payment turned down' : p.ofKind === 'bookBankLine' ? 'a bank line booked' : p.ofKind === 'undoInsideCopy' ? 'a payment undone' : p.ofKind === 'untieSecondLine' ? 'a second bank line untied' : p.ofKind === 'setPaidDate' ? 'a paid date set' : 'a method set')})` : ''}.${ev.from ? ` ${p.kind === 'untieSecondLine' ? 'Bank line to free' : 'Old bank line'} ${esc(ev.from.d || '')} ${esc(R(ev.from.in))} ·` : ''} ${ev.line ? `${ev.from ? (p.kind === 'untieSecondLine' ? 'Kept bank' : 'New bank') : 'Bank'} line ${esc(line.d || '')} ${esc(R(line.out ? line.out + (line.fee || 0) : line.in))}` : 'No bank line'}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(ev.statements || []).length ? ` · saved statements: ${ev.statements.map((x) => `${esc(x.from)} to ${esc(x.to)} (${esc(String(x.count))} lines)`).join(', ')}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
+    `<p class="muted">${esc(p.label || '')}${p.ofKind ? ` (${esc(p.ofKind === 'removeCopy' ? 'a removed copy' : p.ofKind === 'tieHandMoney' ? 'a bank line tied to money added by hand' : p.ofKind === 'moveToLine' ? 'a payment moved' : p.ofKind === 'declinePending' ? 'a payment turned down' : p.ofKind === 'bookBankLine' ? 'a bank line booked' : p.ofKind === 'undoInsideCopy' ? 'a payment undone' : p.ofKind === 'untieSecondLine' ? 'a second bank line untied' : p.ofKind === 'setPaidDate' ? 'a paid date set' : p.ofKind === 'pairCorrection' ? 'a correction paired' : 'a method set')})` : ''}.${ev.from ? ` ${p.kind === 'untieSecondLine' ? 'Bank line to free' : 'Old bank line'} ${esc(ev.from.d || '')} ${esc(R(ev.from.in))} ·` : ''} ${ev.line ? `${ev.from ? (p.kind === 'untieSecondLine' ? 'Kept bank' : 'New bank') : 'Bank'} line ${esc(line.d || '')} ${esc(R(line.out ? line.out + (line.fee || 0) : line.in))}` : 'No bank line'}${ev.slipRead != null ? ` · slip read ${esc(R(ev.slipRead))}` : ''}${(ev.statements || []).length ? ` · saved statements: ${ev.statements.map((x) => `${esc(x.from)} to ${esc(x.to)} (${esc(String(x.count))} lines)`).join(', ')}` : ''}${(p.owes || []).length ? ` · owed again: ${esc(p.owes.join(', '))}` : ''}</p>`,
     `<p class="muted">Why: ${esc(p.reason || '')}</p>`,
     (p.does || []).length ? `<p class="muted"><b>${p.statusNow === 'proposed' || p.statusNow === 'accepted' ? 'If you do this:' : 'What it would do, as worked out then:'}</b> ${esc(p.does.join(' '))}</p>` : '', // 2.105.0
     (p.proof || []).map((l) => `<p class="muted">${esc(l)}</p>`).join(''),
