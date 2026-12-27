@@ -107,8 +107,8 @@ Every version with what changed, why and the security reviews: `CHANGELOG.md` (n
   Checks: `lib/banksides.js`; Check first: `lib/holdclues.js`. How Claude checks a statement: skill `bank-statement-check`.
 - **Close a month (2.107.0):** the rules and the one guard are in `lib/closemonth.js`; the store (`lib/store.js`) asks it in every save. The ask and the
   approval: `adminclosemonth.js`; what the page says: `closestate.js`, `web/admin/closemonth.js`. A new function that saves a bank line, a tie, a payment or
-  a ledger entry must be put on the list in `tests/unit/closewrites.test.mjs`. A change by SQL goes past the guard: never on a closed month. Close a
-  statement only when its last day is over: money of that same day, entered later, still moves it.
+  a ledger entry must be put on the list in `tests/unit/closewrites.test.mjs`. A change by SQL goes past the guard: never on a closed month. A
+  statement can be closed only from the day after its last day: money of that same day would still move it.
 - **Order for one wrong thing:** a tie on This statement; a copy: suggest-undo; a wrong amount: setAmount or a top-up; counted but not in the bank,
   or another member's: `undoCounted`; money out that only corrected payments: `pairCorrection`; the rest: a super admin, Reverse a payment.
 - **Known gaps:** a slip-based top-up stays "not seen in the bank" until its line is tied; a real Capitec CSV's columns were never checked.

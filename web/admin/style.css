@@ -787,7 +787,7 @@ details.acc.bxnext>.nxcard>h2:first-child,.nxcard.card>h2:first-child{display:bl
 .bxchipsbar{flex-wrap:wrap;gap:6px;margin:var(--s3) 0 0}.bxchipsbar .chip2{padding:0 var(--s3);white-space:nowrap}.bxchipsbar .chip2 b{margin-left:6px}
 .bxsmall{font-size:var(--fs-small);margin:var(--s2) 0 0}
 /* 2.107.0, close a month (closemonth.js): under the two sides, its button; the hint about a setting is quiet. */
-.clbox{margin-top:var(--s3)}.clbox>.btn{margin:var(--s2) var(--s4) 0 0}.clbox .clwait{margin:0}.clhint{margin-top:var(--s3);padding-top:var(--s2);border-top:1px solid var(--line)}.clhint p{margin:0}
+.clbox{margin-top:var(--s3)}.clbox>.btn{margin:var(--s2) var(--s4) 0 0}.clbox>.btn+.link{vertical-align:middle;margin-top:var(--s2)}.clbox .clwait{margin:0}.clhint{margin-top:var(--s3);padding-top:var(--s2);border-top:1px solid var(--line)}.clhint p{margin:0}
 .bxshut{margin:var(--s3) 0 0}
 .bxlist{padding:0 var(--s3)}
 .bxlist .bggrp+.bggrp{border-top:1px solid var(--line)}
