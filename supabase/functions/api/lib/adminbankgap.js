@@ -11,7 +11,8 @@
 //                       with its reason, 2.59.0); a person ticks it and sends it as the same two-admin fix. Never the asker's own BP.
 // 2.59.0 (R3): the matching also knows the members' cellphone numbers, the payer memory (adminpayers.js: learned here from every tie the
 // app makes and every tie two admins approve, unlearned on Put back) and what was read from the slips (tiematch.js payRow).
-//   adminTiePutBack     a full admin takes a tie off a line ("Put back"); the app never ties that line by itself again
+//   adminTiePutBack     a full admin takes a tie off a line ("Put back"); the app never ties that line by itself again. 2.109.0: a payment on
+//                      two lines: dryRun with its number lists each line, and the admin puts one back by its key (paylines.js)
 //   adminBankKeys       a super admin, once: adds lineKey to deposits recorded from a statement before 2.56.0 (a dry run first)
 // A tie is a note that a bank line holds a payment's money (statementLines/{key} with the payment's number, as "Save this check"
 // always made): it never moves money. A line is tied once: not when it already has a tie or a note, nor when a deposit recorded from
@@ -49,6 +50,11 @@ import { cashFeeSync } from './admincashfee.js';
 import { closeState, markShut } from './closestate.js'; // 2.107.0
 import { CLOSED, askedClosed, closedKeys, closedLocks, holdsAny } from './closemonth.js'; // 2.107.0: a closed month
 import { copyOf, copyLines, copyLinesOf, mayTake, takeOver, fromOf, handBack } from './undoneline.js';
+import { bankTies, smallerThanLine, tieIndex } from './topup.js';
+import { creditBy, creditChanges } from './admintopup.js';
+import { givenMarks } from './alreadygiven.js';
+import { linesView } from './paylines.js'; // 2.109.0: each bank line of a payment, with its own Put back
+import { bankFacts } from './adminbanktools.js';
 
 const S = (sid) => `societies/${sid}`;
 const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`${S(sid)}/${c}`)), key, c);
@@ -373,6 +379,36 @@ export function forScreen(g, robot, byKey = new Map(), noAuto = new Set(), auto 
       .map(({ mem, ...t }) => (mem && !robot ? { ...t, mem } : t)) }; // 2.59.0: which payer memory made a tie: for the admins' Forget only
 }
 
+/**
+ * 2.109.0: "Tied, but the amounts differ" with more in the bank: was the difference given by hand already, or is the payment tied to two
+ * lines (alreadygiven.js, the same answer as Payments smaller than their bank line)? The row then says so and offers no top-up. Changes
+ * the screen's rows only: the amounts are worked out as before.
+ */
+async function markDiffers(sid, gap, bank) {
+  const g = gap.groups.find((x) => x.id === 'differs'), d = bank && bank.data;
+  const payIn = (x) => { const n = (x.refs || []).filter((r) => PAY.test(r)); return x.amount > 0 && n.length === 1 ? n[0] : ''; };
+  if (!g || !g.rows.some(payIn)) return;
+  const facts = { bank: { lines: d.lines, depKey: d.depKey }, deposits: d.deposits, lines: d.ties }, pays = new Map(d.payments.map((p) => [p.no, p]));
+  const marks = givenMarks(smallerThanLine(d.payments, facts.deposits, facts.lines, facts.bank), { ...facts, payOf: (n) => pays.get(n), creditOf: creditBy(d.members, d.credits, await creditChanges(sid)) });
+  for (const x of g.rows) {
+    const m = marks.get(payIn(x));
+    if (!m) continue;
+    x.given = m.state; x.todo = m.state === 'check' ? `${m.say} ${g.todo}` : m.say;
+    if (m.state !== 'check') x.why = String(x.why || '').replace(/: a top-up is due$/, '');
+  }
+}
+
+/**
+ * 2.109.0: what else a row may offer: linesOf, its payments that hold two bank lines or more (each line is then put back by itself, paylines.js).
+ */
+async function markRows(gap, bank) {
+  const d = bank.data, tiesOf = tieIndex(d.deposits, d.ties, { lines: d.lines, depKey: d.depKey });
+  for (const g of gap.groups) for (const x of g.rows) {
+    const many = x.keys.length && !x.join ? (x.refs || []).filter((r) => PAY.test(r) && tiesOf(r).ties.length > 1) : [];
+    if (many.length) x.linesOf = many;
+  }
+}
+
 export const adminBankGap = onCall(async (req) => {
   const { sid, id } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
@@ -383,6 +419,7 @@ export const adminBankGap = onCall(async (req) => {
   if (gap) gap.groups = withHints(gap.groups, r.members, society || {});
   // 2.106.0: how sure each line is and who else it could be (rowfit.js; words only). Never to Claude: it suggests from the numbers itself.
   if (gap && !admin.robot) Object.assign(gap, withFits(gap, r.gap.match));
+  if (gap) { await markDiffers(sid, gap, r.bank); await markRows(gap, r.bank); } // 2.109.0
   // 2.88.2: a likely tie whose line or payment is already asked says so (no tick box on the page; adminTieAsk refuses it too).
   if (gap && !admin.robot) {
     const busy = await waitingTies(sid);
@@ -601,14 +638,27 @@ async function tieOfPayment(sid, no) {
   if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
   const ties = (await ledger.readAll(db().collection(`${S(sid)}/statementLines`), 'key', 'statement lines')).map((x) => x.data()).filter((t) => LINE_KEY.test(String(t.key || '')) && (t.payNos || []).includes(no));
   if (!ties.length) fail(`No bank line is tied to ${no}.`);
-  if (ties.length > 1) fail(`${no} has ${ties.length} bank lines. Put them back one at a time in Bank and app.`);
+  if (ties.length > 1) fail(`${no} has ${ties.length} bank lines. Choose which one to put back.`);
   if (ties[0].pendingTopUp) fail(`That bank line is held for top-up ${ties[0].pendingTopUp}, waiting for a check. Decide it first.`);
   return ties[0];
+}
+
+/** 2.109.0: a payment on two bank lines or more: every line, which one fits its paid date, and why a line cannot be put back (paylines.js); null for one line. */
+async function linesOfPayment(sid, no) {
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
+  const f = await bankFacts(sid), ties = bankTies(no, f.deposits, f.lines, f.bank).ties;
+  if (ties.length < 2) return null;
+  const [p, shut] = await Promise.all([db().doc(`${S(sid)}/payments/${no}`).get().then((x) => x.data()), closedLocks(sid)]);
+  if (!p) fail('Payment not found.');
+  const recs = new Map(f.lines.map((l) => [l.key || l.id, l])), saved = new Map(f.bank.lines.map((l) => [l.key, l]));
+  return linesView(p, ties.map((t) => ({ ...t, rec: recs.get(t.key) || null, bal: Number((saved.get(t.key) || {}).bal || 0), group: lineInGroup(recs.get(t.key)), shut: shut.some((l) => holdsAny(l, [t.key, ...t.nos])) ? CLOSED : '' })));
 }
 
 export const adminTiePutBack = onCall(async (req) => {
   const { sid, no, dryRun } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
+  const many = no && dryRun ? await linesOfPayment(sid, no) : null; // 2.109.0: the admin picks the line
+  if (many) return { dry: many };
   // no: the line is found from the payment; dryRun: only say which line and every payment on it (nothing is written).
   const t = no ? await tieOfPayment(sid, no) : null, key = t ? t.key : (req.data || {}).key;
   if (dryRun) { if (!t) fail('Payment not found.'); return { dry: { key, d: t.d || '', amount: Number(t.amount || 0), payNos: t.payNos } }; }
@@ -618,6 +668,8 @@ export const adminTiePutBack = onCall(async (req) => {
     const [cur, line] = await tx.getAll(ref, lref);
     if (cur.exists && cur.data().joinGroup) fail(lineInGroup(cur.data())); // 2.101.0
     if (!cur.exists || !((cur.data().payNos || []).length)) fail('This bank line is not tied to a payment.');
+    // 2.109.0: as when it is asked by the payment's number: the top-up waiting on this line is decided first.
+    if (cur.data().pendingTopUp) fail(`That bank line is held for top-up ${cur.data().pendingTopUp}, waiting for a check. Decide it first.`);
     const batch = cur.data().batch ? db().doc(`${S(sid)}/cashBatches/${cur.data().batch}`) : null;
     const b = batch ? (await tx.get(batch)).data() : null;
     // 2.99.2: the line of an undone copy goes back to the copy: its deposits, and the tie it had. So it is never free for any payment.

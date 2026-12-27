@@ -8,6 +8,7 @@
 import { esc, fmtWhen, R } from './format.js';
 import { run, toast, readFailed } from './shell.js';
 import { askText, askSure } from './todoitems.js';
+import { payLinesAsk } from './paylines.js'; // 2.109.0: each bank line of a payment, with its own Put back
 
 /**
  * 2.88.2 (the owner, 25 Dec 2026: show what is already done and waiting, so nobody asks again): a payment with a top-up waiting for a
@@ -16,6 +17,35 @@ import { askText, askSure } from './todoitems.js';
 export const openChip = (r) => (r.openByYou ? `Done · ${r.open} asked by you, waiting for a second admin`
   : `Done · ${r.open} asked${r.openBy ? ` by ${String(r.openBy).split(/\s+/)[0]}` : ''}, waiting for a second admin`);
 
+/**
+ * 2.109.0: the rows by what is left to do (pure): todo (a top-up is still to be asked, or waits for its second admin), ties (tied to two
+ * bank lines: the ties come first), given (an admin added the difference by hand already). The server decides (lib/alreadygiven.js).
+ */
+export function topUpParts(rows) {
+  const of = (r) => (r.open ? 'todo' : ['ties', 'given'].includes(r.mark) ? r.mark : 'todo'), out = { todo: [], ties: [], given: [] };
+  for (const r of rows || []) out[of(r)].push(r);
+  return out;
+}
+/** What a row says under its amounts: the server's words, and for a top-up that waits already, what to do with it. */
+const saysOf = (r) => (!r.say ? '' : r.open && r.mark === 'given' ? `${r.say} If it is the same money, reject ${r.open}.` : r.say);
+/** One row (pure): what was confirmed and the bank line, the difference, what the server found, and its buttons. */
+export function topUpRow(r) {
+  const offer = !r.open && !['ties', 'given'].includes(r.mark), many = (r.lines || []).length > 1;
+  const btns = [offer ? `<button type="button" class="btn alt sm" data-tu="${esc(r.no)}">Put the amount right</button>` : '',
+    !r.open && r.mark === 'ties' ? `<button type="button" class="btn alt sm" data-tulines="${esc(r.no)}">See the lines</button>` : '',
+    !r.open && r.suggest ? `<button type="button" class="btn alt sm" data-tudrop="${esc(r.no)}">Dismiss</button>` : ''].join('');
+  return `<div class="urow"><span><b>${esc(r.no)}</b> · ${esc(r.bp)} · ${R(r.amount)} confirmed, bank ${many ? `lines ${r.lines.map((l) => `${R(l.amount)} (${esc(l.d)})`).join(' and ')}` : `line ${R(r.line)}${r.d ? ` (${esc(r.d)})` : ''}`}<br><span class="muted">${R(r.diff)} more${r.cash ? ' · cash deposit (R5 fee kept by the society)' : ''}</span>${r.say ? `<br>${r.mark === 'check' || r.open ? `<b>${esc(saysOf(r))}</b>` : `<span class="muted">${esc(saysOf(r))}</span>`}` : ''}${r.suggest ? `<br><small class="chip info">Suggested by Claude</small> <span class="muted">${R(r.suggest.total)}${r.suggest.why ? ` · ${esc(r.suggest.why)}` : ''}</span>` : ''}${r.open ? `<br><span class="apchip wait">${esc(openChip(r))}</span>` : ''}</span>
+      ${btns ? `<span>${btns}</span>` : ''}</div>`;
+}
+/** The whole section (pure): what still needs a top-up first, and only that is counted; then two lines; then what was given, closed. */
+export function topUpHtml(rows, fee) {
+  const { todo, ties, given } = topUpParts(rows);
+  return `<details class="acc fmrow" id="tu-fold"><summary><span class="fmt">Payments smaller than their bank line</span><small class="chip ${todo.length ? 'warn' : 'ok'}">${todo.length}</small></summary><div class="fmbody">
+    ${todo.length ? `<p class="muted">Each payment was confirmed for less than the bank line tied to it (or the slip). Top up gives the difference to the member: it pays what they owe now, the rest is money paid ahead, from when a different full admin confirms it. ${R(fee)} or less more on a cash deposit is the cash deposit fee, kept by the society, so it is not listed.</p>${todo.map(topUpRow).join('')}` : '<p class="lead0"><b>Nothing left to top up.</b></p>'}
+    ${ties.length ? `<h3>Tied to two bank lines (${ties.length})</h3><p class="muted">One line may be another payment's, or money added by hand. Not a top-up until the ties are right.</p>${ties.map(topUpRow).join('')}` : ''}
+    ${given.length ? `<details class="acc grp" id="tu-given"><summary><span>Already given (${given.length})</span></summary><p class="muted accnote">An admin added the difference by hand, as money paid ahead. A top-up would count it twice.</p>${given.map(topUpRow).join('')}</details>` : ''}</div></details>`;
+}
+
 /** The Fix the money section: "Payments smaller than their bank line", each with Top up (and Dismiss for a suggestion by Claude). */
 export async function topUpSection(box) {
   if (!box) return;
@@ -23,11 +53,9 @@ export async function topUpSection(box) {
   try { o = await run('adminTopUps', {}, false); } catch (e) { readFailed(box, e, () => topUpSection(box)); return; }
   const rows = (o && o.rows) || [];
   if (!rows.length) { box.innerHTML = ''; return; }
-  box.innerHTML = `<details class="acc fmrow" id="tu-fold"><summary><span class="fmt">Payments smaller than their bank line</span><small class="chip warn">${rows.length}</small></summary><div class="fmbody">
-    <p class="muted">Each payment was confirmed for less than the bank line tied to it (or the slip). Top up gives the difference to the member: it pays what they owe now, the rest is money paid ahead, from when a different full admin confirms it. ${R(o.fee)} or less more on a cash deposit is the cash deposit fee, kept by the society, so it is not listed.</p>
-    ${rows.map((r) => `<div class="urow"><span><b>${esc(r.no)}</b> · ${esc(r.bp)} · ${R(r.amount)} confirmed, bank line ${R(r.line)}${r.d ? ` (${esc(r.d)})` : ''}<br><span class="muted">${R(r.diff)} more${r.cash ? ' · cash deposit (R5 fee kept by the society)' : ''}</span>${r.suggest ? `<br><small class="chip info">Suggested by Claude</small> <span class="muted">${R(r.suggest.total)}${r.suggest.why ? ` · ${esc(r.suggest.why)}` : ''}</span>` : ''}${r.open ? `<br><span class="apchip wait">${esc(openChip(r))}</span>` : ''}</span>
-      ${r.open ? '' : `<span><button type="button" class="btn alt sm" data-tu="${esc(r.no)}">Put the amount right</button>${r.suggest ? `<button type="button" class="btn alt sm" data-tudrop="${esc(r.no)}">Dismiss</button>` : ''}</span>`}</div>`).join('')}</div></details>`;
+  box.innerHTML = topUpHtml(rows, o.fee);
   box.querySelectorAll('[data-tu]').forEach((b) => { b.onclick = () => topUpAsk(b.dataset.tu, () => topUpSection(box)); });
+  box.querySelectorAll('[data-tulines]').forEach((b) => { b.onclick = () => payLinesAsk(b.dataset.tulines, () => topUpSection(box)); });
   box.querySelectorAll('[data-tudrop]').forEach((b) => { b.onclick = () => dismiss(b.dataset.tudrop, () => topUpSection(box)); });
 }
 
@@ -48,7 +76,7 @@ export async function topUpAsk(no, after = () => {}, f0 = null) {
   const p = f.pay;
   if (p.status !== 'confirmed' || p.topUpOf) { toast(p.topUpOf ? `${no} is a top-up. Top up ${p.topUpOf} instead.` : 'Only a confirmed payment can be topped up.', 'hint'); return; }
   if (f.open) { toast(`${f.open}, a top-up of ${no}, is already asked${f.openBy ? ` by ${f.openBy}` : ''}\nWaiting for a second admin to confirm or reject it.`, 'hint'); return; }
-  let total = 0, key = '', why = '';
+  let total = 0, key = '', why = '', handOk = false;
   // 2.84.1: a bank record that is no saved bank line (an old key, a deposit with no line): no top-up from a line, a chosen line or a slip.
   if (!f.line && f.preview && f.preview.stop) { toast(f.preview.stop, 'problem'); return; }
   if (f.line) {
@@ -57,7 +85,9 @@ export async function topUpAsk(no, after = () => {}, f0 = null) {
     if (pv.stop) { toast(pv.stop, 'problem'); return; }
     const sug = f.suggest ? ` Suggested by Claude${f.suggest.why ? `: ${f.suggest.why}` : ''}.` : '';
     const fee = pv.fee ? `, less the cash deposit fee (${R(pv.fee)}, kept by the society)` : '';
-    if (!await askSure(`Top up ${no} by ${R(pv.diff)}? Its bank line${f.line.d ? ` (${f.line.d})` : ''} shows ${R(total)}; ${no} counts ${R(p.now)}${fee}.${sug} A different full admin confirms it.`, 'Ask for the top-up')) return;
+    // 2.109.0: given by hand already, or tied to two lines: asked once, with the server's words, never as a plain top-up.
+    if (f.ask) { if (!await askSure(`${f.ask} Ask for a top-up of ${R(pv.diff)} anyway?`, 'It is not the same money')) return; handOk = true; }
+    else if (!await askSure(`Top up ${no} by ${R(pv.diff)}? Its bank line${f.line.d ? ` (${f.line.d})` : ''} shows ${R(total)}; ${no} counts ${R(p.now)}${fee}.${sug} A different full admin confirms it.`, 'Ask for the top-up')) return;
   } else {
     const c = f.candidates || [];
     const pick = c.length ? await askText(`${no} has no bank line tied. Type the number of a bank line of ${p.bp}, or 0 to use the slip.`, { label: c.map((x, i) => `${i + 1}: ${x.d} ${R(x.amount)} ${x.desc || ''}`).join(' · '), value: '1', ok: 'Next' }) : '0';
@@ -75,7 +105,7 @@ export async function topUpAsk(no, after = () => {}, f0 = null) {
       if (!why) return;
     }
   }
-  const send = async (extra = {}) => run('adminTopUp', { no, total, key, why, ...extra });
+  const send = async (extra = {}) => run('adminTopUp', { no, total, key, why, ...(handOk ? { handOk } : {}), ...extra });
   let r;
   try { r = await send(); } catch (e) {
     const m = String(e.message || '');

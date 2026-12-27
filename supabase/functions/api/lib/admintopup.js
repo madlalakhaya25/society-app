@@ -13,18 +13,19 @@
 // The review of #326 (24 Dec 2026): a free bank line chosen for a top-up is held from the moment it is asked for: the line's record names
 // the first payment and the waiting top-up (pendingTopUp), so nobody records it again or ties it elsewhere meanwhile, and it is given
 // back as it was when the top-up is rejected.
+// 2.109.0: the list and the ask read what an admin already added by hand for the same money (alreadygiven.js): such a payment is under
+// "Already given", one on two bank lines says to look at the ties first. For an admin it is a warning (handOk); Claude is refused.
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { isOwnBp } from './alone.js'; // 2.89.1
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { filePayment } from './adminpay.js';
-import { memberCreditLine } from './reads.js';
-import { creditsCol } from './credits.js';
 import { rand } from './fmt.js';
-import { topUpPlan, bankTies, copiesOf, handCredit, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, openBy, openByFor, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
+import { topUpPlan, bankTies, copiesOf, smallerThanLine, amountNow, cleanWhy, isTopUpOf, lineOfMember, slipAmounts, hasSlip, isCashDeposit, openBy, openByFor, CASH_FEE, TOPUP_MAX, LINE_DAYS } from './topup.js';
 import { depositKeys, depositIds, handTied, HAND_TIED, inGroup } from './banklines.js';
 import { copyOf, copyLinesOf, takeOver, fromOf } from './undoneline.js';
+import { givenMarks } from './alreadygiven.js'; // 2.109.0
 
 const S = (sid) => `societies/${sid}`;
 // 2.88.2: whole-collection reads are kept while the collection does not change (ledger.keptAll), so a page and every row of a bulk
@@ -108,11 +109,33 @@ function holdLine(tx, ref, st, bl, { o, no, admin, at }) {
   if (had) tx.update(ref, row); else tx.create(ref, row);
 }
 
-/** Credit added by hand on the payment's day for the same money (topup.handCredit): the member's credit history. */
-export async function handWarn(sid, p, diff) {
-  const [m, kept] = await Promise.all([db().doc(`${S(sid)}/members/${p.bp}`).get(), creditsCol(sid).where('bp', '==', p.bp).limit(ledger.LEDGER_MAX).get()]);
-  const lines = [...((m.data() || {}).creditLog || []), ...kept.docs.map((d) => d.data())];
-  return handCredit(p, diff, lines, (c) => memberCreditLine(c).reason);
+/** 2.109.0: every member's confirmed credit changes (what admins took off again), for givenMarks: kept while none changes. */
+export const creditChanges = (sid) => all(sid, 'creditChanges', 'no');
+/** A member's credit, as givenMarks reads it, from everyone's: (bp) => { log, docs, changes }. */
+export function creditBy(members, docs, changes) {
+  const by = (list) => { const m = new Map(); for (const x of list || []) m.set(x.bp, (m.get(x.bp) || []).concat([x])); return m; };
+  const logs = new Map((members || []).map((m) => [m.bp, m.creditLog || []])), d = by(docs), k = by(changes);
+  return (bp) => ({ log: logs.get(bp) || [], docs: d.get(bp) || [], changes: k.get(bp) || [] });
+}
+/** The marks of the whole list: the credit history of everyone in three reads, together (never one member after another). */
+async function listMarks(sid, rows, facts) {
+  if (!rows.length) return new Map();
+  const [members, docs, changes] = await Promise.all([all(sid, 'members', 'bp', (q) => ledger.only(q, ['bp', 'creditLog']), 'credit-logs'), all(sid, 'credits', 'id'), creditChanges(sid)]);
+  return givenMarks(rows, { ...facts, creditOf: creditBy(members, docs, changes) });
+}
+/**
+ * 2.109.0: was the difference this top-up would give already given, or are its bank lines to be looked at first (alreadygiven.js)? Worked
+ * out as for the list, with every row of the member, so a page, the list and the ask always say the same. plan: topUpPlan's. Returns the
+ * mark or null. (Before 2.109.0 only the same day and exactly the same amount were looked at, topup.handCredit.)
+ */
+export async function topUpMark(sid, f, plan) {
+  const p = f.p, mine = (c) => db().collection(`${S(sid)}/${c}`).where('bp', '==', p.bp).limit(ledger.LEDGER_MAX).get().then((x) => x.docs.map((d) => d.data()));
+  const [m, docs, changes] = await Promise.all([db().doc(`${S(sid)}/members/${p.bp}`).get(), mine('credits'), mine('creditChanges')]);
+  const rows = smallerThanLine(f.live, f.deposits, f.lines, f.bank).filter((r) => r.bp === p.bp && r.no !== p.no);
+  const its = plan.basis === 'line' ? f.ties.map((t) => ({ d: t.day, amount: t.amount })) : plan.basis === 'chosen' ? [{ d: plan.day, amount: plan.line }] : [];
+  rows.push({ no: p.no, bp: p.bp, diff: plan.diff, fee: plan.fee, line: plan.total, lines: its, d: plan.day || p.paidOn || '' });
+  const pays = new Map(f.live.map((x) => [x.no, x]));
+  return givenMarks(rows, { payOf: (n) => (n === p.no ? p : pays.get(n)), creditOf: () => ({ log: (m.data() || {}).creditLog || [], docs, changes }), bank: f.bank, deposits: f.deposits, lines: f.lines }).get(p.no) || null;
 }
 
 /**
@@ -140,7 +163,10 @@ export const adminTopUps = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true, robot: true });
   if (!no) {
     const [payments, deposits, lines] = await Promise.all([livePays(sid), withId(sid, 'deposits', 'id'), withId(sid, 'statementLines', 'key')]);
-    const rows = smallerThanLine(payments, deposits, lines, await bankOf(sid, deposits)).map((r) => (admin.robot && r.suggest ? { ...r, suggest: { total: r.suggest.total, at: r.suggest.at } } : r))
+    const bank = await bankOf(sid, deposits), found = smallerThanLine(payments, deposits, lines, bank), pays = new Map(payments.map((x) => [x.no, x]));
+    // 2.109.0: what was given by hand already, or is tied to two lines (alreadygiven.js): days and amounts only, so Claude reads it too.
+    const marks = await listMarks(sid, found, { payOf: (n) => pays.get(n), bank, deposits, lines });
+    const rows = found.map((r) => (marks.has(r.no) ? { ...r, mark: marks.get(r.no).state, say: marks.get(r.no).say } : r)).map((r) => (admin.robot && r.suggest ? { ...r, suggest: { total: r.suggest.total, at: r.suggest.at } } : r))
       .map((r) => openByFor(r, admin)); // never an email to a page; no name to Claude
     return { rows, max: TOPUP_MAX, fee: CASH_FEE };
   }
@@ -148,12 +174,15 @@ export const adminTopUps = onCall(async (req) => {
   const p = f.p, now = amountNow(p, f.payments), open = f.payments.find((x) => isTopUpOf(x, p.no) && x.status === 'to-check');
   const line = f.ties.length ? { total: Math.round(f.ties.reduce((t, x) => t + x.amount, 0) * 100) / 100, d: f.ties[0].day } : null;
   const candidates = !line && !f.loose.length && p.status === 'confirmed' && !p.topUpOf ? await freeLines(sid, f, now) : [];
+  const plan = line || f.loose.length ? topUpPlan({ ...f, total: line ? line.total : 0, named: !admin.robot }) : null;
+  const mark = line && plan && !plan.stop ? await topUpMark(sid, f, plan) : null;
   return {
     pay: { no: p.no, bp: p.bp, amount: Number(p.amount), now, status: p.status, method: p.method || '', paidOn: p.paidOn || '', slip: hasSlip(p), slips: slipAmounts(p), cash: isCashDeposit(p), topUpOf: p.topUpOf || '' },
     line, candidates: admin.robot ? candidates.map(({ desc, ...x }) => x) : candidates, ...openByFor({ open: open ? open.no : '', ...openBy(open) }, admin),
     // What a top-up to its bank line would give (after the cash deposit fee), or why not.
     // 2.84.1: with a bank record that is no saved line, why not (no line, no chosen line and no slip is offered).
-    ...(line || f.loose.length ? { preview: (({ stop, diff, fee }) => (stop ? { stop } : { diff, fee }))(topUpPlan({ ...f, total: line ? line.total : 0, named: !admin.robot })) } : {}),
+    ...(plan ? { preview: plan.stop ? { stop: plan.stop } : { diff: plan.diff, fee: plan.fee } } : {}),
+    ...(mark ? { mark: mark.state, say: mark.say, ask: mark.ask } : {}), // 2.109.0: the page asks with these words, not as a plain top-up
     ...(p.topUpSuggest ? { suggest: admin.robot ? { total: p.topUpSuggest.total } : p.topUpSuggest } : {}), max: TOPUP_MAX, fee: CASH_FEE,
   };
 });
@@ -181,7 +210,7 @@ export async function askTopUp(sid, admin, society, { no, total, key, why, handO
   notOwnBp(admin, p.bp, 'its payments', 'top up');
   const plan = topUpPlan({ ...f, total: Number(total), why, named: true }); // a person (Claude is refused above)
   if (plan.stop) fail(plan.stop);
-  const hand = await handWarn(sid, p, plan.diff);
+  const hand = ((await topUpMark(sid, f, plan)) || {}).ask || ''; // 2.109.0: given by hand already, or two bank lines
   if (hand && handOk !== true) fail(`Possible double: ${hand}`);
   const w = cleanWhy(why), at = new Date(), sug = suggestion || p.topUpSuggest || null;
   const day = p.paidOn || rules.saDay(rules.whenMs(p.decidedAt) || Date.now());
@@ -241,7 +270,9 @@ export const adminTopUpSuggest = onCall(async (req) => {
       const why = robotWhy(it.why);
       const plan = topUpPlan({ ...f, total: Number(it.total), why });
       if (plan.stop) throw new Error(plan.stop);
-      const hand = await handWarn(sid, f.p, plan.diff);
+      // 2.109.0: Claude never suggests one that was given by hand already or whose ties come first; not sure: suggested with the warning.
+      const mark = await topUpMark(sid, f, plan), hand = (mark || {}).ask || '';
+      if (mark && mark.state !== 'check') throw new Error(hand);
       // byEmail: the admin Claude works for, who may ask for it but never confirm it (rules.confirmBlock).
       const sug = { total: plan.total, diff: plan.diff, basis: plan.basis, key: plan.basis === 'chosen' ? plan.key : '', why, ...(hand ? { hand } : {}), by: admin.name, byEmail: String(admin.forEmail || admin.email || '').toLowerCase(), at: new Date() };
       await f.pRef.update({ topUpSuggest: sug });

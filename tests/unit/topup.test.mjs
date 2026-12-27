@@ -10,6 +10,7 @@ import * as rules from '../../supabase/functions/api/lib/rules.js';
 import * as tu from '../../supabase/functions/api/lib/topup.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
 import { adminTopUp, adminTopUps, adminTopUpSuggest, adminTopUpDismiss } from '../../supabase/functions/api/lib/admintopup.js';
+import { givenMarks } from '../../supabase/functions/api/lib/alreadygiven.js';
 import { notSeenInBank } from '../../supabase/functions/api/lib/nightcheck.js';
 import { bankLineNos } from '../../supabase/functions/api/lib/banked.js';
 import { bankGap } from '../../supabase/functions/api/lib/bankgap.js';
@@ -117,13 +118,15 @@ test('all top-ups of one payment give at most R1,000 together; a parked line or 
 });
 
 test('credit added by hand that day for the same difference is a warning', () => {
-  // The South African day (the rule's own days), so the test reads the same at any hour.
-  const p = conf('P-0001', 75, { decidedAt: ago(9), paidOn: new Date(NOW - 10 * DAY + 2 * 36e5).toISOString().slice(0, 10) });
-  const reasonOf = (c) => (c.ref ? 'Paid ahead' : 'Added by an admin');
-  assert.match(tu.handCredit(p, 15, [{ amount: 15, at: ago(10), by: 'Admin one', reason: 'R15 extra on the deposit' }], reasonOf), /R15 was added by hand as money paid ahead on .* by Admin one\. If that was this money, do not top up/);
-  assert.strictEqual(tu.handCredit(p, 15, [{ amount: 15, at: ago(20), reason: 'x' }], reasonOf), '', 'another day');
-  assert.strictEqual(tu.handCredit(p, 15, [{ amount: 20, at: ago(10), reason: 'x' }], reasonOf), '', 'another amount');
-  assert.strictEqual(tu.handCredit(p, 15, [{ amount: 15, at: ago(10), ref: 'P-0005', reason: 'Paid R15 in advance (P-0005)' }], reasonOf), '', 'from a payment');
+  // The South African day (the rule's own days), so the test reads the same at any hour. 2.109.0: the rule is in alreadygiven.js.
+  const p = conf('P-0001', 75, { decidedAt: ago(9), paidOn: rules.saDay(NOW - 10 * DAY) });
+  const row = { no: 'P-0001', bp: 'BP-0001', amount: 75, line: 90, diff: 15, fee: 0, d: p.paidOn, lines: [{ d: p.paidOn, amount: 90 }] };
+  const ask = (c) => (givenMarks([row], { payOf: () => p, creditOf: () => ({ log: [c] }) }).get('P-0001') || {}).ask || '';
+  assert.match(ask({ amount: 15, at: ago(10), by: 'Admin one', reason: 'R15 extra on the deposit' }), /^R15 was added by hand as money paid ahead on .*\. If that was this money, do not top up/);
+  assert.doesNotMatch(ask({ amount: 15, at: ago(10), by: 'Admin one', reason: 'R15 extra on the deposit' }), /Admin one/, 'the warning goes to the log: no name');
+  assert.strictEqual(ask({ amount: 15, at: ago(20), by: 'Admin one', reason: 'x' }), '', 'another day');
+  assert.strictEqual(ask({ amount: 20, at: ago(10), by: 'Admin one', reason: 'x' }), '', 'another amount');
+  assert.strictEqual(ask({ amount: 15, at: ago(10), by: 'The app', ref: 'P-0005', reason: 'Paid R15 in advance (P-0005)' }), '', 'from a payment');
 });
 
 test('a payment and its top-up are never "the same money", and a waiting top-up never keeps a member off hold', () => {

@@ -85,7 +85,8 @@ export function rowFixButtons(gid, x, i, me = {}) {
   }
   const pays = (x.refs || []).filter((r) => /^P-\d{4,6}$/.test(r));
   // 2.93.0 (fewer money tools): a line tied to one payment of another amount: one "Put the amount right" (amountright.js: less or more).
-  if (gid === 'differs' && pays.length === 1) b.push(`<button class="link inl" type="button" data-bgright="${esc(pays[0])}" aria-label="Put the amount of ${esc(pays[0])} right">Put the amount right</button>`);
+  // 2.109.0: none when the server found the difference given by hand already, or two bank lines on the payment (x.given, alreadygiven.js).
+  if (gid === 'differs' && pays.length === 1 && !['given', 'ties'].includes(x.given)) b.push(`<button class="link inl" type="button" data-bgright="${esc(pays[0])}" aria-label="Put the amount of ${esc(pays[0])} right">Put the amount right</button>`);
   if (gid === 'dateFar' && me.super && pays.length === 1 && x.bankDay && x.bankDay !== x.paidOn) b.push(`<button class="link inl" type="button" data-bgdate="${code}" aria-label="Set the paid date to ${esc(day(x.bankDay))}">Use bank date</button>`);
   return b;
 }
