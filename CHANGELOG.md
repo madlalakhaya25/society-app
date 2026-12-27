@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.99.4] - 2026-12-27
+
+**"Should not have been confirmed" offers the right button** (the owner, 27 Dec 2026: "P-0951 does not pay a closed contribution"). Super
+admins only; no rule or amount changed.
+
+### Changed
+- **Member page, Fix a payment:** "Should not have been confirmed" now shows **Undo this confirmed payment** first. Before, it showed only
+  Undo & re-open for correction, which is refused unless the payment paid a contribution that is closed now. That button says so.
+- When it is refused for that reason, the message names the button to use instead.
+- **Fix a payment, "On the wrong bank line":** new **Put the bank line back**. A line a person tied, whose amounts agree, is in no group of This
+  statement, so it could not be put back anywhere. It names every payment on the line before it is taken off. No money moves; the same rules
+  as Put back in Bank and fixes.
+
 ## [2.99.3] - 2026-12-27
 
 **No number for members on hold nobody has contacted yet** (the owner, 27 Dec 2026). Talk to them today showed a 1 for all of them together,

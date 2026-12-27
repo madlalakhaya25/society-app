@@ -19,7 +19,8 @@ export const CASES = Object.freeze([
   ['date', 'Wrong paid date', ['date'], ['The bank statement shows another date', 'The slip shows another date', 'Typed wrong when it was recorded']],
   ['proof', 'Proof missing or wrong', ['proof'], [REASONS.superFix[1], REASONS.reopen[2], 'The slip is of another payment']],
   ['line', 'On the wrong bank line', ['move'], [REASONS.superFix[2], REASONS.bankLines[0], REASONS.bankLines[2]]],
-  ['notyet', 'Should not have been confirmed', ['reopenClosed'], [REASONS.undoOther[2], REASONS.undo[2], 'The slip is not clear']],
+  // 2.99.4: Undo too (first): a payment that paid only money ahead, or an open contribution, has no closed one to re-open.
+  ['notyet', 'Should not have been confirmed', ['undo', 'reopenClosed'], [REASONS.undoOther[2], REASONS.undo[2], 'The slip is not clear']],
   ['counted', 'Counted wrongly', ['undo', 'reopenClosed'], REASONS.undo.slice(0, 4)],
   ['back', 'Undone or rejected by mistake', ['back'], [REASONS.superFix[5], REASONS.reopen[1], REASONS.reopen[2]]],
   ['amount', 'Wrong amount', ['topup'], ['The bank statement shows another amount', 'The slip shows another amount', REASONS.reopen[3]]],

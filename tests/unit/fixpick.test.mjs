@@ -25,7 +25,7 @@ test('every tool of Fix a payment is reachable from a case, and from Show all to
 
 test('the cases from the owner, in the order asked', () => {
   assert.deepStrictEqual(CASES.map(([k, , tools]) => [k, tools]), [
-    ['date', ['date']], ['proof', ['proof']], ['line', ['move']], ['notyet', ['reopenClosed']], ['counted', ['undo', 'reopenClosed']],
+    ['date', ['date']], ['proof', ['proof']], ['line', ['move']], ['notyet', ['undo', 'reopenClosed']], ['counted', ['undo', 'reopenClosed']],
     ['back', ['back']], ['amount', ['topup']], ['claude', ['claude']]]);
   assert.match(sup, /id="su-topup">Put the amount right</, '2.93.0: one button for a wrong amount, less or more');
 });
@@ -70,4 +70,13 @@ test('a greyed Top up says why, in one line', () => {
 
 test('the new file is kept on phones', () => {
   assert.match(src('web/admin/sw.js'), /'fixpick\.js'/);
+});
+
+test('2.99.4: a payment that paid only money ahead has the normal Undo; re-open for correction names it', async () => {
+  const rules = await import('../../supabase/functions/api/lib/rules.js');
+  const p = { no: 'P-0101', bp: 'BP-0042', status: 'confirmed', amount: 150, items: ['ADV2'], applied: { paid: [], credit: 150, short: {}, partBefore: {} } };
+  const member = { bp: 'BP-0042', credit: 300, calls: { 'L-0001': 'paid' } }, calls = [{ id: 'L-0001', open: false, amount: 75 }];
+  assert.match(rules.undoClosedPlan(member, p, calls, 75).error, /did not pay a closed contribution\. Use "Undo this confirmed payment" instead/);
+  const r = rules.undoPlan(member, p, calls, 75);
+  assert.deepStrictEqual([r.error, r.credit, r.unpay], [undefined, 150, []], 'the money ahead goes down, nothing is owed again');
 });

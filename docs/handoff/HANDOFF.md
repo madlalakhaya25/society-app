@@ -5,8 +5,8 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **27 Dec 2026**, morning. Live: **2.99.2** (PR #386, the bank line of an undone copy). Open: **2.99.3** (PR #388: no number on Talk to them today for
-members on hold nobody has contacted yet; the owner's yes of 27 Dec).
+Last updated: **27 Dec 2026**, morning. Live: **2.99.3** (PR #388: no number on Talk to them today for
+members on hold nobody has contacted yet). Open: **2.99.4** (PR #389: "Should not have been confirmed" also offers Undo; Put the bank line back).
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
@@ -29,7 +29,8 @@ members on hold nobody has contacted yet; the owner's yes of 27 Dec).
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
-| 2.99.3 | #388 | Talk to them today: no number for members on hold not contacted yet (open) |
+| 2.99.4 | #389 | Fix a payment: "Should not have been confirmed" also offers Undo; Put the bank line back (open) |
+| 2.99.3 | #388 | Talk to them today: no number for members on hold not contacted yet |
 | 2.99.2 | #386 | The bank line of an undone copy goes to the payment it is a copy of |
 | 2.99.1 | #385 | Pay that could not load shows only the card; Back returns to the exact place |
 | 2.99.0 | #384 | The member site on a computer: a menu, Home in two parts, Pay side by side |
@@ -65,8 +66,15 @@ members on hold nobody has contacted yet; the owner's yes of 27 Dec).
     ties both, a different one approves; then Put the amount right on each (R15 and R75; no top-up of either waits now). Never "Bring it
     back" on P-0997 or P-0998: it counts the money twice.
   - Q-0172 is confirmed: tie P-0974 to its line (24 Dec, R40; ticked in Match). Never tie P-1054 to a 24 Dec line: its slip is of 26 Dec.
-  - P-0951 (R150) has only a picture of the screen before paying, and no bank line. BP-0123 got R150 by hand on 30 Nov, so it may be that same
-    money: ask for the real proof, else undo it.
+  - P-0951 (R150): undo it (Fix a payment, Counted wrongly, Undo; reason "Money not in the bank yet"). The owner searched the bank on 27 Dec:
+    it never came. BP-0123's bank money is R65, R150 (30 Nov, added by hand that day) and R300, all in the app without it; they keep R150
+    ahead and owe nothing. The gap then goes up by R150, to about R182.65: expected.
+  - The 30 Nov R150 line (balance after 14953.33) is BP-0123's hand credit, but is tied to P-0730 and P-0913 of BP-0153, whose own lines are the
+    two R75 of 8 Dec (15947.50 and 16022.50). **Never record those two as new.** It is in no group of This statement, so 2.99.4 adds
+    Put the bank line back (Fix a payment, On the wrong bank line, P-0730); then Claude suggests the right ties.
+  - A free R65 line of 17 Nov (5602.22), 7 minutes after BP-0123's joining fee: nobody's R65 was added by hand. P-0076
+    (BP-0190) and P-0091 (BP-0118) are EFT joining fees of that day with no line: ask those two who paid. Until then, Park it.
+  - The bank showed R39,241.54 on 27 Dec, 09:14: R195 more than the last statement. A new statement is needed.
   - P-0989 (R75) is real: its slip is of 8 Dec. Claude marked it as seen; two admins confirm in Approvals. It has no line because R75 lines are
     each on the wrong payment: P-0268, P-0401, P-0548, P-0447, P-0565 and P-0400. No balance is wrong. To put right: 8 Dec (balance after
     21509.94) to P-0989, 28 Nov (5140.03) to P-0268, 30 Nov (18076.27) to P-0401, 3 Dec (15011.60) to P-0548, 1 Dec (20438.94) to P-0447,

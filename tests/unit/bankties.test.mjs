@@ -100,6 +100,25 @@ test('the app ties the certain lines (logged "by the app"); Put back undoes one 
   assert.strictEqual((await asRobot('adminTiePutBack', { key: L3.key })).status, 403, 'Claude cannot put a line back');
 });
 
+test('2.99.4: Put back by payment number: a line a person tied, whose amounts agree, is in no group', async () => {
+  await adminSaveBankLines(as(B, { statement: STATEMENT }));
+  const at = `${S}/statementLines/${L1.key}`;
+  docs[at] = { ...docs[at], payNos: ['P-0001', 'P-0002'], by: 'Admin', how: undefined }; delete docs[at].how;
+  const before = JSON.stringify(docs[at]);
+  const dry = (await adminTiePutBack(as(C, { no: 'P-0001', dryRun: true }))).dry;
+  assert.deepStrictEqual([dry.key, dry.d, dry.payNos], [L1.key, docs[at].d, ['P-0001', 'P-0002']], 'it names every payment on the line');
+  assert.strictEqual(JSON.stringify(docs[at]), before, 'the dry run writes nothing');
+  await assert.rejects(adminTiePutBack(as(C, { no: 'P-0099', dryRun: true })), /No bank line is tied to P-0099/);
+  await assert.rejects(adminTiePutBack(as(C, { no: 'x' })), /Payment not found/);
+  docs[at].pendingTopUp = 'P-0050';
+  await assert.rejects(adminTiePutBack(as(C, { no: 'P-0001' })), /held for top-up P-0050/);
+  delete docs[at].pendingTopUp;
+  assert.strictEqual((await asRobot('adminTiePutBack', { no: 'P-0001' })).status, 403, 'Claude cannot');
+  assert.deepStrictEqual((await adminTiePutBack(as(C, { no: 'P-0001' }))).was, ['P-0001', 'P-0002']);
+  assert.ok(!docs[at] && docs[`${S}/bankLines/${L1.key}`].noAuto, 'free again, and never tied to them by the app');
+  assert.deepStrictEqual(docs[`${S}/bankLines/${L1.key}`].noAutoWith, ['P-0001', 'P-0002']);
+});
+
 test('the screen: the headline and the groups add up to the gap; Claude reads numbers only', async () => {
   await adminSaveBankLines(as(B, { statement: STATEMENT }));
   const r = await adminBankGap(as(B, {}));
