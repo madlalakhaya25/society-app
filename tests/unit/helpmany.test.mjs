@@ -9,13 +9,14 @@ import assert from 'node:assert';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
-import { adminBoost, memberBoost, ungiveBlock } from '../../supabase/functions/api/lib/boost.js';
+import { adminBoost, giveInTx, memberBoost, ungiveBlock } from '../../supabase/functions/api/lib/boost.js';
 import { submitPayment, helpChosen } from '../../supabase/functions/api/lib/member.js';
 import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js';
 import { undoPayment, undoDry } from '../../supabase/functions/api/lib/admindoubles.js';
 import { runMoneyCheck } from '../../supabase/functions/api/lib/nightcheck.js';
-import { suggestions, markBlock, aheadOf, spareOf } from '../../supabase/functions/api/lib/earlyrules.js';
-import { helpMatch } from '../../web/member/memberux.js';
+import { suggestions, markBlock, aheadOf, spareOf, keepInTx, takeEarly } from '../../supabase/functions/api/lib/earlyrules.js';
+import { helpMatch, payHelps } from '../../web/member/memberux.js';
+import { aheadGifts, payGifts } from '../../web/admin/helprows.js';
 import { boostTicks, ALL } from '../../web/member/boostpick.js';
 import { savedHelpLost } from '../../web/member/saved.js';
 
@@ -233,4 +234,52 @@ test('a payment sent before 2.62.0 (boost and plan.boost) is still confirmed, sh
   await undoPayment('demo', ONE, docs[S], { no: 'P-0900', reason: 'made up: undone' });
   assert.deepStrictEqual([boost('C-0002').given, member('BP-0007').credit, pay('P-0900').status], [0, 0, 'undone']);
   assert.deepStrictEqual(await helpChecks(), []);
+});
+
+test('2.105.0: every row of help says which family: waiting, confirmed, several families, the shape before 2.62.0, undone; member and admin page', async () => {
+  setup(); await startBoth();
+  const fams = async (bp) => (await memberBoost(me(bp, { op: 'families' }))).families, P = (no) => pay(no), M = (bp) => member(bp);
+  const mavis = (n) => ({ no: `C-000${n}`, call: `L-000${n}`, person: n === 1 ? 'Gogo T.' : 'Made U.' });
+  assert.deepStrictEqual(await fams('BP-0001'), [], 'nothing helped: no family is named');
+  const a = (await send('BP-0001', 35, { helps: ['C-0001', 'C-0002'] })).payNo;
+  assert.deepStrictEqual(await fams('BP-0001'), [mavis(1), mavis(2)]);
+  assert.deepStrictEqual(await fams('BP-0002'), [], "never another member's help");
+  const both = [{ amount: 20, call: 'L-0001', person: 'Gogo T.' }, { amount: 15, call: 'L-0002', person: 'Made U.' }];
+  assert.deepStrictEqual(payHelps(P(a), await fams('BP-0001')), both, 'while it waits');
+  assert.deepStrictEqual(payGifts(P(a), M('BP-0001')), ['Help to finish, when it is confirmed: R20 for C-0001, R15 for C-0002']);
+  await adminDecidePayment(admin({ no: a, decision: 'confirmed', handOk: true, noLineWhy: 'invented' }));
+  assert.deepStrictEqual(payHelps(P(a), await fams('BP-0001')), both, 'confirmed');
+  assert.deepStrictEqual(payGifts(P(a), M('BP-0001')), ['Help to finish: R20 for L-0001 (C-0001), R15 for L-0002 (C-0002)']);
+  assert.deepStrictEqual(aheadGifts(M('BP-0001').creditLog), [], 'on the payment only: no second row');
+  // One family, as a payment before 2.62.0 has it.
+  const b = (await send('BP-0002', 15, { helps: ['C-0002'] })).payNo, p = P(b);
+  Object.assign(p, { boost: 'C-0002', plan: { ...p.plan, boost: 15 } }); delete p.helps; delete p.plan.helps;
+  assert.deepStrictEqual(payHelps(p, await fams('BP-0002')), [both[1]]);
+  await adminDecidePayment(admin({ no: b, decision: 'confirmed', handOk: true, noLineWhy: 'invented' }));
+  assert.strictEqual(P(b).applied.helps, undefined, 'the older shape');
+  assert.deepStrictEqual([payHelps(P(b), await fams('BP-0002')), payGifts(P(b), M('BP-0002'))], [[both[1]], ['Help to finish: R15 for L-0002 (C-0002)']]);
+  // Undone: the row keeps saying which family it was for.
+  await undoPayment('demo', ONE, docs[S], { no: a, reason: 'invented undo' });
+  assert.strictEqual(P(a).status, 'undone');
+  assert.deepStrictEqual(payHelps(P(a), await fams('BP-0001')), both);
+  assert.deepStrictEqual(aheadGifts(M('BP-0001').creditLog), []);
+  // From money paid ahead: a row of its own on the admin page, which stays when the money is given back later.
+  Object.assign(M('BP-0003'), { credit: 50 });
+  await memberBoost(me('BP-0003', { op: 'give', no: 'C-0002' }));
+  const rows = aheadGifts(M('BP-0003').creditLog);
+  assert.deepStrictEqual(rows.map(({ at, ...x }) => x), [{ call: 'L-0002', no: 'C-0002', amount: 15 }]);
+  M('BP-0003').creditLog.push({ amount: 15, reason: 'Given back: help to finish L-0002 (C-0002)', at: new Date() });
+  assert.strictEqual(aheadGifts(M('BP-0003').creditLog).length, 1);
+});
+
+test('2.105.0, the admin page: early help is on the row of its payment, also when it was marked after the payment was confirmed', () => {
+  const at = new Date('2026-12-20T10:00:00Z'), m = { bp: 'BP-9001', status: 'active', credit: 40, creditLog: [] }, p = { no: 'P-9004', status: 'confirmed', items: ['ADV1'], applied: { paid: [], credit: 40 } };
+  keepInTx(m, { pay: 'P-9004', amount: 40, by: 'Admin one', approvedBy: 'Admin two' }, at);
+  assert.deepStrictEqual(payGifts(p, m), ['Early help: R40 still kept']);
+  for (const [no, callId, want] of [['C-9001', 'L-9001', 15], ['C-9002', 'L-9002', 20]]) {
+    const { amount, pay: via } = takeEarly(m, { no, callId, want, at });
+    giveInTx({ update() {} }, 'demo', { member: m, b: { no, callId, gifts: {} }, r: { no, status: 'approved' }, want: amount, room: 500, via, at, by: 'The app', early: true });
+  }
+  assert.deepStrictEqual(payGifts(p, m), ['Early help: R15 for L-9001 (C-9001), R20 for L-9002 (C-9002), R5 still kept']);
+  assert.deepStrictEqual([aheadGifts(m.creditLog), payGifts({ ...p, no: 'P-9005' }, m), payGifts({ no: 'P-1', status: 'to-check' }, undefined)], [[], [], []]);
 });

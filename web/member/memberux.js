@@ -113,6 +113,17 @@ export function callPerson(id, ...lists) {
  */
 export const giftRows = (log) => (log || []).filter((c) => c && c.fromAhead && c.amount < 0).map((c) => ({ no: (/(L-\d+)$/.exec(c.reason) || ['', ''])[1], amount: Math.abs(c.amount), at: c.at })).filter((g) => g.no);
 /**
+ * 2.105.0 (the owner, 27 Dec 2026): the families a payment helps, each with its amount: [{ amount, call: 'L-…', person }]. fams: memberBoost
+ * 'families' ([{ no: 'C-…', call, person }]). Once confirmed or undone, what was given (applied.helps, or one family in applied.boost
+ * before 2.62.0); else what the member sent it for (plan). One that got nothing is left out (that money stayed paid ahead). amount 0: not known.
+ */
+export function payHelps(p, fams) {
+  const nos = [p.boost, ...(Array.isArray(p.helps) ? p.helps : [])].filter(Boolean), given = ['confirmed', 'undone'].includes(p.status) && p.applied, from = given || p.plan || {};
+  const map = from.helps || (from.boost !== undefined && nos.length < 2 ? { [nos[0] || '']: from.boost } : null);
+  const rows = map ? Object.entries(map).map(([no, a]) => ({ no, amount: Number(a) || 0 })).filter((x) => x.amount > 0) : nos.map((no) => ({ no, amount: 0 }));
+  return rows.map(({ no, amount }) => { const f = (fams || []).find((x) => x && x.no === no) || {}; return { amount, call: f.call || '', person: f.person || '' }; });
+}
+/**
  * 2.104.0: where early help kept from payment no went: [{ no: 'L-…', amount }]. Early help is kept from a payment and given later: the credit
  * lines then say "Early help used: P-…" (one for each payment) and, at the same moment, "Help to finish: L-…". It is shown on that
  * payment's row, never as a row of its own: the money would look given twice.

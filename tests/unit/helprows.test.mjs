@@ -9,24 +9,25 @@ import { memberCreditLine } from '../../supabase/functions/api/lib/reads.js';
 import { keepInTx, takeEarly } from '../../supabase/functions/api/lib/earlyrules.js';
 import { giveInTx } from '../../supabase/functions/api/lib/boost.js';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { callPerson, earlyGifts, earlyKept, giftRows } from '../../web/member/memberux.js';
+import { callPerson, earlyGifts, earlyKept, giftRows, payHelps } from '../../web/member/memberux.js';
 import { memDb } from './memdb.mjs';
 
 const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
 /** One top-level function or const of the page, as it is written there. */
 const cut = (name) => { const i = app.search(new RegExp(`^(?:const ${name} =|function ${name}\\()`, 'm')); assert.ok(i >= 0, name); const s = app.slice(i); return s.slice(0, s.startsWith('function') ? s.indexOf('\n}\n') + 2 : s.search(/;(?: \/\/.*)?\n/) + 1); };
-const NAMES = ['num', 'esc', 'ms', 'historyList', 'callWho', 'codeTag', 'forHtml', 'appliedTxt', 'PAY_LABEL', 'statusTxt', 'payRow', 'creditTxt', 'creditHtml', 'newestPayment', 'paymentsBox'];
+const NAMES = ['num', 'esc', 'ms', 'historyList', 'callWho', 'codeTag', 'helpsHtml', 'forHtml', 'appliedTxt', 'PAY_LABEL', 'statusTxt', 'payRow', 'creditTxt', 'creditHtml', 'newestPayment', 'paymentsBox', 'receiptCard', 'trackCard'];
 const T = (d) => ({ toMillis: () => Date.parse(d) });
 /** The page for this member: { list, row (as words), credit, newest, box }. names: { 'L-…': who }, or none read. */
-function page(me, payments = [], names = {}) {
+function page(me, payments = [], names = {}, helped = []) {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
-  const f = new Function('ME', 'SOC', 'ACCT', 'OWED', 't', 'rand', 'mask', 'shortDay', 'sc', 'topUpTxt', 'whyTxt', 'callPerson', 'giftRows', 'earlyGifts', 'earlyKept',
-    `${NAMES.map(cut).join('\n')}\nreturn { historyList, payRow, creditHtml, newestPayment, paymentsBox };`)(me, { levy: 75 }, { payments, calls: [], allCalls: Object.entries(names).map(([id, person]) => ({ id, person })) }, [], t, (n) => `R${n}`, (x) => x, (d) => String(d), (x) => x, () => '', () => '', callPerson, giftRows, earlyGifts, earlyKept);
+  const f = new Function('ME', 'SOC', 'ACCT', 'OWED', 't', 'rand', 'mask', 'shortDay', 'sc', 'topUpTxt', 'whyTxt', 'callPerson', 'giftRows', 'earlyGifts', 'earlyKept', 'payHelps', 'HELPED', 'beadIcon', 'msOf',
+    `${NAMES.map(cut).join('\n')}\nreturn { historyList, payRow, creditHtml, newestPayment, paymentsBox, receiptCard, trackCard };`)(me, { levy: 75 }, { payments, calls: [], allCalls: Object.entries(names).map(([id, person]) => ({ id, person })) }, [], t, (n) => `R${n}`, (x) => x, (d) => String(d), (x) => x, () => '', () => '', callPerson, giftRows, earlyGifts, earlyKept, payHelps, helped, () => '', (x) => x);
   const words = (h) => h.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '|').replace(/\|[|\s]*/g, ' | ').replace(/ +/g, ' ').trim(), list = f.historyList();
-  return { list, rows: list.map((p) => words(f.payRow(p))), credit: (me.creditLog || []).map((c) => words(f.creditHtml(c))), newest: f.newestPayment(list), box: words(f.paymentsBox(list)) };
+  return { list, rows: list.map((p) => words(f.payRow(p))), credit: (me.creditLog || []).map((c) => words(f.creditHtml(c))), newest: f.newestPayment(list), box: words(f.paymentsBox(list)), html: list.map((p) => f.payRow(p)), receipt: (i) => words(f.receiptCard(list[i])), track: (i) => words(f.trackCard(list[i])) };
 }
 const sent = (log) => log.map(memberCreditLine);
 const pay = (no, more) => ({ no, amount: 75, items: ['L-9001'], status: 'confirmed', paidOn: '2026-12-01', receivedAt: T('2026-12-01T08:00Z'), decidedAt: T('2026-12-01T09:00Z'), applied: { paid: ['L-9001'], credit: 0, short: {} }, ...more });
+const FAMS = [{ no: 'C-9001', call: 'L-9001', person: 'Mavis N.' }, { no: 'C-9002', call: 'L-9002', person: 'Oupa T.' }]; // memberBoost 'families'
 const WHO = { 'L-9001': 'Mavis N.', 'L-9002': 'Oupa T.' };
 
 test('what the server sends: one more plain fact, only on a gift from money paid ahead; never the payment, the family number or who', () => {
@@ -41,7 +42,7 @@ test('what the server sends: one more plain fact, only on a gift from money paid
 test('a gift from money paid ahead: one row, with the name and the day; never the newest payment', () => {
   const me = { calls: {}, creditLog: sent([{ amount: 75, reason: 'Paid 1 contribution in advance (P-9001)', at: T('2026-12-01T09:00Z') }, { amount: -20, reason: 'Help to finish L-9002 (C-9002)', at: T('2026-12-20T10:00Z') }]) };
   const r = page(me, [pay('P-9001')], WHO);
-  assert.deepStrictEqual(r.rows, ['| Help to finish | R20 | For the late Oupa T. | L-9002 | 2026-12-20 | Paid from money paid ahead |', '| P-9001 | R75 | For the late Mavis N. | L-9001 | 2026-12-01 | Confirmed |']);
+  assert.deepStrictEqual(r.rows, ['| Help to finish for the late Oupa T. | L-9002 | R20 | 2026-12-20 | Paid from money paid ahead |', '| P-9001 | R75 | For the late Mavis N. | L-9001 | 2026-12-01 | Confirmed |']);
   assert.strictEqual(r.newest.no, 'P-9001', 'the receipt and the steps stay with the last real payment');
   assert.match(r.box, /Your payments \| P-9001 · Confirmed/);
   assert.strictEqual(r.credit[1], 'Help to finish for the late Oupa T. | L-9002 |');
@@ -59,9 +60,9 @@ test('given back later: the row of the gift stays, and the money back is only in
 test('a gift that came with a payment is on that payment only, also one undone since', () => {
   const p = pay('P-9003', { amount: 95, boost: 'C-9002', applied: { paid: ['L-9001'], credit: 20, boost: 20, short: {} } });
   const log = [{ amount: 20, reason: 'Paid R20 in advance (more than due on P-9003)', ref: 'P-9003', at: T('2026-12-01T09:00Z') }, { amount: -20, reason: 'Help to finish L-9002 (C-9002)', ref: 'P-9003', at: T('2026-12-01T09:00Z') }];
-  const r = page({ calls: {}, creditLog: sent(log) }, [p], WHO);
+  const r = page({ calls: {}, creditLog: sent(log) }, [p], WHO, FAMS);
   assert.strictEqual(r.rows.length, 1);
-  assert.match(r.rows[0], /P-9003 \| R95 \| For the late Mavis N\. \| L-9001 \| , Help to finish · R20 to help finish/);
+  assert.match(r.rows[0], /P-9003 \| R95 \| For the late Mavis N\. \| L-9001 \| , R20 to help finish for the late Oupa T\. \| L-9002/);
   const undone = page({ calls: {}, creditLog: sent([...log, { amount: 20, reason: 'Help to finish L-9002 (C-9002)', ref: 'P-9003', at: T('2026-12-02T09:00Z') }]) }, [{ ...p, status: 'undone' }], WHO);
   assert.strictEqual(undone.rows.length, 1);
 });
@@ -105,8 +106,38 @@ test('early help marked after the payment was confirmed (the payment itself does
 test('no names read: the number stands alone, and the contributions paid from money paid ahead stay as they were', () => {
   const me = { calls: { 'L-9001': 'credit' }, creditLog: sent([{ amount: -75, reason: 'Used for L-9001', at: T('2026-12-10T10:00Z') }, { amount: -20, reason: 'Help to finish L-9002 (C-9002)', at: T('2026-12-20T10:00Z') }]) };
   const r = page(me);
-  assert.deepStrictEqual(r.rows, ['| Help to finish | R20 | Contribution L-9002 | 2026-12-20 | Paid from money paid ahead |', '| L-9001 | R75 | Contribution L-9001 | 2026-12-10 | Paid from money paid ahead |']);
+  assert.deepStrictEqual(r.rows, ['| Help to finish | L-9002 | R20 | 2026-12-20 | Paid from money paid ahead |', '| L-9001 | R75 | Contribution L-9001 | 2026-12-10 | Paid from money paid ahead |']);
   assert.deepStrictEqual(r.credit, ['Used for contribution L-9001', 'Help to finish: L-9002']);
   assert.strictEqual(page(me, [], WHO).credit[0], 'For the late Mavis N. | L-9001 |');
   assert.deepStrictEqual([giftRows(undefined), earlyGifts(undefined, 'P-9001')], [[], []]);
+});
+
+test('2.105.0: a payment with help says which family, and how much, on its row, its receipt and its steps', () => {
+  const me = { calls: {}, creditLog: [] }, one = pay('P-9010', { amount: 15, items: [], helps: ['C-9001'], applied: { boost: 15, helps: { 'C-9001': 15 }, credit: 15 } });
+  const r = page(me, [one], WHO, FAMS);
+  assert.strictEqual(r.rows[0], '| P-9010 | R15 | R15 to help finish for the late Mavis N. | L-9001 | 2026-12-01 | Confirmed |');
+  assert.match(r.receipt(0), /Payment confirmed \| R15 to help finish for the late Mavis N\. \| L-9001 \| P-9010/, 'the amount once');
+  assert.match(r.track(0), /P-9010 \| · R15 · R15 to help finish for the late Mavis N\./);
+  // Before 2.62.0: boost, and no helps.
+  assert.match(page(me, [pay('P-9011', { amount: 15, items: [], boost: 'C-9002', applied: { boost: 15, credit: 15 } })], WHO, FAMS).rows[0], /R15 to help finish for the late Oupa T\. \| L-9002/);
+  // Several families, with a contribution.
+  const two = pay('P-9012', { amount: 110, helps: ['C-9001', 'C-9002'], plan: { helps: { 'C-9001': 15, 'C-9002': 20 } }, applied: { paid: ['L-9001'], credit: 35, boost: 35, helps: { 'C-9001': 15, 'C-9002': 20 } } });
+  assert.match(page(me, [two], WHO, FAMS).rows[0], /For the late Mavis N\. \| L-9001 \| , R15 to help finish for the late Mavis N\. \| L-9001 \| , R20 to help finish for the late Oupa T\. \| L-9002/);
+  // Still waiting: from what it was sent for. Undone: as it was given.
+  const w = page(me, [{ ...two, status: 'to-check', applied: undefined }], WHO, FAMS);
+  assert.match(w.rows[0], /R15 to help finish for the late Mavis N\..*R20 to help finish for the late Oupa T\..*Being checked/);
+  assert.match(w.receipt(0), /P-9012 · .*R20 to help finish for the late Oupa T\./);
+  assert.match(page(me, [{ ...one, status: 'undone' }], WHO, FAMS).rows[0], /R15 to help finish for the late Mavis N\. .*Undone/);
+  // Only one of the two got it when it was confirmed: only that one is said.
+  assert.doesNotMatch(page(me, [{ ...two, applied: { ...two.applied, boost: 15, helps: { 'C-9001': 15, 'C-9002': 0 } } }], WHO, FAMS).rows[0], /Oupa/);
+  // No name read (no signal, or an older server): the amount, never a wrong name.
+  assert.strictEqual(page(me, [one]).rows[0], '| P-9010 | R15 | R15 to help finish | 2026-12-01 | Confirmed |');
+  assert.match(page(me, [{ ...one, helps: ['C-9001'], applied: undefined, status: 'to-check' }]).rows[0], /\| Help to finish \|/);
+  assert.deepStrictEqual(payHelps({ status: 'to-check' }, null), []);
+});
+
+test('2.105.0: a long name wraps next to the amount at 320 px (the title has its own width)', () => {
+  const css = readFileSync(new URL('../../web/member/style.css', import.meta.url), 'utf8');
+  assert.match(css, /\.prow \.pgt\{max-width:calc\(100% - 90px\);overflow-wrap:break-word\}/);
+  assert.match(page({ calls: {}, creditLog: sent([{ amount: -20, reason: 'Help to finish L-9002 (C-9002)', at: T('2026-12-20T10:00Z') }]) }, [], WHO).html[0], /<b class="pgt">Help to finish for the late Oupa T\. <small/);
 });
