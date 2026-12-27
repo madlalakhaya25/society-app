@@ -53,8 +53,10 @@ import { copyOf, copyLines, copyLinesOf, mayTake, takeOver, fromOf, handBack } f
 import { bankTies, smallerThanLine, tieIndex } from './topup.js';
 import { creditBy, creditChanges } from './admintopup.js';
 import { givenMarks } from './alreadygiven.js';
+import { HAND_ID } from './pairwords.js';
 import { linesView } from './paylines.js'; // 2.109.0: each bank line of a payment, with its own Put back
 import { bankFacts } from './adminbanktools.js';
+import { joinable } from './adminhandjoin.js';
 
 const S = (sid) => `societies/${sid}`;
 const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`${S(sid)}/${c}`)), key, c);
@@ -399,13 +401,18 @@ async function markDiffers(sid, gap, bank) {
 }
 
 /**
- * 2.109.0: what else a row may offer: linesOf, its payments that hold two bank lines or more (each line is then put back by itself, paylines.js).
+ * 2.109.0: what else a row may offer: linesOf, its payments that hold two bank lines or more (each line is then put back by itself, paylines.js),
+ * and handJoin, when a free line fits money added by hand on the amount and the days (adminhandjoin.js; not for Claude).
  */
-async function markRows(gap, bank) {
-  const d = bank.data, tiesOf = tieIndex(d.deposits, d.ties, { lines: d.lines, depKey: d.depKey });
+async function markRows(sid, gap, bank, robot) {
+  const d = bank.data, tiesOf = tieIndex(d.deposits, d.ties, { lines: d.lines, depKey: d.depKey }), can = robot ? null : await joinable(sid, d);
   for (const g of gap.groups) for (const x of g.rows) {
     const many = x.keys.length && !x.join ? (x.refs || []).filter((r) => PAY.test(r) && tiesOf(r).ties.length > 1) : [];
     if (many.length) x.linesOf = many;
+    if (!can) continue;
+    const hands = g.id === 'notSeen' ? (x.ids || []).filter((id) => HAND_ID.test(String(id))) : [];
+    if (hands.length === 1 && can.entries.has(hands[0])) x.handJoin = { entry: hands[0] };
+    else if (['unknown', 'unrecorded'].includes(g.id) && x.keys.length === 1 && can.keys.has(x.keys[0])) x.handJoin = { key: x.keys[0] };
   }
 }
 
@@ -419,7 +426,7 @@ export const adminBankGap = onCall(async (req) => {
   if (gap) gap.groups = withHints(gap.groups, r.members, society || {});
   // 2.106.0: how sure each line is and who else it could be (rowfit.js; words only). Never to Claude: it suggests from the numbers itself.
   if (gap && !admin.robot) Object.assign(gap, withFits(gap, r.gap.match));
-  if (gap) { await markDiffers(sid, gap, r.bank); await markRows(gap, r.bank); } // 2.109.0
+  if (gap) { await markDiffers(sid, gap, r.bank); await markRows(sid, gap, r.bank, admin.robot); } // 2.109.0
   // 2.88.2: a likely tie whose line or payment is already asked says so (no tick box on the page; adminTieAsk refuses it too).
   if (gap && !admin.robot) {
     const busy = await waitingTies(sid);

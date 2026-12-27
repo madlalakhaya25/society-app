@@ -30,7 +30,7 @@ const FIX = { undoPayment: 'Undo a payment', undoClosedPayment: 'Undo a payment'
   waitFrom: 'Start of the waiting period', restorePayment: 'Undone by mistake: put it back', usedLine: 'Missing "Used for" line', holdChain: 'Support holds to correct', bankRepair: 'Bank lines to put right',
   bookOut: 'Money out not in the ledger', takeCredit: 'Take credit off', earlyHelp: 'Keep early help', earlyBack: 'Give early help back', tieLines: 'Join to bank line', tieBatch: 'Join cash to its batch', joinFees: 'Joining fees group',
   kinTakeover: 'The next of kin takes over', kinUndo: 'Put a takeover back', leftUndo: 'Marked as left by mistake', otherCorrect: 'Money out to correct', stopCall: 'Stop a wrong request',
-  untieHand: 'Take a bank line off', overBanked: 'Pay more than the bank shows', paidDate: 'Wrong paid date', fixProof: 'Proof to add', memberLeft: 'Mark a member as left', closeRemove: 'Close a contribution',
+  untieHand: 'Take a bank line off', joinHand: 'Join to money added by hand', overBanked: 'Pay more than the bank shows', paidDate: 'Wrong paid date', fixProof: 'Proof to add', memberLeft: 'Mark a member as left', closeRemove: 'Close a contribution',
   closeMonth: 'Close a month', reopenMonth: 'Re-open a month', // 2.107.0: records, no money moves
   undoOther: 'Undo other money' }; // 2.91.1: under Moves money (not a RECORD_FIX)
 export const fixTitle = (f) => FIX[(f || {}).kind] || String((f || {}).label || 'A fix');
@@ -59,7 +59,7 @@ export function rowCode(r) {
 /* ---------------- where a row goes ---------------- */
 
 /** Fixes that change records only. Anything else, or a kind not known here, is under "Moves money" (the careful side). */
-const RECORD_FIX = Object.freeze(['moveLine', 'askedDay', 'waitFrom', 'usedLine', 'holdChain', 'tieLines', 'tieBatch', 'joinFees', 'kinTakeover', 'kinUndo', 'leftUndo', 'untieHand', 'closeMonth', 'reopenMonth']);
+const RECORD_FIX = Object.freeze(['moveLine', 'askedDay', 'waitFrom', 'usedLine', 'holdChain', 'tieLines', 'tieBatch', 'joinFees', 'kinTakeover', 'kinUndo', 'leftUndo', 'untieHand', 'joinHand', 'closeMonth', 'reopenMonth']);
 export const fixSection = (f) => (isFamilyFix(f) ? 'family' : RECORD_FIX.includes((f || {}).kind) ? 'records' : 'money');
 /** The section of an inbox row: what it changes (the server's word). Claude's flags and asks are only looked at, by one admin. */
 export const rowSection = (r) => (['flag', 'ask'].includes((r || {}).group) || (r || {}).next === 'dismiss' ? 'one' : (r || {}).changes === 'records' ? 'records' : 'money');

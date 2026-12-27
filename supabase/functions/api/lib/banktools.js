@@ -229,6 +229,8 @@ export function namesOnly(desc, bp, people = []) {
   const w = whoOf(String(desc || ''), { people });
   return (w.bps.length === 1 && w.bps[0] === bp) || (!w.bps.length && w.names.length === 1 && w.names[0] === bp);
 }
+/** The BP numbers of other members in a bank line's words. */
+export const otherBps = (desc, bp) => whoOf(String(desc || '')).bps.filter((b) => b !== bp);
 /** A YYYY-MM-DD day, or ''. */
 const isDay = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(String(x || '')) && !Number.isNaN(Date.parse(x)) ? String(x) : '');
 /** The days a payment says its money came: its paid date and the dates read on its slip (Claude's read and the phone's). */
@@ -335,13 +337,15 @@ export function copyBackPlan(orig, { p, line = null } = {}) {
 /**
  * tieHandMoney, checked (pure). facts: { member, credit: the credit line (with entry), ledgerEntry: its ledger entry, line: the saved bank
  * line, lineTie: its statementLines record or null, lineDeps: deposits recorded from it, handTies, proved, people (the roster, for the name
- * rule), loosePays: the member's payments waiting or confirmed that have no bank line, boss }.
+ * rule), loosePays: the member's payments waiting or confirmed that have no bank line, boss, person }.
+ * person (2.109.0, adminhandjoin.js): two people join them, so the line need not name this member (their reason is kept instead). A line
+ * with another member's BP number is still refused, and so is everything else.
  * Returns { state: 'ok', diff: 0, amount, day } or { state: 'stale' | 'hand', why }.
  */
 export function handTiePlan(prop, f = {}) {
   const t = (prop && prop.target) || {}, ch = (prop && prop.change) || {};
   const { member, credit, ledgerEntry, line, lineTie = null, lineDeps = [], handTies = {}, proved = new Set(), people = [], loosePays = [], boss = '',
-    credits = [], changes = [], fitDeps = [] } = f;
+    credits = [], changes = [], fitDeps = [], person = false } = f;
   if (!member) return stale(`${t.bp} was not found`);
   if (boss && String(t.bp).toUpperCase() === String(boss).toUpperCase()) return hand(`${t.bp} is the membership of the admin Claude works for`);
   if (!credit) return stale(`the money added by hand (${ch.entry}) was not found`);
@@ -359,7 +363,9 @@ export function handTiePlan(prop, f = {}) {
   const d = day(rules.whenMs(credit.at));
   if (!tieWindow(d, line.d)) return hand(`the money was added by hand on ${d}, the bank line is ${line.d}: the line must be from ${TIE_DAYS} days before to ${LINE_AFTER_DAYS} day after it (the money comes first)`);
   // The owner's rule: the line names this member alone (their BP number and no other, or a name that fits only them).
-  if (!namesOnly(line.desc, t.bp, people)) return hand(`bank line ${short(ch.lineKey)} does not point at ${t.bp} alone (their BP number and no other, or a name that fits only them)`);
+  const others = person ? otherBps(line.desc, t.bp) : [];
+  if (others.length) return hand(`bank line ${short(ch.lineKey)} has the BP number of ${others.join(' and ')}`);
+  if (!person && !namesOnly(line.desc, t.bp, people)) return hand(`bank line ${short(ch.lineKey)} does not point at ${t.bp} alone (their BP number and no other, or a name that fits only them)`);
   // A payment of the same money with no bank line may be this line's money instead: a person decides.
   const rival = (loosePays || []).find((x) => x && Math.abs(c2(x.amount) - c2(line.in)) <= CASH_FEE + CENT && apart(x.paidOn, line.d) <= TIE_DAYS);
   if (rival) return hand(`${rival.no} (${rand(rival.amount)}, ${rival.paidOn}) has no bank line and may be this line's money`);
@@ -486,6 +492,21 @@ export function handHints({ entries = [], lines = [], handTies = {}, people = []
     else if (fit.length > 1) several.push({ bp: e.bp, entry: e.id, amount: c2(e.amount), day: e.day, lines: fit.map((l) => l.key) });
   }
   return { hints: out, several };
+}
+
+/**
+ * 2.109.0, "Join to money added by hand" (pure): the free lines and the hand entries that fit on the amount to the cent and the days
+ * (tieWindow), where the line has no other member's BP number: [{ key, entry }]. A name is not needed: a person decides which it is.
+ * entries: [{ id, bp, amount, day }]; lines: the free money-in lines ({ key, d, in, desc }). An entry a line holds already is left out.
+ */
+export function joinFits({ entries = [], lines = [], handTies = {} } = {}) {
+  const by = new Map(), out = [];
+  for (const l of lines) if (l && !handTied(l) && !l.park && c2(l.in) > 0) by.set(c2(l.in), [...(by.get(c2(l.in)) || []), l]);
+  for (const e of entries) {
+    if (!e || !ENTRY.test(String(e.id || '')) || handTies[e.id] || !(c2(e.amount) > 0)) continue;
+    for (const l of by.get(c2(e.amount)) || []) if (tieWindow(e.day, l.d) && !otherBps(l.desc, e.bp).length) out.push({ key: l.key, entry: e.id });
+  }
+  return out;
 }
 
 /**

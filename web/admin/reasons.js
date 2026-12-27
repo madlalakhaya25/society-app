@@ -32,6 +32,7 @@ export const REASONS = Object.freeze({
   reopen: list('Undone by mistake', 'The money is on the bank statement', 'The member sent a clear slip', 'The amount must be corrected'),
   undo: list('Recorded twice', 'Recorded for the wrong member', 'Not on the bank statement', 'The bank took the money back', 'The amount is wrong'),
   superFix: list('The bank statement shows another date or amount', 'The proof is wrong or missing', 'The bank line is on the wrong payment', 'Recorded for the wrong member', 'Recorded twice', 'Undone or rejected by mistake'),
+  handJoin: list('The slip shows this bank line', 'The member says it is this money', 'Nothing else fits this bank line', 'The payer pays for this member'), // 2.109.0
   takeOver: list('The other admin asked me to', 'The other admin is busy', 'It has waited too long'),
   bothReal: list('Both are on the bank statement', 'Paid ahead with a second slip', 'Paid for two contributions', 'Paid for two members'),
   notCopy: list('Both are on the bank statement', 'The slips are different', 'Paid for two contributions', 'Paid for two members'),

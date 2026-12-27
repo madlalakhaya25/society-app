@@ -24,6 +24,7 @@
 //   stopCall (callstop.js, 2.76.0: a wrongly approved request stopped before the family is paid; what members paid becomes money paid ahead)
 //   untieHand (adminbanktools, 2.85.0, the security review of #331: a bank line untied from money added by hand; a super admin asks; no
 //   30-day limit, as a put-back has; no money moves)
+//   joinHand (adminhandjoin, 2.109.0: a bank line joined to money added by hand, picked by a super admin; no money moves)
 //   reversePayment (adminreverse, 2.104.0: a payment the usual undo leaves to be done by hand, taken back with everything it paid)
 //   undoOther (adminotherundo, 2.91.1: confirmed other money (M-…) undone; a new ledger entry takes it back out, the record stays)
 //   closeMonth, reopenMonth (adminclosemonth, 2.107.0: a balanced statement closed, and opened again; a super admin asks; never alone)
@@ -83,6 +84,7 @@ export function fixOnce(tx, sid, admin) {
  * 2.58.0: and correcting money out that is not in the bank (otherCorrect, adminbankfix.js: the fund's money changes).
  * 2.76.0: and stopping a wrongly approved request before the first money is paid to the family (stopCall, callstop.js).
  * 2.85.0: and untying a bank line from money added by hand (untieHand, adminbanktools.js: the line can then be recorded as new money).
+ * 2.109.0: and joining a bank line to money added by hand (joinHand, adminhandjoin.js: the line is then never recorded as new money).
  * 2.91.1: and undoing confirmed other money (undoOther, adminotherundo.js: the fund's money changes).
  * 2.101.0: and a joining fees group (joinFees, adminjoinfees.js: deposits and joining fees kept together, records only, like a tie).
  * 2.104.0: and reversing a payment (reversePayment, adminreverse.js: money and what it paid, as undoPayment).
@@ -90,7 +92,7 @@ export function fixOnce(tx, sid, admin) {
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'joinHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 

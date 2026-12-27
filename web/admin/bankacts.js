@@ -15,6 +15,7 @@ import { askSure, askText } from './todoitems.js';
 import { bringBack } from './bringback.js'; // 2.93.0: Restore or Re-open, one button
 import { bookIn } from './bookin.js'; // 2.93.0
 import { amountRightAsk } from './amountright.js'; // 2.93.0
+import { handJoinAsk } from './handjoin.js'; // 2.109.0
 import { rr, day, splitSum, splitRowHtml, outLines, otherNo, keysWords, eachHasMember, eachSend, eachWords, MAX_SPLIT, MAX_GROUP } from './bankfix.js';
 
 /** A bottom sheet with a form (as askText): resolves to what read() gives on OK (a falsy value keeps it open), or null. */
@@ -190,6 +191,7 @@ export function wireFixes(r, rowOf, again) {
   on('data-bgunpark', async (b) => { if (!(await askSure('Unpark this bank line? It goes back to "payer not known". The note is kept.', 'Unpark'))) return; run('adminBankUnpark', { key: b.dataset.bgunpark }, 'Saving…').then(() => { toast('Unparked.', 'done'); again(); }, (e) => toast(e)); });
   on('data-bgcorrect', (b) => { const x = rowOf(b.dataset.bgcorrect); if (x) correct(x, g, again); });
   on('data-bgrestore', (b) => bringBack({ no: b.dataset.bgrestore, status: 'undone', undonePair: b.dataset.copy ? 'a copy' : '' }, again)); // 2.93.0: one Bring it back (Restore, or Re-open)
+  on('data-bgjoin', (b) => handJoinAsk(b.dataset.bgjoin, again)); // 2.109.0: a super admin asks, a different full admin approves
   on('data-bguntie', (b) => untie(b.dataset.bguntie, again));
   on('data-bgdate', (b) => { const x = rowOf(b.dataset.bgdate); if (x) paidDate(x, again); });
 }

@@ -270,8 +270,10 @@ const copyBack = {
 
 /* ---------------- tieHandMoney ---------------- */
 
+/** Why two admins cannot join a line and money added by hand, as a sentence (2.109.0). */
+export const joinWhy = (plan) => `These cannot be joined: ${plan.why}.`;
 /** Everything tieHandMoney checks (banktools.handTiePlan). */
-async function handFacts(sid, society, prop) {
+export async function handFacts(sid, society, prop) {
   const t = prop.target || {}, ch = prop.change || {};
   const [member, line, lineTie, handTies, ledgerEntry, roster, boss, mine, bf] = await Promise.all([
     data(ref(sid, `members/${t.bp}`)), savedLine(sid, ch.lineKey), data(ref(sid, `statementLines/${ch.lineKey}`)), data(handRef(sid)).then((x) => (x && x.ties) || {}),
@@ -282,7 +284,7 @@ async function handFacts(sid, society, prop) {
   const lineDeps = line ? bf.deposits.filter((d) => d.lineKey === line.key || bf.bank.depKey.get(d.id) === line.key) : [];
   const old = line ? await depositId(line) : '';
   if (old && !lineDeps.some((d) => d.id === old)) { const d = bf.deposits.find((x) => x.id === old); if (d) lineDeps.push(d); }
-  return { member, credit, credits, changes, ledgerEntry, line, lineTie, lineDeps, oldId: old, handTies, proved: member ? provedOf(member, credits, bf.lines, mine) : new Set(),
+  return { person: !!prop.person, member, credit, credits, changes, ledgerEntry, line, lineTie, lineDeps, oldId: old, handTies, proved: member ? provedOf(member, credits, bf.lines, mine) : new Set(),
     people: peopleOf(roster), ...looseOf(bf, mine, line), boss: (boss && boss.bp) || '', bossEmail: (boss && boss.email) || '' };
 }
 /**
@@ -297,8 +299,12 @@ export function looseOf(bf, mine, line) {
   return { loosePays, fitDeps };
 }
 
-/** tieHandMoney, made: the line keeps which hand entry it is, and the entry keeps its line (private/handTies), in one save. */
-async function applyTieHand(sid, actor, society, prop) {
+/**
+ * tieHandMoney, made: the line keeps which hand entry it is, and the entry keeps its line (private/handTies), in one save.
+ * 2.109.0: also what two admins joined themselves (adminhandjoin.js): prop is then { person: true, no: the fix (F-…), target, change }, the
+ * line keeps the fix instead of a proposal, and it is made once (fixOnce).
+ */
+export async function applyTieHand(sid, actor, society, prop) {
   const key = prop.change.lineKey, entry = prop.change.entry;
   const f = await handFacts(sid, society, prop);
   const depIds = [...new Set([...f.lineDeps.map((d) => d.id), f.oldId].filter(Boolean))];
@@ -306,7 +312,7 @@ async function applyTieHand(sid, actor, society, prop) {
     const [ls, st, ht, le, ms, ...ds] = await tx.getAll(ref(sid, `bankLines/${key}`), ref(sid, `statementLines/${key}`), handRef(sid), ledger.ledgerRef(sid, entry),
       ref(sid, `members/${prop.target.bp}`), ...depIds.map((id) => ref(sid, `deposits/${id}`)));
     const line = ls.exists ? { ...ls.data(), key } : null;
-    if (line && line.handTie && line.handTie.prop === prop.no) fail(P.MADE);
+    if (!prop.person && line && line.handTie && line.handTie.prop === prop.no) fail(P.MADE);
     const ties = (ht.data() || {}).ties || {};
     // The security review of #331: read again in the save (before its writes): the payments with no bank line, deposits added by hand
     // that fit the line, and the credit lines (the member as the save reads it, with the documents) and credit changes.
@@ -314,11 +320,12 @@ async function applyTieHand(sid, actor, society, prop) {
     const [bf, mine, credits, changes] = await Promise.all([bankFacts(sid), memberPays(sid, prop.target.bp), member ? creditsOf(sid, member) : [], changesOf(sid, prop.target.bp)]);
     const plan = B.handTiePlan(prop, { ...f, ...looseOf(bf, mine, line), member, credits, changes, credit: credits.find((c) => c.entry === entry) || null,
       line, lineTie: st.exists ? st.data() : null, lineDeps: ds.filter((x) => x.exists).map((x) => x.data()), handTies: ties, ledgerEntry: le.exists ? le.data() : null });
-    if (plan.state !== 'ok') planErr(plan);
-    const at = new Date();
-    tx.update(ref(sid, `bankLines/${key}`), { handTie: { entry, bp: prop.target.bp, amount: plan.amount, day: plan.day, prop: prop.no, by: actor.askedBy, approvedBy: actor.approvedBy, at } });
-    tx.set(handRef(sid), { ...(ht.data() || {}), ties: { ...ties, [entry]: { key, prop: prop.no, at } } });
-    log(sid, actor, 'Bank line tied to money added by hand', `${prop.no} bank line ${short(key)} ${line.d} ${rand(line.in)}: ${prop.target.bp} ${rand(plan.amount)} added by hand on ${plan.day} (Claude's proposal). No money moved`, tx);
+    if (plan.state !== 'ok') { if (prop.person) fail(joinWhy(plan)); planErr(plan); }
+    if (prop.person) fixOnce(tx, sid, actor);
+    const at = new Date(), from = prop.person ? { fix: prop.no } : { prop: prop.no };
+    tx.update(ref(sid, `bankLines/${key}`), { handTie: { entry, bp: prop.target.bp, amount: plan.amount, day: plan.day, ...from, by: actor.askedBy, approvedBy: actor.approvedBy, at } });
+    tx.set(handRef(sid), { ...(ht.data() || {}), ties: { ...ties, [entry]: { key, ...from, at } } });
+    log(sid, actor, 'Bank line tied to money added by hand', `${prop.no} bank line ${short(key)} ${line.d} ${rand(line.in)}: ${prop.target.bp} ${rand(plan.amount)} added by hand on ${plan.day}${prop.person ? '' : " (Claude's proposal)"}. No money moved`, tx);
     return { key, bp: prop.target.bp, amount: plan.amount };
   });
 }
@@ -374,7 +381,7 @@ export const adminUntieHand = onCall(async (req) => {
   const copy = B.copyTieUntie(tie, await copyProp(sid, tie), Date.now());
   if (copy.stop) fail(copy.stop);
   return askFix(sid, admin, { kind: UNTIE_KIND, data: { key: k, entry: tie.entry }, key: k, bp: tie.bp, reason,
-    summary: `Untie bank line ${short(k)} (${line.d}, ${rand(line.in)}) from ${tie.bp}'s ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop ? ` (${tie.prop})` : ''}.${copy.warn ? ` ${copy.warn}.` : ''} No money moves; the line is free again` });
+    summary: `Untie bank line ${short(k)} (${line.d}, ${rand(line.in)}) from ${tie.bp}'s ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop || tie.fix ? ` (${tie.prop || tie.fix})` : ''}.${copy.warn ? ` ${copy.warn}.` : ''} No money moves; the line is free again` });
 });
 
 /** The removeCopy proposal whose removed copy left this tie (handTie.copy), or null. tx: read in that save. */

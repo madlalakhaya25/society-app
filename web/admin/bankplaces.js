@@ -76,7 +76,7 @@ export const ROW_TITLE = Object.freeze({
 export const todoWords = (t) => String(t || '').replace('Book them in Fix the money, Money out.', 'Write them down in Checks on all records.')
   .replace(' and tap Tie all.', ' and tap Tie.').replace(' in Bank vs app,', ' here,');
 /** The one filled button of an opened row: the first of these it has. The rest are outlined. */
-const FILLED = ['data-bgrec', 'data-bgrestore', 'data-bgcorrect', 'data-bgdate', 'data-bgunpark', 'data-bxmain', 'data-bglines', 'data-bp'];
+const FILLED = ['data-bgrec', 'data-bgrestore', 'data-bgcorrect', 'data-bgdate', 'data-bgunpark', 'data-bxmain', 'data-bglines', 'data-bgjoin', 'data-bp'];
 /** The buttons of an opened row (pure): the same buttons with the same data names, one filled and first, the others outlined. */
 export function dressBtns(btns, fix) {
   const at = fix ? FILLED.map((a) => btns.findIndex((b) => b.includes(` ${a}="`))).find((i) => i >= 0) ?? -1 : -1;
