@@ -313,6 +313,9 @@ const actions = {
     wait: [{ id: 'fee-C-0005-p1-4d5e6f70', kind: 'payoutFee', amount: 50, words: 'bank fee R50 on part 1 of C-0005', why: 'part 1 of C-0005 is not marked paid yet: mark it paid in the app first, then check again', by: 'Claude for Owner' }], hand: [], gone: [],
     hints: [{ key: 'L00000000000000e5', part: 'out', d: '2026-12-03', amount: 150, month: '2026-12', desc: 'TRANSFER MADE UP', looksLikeCharge: false }],
     counts: { open: 4, openTotal: 1192.9, booked: 0, payout: 1, other: 0, lines: 6 } } : { ok: true, waiting: true, no: 'F-0013' }),
+  // 2.104.0: what a full reverse would do (the member page, Fix a payment), when the usual undo says by hand.
+  adminReversePreview: (d) => ({ ok: true, no: d.no, bp: 'BP-0104', amount: 65, usual: false, steps: ['The joining fee is owed again. The 7 days to pay it start again on the day this is approved.', 'R65 comes out of the money record with a new entry. The first entry stays.'],
+    before: { credit: 0, owes: [] }, after: { credit: 0, owes: [{ no: 'REG', amount: 65 }] }, familyPaid: [] }),
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),
   adminWeekly: { text: '*Busizwe Phuthuma admin summary · 25 Nov 2026*\n\nActive members: 335 of 400\nJoined in the last 7 days: 4\nInvites not sent yet: 12\nFamily lists not registered: 40\nRegistration fee paid: 300 of 335\nFamily changes waiting: 3\nSupport requests being worked on: 1\n\nMembers who signed in this week: 30\nSign-in success this week: 77%\nPayments sent by members themselves: 13%\nItems still waiting: 7\n\nPayments to check: 3\nSupport on hold (contribution not paid): 12' },
   // 2.32.0: This week (lib/week.js adminThisWeek), made-up admin-only aggregates and names.

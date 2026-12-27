@@ -290,13 +290,13 @@ async function reversed(name) {
   const a = r.member.after;
   return { regPaid: rules.regPaid(a), calls: a.calls || {}, part: a.part || {}, credit: Number(a.credit || 0) };
 }
-later('WO-05', 'case 9 wanted: the reverse of a joining fee makes the fee owed again', async () => {
+test('case 9, the reverse of a joining fee makes the fee owed again', async () => {
   assert.deepStrictEqual(await reversed('joining'), { regPaid: false, calls: {}, part: {}, credit: 0 });
 });
-later('WO-05', 'case 9 wanted: the reverse of a part payment takes only its share off', async () => {
+test('case 9, the reverse of a part payment takes only its share off', async () => {
   assert.deepStrictEqual(await reversed('part'), { regPaid: true, calls: {}, part: {}, credit: 0 });
 });
-later('WO-05', 'case 9 wanted: credit that was used makes what it paid owed again, and credit is never below R0', async () => {
+test('case 9, the reverse: credit that was used makes what it paid owed again, and credit is never below R0', async () => {
   assert.deepStrictEqual(await reversed('credit'), { regPaid: true, calls: {}, part: {}, credit: 0 });
 });
 

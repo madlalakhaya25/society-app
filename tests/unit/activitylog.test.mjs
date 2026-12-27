@@ -27,6 +27,7 @@ const READS = [
   'adminTopUps', // 2.83.0: payments smaller than their bank line
   'adminApprovals', // 2.87.0: the approvals inbox, the list
   'adminWaitingMoney', // 2.92.6: Claude's seen marks and other money waiting, for Approvals
+  'adminReversePreview', // 2.104.0: what a full reverse of a payment would do
   'adminJoinFees', // 2.101.0: the joining fees groups and what fits in one
   'adminCashFees', // 2.100.0: what the cash deposit fee switch would add
   'adminOldDeposits', // 2.92.8: the old deposits typed by hand and the lines each can be

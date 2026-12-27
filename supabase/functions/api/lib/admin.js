@@ -48,6 +48,7 @@ export * from './adminbankfix.js'; // 2.58.0, Bank vs app R2: fix buttons inside
 export * from './adminfixmoney.js';
 export { adminTopUps, adminTopUp, adminTopUpSuggest, adminTopUpDismiss } from './admintopup.js'; // 2.83.0, top up a payment
 export * from './adminclosedundo.js';
+export * from './adminreverse.js'; // 2.104.0
 export { adminOtherUndo } from './adminotherundo.js';
 export { adminRejectPayments } from './adminrejectmany.js'; // 2.91.1, reject several payments to check, each as the single Reject // 2.91.1, undo confirmed other money (a second admin approves)
 export * from './adminhistory.js';

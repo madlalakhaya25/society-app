@@ -354,6 +354,11 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   7 days away, never one that names another member, was put back from this payment, or waits in a tie), or `noLineWhy` (at least 10 letters,
   `payments.noLine`). `adminPayHistory` gives the free lines to choose from (`bank`), or with `nos` and `lines: true` the one certain line of each.
   Never asked: cash handed to an admin, a payment with a line already, a date no statement covers, a reject.
+- **Reverse a payment, the preview (2.104.0, reverse.js `reversePlan`, `adminReversePreview`).** For a confirmed payment the usual undo leaves to be done by
+  hand, a super admin sees what a full reverse would do (a read, nothing is saved): its own share comes off the joining fee and each
+  contribution (`callstoprules.sharesOf`, so the member's record, the payments and the credit history must agree to the cent), its credit
+  comes off money paid ahead, and contributions paid from that credit since are owed again, newest first, until it is R0 or more. Refused, with
+  why, when the records do not agree, Help to finish was given from it, a later payment built on it, or it is in a joining fees group.
 
 | Field | Type | Meaning |
 |---|---|---|
