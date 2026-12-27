@@ -43,6 +43,8 @@ export function sourceText(x) {
     topup: `Top-up of ${x.topUpOf || 'a confirmed payment'}, asked by ${who}: the difference to the bank line or slip. Check it against ${x.topUpOf || 'that payment'}'s bank line.` })[x.source] || `Recorded by ${who}`;
 }
 
+/** 2.102.0: the server's words when a bank line may be a payment the member sent that still waits (adminpay.js preparePayment). */
+export const WAITS = /already has (P-\d{4,6}) .*waiting for a check\. This bank line may be that payment/;
 /**
  * Put the record form in box.
  *   bp: the member (or askBp: true for a deposit: type the BP number first)
@@ -52,9 +54,11 @@ export function sourceText(x) {
  *            amounts and dates: everything read, to warn when what is typed is not on the slip)
  *   save(data): calls the server with { bp, items, amount, paidOn, method, file, allowDup } and returns { payNo }
  *   done(r): after saving
+ *   isPay(no) (2.102.0, a bank line): the member sent this money already and it waits for a check as payment no: "It is P-0105" calls it
+ *            instead of recording the line again
  *   deps: { run, toast, askSure, fileForUpload }
  */
-export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save, done, saveLabel }, deps) {
+export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save, done, saveLabel, isPay }, deps) {
   const id = `rf${++seq}-`, q = (k) => box.querySelector(`#${id}${k}`);
   let info = null, chosen = null, sharedFile = shared || null;
 
@@ -168,6 +172,10 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
       box.innerHTML = `<p class="msg ok"><b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>${r.held ? `<p class="msg warn stop">Held: it may be the same money as ${esc(r.held.join(', '))}. It can be confirmed once an admin decides on the Doubles page.</p>` : ''}`;
       if (done) done(r, { ...data, name: info.name });
     }, async (e) => {
+      const waits = isPay && !allowDup && (e.message.match(WAITS) || [])[1];
+      if (waits && await deps.askSure(`${e.message.replace(/^Possible duplicate: /, '')} Is it ${waits}? Then nothing is recorded: ${waits} is confirmed in To do, and this line is tied to it after that.`, `Yes, it is ${waits}`)) {
+        return isPay(waits).then(() => { box.innerHTML = `<p class="msg ok">Nothing was recorded: this bank line is <b>${esc(waits)}</b>. Another admin confirms ${esc(waits)} in To do.</p>`; if (done) done({ payNo: waits, isPay: true }, { ...data, name: info.name }); }, (x) => { btn.disabled = false; deps.toast(x); });
+      }
       if (/^Possible duplicate/.test(e.message) && !allowDup && await deps.askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway? It is held until an admin decides on the Doubles page.', 'Save anyway')) return send(true);
       btn.disabled = false; deps.toast(e);
     });

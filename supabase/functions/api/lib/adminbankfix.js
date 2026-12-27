@@ -24,6 +24,8 @@ import { depositId, rands, cents, STATEMENT_ID, handTied, HAND_TIED } from './ba
 import { gapFor, checkTies, cleanTies, askTies } from './adminbankgap.js';
 import * as bf from './bankfix.js';
 import * as codes from './codes.js';
+import * as rules from './rules.js';
+import { isSlip, sameAmount, slipFits } from './slipmatch.js'; // 2.102.0
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const S = (sid) => `societies/${sid}`;
@@ -182,6 +184,31 @@ export const adminBankUnpark = onCall(async (req) => {
     if (!cur.park) fail('This bank line is not parked.');
     tx.update(lineRef(sid, key), { park: null, parkedBefore: (Array.isArray(cur.parkedBefore) ? cur.parkedBefore : []).concat([{ ...cur.park, unparkedBy: admin.name, unparkedAt: new Date() }]).slice(-10) });
     log(sid, admin, 'Unparked a bank line', `Line ${short(key)} (${rands(cents(line.in))}): back with "payer not known"`, tx);
+  });
+  return { ok: true };
+});
+
+/**
+ * 2.102.0, "It is P-0105" when an admin records a bank line whose money a member sent already, still waiting for a check (adminpay.js asks).
+ * Nothing is recorded: the payment is marked as seen on the statement, and the line waits with it. Once a different admin confirms the
+ * payment, the line is offered to tie to it, as every likely tie (two admins). { key, no } -> { ok }.
+ */
+export const adminLineIsPayment = onCall(async (req) => {
+  const { sid, key, no } = req.data || {};
+  const { admin } = await asAdmin(req, sid, { full: true });
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
+  const line = await savedLine(sid, key), recs = await mustBeFree(sid, line);
+  await db().runTransaction(async (tx) => {
+    const p = (await tx.get(payRef(sid, no))).data(), as = { amount: Number(line.in), paidOn: line.d, from: line.desc };
+    if (!p) fail('Payment not found.');
+    notOwnBp(admin, p.bp, 'a bank line for it', 'choose');
+    if (p.status !== 'to-check' || !isSlip(p)) fail(`${no} is not a slip waiting for a check any more. Open the statement again.`);
+    if (!sameAmount(as, p) || !(slipFits(as, p) || rules.possibleDoubles({ bp: p.bp, amount: p.amount, paidOn: line.d }, [p]).length)) fail(`${no} is ${rand(p.amount)}, paid ${p.paidOn}. This line is ${rand(line.in)} on ${line.d}, so it is not the same money.`);
+    const why = await busyNow(sid, tx, line, recs);
+    if (why) fail(why);
+    if (!p.seenOnStatement) tx.update(payRef(sid, no), { seenOnStatement: { at: new Date(), from: line.d, to: line.d, by: admin.name } });
+    tx.update(lineRef(sid, line.key), { suggest: { keys: [line.key], payNos: [no], by: admin.name, from: 'admin', why: 'An admin said so instead of recording the line again', at: new Date() } });
+    log(sid, admin, 'Bank line of a payment that waits', `Line ${short(line.key)} (${rands(cents(line.in))}) is ${no} ${p.bp}, sent by the member: nothing recorded, ${no} waits for its check`, tx);
   });
   return { ok: true };
 });

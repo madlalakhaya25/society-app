@@ -139,7 +139,8 @@ export function weekNumbers({ payments = [], members = [], calls = [], flags = [
   const waitingList = payments.filter((p) => p && p.status === 'to-check');
   // 2.82.0: payments the admin who recorded them withdrew this week (withdraw.js), newest first: who, when and why, for the other admins.
   // 2.85.0: a copy two admins removed from Claude's proposal (withdrawn.prop) is counted with the bank-line tools, not here.
-  const withdrawn = payments.filter((p) => p && p.status === 'withdrawn' && p.withdrawn && !p.withdrawn.prop && inWeek(ms(p.withdrawn.at)))
+  // 2.102.0: nor one closed because its slip was linked to the same payment (linkslip.js): no recording was taken back.
+  const withdrawn = payments.filter((p) => p && p.status === 'withdrawn' && p.withdrawn && !p.withdrawn.prop && !p.withdrawn.linkedTo && inWeek(ms(p.withdrawn.at)))
     .sort((a, b) => ms(b.withdrawn.at) - ms(a.withdrawn.at))
     .map((p) => ({ no: p.no, bp: p.bp || '', amount: Number(p.amount || 0), by: String(p.withdrawn.by || ''), why: String(p.withdrawn.why || ''), at: ms(p.withdrawn.at) }));
   // 2.84.0: Claude's proposals this week (adminproposals.js): made, confirmed (and the rands they changed), turned down, put back and

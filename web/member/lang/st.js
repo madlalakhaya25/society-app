@@ -1064,4 +1064,17 @@ export default {
   "You are signed out": "O ntshitswe",
   "This could not open": "Sena ha se a kgona ho buleha",
   "Nothing was changed.": "Ha ho letho le fetotsweng.",
+  // 2.102.0: "Is this the same payment?" on Pay, a payment recorded from the bank already. DRAFT for first-language review.
+  "We may already have this payment.": "Mohlomong re se re na le tefo ena.",
+  "We saw R{amount} in the bank on {date}. Is this the same payment?": "Re bone R{amount} bankeng ka {date}. Na ke yona tefo ena?",
+  "We saw these payments of yours in the bank. Is it one of them?": "Re bone litefo tsee tsa hao bankeng. Na ke e nngwe ya tsona?",
+  "Yes, it is the same": "E, ke yona",
+  "Yes, R{amount} on {date}": "E, R{amount} ka {date}",
+  "No, this is another payment": "Che, ena ke tefo e nngwe",
+  "If you are not sure, choose No. An admin will check it.": "Haeba o sa tsebe hantle, kgetha Che. Motsamaisi o tla e hlahloba.",
+  "Your slip is saved": "Slip ya hao e bolokilwe",
+  "Linked to payment {no}": "E hoketswe tefong {no}",
+  "We counted this payment already. You do not need to do anything else.": "Re se re badile tefo ena. Ha ho letho le leng leo o lokelang ho le etsa.",
+  "An admin is still checking this payment. You do not need to send the slip again.": "Motsamaisi o sa ntse a hlahloba tefo ena. Ha o hloke ho romela slip hape.",
+  "Your slip {no} is linked to this payment.": "Slip ya hao {no} e hoketswe tefong ena.",
 };

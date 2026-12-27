@@ -29,7 +29,7 @@ export function caseIndex(d) {
 function payFacts(p, ix) {
   const paid = (p.applied && p.applied.paid) || p.items || [], ahead = Number((p.applied || {}).credit || 0), read = Number((p.robotRead || {}).amount || 0), tied = ix.lines.get(p.no) || [];
   return [
-    ['Payment', `${p.no} · ${R(p.amount)}`], ['Paid on', p.paidOn || ''], ['Status', STATUS[p.status] || String(p.status || '')], ['Paid for', items(paid)],
+    ['Payment', `${p.no} · ${R(p.amount)}`], ['Paid on', p.paidOn || ''], ['Status', p.withdrawn && p.withdrawn.linkedTo ? `Closed: its slip is on ${p.withdrawn.linkedTo}` : STATUS[p.status] || String(p.status || '')], ['Paid for', items(paid)],
     ['Kept as credit', ahead > 0 ? R(ahead) : ''], ['The slip shows', read > 0 ? R(read) : ''],
     ['Bank line', tied.length ? tied.map((l) => `${R(l.amount)} on ${l.d}`).join(', ') : 'None linked'],
   ];

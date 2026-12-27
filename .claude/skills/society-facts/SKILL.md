@@ -21,6 +21,10 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   **Closing a contribution never removes anyone** (2.55.6, the owner, 23 Dec 2026): everyone who has not paid is kept owing.
   Draft 2 adds: one reminder, then removal after 7 days unpaid. Draft 2 still says the society aims to pay the family within 2 days of approval (3.4); check with the owner before repeating that. Treat removal as draft, not practice.
 - **Extra time on one contribution** (2.26.0, **the owner's decision of 19 Dec 2026**): a full admin can give a member extra days to pay one open contribution: **at most 3 extra days, once per contribution per member, asked before the due time, with a reason** (since 2.34.0, the owner's trim of 19 Dec 2026, one full admin gives it; before that a different full admin had to confirm it). During the extra days that member is not put on hold for that contribution; after the new time the normal hold (and the 72-hour gap) applies. The member's Home says "You have until {date} for the late {name}." It is not a right: the admins decide each case. Never promise extra time to a member in a post. A super admin can switch it off or change the most days (1 to 7) in More > Society settings; 3 is the owner's decision.
+- **A payment recorded from the bank, and the slip sent later** (2.102.0, the owner, 27 Dec 2026): when the slip has the same amount (cash: R5
+  more or less) and a date within 3 days, Pay asks "Is this the same payment?". Yes links the slip to the payment already recorded: no second
+  payment, nothing about the money changes. No sends it as always and an admin checks both. An admin can link one in To do ("Same payment").
+  Members never read "duplicate" or "rejected" for this.
 - **A payment not accepted or undone** (2.55.6): the member reads one short reason from a fixed list (slip not readable, money not in the
   bank yet, wrong amount, counted twice, belongs to someone else, an admin will contact you). What an admin types is never shown to members.
   Since 2.91.1 (**the owner, 26 Dec 2026**, "build ... bulk reject") a full admin can tick up to 25 payments waiting for a check and

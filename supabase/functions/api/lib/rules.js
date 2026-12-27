@@ -7,6 +7,7 @@ import * as waiting from './waiting.js';
 import * as claim from './claim.js';
 import { deathStretch } from './holdspan.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
+import { isSlip, wantsSlip, slipFits } from './slipmatch.js'; // 2.102.0: a slip and a payment recorded from the bank
 
 const DAY = 864e5;
 /** A time as its South African date, yyyy-mm-dd (Africa/Johannesburg is UTC+2 all year: no daylight saving). */
@@ -319,7 +320,8 @@ function secondPayments(p, others, days = SECOND_DAYS) {
  *   for example the same slip read on another member's payment)   ctx.member: the member (what is already paid)
  *   ctx.done: pair keys decided "both are real"
  * Kinds: 'double' (the same member and amount within 2 days or the same paid-on date), 'file' (the same proof file), 'slip' (the
- * same slip as read on the phone), 'second' (p becomes paid ahead within 3 days of a payment of about the same amount).
+ * same slip as read on the phone), 'second' (p becomes paid ahead within 3 days of a payment of about the same amount), 'bank'
+ * (2.102.0: one is a slip waiting for a check, the other was recorded from the bank with no slip, for the same money within 3 days: slipmatch.js).
  * Returns [{ no, bp, amount, kinds, line }]; line: "Both are real" needs a reason and the bank line.
  */
 function doubleStops(p, { mine = [], sameFile = [], linked = [], member = {}, done = new Set() } = {}) {
@@ -335,12 +337,16 @@ function doubleStops(p, { mine = [], sameFile = [], linked = [], member = {}, do
   const named = new Map((p.doubles || []).filter((d) => d && d.no).map((d) => [d.no, d]));
   (linked || []).filter((x) => x && named.has(x.no)).forEach((x) => add(x, named.get(x.no).slip ? 'slip' : p.fileHash && x.fileHash === p.fileHash ? 'file' : 'double'));
   if (aheadNow(p, member)) secondPayments(p, mine).forEach((x) => add(x, 'second'));
+  // The later one stops, as above; also the slip when the recorded one is confirmed already: its money is counted. Only while the slip
+  // waits for a check: a confirmed one is the other rules' (its own bank line is tied, or offered on This statement).
+  const pair = (slip, rec) => slip.status === 'to-check' && isSlip(slip) && wantsSlip(rec) && slipFits(rec, slip);
+  (mine || []).filter((x) => x && x.bp === p.bp && !twoGifts(x, p) && (pair(p, x) || pair(x, p)) && (x.status === 'confirmed' || before(x, p))).forEach((x) => add(x, 'bank'));
   return [...out.values()].map((o) => ({ ...o, line: o.kinds.includes('second') }));
 }
 /** What the confirming admin is told when doubleStops found something ('' when nothing). */
 function doubleStopText(no, stops) {
   if (!(stops || []).length) return '';
-  const what = { double: 'same amount', file: 'same proof file', slip: 'same slip', second: 'becomes paid ahead within 3 days' };
+  const what = { double: 'same amount', file: 'same proof file', slip: 'same slip', second: 'becomes paid ahead within 3 days', bank: 'a slip and a bank line within 3 days' };
   const list = stops.map((s) => `${s.no} (${s.bp}, ${rand(s.amount)}: ${s.kinds.map((k) => what[k] || k).join(', ')})`).join('; ');
   return `${no} may be the same money as ${list}. Decide on the Doubles page first: "Both are real"${stops.some((s) => s.line) ? ' with why and the bank line' : ''}, or reject or undo one. Then confirm.`;
 }

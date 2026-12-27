@@ -23,6 +23,7 @@ import { waitingOf } from './admincalls.js';
 
 const S = (sid) => `societies/${sid}`;
 const all = (sid, c, key) => ledger.allData(db().collection(`${S(sid)}/${c}`), key, c);
+const depRef = (sid, id) => db().doc(`${S(sid)}/deposits/${id}`), tieRef = (sid, k) => db().doc(`${S(sid)}/statementLines/${k}`), lineRef = (sid, k) => db().doc(`${S(sid)}/bankLines/${k}`);
 /** A deposit record made from a statement line (adminRecordFromStatement), not one added by hand. As adminpay.js fromStatement. */
 const fromStatement = (id) => /^line[0-9a-f]{24}$/.test(String(id || ''));
 
@@ -66,8 +67,6 @@ export const adminWithdrawPayment = onCall(async (req) => {
   const p0 = (await pRef.get()).data();
   const first = withdrawBlock(admin.email, p0);
   if (first) fail(first);
-  const depRef = (id) => db().doc(`${S(sid)}/deposits/${id}`), tieRef = (k) => db().doc(`${S(sid)}/statementLines/${k}`), lineRef = (k) => db().doc(`${S(sid)}/bankLines/${k}`);
-  const batchRef = db().doc(`${S(sid)}/private/cashBatchPays`);
   let plan = null;
   await withMember(sid, p0.bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -77,27 +76,9 @@ export const adminWithdrawPayment = onCall(async (req) => {
     // One admin, one decision: not while another admin has it open to decide (claim.js).
     const claimed = rules.claimBlock(admin.email, p, Date.now());
     if (claimed) fail(claimed);
-    // The review of #324: the bank records that may name it are read again on every try of this save (the store has no "array
-    // contains", and a transaction reads documents only), then each one found is read in the transaction, so a change to any of
-    // them before the save makes it try again. A new tie to a waiting payment is made only with the payment itself (split, group),
-    // and every other tie reads the payment and needs it confirmed, so it meets this save on the payment.
-    const [deposits, ties, lines, fixes, openCalls, waiting] = await Promise.all([
-      db().collection(`${S(sid)}/deposits`).where('payNo', '==', no).limit(50).get().then((x) => x.docs.map((d) => ({ ...d.data(), id: d.id }))),
-      all(sid, 'statementLines', 'key').then((l) => l.filter((t) => (t.payNos || []).includes(no))),
-      all(sid, 'bankLines', 'key'),
-      db().collection(`${S(sid)}/fixes`).where('status', 'in', ['to-check', 'running']).limit(500).get().then((x) => x.docs.map((d) => d.data())),
-      db().collection(`${S(sid)}/calls`).where('open', '==', true).get().then((x) => x.docs.map((d) => ({ id: d.id, ...d.data() }))),
-      waitingOf(sid, p.bp).then((l) => l.filter((x) => x.no !== no && x.status === 'to-check')), // the member's other payments waiting
-    ]);
-    const named = lines.filter((l) => l && l.suggest && (l.suggest.payNos || []).includes(no));
-    const snaps = await tx.getAll(batchRef, ...deposits.map((d) => depRef(d.id)), ...ties.map((t) => tieRef(t.key)), ...named.map((l) => lineRef(l.key)));
-    const [batchSnap, ...rest] = snaps;
-    const now = (i) => rest[i].data();
-    // What the transaction read is what counts (a record that changed since the reads above).
-    const depsNow = deposits.map((d, i) => (now(i) ? { ...now(i), id: d.id } : null)).filter(Boolean);
-    const tiesNow = ties.map((t, i) => { const x = now(deposits.length + i); return x ? { ...x, key: t.key } : null; }).filter(Boolean);
-    const linesNow = named.map((l, i) => { const x = now(deposits.length + ties.length + i); return x ? { ...x, key: l.key } : null; }).filter(Boolean);
-    plan = bankUndo(no, { deposits: depsNow, ties: tiesNow, lines: linesNow, batch: ((batchSnap.data() || {}).pays || {})[no] || '', fixes });
+    const r = await recordsOf(sid, tx, p);
+    const { depsNow, tiesNow, openCalls, waiting } = r;
+    plan = bankUndo(no, r.facts);
     if (plan.stop) fail(plan.stop);
     const keep = { deposits: depsNow.filter((d) => plan.drop.includes(d.id) || plan.reopen.some((r) => r.id === d.id)), ties: tiesNow.filter((t) => plan.untie.includes(t.key)) };
     const at = new Date();
@@ -105,12 +86,12 @@ export const adminWithdrawPayment = onCall(async (req) => {
     // puts support on hold now (the hold check no longer looks at a closed contribution).
     const held = rules.arrearsHold(member, Date.now(), { waiting, openCalls, society }, `${no} was withdrawn`);
     if (held) log(sid, admin, 'Support on hold', held, tx);
-    for (const id of plan.drop) tx.delete(depRef(id));
+    for (const id of plan.drop) tx.delete(depRef(sid, id));
     // A deposit added by hand goes back on the list as it was before it was linked: who linked it, when and the reason for a second
     // line are cleared (they are kept in the copy on the payment), and this payment joins the ones it was on before.
-    for (const r of plan.reopen) tx.update(depRef(r.id), { status: 'open', bp: '', payNo: '', before: r.before, by: '', decidedAt: null, second: null });
-    for (const k of plan.untie) tx.delete(tieRef(k));
-    for (const k of plan.unsuggest) tx.update(lineRef(k), { suggest: null });
+    for (const r of plan.reopen) tx.update(depRef(sid, r.id), { status: 'open', bp: '', payNo: '', before: r.before, by: '', decidedAt: null, second: null });
+    for (const k of plan.untie) tx.delete(tieRef(sid, k));
+    for (const k of plan.unsuggest) tx.update(lineRef(sid, k), { suggest: null });
     tx.update(pRef, {
       status: 'withdrawn', checking: null,
       withdrawn: { by: admin.name, byEmail: admin.email, at, why: reason, ...(keep.deposits.length ? { deposits: keep.deposits } : {}), ...(keep.ties.length ? { ties: keep.ties } : {}), ...(plan.unsuggest.length ? { unsuggested: plan.unsuggest } : {}) },
@@ -120,3 +101,31 @@ export const adminWithdrawPayment = onCall(async (req) => {
   });
   return { ok: true, freed: plan.drop.length + plan.reopen.length + plan.untie.length };
 });
+
+/**
+ * Everything bankUndo needs about waiting payment p, read inside a save (withMember's tx, before its writes): { facts, depsNow, tiesNow,
+ * openCalls, waiting (the member's other payments waiting for a check) }. 2.102.0: also for linking a slip (linkslip.js).
+ * The review of #324: the bank records that may name it are read again on every try of this save (the store has no "array contains", and
+ * a transaction reads documents only), then each one found is read in the transaction, so a change to any of them before the save makes
+ * it try again. A new tie to a waiting payment is made only with the payment itself (split, group), and every other tie reads the
+ * payment and needs it confirmed, so it meets this save on the payment.
+ */
+export async function recordsOf(sid, tx, p) {
+  const no = p.no, batchRef = db().doc(`${S(sid)}/private/cashBatchPays`);
+  const [deposits, ties, lines, fixes, openCalls, waiting] = await Promise.all([
+    db().collection(`${S(sid)}/deposits`).where('payNo', '==', no).limit(50).get().then((x) => x.docs.map((d) => ({ ...d.data(), id: d.id }))),
+    all(sid, 'statementLines', 'key').then((l) => l.filter((t) => (t.payNos || []).includes(no))),
+    all(sid, 'bankLines', 'key'),
+    db().collection(`${S(sid)}/fixes`).where('status', 'in', ['to-check', 'running']).limit(500).get().then((x) => x.docs.map((d) => d.data())),
+    db().collection(`${S(sid)}/calls`).where('open', '==', true).get().then((x) => x.docs.map((d) => ({ id: d.id, ...d.data() }))),
+    waitingOf(sid, p.bp).then((l) => l.filter((x) => x.no !== no && x.status === 'to-check')), // the member's other payments waiting
+  ]);
+  const named = lines.filter((l) => l && l.suggest && (l.suggest.payNos || []).includes(no));
+  const [batchSnap, ...rest] = await tx.getAll(batchRef, ...deposits.map((d) => depRef(sid, d.id)), ...ties.map((t) => tieRef(sid, t.key)), ...named.map((l) => lineRef(sid, l.key)));
+  const now = (i) => rest[i].data();
+  // What the transaction read is what counts (a record that changed since the reads above).
+  const depsNow = deposits.map((d, i) => (now(i) ? { ...now(i), id: d.id } : null)).filter(Boolean);
+  const tiesNow = ties.map((t, i) => { const x = now(deposits.length + i); return x ? { ...x, key: t.key } : null; }).filter(Boolean);
+  const linesNow = named.map((l, i) => { const x = now(deposits.length + ties.length + i); return x ? { ...x, key: l.key } : null; }).filter(Boolean);
+  return { facts: { deposits: depsNow, ties: tiesNow, lines: linesNow, batch: ((batchSnap.data() || {}).pays || {})[no] || '', fixes }, depsNow, tiesNow, openCalls, waiting };
+}

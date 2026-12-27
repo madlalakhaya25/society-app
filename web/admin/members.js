@@ -136,7 +136,12 @@ function undoneHtml(p) {
  * it. A payment this admin recorded that still waits for its first check is withdrawn from the Reject box in Payments to check (2.93.0, todoitems.js askReject).
  */
 function withdrawnHtml(p) {
-  if (p.status === 'withdrawn') { const w = p.withdrawn || {}; return `<br><span class="muted">Withdrawn${w.by ? ' by ' + esc(w.by) : ''}${w.at ? ', ' + esc(fmtDate(w.at)) : ''}${w.why ? ': ' + esc(w.why) : ''}. The member does not see it.</span>`; }
+  if (p.status === 'withdrawn') {
+    const w = p.withdrawn || {};
+    // 2.102.0: closed because its slip is on the payment recorded from the bank (linkslip.js).
+    if (w.linkedTo) return `<br><span class="muted">The same payment as ${esc(w.linkedTo)}: its slip is there now. Linked by ${esc(w.by || 'an admin')}${w.at ? ', ' + esc(fmtDate(w.at)) : ''}. The member does not see this one.</span>`;
+    return `<br><span class="muted">Withdrawn${w.by ? ' by ' + esc(w.by) : ''}${w.at ? ', ' + esc(fmtDate(w.at)) : ''}${w.why ? ': ' + esc(w.why) : ''}. The member does not see it.</span>`;
+  }
   // 2.93.0 (fewer money tools): withdrawn from the Reject box in Payments to check ("I recorded this by mistake"), not a button of its own.
   return canWithdraw(p) ? `<br><button class="btn alt sm" type="button" data-go="todo" data-tab="payments">Open in Payments to check</button>` : '';
 }

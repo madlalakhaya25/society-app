@@ -30,7 +30,7 @@ import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
 import { waitsInLine } from './adminnav.js';
-import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText } from './doubles.js';
+import { dblCard, DBL_INTRO, sameMoney, undoWarnFor, rejectText, linkBtn, linkText } from './doubles.js';
 import { runCheckBtn } from './usedline.js';
 import { requestButtons, checkWords, tooManyAfter, TOO_MANY } from './adminux.js';
 import { kinAsk } from './kin.js';
@@ -42,7 +42,7 @@ import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from
 // The pair's card is built in doubles.js (no page access, so the unit tests check it); the actions on it are here.
 export function dblList(list) {
   const done = S.dblDone || [];
-  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''}${d.line ? ` (bank: ${esc(d.line)})` : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
+  const row = (d) => `<div class="urow"><span><b>${esc((d.pair || []).join(' and '))}</b> · ${esc(d.bp)}<br><span class="muted">${d.decision === 'undone' ? `Undone ${esc(d.undone)}` : d.linked ? `The same payment: the slip of ${esc(d.linked.from)} is on ${esc(d.linked.to)}` : 'Both are real'}${d.reason ? ': ' + esc(d.reason) : ''}${d.line ? ` (bank: ${esc(d.line)})` : ''} · ${esc(d.by)}${d.at ? ', ' + esc(fmtDate(new Date(d.at))) : ''}</span></span><span class="dpf">${d.proof ? `<button class="link inl" type="button" data-file="${esc(d.proof)}">Proof</button>` : ''}<button class="link inl" type="button" data-dproof="${esc(d.key)}">${d.proof ? 'Replace proof' : 'Add proof'}</button></span></div>`;
   return `<p class="muted">${esc(DBL_INTRO)}</p>
     ${list.length ? list.map(dblCard).join('') : '<div class="card"><p>No possible doubles right now.</p></div>'}
     ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
@@ -80,6 +80,15 @@ export async function dblReject(i, side) {
   if (got.withdraw) return withdrawSend(p, got.withdraw).then((ok) => ok && loadTodo().then(renderTodo)); // 2.93.0: recorded by mistake
   run('adminDecidePayment', { no: p.no, decision: 'rejected', ...got }, 'Rejecting…').then(() => {
     toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'done');
+    return loadTodo().then(renderTodo);
+  }, (e) => toast(e));
+}
+/** 2.102.0: "Same payment: link the slip to P-0101" (a pair's card, and the slip's card in Payments to check). from, to: payment numbers. */
+export async function dblLink(from, to) {
+  const x = (S.todo.doubles || []).find((d) => d.link && d.link.from === from && d.link.to === to); if (!x) return;
+  if (!(await askSure(`Is ${from} the same payment as ${to}? ${linkText(from, to, x.bp)}`, `Yes, link the slip to ${to}`))) return;
+  run('adminLinkSlip', { no: from, to }, 'Linking…').then(() => {
+    toast(`Slip linked to ${to}. ${from} is closed.`, 'done');
     return loadTodo().then(renderTodo);
   }, (e) => toast(e));
 }
@@ -273,7 +282,7 @@ export function payCard(x, i) {
   // No proof yet (recorded from the statement, or sent without one): a full admin can add it, for example a picture of the bank line.
   const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
   const slip = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
-  const proof = slip + (x.proofAddedBy ? `<p class="muted pgrey">Proof added by ${esc(x.proofAddedBy)}</p>` : '');
+  const proof = slip + (x.proofAddedBy ? `<p class="muted pgrey">${x.slipLink ? 'Slip linked' : 'Proof added'} by ${esc(x.proofAddedBy)}${x.bankPicture && x.bankPicture.file ? ` · <button class="link inl" type="button" data-file="${esc(x.bankPicture.file)}">Picture of the bank line</button>` : ''}</p>` : '');
   // Sent the same day it was paid: the day is on the line above, so only the time (keeps the card short on a phone).
   const sentWhen = (p) => (fmtDate(p.receivedAt) && fmtDate(p.receivedAt) === fmtDate(p.paidOn) ? fmtWhen(p.receivedAt).slice(-5) : fmtWhen(p.receivedAt));
   const payerWarn = !!(x.payerCheck && x.payerCheck.warn);
@@ -440,6 +449,9 @@ export async function robotAsk(i, btn) {
 function payActions(x, i) {
   if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (super admin)</button>` : '';
   const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
+  // 2.102.0: held because its money was recorded from the bank already: one button links the slip there.
+  const l = (S.todo.doubles || []).filter((d) => d.link && d.link.from === x.no);
+  if (l.length === 1) return linkBtn(l[0].link) + reject.replace('btn bad', 'btn alt') + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
   if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
   const blocked = confirmBlocked(x);
   if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>`

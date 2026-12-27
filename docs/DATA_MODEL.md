@@ -347,6 +347,9 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 | requests.holdClash | map or null | 2.23.0: `{ lines, at, by? }`, the hold lines (`rules.holdStops`) found when the death was reported, at approval (`by: 'approval'`) or by the rebuild (`by: 'rebuild'`). Admins only (not in `memberRequestView`); a hard stop the server checks again at approval, cleared there when it no longer applies. |
 | requests.holds | array | 2.23.0: the member's holds when reported (`rules.holdsShown`), for the request card. |
 | requests.robotRead | map | What Claude read from the death certificate: `{ names?, surname?, certNo?, dateOfDeath?, idLast4?, idHash?, idOnMember?, confidence, notes, at, robot, by }`. The full ID number is never kept: since 2.29.0 `idPep` is a hash with the vault pepper, the same as `requests.idPep` when approving, so the form can say whether the first approval's ID is the one read (an ID typed on the form is compared by its last 4 digits); reads from before 2.29.0 have `idHash`, SHA-256 of `<sid>\|<ID>`; `idOnMember` (`same` \| `different`) when the deceased is a main member with an ID on file. Open requests only (pending, disputed). |
+| payments.slipLink | map | 2.102.0: the member's slip linked to a payment recorded from the bank: `{ by, byEmail?, at, said? (the amount, date and way the member gave), from? (the closed payment the slip came from), sentBy?, sentAt? }`. `bankPicture`: the picture of the bank line it had before. The closed one: `withdrawn.linkedTo`. |
+| doubleChecks.linked | map | 2.102.0: `{ from, to }`, with `decision: 'linked'`. |
+| bankLines.suggest.from | string | `'check'` (the money check) or, 2.102.0, `'admin'`: an admin said the line is a payment that waits (`adminLineIsPayment`). |
 | doubleChecks.robotNote | map | Claude's note on a pair: `{ text (up to 400 characters), verdict: 'same-money' \| 'both-real' \| 'unsure', at, robot, by }`. Advice only: a record with no `decision` leaves the pair open and frees no payment (`confirmgate.decided` reads `decision: 'both-real'` only). Kept when an admin then decides the pair. |
 | payments.payerCheck | map | 2.26.0: the payer register's word on a payment, saved when it was recorded from a bank line or Claude read its slip: `{ known, suggest: [BP numbers the payer pays for], payers?, warn, from: 'statement' \| 'slip', at }`. `warn` is "Reference says BP-0907 but this account pays for BP-0939" (or "Recorded for … but this account pays for …"): shown in red on the payment card. Advice only: the admin decides which member the money is for. Members never see it (`reads.js`). |
 
@@ -384,7 +387,8 @@ chose 6 months on 24 Dec 2026.
 - Payments: full admins only; cash recorded by an admin is confirmed by a different admin.
 - One admin, one decision (2.6.0): Confirm and Reject are refused while another admin holds the payment's claim (10 minutes, or since 2.25.0 3 minutes after the last heartbeat).
   Confirm is also refused while the payment may be the same money as an earlier live payment (the same member and amount within
-  2 days or the same paid date, the same proof file, the same slip, or paid ahead within 3 days of about the same amount) until an
+  2 days or the same paid date, the same proof file, the same slip, or paid ahead within 3 days of about the same amount; 2.102.0: also a
+  slip and a payment recorded from the bank with no slip, the same money within 3 days, slipmatch.js) until an
   admin decides in Possible doubles (To do): "Both are real" (with a reason and the bank line for paid ahead within 3 days), or reject or
   undo one. A similar slip picture alone never holds a payment. A member's upload is never refused for this; it is saved and held.
   Claude (the robot) cannot claim, take over, confirm or decide a double.

@@ -232,12 +232,14 @@ export function likelyTies(r) {
     if (!keys.every((k) => rows.has(k))) continue;
     const same = have.get(keys[0]);
     // 2.72.0: a match the money check sent ("From the money check") is shown the same way, but ticked only when the app found it too.
-    const check = s.from === 'check';
+    // 2.102.0: from 'admin', an admin said so when recording the line (adminLineIsPayment).
+    const check = s.from === 'check', said = s.from === 'admin';
+    if (said && same && same.keys.join('+') === keys.slice().sort().join('+') && same.payNos.join('+') === s.payNos.slice().sort().join('+')) { same.said = s.by; same.strong = true; continue; }
     if (same && same.keys.join('+') === keys.slice().sort().join('+') && same.payNos.join('+') === s.payNos.slice().sort().join('+')) { if (check) same.check = true; else { same.claude = s.why || 'Claude read the statement'; same.strong = true; } continue; }
     // The app found another payment for this line: both are shown, Claude's unticked, so an admin chooses one.
     const other = keys.some((k) => have.has(k));
     ties.push({ keys, payNos: s.payNos, bank: keys.reduce((t, k) => t + Math.abs(rows.get(k).amount), 0), app: 0, why: other ? 'The app found another payment for this line: tick only one' : '',
-      ...(check ? { check: true } : { claude: s.why || 'Claude read the statement' }), strong: !other && !check, other, by: '' });
+      ...(check ? { check: true } : said ? { said: s.by } : { claude: s.why || 'Claude read the statement' }), strong: !other && !check, other, by: '' });
   }
   return { ties, rows };
 }
@@ -250,7 +252,7 @@ function likelyHtml(r) {
   if (!ties.length) return '';
   const line = (k, many) => { const x = rows.get(k); return x ? `${esc(day(x.d))}${many ? ` · ${rc(x.amount)}` : ''}${x.desc ? ` · ${esc(x.desc)}` : ''}` : esc(k); };
   r.likely = ties;
-  const why = (t) => [t.why ? esc(t.why) : '', t.claude ? `<b>Suggested by Claude:</b> ${esc(t.claude)}` : '', t.check ? '<b>From the money check:</b> a BP number or a name, within R5 and 10 days. Check it before you tick it.' : ''].filter(Boolean).join('<br>');
+  const why = (t) => [t.why ? esc(t.why) : '', t.claude ? `<b>Suggested by Claude:</b> ${esc(t.claude)}` : '', t.said ? `<b>${esc(t.said)} said so</b> instead of recording the line again.` : '', t.check ? '<b>From the money check:</b> a BP number or a name, within R5 and 10 days. Check it before you tick it.' : ''].filter(Boolean).join('<br>');
   // 2.88.2: a tie already asked (waiting for a second admin) has no tick box: it says who asked, and Tie the ticked ones skips it.
   ties.forEach((t) => { if (t.waiting) t.strong = false; });
   const shown = ties.slice(0, 100), n = shown.filter((t) => t.strong).length, g = r.gap.groups.find((x) => x.id === 'likely') || {};
@@ -422,7 +424,8 @@ function wireRows(r, again) {
     b.closest('.mcact').replaceWith(f);
     const send = { amount: x.line.in, date: x.d, line: x.desc, amounts: [x.line.in, x.line.bal], key: x.keys[0], fee: x.line.fee };
     recordForm(f, { bp: x.bp || undefined, askBp: !x.bp, fixed: { amount: x.line.in, date: x.d }, saveLabel: 'Record it',
-      save: (d) => save({ ...send, bp: d.bp || x.bp, items: d.items, allowDup: d.allowDup === true }), done: () => setTimeout(again, 1500) }, recDeps);
+      save: (d) => save({ ...send, bp: d.bp || x.bp, items: d.items, allowDup: d.allowDup === true }), done: () => setTimeout(again, 1500),
+      isPay: (no) => run('adminLineIsPayment', { key: x.keys[0], no }, 'Saving…') }, recDeps); // 2.102.0: the member sent it already
   }; });
   // 2.71.0: Tick all in each "In the bank" group; both groups' buttons count the ticks in both (2 to 4 lines can be one payment).
   const paintTicks = () => {

@@ -22,6 +22,7 @@ import { payReasonText, payNext } from './payreasons.js';
 import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
 import { markMenu, sideBySide, onWidth, payParts, keepInView, dropFile } from './wide.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
+import { recordedFor } from './slipmatch.js';
 import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews, waitBar } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
@@ -1873,6 +1874,39 @@ async function payKindAsked(method) {
 $('pay-next1').onclick = () => payGo(2);
 document.querySelectorAll('input[name="pay-how"]').forEach((r) => r.addEventListener('change', kindReset)); // 2.75.0: a new choice, a new question
 /**
+ * 2.102.0 (the owner, 27 Dec 2026): an admin may have recorded this payment from the bank statement already (slipmatch.js recordedFor: the
+ * member's own payment, no slip yet, the same money within 3 days): "Is this the same payment?" once, before anything is sent, in the box of
+ * the question above. Yes: the slip goes to that payment (sameAs) and no new one is made; more than one fits: the member taps theirs. No: it
+ * goes as a normal payment, with which ones it is not (notSame). The server decides again. true: the question is shown (nothing sent yet).
+ */
+let SAME_SAID = null; // { f, key, add }: the answer for this file, amount, date and way of paying; it goes with the payment, also when kept on the phone
+const sameKey = (x) => [x.amount, x.paidOn, x.method].join('|');
+function paySameAsked(slip) {
+  const f = PICK.pay;
+  if (!f || (SAME_SAID && SAME_SAID.f === f && SAME_SAID.key === sameKey(slip))) return false;
+  SAME_SAID = null;
+  // Two bank lines of the same amount on the same day look the same to the member: one of them is asked about.
+  const fits = recordedFor(slip, (ACCT && ACCT.payments) || []), list = fits.filter((p, i) => i === fits.findIndex((x) => x.amount === p.amount && x.paidOn === p.paidOn)).slice(0, 3);
+  if (!list.length) return false;
+  const box = $('pay-kindask'), one = list.length === 1, v = (p) => ({ amount: num(p.amount), date: shortDay(p.paidOn) });
+  const yes = list.map((p, i) => `<button class="btn${one ? '' : ' btn2'}" type="button" data-same="${i}">${esc(one ? t('Yes, it is the same') : t('Yes, R{amount} on {date}', v(p)))}</button>`).join('');
+  box.innerHTML = `<p><b>${esc(t('We may already have this payment.'))}</b></p><p>${esc(one ? t('We saw R{amount} in the bank on {date}. Is this the same payment?', v(list[0])) : t('We saw these payments of yours in the bank. Is it one of them?'))}</p>
+    <div class="row col kindbtns">${yes}<button class="btn btn2" type="button" data-same="no">${esc(t('No, this is another payment'))}</button></div><p class="hint">${esc(t('If you are not sure, choose No. An admin will check it.'))}</p>`;
+  box.classList.remove('hide');
+  let answered = false;
+  box.querySelectorAll('[data-same]').forEach((b) => { b.onclick = () => {
+    if (answered || PICK.pay !== f) return;
+    answered = true; box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+    const p = list[Number(b.dataset.same)];
+    SAME_SAID = { f, key: sameKey(slip), add: p ? { sameAs: p.no } : { notSame: fits.slice(0, 5).map((x) => x.no) } };
+    box.classList.add('hide');
+    $('b-pay').click();
+  }; });
+  box.scrollIntoView({ block: 'center' });
+  box.querySelector('[data-same]').focus();
+  return true;
+}
+/**
  * 2.55.14 (the owner, 23 Dec 2026: a question, never a block): an amount of more than 7 contributions, and more than everything
  * asked for, is asked about once ("You typed R5,000. Is that right?", memberux.js askBig). Next again goes on with it; changing the
  * amount asks again if it is still that large.
@@ -1933,12 +1967,16 @@ $('b-pay').onclick = async () => {
     const how = document.querySelector('input[name="pay-how"]:checked');
     if (!how) throw new Error(t('Please choose how you paid.'));
     if (await payKindAsked(how.value)) return; // 2.75.0: "Is this a cash deposit slip?"
+    // 2.102.0: "Is this the same payment?" Never with help to finish or the R5 for the boost pot: that is a new payment.
+    const plain = !potAdd() && !(helpGive() > 0), slip = { amount, paidOn: $('pay-date').value, method: how.value };
+    if (plain && paySameAsked(slip)) return;
+    const said = plain && SAME_SAID && SAME_SAID.f === PICK.pay && SAME_SAID.key === sameKey(slip) ? SAME_SAID.add : {};
     const file = await readFile('pay');
     // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead. 2.55.10: the help goes with it
     // only when it counts (helpGive), so money never goes to help after Pay said "nothing goes to help this time".
     // 2.62.0: every family ticked (helps); boost (the first) too, for a server that reads only one.
     const help = helpGive() > 0 ? boostTicked() : [];
-    const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file, ...(potAdd() ? { pot: true } : {}), ...(help.length ? { helps: help.map((a) => a.no), boost: help[0].no } : {}) };
+    const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file, ...said, ...(potAdd() ? { pot: true } : {}), ...(help.length ? { helps: help.map((a) => a.no), boost: help[0].no } : {}) };
     // What it is for, in words; help only when it counts (the server's answer once sent, r.boost: 0 when it did not count).
     // 2.55.14: a contribution is "the late Mavis N.", not "L-0007". The last full stop goes: the sentence's "{what}." ends it (no "N..").
     const what = (its, helpedList) => {
@@ -1955,6 +1993,9 @@ $('b-pay').onclick = async () => {
       return done(t(FAIL_WORDS[failKind(e)][1]), '', t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp: ME.bp }), '', 'kept');
     }
     clearPick('pay'); SHARED = null;
+    // 2.102.0: linked to the payment recorded from the bank: no new payment, so nothing new to wait for.
+    if (r.linked) return done(t('Your slip is saved'), t('Linked to payment {no}', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(r.items || [], []), bp: ME.bp }),
+      r.status === 'confirmed' ? t('We counted this payment already. You do not need to do anything else.') : t('An admin is still checking this payment. You do not need to send the slip again.'), await grieving() ? 'calm' : '');
     // The families the server counted (r.helps, 2.62.0; r.boost: 0 when none counted, older servers).
     const helped = r.helps ? help.filter((a) => Number(r.helps[a.no]) > 0) : r.boost !== undefined && !(Number(r.boost) > 0) ? [] : help;
     done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(Array.isArray(r.items) ? r.items : items, helped), bp: ME.bp }),
@@ -2419,7 +2460,7 @@ const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejecte
 const statusTxt = (p) => (p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)));
 /** One payment as a stacked row, not a table: a table squeezes the columns on a phone (and more so with large text). */
 // boxed: the reason stands in the box above the list (notCounted), so the row does not say it again.
-const payRow = (p, boxed = false) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${p.topUp ? (topUpTxt(p) ? `<br>${esc(topUpTxt(p))}` : '') : `${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}${p.corrected ? ' · ' + esc(t('The amount was corrected to match the bank.')) : ''}`}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${!boxed && ['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
+const payRow = (p, boxed = false) => `<div class="prow"><div class="pl"><b>${esc(p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${p.topUp ? (topUpTxt(p) ? `<br>${esc(topUpTxt(p))}` : '') : `${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}${p.corrected ? ' · ' + esc(t('The amount was corrected to match the bank.')) : ''}${p.slipOf ? ' · ' + esc(t('Your slip {no} is linked to this payment.', { no: p.slipOf })) : ''}`}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${!boxed && ['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
 /** A line under Paid ahead, in fixed words (the server sends no other, reads.js memberCreditLine). */
 function creditTxt(reason) {
   const [, kind, id] = String(reason || '').match(/^(.*?):? ((?:L|P)-\d+)$/) || [];
