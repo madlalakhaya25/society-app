@@ -44,6 +44,7 @@ import { markSvg } from './beads.js';
 import { TICK_GROUPS, tickHtml, tickButton, rowFixButtons, rowNote, tickable, tickedPlan, zeroApartHtml } from './bankfix.js';
 import { tickBarHtml, tieLabel, wireTicks } from './ticks.js';
 import { wireFixes } from './bankacts.js';
+import { payLinesAsk } from './paylines.js'; // 2.109.0
 import { parseCsvStatement, isCsvFile } from './bankcsv.js';
 import { byAppHtml, wireByApp } from './autoties.js'; // 2.72.0: "N tied by the app"
 import { sectionsOf, chipCounts, bankHead, sectionOf, dressBtns, ROW_TITLE, todoWords, HINTS, noteKey } from './bankplaces.js';
@@ -227,7 +228,9 @@ function rowBtns(gid, x, i) {
   if (noteKey(gid, x)) btns.push(`<button class="link inl" type="button" data-bgnote="${gid}:${i}">Leave it, with a note</button>`);
   if (gid === 'noted' && x.noted && x.noted.key) btns.push(`<button class="link inl" type="button" data-bgunnote="${esc(x.noted.key)}">Take the note off</button>`);
   // 2.105.0: also on a line whose payment was undone as another member's money (x.other).
-  if ((gid === 'app' || gid === 'differs' || (gid === 'undone' && x.other)) && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how)) btns.push(`<button class="link inl" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
+  if ((gid === 'app' || gid === 'differs' || (gid === 'undone' && x.other)) && x.keys.length === 1 && ['app', 'admin', 'robot'].includes(x.how) && !x.linesOf) btns.push(`<button class="link inl" type="button" data-bgback="${esc(x.keys[0])}">Put back</button>`);
+  // 2.109.0: a payment on two bank lines: each line with its own Put back (paylines.js). It had none here, and the server asked for one at a time.
+  if (gid !== 'joinDone') for (const no of x.linesOf || []) btns.push(`<button class="link inl" type="button" data-bglines="${esc(no)}" aria-label="Put one bank line of ${esc(no)} back">Put one line back</button>`);
   btns.push(...rowFixButtons(gid, x, i, { super: superAdmin() }));
   if (['notSeen', 'undone', 'differs', 'dateFar'].includes(gid) && x.bp) btns.push(`<button class="link inl" type="button" data-bp="${esc(x.bp)}">Open ${esc(x.bp)}</button>`);
   if (x.join) btns.push('<button class="link inl" type="button" data-bxmain="join" data-go="joinfees">Open the group</button>'); // 2.101.0
@@ -534,6 +537,7 @@ function wireRows(r, again) {
     if (!(await askSure('Put this bank line back? Its tie is taken off, and the app will not tie it by itself again. No money moves.', 'Put back'))) return;
     run('adminTiePutBack', { key: b.dataset.bgback }, 'Saving…').then(() => { toast('Put back.', 'done'); again(); }, (e) => toast(e));
   }; });
+  box.querySelectorAll('[data-bglines]').forEach((b) => { b.onclick = () => payLinesAsk(b.dataset.bglines, again); }); // 2.109.0
   box.querySelectorAll('[data-bgnote]').forEach((b) => { b.onclick = async () => {
     const [gid] = b.dataset.bgnote.split(':'), x = rowOf(b.dataset.bgnote), key = x && noteKey(gid, x); if (!key) return;
     const pay = key.startsWith('pay-') ? key.slice(4) : '';

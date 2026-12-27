@@ -26,6 +26,8 @@ const DO = Object.freeze({
 /** The last word of the grey line, when the row is not about how sure it is. */
 const WORD = Object.freeze({ unknown: 'ask who paid', joinFees: 'ask the members', notSeen: 'no bank line found', undone: 'open it to see', outBank: 'not in the app yet', outApp: 'no bank line found', dateFar: 'the dates are far apart', notSaved: 'its lines were not kept' });
 
+/** 2.109.0: "Tied, but the amounts differ" where no top-up is due: the difference was added by hand, or the payment is on two lines. */
+const GIVEN = Object.freeze({ given: (a) => `The rest of ${a} was given`, ties: (a) => `Look at the bank lines of ${a}` });
 /** What a row moves on the two sides (cents): what the bank has more, less what the app has more. */
 const net = (x) => (x.bank == null && x.app == null ? Number(x.amount) || 0 : (Number(x.bank) || 0) - (Number(x.app) || 0));
 /** A name a row keeps when the page is drawn again: its lines and payments. */
@@ -51,7 +53,7 @@ export function nextList(groups, ties) {
     out.push({ key: keyOfRow('likely', t.keys, t.payNos), gid: t.tier === 'certain' ? 'certain' : 'likely', code: '', x: first, t, i, amount: Math.abs(Number(t.bank) || 0), effect: Math.abs(rows.reduce((s, r) => s + (apart.has(r) ? 0 : net(r)), 0)) + rows.reduce((s, r) => s + (apart.has(r) ? Math.abs(net(r)) : 0), 0), bps: t.bps || [...new Set(rows.map((r) => r.bp).filter(Boolean))], d: first.d || '' });
   }
   return out.sort((a, b) => b.effect - a.effect || b.amount - a.amount || (a.d < b.d ? -1 : a.d > b.d ? 1 : 0))
-    .map((it) => ({ ...it, title: (DO[it.gid] || ((a) => `Look at ${a}`))(rs(it.amount)), word: wordOf(it) }));
+    .map((it) => ({ ...it, title: ((it.gid === 'differs' && GIVEN[it.x.given]) || DO[it.gid] || ((a) => `Look at ${a}`))(rs(it.amount)), word: wordOf(it) }));
 }
 /** "sure", "likely", or what is the matter: said only from what the server worked out. */
 function wordOf({ gid, x, t }) {

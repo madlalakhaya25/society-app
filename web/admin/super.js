@@ -17,6 +17,7 @@ import { extraTimeHtml, extraTimeWire } from './payers.js';
 import { aloneOn, ownKnown } from './alone.js';
 import { superOnly, stuckWarn } from './confirmby.js'; // 2.103.0: who confirms payments
 import { noLineStop } from './claim.js'; // 2.104.0
+import { payLinesAsk } from './paylines.js'; // 2.109.0
 import { byHand, reverseHtml } from './reverseview.js'; // 2.104.0
 import { offWhy } from './superwhy.js'; // the quick wins: why a fix is off
 import { pickHtml, pickWire, topUpWhy } from './fixpick.js'; // tidier screens part 2: what is wrong first, one tool
@@ -144,11 +145,10 @@ export function superWire(bp, pays, again, m = null) {
     run('adminMoveBankLine', { from: sel().no, to, reason: why() }, 'Moving…').then((r) => done(`${r.moved} bank line${r.moved === 1 ? '' : 's'} moved to ${to}`)(r), (e) => toast(e));
   };
   // 2.99.4: Put back for a line that is in no group of This statement (a person tied it and the amounts agree). It says every payment on it.
-  $('su-lineback').onclick = async () => {
+  $('su-lineback').onclick = () => {
     const no = sel().no;
-    let d; try { d = (await run('adminTiePutBack', { no, dryRun: true }, 'Checking…')).dry; } catch (e) { return toast(e); }
-    if (!(await askSure(`Put back the bank line of ${fmtDate(d.d)}, ${R(d.amount)}? It is taken off ${d.payNos.join(' and ')}, and the app will not tie it to ${d.payNos.length > 1 ? 'them' : 'it'} by itself again. No money moves.`, 'Put back'))) return;
-    run('adminTiePutBack', { no }, 'Saving…').then(done(`Put back: ${d.payNos.join(' and ')} can be tied to the right line in Bank and app.`), (e) => toast(e));
+    // 2.109.0: on two lines, the admin picks which one (paylines.js; before, it only said to do it in Bank and app).
+    payLinesAsk(no, () => again());
   };
   // 2.93.0 (fewer money tools): one "Bring it back": Re-open (rejected, or undone for another reason) or Restore (undone as a double).
   $('su-back').onclick = (ev) => {

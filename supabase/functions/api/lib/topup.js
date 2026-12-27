@@ -37,8 +37,6 @@ const CENT = 0.005;
 const LIVE = ['to-check', 'confirmed'];
 const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DAY = 864e5;
-const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
-const msOf = (v) => (typeof v === 'number' ? v : v && v.$date ? Date.parse(v.$date) : v instanceof Date ? v.getTime() : v && typeof v.toMillis === 'function' ? v.toMillis() : v ? Date.parse(v) || 0 : 0);
 const CASH_LINE = /\b(?:cash|atm)\b/i;
 /** A deposit record made from a statement line (adminRecordFromStatement), not one added by hand. As adminpay.js fromStatement. */
 const fromStatement = (id) => /^line[0-9a-f]{24}$/.test(String(id || ''));
@@ -187,17 +185,6 @@ export function amountIn(text, amount) {
 export const hasSlip = (p) => !!(p && (p.file || (p.archived && p.archived.driveId)));
 
 /**
- * Credit added by hand on the day of the payment for the same money (the owner, 24 Dec: some differences were added by hand as money
- * paid ahead). lines: the member's credit history; reasonOf: reads.memberCreditLine's reason ('Added by an admin' for a hand line).
- * Returns the warning, or ''.
- */
-export function handCredit(p, diff, lines = [], reasonOf = () => '') {
-  const days = new Set([p && p.paidOn, saDay(msOf(p && p.decidedAt) || 0), saDay(msOf(p && p.receivedAt) || 0)].filter((d) => d && d !== '1970-01-01'));
-  const hit = (lines || []).find((c) => c && Math.abs(Number(c.amount) - diff) < CENT && reasonOf(c) === 'Added by an admin' && days.has(saDay(msOf(c.at))));
-  return hit ? `${rand(diff)} was added by hand as money paid ahead on ${saDay(msOf(hit.at))}${hit.by ? ` by ${hit.by}` : ''}. If that was this money, do not top up: it would be counted twice.` : '';
-}
-
-/**
  * Can payment p be topped up to total, and on what? (pure). Everything the checks need, already read:
  *   p: the confirmed payment   payments: the member's payments (any status)   total: the real amount (rand)
  *   ties: tiesOf(p.no, ...)    owners: { [no]: { bp, status, topUpOf } } for every payment on those lines
@@ -301,7 +288,8 @@ export function copiesOf({ key = '', day = '', amount = 0 } = {}, deposits = [],
  * (bankRecords, 2.84.1: each saved line counted once, at what the bank shows). Only lines whose payments are one member's one payment and
  * its top-ups. Left out: R5 or less on a cash deposit (the cash deposit fee), a payment that is itself a top-up, and a payment with a bank
  * record that is no saved line (a top-up needs a real line; topUpPlan refuses it too).
- * Returns [{ no, bp, amount (what it counts now), line, diff, d, cash, open (a waiting top-up), suggest (Claude's) }], oldest first.
+ * Returns [{ no, bp, amount (what it counts now), line, diff, d, cash, fee (the cash deposit fee), lines: [{ d, amount }], open (a waiting
+ * top-up), suggest (Claude's) }], oldest first. 2.109.0: fee and lines, for alreadygiven.js (was it given by hand already, or tied to two lines?).
  */
 export function smallerThanLine(payments = [], deposits = [], lines = [], bank = {}) {
   const by = new Map(payments.filter((p) => p && LIVE.includes(p.status)).map((p) => [p.no, p]));
@@ -315,23 +303,24 @@ export function smallerThanLine(payments = [], deposits = [], lines = [], bank =
     if (firsts.length !== 1) return;
     const p = firsts[0];
     if (skip.has(p.no) || p.status !== 'confirmed' || ps.some((x) => x !== p && !isTopUpOf(x, p.no))) return;
-    const o = out.get(p.no) || { p, line: 0, day, desc: '', fee: 0 };
+    const o = out.get(p.no) || { p, line: 0, day, desc: '', fee: 0, lines: [] };
+    o.lines.push({ d: day, amount });
     o.line = r2(o.line + amount); o.desc += ` ${desc}`; o.fee = r2(o.fee + lineFee(p, desc, kept));
     out.set(p.no, o);
   };
   for (const t of byKey.values()) add(t.nos, t.amount, t.day, t.desc, t.keptFee);
   const all = [...by.values()];
   const rows = [];
-  for (const { p, line, day, fee } of out.values()) {
+  for (const { p, line, day, fee, lines: its } of out.values()) {
     const now = amountNow(p, all), diff = r2(line - now - fee), cash = fee > 0;
     if (!(diff > CENT)) continue;
     const open = openTopUp(p.no, all);
-    rows.push({ no: p.no, bp: p.bp, amount: now, line, diff, d: day || p.paidOn || '', cash, open: open ? open.no : '', ...openBy(open), ...(p.topUpSuggest ? { suggest: p.topUpSuggest } : {}) });
+    rows.push({ no: p.no, bp: p.bp, amount: now, line, diff, d: day || p.paidOn || '', cash, fee, lines: its, open: open ? open.no : '', ...openBy(open), ...(p.topUpSuggest ? { suggest: p.topUpSuggest } : {}) });
   }
   // Claude's suggestions on a slip (no bank line) are listed too.
   for (const p of all) if (p.topUpSuggest && p.status === 'confirmed' && !out.has(p.no) && !skip.has(p.no)) {
     const now = amountNow(p, all), open = openTopUp(p.no, all);
-    rows.push({ no: p.no, bp: p.bp, amount: now, line: null, diff: r2(Number(p.topUpSuggest.total) - now), d: p.paidOn || '', cash: isCashDeposit(p), open: open ? open.no : '', ...openBy(open), suggest: p.topUpSuggest });
+    rows.push({ no: p.no, bp: p.bp, amount: now, line: null, diff: r2(Number(p.topUpSuggest.total) - now), d: p.paidOn || '', cash: isCashDeposit(p), fee: 0, lines: [], open: open ? open.no : '', ...openBy(open), suggest: p.topUpSuggest });
   }
   return rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.no < b.no ? -1 : 1));
 }

@@ -24,6 +24,8 @@
 //       left as they are. In To do, payments Claude marked are left out of "Confirm the N on the statement": a person opens each.
 //   node tools/money/robot.mjs topups
 //       2.83.0: the confirmed payments smaller than their bank line (numbers only: P-number, BP, amount, the line, the difference).
+//       2.109.0: each with its mark and why ("say"), as admins see them: "" (a top-up is due), check (money added by hand may be this
+//       money), given (an admin added the difference by hand already) and ties (tied to two bank lines). The last two are not suggested.
 //   node tools/money/robot.mjs topup-suggest topups.json
 //       [{ "no": "P-0101", "total": 90, "why": "Bank line R90, payment R75" }] ("why": numbers and plain words, never a name).
 //       Kept on the payment and shown in Fix the money > Payments smaller than their bank line, "Suggested by Claude". A full admin
@@ -587,6 +589,8 @@ async function answer(no, by, refOrWhy) {
 async function topups() {
   const r = await call('adminTopUps', {});
   console.log(JSON.stringify(r.rows, null, 2));
+  const n = (m) => r.rows.filter((x) => (x.mark || '') === m).length;
+  console.error(`${n('')} to top up, ${n('check')} to check first, ${n('given')} given by hand already (do not suggest), ${n('ties')} tied to two bank lines (look at the ties first).`);
   console.error(`${r.rows.length} payment(s) smaller than their bank line. R${r.fee} or less more on a cash deposit is the cash deposit fee and is not listed.`);
 }
 
