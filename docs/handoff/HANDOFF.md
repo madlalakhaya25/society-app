@@ -5,10 +5,10 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **27 Dec 2026**, evening. Live: **2.102.0** (a member's slip linked to the payment recorded from the bank; merged as 0f23211, deployed
-27 Dec; its zu, xh, st and tn words are drafts). 2.100.0 (cash deposit fees in the ledger) is live too, switched off until a super admin turns it on.
-In review: **2.103.0** (`claude/release-2.103.0`, release 1 of 5 of the bank and app plan): both sides in the nightly check, outside changes and missed
-backups, who confirms payments, a deputy, and R5 over on a transfer stays the member's.
+Last updated: **27 Dec 2026**, night. Live: **2.103.0** (release 1 of 5 of the bank and app plan, live since 27 Dec). 2.100.0 (cash deposit fees in the ledger) is
+live too, switched off until a super admin turns it on.
+In review: **2.104.0** (`claude/release-2.104.0`, release 2 of 5): Confirm asks for the bank line when a saved statement covers the date
+(`claim.js bankStop`, `confirmline.js`), and Reverse a payment (`reverse.js` the plan, `adminreverse.js`, fix kind `reversePayment`).
 
 **Owner decisions, 27 Dec 2026:**
 - The bank check fails when **either side** is over R50 (the bank has more, or the app has more), not only the difference between them.
@@ -18,7 +18,7 @@ backups, who confirms payments, a deputy, and R5 over on a transfer stays the me
 - For now only super admins confirm payments, once the switch is on; the owner names one deputy (**never write who in the repo**).
 - C-0006 and C-0005 wait for R15,000, agreed with both families. The five other death reports come after that, one at a time.
 
-**Owner to do after 2.103.0:** 1. make the deputy (More, Admins and PINs; 48 hours). 2. Switch on "Who confirms payments" (More, Society settings); switch it
+**Owner to do now (2.103.0 is live):** 1. make the deputy (More, Admins and PINs; 48 hours). 2. Switch on "Who confirms payments" (More, Society settings); switch it
 back when the records are clean. Rule: `lib/confirmby.js`; deputy: `lib/admin.js` `adminSetDeputy`, `lib/guard.js`.
 
 **Done outside the repo, 27 Dec (evening):** Claude recorded P-1071, P-1072 and P-1073 from the new statement (to 27 Dec 14:16, bank R39,756.54); another admin or
@@ -26,7 +26,11 @@ the owner confirms them, and the owner still uploads that statement. On the owne
 (same result as the app's own code): 11 accepted (F-0080, F-0084 to F-0093), 3 turned down (F-0081 to F-0083). Help to finish now: C-0006 R795 (53 givers),
 C-0005 R1,120 (56 givers); it closes 30 Dec about 20:25.
 
-**After 2.103.0 is live:** the statement check goes red at once; that is the true position. A fix written straight into the database shows as "Changed outside
+**After 2.104.0 is live:** a payment confirmed in error that was waiting to be done by hand can be reversed in the app (Fix a payment, "Should not have
+been confirmed"), newest first when a later payment built on it. Help to finish for C-0006 and C-0005 stays by hand. Not built (parked): a fresh 5 days
+for the member after our mistake; holds go back on as for any undo.
+
+**Since 2.103.0:** the statement check is red until the records are clean; that is the true position. A fix written straight into the database shows as "Changed outside
 the app" for 7 days: that is meant to happen, so write in the activity log who did it and why. `lib/bankgap.js` `sidesOf`, migration `20261227160000_outside_writes.sql`.
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
@@ -50,7 +54,8 @@ the app" for 7 days: that is meant to happen, so write in the activity log who d
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
-| 2.103.0 (in review) | `claude/release-2.103.0` | Bank and app say both sides, each within R50; the nightly check also finds a record changed outside the app and a missed backup (36 hours); R5 or less over on a transfer is the member's (`rules.keepsRound`); "Who confirms payments" and a deputy; early help offers only what can be kept |
+| 2.104.0 (in review) | `claude/release-2.104.0` | Confirm asks for the bank line when a saved statement covers the paid date, or why there is none; Reverse a payment: every step shown first, two admins, the ledger only added to |
+| 2.103.0 | `claude/release-2.103.0` | Bank and app say both sides, each within R50; the nightly check also finds a record changed outside the app and a missed backup (36 hours); R5 or less over on a transfer is the member's (`rules.keepsRound`); "Who confirms payments" and a deputy; early help offers only what can be kept |
 | 2.102.0 | merged as 0f23211 | A slip sent after the payment was recorded from the bank is linked to it: Pay asks the member, To do has "Same payment" (`slipmatch.js`, `linkslip.js`, `adminlinkslip.js`; `adminLineIsPayment` for a line whose slip waits) |
 | 2.101.0 | `claude/joining-fee-group` | Joining fees groups: November deposits with no payer and joining fees with no bank line kept together (`joinfees.js`, `adminjoinfees.js`, fix kind `joinFees`); on top of 2.100.0 |
 | 2.100.0 | `claude/cash-fee-ledger` | The app adds each cash deposit fee to the ledger (`cashfees.js`, `admincashfee.js`); a switch in Society settings, off at first |
