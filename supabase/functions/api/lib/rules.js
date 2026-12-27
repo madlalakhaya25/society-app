@@ -423,7 +423,7 @@ function undoClosedPlan(member, p, calls = [], levy = 0, others = null, verified
   const byId = Object.fromEntries((calls || []).map((c) => [c.id, c]));
   const paid = (ap.paid || []).map(String);
   const closed = paid.filter((id) => byId[id] && byId[id].open === false);
-  if (!closed.length) return { error: `${p.no} does not pay a closed contribution.` };
+  if (!closed.length) return { error: `${p.no} did not pay a closed contribution. Use "Undo this confirmed payment" instead: it can also send it back to be checked again.` };
   const openPaid = paid.filter((id) => id !== 'REG' && !closed.includes(id));
   const halfPaid = partPaid(ap, byId, levy);
   if (halfPaid.length) return { error: `${p.no} paid part of ${halfPaid.join(', ')}. Undo it by hand.` };

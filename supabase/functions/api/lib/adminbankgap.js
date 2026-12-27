@@ -524,9 +524,25 @@ registerFix(KIND, {
 
 /* ---------------- put back ---------------- */
 
+/**
+ * 2.99.4: the one bank line tied to a payment, by its number: a line a person tied whose amounts agree is in no group of This statement,
+ * so its Put back had no button. Fails when there is none, or more than one, or a top-up waits on it.
+ */
+async function tieOfPayment(sid, no) {
+  if (!/^P-\d{4,6}$/.test(String(no || ''))) fail('Payment not found.');
+  const ties = (await ledger.readAll(db().collection(`${S(sid)}/statementLines`), 'key', 'statement lines')).map((x) => x.data()).filter((t) => LINE_KEY.test(String(t.key || '')) && (t.payNos || []).includes(no));
+  if (!ties.length) fail(`No bank line is tied to ${no}.`);
+  if (ties.length > 1) fail(`${no} has ${ties.length} bank lines. Put them back one at a time in Bank and fixes.`);
+  if (ties[0].pendingTopUp) fail(`That bank line is held for top-up ${ties[0].pendingTopUp}, waiting for a check. Decide it first.`);
+  return ties[0];
+}
+
 export const adminTiePutBack = onCall(async (req) => {
-  const { sid, key } = req.data || {};
+  const { sid, no, dryRun } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
+  // no: the line is found from the payment; dryRun: only say which line and every payment on it (nothing is written).
+  const t = no ? await tieOfPayment(sid, no) : null, key = t ? t.key : (req.data || {}).key;
+  if (dryRun) { if (!t) fail('Payment not found.'); return { dry: { key, d: t.d || '', amount: Number(t.amount || 0), payNos: t.payNos } }; }
   if (!LINE_KEY.test(String(key || ''))) fail('Unknown bank line.');
   const ref = db().doc(`${S(sid)}/statementLines/${key}`), lref = db().doc(`${S(sid)}/bankLines/${key}`);
   const was = await db().runTransaction(async (tx) => {
