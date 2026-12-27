@@ -6,16 +6,18 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **27 Dec 2026**, night. Live: **2.107.0** since 27 December 2026 (function v336, checked, no errors): all five releases of the bank and app plan are merged.
-In progress: **2.108.0** (`claude/release-2.108.0`; see CHANGELOG): `pairCorrection` also takes money an admin added by hand (`entries`), and a payment with
-no bank line that is inside another payment of the same member.
+Last updated: **27 Dec 2026**, night. Live: **2.108.0** since 27 December 2026 (function v337, checked, no errors). The five releases of the bank and app plan (2.103.0 to 2.107.0) are live too.
+2.108.0: `pairCorrection` also takes money an admin added by hand (`entries`), and a payment with no bank line that is inside another payment of the same member.
+Nothing is in progress. Four corrections with their payments wait in Approvals (Claude's proposals).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
 
 **Owner decisions, 27 Dec 2026:**
 - The bank check fails when **either side** is over R50 (the bank has more, or the app has more), not only the difference between them.
 - Translations are paused for now: the language picker stays off, and nobody looks for readers.
-- The repo stays public for now and goes private after this run of releases.
+- The repo stays public for now and goes private after this run of releases. **While it is private, no test and no site is published once the GitHub Actions budget is used up** (seen
+  27 Dec 2026: "an Actions budget is preventing further use"). Set a small Actions budget first (GitHub, Settings, Billing and licensing). Never merge around it: the server would update
+  and the sites would not.
 - For now only super admins confirm payments, once the switch is on; the owner names one deputy (**never write who in the repo**).
 - Two death reports wait for R15,000, agreed with both families. The others come after that, one at a time.
 - Every Help to finish row says which family, on both sites (2.105.0).
@@ -225,7 +227,7 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.
 
 ## 6. Suggested next steps (ask the owner which first)
-1. Review and release 2.108.0. Then close the first month with the owner, once both sides are R50 or less.
+1. Close the first month with the owner, once both sides are R50 or less.
 2. Help the owner through the statement and the Approvals list, with the new kinds.
 3. The owner's answer on K (section 4); a review of the files the reviews did not cover.
 4. Tidier screens: the rest (move once-only tools, reason chips). Remove the clean-up screens after 2 clean statements.
