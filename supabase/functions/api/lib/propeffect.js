@@ -12,6 +12,7 @@ import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import { bankUndo } from './withdraw.js';
 import { rand } from './fmt.js';
+import { same } from './same.js'; // whatever order the keys are in: the database does not keep it
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const uniq = (xs) => [...new Set(xs.filter(Boolean))];
@@ -79,7 +80,6 @@ export function statementOf(list, recs, { key = '', days = [] } = {}) {
 const day = (d) => (d ? rules.saShort(Date.parse(`${d}T12:00:00+02:00`)) : '');
 const owesWords = (m) => (m.owes.length ? `${rand(c2(m.owes.reduce((t, o) => t + o.amount, 0)))} (${m.owes.map((o) => (o.no === 'REG' ? 'joining fee' : o.no)).join(', ')})` : 'nothing');
 const then = (what, a, b) => `${what} ${a} now, then ${b}.`;
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const cents = (n) => rand(c2(n / 100));
 
 /** "If you do this:", one sentence a line, numbers only. [] for a proposal saved before 2.105.0 (it has no effect). */

@@ -1,10 +1,16 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.26.0: the small in-memory store of holdgap.test.mjs, shared by the 2.26.0 tests (payers, flags, extra time, This week).
+/**
+ * 2.105.0: a copy with every object's keys in the order the real database gives them back (jsonb: the shorter first, then by letter), not
+ * the order they were written in. So a comparison that depends on that order fails here too, not only on the live app.
+ */
+const asStored = (v) => (Array.isArray(v) ? v.map(asStored) : v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype
+  ? Object.fromEntries(Object.keys(v).sort((a, b) => a.length - b.length || (a < b ? -1 : 1)).map((k) => [k, asStored(v[k])])) : structuredClone(v));
 /** A tiny document store: get/set/update/create/delete, where ==/in, limit, getAll and transactions (writes at the end). The server's
  * time (FieldValue.serverTimestamp()) is saved as a date, as the real store does. */
 export function memDb(docs) {
   const stamp = (d) => Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'symbol' ? new Date() : v]));
-  const snap = (path) => ({ id: path.split('/').pop(), exists: path in docs, data: () => (path in docs ? structuredClone(docs[path]) : undefined), ref: { path } });
+  const snap = (path) => ({ id: path.split('/').pop(), exists: path in docs, data: () => (path in docs ? asStored(docs[path]) : undefined), ref: { path } });
   const write = (path, d, merge) => { docs[path] = merge && docs[path] ? { ...docs[path], ...stamp(d) } : stamp(d); };
   const update = (path, d) => { if (!(path in docs)) throw new Error(`No document to update: ${path}`); docs[path] = { ...docs[path], ...stamp(d) }; };
   const create = (path, d) => { if (path in docs) throw new Error(`Already exists: ${path}`); docs[path] = stamp(d); };

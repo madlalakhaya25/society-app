@@ -26,6 +26,7 @@ import { hasSlip } from './topup.js';
 import { whoOf } from './tiematch.js';
 import { handTied } from './banklines.js';
 import { rand } from './fmt.js';
+import { same } from './same.js'; // the database does not keep the order of an object's keys
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DAY = 864e5;
@@ -112,7 +113,7 @@ export function declinePlan(prop, f = {}) {
   if (p.topUpOf) return hand(`${p.no} is a top-up of ${p.topUpOf}: it is decided in To do`);
   if (everDecided(p) || p.declined) return hand(`${p.no} was decided before and sent back to check`);
   // The security review of #340: its days are what "no money in the bank" was checked for; a new paid date or arrival is a new check.
-  if (ch.code === 'bank' && ch.window && JSON.stringify(bankWindow(p)) !== JSON.stringify(ch.window)) return stale(`${p.no}'s dates changed since Claude proposed this`);
+  if (ch.code === 'bank' && ch.window && !same(bankWindow(p), ch.window)) return stale(`${p.no}'s dates changed since Claude proposed this`);
   if (p.applied) return hand(`money from ${p.no} was already counted`);
   // A payment that gives help to a family (help to finish, early help): a person decides it, always.
   if (rules.helpsOf(p).length || p.early || p.earlyDone) return hand(`${p.no} gives help to a family: a person decides it`);

@@ -13,6 +13,7 @@ import * as credits from '../../supabase/functions/api/lib/credits.js';
 import { moneyChecks } from '../../supabase/functions/api/lib/nightcheck.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import { memDb } from './memdb.mjs';
+import { canon } from '../../supabase/functions/api/lib/same.js'; // the database does not keep the order of an object's keys
 
 const SID = 'demo', S = `societies/${SID}`;
 const OWNER = 'o@test.local', B = 'b@test.local', C = 'c@test.local';
@@ -125,11 +126,11 @@ test('asked with a reason, approved by a different full admin: one line each, cr
   assert.strictEqual((await adminUsedLineRepair(as(OWNER, { dryRun: true }))).waiting, asked.no);
   await assert.rejects(adminFixDecide(as(OWNER, { no: asked.no, decision: 'confirmed' })), /You asked for this yourself/);
   const keep = ['payments/P-0003', 'ledger/pay-P-0003'].map((p) => JSON.stringify(docs[`${S}/${p}`]));
-  const before = Object.fromEntries(['BP-0001', 'BP-0002'].map((bp) => [bp, { credit: m(bp).credit, calls: { ...m(bp).calls }, holds: JSON.stringify(m(bp).holds || []) }]));
+  const before = Object.fromEntries(['BP-0001', 'BP-0002'].map((bp) => [bp, { credit: m(bp).credit, calls: { ...m(bp).calls }, holds: canon(m(bp).holds || []) }]));
   const r = (await adminFixDecide(as(C, { no: asked.no, decision: 'confirmed' }))).result;
   assert.deepStrictEqual([r.added.map((x) => [x.bp, x.id, x.amount, x.dated]), r.skipped, r.notFixed], [[['BP-0001', 'L-0001', 75, 'opened'], ['BP-0002', 'L-0001', 75, 'credit']], [], 7]);
   for (const bp of ['BP-0001', 'BP-0002']) {
-    assert.deepStrictEqual({ credit: m(bp).credit, calls: m(bp).calls, holds: JSON.stringify(m(bp).holds || []) }, before[bp], `${bp}: only the history changes`);
+    assert.deepStrictEqual({ credit: m(bp).credit, calls: m(bp).calls, holds: canon(m(bp).holds || []) }, before[bp], `${bp}: only the history changes`);
     const l = lines(bp).filter((d) => d.reason === 'Used for L-0001');
     assert.strictEqual(l.length, 1, `${bp}: one line`);
     assert.deepStrictEqual([l[0].amount, l[0].by, l[0].repair, l[0].repairedBy, l[0].approvedBy, l[0].callId, 'balance' in l[0]], [-75, 'The app', used.REPAIR, 'Owner Person', 'Admin C', 'L-0001', false]);
