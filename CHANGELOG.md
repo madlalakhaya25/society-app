@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.99.3] - 2026-12-27
+
+**No number for members on hold nobody has contacted yet** (the owner, 27 Dec 2026). Talk to them today showed a 1 for all of them together,
+which looked like one task waiting. Admins only; nothing changes for members.
+
+### Changed
+- **To do, Talk to them today:** the number counts only reminders due and members who answered (they need help, their day passed, or they are
+  ready to leave). With none of those, the row stays with an arrow in place of the number and still says how many were not contacted yet. The
+  number on the To do button and "Next" follow it.
+- "Nothing is waiting" is not said while that row is still on the page.
+
 ## [2.99.2] - 2026-12-26
 
 **The bank line of an undone copy goes to the payment it is a copy of.** Two admins undid a payment as a copy of another one, but its bank

@@ -171,13 +171,13 @@ export function todoTab(name, full = true) {
   return p && p[0] !== group ? { tab: group, at: p[0] } : { tab: group };
 }
 /** 2.51.0: the members on hold an admin must do something about: each one asking for help or whose day passed (not contacted yet), each
- * ready to leave, and 1 for everyone who has not chosen yet (2.55.3: about 98 at first; the row says how many, noChoice). A promise that
- * still runs needs nothing. */
+ * ready to leave. 2.99.3 (the owner, 27 Dec 2026): those who have not chosen yet are not in the number (from 2.55.3 they were 1, however
+ * many); the row stays and says how many (noChoice, quiet in todoRows). A promise that still runs needs nothing. */
 export function holdsToDo(rows) {
   const open = rows.filter((r) => !r.told);
-  return open.filter((r) => ['help', 'passed'].includes(r.kind)).length + rows.filter((r) => r.kind === 'leave' && r.ready).length + (open.some((r) => r.kind === 'silent') ? 1 : 0);
+  return open.filter((r) => ['help', 'passed'].includes(r.kind)).length + rows.filter((r) => r.kind === 'leave' && r.ready).length;
 }
-/** 2.55.3: the members on hold who have not chosen in the app and were not contacted yet (one job in holdsToDo). */
+/** 2.55.3: the members on hold who have not chosen in the app and were not contacted yet: said on the row, never counted. */
 export const noChoice = (rows) => rows.filter((r) => r.kind === 'silent' && !r.told).length;
 /** The groups only full admins (money) see. */
 export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
@@ -248,13 +248,13 @@ export function todoRows(todo, extra, isFull, me = '', who = {}) {
     const parts = Object.fromEntries(partsOf(key).map(([p]) => [p, count[p] || 0]));
     const n = key === 'requests' ? requests + parts.onward + parts.kin : Object.values(parts).reduce((s, v) => s + v, 0);
     const named = partsOf(key).filter(([p]) => p !== key && parts[p]).map(([p, h]) => `${h} ${parts[p]}`);
-    // 2.56.1 (item 14 of the admin review): "3 answered, 10 not contacted yet" (the number on the row counts those not contacted as 1).
+    // 2.56.1 (item 14 of the admin review): "3 answered, 10 not contacted yet" (2.99.3: the number counts only those who answered).
     // 2.93.0: on the one "Talk to them today" row, after Remind today's count.
     const grey = key === 'payments' ? [seen ? `${seen} already seen in the bank` : '', ...named].filter(Boolean).join(' · ')
       : key === 'talk' && quiet ? [parts.remind ? `Remind today ${parts.remind}` : '', `On hold: ${holdsLine(list(m.holds))}`].filter(Boolean).join(' · ')
         : key === 'doubles' && !isFull ? 'The same name on two family lists, or twice on one' : named.length && key !== 'requests' ? named.join(' · ')
           : key === 'requests' && parts.onward ? `${sub} · Family payment proof ${parts.onward}` : sub;
-    return { key, label, n, parts, sub: grey, ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
+    return { key, label, n, parts, sub: grey, ...(key === 'talk' && quiet ? { quiet } : {}), ...(key === 'requests' && held ? { hold: held } : {}), ...(key === 'requests' && clash ? { clash } : {}) };
   });
 }
 /** 2.47.0: how many things this admin asked for still wait for another admin (the "Waiting for another admin" part and its To do row, "With another admin"). */

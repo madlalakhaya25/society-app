@@ -113,7 +113,8 @@ test('the admins\' list: who needs them, contacted ones are not counted again', 
   assert.match(r[0].told, /^Admin One/);
   assert.strictEqual(holdsToDo(r), 0);
   assert.strictEqual(pledge().choice, 'help', 'contacting them does not change their choice');
-  assert.strictEqual(holdsToDo([{ kind: 'stay' }, { kind: 'leave' }, { kind: 'silent' }, { kind: 'silent' }]), 1);
+  assert.strictEqual(holdsToDo([{ kind: 'stay' }, { kind: 'leave' }, { kind: 'silent' }, { kind: 'silent' }]), 0, '2.99.3: those who have not chosen are not in the number');
+  assert.strictEqual(holdsToDo([{ kind: 'help' }, { kind: 'passed' }, { kind: 'leave', ready: true }, { kind: 'silent' }]), 3);
 });
 
 test('2.55.3: everyone on hold is on the list from the first day, with no choice made; mourning families and paid ones are not', async () => {
@@ -123,7 +124,7 @@ test('2.55.3: everyone on hold is on the list from the first day, with no choice
   docs[`${S}/requests/C-0001`] = { no: 'C-0001', bp: 'BP-0005', status: 'pending' };
   const rows = () => pledgeRows('demo', society, list, [docs[L1]], NOW), todo = async () => todoRows({}, { more: { holds: await rows() } }, true).find((r) => r.key === 'talk'); // 2.93.0: On hold is a part of Talk to them today
   assert.deepStrictEqual((await rows()).map((r) => [r.bp, r.kind, r.amount]), [['BP-0002', 'silent', 75], ['BP-0003', 'silent', 75]]);
-  assert.deepStrictEqual([(await todo()).n, noChoice(await rows())], [1, 2], 'one job on the To do button, however many');
+  assert.deepStrictEqual([(await todo()).n, (await todo()).quiet, noChoice(await rows())], [0, 2, 2], '2.99.3: not in the number; the row stays and says how many');
   assert.strictEqual((await todo()).sub, 'On hold: 2 not contacted yet'); // 2.56.1: in plain words
   docs[`${S}/pledges/BP-0002`] = { bp: 'BP-0002', toldAt: new Date(NOW + 1), toldBy: 'Admin One', toldFor: 'silent' };
   assert.deepStrictEqual((await rows()).map((r) => [r.bp, !!r.told]), [['BP-0003', false], ['BP-0002', true]], 'contacted ones come last');
