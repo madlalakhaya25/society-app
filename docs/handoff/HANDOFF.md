@@ -38,7 +38,7 @@ the app" for 7 days: that is meant to happen, so write in the activity log who d
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
-| 2.103.0 (in review) | `claude/check-both-sides` | Bank and app say both sides, each within R50; the nightly check also finds a record changed outside the app and a missed backup (36 hours) |
+| 2.103.0 (in review) | `claude/check-both-sides` | Bank and app say both sides, each within R50; the nightly check also finds a record changed outside the app and a missed backup (36 hours); R5 or less more on a transfer asks for a top-up (it was called the deposit fee) |
 | 2.102.0 | merged as 0f23211 | A slip sent after the payment was recorded from the bank is linked to it: Pay asks the member, To do has "Same payment" (`slipmatch.js`, `linkslip.js`, `adminlinkslip.js`; `adminLineIsPayment` for a line whose slip waits) |
 | 2.101.0 | `claude/joining-fee-group` | Joining fees groups: November deposits with no payer and joining fees with no bank line kept together (`joinfees.js`, `adminjoinfees.js`, fix kind `joinFees`); on top of 2.100.0 |
 | 2.100.0 | `claude/cash-fee-ledger` | The app adds each cash deposit fee to the ledger (`cashfees.js`, `admincashfee.js`); a switch in Society settings, off at first |
