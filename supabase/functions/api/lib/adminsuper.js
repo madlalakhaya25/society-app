@@ -1,11 +1,13 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// Super admin: a full admin marked super: true on their admin record (the owner; set by data only, there is no button for it).
+// Super admin: a full admin marked super: true on their admin record (the owner, set by data; 2.103.0: or a deputy the owner
+// made under Admins and PINs, admin.js adminSetDeputy).
 // Beyond a full admin, a super admin can:
 //   - view any member's page as the member sees it, read only (every open is logged; app.js refuses every change in that view)
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
 //   - set the day the waiting period starts (2.21.0, adminSetWaitFrom)
 //   - ask every member to accept the updated rules (2.27.0, adminSetRulesVersion)
 //   - switch "Super admin confirms alone" on or off (2.89.0, adminSetSuperAlone; alone.js)
+//   - switch "Who confirms payments" (2.103.0, adminSetConfirmBy; confirmby.js)
 //   - choose the loader both sites show while a page loads (2.60.0, adminSetLoader; the look itself is for every full admin)
 //   - re-open a rejected payment, so it waits for a check again (undoing a confirmed payment is adminUndoPayment, for full admins;
 //     re-opening an undone one is adminReopenPayment too, for every full admin, 2.15.0)
@@ -32,6 +34,8 @@ import * as credits from './credits.js';
 import { askFix, registerFix, noWaitingFix } from './fixes.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { aloneOn, ownBps, ALONE_WORDS } from './alone.js'; // 2.89.0
+import { CONFIRM_BY, superOnly, stuckWarn } from './confirmby.js'; // 2.103.0
+import { adminsOf } from './robot.js';
 import { longNumber } from './proposals.js';
 import { inGroup } from './banklines.js'; // 2.101.0: a payment in a joining fees group
 import { cashFeesOn, cashFeeSync, cashFeeState } from './admincashfee.js'; // 2.100.0
@@ -99,6 +103,30 @@ export const adminSetSuperAlone = onCall(async (req) => {
   });
   await db().doc(`societies/${sid}/private/approvalCounts`).set({ at: new Date() }).catch(() => {});
   return { ok: true, on };
+});
+
+/**
+ * 2.103.0 (the owner's yes of 27 Dec 2026, "for now whilst we are fixing"): "Who confirms payments" (More > Society settings; the rule is in
+ * confirmby.js). to: 'super' (for now only a super admin) or 'two' (as before). A person, never Claude (asAdmin refuses the robot), never
+ * from code. Turning it on needs a reason; both ways are logged. When it would leave payments nobody can confirm (one super admin who does
+ * not confirm alone), it says so and is not saved until the page sends known: true, after that text was read and ticked.
+ */
+export const adminSetConfirmBy = onCall(async (req) => {
+  const { sid, to, reason, known } = req.data || {};
+  const { admin, society } = await asSuper(req, sid);
+  if (!CONFIRM_BY.includes(to)) fail('Choose who confirms payments.');
+  const on = to === 'super', why = on ? reasonOf(reason) : String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (longNumber(why)) fail('The reason may not hold a cellphone, ID or account number (9 or more digits).');
+  const stuck = on ? stuckWarn(society, await adminsOf(sid)) : '';
+  if (stuck && known !== true) fail(`${stuck} To switch it on anyway, tick that you know this.`);
+  const ref = db().doc(`societies/${sid}`), at = new Date();
+  await db().runTransaction(async (tx) => {
+    if (superOnly((await tx.get(ref)).data()) === on) fail(on ? 'Only super admins confirm payments already.' : 'It is already two admins, as before.');
+    tx.set(ref, { confirmBy: to, confirmBySet: { by: admin.name, at, ...(why ? { why } : {}) } }, { merge: true });
+    log(sid, admin, 'Who confirms payments', `${on ? 'For now only a super admin confirms payments. Other full admins still record and reject' : 'As before: any full admin confirms a payment another admin recorded'}${why ? `. Why: ${why}` : ''}${stuck ? '. Switched on knowing that some payments may have nobody to confirm them' : ''}`, tx);
+  });
+  await db().doc(`societies/${sid}/private/approvalCounts`).set({ at: new Date() }).catch(() => {});
+  return { ok: true, to };
 });
 
 /**

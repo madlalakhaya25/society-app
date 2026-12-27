@@ -17,10 +17,11 @@ export function waitingMine(payments, email, alone = false) {
   return { n: mine.length, cents: mine.reduce((t, p) => t + Math.round(Number(p.amount || 0) * 100), 0) };
 }
 
-/** The WhatsApp text: "6 payments (R450) wait for a different admin to check. Please open To do: <link>". money(cents) writes the amount. */
-export function waitText({ n, cents }, link, money) {
+/** The WhatsApp text: "6 payments (R450) wait for a different admin to check. Please open To do: <link>". money(cents) writes the amount.
+ * who (2.103.0): 'super' for a super admin, while only they confirm payments (confirmby.js). */
+export function waitText({ n, cents }, link, money, who = 'different') {
   const one = n === 1;
-  return `${n} ${one ? 'payment' : 'payments'} (${money(cents)}) ${one ? 'waits' : 'wait'} for a different admin to check. Please open To do${link ? `: ${link}` : '.'}`;
+  return `${n} ${one ? 'payment' : 'payments'} (${money(cents)}) ${one ? 'waits' : 'wait'} for a ${who} admin to check. Please open To do${link ? `: ${link}` : '.'}`;
 }
 
 /** The link to To do: this site's own address (To do is the first screen), with the society when the admin has more than one. */

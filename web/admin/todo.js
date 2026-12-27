@@ -2,7 +2,7 @@
 // To do, the first screen (2.10.0): the rows of work with their counts, each list with a button to the next one, payments on a
 // laptop, swipe to confirm with 5 seconds to undo, live counts and the tab title, and keyboard shortcuts on a computer.
 import { esc, R, first, nameCase, fmtWhen } from './format.js';
-import { S, full, $, sp, superAdmin, aloneNow } from './state.js';
+import { S, full, $, sp, superAdmin, aloneNow, confirmOff } from './state.js';
 import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard, notLoaded, stillHere, readFailed } from './shell.js';
 import { rejectBar, wireRejectBar } from './rejectmany.js'; // 2.91.1: Reject several (Payments to check, Possible doubles)
 import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn, withdrawSend } from './todoitems.js';
@@ -325,7 +325,8 @@ export function renderTodo() {
   if (S.tab === 'approvals') { box.innerHTML = appGroups(list); return; }
   box.classList.toggle('splitmode', S.tab === 'payments' && wide());
   const onBank = S.tab === 'payments' ? seenToConfirm() : [];
-  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in Bank and fixes.</p><button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button></div>` : '';
+  const off = confirmOff(); // 2.103.0: no button for an admin who confirms no payment now: the plain sentence
+  const bankBar = onBank.length ? `<div class="card onbankbar"><p><b>${onBank.length} ${onBank.length === 1 ? 'payment is' : 'payments are'} in the bank</b>: seen on the statement in Bank and fixes.</p>${off ? `<p class="msg infonote">${esc(off)}</p>` : `<button class="btn" type="button" id="seen-go">Confirm the ${onBank.length} on the statement</button>`}</div>` : '';
   // 2.78.0: this admin's own payments wait for a different admin: one button to tell the others (waitfor.js).
   const waitBar = S.tab === 'payments' ? waitCard(waitingMine(list, S.me.email, aloneNow())) : '';
   const rejBar = S.tab === 'payments' ? rejectBar('pay') : ''; // 2.91.1: Reject several, under the list (the first payment stays where it was)
@@ -487,7 +488,7 @@ function seenToConfirm() {
 function seenWire() { const b = $('seen-go'); if (b) b.onclick = confirmSeen; }
 /** "Confirm the N on the statement": the statement decides. One by one on the server, with the usual 5-second undo first. */
 async function confirmSeen() {
-  const items = seenToConfirm(); if (!items.length) return;
+  const items = seenToConfirm(); if (!items.length || confirmOff()) return;
   if (!(await askSure(`Confirm ${items.length} ${items.length === 1 ? 'payment' : 'payments'} that the bank statement shows: ${items.map((x) => x.no).join(', ')}?`, `Confirm ${items.length}`))) return;
   const before = S.todo.payments.slice();
   S.todo.payments = before.filter((x) => !items.includes(x)); renderTodo(); updateTitle();
@@ -654,6 +655,7 @@ export function doUndo() {
 }
 export async function decidePay(i, d, onUndo) {
   const x = S.todo.payments[i]; if (!x) return;
+  if (d === 'confirmed' && confirmOff()) { toast(confirmOff(), 'hint'); if ($('todolist')) renderTodo(); return; } // 2.103.0: the key C too
   // 2.48.0: the slip shows another amount: say why it is right, or stop and correct it.
   if (d === 'confirmed' && !checkingNow(x)) {
     const amountWhy = await askAmount(x);

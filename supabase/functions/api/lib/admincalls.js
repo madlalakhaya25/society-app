@@ -522,7 +522,7 @@ export const adminReplaceCert = onCall(async (req) => {
  *                   never takes a payment: when another admin has it now, it says so ({ by, …, lost: true, text }) and changes
  *                   nothing; when nobody has it, { free: true } (the admin site then opens it again). Never logged.
  *   release: true   gives back this admin's own claim ("let someone else check it", or moving to another payment).
- *   takeOver: true  the super admin (the owner) takes it from another admin at any time, with a reason; logged.
+ *   takeOver: true  a super admin takes it from another admin at any time, with a reason; logged.
  * Once a claim has ended anyone may take it by opening it (logged when it was another admin's, with why it ended).
  */
 export const adminChecking = onCall(async (req) => {
@@ -530,7 +530,7 @@ export const adminChecking = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   if (!/^P-\d{4,}$/.test(String(no || ''))) fail('Unknown payment.');
   const why = String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
-  if (takeOver === true && !admin.super) fail('Only the owner (super admin) can take a payment over while another admin is still checking it.');
+  if (takeOver === true && !admin.super) fail('Only a super admin can take a payment over while another admin is still checking it.');
   if (takeOver === true && why.length < 3) fail('Say why you are taking it over.');
   const ref = db().doc(`societies/${sid}/payments/${no}`);
   return db().runTransaction(async (tx) => {
@@ -552,7 +552,7 @@ export const adminChecking = onCall(async (req) => {
       if (state === 'free') return { free: true };
       // 2.27.2: the other admin's claim has ended too (lapsed): nobody holds it now, so the admin site opens it again (as free).
       if (state === 'lapsed') return { free: true };
-      // Another admin took it (after this admin's claim ended, or the owner took it over) and is still checking: it stays theirs.
+      // Another admin took it (after this admin's claim ended, or a super admin took it over) and is still checking: it stays theirs.
       return { ...holder(), lost: true, text: `${c.by} is checking this now.` };
     }
     if (state === 'other' && takeOver !== true) return holder();

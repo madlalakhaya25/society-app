@@ -7,13 +7,15 @@
 // admins included. Tidier screens part 2 (26 Dec 2026, fixpick.js): "What is wrong with P-…?" first, then only that case's tool, the
 // reason box filled in with the case's words (editable, still required) and suggested reasons as chips; "Show all tools" shows them all.
 import { esc, R, sc, fmtDate, fmtWhen, itemText } from './format.js';
-import { $, S } from './state.js';
-import { run, toast, twoStep, view, backMore, sentToSecond } from './shell.js';
+import { $, S, sp } from './state.js';
+import { db, collection, getDocs } from './backend.js';
+import { run, toast, twoStep, view, backMore, sentToSecond, readFailed } from './shell.js';
 import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { fileForUpload, askSure, askUndo, askText, undoneWhere } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
 import { aloneOn, ownKnown } from './alone.js';
+import { superOnly, stuckWarn } from './confirmby.js'; // 2.103.0: who confirms payments
 import { offWhy } from './superwhy.js'; // the quick wins: why a fix is off
 import { pickHtml, pickWire, topUpWhy } from './fixpick.js'; // tidier screens part 2: what is wrong first, one tool
 import { backWay, backOff } from './bringback.js'; // 2.93.0: one Bring it back (Re-open or Restore)
@@ -367,6 +369,7 @@ function aloneHtml(open = false) {
   const on = aloneOn(S.soc), set = (S.soc && S.soc.superAlone) || null;
   return `<details class="card fold" id="ss-alone"${open ? ' open' : ''}><summary><span class="fold-t"><h2>Super admin confirms alone</h2><small class="muted">${aloneState()}</small></span></summary>
     <p>While this is on, a super admin can confirm money and app work alone. Everyone else still needs two different full admins. Switch it off when everything is clean.</p>
+    ${on && superOnly(S.soc) ? '<p class="msg infonote">Only super admins confirm payments right now. With this off, a payment one super admin recorded needs another super admin (a deputy) to confirm it.</p>' : ''}
     ${aloneOwnHtml()}
     <label for="sa-on">Super admin confirms alone</label><select id="sa-on"><option value="1"${on ? ' selected' : ''}>On</option><option value="0"${on ? '' : ' selected'}>Off</option></select>
     <label for="sa-w">Why (kept in the log)</label><input id="sa-w" maxlength="160" autocomplete="off" placeholder="e.g. While we balance the records">
@@ -391,7 +394,48 @@ function aloneWire() {
       if (on !== aloneOn(S.soc)) S.soc.superAlone = { on, by: S.me.name || '', at: new Date(), why: reason };
       if (notMember) S.me.notMember = true;
       S.approvals = null; toast('Saved', 'done'); again();
+      const cb = $('ss-confirm'); if (cb) { cb.outerHTML = confirmByHtml(cb.open); confirmByWire(); } // 2.103.0: its warning depends on this
     }, (e) => err(e.message));
+  };
+}
+/* ---------- 2.103.0: Who confirms payments (confirmby.js; the server's adminSetConfirmBy) ---------- */
+const confirmState = () => (superOnly(S.soc) ? 'For now only a super admin' : 'Any full admin, not the one who recorded it');
+function confirmByHtml(open = false) {
+  const on = superOnly(S.soc), set = (S.soc && S.soc.confirmBySet) || null;
+  return `<details class="card fold" id="ss-confirm"${open ? ' open' : ''}><summary><span class="fold-t"><h2>Who confirms payments</h2><small class="muted">${confirmState()}</small></span></summary>
+    <p>Choose "Only a super admin" while the records are being put right. Other full admins can still record and reject payments. Switch it back when everything is clean.</p>
+    <div id="cb-warn" role="status"></div>
+    <label for="cb-to">Who confirms payments</label><select id="cb-to"><option value="two"${on ? '' : ' selected'}>Any full admin, not the one who recorded it</option><option value="super"${on ? ' selected' : ''}>Only a super admin, for now</option></select>
+    <label for="cb-w">Why (kept in the log)</label><input id="cb-w" maxlength="160" autocomplete="off" placeholder="e.g. While we fix the records">
+    <p class="msg err" id="cb-e" role="alert"></p><button class="btn alt" type="button" id="cb-go">Save</button>
+    <details><summary>How this works</summary><p>It covers every payment and top-up that becomes confirmed: on To do, "Confirm the payments on the statement", Approvals, and bringing back a payment that was undone by mistake.</p>
+    <p>It does not cover other work, which any full admin still does with a second admin as before: Claude's proposals (they change money that already counts), other fixes, "seen in the bank" marks, cash batches, and other money in or out.</p>
+    <p>Families are never slowed by it: death reports, name holds, family lists, and approving and paying a family stay as they are.</p>
+    <p>Super admins keep every other rule: never their own membership, and never a payment they recorded, unless "Super admin confirms alone" is on.</p>
+    ${set && set.by ? `<p>Last changed by ${esc(set.by)}${set.at ? `, ${esc(fmtWhen(set.at))}` : ''}${set.why ? `. Why: ${esc(set.why)}` : ''}.</p>` : ''}</details></details>`;
+}
+function confirmByWire() {
+  const box = $('ss-confirm');
+  if (!box) return;
+  const err = (t) => { $('cb-e').textContent = t; };
+  // Before it is switched on (and while it is on): what nobody could confirm, from the admins as they are now. The server checks it again.
+  const read = async () => {
+    if (!box.open || box.dataset.done) return;
+    box.dataset.done = '1';
+    try {
+      const warn = stuckWarn(S.soc, (await getDocs(collection(db, sp() + '/admins'))).docs.map((d) => d.data()));
+      if ($('cb-warn')) $('cb-warn').innerHTML = warn ? `<p class="msg warn">${esc(warn)}</p>${superOnly(S.soc) ? '' : '<label class="check"><input type="checkbox" id="cb-known"><span>I know this. Switch it on anyway</span></label>'}` : '';
+    } catch (e) { box.dataset.done = ''; readFailed($('cb-warn'), e, read); }
+  };
+  box.addEventListener('toggle', read); read();
+  $('cb-go').onclick = () => {
+    const to = $('cb-to').value, reason = $('cb-w').value.trim(), known = !!($('cb-known') && $('cb-known').checked);
+    if (to === 'super' && $('cb-known') && !known) return err('Read the warning above and tick that you know it, or make a deputy first.');
+    if (to === 'super' && reason.length < 3) { err('Say why (it is kept in the log).'); $('cb-w').focus(); return; }
+    run('adminSetConfirmBy', { to, reason, ...(known ? { known } : {}) }, 'Saving…').then(() => {
+      S.soc.confirmBy = to; S.soc.confirmBySet = { by: S.me.name || '', at: new Date(), why: reason };
+      S.approvals = null; toast('Saved', 'done'); box.outerHTML = confirmByHtml(true); confirmByWire();
+    }, (e) => { err(e.message); box.dataset.done = ''; read(); });
   };
 }
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
@@ -415,8 +459,8 @@ export function societyView() {
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
-    ${aloneHtml()}${extraTimeHtml()}${autoTieHtml()}${cashFeeHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
-  forMembersWire(); aloneWire(); extraTimeWire(); autoTieWire(); cashFeeWire(); potSetWire(); boostSetWire(); paintEarlySet();
+    ${confirmByHtml()}${aloneHtml()}${extraTimeHtml()}${autoTieHtml()}${cashFeeHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
+  forMembersWire(); confirmByWire(); aloneWire(); extraTimeWire(); autoTieWire(); cashFeeWire(); potSetWire(); boostSetWire(); paintEarlySet();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };

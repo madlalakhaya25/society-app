@@ -3,6 +3,9 @@
 // approves payouts is shown to every full admin at the top of To do and takes effect after 48 hours, or at once when a second owner
 // confirms it. Any full admin can stop it in that time. While a change waits, no payout can be approved or recorded as paid.
 // Removing an admin or making an admin limited takes effect at once (it only takes power away).
+// 2.103.0: making a full admin a deputy (a super admin who is not the owner: admin.js adminSetDeputy) waits the same 48 hours, is shown and
+// can be stopped the same way. It is the one change that does not pause payouts: a deputy has no more say over a family's money than any
+// full admin (payout.js never looks at super), and a family must not wait for it.
 import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 
@@ -36,12 +39,23 @@ export function bpFields(cur, bp, byOther) {
   return { bp, ...(keep.length || had.length ? { hadBp: keep } : {}), ...(bp ? { notMember: null } : {}) };
 }
 
+/**
+ * 2.103.0: super admin and deputy on an admin's record (cur) when their role is set to role. Super admin belongs to a full admin only: made
+ * limited, it is taken off the record, so it does not come back by itself when they are made full again later. A full admin who stays full
+ * (a new name, a BP number) keeps what they have.
+ */
+export const superFields = (cur, role) => (cur && (cur.super || cur.deputy) && !(role === 'full' && cur.role === 'full') ? { super: false, deputy: null } : {});
+
 /** Plain words for a change, used at the top of To do and in the log. */
 export function describe(c) {
   if (!c) return '';
   if (c.kind === 'admin') return `${c.by} asked to make ${c.admin.name} (${c.admin.email}) a ${c.admin.role} admin`;
+  if (c.kind === 'deputy') return `${c.by} asked to make ${c.admin.name} (${c.admin.email}) a deputy (super admin)`;
   return `${c.by} asked to change who approves payouts to ${c.approvers.map((a) => a.name).join(', ')}`;
 }
+
+/** Does this waiting change pause payouts? Every kind but a deputy: that gives no say over a family's money. */
+export const pausesPayouts = (c) => !!c && c.kind !== 'deputy';
 
 /** A waiting change that is due (48 hours passed). */
 export const isDue = (c, now = Date.now()) => !!c && Number(c.applyAtMs || 0) <= now;
@@ -65,7 +79,16 @@ async function apply(sid, tx, s, c, who) {
   const ref = db().doc(`societies/${sid}`);
   if (c.kind === 'admin') {
     const aRef = db().doc(`societies/${sid}/admins/${c.admin.email}`), cur = (await tx.get(aRef)).data() || {};
-    tx.set(aRef, { email: c.admin.email, name: c.admin.name, role: c.admin.role, ...bpFields(cur, c.admin.bp, c.byEmail !== c.admin.email) }, { merge: true });
+    tx.set(aRef, { email: c.admin.email, name: c.admin.name, role: c.admin.role, ...superFields(cur, c.admin.role), ...bpFields(cur, c.admin.bp, c.byEmail !== c.admin.email) }, { merge: true });
+  } else if (c.kind === 'deputy') {
+    // Still a full admin, as when it was asked (one made limited or removed meanwhile never becomes a super admin).
+    const aRef = db().doc(`societies/${sid}/admins/${c.admin.email}`), cur = (await tx.get(aRef)).data();
+    if (!cur || cur.role !== 'full') {
+      tx.update(ref, { pendingChange: null, recentChange: { text: `Not made: ${describe(c)} (they are no longer a full admin)`, atMs: Date.now() } });
+      log(sid, who, 'Change not made', describe(c), tx);
+      return;
+    }
+    tx.update(aRef, { super: true, deputy: { by: c.by, byEmail: c.byEmail, at: new Date() } });
   } else {
     const docs = await Promise.all(c.approvers.map((a) => tx.get(db().doc(`societies/${sid}/admins/${a.email}`))));
     if (docs.some((d) => !d.exists || d.data().role !== 'full')) {
@@ -93,7 +116,7 @@ export async function applyIfDue(sid, now = Date.now()) {
 export async function checkNoWaitingChange(sid) {
   await applyIfDue(sid);
   const s = (await db().doc(`societies/${sid}`).get()).data() || {};
-  if (s.pendingChange) {
+  if (pausesPayouts(s.pendingChange)) {
     fail(`Payouts are paused: ${describe(s.pendingChange)}. It takes effect on ${new Date(s.pendingChange.applyAtMs).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg' })} unless an admin stops it, or a second owner confirms it sooner (see the top of To do).`);
   }
   return s; // the society as it is now (a change that was due has been made)

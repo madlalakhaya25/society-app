@@ -27,6 +27,7 @@ import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a 
 import { sameMoneyAs } from './undoneline.js';
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { confirmByBlock } from './confirmby.js'; // 2.103.0: for now only a super admin confirms payments
 import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a super admin Claude works for confirms its top-up, held responsible
 
 /* ---------------- payments ---------------- */
@@ -45,6 +46,8 @@ export const adminDecidePayment = onCall(async (req) => {
   const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
+  // 2.103.0: "Who confirms payments" (confirmby.js). Every confirm of a payment to check, and of a top-up, comes through here.
+  if (decision === 'confirmed') { const only = confirmByBlock(society, admin); if (only) fail(only); }
   if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
   const why = decision === 'rejected' ? String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const sWhy = decision === 'confirmed' ? String(superWhy || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';

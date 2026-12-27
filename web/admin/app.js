@@ -96,7 +96,7 @@ async function activate() {
     // 2.53.0: the society is read at the same time (again only when this admin belongs to another one, or it was refused).
     const sid0 = S.sid, [r, soc0] = await Promise.all([call('adminActivate', {}), getDoc(doc(db, sp())).catch(() => null)]);
     const mine = r.societies.find((s) => s.sid === S.sid) || r.societies[0];
-    if (!mine) { await admin.signOut(); return loginView('This account is not an admin. Ask a super admin to add you.'); }
+    if (!mine) { await admin.signOut(); return loginView('This account is not an admin. Ask the society owner to add you.'); }
     S.sid = mine.sid; S.societies = r.societies;
     S.me = { email: admin.session.email.toLowerCase(), name: mine.adminName || admin.session.email, role: mine.role, owner: mine.owner, popiaOk: mine.popiaOk, super: mine.super === true, bp: mine.bp || '', notMember: mine.notMember === true }; // 2.89.0: bp, notMember (alone.js)
     S.soc = ((mine.sid === sid0 && soc0) || await getDoc(doc(db, sp()))).data() || {};
@@ -446,7 +446,7 @@ document.addEventListener('click', (ev) => {
 let PIN_LINK = (() => { try { const k = new URLSearchParams(location.search).get('pin'); return k && /^[a-z0-9]{10,40}$/.test(k) ? k : ''; } catch (e) { return ''; } })();
 function pinLinkView() {
   S.nonav = true;
-  view(`<section class="lg"><div class="lghero"><img src="logo.jpg" alt=""><h1>Choose a new PIN</h1><p>A super admin reset your PIN. Choose a new one that only you know.</p></div>
+  view(`<section class="lg"><div class="lghero"><img src="logo.jpg" alt=""><h1>Choose a new PIN</h1><p>The society owner reset your PIN. Choose a new one that only you know.</p></div>
     <div class="msg err" id="plerr" role="alert"></div>
     <div class="card lgcard">
       <label for="plpin">New PIN (6 to 8 digits)</label><input id="plpin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">

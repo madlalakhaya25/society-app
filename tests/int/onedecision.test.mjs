@@ -78,7 +78,7 @@ test('after 10 minutes another admin takes it over by opening it (logged); the o
   const { payNo } = await upload(2);
   assert.ok((await A.call('adminChecking', { sid: SID, no: payNo })).mine);
   // Admin B cannot take it over early; only the owner (super admin) can, and only with a reason.
-  assert.match(await errOf(B.call('adminChecking', { sid: SID, no: payNo, takeOver: true, reason: 'in a hurry' })), /Only the owner \(super admin\)/);
+  assert.match(await errOf(B.call('adminChecking', { sid: SID, no: payNo, takeOver: true, reason: 'in a hurry' })), /Only a super admin can take a payment over/);
   assert.match(await errOf(S.call('adminChecking', { sid: SID, no: payNo, takeOver: true, reason: '' })), /Say why you are taking it over/);
   const t = await S.call('adminChecking', { sid: SID, no: payNo, takeOver: true, reason: 'Admin A is offline' });
   assert.deepStrictEqual([t.mine, t.tookOver], [true, true]);
