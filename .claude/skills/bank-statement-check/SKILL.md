@@ -479,6 +479,18 @@ Rules: supabase/functions/api/lib/undocounted.js and paircorrection.js.
 3. Not for a payment on the wrong line (Put back on This statement) and not for a bank line with no payment (`record`): one tool for each job.
 4. Tell the owner: "N proposed (undoCounted), waiting in Approvals; they cannot be put back". Never accept or confirm.
 
+## 6r. A closed month (2.107.0): nothing in it changes, and Claude never closes or re-opens
+1. A super admin closes a balanced statement (each side R50 or less) and a different full admin approves; the same two steps re-open it. **Claude never
+   does either: the robot key can neither ask nor approve.** Never offer to, and never look for another way (never SQL, which goes past the lock).
+2. On a closed month the server refuses, with "This month is closed. Re-open it first (two admins).": a tie or taking it off, a split, a park or note,
+   recording or booking from its lines, a move, a repair, a put back, an undo, reverse or correction of its payments, other money dated in it, saving the
+   same statement again, a suggestion or proposal for it, and approving one asked before the close. Stop there and tell the owner; do not try again.
+3. A line is locked when ANY closed statement holds it. A longer statement from the same first day still uploads, and its newer lines work as always.
+4. Still allowed: a new payment, a family's payout, holds, credit, confirming a waiting payment whose line is not in a closed month, and turning down one
+   that is not tied to such a line.
+5. The nightly check "Closed months have not changed" fails when a closed month moved (usually a payment confirmed later with a paid date in it). Say
+   which payment it was, as facts. The owner decides whether to re-open.
+
 ## 7. Telling the owner and the admins
 - Owner: a few short lines. How many recorded (payment numbers), how many to check, how much money that is, and the honest
   answer to "is slow paying because of missing captures" (usually: only a little of it).
