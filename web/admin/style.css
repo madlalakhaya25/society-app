@@ -978,3 +978,5 @@ html.ic [data-qtopen][data-done]::after{content:'';flex:none;width:20px;height:2
 .offwhy{font-size:var(--fs-small);margin:4px 0 var(--s2)}
 /* Tidier screens part 2 (fixpick.js): suggested reasons as chips; a long one wraps inside its chip */
 .fxchips{margin:4px 0 8px}.fxchips .chip2{border-radius:var(--r-m);padding:8px 14px;line-height:1.3;text-align:left}
+/* 2.106.0: Check first, on a member on hold (holdclue.js): a line each, then the link */
+.clnote:empty{display:none}.clnote,.clnote .msg>span{display:block}.clnote .msg{margin:var(--s2) 0;font-weight:400}.clnote .msg>span+span{margin-top:var(--s2)}.clnote .link{margin-top:var(--s1)}

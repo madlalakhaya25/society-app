@@ -28,6 +28,8 @@ import { owesLine, refundOwes } from './owes.js';
 import { topUpNote } from './topup.js'; // 2.83.0
 import { amountRightAsk, LABEL as RIGHT } from './amountright.js'; // 2.93.0: one button, less or more
 import { backHtml, bringBack } from './bringback.js'; // 2.93.0: one button, Re-open or Restore
+import { clueSlot } from './flags.js';
+import { paintClues } from './holdclue.js'; // 2.106.0: Check first, on a member on hold
 import { waitOn, waitFor, listsLocked, sameEntry, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
 const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
@@ -292,7 +294,7 @@ export async function memberView(bp) {
   // details, Help them sign in and Report a death. The other nine (Credit, ID number, their own pay link, privacy, removed people,
   // left and back, extra time, credit to give back) are in one "More for this member" fold. Nothing inside them changed.
   memberIn(`<section data-mbp="${esc(bp)}">${backFind()}<h1>${esc(m.name)} ${esc(m.surname)}</h1>
-    ${full() ? '<p class="lead0 owes" id="m-owes" aria-live="polite"></p>' : ''}
+    ${full() ? '<p class="lead0 owes" id="m-owes" aria-live="polite"></p>' : ''}${full() && m.onHold ? clueSlot(bp) : ''}
     ${m.mainDeceasedAt ? '' : `<a class="btn wa" href="${esc(wa(m.cell, `Sawubona ${first(m.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(m.name))}</a>`}${kinCard(m)}
     <div class="card">${kv([['BP number', m.bp], ['Cellphone', m.cell], ['Status', sc(m.status)], ['Joining fee', (m.regFee || {}).status === 'paid' ? 'Paid' : (m.status === 'active' && m.regFee && m.regFee.due && m.regFee.due.toMillis && m.regFee.due.toMillis() < Date.now() ? 'Not paid: membership PAUSED until an admin confirms it' : 'Not paid')], ['Joined', fmtDate(m.joinedAt)], ...(m.rejoinedAt ? [['Came back', fmtDate(m.rejoinedAt)]] : []), ...(full() ? [['Credit', Number(m.credit) > 0 ? R(m.credit) + ' (pays the next contribution)' : 'None']] : []), ...(full() && m.early && Number(m.early.left) > 0 ? [['Kept for Help to finish', `${R(m.early.left)} (early help: ${(m.early.marks || []).filter((x) => x.left > 0).map((x) => x.pay).join(', ')}; never pays contributions)`]] : []), ['Support', m.onHold ? 'On hold (' + m.onHold.callId + ' not paid)' : 'Normal'], ['Privacy accepted', m.popia ? 'Yes' : 'Not yet']])}</div>
     ${m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the main list</button>' : ''}
@@ -347,6 +349,7 @@ export async function memberView(bp) {
     ${superAdmin() ? superHtml(m, pays) : ''}</section>`);
   const again = () => memberView(bp);
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg, r && r.second ? 'sent' : 'done'); again(); }, (e) => toast(e)); // r.second: a protected name, for a second full admin (2.17.0)
+  if (m.onHold) paintClues($('app')); // 2.106.0: Check first, a bank line or an undone payment (full admins)
   kinWire(m, () => memberView(bp));
   leftWire(m, () => memberView(bp));
   memberMore(bp, m, $('m-more')).catch(() => {}); // 2.26.0: Paid by, Claude's warnings and Extra time (full admins, loaded after the page)

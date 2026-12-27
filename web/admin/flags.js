@@ -5,7 +5,7 @@
 //   Payer links to confirm (the payer register; 2.36.0: one card per payer), Remind today, Extra time asked before 2.34.0, and the
 //   member page's "Paid by".
 // Admins only: members never see any of this.
-import { esc, R, fmtWhen } from './format.js';
+import { esc, fmtDate, R, fmtWhen } from './format.js';
 
 /** What a flag says on the member page: "linked to BP-…, because same cellphone (ending 1234)", "Paid late twice (60 days): on hold 2 times …". */
 export function flagLine(f, bp) {
@@ -85,7 +85,7 @@ export function remindWhen(r) {
  */
 export function remindLine(r, href, linked = false, mayLink = true) {
   const pl = !href ? '' : linked ? '<span class="chip ok">Pay link in it</span>' : !mayLink ? '' : `<button class="mini alt" type="button" data-rpl="${esc(r.bp)}">+ Pay link</button>`;
-  return `<div class="urow"><span>${esc(r.bp)} · ${esc(r.n)} ${esc(r.s)}<br><span class="muted">${esc(r.callId)} · ${esc(remindWhen(r))}${r.owes.length > 1 ? ` · owes ${r.owes.length}` : ''}</span></span>${href ? `<span class="row">${pl}<a class="mini ${r.reminded ? 'done' : ''}" data-remind="${esc(r.callId)}|${esc(r.bp)}" target="_blank" rel="noopener" href="${esc(href)}">${r.reminded ? 'Reminded' : 'Remind'}</a></span>` : '<span class="muted">No cellphone</span>'}</div>`;
+  return `<div class="urow"><span>${esc(r.bp)} · ${esc(r.n)} ${esc(r.s)}<br><span class="muted">${esc(r.callId)} · ${esc(remindWhen(r))}${r.owes.length > 1 ? ` · owes ${r.owes.length}` : ''}</span>${r.hold ? clueSlot(r.bp) : ''}</span>${href ? `<span class="row">${pl}<a class="mini ${r.reminded ? 'done' : ''}" data-remind="${esc(r.callId)}|${esc(r.bp)}" target="_blank" rel="noopener" href="${esc(href)}">${r.reminded ? 'Reminded' : 'Remind'}</a></span>` : '<span class="muted">No cellphone</span>'}</div>`;
 }
 /**
  * One ask in To do > Confirm with one tap > Extra days asked before this update (2.34.0: any full admin confirms it with one tap,
@@ -95,4 +95,16 @@ export function extraCard(a, i) {
   return `<div class="card xtra" data-i="${i}"><h2 style="margin-top:0">${esc(a.bp)} · ${esc(a.callId)}: ${a.days} extra ${a.days === 1 ? 'day' : 'days'}</h2>
     <p>No hold until ${esc(fmtWhen(a.until))}. Why: ${esc(a.reason)}</p><p class="muted">Asked by ${esc(a.askedBy)} before this update. One full admin is enough now.</p>
     <div class="row tools"><button class="btn" type="button" data-xtra="${i}" data-d="give">Confirm extra time</button><button class="btn alt" type="button" data-xtra="${i}" data-d="refuse">Refuse</button><button class="mini alt" type="button" data-bp="${esc(a.bp)}">${esc(a.bp)}</button></div></div>`;
+}
+/* ---------- Check first, on a member on hold (2.106.0; holdclue.js reads it and fills the places) ---------- */
+/** The place for a member's note, and for the small mark on a closed row (mark). Empty until paintClues fills it. */
+export const clueSlot = (bp, mark = false) => `<span class="${mark ? 'clmark' : 'clnote'}" data-clue${mark ? 'mark' : ''}="${esc(bp)}"></span>`;
+/** What an admin reads (pure). c: { lines: [{ d, amount (cents) }], undone: [{ no, amount, day }] } or nothing. */
+export function clueHtml(c) {
+  const lines = (c || {}).lines || [], undone = (c || {}).undone || [];
+  if (!lines.length && !undone.length) return '';
+  const day = (d) => esc(fmtDate(d) || d);
+  return `<span class="msg warn" role="note">${lines.map((l) => `<span><b>Check first: a bank line of ${esc(R(l.amount / 100))} may be theirs.</b> It came in on ${day(l.d)} and is not recorded.</span>`).join('')}
+    ${undone.map((p) => `<span><b>Check first: ${esc(R(p.amount))} of theirs was undone on ${day(p.day)}</b> (${esc(p.no)}), so they owe it again. Was that right?</span>`).join('')}
+    ${lines.length ? '<button class="link inl" type="button" data-go="bankgap" data-tab="unrecorded">Open Bank and app</button>' : ''}</span>`;
 }

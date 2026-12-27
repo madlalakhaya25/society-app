@@ -490,6 +490,13 @@ function audit() {
   const mp = await a.evaluate(() => ({ owes: (document.getElementById('m-owes') || {}).textContent || '', more: !!document.getElementById('m-fold'), link: [...document.querySelectorAll('#ln-go')].map((b) => b.textContent).join('') }));
   if (!/^Owes R\d|^All paid/.test(mp.owes) || !mp.more || mp.link !== 'Send sign-in link') { payBad = true; console.log('MEMBER PAGE (2.32.0): expected the Owes now line, the More fold and "Send sign-in link"; got ' + JSON.stringify(mp)); }
   await a.evaluate(() => { const d = document.getElementById('m-fold'); if (d) d.open = true; }); await a.waitForTimeout(200); await shot(a, 'a-member-more');
+  // 2.106.0: a member on hold: Check first, under what they owe; nothing of it on the page of a member who is not on hold (above).
+  const free = await a.evaluate(() => document.querySelectorAll('[data-clue]').length);
+  await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0105'; document.body.appendChild(b); b.click(); b.remove(); });
+  await a.waitForSelector('[data-clue="BP-0105"] .msg', { timeout: 5000 }).catch(() => {}); await shot(a, 'a-member-hold');
+  const clue = await a.evaluate(() => (document.querySelector('[data-clue="BP-0105"]') || {}).textContent || '');
+  if (free || !/^Check first: a bank line of R75 may be theirs\./.test(clue) || !/P-0398/.test(clue)) { payBad = true; console.log('CHECK FIRST (2.106.0): expected the bank line and the undone payment on the member on hold only; got ' + free + ' ' + JSON.stringify(clue)); }
+  await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); }); await a.waitForTimeout(800);
   // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.
   await a.evaluate(() => { const d = document.getElementById('rec-fold'); if (d) d.open = true; }); await a.waitForTimeout(500);
   await a.click('.qbtns .mini >> nth=1').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-member-record');
