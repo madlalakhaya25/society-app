@@ -73,15 +73,19 @@ already recorded from the statement is linked to it, not counted twice (the owne
     New ties: P-1060, P-0093, P-0182, P-0400, P-0730, P-0676, P-0160. Lines moved to: P-0144, P-0080, P-0091, P-0124, P-0235, P-0268, P-0035,
     P-0113, P-0401, P-0548, P-0447, P-0565, P-0162, P-0212, P-0230, P-0172, P-0200, P-0266. Two R150 lines of 30 Nov put back: they are money
     added by hand (BP-0059: Q-0173 waits in Approvals; BP-0123: never record it as new). PY-0070 no longer pays for BP-0011.
-  - **Counted for the wrong member, still in the app:** M-0008 (it is P-0160's line), P-0438 (P-0266's), P-0444 (P-0200's), P-0575 (P-0172's). Undoing
-    them raises the gap R270 and three members then owe (BP-0007, BP-0135, BP-0311): the owner decides. The app refuses P-0444 and P-0575 (undo by hand).
-  - **Look at two slips on Drive:** P-0003 (is it the second "Bp 0002" R65 of 4 Nov? then M-0001 goes and BP-0002 has R65 credit too much) and P-0076
-    (is the payer T Mkhize, 17 Nov?). P-0788: is the slip 30 Nov or 8 Dec?
-  - **No money in the bank for:** P-0351 (the 30 Nov N Mlambo line is BP-0206's: the slip of P-0680 shows that payment too), P-0399 (the bank shows R85, which
-    P-1001 and P-1003 already count), P-0446 (its slip is to another account). Ask the member for a slip first.
-  - Leave P-0605 in Match: the 6 Dec S Cele R75 is not its money.
+  - **M-0008 undone on 27 Dec** (written by Claude on the owner's instruction). The gap is R245.65: bank R39,241.54, app R38,995.89.
+  - **Two independent checks of the money (27 Dec, read only):** none of the 25 lines tied or moved is wrong (18 certain, 7 likely). The gap is explained
+    to the cent: it goes UP while copies come out, then down as deposits get an owner. The owner knows.
+    - Copies still counted: P-0575 (R65; ask BP-0210 or BP-0311 first if one of them paid for two memberships on 21 Nov), P-0444 (R65), P-0438 (R75, BP-0007 then
+      goes on hold), P-0399 (R150, the same money as P-1001 and P-1003), P-0446 (R75, its slip is to another account). With all five out: R675.65.
+      The app refuses most of these: they are undone by hand.
+    - Bank money with no payment (balance after the line): R220 (8607.94), R200 (8880.14), R170 (30910.30), R75 (28011.86), R80 (13554.74, maybe P-0716's), R20
+      (37130.88, BP-0230's), R65 (5602.22, maybe P-0076's), R65 (6060.03, P-0284's own line; its present line, 7739.91, is then free).
+    - Slips to open on Drive: P-0003 (or M-0001), P-0076, P-0166, P-0788. No slip or line: P-0351, P-0119.
+    - If all is answered: R290 of R5 fees, about R5 to R10 once the fee switch is on. If nobody answers: about R420. Keep the R50 limit.
+  - Leave P-0605 in Match: the line offered is not its money.
   - **November joining fees:** JF-0001 is made (Bank and fixes, Joining fees groups): 10 deposits, R830, and 15 fees, R975. At least 3 fees (R195)
-    are not covered: ask those members. P-0119 is left out until the slip of P-0076 is looked at (BP-0309's next of kin is a Mkhize).
+    are not covered: ask those members. P-0119 has no line and is not in the group.
   - **No cash was ever handed to an admin** (the owner, 27 Dec 2026): "Cash to an admin" was the word of the first versions for a deposit or an EFT
     (until 28 Nov the admin form had nothing else). So such a payment with no bank line was not paid, or its money is under another payment.
   - **Never "Tick all" and never record the lists as they are.** Most lines "not recorded" or "payer not known" are already in the app and
