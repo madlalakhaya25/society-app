@@ -72,6 +72,8 @@ export function rowFixButtons(gid, x, i, me = {}) {
   if (gid === 'unknown' && x.keys.length === 1 && x.line) b.push(`<button class="link inl" type="button" data-bgpark="${code}">Park it</button>`);
   // 2.93.0 (fewer money tools): money in that is no member's (bank interest) is booked with Money out, by a super admin (bookin.js).
   if (gid === 'unknown' && x.keys.length === 1 && x.line && me.super && Number(x.amount) > 0) b.push(`<button class="link inl" type="button" data-bgbookin="${code}" aria-label="No member: book it with Money out">Money out</button>`);
+  // 2.109.0: a free line and money added by hand of the same amount, near each other: a super admin joins them (handjoin.js), two admins.
+  if (x.handJoin && me.super) b.push(x.handJoin.entry ? `<button class="link inl" type="button" data-bgjoin="${esc(x.handJoin.entry)}">Join to a bank line</button>` : `<button class="link inl" type="button" data-bgjoin="${esc(x.handJoin.key)}">Join to money added by hand</button>`);
   if (gid === 'parked' && x.keys.length === 1) b.push(`<button class="link inl" type="button" data-bgunpark="${esc(x.keys[0])}">Unpark</button>`);
   // 2.85.0 (the security review of #331): a line tied to money added by hand, untied by two admins (a super admin asks), at any time.
   if (x.how === 'hand' && x.keys.length === 1 && me.super) b.push(`<button class="link inl" type="button" data-bguntie="${esc(x.keys[0])}">Untie from money added by hand</button>`);

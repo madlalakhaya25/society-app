@@ -39,6 +39,7 @@ import { leftAsk } from './leftundo.js';
 import { stopAsk, stopBox, stopDone, stoppedNote } from './callstop.js';
 import { askLine, asksLine } from './lineask.js'; // 2.104.0
 import { reverseAsk } from './reverseview.js'; // 2.104.0
+import { joinAsk } from './handjoin.js'; // 2.109.0
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
@@ -797,7 +798,7 @@ export function fixCard(x, i) {
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
   if (x.status === 'running') return stuckFixCard(x, i);
   const yes = approveBtn(x, i, 'Approve');
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ...reverseAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ...reverseAsk(x), ...joinAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
     ${own ? ALONE_ASK : ''}${mine ? `<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different ${confirmFixBlock(S.soc, null, x.kind) ? 'super' : 'full'} admin must approve it.</p>` : `${yes}<button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }

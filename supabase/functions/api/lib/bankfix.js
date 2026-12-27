@@ -67,7 +67,7 @@ export function cleanGroup(lines, amount = null) {
 export function lineBusy({ tie = null, deposits = [], status = new Map(), line = null } = {}) {
   const live = (nos) => nos.filter((n) => ['confirmed', 'to-check'].includes(status.get(n)));
   // 2.85.0: a line tied to money paid ahead added by hand (tieHandMoney) is that money.
-  if (line && line.handTie && line.handTie.entry) return 'This bank line is tied to money paid ahead that an admin added by hand, so it is already counted. If that is wrong, put it back in Claude\'s proposals.';
+  if (line && line.handTie && line.handTie.entry) return 'This bank line is tied to money paid ahead that an admin added by hand, so it is already counted. If that is wrong, a super admin unties it in Bank and app.';
   if (tie) {
     const nos = (tie.payNos || []).map(String);
     if (tie.joinGroup) return lineInGroup(tie); // 2.101.0

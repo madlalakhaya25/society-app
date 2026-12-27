@@ -236,7 +236,7 @@ export function lockOf({ rec, gap, data, depIds = new Map() }) {
 /* ---------------- asked for a closed month ---------------- */
 
 /** The kinds of fixes (fixes.js) that change a bank line, a payment on one or other money. Those for families and members' records are not here. */
-export const LINE_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'undoCopies', 'reversePayment', 'restorePayment', 'paidDate', 'moveLine', 'bankRepair', 'bookOut', 'tieLines', 'tieBatch', 'joinFees', 'untieHand', 'otherCorrect', 'undoOther']);
+export const LINE_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'undoCopies', 'reversePayment', 'restorePayment', 'paidDate', 'moveLine', 'bankRepair', 'bookOut', 'tieLines', 'tieBatch', 'joinFees', 'untieHand', 'joinHand', 'otherCorrect', 'undoOther']);
 /** What a fix or a proposal says besides what it changes: a reason, and the payment an undone one is a copy of. */
 const ASIDE = ['reason', 'why', 'note', 'noLineWhy', 'summary', 'pair', 'memberWhy', 'partBefore', 'before'];
 /** The bank lines, payments, other money and (2.108.0) money added by hand a fix's data or a proposal's slots are about (pure). */

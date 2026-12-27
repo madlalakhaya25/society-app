@@ -60,6 +60,7 @@ export { adminClaudeDid } from './claudedid.js'; // 2.106.0, What Claude did
 export { adminCloseMonth, adminReopenMonth } from './adminclosemonth.js'; // 2.107.0, close a month
 export { adminHoldClues } from './holdclues.js'; // 2.106.0, Check first for a member on hold
 export { adminAmountRight } from './amountright.js'; // 2.93.0, Put the amount right (less: a person asks, a different full admin confirms)
+export { adminHandJoinList, adminHandJoin } from './adminhandjoin.js'; // 2.109.0: a bank line joined to money added by hand, by two admins
 export { adminUntieHand } from './adminbanktools.js'; // 2.85.0 (the security review of #331): a super admin asks, a second admin approves
 export { adminFlagAdd, adminClaudeFlags, adminFlagDismiss } from './adminclaudeflags.js'; // 2.84.2, Claude flags for admins
 export { adminConfirmChange, adminStopChange } from './guard.js';

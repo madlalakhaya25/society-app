@@ -26,6 +26,7 @@ const READS = [
   'adminProposals', // 2.84.0: Claude's proposals, the list
   'adminClaudeDid', 'adminHoldClues', // 2.106.0: what Claude did, and Check first for members on hold
   'adminClaudeFlags', // 2.84.2: Claude's flags and the month in numbers
+  'adminHandJoinList', // 2.109.0: what fits a bank line or money added by hand
   'adminTopUps', // 2.83.0: payments smaller than their bank line
   'adminApprovals', // 2.87.0: the approvals inbox, the list
   'adminWaitingMoney', // 2.92.6: Claude's seen marks and other money waiting, for Approvals
@@ -46,7 +47,7 @@ const MUST_LOG = [
   'adminPledge', 'memberChoose', 'adminRunHoldCheck', 'adminSetExtraTime', // holds and pledges
   'adminMember', 'adminAddMember', 'adminFamily', 'adminDecideApproval', 'adminLeftUndo', 'adminKin', // members and families
   'adminSetLook', 'adminSetLoader', 'adminSetWaitFrom', 'adminSetRulesVersion', 'adminSetNotice', 'adminSetHelpCell', 'adminSetAdmin', 'adminSetPayoutApprovers', 'adminSetSuperAlone', 'adminSetConfirmBy', 'adminSetDeputy', 'adminSetCashFees', // settings
-  'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', 'adminJoinFeesAsk', // bank vs app
+  'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', 'adminJoinFeesAsk', 'adminHandJoin', 'adminUntieHand', // bank vs app
   'adminRobotSuggest', 'adminRobotDoubleNote', 'adminRobotSuggestUndo', 'adminPayerSuggest', 'adminSettleLines', // Claude (the robot); 2.72.1: its ties are suggestions, logged
   'adminMarkSeen', 'adminSeenDecide', // 2.72.3: a person confirms or takes off Claude's "seen in the bank" mark
   'submitPayment', 'submitRequest', 'memberChangeCode', 'memberSaveFamily', 'acceptPopia', 'memberSetId', 'memberBankLetter', 'memberRequestAddPerson', // members themselves
