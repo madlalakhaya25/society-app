@@ -37,6 +37,8 @@ export function memDb(docs) {
     // As the real store (store.js): collection(path).doc(id) is that document; with no id, a new one.
     collection: (path) => ({ ...query(path), add: async (d) => write(`${path}/a${++auto}`, d), doc: (id) => ref(`${path}/${id || `a${++auto}`}`) }),
     getAll: async (...refs) => refs.map((r) => snap(r.path)),
+    // 2.103.0: the one database list the nightly check asks for; in these tests nothing is ever changed outside the app.
+    rpc: async (fn) => { if (fn !== 'outside_writes_since') throw new Error(`no rpc ${fn} here`); return { on: true, count: 0, list: [] }; },
     runTransaction: async (fn) => {
       const writes = [];
       const out = await fn({ get: async (r) => snap(r.path), getAll: async (...rs) => rs.map((r) => snap(r.path)), set: (r, d, o) => writes.push(() => write(r.path, d, o && o.merge)), update: (r, d) => writes.push(() => update(r.path, d)), create: (r, d) => writes.push(() => create(r.path, d)), delete: (r) => writes.push(() => { delete docs[r.path]; }) });

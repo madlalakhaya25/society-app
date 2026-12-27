@@ -13,6 +13,8 @@ import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js
 import { adminPayoutApprove, adminPayoutFinish } from '../../supabase/functions/api/lib/payout.js';
 import { runMoneyCheck } from '../../supabase/functions/api/lib/nightcheck.js';
 
+/** The nightly check, on a night the backup ran (2.103.0: it checks that too). */
+const nightCheck = () => { docs['societies/demo/stats/storage'] = { backupAt: new Date() }; return runMoneyCheck('demo'); };
 const S = 'societies/demo', DAY = 864e5, ago = (d) => new Date(Date.now() - d * DAY);
 const society = { levy: 75 };
 const admin = (data, email = 'one@test.local') => ({ auth: { uid: 'a', token: { email, email_verified: true } }, data: { sid: 'demo', ...data } });
@@ -88,7 +90,7 @@ test('B: a new contribution opening (applyCredit): credit pays what is kept owin
   assert.strictEqual(await applyCredit('demo', 'L-0002', 75, society, L2), 1);
   const m = docs[`${S}/members/BP-0001`];
   assert.deepStrictEqual([m.calls, m.credit, m.arrears, m.onHold, m.holds.at(-1).endedBy], [{ 'L-0001': 'credit' }, 25, undefined, undefined, 'credit']);
-  const failed = (await runMoneyCheck('demo')).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
+  const failed = (await nightCheck()).checks.filter((c) => c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
   assert.deepStrictEqual(failed, []);
   // Credit enough for the new one only after the kept-owing one: the new one waits (oldest first).
   world(owing(75)); aheadPaid(75);

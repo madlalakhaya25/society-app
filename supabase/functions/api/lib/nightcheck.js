@@ -17,10 +17,13 @@
 //   parts      2.55.13: each member's part payments (money kept towards a contribution not paid in full) are what their confirmed
 //              payments left (rules.partsFromPayments, the same rule as the repair adminRecountParts), and none is kept for one paid
 //   statement  over the last bank statement saved, ledger in less out is the bank's closing less opening balance, within R50 (I5);
+//              2.103.0: and what the bank has more and what the app has more are each R50 or less, so money both ways never hides itself;
 //              2.56.0: with its lines saved, what makes up the gap in the groups of Bank vs app (bankgap.js), the screen's own function
 //   bank       a confirmed payment (not cash to an admin) paid 3 days ago or more, in a statement's dates, has a bank line (I6)
 //   twoOpen    one support request never has two contributions open
 //   stopped    2.76.0: a contribution two full admins stopped (callstop.js) has nothing left on any member or payment, and all of it went back
+//   outside    2.103.0: no record was changed outside the app in the last 7 days (the database keeps a list: migration 20261227160000)
+//   backup     2.103.0: the owner's nightly backup ran in the last 36 hours (slipstore.js backupAge, as To do's own row)
 //   robotLines bank lines Claude saved as dealt with without a payment (each has a reason from a fixed list; a person looks at them)
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -35,7 +38,8 @@ import { outState, refundsOf } from './moneyout.js';
 import { lineRest, probableLine } from './bankexplain.js';
 import { caseIndex, caseOf } from './moneycases.js';
 import { familyMoney, paidSoFar } from './parts.js';
-import { bankGap, groupLines, headline } from './bankgap.js';
+import { bankGap, groupLines, headline, sidesWords } from './bankgap.js';
+import { backupAge } from './slipstore.js';
 import { memoryMap } from './payers.js';
 import { depositKeys, depositIds, rands, handTied } from './banklines.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
@@ -65,11 +69,18 @@ const c2 = ledger.cents;
 export const MAX_ITEMS = 50;
 /** I5: how far apart the ledger and the bank may be over a statement (the owner's figure). */
 export const STATEMENT_GAP = 50;
+/**
+ * 2.103.0: a change made outside the app stays on the check for this many days. Not "since the last check": an admin who taps Run it now
+ * would take it off the list before anyone else saw it.
+ */
+export const OUTSIDE_DAYS = 7;
 /** I6: a payment paid this many days ago or more should be on a bank statement by now. */
 export const BANK_DAYS = 3;
 /** A full admin can run it again after this long. */
 export const RUN_AGAIN_MS = 5 * 60e3;
 const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
+/** "2026-12-27 at 14:05", South African time. */
+const saTime = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 16).replace('T', ' at ');
 const R = (n) => rand(c2(n)); // 2.58.0: as on every page
 
 /** The contributions a confirmed payment paid in full (applied, since 2.22) or, for an older payment, the items it was for. */
@@ -236,7 +247,7 @@ export const CHECKS = [
     },
   },
   {
-    id: 'statement', title: 'The ledger matches the last bank statement (within R50)', needs: ['ledger', 'statements'],
+    id: 'statement', title: 'Bank and ledger: each side within R50', needs: ['ledger', 'statements'],
     // 2.41.0: with the saved money-out lines (bankOut) it also says how many are booked, and which are not yet in the ledger.
     // 2.42.1: lines that together make up one other money entry (booked by hand as one) count as already recorded, and are named.
     run: (d) => {
@@ -253,8 +264,12 @@ export const CHECKS = [
       // item per group with something to do, numbers only. The R50 is still the owner's figure for when the check fails.
       const gapNow = statementGap(d, s);
       if (gapNow) {
-        const lines = groupLines(gapNow), head = headline(gapNow);
-        return { items: items.length ? [...items, ...lines] : [], gap: gapNow.apart, note: `${note} Bank vs app: ${head.ok || !gapNow.apart ? head.text : `${rands(Math.abs(gapNow.apart))} to explain`}${lines.length ? `, ${lines.length} ${lines.length === 1 ? 'group' : 'groups'} to fix` : ''}.` };
+        // 2.103.0: each side on its own as well (sides): R1,000 each way is R0 apart, and nothing said so. What was red before stays red:
+        // more than R50 apart fails even when every line of it is explained or parked.
+        const lines = groupLines(gapNow), head = headline(gapNow), { sides } = gapNow, most = STATEMENT_GAP * 100;
+        const over = sides.bankMore > most || sides.appMore > most;
+        const first = `${s.from} to ${s.to}: ${over ? sidesWords(sides) : `Each side is within R50, but they are ${rands(Math.abs(gapNow.apart))} apart with the explained lines`}. The bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}.`;
+        return { items: over || items.length ? [first, ...lines] : [], gap: gapNow.apart, sides, note: `${note} Bank vs app: ${head.text}${lines.length ? `, ${lines.length} ${lines.length === 1 ? 'group' : 'groups'} to fix` : ''}.` };
       }
       // 2.48.0: what is already known about the difference, so nobody looks for it twice.
       if (items.length && d.statementLines && d.payments && d.members) {
@@ -352,6 +367,23 @@ export const CHECKS = [
     run: (d) => earlyProblems(d.members),
   },
   {
+    // 2.103.0: the database notes every change to a record that did not come through the app (outside_writes: path, what and when, never
+    // what the record holds). A list that could not be read, or a trigger that is not there, is "could not check", never "fine".
+    id: 'outside', title: 'No record changed outside the app', needs: ['outside'],
+    run: (d) => {
+      const w = d.outside;
+      if (!w || !w.on) throw new Error('the database is not keeping the list');
+      const did = { INSERT: 'Added', UPDATE: 'Changed', DELETE: 'Deleted' };
+      return { count: Number(w.count || 0), items: (w.list || []).map((x) => `${did[x.op] || 'Changed'} ${saTime(Date.parse(x.at))}: record ${String(x.path || '').replace(/^societies\/[^/]+\//, '')}`),
+        note: Number(w.count) ? `${w.count} ${Number(w.count) === 1 ? 'change' : 'changes'} outside the app in the last ${OUTSIDE_DAYS} days.` : '' };
+    },
+  },
+  {
+    // 2.103.0: a night with no backup used to show only to super admins, after 2 days.
+    id: 'backup', title: 'Backup ran last night', needs: ['backup'],
+    run: (d, now) => { const b = backupAge(d.backup.at, now); return b.late ? [b.at ? `No backup since ${saTime(b.at)}` : 'No backup found'] : []; },
+  },
+  {
     id: 'robotLines', title: 'Bank lines Claude saved as dealt with without a payment', needs: ['statementLines'],
     run: (d) => d.statementLines.filter((l) => l && l.robot && !(l.payNos || []).length && /^L[0-9a-f]{16}$/.test(String(l.key || '')))
       .sort((a, b) => (String(a.d) < String(b.d) ? -1 : 1))
@@ -373,7 +405,7 @@ export function moneyChecks(data, { now = Date.now(), missing = [] } = {}) {
     try {
       const r = c.run(data, now);
       const found = Array.isArray(r) ? r : r.items || [], items = found.map((x) => (typeof x === 'string' ? x : x.text));
-      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: items.length, items: items.slice(0, MAX_ITEMS), ...(r && Number.isFinite(r.gap) ? { gap: r.gap } : {}), ...(items.length ? { cases: found.slice(0, MAX_ITEMS).map((x) => caseOf(c.id, x, ix)) } : {}), ...(r && r.note ? { note: r.note } : {}) });
+      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: Math.max(items.length, Number((r && r.count) || 0)), items: items.slice(0, MAX_ITEMS), ...(r && Number.isFinite(r.gap) ? { gap: r.gap } : {}), ...(r && r.sides ? { sides: r.sides } : {}), ...(items.length ? { cases: found.slice(0, MAX_ITEMS).map((x) => caseOf(c.id, x, ix)) } : {}), ...(r && r.note ? { note: r.note } : {}) });
     } catch (e) {
       checks.push({ id: c.id, title: c.title, status: 'unchecked', count: 0, items: [], note: 'Could not check: something went wrong while checking.' });
     }
@@ -383,7 +415,7 @@ export function moneyChecks(data, { now = Date.now(), missing = [] } = {}) {
 }
 
 /** Read every record the checks need; a read that fails is left out and named in missing (those checks say "could not check"). */
-async function loadAll(sid) {
+async function loadAll(sid, now = Date.now()) {
   const S = `societies/${sid}`, missing = [], data = {};
   const all = (c, key) => ledger.allData(db().collection(`${S}/${c}`), key, c);
   const jobs = {
@@ -406,6 +438,9 @@ async function loadAll(sid) {
     bankStatements: () => all('bankStatements', 'id'),
     payers: () => all('payers', 'id'),
     payerMemory: () => all('payerMemory', 'key'), // 2.59.0 (payers.js memoryMap)
+    // 2.103.0: changes made outside the app (the last 7 days), and when the last nightly backup was (adminstorage.js noteStorage).
+    outside: () => db().rpc('outside_writes_since', { since: new Date(now - OUTSIDE_DAYS * 864e5).toISOString(), sid }),
+    backup: async () => ({ at: ((await db().doc(`${S}/stats/storage`).get()).data() || {}).backupAt || null }),
   };
   await Promise.all(Object.entries(jobs).map(async ([k, f]) => {
     try { data[k] = await f(); } catch (e) { missing.push(k); console.error('moneyCheck read', sid, k, e && e.message); await recordFault(sid, `moneyCheck:${k}`, e); } // 2.64.0: kept as a fault too
@@ -433,7 +468,7 @@ export function logLine(r, trimmed = null, tied = null) {
  * Run the money check for one society, save it (stats/moneyCheck) and log it. by: who ran it ('System' at night). Returns the result.
  */
 export async function runMoneyCheck(sid, now = Date.now(), by = { name: 'System', email: '' }, { trimmed = null, tied = null } = {}) {
-  const { data, missing } = await loadAll(sid);
+  const { data, missing } = await loadAll(sid, now);
   await cashFeeSync(sid, { data, now }); // 2.100.0: from the records just read; what it adds is in data.ledger for the checks
   const r = moneyChecks(data, { now, missing });
   const out = { day: saDay(now), at: new Date(now), by: by.name, ...r, counts: { payments: (data.payments || []).length, members: (data.members || []).length, entries: (data.ledger || []).length },

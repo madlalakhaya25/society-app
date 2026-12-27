@@ -68,7 +68,7 @@ test('the robot reads numbers only and only suggests; it cannot tie, approve or 
 
 test('likely ties: asked at once, the asker cannot approve, a different full admin approves in one tap', async () => {
   const g = await A.call('adminBankGap', { sid: SID });
-  assert.match(g.gap.head.text, /^Bank R[\d,]+\.\d\d · App R[\d,]+\.\d\d · R[\d,]+\.\d\d to explain$/);
+  assert.match(g.gap.head.text, /^The bank has R[\d,]+\.\d\d more, the app has R[\d,]+\.\d\d more · Bank R[\d,]+\.\d\d · App R[\d,]+\.\d\d$/); // 2.103.0: both sides
   assert.strictEqual(g.gap.sum, g.gap.apart);
   const likely = g.gap.ties.filter((t) => t.tier === 'likely');
   const asked = await A.call('adminTieAsk', { sid: SID, ties: likely.map((t) => ({ keys: t.keys, payNos: t.payNos })), reason: 'Bank vs app, statement 1 to 20 Dec' });

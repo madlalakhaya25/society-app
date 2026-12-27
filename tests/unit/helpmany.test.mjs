@@ -19,6 +19,8 @@ import { helpMatch } from '../../web/member/memberux.js';
 import { boostTicks, ALL } from '../../web/member/boostpick.js';
 import { savedHelpLost } from '../../web/member/saved.js';
 
+/** The nightly check, on a night the backup ran (2.103.0: it checks that too). */
+const nightCheck = () => { docs['societies/demo/stats/storage'] = { backupAt: new Date() }; return runMoneyCheck('demo'); };
 const S = 'societies/demo', DAY = 864e5, ago = (d) => new Date(Date.now() - d * DAY), limit = 15000;
 const today = () => new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
 const bpOf = (n) => `BP-${String(n).padStart(4, '0')}`;
@@ -56,7 +58,7 @@ const slip = () => ({ type: 'image/png', data: Buffer.concat([Buffer.from('89504
 const send = (bp, amount, more = {}) => submitPayment(me(bp, { rid: `rid-made-up-many-${String(slips).padStart(4, '0')}`, amount, paidOn: today(), method: 'EFT', file: slip(), ...more }));
 const see = (bp) => memberBoost(me(bp, { op: 'see' }));
 /** The nightly checks that look at help to finish and members' credit. */
-const helpChecks = async () => (await runMoneyCheck('demo')).checks.filter((c) => ['boost', 'credit', 'early'].includes(c.id) && c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
+const helpChecks = async () => (await nightCheck()).checks.filter((c) => ['boost', 'credit', 'early'].includes(c.id) && c.status !== 'ok').map((c) => `${c.id}: ${c.items.join('; ')}`);
 
 /* ---------- pure ---------- */
 

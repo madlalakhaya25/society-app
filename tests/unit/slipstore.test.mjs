@@ -85,9 +85,10 @@ test('the delete needs the script\'s check of the Drive copy: checked, the same 
   assert.strictEqual(deleteCheck(p, { ...item, size: 1200 }, 1200), 'the file changed since it was copied');
 });
 
-test('backups: late after 2 days; the storage numbers', () => {
-  assert.deepStrictEqual(backupAge(ago(1), NOW), { at: NOW - DAY, days: 1, late: false });
-  assert.deepStrictEqual(backupAge(ago(5), NOW), { at: NOW - 5 * DAY, days: 5, late: true });
+test('backups: late after 36 hours (2.103.0; was 2 days); the storage numbers', () => {
+  assert.deepStrictEqual(backupAge(ago(1), NOW), { at: NOW - DAY, days: 1, hours: 24, late: false });
+  assert.deepStrictEqual(backupAge(ago(5), NOW), { at: NOW - 5 * DAY, days: 5, hours: 120, late: true });
+  assert.deepStrictEqual([backupAge(ago(1.5), NOW).late, backupAge(ago(1.6), NOW).late], [false, true], 'one missed night is late');
   assert.strictEqual(backupAge(null, NOW).late, true, 'no backup known: late');
   const pays = [copied('P-0101', 121), copied('P-0102', 100), { ...copied('P-0103', 200), file: '', archived: { ...copied('P-0103', 200).archived, deletedAt: ago(1) } },
     { no: 'P-0104', status: 'confirmed', decidedAt: ago(95), file: slip('P-0104') }, { no: 'P-0105', status: 'confirmed', decidedAt: ago(20), file: slip('P-0105'), source: 'statement' }];

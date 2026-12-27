@@ -252,7 +252,7 @@ as credit an admin added by hand (many were added as credit by hand before the p
    A payment that HAS a line, but the wrong one, while its own line is free, is not a repair row: see 6m (2.86.0).
 
 ## 6g. Money out not in the ledger: book it (robot key only, 2.41.0)
-When the nightly check "The ledger matches the last bank statement" is apart, list the statement's money-out lines and what each is:
+When the nightly check "Bank and ledger: each side within R50" (before 2.103.0: "The ledger matches the last bank statement") fails, list the statement's money-out lines and what each is:
 - A **payment to a family** (a support payout, or a part of one): never book it as a cost. It is in the ledger when an admin marks
   it paid (Money > Families to pay). If the bank sent more than the family received (for example R15,050 for R15,000, or R9,200 for
   R9,150 to a helper "via" an admin), the difference is the **bank fee on that payout** (`payoutFee`, at most R250): it can be

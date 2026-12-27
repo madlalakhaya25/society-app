@@ -2,7 +2,7 @@
 // 2.31.0, the checks and controls release: the nightly money check (supabase/functions/api/lib/nightcheck.js) for full admins.
 // One calm line on the first screen of To do (2.56.0: an amber count, a small red one only for serious checks).
 // 2.92.6, checks made simple (the owner, 26 Dec 2026): the Nightly check page is folded into Checks on all records (fixmoney.js), the one
-// page for the checks: it has "Last run …, Run it now" in its head, the checks as 6 lines (checklines.js) and the ones that passed as one
+// page for the checks: it has "Last run …, Run it now" in its head, the checks as a few lines (checklines.js) and the ones that passed as one
 // line. The old 'nightcheck' name, To do's line and Money's row open it, at the failing line when there is one. Claude's "seen in the
 // bank" marks are rows in Approvals. This file keeps the line, the read of the last check, Run it now and the seen decision.
 import { esc } from './format.js';

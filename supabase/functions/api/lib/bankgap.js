@@ -21,6 +21,9 @@
 // back) is read as a line with nothing: it can be matched and tied again.
 // 2.101.0: a joining fees group (joinfees.js): its deposits and joining fees in this statement are one bundle, one row, under its own title.
 // While they do not cover each other it is something to do, also when the cash deposit fees happen to hide it (R0 apart).
+// 2.103.0: both sides of the difference (sides). Money the bank has more and money the app has more used to be taken off each other, so
+// R1,000 each way read as R0. They are added up apart, row by row, over the groups with something to do; a line and the payment it is
+// matched with (certain, likely) count as one. Always: bankMore − appMore + explained = apart.
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { cents, rands, pureNote } from './banklines.js';
@@ -88,7 +91,8 @@ function sets() {
  *   memory:     the payer memory (payers.memoryMap, 2.59.0), for the matching only
  * Returns { id, from, to, opening, closing, bank, app, apart (cents: bank − app), bankChange, appChange, groups: [{ id, title, fix,
  * todo, count, amount, net, rows }], toFix (net of the groups with something to do), explained, done (groups with nothing left),
- * tied: { lines, amount }, sum (Σ net: always equal to apart), match (the tiematch answer for the untied lines) }. Amounts in cents.
+ * tied: { lines, amount }, sum (Σ net: always equal to apart), match (the tiematch answer for the untied lines),
+ * sides: { bankMore, appMore, explained } (2.103.0) }. Amounts in cents.
  */
 /** A bank line of cash paid in at a branch or an ATM (as tiematch.js reads it). */
 const CASH_LINE = /\b(?:cash|atm)\b/i;
@@ -328,7 +332,8 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   let tiedLines = 0, tiedAmount = 0;
   // 2.72.0: the lines of this statement the app tied (any group), for "N tied by the app" next to the headline.
   const byApp = { lines: 0, amount: 0, rows: [] };
-  const add = (gid, b, net, row) => { const g = out.get(gid); g.count += 1; g.net += net; g.amount += Math.abs(row.amount); g.rows.push(row); };
+  const moves = []; // 2.103.0: what each row to fix adds, for the two sides
+  const add = (gid, b, net, row) => { const g = out.get(gid); g.count += 1; g.net += net; g.amount += Math.abs(row.amount); g.rows.push(row); if (g.fix) moves.push({ gid, net, ids: [...row.keys, ...row.refs] }); };
   const rowOf = (b, why) => {
     const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0);
     const l = (b.bank.find((x) => !x.fee) || b.bank[0] || {}).line;
@@ -423,32 +428,51 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
   }
   // The lines of the statement that were not saved (a statement saved before 2.56.0): the rest of the bank's change.
   const B = cents(s.closing) - cents(s.opening), bankItems = [...items.values()].filter((x) => x.side === 'bank').reduce((t, x) => t + x.amt, 0);
-  if (B !== bankItems) { const g = out.get('notSaved'); g.count = 1; g.net += B - bankItems; g.amount += Math.abs(B - bankItems); g.rows.push({ keys: [], d: s.to || '', desc: '', amount: B - bankItems, why: 'The lines of this statement were not saved' }); }
+  if (B !== bankItems) { const g = out.get('notSaved'); g.count = 1; g.net += B - bankItems; g.amount += Math.abs(B - bankItems); g.rows.push({ keys: [], d: s.to || '', desc: '', amount: B - bankItems, why: 'The lines of this statement were not saved' }); moves.push({ gid: 'notSaved', net: B - bankItems, ids: [] }); }
   const appChange = [...items.values()].filter((x) => x.side === 'app').reduce((t, x) => t + x.amt, 0);
   const groups = [...out.values()];
   for (const g of groups) g.rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
   const sum = groups.reduce((t, g) => t + g.net, 0);
-  const shown = groups.filter((g) => g.count);
+  const shown = groups.filter((g) => g.count), explained = shown.filter((g) => !g.fix).reduce((t, g) => t + g.net, 0);
   return {
     id: s.id || '', from, to, opening: cents(s.opening), closing: cents(s.closing), bankChange: B, appChange,
     bank: cents(s.closing), app: cents(s.opening) + appChange, apart: B - appChange, sum,
-    groups: shown, toFix: shown.filter((g) => g.fix).reduce((t, g) => t + g.net, 0), explained: shown.filter((g) => !g.fix).reduce((t, g) => t + g.net, 0),
+    groups: shown, toFix: shown.filter((g) => g.fix).reduce((t, g) => t + g.net, 0), explained,
+    sides: { ...sidesOf(moves, [...match.certain, ...match.likely]), explained },
     fixGroups: shown.filter((g) => g.fix).length, okGroups: shown.filter((g) => !g.fix).length,
     tied: { lines: tiedLines, amount: tiedAmount }, match,
     byApp: { lines: byApp.lines, amount: byApp.amount, rows: byApp.rows.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0)) },
   };
 }
+/**
+ * 2.103.0: the two sides (pure), in cents: { bankMore, appMore }. parts: [{ gid, net, ids (its lines and payments) }] of every row with
+ * something to do; ties: the matches found (tiematch.js). A bank line and the payment it probably is are two rows, one each way: they are
+ * one thing still to tie, so they are added together first. Nothing else is ever taken off anything else.
+ */
+export function sidesOf(parts, ties = []) {
+  const U = sets(), at = new Map(), sum = new Map();
+  parts.forEach((p, i) => { U.add(i); if (p.gid === 'certain' || p.gid === 'likely') for (const id of p.ids) at.set(id, i); });
+  for (const t of ties) { const is = [...t.keys, ...t.payNos].map((x) => at.get(x)).filter((i) => i != null); for (let j = 1; j < is.length; j++) U.join(is[0], is[j]); }
+  parts.forEach((p, i) => { const r = U.find(i); sum.set(r, (sum.get(r) || 0) + p.net); });
+  let bankMore = 0, appMore = 0;
+  for (const net of sum.values()) if (net > 0) bankMore += net; else appMore -= net;
+  return { bankMore, appMore };
+}
+/** "The bank has R175.00 more, the app has R0.00 more" (2.103.0). */
+export const sidesWords = (s) => `The bank has ${rands(s.bankMore)} more, the app has ${rands(s.appMore)} more`;
 function tieWhy(match, x) {
   const t = [...match.certain, ...match.likely].find((y) => y.keys.includes(x) || y.payNos.includes(x));
   return t ? `${t.payNos.join(' and ')} ↔ ${t.keys.length} bank ${t.keys.length === 1 ? 'line' : 'lines'}: ${t.why}` : '';
 }
 
-/** The headline in plain words (pure): { text, ok, left } from bankGap's answer. */
+/** The headline in plain words (pure): { text, ok, left } from bankGap's answer. 2.103.0: both sides, never only what is left of them. */
 export function headline(g) {
   if (!g) return { text: 'No bank statement saved yet.', ok: false, left: '' };
-  if (g.apart === 0) return { text: 'Bank and app agree (R0.00 apart)', ok: true, left: '' };
+  const { bankMore, appMore } = g.sides, two = !!(bankMore || appMore);
+  if (g.apart === 0 && !two) return { text: 'Bank and app agree (R0.00 apart)', ok: true, left: '' };
   const left = g.fixGroups ? `${g.okGroups} of ${g.okGroups + g.fixGroups} groups explained` : 'All explained';
-  return { text: `Bank ${rands(g.bank)} · App ${rands(g.app)} · ${rands(Math.abs(g.apart))} ${g.fixGroups ? 'to explain' : 'apart, all explained'}`, ok: !g.fixGroups, left };
+  const nums = `Bank ${rands(g.bank)} · App ${rands(g.app)}`;
+  return { text: two ? `${sidesWords(g.sides)} · ${nums}` : `${nums} · ${rands(Math.abs(g.apart))} ${g.fixGroups ? 'to explain' : 'apart, all explained'}`, ok: !g.fixGroups, left };
 }
 
 /** One line per group with something to do, numbers only (the nightly check and the log): "7 in the bank, waiting for your check (R525.00)". */

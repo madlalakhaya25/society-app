@@ -28,7 +28,7 @@ export const adminAlerts = onCall(async (req) => {
  * What adminAlerts answers, from the request's shared reads (todoreads.js; 2.63.1, so To do's one call adminTodoExtras reads the
  * members and requests once for every list): main members who are active or waiting, and paid or approved requests (2.20.0:
  * parts paid while members are still contributing). 2.66.0: for a super admin also backup, when the owner's last nightly backup
- * was (adminstorage.js backupHealth: To do shows a row when it is more than 2 days old; a failed read leaves it out).
+ * was (adminstorage.js backupHealth: To do shows a row when it is more than 36 hours old; a failed read leaves it out).
  */
 export async function alertsOf(sid, society, reads, admin = null) {
   const backupP = admin && admin.super ? backupHealth(sid).catch(() => null) : null;

@@ -36,7 +36,7 @@ const statement = () => {
   });
   const apart = groups.reduce((t, g) => t + g.net, 0);
   const ties = ['certain', 'likely'].map((tier) => ({ tier, keys: [`L${tier}`], payNos: ['P-1'], bank: 7500, why: 'made up' }));
-  return { statements: [{ id: 's', from: '2026-12-01', to: '2026-12-20', lines: 9 }], suggest: [], gap: { id: 's', from: '2026-12-01', to: '2026-12-20', bank: apart, app: 0, apart, groups, ties, head: { ok: false, left: 'x' }, byApp: [] } };
+  return { statements: [{ id: 's', from: '2026-12-01', to: '2026-12-20', lines: 9 }], suggest: [], gap: { id: 's', from: '2026-12-01', to: '2026-12-20', bank: apart, app: 0, apart, sides: { bankMore: 45600, appMore: 12300, explained: 0 }, groups, ties, head: { ok: false, left: 'x' }, byApp: [] } };
 };
 
 test('part 1: every group of the statement is in exactly one section, and the sections add up to the gap to the cent', () => {
@@ -83,12 +83,24 @@ test('part 1 as drawn: each group once, every line of it, its amounts, and nothi
   assert.ok(sum.includes(rc(r.gap.apart)));
   assert.doesNotMatch(html, /does not add up/);
   assert.match(listHtml({ ...r, gap: { ...r.gap, apart: r.gap.apart + 1 } }), /does not add up to the gap/);
+  // 2.103.0: both sides, on the sum card and at the head; an answer from an older server has none.
+  assert.ok(sum.includes(`<dt>The bank has more</dt><dd>${rc(r.gap.sides.bankMore)}</dd><dt>The app has more</dt><dd>${rc(r.gap.sides.appMore)}</dd>`));
+  assert.doesNotMatch(listHtml({ ...r, gap: { ...r.gap, sides: undefined } }), /<dt>The bank has more/);
+  const { sidesHtml } = await import('../../web/admin/bankfix.js'), head = sidesHtml({ bankMore: 5000, appMore: 5001 }, rc);
+  assert.match(head, /The bank has more<\/span><b class="bgside">R50\.00<[\s\S]*The app has more<\/span><b class="bgside stbad">R50\.01<[\s\S]*Each side must be R50 or less\./);
   assert.doesNotMatch(fn('bankgap.js', 'bankGapView'), /adminFixMoney|topUpSection|flagsInto|depositsBox/, 'part 2 is read on its own tab only');
+});
+
+test('2.103.0: how long ago the last backup was: in hours while it is late and under 2 days', async () => {
+  await import('../../web/admin/app.js');
+  const { backupWords } = await import('../../web/admin/storage.js');
+  assert.deepStrictEqual([{ at: 1, days: 1, hours: 38, late: true }, { at: 1, days: 1, hours: 26, late: false }, { at: 1, days: 5, hours: 120, late: true }, { at: 0, days: null, hours: null, late: true }].map(backupWords),
+    ['Last backup: 38 hours ago', 'Last backup: 1 day ago', 'Last backup: 5 days ago', 'No backup found']);
 });
 
 test('part 2: every repair and every nightly check has one row, and each other tool one place', () => {
   assert.strictEqual(TOOLS.length, 4);
-  assert.strictEqual(CHECKS.length, 14);
+  assert.strictEqual(CHECKS.length, 16); // 2.103.0: outside and backup
   const dries = Object.fromEntries(TOOLS.map(([id]) => [id, { error: 'made up' }]));
   const o = overview({ dries, check: { passed: 0, failed: CHECKS.length, checks: CHECKS.map((c) => ({ id: c.id, title: c.title, status: 'fail', count: 1, items: ['x'] })) }, fixes: [], me: 'a@x' });
   const keys = problemRows(o).map((x) => x.key);
@@ -131,11 +143,14 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   assert.match(callRow({ ...c, stopped: true }, t, '', true), /Stopped: nobody owes it/);
   assert.doesNotMatch(callRow({ ...c, person: '<img>' }, t, '', true), /<img>/i);
   assert.match(foldTile('ahead', 'Paid ahead', 'R255', ''), /^<details class="mtile" id="ahead">/);
-  assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 2), 'R65.00 to explain (last nightly check) · 2 old deposits to close');
+  // 2.103.0: both sides, with the time of the check; a net from a check saved before 2.103.0 (gap) is never shown.
+  const sides = 'The bank has R65.00 more, the app R20.00', at = 'Mon, 21 Dec, 00:00';
+  assert.strictEqual(bankSub({ sides, at, red: true }, 2), `${sides} (checked ${at}) · 2 old deposits to close`);
+  assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 1), '1 old deposit to close');
   assert.strictEqual(bankSub(null, 1), '1 old deposit to close');
-  assert.strictEqual(bankSub({ gap: 'R65.00', gapTo: 'Sun, 20 Dec', red: true }, 0), 'R65.00 to explain (statement to Sun, 20 Dec, last nightly check)', 'it names the statement');
+  assert.strictEqual(bankSub({ sides, at, gapTo: 'Sun, 20 Dec', red: true }, 0), `${sides} (statement to Sun, 20 Dec, checked ${at})`, 'it names the statement');
   // 2.92.6: what the nightly checks found is the Checks row's, the one entry for it on Money (as on To do), not Bank and fixes'.
-  assert.strictEqual(bankSub({ gap: 'R65.00', red: true, count: 2 }, 0), 'R65.00 to explain (last nightly check)');
+  assert.strictEqual(bankSub({ sides, at, red: true, count: 2 }, 0), `${sides} (checked ${at})`);
   assert.strictEqual(bankSub(null, 0), 'The statement: match, say who paid, write down');
   assert.strictEqual(checksSub({ text: 'Bank and ledger R65.00 apart (Mon, 21 Dec)' }), 'Bank and ledger R65.00 apart (Mon, 21 Dec)');
   assert.strictEqual(checksSub(null), 'Every check on every record');

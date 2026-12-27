@@ -212,11 +212,11 @@ function audit() {
   const fmx = await a.evaluate(() => ({ rows: document.querySelectorAll('#fm details.fmrow').length, open: document.querySelectorAll('#fm details.fmrow[open]').length, waiting: document.querySelectorAll('#fm [data-go="todo"][data-tab="second"]').length, approve: document.querySelectorAll('#fm [data-fmok]').length }));
   if (!fmx.rows || fmx.open || fmx.waiting !== 1 || fmx.approve) { payBad = true; console.log('FIX THE MONEY (2.47.0): expected closed lines and one row to To do for what waits; got ' + JSON.stringify(fmx)); }
   else console.log('ok: Fix the money: ' + fmx.rows + ' lines');
-  // 2.92.6, checks made simple: the 14 nightly checks are 6 lines; a line that failed is closed with what is wrong, the count, the amount
+  // 2.92.6, checks made simple: the nightly checks are a few lines; a line that failed is closed with what is wrong, the count, the amount
   // and one button; opened, one line per thing found, each with its own button, and its facts behind "Facts". What passed is one line.
   const ck = await a.evaluate(() => ({ lines: [...document.querySelectorAll('#fm .ckline')].map((l) => l.dataset.fmrow).join('|'), go: document.querySelectorAll('#fm [data-fmrow="c-bank"] .ckgo button').length,
     fine: ((document.querySelector('#fm-fine summary') || {}).textContent || '').trim(), run: !!document.getElementById('fm-run') }));
-  if (ck.lines !== 'c-credit|c-statement|c-bank' || ck.go !== 1 || !/^11 of 14 fine$/.test(ck.fine) || !ck.run) { payBad = true; console.log('CHECKS (2.92.6): expected 3 lines that failed (credit, statement, bank), one button on a closed line, "11 of 14 fine" and Run it now; got ' + JSON.stringify(ck)); }
+  if (ck.lines !== 'c-credit|c-statement|c-bank' || ck.go !== 1 || !/^13 of 16 fine$/.test(ck.fine) || !ck.run) { payBad = true; console.log('CHECKS (2.92.6): expected 3 lines that failed (credit, statement, bank), one button on a closed line, "13 of 16 fine" and Run it now; got ' + JSON.stringify(ck)); }
   await shot(a, 'a-checks-closed');
   await a.click('#fm [data-fmrow="c-bank"] details.fmrow > summary').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-fixmoney-check');
   await a.click('#fm [data-fmrow="c-bank"] .ckitem details.ckfacts > summary').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-checks-facts');

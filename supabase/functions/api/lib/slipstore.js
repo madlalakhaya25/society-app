@@ -13,8 +13,11 @@ export const ARCHIVE_DAYS = 90;
 export const DELETE_DAYS = 120;
 /** The free plan's file storage, in bytes (1 GB). */
 export const FREE_BYTES = 1024 ** 3;
-/** A backup older than this many days is late: red on the storage panel and a row on To do for super admins. */
-export const BACKUP_LATE_DAYS = 2;
+/**
+ * A backup older than this is late: red on the storage panel, a red row on To do for super admins, and (2.103.0) the nightly check
+ * "Backup ran last night". It runs once a night, so 36 hours is one missed night (2 days before 2.103.0).
+ */
+export const BACKUP_LATE_HOURS = 36;
 /** The script version that checks the Drive copy before a delete (tools/backup/backup.gs). An older one never causes a delete. */
 export const SCRIPT_V = 2;
 
@@ -99,12 +102,12 @@ export function deleteCheck(p, item, appSize) {
   return '';
 }
 
-/** How old the last backup is: { at (ms), days (whole days), late }. No backup known: late. */
+/** How old the last backup is: { at (ms), days (whole days), hours (2.103.0), late }. No backup known: late. */
 export function backupAge(at, now = Date.now()) {
   const t = ms(at);
-  if (!t) return { at: 0, days: null, late: true };
+  if (!t) return { at: 0, days: null, hours: null, late: true };
   const days = Math.floor(Math.max(0, now - t) / DAY);
-  return { at: t, days, late: now - t > BACKUP_LATE_DAYS * DAY };
+  return { at: t, days, hours: Math.floor(Math.max(0, now - t) / 36e5), late: now - t > BACKUP_LATE_HOURS * 36e5 };
 }
 
 /**

@@ -152,7 +152,8 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
   stats/moneyCheck                   2.31.0: the last nightly money check (nightcheck.js): { day, at, by, checks: [{ id, title, status: ok | fail |
                                      unchecked, count, items (record and BP numbers only, at most 50), note }], failed, unchecked, passed,
-                                     counts }. Full admins only (adminMoneyCheck); the log has one line a night
+                                     counts }. Full admins only (adminMoneyCheck); the log has one line a night. 2.103.0: the statement check also
+                                     keeps gap and sides { bankMore, appMore, explained }, in cents
   private/...                        Code hashes, wrong-code counters, number counters (never readable from any browser)
                                      2.29.0: private/limits/ip/{hash} (wrong tries from one internet address, a peppered hash of it; never the
                                      address), private/limits/joinip/{hash} (joins a day from one address), private/links/members/{bp} (the

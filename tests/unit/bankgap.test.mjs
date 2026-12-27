@@ -93,6 +93,9 @@ test('bank change − ledger change = Σ groups, exactly, on 300 random invented
     assert.strictEqual(g.appChange, N, `seed ${seed}: the ledger change (P-1000 is moved out of the statement by its correction)`);
     assert.strictEqual(g.apart, B - N, `seed ${seed}`);
     assert.strictEqual(g.sum, g.apart, `seed ${seed}: the groups add up to the gap exactly`);
+    // 2.103.0: the two sides and what is explained are the whole gap too, and neither side is ever below nothing.
+    assert.strictEqual(g.sides.bankMore - g.sides.appMore + g.sides.explained, g.apart, `seed ${seed}: the sides`);
+    assert.ok(g.sides.bankMore >= 0 && g.sides.appMore >= 0, `seed ${seed}`);
     assert.strictEqual(g.groups.reduce((t, x) => t + x.net, 0), g.apart, `seed ${seed}`);
     assert.strictEqual(g.toFix + g.explained, g.apart, `seed ${seed}`);
     // Every saved line is in exactly one group (or tied with nothing left over).
@@ -166,7 +169,11 @@ test('each kind of difference is in its own group, with plain words', () => {
   assert.strictEqual(back.groups.find((x) => x.id === 'undone').rows[0].undoneCopy, undefined, 'restored already: not again');
   assert.ok(FIX_GROUPS.includes('waiting') && !FIX_GROUPS.includes('app'));
   const h = headline(g);
-  assert.match(h.text, /^Bank R\d[\d,]*\.\d\d · App R\d[\d,]*\.\d\d · R\d[\d,]*\.\d\d to explain$/);
+  // 2.103.0: both sides. The bank has more: waiting 75, recorded by nobody 150, payer not known 75, undone 75, differs 15, money out in
+  // the app only 120, and the 75 of BP-0005's line and its payment cancel (one thing). The app has more: money out in the bank only 400,
+  // not seen 375. Spare (5), noted (12) and timing (75) are explained.
+  assert.deepStrictEqual(g.sides, { bankMore: 51000, appMore: 77500, explained: 9200 });
+  assert.strictEqual(h.text, 'The bank has R510.00 more, the app has R775.00 more · Bank R1,457.00 · App R1,630.00');
   assert.match(groupLines(g)[0], /^1 in the bank, waiting for your check \(R75\.00\)$/);
   assert.ok(!/INVENTED|PRINTING|Inventedsurname|Thandeka/.test(groupLines(g).join(' ')), 'the night check lines carry numbers only');
 });
@@ -177,7 +184,12 @@ test('the headline: green and exact when bank and app agree', () => {
   const g = bankGap({ statement, lines, entries: [ent(p)], payments: [p], ties: [{ key: lines[0].key, payNos: ['P-0001'], how: 'app' }] });
   assert.deepStrictEqual([g.apart, headline(g)], [0, { text: 'Bank and app agree (R0.00 apart)', ok: true, left: '' }]);
   assert.strictEqual(rands(3623882), 'R36,238.82');
-  assert.strictEqual(headline({ ...g, bank: 3623882, app: 3489452, apart: 134430, fixGroups: 3, okGroups: 6 }).text, 'Bank R36,238.82 · App R34,894.52 · R1,344.30 to explain');
+  const h = (x) => headline({ ...g, fixGroups: 3, okGroups: 6, ...x });
+  assert.strictEqual(h({ bank: 3623882, app: 3489452, apart: 134430, sides: { bankMore: 334430, appMore: 200000, explained: 0 } }).text, 'The bank has R3,344.30 more, the app has R2,000.00 more · Bank R36,238.82 · App R34,894.52');
+  // 2.103.0: nothing apart, but R1,000 each way: never "Bank and app agree".
+  assert.deepStrictEqual(h({ bank: 100000, app: 100000, apart: 0, sides: { bankMore: 100000, appMore: 100000, explained: 0 } }),
+    { text: 'The bank has R1,000.00 more, the app has R1,000.00 more · Bank R1,000.00 · App R1,000.00', ok: false, left: '6 of 9 groups explained' });
+  assert.strictEqual(h({ bank: 8000, app: 7500, apart: 500, fixGroups: 0, sides: { bankMore: 0, appMore: 0, explained: 500 } }).text, 'Bank R80.00 · App R75.00 · R5.00 apart, all explained');
 });
 
 test('statement save: lines that do not add up from opening to closing are refused; the good one is kept', () => {
@@ -198,13 +210,61 @@ test('the nightly statement check uses the same function: its items are the grou
   const data = { ledger: [ent(p)], statements: [st], bankStatements: [{ id: st.id, keys: lines.map((l) => l.key) }], bankLines: lines, statementLines: [{ key: lines[0].key, payNos: ['P-0001'] }],
     payments: [p], members: [], deposits: [], requests: [], others: [], payers: [] };
   const r = CHECKS.find((c) => c.id === 'statement').run(data);
-  assert.deepStrictEqual(r.items, ['2026-12-01 to 2026-12-20: the bank went up R250, the ledger up R75: R175 apart', '1 in the bank, member known, not recorded (R175.00)']);
-  assert.match(r.note, /Bank vs app: R175\.00 to explain/);
+  assert.deepStrictEqual(r.items, ['2026-12-01 to 2026-12-20: The bank has R175.00 more, the app has R0.00 more. The bank went up R250, the ledger up R75.', '1 in the bank, member known, not recorded (R175.00)']);
+  assert.match(r.note, /Bank vs app: The bank has R175\.00 more, the app has R0\.00 more/);
   // The gap in cents, for the calm To do row ("Bank vs app: R175.00 to explain" when it is the only thing).
   assert.strictEqual(r.gap, 17500);
+  assert.deepStrictEqual(r.sides, { bankMore: 17500, appMore: 0, explained: 0 });
   // The same answer as the screen.
   const g = bankGap({ statement: st, lines, entries: data.ledger, payments: data.payments, ties: data.statementLines });
   assert.strictEqual(g.apart, 17500);
+});
+
+/* ---------- 2.103.0: each side on its own ---------- */
+
+const nightRun = (rows, payments, { ties = [], entries = payments.map((p) => ent(p)), saved = true, statement: more = {} } = {}) => {
+  const { lines, statement } = build(rows), st = { ...statement, lines: saved ? lines.length : 0, ...more };
+  return CHECKS.find((c) => c.id === 'statement').run({ ledger: entries, statements: [st], bankStatements: saved ? [{ id: st.id, keys: lines.map((l) => l.key) }] : [], bankLines: saved ? lines : [],
+    statementLines: ties.map((t) => ({ ...t, key: lines[t.i].key })), payments, members: [], deposits: [], requests: [], others: [], payers: [] });
+};
+
+test('2.103.0: R1,000 in the bank only and R1,000 in the app only is not R0: the check fails and says both sides', () => {
+  const r = nightRun([['2026-12-05', 1000, 0, 0, 'PAYMENT RECEIVED BP0004']], [pay('P-0009', 'BP-0009', 1000, '2026-12-15')]);
+  assert.deepStrictEqual([r.gap, r.sides], [0, { bankMore: 100000, appMore: 100000, explained: 0 }]);
+  assert.strictEqual(r.items[0], '2026-12-01 to 2026-12-20: The bank has R1,000.00 more, the app has R1,000.00 more. The bank went up R1,000, the ledger up R1,000.');
+  assert.ok(r.items.length === 3, 'and every group to fix, by name');
+});
+
+test('2.103.0: R40 one way and R30 the other passes; R50 passes and one cent more does not', () => {
+  const one = (inn, app) => nightRun([['2026-12-05', inn, 0, 0, 'PAYMENT RECEIVED BP0004']], [pay('P-0009', 'BP-0009', app, '2026-12-15')]);
+  assert.deepStrictEqual([one(40, 30).items, one(40, 30).sides], [[], { bankMore: 4000, appMore: 3000, explained: 0 }]);
+  assert.deepStrictEqual(one(50, 45).items, []);
+  assert.strictEqual(one(50.01, 45).items.length, 3);
+  assert.strictEqual(one(45, 50.01).items.length, 3);
+});
+
+test('2.103.0: two rows of one group that go opposite ways are not taken off each other either', () => {
+  const p = [pay('P-0001', 'BP-0001', 75, '2026-12-02'), pay('P-0002', 'BP-0002', 1075, '2026-12-03')];
+  const r = nightRun([['2026-12-02', 1075, 0, 0, 'PAYMENT RECEIVED BP0001'], ['2026-12-03', 75, 0, 0, 'PAYMENT RECEIVED BP0002']], p, { ties: [{ i: 0, payNos: ['P-0001'] }, { i: 1, payNos: ['P-0002'] }] });
+  assert.deepStrictEqual([r.gap, r.sides.bankMore, r.sides.appMore], [0, 100000, 100000]);
+  assert.ok(r.items.length > 1);
+});
+
+test('2.103.0: a line and the payment it probably is count as one thing, on neither side', () => {
+  const r = nightRun([['2026-12-06', 750, 0, 0, 'PAYMENT RECEIVED BP0005']], [pay('P-0005', 'BP-0005', 750, '2026-12-05')]);
+  assert.deepStrictEqual([r.items, r.sides], [[], { bankMore: 0, appMore: 0, explained: 0 }]);
+});
+
+test('2.103.0: what failed before still fails: more than R50 apart, even when every line of it is explained', () => {
+  const r = nightRun([['2026-12-13', 290, 0, 0, 'INTEREST']], [], { ties: [{ i: 0, payNos: [], note: 'Bank interest' }] });
+  assert.deepStrictEqual(r.sides, { bankMore: 0, appMore: 0, explained: 29000 });
+  assert.deepStrictEqual(r.items, ['2026-12-01 to 2026-12-20: Each side is within R50, but they are R290.00 apart with the explained lines. The bank went up R290, the ledger up R0.']);
+});
+
+test('2.103.0: a statement with no saved lines keeps the old rule (one difference, within R50) and has no sides', () => {
+  const p = [pay('P-0009', 'BP-0009', 100, '2026-12-15')], far = nightRun([['2026-12-05', 400, 0, 0, 'X']], p, { saved: false }), near = nightRun([['2026-12-05', 140, 0, 0, 'X']], p, { saved: false });
+  assert.match(far.items[0], /the bank went up R400, the ledger up R100: R300 apart$/);
+  assert.deepStrictEqual([far.sides, near.items], [undefined, []]);
 });
 
 test('2.88.1: a payment moved to a cash deposit line up to R10 more: Bank vs app reads the R10 as the deposit fee kept, never a difference', () => {
