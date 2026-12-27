@@ -5,7 +5,8 @@ import { esc, R, first, nameCase, fmtWhen } from './format.js';
 import { S, full, $, sp, superAdmin, aloneNow, confirmOff } from './state.js';
 import { view, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard, notLoaded, stillHere, readFailed } from './shell.js';
 import { rejectBar, wireRejectBar } from './rejectmany.js'; // 2.91.1: Reject several (Payments to check, Possible doubles)
-import { askAmount, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn, withdrawSend } from './todoitems.js';
+import { LINES_ONCE, seenPlan, leftWords } from './lineask.js'; // 2.104.0
+import { askAmount, askBank, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, askClaudeBtn, withdrawSend } from './todoitems.js';
 import { foldSummary, warnChip } from './payhist.js';
 import { robotPayDiffs } from './robotread.js';
 import { amountStop } from './claim.js';
@@ -488,15 +489,21 @@ function seenToConfirm() {
 function seenWire() { const b = $('seen-go'); if (b) b.onclick = confirmSeen; }
 /** "Confirm the N on the statement": the statement decides. One by one on the server, with the usual 5-second undo first. */
 async function confirmSeen() {
-  const items = seenToConfirm(); if (!items.length || confirmOff()) return;
-  if (!(await askSure(`Confirm ${items.length} ${items.length === 1 ? 'payment' : 'payments'} that the bank statement shows: ${items.map((x) => x.no).join(', ')}?`, `Confirm ${items.length}`))) return;
+  let items = seenToConfirm(); if (!items.length || confirmOff()) return;
+  // 2.104.0: each needs its bank line: the one the statement check found goes with it; one without is left for its own card.
+  const asked = {};
+  try { for (let i = 0; i < items.length; i += LINES_ONCE) Object.assign(asked, ((await run('adminPayHistory', { nos: items.slice(i, i + LINES_ONCE).map((x) => x.no), lines: true }, 'Reading the bank lines…')) || {}).lines); } catch (e) { return toast(e); }
+  const plan = seenPlan(items, asked), more = new Map(plan.go.map((g) => [g.x.no, g.more]));
+  items = plan.go.map((g) => g.x);
+  if (!items.length) return toast(leftWords(plan.left), 'hint', { stay: true });
+  if (!(await askSure(`Confirm ${items.length} ${items.length === 1 ? 'payment' : 'payments'} that the bank statement shows: ${items.map((x) => x.no).join(', ')}?${plan.words ? ` ${plan.words}` : ''}`, `Confirm ${items.length}`))) return;
   const before = S.todo.payments.slice();
-  S.todo.payments = before.filter((x) => !items.includes(x)); renderTodo(); updateTitle();
+  S.todo.payments = before.filter((x) => !more.has(x.no)); renderTodo(); updateTitle();
   queueUndo(`Confirming ${items.length} ${items.length === 1 ? 'payment' : 'payments'}`,
     async () => {
       let ok = 0; const bad = [];
       for (const x of items) {
-        try { const r = await run('adminDecidePayment', { no: x.no, decision: 'confirmed' }, false); ok += 1; if (r && r.thanks) addThanks(r.thanks); } catch (e) { bad.push(`${x.no}: ${e.message}`); }
+        try { const r = await run('adminDecidePayment', { no: x.no, decision: 'confirmed', ...more.get(x.no) }, false); ok += 1; if (r && r.thanks) addThanks(r.thanks); } catch (e) { bad.push(`${x.no}: ${e.message}`); }
       }
       if (!bad.length) toast(`${ok} confirmed`, 'done');
       else { failNote(bad, `${ok} confirmed, ${bad.length} not done`); await loadTodo(); if ($('todolist')) renderTodo(); updateTitle(); }
@@ -660,8 +667,10 @@ export async function decidePay(i, d, onUndo) {
   if (d === 'confirmed' && !checkingNow(x)) {
     const amountWhy = await askAmount(x);
     if (amountWhy == null) { if ($('todolist')) renderTodo(); return; } // the slider goes back
+    const line = await askBank(x); // 2.104.0: its bank line, or why there is none
+    if (line == null) { if ($('todolist')) renderTodo(); return; }
     const at = againAt(x); if (at < 0) return;
-    return sendPay(at, d, onUndo, amountWhy ? { amountWhy } : {});
+    return sendPay(at, d, onUndo, { ...(amountWhy ? { amountWhy } : {}), ...line });
   }
   // 2.55.6: the reason the member reads, and a note for the admins if they like.
   if (d === 'rejected' && !checkingNow(x)) {
@@ -684,7 +693,7 @@ function againAt(x) {
   if (at < 0) { toast(goneWords(x.no), 'problem'); if ($('todolist')) renderTodo(); }
   return at;
 }
-/** more: { amountWhy } when confirming, { memberWhy, note } when rejecting. */
+/** more: { amountWhy, lineKey, noLineWhy } when confirming, { memberWhy, note } when rejecting. */
 function sendPay(i, d, onUndo, more = {}) {
   const x = S.todo.payments[i];
   // Another admin holds it: the server would refuse, so say so now and keep the card.

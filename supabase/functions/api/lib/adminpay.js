@@ -28,6 +28,7 @@ import { sameMoneyAs } from './undoneline.js';
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { confirmByBlock } from './confirmby.js'; // 2.103.0: for now only a super admin confirms payments
+import { linePre, lineInTx, afterLine } from './confirmline.js'; // 2.104.0: a confirm asks for the bank line
 import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a super admin Claude works for confirms its top-up, held responsible
 
 /* ---------------- payments ---------------- */
@@ -41,9 +42,11 @@ import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a sup
  * although the slip or its bank line shows another one (rules.amountStop); kept in the activity log only. override (2.85.2, the owner's
  * decision of 25 Dec 2026): { why, own }: a super admin confirms a top-up Claude suggested for them, held responsible (proposals.js
  * overrideBlock: a reason of at least 10 letters and the tick); only that one rule is lifted, kept on the payment and in the log.
+ * lineKey or noLineWhy (2.104.0, confirming only): the payment's bank line, tied in the same save, or why it has none, asked once a saved
+ * statement covers its paid date (claim.js bankStop, confirmline.js). A page that sends neither gets the sentence, and nothing is saved.
  */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override } = req.data || {};
+  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override, lineKey, noLineWhy } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
   // 2.103.0: "Who confirms payments" (confirmby.js). Every confirm of a payment to check, and of a top-up, comes through here.
@@ -80,6 +83,8 @@ export const adminDecidePayment = onCall(async (req) => {
   // 2.84.0, the re-review of #327: a top-up Claude proposed: the switch and who opened its bank line and slip (claim.js proposalTopUpBlock).
   const pctx = decision === 'confirmed' ? await proposalTopUpCtx(sid, p0.data()) : null;
   const proposedTopUp = p0.data().topUpOf && p0.data().topUp && p0.data().topUp.proposal ? p0.data() : null; // read once, before the save
+  // 2.104.0: what a saved statement asks of this payment, and the bank line chosen for it (confirmline.js).
+  const bank = decision === 'confirmed' ? await linePre(sid, p0.data(), String(lineKey || '')) : null;
   let thanks = null, decided = null;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -123,8 +128,11 @@ export const adminDecidePayment = onCall(async (req) => {
       const stops = rules.doubleStops(p, { ...ctx, member });
       if (stops.length) fail(rules.doubleStopText(p.no, stops));
     }
-    const wrong = decision === 'confirmed' ? rules.amountStop(p, lineAmount) : '';
+    const wrong = decision === 'confirmed' ? rules.amountStop(p, bank && bank.line ? bank.amountFor : lineAmount) : '';
     if (wrong && aWhy.length < 10) fail(`${wrong} Correct the amount, or say why it is right in at least 10 letters.`);
+    // 2.104.0: a saved statement covers the paid date: its bank line, or why there is none. Rejecting never asks.
+    const own = await lineInTx(tx, sid, p, bank, noLineWhy);
+    if (own.stop) fail(own.stop);
     if (copyOf) for (const d of lines) tx.update(db().doc(d.ref.path), { sameAs: copyOf.toUpperCase() });
     const upd = { status: decision, memberWhy: decision === 'rejected' ? memberWhy || '' : '', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
     if (decision === 'confirmed') {
@@ -245,16 +253,18 @@ export const adminDecidePayment = onCall(async (req) => {
     if (over) upd.override = over; // 2.85.2: who confirmed it as the admin Claude works for, and why (admins only)
     // 2.89.0: confirmed alone by a super admin (admins only: reads.js sends members a fixed list of fields). A mark from an earlier round goes.
     if (lifted) upd.alone = aloneMark(admin); else if (p.alone) upd.alone = null;
+    if (own.noLine) upd.noLine = own.noLine(admin); else if (decision === 'confirmed' && p.noLine) upd.noLine = null; // 2.104.0 (an earlier round's goes)
+    own.write(tx, admin, lifted);
     tx.update(pRef, upd);
     if (topUp) topUp.write(tx, admin); // 2.83.0: the bank line tied to the top-up too; the first payment has no open top-up any more
-    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : over ? overrideAction(admin.name) : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : over ? `: Claude suggested this top-up for them. Why: ${over.why}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}${p.topUpOf ? ` · top-up of ${p.topUpOf}${decision === 'confirmed' ? ', counted from now' : ''}` : ''}${lifted ? ` · ${ALONE_WORDS}` : ''}`, tx);
+    log(sid, admin, stuck ? 'Payment confirmed by the super admin (both admins had handled it)' : over ? overrideAction(admin.name) : decision === 'confirmed' ? 'Payment confirmed' : 'Payment rejected', `${p.no} ${bp} ${rand(p.amount)}${stuck ? ` (also handled by ${stuck}): ${sWhy}` : over ? `: Claude suggested this top-up for them. Why: ${over.why}` : why ? ': ' + why : ''}${wrong ? ` · amount kept: ${wrong} Why: ${aWhy}` : ''}${p.topUpOf ? ` · top-up of ${p.topUpOf}${decision === 'confirmed' ? ', counted from now' : ''}` : ''}${own.words ? ` · ${own.words}` : ''}${lifted ? ` · ${ALONE_WORDS}` : ''}`, tx);
     queueLearn(tx, sid, p.no, admin); // 2.78.0: a note only: what is learned from it, after the answer (afterpay.js)
     decided = p;
   });
   // 2.78.0: what the app only learns from the decision (the payer register and the payer memory, 2.27.2 and 2.59.0) runs after the
   // answer, so the admin does not wait for it. Everything about the money was saved above. afterpay.js keeps a failure as a fault,
   // and the nightly run does what was missed (the note queued in the transaction above).
-  if (decided) await afterAnswer(() => learnNow(sid, decided.no));
+  if (decided) await afterAnswer(async () => { await learnNow(sid, decided.no); await afterLine(sid, decided, bank); });
   if (proposedTopUp) await proposalTopUpDecided(sid, admin, proposedTopUp, decision); // 2.84.0: a top-up Claude proposed, rejected here: the proposal reads turned down
   return { ok: true, thanks };
 });

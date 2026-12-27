@@ -322,7 +322,10 @@ const actions = {
     admins: [{ name: 'Owner', d7: { decided: 9, medianMinutes: 42, takeovers: 0, reminders: 4 }, d30: { decided: 31, medianMinutes: 55, takeovers: 1, reminders: 12 } }, { name: 'Admin Two', d7: { decided: 6, medianMinutes: 130, takeovers: 1, reminders: 5 }, d30: { decided: 20, medianMinutes: 95, takeovers: 2, reminders: 9 } }],
     text: '*This week (19 to 25 Nov)*\n15 payments confirmed this week.\nOpen contributions: 1.\nL-0007: 1 day left to pay\nOn hold: 12 (2 new)\nPayments waiting: 3' },
   // 2.39.0: a payment's fold-out (lib/adminhistory.js): the warning counts, and one payment's history (made-up numbers only).
-  adminPayHistory: (d) => (Array.isArray(d.nos) ? { counts: Object.fromEntries(d.nos.map((n, i) => [n, i === 0 ? 2 : 0])) } : { no: d.no, bp: 'BP-0101',
+  // 2.104.0: bank: a saved statement covers the paid date, so the confirm asks for the bank line (not for P-0452: its slip's amount is asked).
+  adminPayHistory: (d) => (d.lines ? { lines: {} } : Array.isArray(d.nos) ? { counts: Object.fromEntries(d.nos.map((n, i) => [n, i === 0 ? 2 : 0])) } : { no: d.no, bp: 'BP-0101',
+    bank: d.no === 'P-0452' ? null : { stop: 'The statement to Mon, 30 Nov covers this date, but this payment has no bank line. Choose its line, or say why there is none.', to: '2026-11-30',
+      lines: [{ key: 'L00000000000000c1', d: '2026-11-25', amount: 65, desc: 'PAYMENT RECEIVED: BP0104 J NKOSI', says: 'names this member' }, { key: 'L00000000000000c2', d: '2026-11-26', amount: 70, desc: 'ATM CASH DEPOSIT TOWN', says: 'names nobody, R5 more (the cash deposit fee)' }] },
     warnings: d.no === 'P-0452' ? [{ kind: 'amount', no: 'P-0440', text: 'R150 confirmed, paid 3 days before (P-0440)' }, { kind: 'credit', text: 'R150 credit added by hand 1 day after ("Advance payment")' }] : [],
     payments: [{ no: d.no, paidOn: '2026-11-25', receivedAt: '2026-11-25T09:12:00Z', amount: 150, status: 'waiting', paid: ['L-0007'], credit: 75, here: true },
       { no: 'P-0440', paidOn: '2026-11-22', receivedAt: '2026-11-22T10:00:00Z', amount: 150, status: 'confirmed', paid: ['L-0006'], credit: 75 },

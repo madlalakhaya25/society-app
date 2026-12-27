@@ -5,7 +5,7 @@
 // only) shows the ones a person should look at, with the usual Put back and Move (the same approvals as always).
 // A one-tap tie is listed when all of these hold:
 //   - it ties one bank line to one confirmed payment, and was made by a person with one tap (no "how": not the app, not two admins,
-//     not a split or a group, not Claude);
+//     not a split or a group, not Claude); 2.104.0: also one chosen by the admin who confirmed the payment (how 'confirm', confirmline.js);
 //   - another money-in bank line names that payment's member (their BP number and no other), on the payment's own paid date, for
 //     exactly its amount (or R5 more on a cash deposit);
 //   - that other line is free, or tied to something else (not to this payment);
@@ -43,7 +43,7 @@ export function tiesToLook({ lines = [], ties = [], payments = [], recorded = ne
   }
   const out = [];
   for (const t of ties) {
-    if (!t || !/^L/.test(String(t.key)) || t.how || t.robot || (t.payNos || []).length !== 1) continue;
+    if (!t || !/^L/.test(String(t.key)) || (t.how && t.how !== 'confirm') || t.robot || (t.payNos || []).length !== 1) continue;
     const p = byNo.get(t.payNos[0]), old = byKey.get(t.key);
     if (!p || p.status !== 'confirmed' || !old || !p.bp || !p.paidOn) continue;
     const oldNames = bpsOf(old).length === 1 && bpsOf(old)[0] === p.bp;

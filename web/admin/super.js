@@ -16,6 +16,7 @@ import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
 import { aloneOn, ownKnown } from './alone.js';
 import { superOnly, stuckWarn } from './confirmby.js'; // 2.103.0: who confirms payments
+import { noLineStop } from './claim.js'; // 2.104.0
 import { offWhy } from './superwhy.js'; // the quick wins: why a fix is off
 import { pickHtml, pickWire, topUpWhy } from './fixpick.js'; // tidier screens part 2: what is wrong first, one tool
 import { backWay, backOff } from './bringback.js'; // 2.93.0: one Bring it back (Re-open or Restore)
@@ -199,6 +200,7 @@ export function superWire(bp, pays, again, m = null) {
     let r; try { r = await run('adminRestorePayment', { ...args, dryRun: true }, 'Checking…'); } catch (e) { return toast(e); }
     if (r.dry.proof.error) { toast(r.dry.proof.error, 'problem'); return (r.dry.proof.needsTick && !args.slipShowsAll ? $('su-full') : reasonEl('su-r')).focus(); }
     if (!(await askRestore(r.dry))) return;
+    if (r.dry.noLine) { const w = await askNoLine(r.dry); if (w == null) return; args.noLineWhy = w; }
     run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'done'); again(); }, (e) => toast(e));
   };
 }
@@ -222,6 +224,14 @@ export function askRestore(d) {
     const done = (v) => { box.remove(); resolve(v); };
     box.querySelector('#ask-ok').onclick = () => done(true); box.querySelector('#ask-no').onclick = () => done(false);
   });
+}
+
+/** 2.104.0: a restore the slip alone shows, on days a saved statement covers: why there is no bank line. Resolves to the words, or null. */
+export async function askNoLine(d) {
+  const w = await askText(`No bank line for ${d.no}: say why`, { label: `${d.noLine} At least 10 letters (kept on the payment and in the log)`, ok: 'Send for approval' });
+  if (w == null) return null;
+  const bad = noLineStop(w); if (bad) { toast(`${bad} Nothing was sent.`, 'hint'); return null; }
+  return w.trim();
 }
 
 /** Ask for the earlier part amounts that must be checked before a closed-payment undo can be previewed. */

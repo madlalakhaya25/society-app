@@ -2,6 +2,8 @@
 // 2.39.0: what an admin checking a payment sees in its fold-out (To do > Payments to check), and "Robot, read this".
 //   adminPayHistory   { no, all? }: the member's payment history, credit, what they owe and the warnings for that payment, read
 //                     only when the fold-out opens. { nos }: only how many warnings each payment has (for the closed fold-outs).
+//                     2.104.0: bank: what a confirm asks about its bank line, with the lines to choose from (confirmline.js). { nos, lines }:
+//                     the same for several payments, for "Confirm the N on the statement".
 //   adminRobotAsk     { no }: put the payment's slip first in the robot's list for its next run (robotAsk). The app never calls an AI
 //                     service and holds no key for one: Claude reads it when the owner runs "robot, read today's slips".
 // Full admins only (they are the admins who check payments; limited admins never see payments), never Claude. Reads only, apart
@@ -12,6 +14,7 @@ import * as codes from './codes.js';
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { mergeHistory } from './credits.js';
+import { lineAsk, linesAsked } from './confirmline.js'; // 2.104.0: the bank line a confirm asks for
 import { payWarnings, tiedLines, historyOf, robotAskBlock, NEAR_DAYS } from './payhistory.js';
 
 /** The most payments one { nos } call counts warnings for (To do shows the oldest first). */
@@ -80,16 +83,18 @@ async function warningsFor(sid, p, ev, member) {
 
 /**
  * Full admins: the fold-out of one payment ({ no, all }) or the warning counts of several ({ nos }). Only what the card shows: no
- * member's name, cellphone, ID, family, file, email or what Claude read (the card already has those it may show).
+ * member's name, cellphone, ID, family, file, email or what Claude read (the card already has those it may show). 2.104.0: except the words
+ * of the bank lines offered (bank.lines), as Bank vs app shows them to full admins: the admin compares them with the slip.
  */
 export const adminPayHistory = onCall(async (req) => {
-  const { sid, no, nos, all } = req.data || {};
+  const { sid, no, nos, all, lines } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
   const pRef = (n) => db().doc(`societies/${sid}/payments/${n}`);
   if (Array.isArray(nos)) {
     const list = [...new Set(nos.map(String).filter((n) => NO.test(n)))].slice(0, COUNT_MAX);
     if (!list.length) return { counts: {} };
     const ps = (await db().getAll(...list.map(pRef))).filter((g) => g.exists).map((g) => g.data());
+    if (lines === true) return { lines: await linesAsked(sid, ps) };
     const ev = await manyEvidence(sid, ps);
     const bps = [...new Set(ps.map((x) => x.bp).filter(Boolean))];
     const members = bps.length ? Object.fromEntries((await db().getAll(...bps.map((b) => db().doc(`societies/${sid}/members/${b}`)))).filter((m) => m.exists).map((m) => [m.data().bp, m.data()])) : {};
@@ -106,11 +111,11 @@ export const adminPayHistory = onCall(async (req) => {
     oneEvidence(sid, p),
     db().collection(`societies/${sid}/calls`).where('open', '==', true).get().then((s) => s.docs.map((d) => ({ id: d.id, ...d.data() }))),
   ]);
-  const warnings = await warningsFor(sid, p, ev, m);
+  const [warnings, bank] = await Promise.all([warningsFor(sid, p, ev, m), lineAsk(sid, p)]);
   const credits = mergeHistory(m.creditLog || [], ev.credits);
   // What they owe on the member's record now, before this payment is confirmed (the items it is for are still owed).
   const owes = rules.owedItems(society, m, calls, []);
-  return { no: p.no, bp: B, warnings: warnings.map(({ kind, text, no: n }) => ({ kind, text, ...(n ? { no: n } : {}) })), ...historyOf(p, { member: m, pays: ev.pays, credits, owes }, all === true) };
+  return { no: p.no, bp: B, bank, warnings: warnings.map(({ kind, text, no: n }) => ({ kind, text, ...(n ? { no: n } : {}) })), ...historyOf(p, { member: m, pays: ev.pays, credits, owes }, all === true) };
 });
 
 /**

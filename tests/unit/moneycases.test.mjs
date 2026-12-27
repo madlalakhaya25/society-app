@@ -40,18 +40,19 @@ test('case 1, one slip recorded by two admins: the later payment waits as a poss
   assert.deepStrictEqual([refs(at('likely')), refs(at('notSeen'))], [['P-9001'], ['P-9002']]);
 });
 
-test('case 1, the second admin typed another date days later: nothing stops the copy, and the same money counts twice', async () => {
-  // Confirming without a bank line changes with WO-04 (the todo below).
+test('case 1, the second admin typed another date days later: the double check does not see the copy; only a typed reason lets it count twice', async () => {
+  // Until 2.104.0 nothing stopped it: both were confirmed with no question.
   const k = cases.oneSlipTwice({ status: 'to-check', typed: '2026-11-14' }), docs = store(k);
   assert.deepStrictEqual(stops(k, 'P-9002'), [], 'received more than 3 days apart, and another paid date');
-  await confirm('two', 'P-9001');
-  await confirm('three', 'P-9002');
+  await confirm('two', 'P-9001', { lineKey: k.lines[0].key });
+  await assert.rejects(confirm('three', 'P-9002'), /has no bank line/);
+  await confirm('three', 'P-9002', { noLineWhy: 'the member says it was paid twice' });
   assert.deepStrictEqual([who(docs, 'BP-9001').calls, who(docs, 'BP-9001').credit, moneyIn(docs)], [{ 'L-9001': 'paid' }, 75, 150], 'R75 in the bank, R150 in the app: the copy became money paid ahead');
   const { g, at } = gapOf(fromStore(docs, k));
-  assert.deepStrictEqual([g.apart, refs(at('notSeen'))], [-7500, ['P-9002']], 'only the statement shows it');
+  assert.deepStrictEqual([g.apart, refs(at('notSeen'))], [-7500, ['P-9002']], 'and the statement still shows it');
 });
 
-later('WO-04', 'case 1 wanted: the first payment takes the bank line, and the copy cannot be confirmed without one', async () => {
+test('case 1, the first payment takes the bank line, and the copy cannot be confirmed without one', async () => {
   const k = cases.oneSlipTwice({ status: 'to-check', typed: '2026-11-14' }), docs = store(k);
   await confirm('two', 'P-9001', { lineKey: k.lines[0].key });
   assert.ok(hasLine(docs, 'P-9001'), 'tied in the same save');
@@ -66,7 +67,7 @@ test('case 2, two real payments on one day at different times stay two payments:
   const k = cases.twoReal({ status: 'to-check' }), docs = store(k), [a, b] = k.payments;
   assert.deepStrictEqual(rules.sameSlip(b.no, b.proofRead, [a]), [], 'another time on the slip: not the same slip');
   assert.deepStrictEqual([stops(k, 'P-9003'), stops(k, 'P-9004')], [[], [['P-9003', 'double']]], 'it is asked once, as a possible double, and never as the same slip or file');
-  // Each with its own bank line: today the confirm does not read lineKey, and with WO-04 it must still say yes to both.
+  // Each with its own bank line (2.104.0).
   await confirm('one', 'P-9003', { lineKey: k.lines[0].key });
   await assert.rejects(confirm('one', 'P-9004', { lineKey: k.lines[1].key }), /P-9004 may be the same money as P-9003/);
   assert.strictEqual(payIn(docs, 'P-9004').status, 'to-check', 'it waits: it is not rejected');
@@ -103,7 +104,7 @@ test('case 3, before the tie the app offers the line to the right member, but an
   assert.deepStrictEqual([r.asked, r.waiting, r.refused], [1, true, []], 'the reference on the line is not checked; only the second admin can see it');
 });
 
-later('WO-04', "case 3 wanted: a line whose reference names another member is refused when it is chosen at confirm", async () => {
+test("case 3, a line whose reference names another member is refused when it is chosen at confirm", async () => {
   const k = cases.wrongLine({ tied: false, status: 'to-check' }), docs = store(k);
   await assert.rejects(confirm('one', 'P-9005', { lineKey: k.lines[0].key }), /another member|BP-9004/);
   assert.deepStrictEqual([payIn(docs, 'P-9005').status, hasLine(docs, 'P-9005')], ['to-check', false]);
@@ -132,7 +133,7 @@ test('case 4, recording the deposit after the hand credit is not stopped: only t
 });
 
 /* ---------------- 5. a slip that shows another bank account ---------------- */
-// No todo: no order changes the account check itself. The money never came, so WO-04 (case 8) will ask about it.
+// No todo: no order changes the account check itself. The money never came, so the confirm asks about it (case 8).
 
 test('case 5, a slip that shows another bank account: a note on the card, never a stop; the statement shows no line', async () => {
   const k = cases.otherAccount({ status: 'to-check' }), docs = store(k, { bank: { accountNumber: '9001002222' } });
@@ -186,26 +187,22 @@ test('case 7, one deposit of three joining fees: not matched by the app; tied to
 
 /* ---------------- 8. a confirmed payment with no line in a statement that covers its date ---------------- */
 
-test('case 8, no bank line although the statement covers the date: shown as not seen in the bank, and only after it is confirmed', async () => {
+test('case 8, no bank line although the statement covers the date: once confirmed it is shown as not seen in the bank', () => {
   const k = cases.noLine(), { g, groups, at } = gapOf(k);
   assert.deepStrictEqual([g.apart, groups], [-7500, { notSeen: -7500 }]);
   assert.deepStrictEqual(at('notSeen').map((r) => [r.refs, r.why]), [[['P-9013'], 'No bank line found']]);
   const seen = notSeenInBank({ payments: k.payments, statementLines: k.ties, deposits: [], statements: [{ from: FROM, to: TO }] }, Date.parse('2026-12-20'));
   assert.match(JSON.stringify(seen), /P-9013/, 'the nightly money check lists it too');
   assert.deepStrictEqual(stops(k, 'P-9013'), []);
-  // Today the confirm does not ask about the bank. WO-04 changes this part (the todo below).
-  const docs = store(cases.noLine({ status: 'to-check' }));
-  await confirm('one', 'P-9013');
-  assert.deepStrictEqual([payIn(docs, 'P-9013').status, who(docs, 'BP-9011').calls], ['confirmed', { 'L-9001': 'paid' }]);
 });
 
-test('case 8, paid in the last 3 days of the statement: confirmed with no question, today and after WO-04 (the bank may show it later)', async () => {
+test('case 8, paid in the last 3 days of the statement: confirmed with no question (the bank may show it later)', async () => {
   const docs = store(cases.noLine({ day: '2026-11-29', status: 'to-check' }));
   await confirm('one', 'P-9013');
   assert.strictEqual(payIn(docs, 'P-9013').status, 'confirmed');
 });
 
-later('WO-04', 'case 8 wanted: the confirm asks for the bank line, or a reason of 10 letters that is kept on the payment', async () => {
+test('case 8, the confirm asks for the bank line, or a reason of 10 letters that is kept on the payment', async () => {
   const k = cases.noLine({ status: 'to-check' }), docs = store(k);
   await assert.rejects(confirm('one', 'P-9013'), /has no bank line/);
   await assert.rejects(confirm('one', 'P-9013', { noLineWhy: 'too short' }), 'fewer than 10 letters');
@@ -216,7 +213,7 @@ later('WO-04', 'case 8 wanted: the confirm asks for the bank line, or a reason o
   assert.deepStrictEqual(refs(gapOf(fromStore(docs, k)).at('notSeen')), ['P-9013'], 'still not seen in the bank: the reason hides nothing');
 });
 
-later('WO-04', 'case 8 wanted: rejecting never needs a bank line, while confirming does', async () => {
+test('case 8, rejecting never needs a bank line, while confirming does', async () => {
   const docs = store(cases.noLine({ status: 'to-check' }));
   await assert.rejects(confirm('one', 'P-9013'), /has no bank line/);
   await adminDecidePayment(as('one', { no: 'P-9013', decision: 'rejected', memberWhy: 'bank' }));

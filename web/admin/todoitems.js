@@ -37,6 +37,7 @@ import { requestButtons, checkWords, tooManyAfter, TOO_MANY } from './adminux.js
 import { kinAsk } from './kin.js';
 import { leftAsk } from './leftundo.js';
 import { stopAsk, stopBox, stopDone, stoppedNote } from './callstop.js';
+import { askLine, asksLine } from './lineask.js'; // 2.104.0
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
@@ -510,7 +511,8 @@ export async function superConfirm(i) {
   if (why == null) return;
   if (why.trim().length < 10) return toast('Say why, in at least 10 letters.', 'hint');
   const amountWhy = await askAmount(x); if (amountWhy == null) return;
-  try { await confirmNow(x, { superWhy: why.trim(), ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`, 'done'); } catch (e) { toast(e); }
+  const line = await askBank(x); if (line == null) return;
+  try { await confirmNow(x, { superWhy: why.trim(), ...(amountWhy ? { amountWhy } : {}), ...line }, 'Confirming…'); toast(`${x.no} confirmed`, 'done'); } catch (e) { toast(e); }
   await loadTodo(); renderTodo();
 }
 /**
@@ -524,7 +526,8 @@ export async function bossConfirm(i) {
   if (why == null) return;
   const bad = overrideProblem(why, true); if (bad) return toast(bad, 'hint');
   const amountWhy = await askAmount(x); if (amountWhy == null) return;
-  try { await confirmNow(x, { override: { why: why.trim(), own: true }, ...(amountWhy ? { amountWhy } : {}) }, 'Confirming…'); toast(`${x.no} confirmed`, 'done'); } catch (e) { toast(e); }
+  const line = await askBank(x); if (line == null) return;
+  try { await confirmNow(x, { override: { why: why.trim(), own: true }, ...(amountWhy ? { amountWhy } : {}), ...line }, 'Confirming…'); toast(`${x.no} confirmed`, 'done'); } catch (e) { toast(e); }
   await loadTodo(); renderTodo();
 }
 /**
@@ -538,7 +541,17 @@ export async function askAmount(x, said = '') {
   if (why.trim().length < 10) { toast('Say why, in at least 10 letters. Nothing was confirmed.', 'hint'); return null; }
   return why.trim();
 }
-/** Confirm on the server; when it finds another amount this page did not know of (the bank line), ask why and send it once more. */
+/**
+ * 2.104.0: a saved statement covers the paid date and the payment has no bank line (lineask.js): its line, or why there is none. From the
+ * payment's history when it was read (bank); said: the server asked, so the lines are read now. Resolves to { lineKey }, { noLineWhy }, {}
+ * when nothing is asked, or null when the admin stops.
+ */
+export async function askBank(x, said = '') {
+  let b = (((S.hist || {})[x.no] || {}).data || {}).bank || null;
+  if (said) b = (await run('adminPayHistory', { no: x.no }, 'Reading the bank lines…')).bank || { stop: said, lines: [] };
+  return b ? askLine(x, b) : {};
+}
+/** Confirm on the server; when it asks something this page did not know of (another amount, the bank line), ask and send it once more. */
 export async function confirmNow(x, more = {}, busyText = false) {
   try { return await run('adminDecidePayment', { no: x.no, decision: 'confirmed', ...more }, busyText); } catch (e) {
     // 2.83.0, the review of #326: a top-up with credit added by hand that day for the same difference: the admin says it is not the same money.
@@ -546,10 +559,14 @@ export async function confirmNow(x, more = {}, busyText = false) {
       if (!await askSure(`${e.message}`, 'It is not the same money: confirm')) throw e;
       return confirmNow(x, { ...more, handOk: true }, busyText);
     }
+    if (asksLine(e.message) && !more.lineKey && !more.noLineWhy) {
+      const line = await askBank(x, e.message); if (!line) throw e;
+      return confirmNow(x, { ...more, ...line }, busyText);
+    }
     const m = String(e.message).match(/^(.*) Correct the amount, or say why it is right/);
     if (!m || more.amountWhy) throw e;
     const amountWhy = await askAmount(x, m[1]); if (!amountWhy) throw e;
-    return run('adminDecidePayment', { no: x.no, decision: 'confirmed', ...more, amountWhy }, busyText);
+    return confirmNow(x, { ...more, amountWhy }, busyText);
   }
 }
 /** The owner takes a payment over from another admin, with a reason (logged on the server). */

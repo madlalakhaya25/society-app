@@ -63,7 +63,7 @@ const societyOf = async (sid) => (await db().doc(S(sid)).get()).data() || {};
  * The payer register, the members' names and cellphone numbers, and the payer memory (for the matching only; never sent to Claude, never
  * in a tie, a reason or a log).
  */
-async function people(sid) {
+export async function people(sid) {
   const [payers, roster, memory] = await Promise.all([all(sid, 'payers', 'id').catch(() => []), db().doc(`${S(sid)}/stats/roster`).get().then((d) => (d.data() || {}).list || []), loadMemory(sid)]);
   return { payers: payers.filter((p) => p && !p.removed), people: roster.map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' })), memory };
 }
@@ -87,7 +87,7 @@ export async function tieFacts(sid) {
 /** 2.72.0: the cash batches not tied yet and not deleted (cashBatches/{CB-…}), as batchMatch takes them. */
 export const openBatches = (f) => (f.batches || []).filter((b) => b && b.status === 'open').map((b) => ({ no: b.no, payNos: b.payNos || [], total: cents(b.total), day: b.day }));
 /** The free money-in lines (no tie, no note, not recorded, not parked). */
-const freeLines = (f) => f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key) && !l.park && !handTied(l));
+export const freeLines = (f) => f.lines.filter((l) => cents(l.in) > 0 && !f.tied.has(l.key) && !f.viaDeposit.has(l.key) && !l.park && !handTied(l));
 /** 2.72.0: which free lines are which cash batches (cashBatch.js). A line put back is never tied by the app again. */
 export function batchNow(f) {
   const status = new Map(f.payments.map((p) => [p.no, p.status]));
@@ -112,7 +112,7 @@ export async function matchNow(sid, f) {
  * Why a line cannot be tied to these payments now, or '' (read in the transaction that ties it): it has a tie or a note already, or a
  * deposit recorded from it is another payment (its old id, or its lineKey).
  */
-async function lineBusy(sid, tx, line, payNos) {
+export async function lineBusy(sid, tx, line, payNos) {
   // 2.85.0: the saved line itself too: a line tied to money added by hand (tieHandMoney) is used.
   const refs = [db().doc(`${S(sid)}/statementLines/${line.key}`), db().doc(`${S(sid)}/bankLines/${line.key}`)];
   const old = await depositId(line);

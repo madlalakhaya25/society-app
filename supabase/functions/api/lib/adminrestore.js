@@ -6,6 +6,9 @@
 // (restore.js restoreProof). The payment is confirmed again with the time it reached the app and the paid date it had; its money is
 // applied as of now as a confirmation applies it; holds this money would have prevented are put right (restore.js restorePlan); a
 // new ledger entry is added (pay-P-…-r2: entries are never changed); the bank line is tied to it. Claude (the robot) can do none of it.
+// 2.104.0: a restore confirms the payment again, so it answers for its bank line as every confirm does (claim.js bankStop): when the money
+// is shown by the slip alone, and a saved statement covers the paid date, the super admin also says why there is no bank line (noLineWhy,
+// kept on the payment as noLine). To use a line instead, two admins tie it to the pair first: the restore then takes it.
 // 2.39.1: the restore reads all of the member's payments, so every later hold is checked again with all her money (holdchain.js).
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -14,6 +17,7 @@ import { log, withMember, notOwnBp } from './adminauth.js';
 import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix } from './fixes.js';
 import * as restore from './restore.js';
+import { coveredBy, cleanNoLine } from './confirmline.js'; // 2.104.0
 
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
@@ -25,23 +29,41 @@ const S = (sid) => `societies/${sid}`;
  * (the asker sees it before sending): { dry: { no, bp, amount, pair, receivedAt, paidOn, items, paid, credit, creditNow, holds,
  * proof: { how, words, total, needsTick? } } }. Otherwise the reason (at least 3 letters) and, when the app cannot show the money of
  * both on a bank line or the slip, slipShowsAll: true with the slip's amount named in the reason. Nothing changes until a different
- * full admin approves it. Never for the super admin's own membership.
+ * full admin approves it. Never for the super admin's own membership. noLineWhy (2.104.0): see the top; the dry run says when it is
+ * needed (dry.noLine: the sentence).
  */
 export const adminRestorePayment = onCall(async (req) => {
-  const { sid, no, reason, slipShowsAll, dryRun } = req.data || {};
+  const { sid, no, reason, slipShowsAll, noLineWhy, dryRun } = req.data || {};
   const { admin, society } = await asSuper(req, sid);
   const n = payNo(no);
   const f = await restoreFacts(sid, n);
   notOwnBp(admin, f.b.bp, 'a change to its payments');
   const ticked = slipShowsAll === true;
   const dry = dryPlan(f, society, { ticked, reason: String(reason || '') });
-  if (dryRun) return { ok: true, dry };
+  const asked = noLineAsk(f, dry.proof);
+  if (dryRun) return { ok: true, dry: { ...dry, ...(asked ? { noLine: asked } : {}) } };
   const why = reasonOf(reason);
   if (dry.proof.error) fail(dry.proof.error);
-  const r = await askFix(sid, admin, { kind: 'restorePayment', data: { no: n, reason: why, slipShowsAll: ticked }, key: n, bp: f.b.bp, reason: why, summary: summaryOf(dry) });
+  const noLine = asked ? noLineOf(asked, noLineWhy) : '';
+  const r = await askFix(sid, admin, { kind: 'restorePayment', data: { no: n, reason: why, slipShowsAll: ticked, ...(noLine ? { noLineWhy: noLine } : {}) }, key: n, bp: f.b.bp, reason: why, summary: `${summaryOf(dry)}${noLine ? ` · no bank line: ${noLine}` : ''}` });
   return { ...r, dry };
 });
 registerFix('restorePayment', { label: 'Restore a payment undone by mistake', run: (sid, admin, society, d) => restorePayment(sid, admin, society, d) });
+
+/** 2.104.0: what a restore must say about the bank line, or '' (its proof is a bank line, or no saved statement covers its paid date). */
+function noLineAsk(f, proof) {
+  if (proof.error || proof.how === 'bank') return '';
+  const stop = rules.bankStop(f.b, { covered: f.covered });
+  return stop && `${stop} To choose its line, tie it to ${f.a.no} in Bank and fixes first (two admins).`;
+}
+/** The reason typed for it, or a refusal. */
+function noLineOf(asked, why) {
+  const text = cleanNoLine(why);
+  if (!text) fail(asked);
+  const short = rules.noLineStop(text);
+  if (short) fail(short);
+  return text;
+}
 
 /** The payment, its pair, the bank lines tied to either, the payments on those lines and every contribution. */
 async function restoreFacts(sid, no) {
@@ -67,7 +89,7 @@ async function restoreFacts(sid, no) {
   if (!member) fail('Member not found.');
   // 2.39.1: all her payments, so the later holds are checked again with all her money (holdchain.js).
   const mine = await ledger.allData(db().collection(`${S(sid)}/payments`).where('bp', '==', b.bp), 'no', 'payments');
-  return { a, b, aRef, bRef, ties, payments, calls, member, mine };
+  return { a, b, aRef, bRef, ties, payments, calls, member, mine, covered: await coveredBy(sid, b) };
 }
 
 /** What restoring would do, worked out on a copy of the member (nothing saved). */
@@ -97,7 +119,7 @@ function summaryOf(d) {
  * checked again in the member's transaction, with the payment, its pair and the bank lines read in it. Returns { ok, no, restored,
  * paid, credit, holds, proof, requests } (requests: open support requests whose hold stop changed).
  */
-export async function restorePayment(sid, admin, society, { no, reason, slipShowsAll } = {}) {
+export async function restorePayment(sid, admin, society, { no, reason, slipShowsAll, noLineWhy } = {}) {
   const n = payNo(no), why = reasonOf(reason);
   const f = await restoreFacts(sid, n);
   notOwnBp(admin, f.b.bp, 'a change to its payments');
@@ -118,6 +140,7 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
     otherNos.forEach((x, i) => { const p = rest[f.ties.length + i].data(); if (p) payments[x] = p; });
     const proof = restore.restoreProof(a, b, ties, payments, { ticked: slipShowsAll === true, reason: why });
     if (proof.error) fail(proof.error);
+    const asked = noLineAsk(f, proof), noLine = asked ? noLineOf(asked, noLineWhy) : ''; // 2.104.0: asked before the statement was saved: ask again
     // Her payments as read before, with the pair and this payment as they are now (read in this transaction).
     const mine = f.mine.filter((p) => p.no !== a.no && p.no !== b.no).concat([a, b]);
     const plan = restore.restorePlan(m, b, { calls: f.calls, society, at, by: admin.name, payments: mine });
@@ -132,7 +155,7 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
     const next = { ...b, round: round + 1, items: plan.items, applied: plan.applied };
     tx.update(f.bRef, {
       status: 'confirmed', round: round + 1, items: plan.items, applied: plan.applied, decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: at,
-      earlier: (Array.isArray(b.earlier) ? b.earlier : []).concat([ended]), undonePair: null, restored,
+      earlier: (Array.isArray(b.earlier) ? b.earlier : []).concat([ended]), undonePair: null, restored, ...(noLine || b.noLine ? { noLine: noLine ? { why: noLine, by: restored.by, byEmail: admin.email, to: f.covered, at } : null } : {}),
       fixes: keep(b.fixes, { what: 'restored', was: 'undone', now: 'confirmed', reason: why, by: admin.name, byEmail: admin.email, at }),
       checks: [b.checks || '', say].filter(Boolean).join('; '), ...(plan.byCredit.length ? { paidByCredit: plan.byCredit } : {}),
     });
@@ -152,7 +175,7 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
       ...(d0 && d0.robotNote ? { robotNote: d0.robotNote } : {}) });
     const paid = plan.applied.paid.concat(plan.byCredit);
     log(sid, admin, 'Restored a payment undone by mistake', `${n} ${b.bp} ${rand(b.amount)} (undone as a copy of ${a.no}): ${why}. Confirmed again from ${rules.saShort(rules.whenMs(b.receivedAt), true)}, paid ${b.paidOn || 'no date'}`
-      + `${paid.length ? ' · pays ' + paid.join(', ') : ''}${plan.applied.credit > 0 ? ` · ${rand(plan.applied.credit)} paid ahead` : ''} · proof: ${words}`, tx);
+      + `${paid.length ? ' · pays ' + paid.join(', ') : ''}${plan.applied.credit > 0 ? ` · ${rand(plan.applied.credit)} paid ahead` : ''} · proof: ${words}${noLine ? ` · no bank line on the statement to ${f.covered}. Why: ${noLine}` : ''}`, tx);
     for (const h of plan.holds) {
       if (h.how === 'stays') continue;
       log(sid, admin, 'Support hold put right after a restore', `${b.bp}: ${[h.callId, ...(h.also || [])].join(', ')}${h.current ? ' (current hold)' : ''}, on hold from ${rules.saShort(rules.whenMs(h.since), true)}: `

@@ -347,6 +347,13 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
   (`payhistory.payWarnings`: the same amount within 7 days of the paid date, the same slip, credit of the same amount added by hand
   within 7 days, a bank line also tied to another payment; rejected payments never count), or with `nos` only how many warnings each
   has. Numbers, dates, amounts and statuses only. Nothing is saved, and a warning never stops a confirm.
+- **The bank line at the confirm (2.104.0, claim.js `bankStop`, confirmline.js).** A saved statement (with its lines) covers a payment when it runs
+  from the paid date or before to at least 3 days after it. Then every confirm (`adminDecidePayment`: To do, "Confirm the N on the statement", a
+  top-up in Approvals; and a restore shown by the slip alone) needs the payment's bank line or a reason: `lineKey` ties the line in the same
+  transaction (`statementLines/{key}` with `how: 'confirm'`, `alone: true` when a super admin confirmed alone; a free line, at most R5 more, at most
+  7 days away, never one that names another member, was put back from this payment, or waits in a tie), or `noLineWhy` (at least 10 letters,
+  `payments.noLine`). `adminPayHistory` gives the free lines to choose from (`bank`), or with `nos` and `lines: true` the one certain line of each.
+  Never asked: cash handed to an admin, a payment with a line already, a date no statement covers, a reject.
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -359,6 +366,7 @@ git. With no hash set, robot access is off. The local test stack (only) accepts 
 | doubleChecks.linked | map | 2.102.0: `{ from, to }`, with `decision: 'linked'`. |
 | bankLines.suggest.from | string | `'check'` (the money check) or, 2.102.0, `'admin'`: an admin said the line is a payment that waits (`adminLineIsPayment`). |
 | doubleChecks.robotNote | map | Claude's note on a pair: `{ text (up to 400 characters), verdict: 'same-money' \| 'both-real' \| 'unsure', at, robot, by }`. Advice only: a record with no `decision` leaves the pair open and frees no payment (`confirmgate.decided` reads `decision: 'both-real'` only). Kept when an admin then decides the pair. |
+| payments.noLine | map | 2.104.0: a saved statement covers the paid date, and the admin who confirmed it said why there is no bank line: `{ why, by, at }` (on a restore: who asked, with `byEmail`). The bank check still lists the payment under not seen. Only admins see it. |
 | payments.payerCheck | map | 2.26.0: the payer register's word on a payment, saved when it was recorded from a bank line or Claude read its slip: `{ known, suggest: [BP numbers the payer pays for], payers?, warn, from: 'statement' \| 'slip', at }`. `warn` is "Reference says BP-0907 but this account pays for BP-0939" (or "Recorded for … but this account pays for …"): shown in red on the payment card. Advice only: the admin decides which member the money is for. Members never see it (`reads.js`). |
 
 ## Files (Supabase Storage, private bucket `files`)

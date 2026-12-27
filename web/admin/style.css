@@ -534,6 +534,8 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 .nsteps li.done i{background:var(--ok)}
 .nsteps li.now{color:var(--bad-ink)}
 .nsteps li.now i{background:var(--bad)}
+.laline{border-top:1px solid var(--card-line);padding:8px 0}
+.laline p{margin:0 0 6px;overflow-wrap:anywhere}
 .nhask p{margin:4px 0}
 .nhask .btn{margin-top:8px}
 /* Phone the family (2.18.0): what to say on the call. */
