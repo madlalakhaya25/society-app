@@ -33,6 +33,27 @@ export function slipsToArchive(payments, now = Date.now(), days = ARCHIVE_DAYS, 
     .slice(0, limit);
 }
 
+/** How long a slip or certificate counts as new for the second copy in Google Drive (2.105.0): from the day the file came in. */
+export const RECENT_DAYS = 90;
+/** When this record's file came in: the record's own time, a proof added later, or the time in a replaced certificate's name. */
+export const fileCameIn = (r) => Math.max(ms(r && r.receivedAt), ms(r && r.proofAddedAt), Number((/ [a-z ]*-(1\d{12})\.[a-z0-9]+$/.exec(String((r && r.file) || '')) || [])[1]) || 0);
+/**
+ * 2.105.0: the files that came in during the last RECENT_DAYS, so that Google Drive has a second copy of each from the next night on
+ * (before, only slips settled 90 days ago were copied, and never a certificate). Death certificates first, then the oldest. A slip
+ * the archive already copied is not listed again. month: the folder, the same as the archive's for a slip (the day it was paid), so
+ * that one Drive copy does for both.
+ */
+export function recentFiles(payments, requests, now = Date.now(), days = RECENT_DAYS) {
+  const since = now - days * DAY;
+  const pick = (list, kind) => list.filter((r) => r && r.no && r.file && !r.archived && fileCameIn(r) > since)
+    .map((r) => ({ no: r.no, kind, file: r.file, name: String(r.file).split('/').pop(), at: fileCameIn(r),
+      month: kind === 'slip' ? slipMonth(r) : new Date(ms(r.receivedAt || fileCameIn(r)) + 2 * 36e5).toISOString().slice(0, 7) })) // South African month
+    .sort((a, b) => a.at - b.at);
+  return [...pick(requests, 'certificate'), ...pick(payments, 'slip')];
+}
+/** The month folder of a payment's slip in Google Drive. */
+export const slipMonth = (p) => String((p && p.paidOn) || '').slice(0, 7) || 'unknown';
+
 /**
  * Is this the payment's own slip, as the member or an admin sent it with the payment? Only those may be deleted. The file must be
  * in the payment's own folder with the name the app gives a slip sent with a payment ("P-0101 BP-0042.jpg", member.js and
@@ -141,6 +162,7 @@ export function storageSummary(sid, payments, files, stats, waiting, now = Date.
     backup: backupAge(s.backupAt, now),
     archiveAt: ms(s.archiveAt) || 0,
     deletedAt: ms(s.deletedAt) || 0,
+    recent: ms(s.recentAt) ? { at: ms(s.recentAt), left: Number(s.recentLeft) || 0, failed: Number(s.recentFailed) || 0 } : null, // 2.105.0 (recentcopy.js)
     refused: s.refusedClient && ms(s.refusedAt) > (ms(s.backupAt) || 0) ? { client: String(s.refusedClient), at: ms(s.refusedAt) } : null,
     // The owner's script is older than the one that checks the Drive copy: nothing is deleted until the new one is pasted in.
     oldScript: !!ms(s.archiveAt) && !(Number(s.scriptV) >= SCRIPT_V),
