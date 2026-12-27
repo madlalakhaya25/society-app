@@ -17,6 +17,7 @@ import { ROBOT_EMAIL, robotWhat } from '../../supabase/functions/api/lib/robot.j
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { bankTies } from '../../supabase/functions/api/lib/topup.js';
 import { adminRecordFromStatement, lineHeld } from '../../supabase/functions/api/lib/adminpay.js';
+import { PROOF } from './evidence.mjs';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
 const KX = 'L00000000000000a1', KY = 'L00000000000000b2', KX2 = 'L00000000000000c3', KY2 = 'L00000000000000d4', KZ = 'L00000000000000e5';
@@ -67,8 +68,8 @@ function world() {
   env.db = memDb(docs); env.secret = () => 'x'; env.files = { upload: async () => {}, remove: async () => {}, signedUrl: async () => 'https://files.invalid/x' }; env.waitUntil = null;
 }
 const WHY = `P-0101 sits on bank line ${day(25)} R150, money added by hand; its own line ${day(21)} R150 is free, slip read R150`;
-const proposeA = (extra = {}) => adminProposalAdd(robot({ kind: 'moveToLine', payNo: 'P-0101', fromKey: KX, lineKey: KY, reason: WHY, ...extra }));
-const proposeB = (extra = {}) => adminProposalAdd(robot({ kind: 'moveToLine', payNo: 'P-0202', fromKey: KX2, lineKey: KY2, reason: `bank line ${day(26)} R75 is its own; recorded from bank line ${day(30)}`, ...extra }));
+const proposeA = (extra = {}) => adminProposalAdd(robot({ kind: 'moveToLine', evidence: PROOF, payNo: 'P-0101', fromKey: KX, lineKey: KY, reason: WHY, ...extra }));
+const proposeB = (extra = {}) => adminProposalAdd(robot({ kind: 'moveToLine', evidence: PROOF, payNo: 'P-0202', fromKey: KX2, lineKey: KY2, reason: `bank line ${day(26)} R75 is its own; recorded from bank line ${day(30)}`, ...extra }));
 
 /* ---------------- the rules (pure) ---------------- */
 
@@ -167,7 +168,7 @@ test('shape A: Claude proposes, A accepts, B opens both lines and the slip, conf
   const q = prop(r.no);
   assert.deepStrictEqual([q.change.amount, q.change.diff, q.recorders, q.needSlip, q.slots], [150, 0, ['rec@test.local'], true, ['P-0101', `line:${KY}`, `line:${KX}`]]);
   assert.match(await err(proposeA()), /P-0101 already has a proposal waiting/);
-  assert.match(await err(adminProposalAdd(as('one', { kind: 'moveToLine', payNo: 'P-0101', fromKey: KX, lineKey: KY, reason: WHY }))), /Only Claude/);
+  assert.match(await err(adminProposalAdd(as('one', { kind: 'moveToLine', evidence: PROOF, payNo: 'P-0101', fromKey: KX, lineKey: KY, reason: WHY }))), /Only Claude/);
   assert.match(await err(adminProposalDecide(robot({ step: 'accept', no: r.no }))), /robot|cannot/i);
   await adminProposalDecide(as('one', { step: 'accept', no: r.no }));
   // B: never A, never the admin Claude works for, never who recorded the payment; and only after opening both lines and the slip.

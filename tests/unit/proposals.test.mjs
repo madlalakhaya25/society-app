@@ -15,6 +15,7 @@ import { ROBOT_ACTIONS, ROBOT_EMAIL, robotWhat } from '../../supabase/functions/
 import { read, memberCreditLine } from '../../supabase/functions/api/lib/reads.js';
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { FIX_DAYS } from '../../supabase/functions/api/lib/fixes.js';
+import { PROOF } from './evidence.mjs';
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const SID = 'demo', S = `societies/${SID}`, DAY = 864e5, t = (s) => new Date(s);
@@ -52,7 +53,7 @@ function world({ credit = 75, calls = {}, extra = {} } = {}) {
   env.db = memDb(docs);
   env.files = { signedUrl: async (p) => `https://files.invalid/${encodeURIComponent(p)}`, upload: async () => {} };
 }
-const propose = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON, ...extra }));
+const propose = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON, ...extra }));
 
 /* ---------------- the rules, one by one (pure) ---------------- */
 
@@ -227,11 +228,12 @@ test('the robot may propose and read, nothing else; its calls are kept with numb
 test('Claude proposes, A accepts, B confirms: the payment is R75, money paid ahead R0, the ledger adds up; then put back the same way', async () => {
   world();
   // A person cannot propose; the robot cannot accept, confirm, open, put back or switch.
-  await assert.rejects(adminProposalAdd(as('a', { kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON })), /Only Claude makes proposals/);
+  await assert.rejects(adminProposalAdd(as('a', { kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON })), /Only Claude makes proposals/);
   await assert.rejects(adminProposalAdd(robot({ kind: 'liftHold', payNo: 'P-0101' })), /Claude may never propose this/);
   await assert.rejects(propose({ reason: 'the member Thandeka said so' }), /never a name/);
   const r = await propose();
-  assert.deepStrictEqual(r, { ok: true, no: 'Q-0001', words: 'P-0101 BP-0001: R150 to R75 (bank line L012345)' });
+  assert.deepStrictEqual(r, { ok: true, no: 'Q-0001', words: 'P-0101 BP-0001: R150 to R75 (bank line L012345)',
+    effect: ['BP-0001 still owes nothing.', 'Money paid ahead is R75 now, then R0.', 'Support is not on hold, before or after.', 'No saved bank statement holds this, so Bank vs app is not worked out.'] }); // 2.105.0
   assert.strictEqual(prop('Q-0001').status, 'proposed');
   assert.strictEqual(prop('Q-0001').forEmail, 'owner@test.local');
   assert.strictEqual(logs("Claude proposed a fix")[0].via, ROBOT_EMAIL);
@@ -384,7 +386,7 @@ test('caps on the store: R500 a proposal, R2,000 confirmed a day, 100 made a day
   docs[`${S}/payments/P-0201`] = { ...pay('P-0101'), no: 'P-0201', bp: 'BP-0009' };
   docs[`${S}/statementLines/${KEY2}`] = { key: KEY2, amount: 75, payNos: ['P-0201'] };
   docs[`${S}/bankLines/${KEY2}`] = { key: KEY2, d: '2026-12-05', in: 75, out: 0, fee: 0, bal: 2075 };
-  await assert.rejects(adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0201', to: 75, read: 75, lineKey: KEY2, reason: REASON })), /membership of the admin Claude works for/);
+  await assert.rejects(adminProposalAdd(robot({ kind: 'setAmount', evidence: PROOF, payNo: 'P-0201', to: 75, read: 75, lineKey: KEY2, reason: REASON })), /membership of the admin Claude works for/);
   // B confirms at most 10 at once.
   await assert.rejects(adminProposalDecide(as('b', { step: 'confirm', nos: Array.from({ length: 11 }, (_, i) => `Q-${String(i + 1).padStart(4, '0')}`) })), /at most 10 at a time/);
 });

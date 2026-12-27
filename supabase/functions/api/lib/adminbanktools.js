@@ -23,6 +23,7 @@ import * as ledger from './ledger.js';
 import * as P from './proposals.js';
 import * as B from './banktools.js';
 import { robotFor } from './robot.js';
+import { AFTER } from './propeffect.js';
 import { bankTies, bankRecords, hasSlip, tieIndex } from './topup.js';
 import { bankOf } from './admintopup.js';
 import { bankUndo } from './withdraw.js';
@@ -486,6 +487,7 @@ P.registerKind('removeCopy', {
   slots: (prop) => [prop.target.payNo, ...(B.ENTRY.test(String(prop.change.copyOf || '')) ? [`hand:${prop.change.copyOf}`] : [])],
   plan: B.copyPlan, apply: applyRemoveCopy, evidence: (f, x) => ({ ...evidenceOf(f, x), copyOf: x.copyOf }),
   needSlip: (f) => hasSlip(f.p), recorders: (f) => recordersOf(f.p), recorderNames: () => [],
+  bankAfter: (sid, prop, plan, f) => (d) => AFTER.withdrawn(d, { p: f.p, key: prop.change.lineKey, hand: plan.hand }), // 2.105.0
   doneRef: copyBack.doneRef, isDone: (d, prop) => !!(d && d.withdrawn && d.withdrawn.prop === prop.no), back: { ...copyBack, ask: askBack(copyBack) },
 });
 
@@ -501,6 +503,7 @@ P.registerKind('tieHandMoney', {
   plan: B.handTiePlan, apply: applyTieHand, evidence: (f, x) => ({ lineKey: x.lineKey, entry: x.entry, ...(f.line ? { line: { d: f.line.d || '', in: c2(f.line.in), bal: c2(f.line.bal) } } : {}) }),
   // Credit added by hand keeps the admin's name only: that admin (by name or email) never confirms it.
   needSlip: () => false, recorders: (f) => [f.credit && f.credit.byEmail, f.ledgerEntry && f.ledgerEntry.byEmail].filter(Boolean), recorderNames: (f) => [f.credit && f.credit.by].filter(Boolean),
+  bankAfter: (sid, prop, plan) => (d) => AFTER.handTie(d, { key: prop.change.lineKey, tie: { entry: prop.change.entry, bp: prop.target.bp, amount: plan.amount, day: plan.day } }), // 2.105.0
   doneRef: handBack.doneRef, isDone: (d, prop) => !!(d && d.handTie && d.handTie.prop === prop.no), back: { ...handBack, ask: askBack(handBack) },
 });
 
@@ -516,6 +519,9 @@ P.registerKind('setMethod', {
   slots: (prop) => [prop.target.payNo],
   plan: B.methodPlan, apply: applySetMethod, evidence: evidenceOf,
   needSlip: (f) => hasSlip(f.p), recorders: (f) => recordersOf(f.p), recorderNames: () => [],
+  // 2.105.0: the method only matters to Bank vs app when the line is more than the payment (deposit fee, or the member's own money). Equal:
+  // null, the sides stay the same without working them out again (an admin accepts many of these at a time).
+  bankAfter: (sid, prop, plan, f) => (f.line && c2(f.line.in) === c2(f.p.amount) ? null : (d) => AFTER.method(d, { p: f.p, method: prop.change.method })),
   doneRef: methodBack.doneRef, isDone: methodBack.isDone, back: { ...methodBack, ask: askBack(methodBack) },
 });
 

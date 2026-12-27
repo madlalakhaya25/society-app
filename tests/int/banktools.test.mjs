@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, listDocs, newSid, adminToken, errOf } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
+import { PROOF } from '../unit/evidence.mjs';
 
 const SID = newSid('banktools');
 const tag = SID.slice(-6);
@@ -14,7 +15,7 @@ const E = { s: `s-${tag}@test.local`, a: `a-${tag}@test.local`, b: `b-${tag}@tes
 const SU = client(), A = client(), B = client(), REC = client(), R = client();
 const S = `societies/${SID}`;
 const KEY = 'L0c1d2e3f4a5b6c7d';
-const ask = () => R.call('adminProposalAdd', { sid: SID, kind: 'setMethod', payNo: 'P-0201', lineKey: KEY, method: 'Cash deposit', reason: 'bank line 4 Dec shows cash deposit 105' });
+const ask = () => R.call('adminProposalAdd', { sid: SID, kind: 'setMethod', evidence: PROOF, payNo: 'P-0201', lineKey: KEY, method: 'Cash deposit', reason: 'bank line 4 Dec shows cash deposit 105' });
 
 test.before(async () => {
   await seed({

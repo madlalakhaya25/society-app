@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, newSid, adminToken, errOf } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
+import { PROOF } from '../unit/evidence.mjs';
 
 const SID = newSid('unaccept');
 const tag = SID.slice(-6);
@@ -42,7 +43,7 @@ test.before(async () => {
 const row = async (who) => (await who.call('adminProposals', { sid: SID })).list.find((p) => p.no === 'Q-0001');
 
 test('a super admin marks an admin away (never another admin, never Claude), and the count stops including them', async () => {
-  await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON });
+  await R.call('adminProposalAdd', { sid: SID, kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON });
   // If the super admin accepts: A and B could confirm (the recorder never, Claude works for him).
   assert.strictEqual((await row(SU)).confirmers, 2);
   const until = saDay(Date.now() + 2 * 864e5);

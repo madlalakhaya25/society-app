@@ -200,10 +200,12 @@ const tickable = (r) => !!r.tick && !doneNow.has(r.key);
 const goesNow = (r) => tickable(r) && !r.skipAll;
 /** A row that moves money is opened before it can be ticked, by itself or with "Tick all". "Accept all" is as before: accepting changes nothing yet. */
 const toOpen = (r) => rowSection(r) === 'money' && !opened.has(r.key);
-const boxed = (r) => tickable(r) && (!toOpen(r) || ticked.has(r.key) || ['reject', 'unaccept'].includes(r.tick));
+// 2.105.0: one Claude is not certain of has no box: it is opened and decided by its own buttons, never with others (the server refuses it too).
+const boxed = (r) => tickable(r) && !r.likely && (!toOpen(r) || ticked.has(r.key) || ['reject', 'unaccept'].includes(r.tick));
 const inAll = (r) => goesNow(r) && !toOpen(r);
 const chipHtml = (r) => {
   if (doneNow.has(r.key)) return `<span class="apchip done">${esc('Done')}</span>`;
+  if (r.likely && !doneNow.has(r.key)) return `<span class="apchip wait">Claude is not certain: open it</span>`;
   if (!r.chip) return '';
   // The section says to open it first, so a row to confirm only says who accepted it (and that a reason is asked, 2.88.6).
   const words = r.tick === 'confirm' ? `${String(r.chip).split(' · ')[0]}${r.over ? ' · confirm with a reason' : ''}` : r.chip;
@@ -219,7 +221,7 @@ const stepOf = (r) => (doneNow.has(r.key) ? '' : r.stuck ? 'Tick it to turn it d
  * A row alone of its kind in its part, that moves no money: its buttons (Accept, Confirm once it was opened or shown, Take back, Turn
  * down or Dismiss) are on the row itself, so there is no extra tap to open it. A row that moves money is always opened first.
  */
-const quickOf = (it) => it.src === 'inbox' && rowSection(it.r) !== 'money' && items.filter((x) => x.r && x.tab === it.tab && x.sec === it.sec && groupKey(x.r) === groupKey(it.r)).length === 1;
+const quickOf = (it) => it.src === 'inbox' && !it.r.likely && rowSection(it.r) !== 'money' && items.filter((x) => x.r && x.tab === it.tab && x.sec === it.sec && groupKey(x.r) === groupKey(it.r)).length === 1;
 /**
  * One line: what is wrong in plain words with the amount on the right, then who and the code, small and grey. The tick box is there only
  * when the row can be ticked now (never an empty space for one). Tapped, it opens in place.
@@ -237,12 +239,15 @@ function rowHtml(it) {
       <span class="muted mdesc">${[who + (it.more ? ` and ${it.more} more` : ''), esc(it.code)].filter(Boolean).join(' · ')}</span></button>
     <p class="apst">${chip}${warn && !on ? `<span class="apchip ${warn.level === 'err' ? 'stop' : 'wait'}">${warn.level === 'err' ? 'Nobody else can confirm it' : r.confirmers === 1 ? 'One other admin can confirm it' : 'Only a super admin can confirm it'}</span>` : ''}</p>
     ${r && r.why && tick && !on ? `<p class="mwhy apwhy">${esc(r.why)}</p>` : ''}
+    ${r && !on && !done && r.doesShort ? `<p class="muted mdesc apdoes">If you do this: ${esc(r.doesShort)}.</p>` : ''}
     ${step ? `<p class="${r.state === 'refused' && !r.calm ? 'msg err' : 'muted'} mdesc">${esc(step)}</p>` : ''}
     ${stuck ? `<p class="muted mdesc apstuck">${esc(stuck)}</p>` : ''}</div>
     <div class="apev" id="${esc(id)}"${on || inline ? '' : ' hidden'}>${on ? panelHtml(it, warn) : inline}</div>
     ${r && !on && !done && quickOf(it) ? `<div class="row apquick">${inlineWaiting(groupKey(r)).some((x) => x.key === r.key) ? `<button class="btn alt" type="button" data-apshow="${esc(groupKey(r))}">Show it here</button>` : ''}${actsHtml(r)}</div>` : ''}</div>`;
 }
 
+/** 2.105.0: "If you do this:" (worked out by the server, not by Claude) and what Claude checked. '' on a proposal made before 2.105.0. */
+const doesHtml = (r) => `${(r.does || []).length ? `<p class="mwhy"><b>If you do this:</b></p><ul class="apdoes">${r.does.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}${(r.proof || []).map((l) => `<p class="muted">${esc(l)}</p>`).join('')}`;
 /** An opened row: To do's own card, or the slip and bank line, the whole line, who must act, and its buttons. */
 function panelHtml(it, warn) {
   if (it.src === 'cell') return cellCard(it.c.x, it.c.i);
@@ -253,7 +258,7 @@ function panelHtml(it, warn) {
   if (it.src === 'seen') return seenPanel(it.s.x);
   if (it.src === 'other') return otherPanel(it.m.x, it.m.mine);
   const r = it.r, page = PAGE[r.group], step = stepOf(r);
-  const facts = `<div class="fix">${evs.get(r.key) || inlineOf(r.key)}<p>${esc(r.what)}</p>${r.why ? `<p class="mwhy">Why: ${esc(r.why)}</p>` : ''}</div>`;
+  const facts = `<div class="fix">${evs.get(r.key) || inlineOf(r.key)}<p>${esc(r.what)}</p>${r.why ? `<p class="mwhy">Why: ${esc(r.why)}</p>` : ''}${doesHtml(r)}</div>`;
   return `${facts}
     ${warn ? `<p class="msg ${warn.level === 'err' ? 'err' : 'warn'} dbl apwarn">${esc(warn.text)}</p>` : ''}
     ${step ? `<p class="${r.state === 'refused' && !r.calm ? 'msg err' : 'muted'} mdesc">${esc(step)}</p>` : ''}
@@ -423,7 +428,7 @@ function placeOpen() {
   const card = pane.firstChild;
   if (isOpen) { if (ev) card.append(ev); return; }
   row.classList.add('shown');
-  const words = it.r ? `<p>${esc(it.r.what)}</p>${it.r.why ? `<p class="mwhy">Why: ${esc(it.r.why)}</p>` : ''}` : '';
+  const words = it.r ? `<p>${esc(it.r.what)}</p>${it.r.why ? `<p class="mwhy">Why: ${esc(it.r.why)}</p>` : ''}${doesHtml(it.r)}` : '';
   card.insertAdjacentHTML('beforeend', `${words}<button class="btn" type="button">${it.src === 'inbox' ? 'Open the slip and the bank line' : 'Open this one'}</button>${it.src === 'inbox' ? '<p class="muted">It counts as opened by you only when you open it.</p>' : ''}`);
   card.querySelector('.btn').onclick = () => toggle(key);
 }

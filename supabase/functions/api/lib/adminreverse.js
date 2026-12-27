@@ -18,6 +18,7 @@ import { isPayReason } from './payreasons.js';
 import { rand } from './fmt.js';
 import { creditsCol, mergeHistory } from './credits.js';
 import { MEMBER_FIELDS, reversePlan } from './reverse.js';
+import { memberNow } from './propeffect.js';
 
 const S = (sid) => `societies/${sid}`;
 const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
@@ -47,7 +48,7 @@ function planOf({ p, member, calls, pays, lines }, society, given, at = new Date
 const usualWorks = ({ p, member, calls, pays }, society) => !rules.undoPlan(member, p, calls, society.levy, pays.filter((q) => q.no !== p.no)).error;
 
 /** What the page shows of a member, numbers only: money paid ahead, and what they owe. */
-const shown = (m, society, calls) => ({ credit: ledger.cents(m.credit || 0), owes: rules.owedItems(society, m, calls.filter((c) => c.open), []).filter((o) => o.amount > 0).map((o) => ({ no: o.no, amount: o.amount })) });
+const shown = (m, society, calls) => { const { credit, owes } = memberNow(m, society, calls); return { credit, owes }; };
 
 /**
  * Super admins: what a full reverse of this confirmed payment would do. A read: nothing is saved. Returns { ok, no, bp, amount, steps, before, after,

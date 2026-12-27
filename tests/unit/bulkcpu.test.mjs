@@ -18,6 +18,7 @@ import { adminApprovals, adminApprovalOpen, adminApprovalsDecide } from '../../s
 import { adminProposalAdd } from '../../supabase/functions/api/lib/adminproposals.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { batchesOf, sendInBatches, afterStopText, HEAVY } from '../../web/admin/apbatch.js';
+import { PROOF } from './evidence.mjs';
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
@@ -54,7 +55,7 @@ function world(n) {
 }
 const propose = async (n) => {
   const out = [];
-  for (let i = 1; i <= n; i++) out.push((await adminProposalAdd(robot({ kind: 'setMethod', payNo: payNo(i), lineKey: keyOf(i), method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no);
+  for (let i = 1; i <= n; i++) out.push((await adminProposalAdd(robot({ kind: 'setMethod', evidence: PROOF, payNo: payNo(i), lineKey: keyOf(i), method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no);
   return out;
 };
 const logs = (docs, action) => Object.entries(docs).filter(([p, d]) => p.startsWith(`${S}/log/`) && d.action === action).map(([, d]) => d);

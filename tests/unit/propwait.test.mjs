@@ -13,6 +13,7 @@ import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { confirmBlock, overrideTopUp } from '../../supabase/functions/api/lib/claim.js';
 import { weekNumbers, weekText } from '../../supabase/functions/api/lib/week.js';
 import { proposalsWaiting, proposalsLine, mayOpen, cantConfirmText, OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from '../../web/admin/propwait.js';
+import { PROOF } from './evidence.mjs';
 
 /* ---------------- the line in To do (pure) ---------------- */
 
@@ -143,7 +144,7 @@ function world({ recordedBy = 'rec@test.local' } = {}) {
   env.db = memDb(docs);
   env.files = { signedUrl: async (p) => `https://files.invalid/${encodeURIComponent(p)}`, upload: async () => {} };
 }
-const propose = () => adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON }));
+const propose = () => adminProposalAdd(robot({ kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON }));
 const waiting = async (who) => proposalsWaiting((await adminProposals(as(who, { op: 'waiting' }))).list);
 const confirmAs = (who, override) => adminProposalDecide(as(who, { step: 'confirm', no: 'Q-0001', ...(override ? { override } : {}) }));
 

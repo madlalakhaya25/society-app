@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, listDocs, newSid, adminToken, errOf } from './helpers.mjs';
 import { LOCAL_TEST_KEY } from '../../supabase/functions/api/lib/robot.js';
+import { PROOF } from '../unit/evidence.mjs';
 
 const SID = newSid('morekinds');
 const tag = SID.slice(-6);
@@ -71,7 +72,7 @@ test('2.91.7: undoInsideCopy and untieSecondLine are retired: never proposed, no
 
 test('setPaidDate: the bank line\'s date with an R0 correction entry; put back with another', async () => {
   await SU.call('adminProposalSwitch', { sid: SID, on: true, kind: 'setPaidDate' });
-  const r = await R.call('adminProposalAdd', { sid: SID, kind: 'setPaidDate', payNo: 'P-0701', date: '2026-11-10', lineKey: KD, reason: 'bank line 2026-11-10 R75, paid date 2026-11-12' });
+  const r = await R.call('adminProposalAdd', { sid: SID, kind: 'setPaidDate', evidence: PROOF, payNo: 'P-0701', date: '2026-11-10', lineKey: KD, reason: 'bank line 2026-11-10 R75, paid date 2026-11-12' });
   await A.call('adminProposalDecide', { sid: SID, step: 'accept', no: r.no });
   await B.call('adminProposalOpen', { sid: SID, no: r.no, what: 'line' });
   await B.call('adminProposalDecide', { sid: SID, step: 'confirm', no: r.no });

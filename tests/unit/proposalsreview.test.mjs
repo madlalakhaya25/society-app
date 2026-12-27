@@ -15,6 +15,7 @@ import { adminDecidePayment } from '../../supabase/functions/api/lib/adminpay.js
 import { askTopUp } from '../../supabase/functions/api/lib/admintopup.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { weekNumbers } from '../../supabase/functions/api/lib/week.js';
+import { PROOF } from './evidence.mjs';
 
 const S = 'societies/demo', DAY = 864e5, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
 const KEY = 'L00000000000000a1', KEY2 = 'L00000000000000b2';
@@ -59,7 +60,7 @@ function world() {
   env.db = memDb(docs); env.secret = () => 'x'; env.files = { upload: async () => {}, remove: async () => {}, signedUrl: async () => 'https://files.invalid/x' }; env.waitUntil = null;
 }
 const proposeTopUp = (extra = {}) => adminProposalAdd(robot({ kind: 'topUp', payNo: 'P-0001', to: 90, read: 90, lineKey: KEY, reason: WHY, ...extra }));
-const proposeSet = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0002', to: 75, read: 75, lineKey: KEY2, reason: SET_WHY, ...extra }));
+const proposeSet = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', evidence: PROOF, payNo: 'P-0002', to: 75, read: 75, lineKey: KEY2, reason: SET_WHY, ...extra }));
 /**
  * A top-up Claude proposed and an admin accepted before 2.91.7 (none was): the proposal reads asked and the top-up waits in To do, as
  * adminproposals.js askedOne left them (the top-up asked as A through admintopup.js askTopUp, R15 counted in today's R2,000).

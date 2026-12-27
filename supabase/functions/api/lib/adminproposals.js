@@ -32,6 +32,10 @@
 // 2.86.0 (adminlinemove.js): moveToLine has two bank lines; B opens both (adminProposalOpen what 'from': the line it is on now).
 // 2.87.1: a kind with its own limits (setMethod) is counted only in them (private/proposalDays madeBy, by kind); a super admin switches
 // the clean-up limits on for at most 30 days (adminProposalSwitch cleanup); both are read in the save that makes a proposal.
+// 2.105.0 (WO-08): evidence is required (P.cleanProof) for every kind that changes money or records; what a proposal does to the member and
+// to Bank vs app is kept on it (effect, adminpropeffect.js) and worked out again when it is accepted: something else by then is not
+// accepted, the new one is shown and the admin looks again. One Claude is only "likely" of is decided on its own. A proposal saved
+// before 2.105.0 has neither: it opens, is decided and is put back as before.
 import { onCall, fail, db, env, HttpsError } from './core.js';
 import { asAdmin, log, withMember, nextNo } from './adminauth.js';
 import * as rules from './rules.js';
@@ -49,6 +53,8 @@ import { moveCandidates } from './adminlinemove.js'; // 2.86.0: registers moveTo
 import { statementsOf } from './adminhandkinds.js'; // 2.88.0: registers declinePending and bookBankLine (2.91.7: no new ones)
 import { moreCandidates } from './adminmorekinds.js'; // 2.88.1: registers setPaidDate (2.91.7: undoInsideCopy and untieSecondLine retired)
 import { covered, statementsFor } from './handkinds.js';
+import { effectOf } from './adminpropeffect.js'; // 2.105.0: what a proposal changes
+import { AFTER, effectLines, effectMoved, isLikely, proofLines } from './propeffect.js';
 
 const S = (sid) => `societies/${sid}`;
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -243,10 +249,7 @@ async function applySetAmount(sid, actor, society, prop) {
     const plan = P.setAmountPlan(prop, { ...facts, p, member: m, calls: live, ties: again.ties, loose: again.loose, payEntry, line: lineSnap.exists ? { ...lineSnap.data(), key: prop.change.lineKey } : null, now: Date.now() });
     if (plan.state !== 'ok') { const e = new Error(plan.why); e.plan = plan.state; throw e; }
     const at = new Date();
-    // The member: what the difference takes off (money paid ahead first; a contribution credit paid is owed again, as an undo does it).
-    m.calls = plan.calls; m.credit = plan.credit;
-    if (Object.keys(plan.part || {}).length) m.part = plan.part; else delete m.part;
-    if (Object.keys(plan.partBeforeCredit || {}).length) m.partBeforeCredit = plan.partBeforeCredit; else delete m.partBeforeCredit;
+    P.setAmountMember(m, plan); // the member: what the difference takes off
     for (const id of plan.back) rules.creditNote(m, { amount: plan.backAmount[id], reason: `${id} owed again: it was paid from ${no}, now set to its real amount`, ref: no, by: actor.name, at });
     rules.creditNote(m, { amount: -plan.diff, reason: `Corrected: ${no} (set to ${rand(plan.to)}, the bank line)`, ref: no, by: actor.name, at });
     // The payment: its amount now, what it paid, and the change kept (the first ledger entry is never changed).
@@ -309,6 +312,8 @@ P.registerKind('setAmount', {
   label: 'Set a confirmed payment to its real amount', changes: 'money', approvers: 2, putBack: true,
   clean: P.cleanSetAmount, facts: setAmountFacts, plan: P.setAmountPlan, apply: applySetAmount, delta: (plan) => -plan.diff, evidence: evidenceOf,
   needSlip: (facts) => hasSlip(facts.p), recorders: (facts) => recordersOf(facts.p), // a slip in the app or in Google Drive
+  memberAfter: (f, plan) => P.setAmountMember({ ...f.member }, plan),
+  bankAfter: (sid, prop, plan, f) => (d) => AFTER.amount(d, { p: f.p, plan, day: f.p.paidOn || f.payEntry.day }),
 });
 P.registerKind('putBack', {
   label: 'Put a change back', changes: 'money', approvers: 2, person: true, noDayCap: true,
@@ -327,8 +332,8 @@ P.registerKind('putBack', {
 /* ---------------- Claude proposes ---------------- */
 
 /**
- * Claude (the robot) only: { kind: 'setAmount', payNo, to, lineKey, read, reason } -> { ok, no, words }. Refused: switched off, a kind it
- * may never propose, over a cap, the membership of the admin it works for, the same payment already waiting, or anything the kind's own
+ * Claude (the robot) only: { kind: 'setAmount', payNo, to, lineKey, read, reason, evidence } -> { ok, no, words, effect (what it does,
+ * in words) }. evidence (2.105.0): { lineKey?, agrees, sure, rival } (P.cleanProof). Refused: no evidence, switched off, a kind it may never propose, over a cap, the membership of the admin it works for, the same payment already waiting, or anything the kind's own
  * check finds (with why). Nothing changes but the new proposal.
  */
 export const adminProposalAdd = onCall(async (req) => {
@@ -346,6 +351,8 @@ export const adminProposalAdd = onCall(async (req) => {
   const x = def.clean(data);
   if (x.error) fail(x.error);
   const draft = def.draft ? { kind, ...def.draft(x) } : { kind, target: { payNo: x.payNo }, change: { to: x.to, lineKey: x.lineKey }, reason: x.reason };
+  const pf = def.changes === 'notes' ? { proof: {} } : P.cleanProof(data.evidence, [draft.change.lineKey, draft.change.fromKey].filter(Boolean));
+  if (pf.error) fail(`Not proposed: ${bare(pf.error)}.`);
   const facts = await def.facts(sid, society, draft);
   let prop;
   if (def.build) {
@@ -359,6 +366,8 @@ export const adminProposalAdd = onCall(async (req) => {
   }
   const bp = String((prop.target || {}).bp || ''), what = (prop.target || {}).payNo || bp;
   if (facts.boss && bp.toUpperCase() === String(facts.boss).toUpperCase()) fail(`${what} is the membership of the admin Claude works for. Claude never proposes anything about it.`);
+  if ((pf.proof.agrees || []).includes('slip') && !hasSlip(facts.p)) fail(`Not proposed: the evidence says the slip agrees, but ${what} has no slip.`);
+  if (def.certain && pf.proof.sure !== 'certain') fail('Not proposed: Claude must be certain of this kind.');
   const plan = def.plan(prop, facts);
   if (plan.state !== 'ok') fail(`Not proposed: ${bare(plan.why)}.`);
   const slots = def.slots ? def.slots(prop) : [x.payNo];
@@ -372,12 +381,13 @@ export const adminProposalAdd = onCall(async (req) => {
   if (sameFirst) fail(`${slotWords(slotsOf(sameFirst[1]).find((s) => slots.includes(s)))} already has a proposal waiting (${sameFirst[0]}).`);
   const capFirst = capsNow(first.open, first.c, first.sw);
   if (capFirst) fail(capFirst);
+  const effect = await effectOf(sid, society, def, prop, plan, facts); // 2.105.0
   const no = await nextNo(sid, 'nextProposal', 'Q-');
   const guard = def.build ? { recorders: def.recorders(facts), ...(def.recorderNames ? { recorderNames: def.recorderNames(facts) } : {}), needSlip: !!def.needSlip(facts), slots,
     // 2.88.0: what B opens besides the slip: the bank line (unless the kind has none for this one) and the bank statement of its days.
     ...(def.needLine ? { needLine: !!def.needLine(prop) } : {}), ...(def.needStatement ? { needStatement: !!def.needStatement(prop) } : {}) } : {};
   const doc = { no, kind, label: def.label, approvers: def.approvers, ...(prop.target.payNo ? { payNo: prop.target.payNo } : {}), target: prop.target, before: prop.before ?? null, change: { ...prop.change, diff: c2(def.delta(plan)) },
-    evidence: def.evidence(facts, x), reason: x.reason, ...((plan.unpay || []).length ? { owes: plan.unpay } : {}), ...guard, status: 'proposed', createdAt: at, expiresAt: P.expiresAt(now), by: admin.name, forEmail: admin.forEmail || admin.email };
+    evidence: { ...def.evidence(facts, x), ...pf.proof }, effect, reason: x.reason, ...((plan.unpay || []).length ? { owes: plan.unpay } : {}), ...guard, status: 'proposed', createdAt: at, expiresAt: P.expiresAt(now), by: admin.name, forEmail: admin.forEmail || admin.email };
   await db().runTransaction(async (tx) => {
     // The caps and one proposal a payment, checked in the save (the review of #327): two calls at once never make 101, or two for one payment.
     const [cs, open, sws] = await Promise.all([tx.get(countRef(sid)), openInTx(tx, sid, now), tx.get(switchRef(sid))]);
@@ -391,7 +401,7 @@ export const adminProposalAdd = onCall(async (req) => {
     tx.create(propRef(sid, no), doc);
     log(sid, admin, "Claude proposed a fix", `${no} ${def.label}: ${P.propWords(doc)}. Reason: ${x.reason}`, tx);
   });
-  return { ok: true, no, words: P.propWords(doc) };
+  return { ok: true, no, words: P.propWords(doc), effect: effectLines(effect) };
 });
 
 /* ---------------- the list ---------------- */
@@ -473,8 +483,8 @@ export const adminProposals = onCall(async (req) => {
     // A put-back's reason is a person's own words: never sent to Claude (the review of #327).
     // 2.88.9: the take-backs a proposal keeps (unaccepted: when, and whose email) never go to a page or to Claude: a page gets a count.
     const { unaccepted, ...kept } = p;
-    const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.kind !== 'putBack' && !(P.kindOf(p.kind) || {}).person ? { reason: p.reason } : {}) /* 2.93.0: never a person's words */, status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}), ...(p.result && p.result.tied ? { tied: p.result.tied } : {}), ...(p.result && p.result.held ? { held: p.result.held } : {}) } : { ...kept, ...(Array.isArray(unaccepted) && unaccepted.length ? { unacceptedN: unaccepted.length } : {}) }; // 2.86.0: what a move did with the old line
-    return { ...shown, statusNow, needSlip, ...((p.change || {}).fromKey ? { needFrom: true } : {}), ...(p.needLine === false ? { needLine: false } : {}), ...(p.needStatement ? { needStatement: true } : {}), words: P.propWords(p), mine: P.openedBy(p, admin.email),
+    const shown = admin.robot ? { no: p.no, kind: p.kind, ...(p.ofKind ? { ofKind: p.ofKind } : {}), label: p.label, target: p.target, change: p.change, evidence: p.evidence, ...(p.effect ? { effect: p.effect } : {}), ...(p.kind !== 'putBack' && !(P.kindOf(p.kind) || {}).person ? { reason: p.reason } : {}) /* 2.93.0: never a person's words */, status: p.status, ...(p.asked ? { asked: { topUpNo: p.asked.topUpNo } } : {}), createdAt: p.createdAt, expiresAt: p.expiresAt, ...(p.of ? { of: p.of } : {}), ...(p.staleWhy ? { staleWhy: p.staleWhy } : {}), ...(p.rejected ? { rejected: { chip: p.rejected.chip } } : {}), ...(p.putBack ? { putBack: p.putBack } : {}), ...(p.result && p.result.tied ? { tied: p.result.tied } : {}), ...(p.result && p.result.held ? { held: p.result.held } : {}) } : { ...kept, ...(Array.isArray(unaccepted) && unaccepted.length ? { unacceptedN: unaccepted.length } : {}) }; // 2.86.0: what a move did with the old line
+    return { ...shown, statusNow, needSlip, ...((p.change || {}).fromKey ? { needFrom: true } : {}), ...(p.needLine === false ? { needLine: false } : {}), ...(p.needStatement ? { needStatement: true } : {}), words: P.propWords(p), mine: P.openedBy(p, admin.email), does: effectLines(p.effect), proof: proofLines(p.evidence), ...(isLikely(p) ? { likely: true } : {}),
       mayAccept, mayConfirm, ...(mayOverride ? { mayOverride: true } : {}), ...(mayUnaccept ? { mayUnaccept } : {}), ...confirmers, // mayOf: 'yes' once this admin opens them (the page asks)
       mayPutBack: p.status === 'confirmed' && (P.kindOf(p.kind) || {}).putBack ? P.putBackBlock(p, now) || 'yes' : '' };
   });
@@ -543,7 +553,7 @@ export const adminProposalOpen = onCall(async (req) => {
 
 /* ---------------- accept, confirm, turn down ---------------- */
 
-/** The checks of the kind, now. Marks it out of date (stale) when its record changed, and fails with why; or fails with why it cannot be done. */
+/** The checks of the kind, now: { facts, plan }. Marks it out of date (stale) when its record changed, and fails with why; or fails with why it cannot be done. */
 async function checkNow(sid, admin, society, prop, def) {
   const facts = await def.facts(sid, society, prop);
   const plan = def.plan(prop, facts);
@@ -553,7 +563,21 @@ async function checkNow(sid, admin, society, prop, def) {
   }
   if (plan.state === 'wait') fail(`${prop.no} could not be checked now: ${bare(plan.why)}. Nothing changed; try again.`);
   if (plan.state !== 'ok') fail(`${prop.no} cannot be made now: ${bare(plan.why)}. Fix it by hand, or turn it down.`);
-  return facts;
+  return { facts, plan };
+}
+/**
+ * 2.105.0: what it does, worked out again before it is accepted: the effect as it is now, kept with the accept. When it would do something
+ * else than the admin was shown (propeffect.effectMoved), it is not accepted: the new one is kept on it, so the admin sees it and decides again.
+ */
+async function effectNow(sid, society, prop, def, { facts, plan }) {
+  if (!prop.effect) return null; // proposed before 2.105.0: nothing was shown
+  const now = await effectOf(sid, society, def, prop, plan, facts), moved = effectMoved(prop.effect, now);
+  if (!moved) return now;
+  await db().runTransaction(async (tx) => {
+    const cur = (await tx.get(propRef(sid, prop.no))).data();
+    if (cur && cur.status === 'proposed') tx.update(propRef(sid, prop.no), { effect: now });
+  });
+  return fail(`${prop.no} would do something else now than it showed: ${moved} changed. Nothing changed. Open it again, read "If you do this", then accept it or turn it down.`);
 }
 /** Marks an expired proposal and fails. */
 async function expire(sid, admin, prop) {
@@ -573,14 +597,14 @@ async function acceptOne(sid, admin, society, no) {
   const block = P.acceptBlock(prop, admin);
   if (block) fail(block);
   if (P.isExpired(prop)) await expire(sid, admin, prop);
-  await checkNow(sid, admin, society, prop, def);
+  const effect = await effectNow(sid, society, prop, def, await checkNow(sid, admin, society, prop, def));
   // A kind that only changes notes needs one admin (the owner, 24 Dec): accepting it makes it.
   if (P.approversOf(prop) === 1) return made(sid, admin, society, prop, def, { one: true });
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(propRef(sid, no))).data();
     const again = P.acceptBlock(cur, admin);
     if (again) fail(again);
-    tx.update(propRef(sid, no), { status: 'accepted', accepted: { by: admin.name, byEmail: admin.email, at: new Date() } });
+    tx.update(propRef(sid, no), { status: 'accepted', accepted: { by: admin.name, byEmail: admin.email, at: new Date() }, ...(effect ? { effect } : {}) });
     log(sid, admin, "Accepted Claude's proposal", `${no} ${P.propWords(prop)}. ${isAlone(admin) ? 'A super admin, or a different full admin,' : 'A different full admin'} confirms it`, tx);
   });
   return { no, ok: true, status: 'accepted' };
@@ -603,7 +627,7 @@ async function confirmOne(sid, admin, society, no, ov = null, batch = '') {
   // 2.91.7, the review of #360: a stopNew kind (no switch of its own any more) reads the main switch only.
   if (!def.person && !P.decideOn(sw, prop.kind)) fail(P.offText(sw, P.kindFor(prop.kind)));
   if (P.isExpired(prop)) await expire(sid, admin, prop);
-  const facts = await checkNow(sid, admin, society, prop, def);
+  const { facts } = await checkNow(sid, admin, society, prop, def);
   const boss = await robotFor(sid);
   const ctx = { bosses: bossesOf(prop, boss), recorders: [...def.recorders(facts), ...(prop.recorders || [])],
     recorderNames: [...(def.recorderNames ? def.recorderNames(facts) : []), ...(prop.recorderNames || [])], needSlip: def.needSlip(facts) || !!prop.needSlip };
@@ -773,6 +797,8 @@ export const adminProposalDecide = onCall(async (req) => {
   if (ov) { const bad = P.overrideBlock(admin, ov); if (bad) fail(bad); }
   // 2.88.6: the batch's id comes only from Approvals (adminapprovals.js sets req.ovBatch on its own call): a page cannot send it here.
   const batch = ov && P.BATCH_RE.test(String(req.ovBatch || '')) ? String(req.ovBatch) : '';
+  // 2.105.0: one Claude is only "likely" of is confirmed on its own (also checked for a press in Approvals: adminapprovals.js).
+  if (list.length > 1) { const alone = P.likelyBlock((await db().getAll(...list.map((n) => propRef(sid, n)))).map((d) => d.data()).filter(Boolean)); if (alone) fail(alone); }
   const results = [];
   for (const n of list) {
     try {

@@ -14,6 +14,7 @@ import { adminApprovals, adminApprovalsDecide } from '../../supabase/functions/a
 import { adminProposalAdd } from '../../supabase/functions/api/lib/adminproposals.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { acceptWarn, stuckNote, stuckOf, WAIT_ONE, WAIT_SUPER, WAIT_EITHER } from '../../web/admin/apwarn.js';
+import { PROOF } from './evidence.mjs';
 
 const SID = 'demo', S = `societies/${SID}`, t = (s) => new Date(s);
 const KEY = 'L0123456789abcdef';
@@ -48,7 +49,7 @@ function world(recBy, gone = []) {
 }
 /** Claude proposes; `by` accepts it in Approvals; the key. */
 async function acceptedBy(by) {
-  const q = await adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON }));
+  const q = await adminProposalAdd(robot({ kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON }));
   const key = `prop:${q.no}`;
   const a = await adminApprovalsDecide(as(by, { step: 'accept', keys: [key] }));
   assert.strictEqual(a.done, 1, JSON.stringify(a.results));

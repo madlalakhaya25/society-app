@@ -35,6 +35,7 @@ import { waitingMine } from '../../web/admin/waitfor.js';
 import { acceptWarn } from '../../web/admin/apwarn.js';
 import { copiesLabel } from '../../web/admin/ticks.js';
 import { copyDryText, copyResults } from '../../web/admin/robotread.js';
+import { PROOF } from './evidence.mjs';
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const SID = 'demo', S = `societies/${SID}`, t = (s) => new Date(s);
@@ -92,7 +93,7 @@ function world() {
   env.db = memDb(docs);
   env.files = { signedUrl: async (p) => `https://files.invalid/${encodeURIComponent(p)}`, upload: async () => {} };
 }
-const propose = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON, ...extra }));
+const propose = (extra = {}) => adminProposalAdd(robot({ kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON, ...extra }));
 const rowsOf = async (who) => (await adminApprovals(as(who, {})));
 const row = (r, key) => r.rows.find((x) => x.key === key);
 

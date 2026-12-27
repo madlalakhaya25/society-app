@@ -308,10 +308,18 @@ bank line and confirms it (never the admin you work for, never the admin who rec
    there is one, must agree too. The payment must have exactly ONE bank record (statement line or deposit), that line, tied to it
    alone, for exactly the new amount: a payment over two lines is fixed by hand. With no slip, the bank line alone (say so in the reason).
 2. Write fixes.json in the scratchpad: `[{ "kind": "setAmount", "payNo": "P-0101", "to": 75, "read": 75, "lineKey": "L…",
-   "reason": "bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as R150" }]`, then `node tools/money/robot.mjs propose
+   "reason": "bank line 3 Dec R75 and slip read R75 agree; P-0101 captured as R150", "evidence": { "agrees": ["amount", "date", "slip"],
+   "sure": "certain", "rival": "none found" } }]`, then `node tools/money/robot.mjs propose
    fixes.json`. `reason` in numbers and plain words only, never a name, never 9 or more digits in a row (a cellphone, ID or account).
    **Captured for LESS** (R75 confirmed, R90 on its bank line): suggest a top-up with `topup-suggest` (6i). Since 2.91.7 (the owner,
    26 Dec 2026) there is no top-up proposal: the kind `topUp` is retired and the server refuses it.
+   **Evidence is needed for every kind you propose** (2.105.0; the server refuses without it): `agrees`, one or more of `amount`,
+   `date`, `reference`, `slip` (only what you checked yourself); `sure`, `certain` or `likely`; `rival`, `"none found"` or
+   `{ "what": "P-0102", "why": "same amount and date" }` (a record number or a line key, never a name). Look for the rival before you
+   write "none found": the member's other payments of that amount, other free lines of that amount, money added by hand. Say `likely`
+   when anything is open: an admin then opens it and decides it on its own, never in a batch. The answer prints what the change does
+   ("if done: …": what the member owes, money paid ahead, hold, and Bank vs app before and after). Read it; when it is not what you
+   meant, ask the owner to have it turned down. The admins read the same words under "If you do this:".
 3. The server refuses (and says why): more than R500 a proposal, 100 waiting, 100 made today (2.85.5, the owner's decision of 25 Dec
    2026; it was 30 and 50; setMethod is not counted in these since 2.87.1, see 6l; with the clean-up limits on, 300 and 300, for at
    most 30 days: `robot.mjs proposals` shows `cleanup` and `caps`; never ask to switch them, a super admin decides); a payment captured for LESS (that is a

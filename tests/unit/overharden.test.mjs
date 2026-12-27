@@ -16,6 +16,7 @@ import { adminApprovalOpen, adminApprovalsDecide } from '../../supabase/function
 import { adminProposalAdd, adminProposalDecide } from '../../supabase/functions/api/lib/adminproposals.js';
 import { ROBOT_EMAIL } from '../../supabase/functions/api/lib/robot.js';
 import { overrideProblem, longNumber as pageLong, OVERRIDE_LONG as PAGE_LONG } from '../../web/admin/propwait.js';
+import { PROOF } from './evidence.mjs';
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const S = 'societies/demo', DAY = 864e5, MIN = 60e3, NOW = Date.now(), ago = (d) => new Date(NOW - d * DAY), day = (d) => ago(d).toISOString().slice(0, 10);
@@ -53,7 +54,7 @@ function world(n) {
 }
 const propose = async (from, to) => {
   const out = [];
-  for (let i = from; i <= to; i++) out.push(`prop:${(await adminProposalAdd(robot({ kind: 'setMethod', payNo: payNo(i), lineKey: keyOf(i), method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no}`);
+  for (let i = from; i <= to; i++) out.push(`prop:${(await adminProposalAdd(robot({ kind: 'setMethod', evidence: PROOF, payNo: payNo(i), lineKey: keyOf(i), method: 'Cash deposit', reason: 'the bank line shows a cash deposit' }))).no}`);
   return out;
 };
 const ready = async (keys, who = 'owner') => {

@@ -15,6 +15,7 @@ import { adminApprovals, adminApprovalsDecide } from '../../supabase/functions/a
 import { adminProposalAdd, adminProposals } from '../../supabase/functions/api/lib/adminproposals.js';
 import { ROBOT_EMAIL, bossOf } from '../../supabase/functions/api/lib/robot.js';
 import { acceptWarn, stuckNote, warnedOf, bulkWarnText } from '../../web/admin/apwarn.js';
+import { PROOF } from './evidence.mjs';
 
 const src = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
 const SID = 'demo', S = `societies/${SID}`, t = (s) => new Date(s);
@@ -49,7 +50,7 @@ function world() {
   env.db = memDb(docs);
   env.files = { signedUrl: async (p) => `https://files.invalid/${encodeURIComponent(p)}`, upload: async () => {} };
 }
-const propose = () => adminProposalAdd(robot({ kind: 'setAmount', payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON }));
+const propose = () => adminProposalAdd(robot({ kind: 'setAmount', evidence: PROOF, payNo: 'P-0101', to: 75, read: 75, lineKey: KEY, reason: REASON }));
 const rowFor = async (who, no) => (await adminApprovals(as(who, {}))).rows.find((x) => x.key === `prop:${no}`);
 const who = (r) => [r.confirmers, !!r.onlyOverride];
 
