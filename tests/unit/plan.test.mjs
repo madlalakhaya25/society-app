@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import * as server from '../../supabase/functions/api/lib/rules.js';
 import * as web from '../../web/admin/plan.js';
+import * as adminMoney from '../../web/admin/money.js';
 import * as memberMoney from '../../web/member/money.js';
 import { readFileSync } from 'node:fs';
 
@@ -25,6 +26,9 @@ test('the browser copy of allocate gives the same results as the server', () => 
     assert.deepStrictEqual(web.planFor(amount, items, owed, { regFee: 65, levy: 75 }), server.planFor(amount, items, owed, { regFee: 65, levy: 75 }));
   }
   assert.ok(n > 15000);
+  assert.strictEqual(adminMoney.keepsRound.toString(), server.keepsRound.toString());
+  assert.strictEqual(memberMoney.keepsRound.toString(), server.keepsRound.toString());
+  assert.strictEqual(memberMoney.allocate.toString(), server.allocate.toString());
   assert.strictEqual(web.ROUND, server.ROUND); assert.strictEqual(web.MAX_ADVANCE, server.MAX_ADVANCE);
   // Same source text, so a change on one side only fails here.
   assert.strictEqual(web.allocate.toString(), server.allocate.toString());
@@ -69,4 +73,23 @@ test('the member and admin sites have the same money.js', () => {
   assert.strictEqual(memberMoney.allocate.toString(), server.allocate.toString());
   assert.strictEqual(memberMoney.planFor.toString(), server.planFor.toString());
   assert.strictEqual(memberMoney.defaultItems.toString(), server.defaultItems.toString());
+});
+
+test('R5 or less over (2.103.0): the cash deposit fee on cash, the member\'s own money on a bank transfer', () => {
+  const k = server.keepsRound;
+  assert.deepStrictEqual([{ method: 'EFT' }, { method: 'Bank deposit', from: 'Bank statement: Payment Received: A Test' }, { method: 'Cash deposit', topUpOf: 'P-0001' }].map(k), [false, false, false]);
+  assert.deepStrictEqual([{ method: 'Cash deposit' }, { method: 'Cash to an admin' }, { method: 'Other' }, { method: 'Bank deposit', from: 'Bank statement: 0042 Atm Town' }, { method: 'EFT', from: 'Bank statement: Cash Deposit 0042' }, { method: 'EFT', pot: 5 }, null].map(k), [true, true, true, true, true, true, true]);
+  const base = { amount: 80, regFee: 65, levy: 75, callAmounts: { 'L-0001': 75 }, items: ['L-0001'] };
+  let a = server.allocate({ ...base, keepRound: false });
+  assert.deepStrictEqual([a.paid, a.credit, a.roundup, a.parts], [['L-0001'], 5, 0, { reg: 0, contrib: 75, ahead: 5, extra: 0 }]);
+  a = server.allocate(base);
+  assert.deepStrictEqual([a.credit, a.roundup, a.parts.extra], [0, 5, 5], 'cash: as before');
+  a = server.allocate({ ...base, amount: 80, items: ['ADV1'], keepRound: false });
+  assert.deepStrictEqual([a.credit, a.roundup], [80, 0]);
+  for (let amount = 0; amount <= 400; amount += 0.5) for (const items of [['L-0001'], ['REG', 'L-0001'], ['ADV2'], []]) {
+    a = server.allocate({ ...base, amount, items, keepRound: false });
+    assert.strictEqual(a.roundup, 0); assert.strictEqual(a.parts.reg + a.parts.contrib + a.parts.ahead, amount, `R${amount}: every rand is the member's`);
+  }
+  assert.match(server.amountNote(80, 75, { keepRound: false }), /came by bank transfer, so it is the member's own money paid ahead$/);
+  assert.match(server.amountNote(80, 75), /round-up kept by the fund$/);
 });

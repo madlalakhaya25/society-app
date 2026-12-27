@@ -51,7 +51,7 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   EFT line ("Payment Received") must be the payment's amount.
 - **Extra on a bank transfer** (the owner's decision of 25 Dec 2026): a transfer ("Payment Received", no bank fee) for more than
   the payment, such as R80 for R75, is the member's own money. It is topped up and goes to what they owe, then money paid ahead.
-  The R5 rule above is for cash and ATM deposits only.
+  The R5 rule above is for cash and ATM deposits only. Since 2.103.0 the app does this by itself when a transfer is confirmed.
 - **A top-up** (2.83.0): when a payment was confirmed for less than the money in the bank (R90 in the bank, R75 confirmed), a full admin
   asks for a top-up of the difference and a **different** full admin confirms it (Claude may only suggest one; when it did, the admin
   Claude works for may ask for it but never confirm it). The admins who recorded or confirmed the first payment may confirm its top-up;

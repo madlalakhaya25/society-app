@@ -203,7 +203,7 @@ export function applyMoney(member, b, { calls = [], society = {}, at = new Date(
   const owed = rules.owedItems(society, member, open, []);
   const items = rules.defaultItems(owed, b.amount, levy);
   const already = [...(rules.regPaid(member) ? ['REG'] : []), ...Object.keys(member.calls || {})];
-  const a = rules.allocate({ amount: b.amount, items, regFee: society.regFee, levy, callAmounts, part: member.part || {}, paid: already });
+  const a = rules.allocate({ amount: b.amount, items, regFee: society.regFee, levy, callAmounts, part: member.part || {}, paid: already, keepRound: rules.keepsRound(b) });
   const partBefore = Object.fromEntries(a.paid.filter((it) => Number((member.part || {})[it]) > 0).map((it) => [it, Number(member.part[it])]));
   const applied = { paid: a.paid, credit: a.credit, roundup: a.roundup, short: a.short, parts: a.parts, partBefore, restored: true };
   for (const it of a.paid) {

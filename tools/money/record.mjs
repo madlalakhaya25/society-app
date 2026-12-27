@@ -37,7 +37,7 @@ for (const e of entries) {
   const owed = rules.owedItems(ctx.society, m, ctx.calls, pending);
   const items = rules.defaultItems(owed, e.amount, Number(ctx.society.levy || 75));
   const due = owed.filter((o) => items.includes(o.no)).reduce((t, o) => t + o.amount, 0);
-  const plan = rules.planFor(e.amount, items, owed, ctx.society);
+  const plan = rules.planFor(e.amount, items, owed, ctx.society, { keepRound: rules.keepsRound({ from: e.line }) });
   const doubles = rules.possibleDoubles({ bp: e.bp, amount: e.amount, paidOn: e.date, receivedAt: Date.now() }, pays).map(rules.doubleOf);
   n += 1;
   const no = 'P-' + String(n).padStart(4, '0');

@@ -425,7 +425,7 @@ function wireRows(r, again) {
     if (row) row.open = true; // also tapped for the admin by "Record 1 ticked line"
     b.closest('.mcact').replaceWith(f);
     const send = { amount: x.line.in, date: x.d, line: x.desc, amounts: [x.line.in, x.line.bal], key: x.keys[0], fee: x.line.fee };
-    recordForm(f, { bp: x.bp || undefined, askBp: !x.bp, fixed: { amount: x.line.in, date: x.d }, saveLabel: 'Record it',
+    recordForm(f, { bp: x.bp || undefined, askBp: !x.bp, fixed: { amount: x.line.in, date: x.d, line: x.desc }, saveLabel: 'Record it',
       save: (d) => save({ ...send, bp: d.bp || x.bp, items: d.items, allowDup: d.allowDup === true }), done: () => setTimeout(again, 1500),
       isPay: (no) => run('adminLineIsPayment', { key: x.keys[0], no }, 'Saving…') }, recDeps); // 2.102.0: the member sent it already
   }; });

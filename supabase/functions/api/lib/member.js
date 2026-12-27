@@ -243,15 +243,17 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLin
   const checks = said ? [said] : [];
   if (buddy) checks.push(`Paid by a buddy, ${buddy}, with the member's own link`);
   if (payLink) checks.push(`Sent with the member's own pay link (no sign-in), made by ${payLink.by || 'an admin'}`); // 2.81.0 (paylink.js)
-  const a = rules.planFor(rest, items, owed, society);
+  const toPot = d.pot === true && potOn(society), keep = rules.keepsRound({ method }), plans = (keepRound) => rules.planFor(rest, items, owed, society, { keepRound });
+  let a = plans(toPot || keep); // 2.103.0: on a bank transfer R5 or less over is the member's own money, unless it is for the pot
   // 2.54.0: R5 the member chose to add for the boost pot. It counts only when it is left over after everything the payment pays.
-  const pot = d.pot === true && potOn(society) && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
+  const pot = toPot && Math.abs(a.roundup - POT_ADD) < 0.005 ? POT_ADD : 0;
+  if (toPot && !pot) a = plans(keep);
   if (pot) checks.push(`${rand(POT_ADD)} of this is for the boost pot (the member's choice)`);
   if (give) checks.push(gives.length > 1 ? `${rand(give)} of this is to help finish: ${helpTxt.replace(' to help finish', '')} (the member's choice)` : `${helpTxt.replace(/^(R[\d,.]+) to help finish/, '$1 of this is to help finish')} (the member's choice)`);
   // 2.55.10: asked for, but the payment did not cover everything owed plus the help: said for the admin, in case the member asks.
   else if (want > 0) checks.push(`Help to finish for ${nosTxt} not counted: ${rand(amount)} is less than ${rand(owed.reduce((t, o) => t + o.amount, 0) + want)} (everything owed plus the ${rand(want)} help), so it is all the member's own payment`);
   // 2.62.0: money paid ahead only (nothing owed) is never "short" (rules.amountNote ahead).
-  const note = items.length ? rules.amountNote(rest - pot, due, { ahead: items.every((x) => /^ADV/.test(x)) }) : '';
+  const note = items.length ? rules.amountNote(rest - pot, due, { ahead: items.every((x) => /^ADV/.test(x)), keepRound: keep }) : '';
   if (note) checks.push(note);
   // 2.62.0: help counted and money is left over: it may be meant for another family (Early help can keep that part, earlyrules.js).
   if (give && a.credit >= 5) checks.push(`${rand(a.credit)} more is money paid ahead. If the member meant it for another family, a super admin can mark it as early help`);
