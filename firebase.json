@@ -18,6 +18,10 @@
             {
               "key": "X-Frame-Options",
               "value": "DENY"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "default-src 'self'; script-src 'self' 'sha256-nNzO3o7ZAMf4i4CSgKAD3KKFkOATPIn5nZaNWzTe23U=' 'unsafe-hashes' 'sha256-fB3B4CzN4l0YFHydPN49nTnnJ10rxCJrJJUlUhzYlcI='; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://aobqjeejzbsyxapeykwn.supabase.co; font-src 'self' data:; connect-src 'self' https://aobqjeejzbsyxapeykwn.supabase.co; media-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
             }
           ]
         },
@@ -103,6 +107,10 @@
             {
               "key": "X-Robots-Tag",
               "value": "noindex"
+            },
+            {
+              "key": "Content-Security-Policy-Report-Only",
+              "value": "default-src 'self'; script-src 'self' 'sha256-nNzO3o7ZAMf4i4CSgKAD3KKFkOATPIn5nZaNWzTe23U=' 'unsafe-hashes' 'sha256-fB3B4CzN4l0YFHydPN49nTnnJ10rxCJrJJUlUhzYlcI=' 'wasm-unsafe-eval' https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://aobqjeejzbsyxapeykwn.supabase.co; font-src 'self' data:; connect-src 'self' https://aobqjeejzbsyxapeykwn.supabase.co; media-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
             }
           ]
         },
