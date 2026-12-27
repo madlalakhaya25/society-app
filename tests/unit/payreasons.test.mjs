@@ -101,6 +101,7 @@ test('every reason is translated, and the pages ask for one and show it', async 
   assert.match(src('admin/super.js'), /memberWhy: got\.memberWhy/);
   assert.match(src('admin/todoitems.js'), /pair: other\.no, memberWhy: got\.memberWhy/);
   assert.match(src('member/app.js'), /esc\(creditTxt\(c\.reason\)\)/);
+  assert.match(src('member/app.js'), /\$\{creditHtml\(c\)\}/, '2.104.0: with the name, where the page knows it');
 });
 
 test('a person taken off the family list: the member\'s phone never gets why, or which admin did it (2.55.7)', async () => {

@@ -107,6 +107,28 @@ export function callPerson(id, ...lists) {
   return '';
 }
 
+/**
+ * 2.104.0 (the owner, 27 Dec 2026): Help to finish given from money paid ahead, as rows of Your payments. log: the member's credit lines
+ * (reads.js memberCreditLine; fromAhead only on these gifts, so one that came with a payment is never shown twice).
+ */
+export const giftRows = (log) => (log || []).filter((c) => c && c.fromAhead && c.amount < 0).map((c) => ({ no: (/(L-\d+)$/.exec(c.reason) || ['', ''])[1], amount: Math.abs(c.amount), at: c.at })).filter((g) => g.no);
+/**
+ * 2.104.0: where early help kept from payment no went: [{ no: 'L-…', amount }]. Early help is kept from a payment and given later: the credit
+ * lines then say "Early help used: P-…" (one for each payment) and, at the same moment, "Help to finish: L-…". It is shown on that
+ * payment's row, never as a row of its own: the money would look given twice.
+ */
+export function earlyGifts(log, no) {
+  const out = [], at = (c) => (c.at && c.at.toMillis ? c.at.toMillis() : Number(c.at) || 0);
+  let used = [];
+  for (const c of log || []) {
+    const [, pay] = /^Early help used: (P-\d+)$/.exec(c.reason) || [], [, id] = /^Help to finish: (L-\d+)$/.exec(c.reason) || [];
+    if (pay && c.amount > 0) { used = used.filter((u) => u.at === at(c)).concat({ pay, amount: c.amount, at: at(c) }); continue; }
+    if (id && c.amount < 0 && !c.fromAhead) out.push(...used.filter((u) => u.pay === no && u.at === at(c)).map((u) => ({ no: id, amount: u.amount })));
+    used = [];
+  }
+  return out;
+}
+
 /** The first box left empty ([[id, value], …]), so the page names it before asking the server; '' when all are filled in. */
 export const firstEmpty = (boxes) => ((boxes || []).find(([, v]) => !String(v ?? '').trim()) || [''])[0];
 

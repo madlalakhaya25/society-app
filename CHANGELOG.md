@@ -24,6 +24,8 @@ made, Confirm asks which line it is. And a payment the usual undo left "to be do
     entry and gets a new one that takes the money back out. The payment can be recorded again, or brought back.
   - When the records are not certain it refuses and says why: help to finish was given from it, a later payment built on it (reverse that one
     first), a joining fees group, or amounts that do not add up. If anything changed after it was asked, nothing is made.
+- **Help to finish given from money paid ahead shows in Your payments** (the owner, 27 Dec 2026), with the amount, the day and the late person's name. Early
+  help says on its payment which family it went to. The Paid ahead list shows names too. No money changes.
 
 ## [2.103.0] - 2026-12-27
 

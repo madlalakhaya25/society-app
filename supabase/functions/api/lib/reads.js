@@ -169,7 +169,10 @@ export function memberCreditLine(c) {
             : /^Given back after leaving/.test(r) ? 'Given back after leaving'
               : /^Paid /.test(r) && c.amount > 0 && pay ? `Paid ahead: ${pay}`
                 : c && c.amount < 0 ? 'Taken off by an admin' : 'Added by an admin';
-  return { amount: c && c.amount, at: c && c.at, reason };
+  // 2.104.0: a gift given from money paid ahead (boost.js giveInTx: a gift that came with a payment, or from early help, has that payment in
+  // ref). Then the page shows it in Your payments; the other two are on their payment's row already. Only that, never the payment or an admin.
+  const ahead = /^Help to finish: L-\d+$/.test(reason) && c.amount < 0 && !c.ref;
+  return { amount: c && c.amount, at: c && c.at, reason, ...(ahead ? { fromAhead: true } : {}) };
 }
 /** What a member reads of their own records. */
 function hideForMember(p, data, token) {

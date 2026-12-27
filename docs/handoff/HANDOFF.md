@@ -9,6 +9,7 @@ Last updated: **27 Dec 2026**, night. Live: **2.103.0** (release 1 of 5 of the b
 live too, switched off until a super admin turns it on.
 In review: **2.104.0** (`claude/release-2.104.0`, release 2 of 5): Confirm asks for the bank line when a saved statement covers the date
 (`claim.js bankStop`, `confirmline.js`), and Reverse a payment (`reverse.js` the plan, `adminreverse.js`, fix kind `reversePayment`).
+Members also see Help to finish given from money paid ahead in Your payments (`memberux.js giftRows`, `earlyGifts`).
 
 **Owner decisions, 27 Dec 2026:**
 - The bank check fails when **either side** is over R50 (the bank has more, or the app has more), not only the difference between them.
