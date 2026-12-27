@@ -44,6 +44,7 @@ import { EVIDENCE_WORDS } from './bankrepair.js';
 import { mourning } from './pledge.js';
 import { rand } from './fmt.js';
 import { hasSlip } from './topup.js';
+import { pairedWords } from './pairwords.js';
 import { isAlone, mayAlone, isOwnBp } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
@@ -433,9 +434,10 @@ export function confirmBlock(prop, admin, { bosses = [], recorders = [], recorde
   const from = needFrom || !!((prop.change || {}).fromKey);
   // 2.88.0 (declinePending): a proposal may have no bank line (needLine false, kept on it) and may need the bank statement of its days
   // opened (needStatement: "no money in the bank"). Every other proposal has its line, as before.
-  const line = prop.needLine !== false, stmt = !!prop.needStatement;
+  // 2.108.0 (pairCorrection): only money added by hand with no bank line: opening it shows each one.
+  const line = prop.needLine !== false, stmt = !!prop.needStatement, own = !!(prop.change || {}).lineKey || !((prop.change || {}).entries || []).length;
   if ((line && !o.line) || (needSlip && !o.slip) || (from && !o.from) || (stmt && !o.statement)) {
-    return `Open ${[needSlip ? 'the slip' : '', from ? 'both bank lines' : line ? 'the bank line' : '', stmt ? 'the bank statement' : ''].filter(Boolean).join(' and ')} on the card first.`;
+    return `Open ${[needSlip ? 'the slip' : '', from ? 'both bank lines' : line ? (own ? 'the bank line' : 'it') : '', stmt ? 'the bank statement' : ''].filter(Boolean).join(' and ')} on the card first.`;
   }
   return '';
 }
@@ -829,8 +831,8 @@ export function propWords(prop) {
   if (prop.kind === 'setPaidDate') return `${t.payNo} ${t.bp}: paid date ${ch.was || 'none'} to ${ch.date} (${ch.lineKey ? line : 'its slip'})`;
   // 2.105.0: money counted that is not in the bank, or that is another member's; and a correction with the payments it corrects.
   if (prop.kind === 'undoCounted') return `${t.payNo} ${t.bp}: ${rand(ch.amount)} undone, ${ch.code === 'someone' ? `the money is ${(t.bps || [])[0] || 'another member'}'s (${line})` : `not in the bank (${(ch.window || {}).from || ''} to ${(ch.window || {}).to || ''})`}. It cannot be put back; the payment can be recorded again`;
-  if (prop.kind === 'pairCorrection') return `${ch.no}: ${rand(ch.amount)} money out paired with ${(ch.payNos || []).join(', ')}, counted ${rand(ch.amount)} too high`;
-  if (prop.kind === 'putBack' && prop.ofKind === 'pairCorrection') return `put back ${prop.of}: ${ch.no} apart from ${(ch.payNos || []).join(', ')} again`;
+  if (prop.kind === 'pairCorrection') return `${ch.no}: ${rand(ch.amount)} money out paired with ${pairedWords(ch)}, counted ${rand(ch.amount)} too high`;
+  if (prop.kind === 'putBack' && prop.ofKind === 'pairCorrection') return `put back ${prop.of}: ${ch.no} apart from ${pairedWords(ch)} again`;
   if (prop.kind === 'putBack' && prop.ofKind) return `put back ${prop.of}: ${prop.ofKind} ${t.payNo || t.bp || ''}`.trim();
   return `${prop.kind} ${t.payNo || t.bp || ''}`.trim();
 }

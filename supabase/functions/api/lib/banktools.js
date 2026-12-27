@@ -24,6 +24,7 @@ import { cleanReason, paySnapshot, snapshotDiff, oweMoreBlock, PUT_BACK_DAYS } f
 import { rand } from './fmt.js';
 import { handTied, HAND_TIED } from './banklines.js';
 import { isCreditMoneyIn } from './ledger.js';
+import { HAND_ID } from './pairwords.js';
 
 export { handTied, HAND_TIED };
 
@@ -33,7 +34,7 @@ const DAY = 864e5;
 const PAY_NO = /^P-\d{4,6}$/;
 const LINE_KEY = /^L[0-9a-f]{16}$/;
 /** The ledger entry of money added by hand (ledger.creditEntryId): "crd-BP-0042-1701590400000". */
-export const ENTRY = /^crd-(BP-\d{3,6})-(\d{10,14})$/;
+export const ENTRY = HAND_ID;
 const day = (ms) => (ms ? rules.saDay(ms) : '');
 const apart = (a, b) => (a && b ? Math.round(Math.abs(Date.parse(a) - Date.parse(b)) / DAY) : Infinity);
 const short = (k) => String(k || '').slice(0, 7);
@@ -197,21 +198,28 @@ const putsBack = (b, t) => b.amount === -t.amount && b.at >= t.at && (namesIt(b,
  *   - any take-off left, by an admin, for a reason not tied to another payment, could be part of this money: a person decides, and the
  *     reason says which take-off (date, amount, credit change) so an admin can judge.
  * credits: the member's credit lines; changes: their credit changes (creditChanges, takeCredit). Both are read again in the save
- * (adminbanktools copyAgain, applyTieHand). Returns why, or ''.
+ * (adminbanktools copyAgain, applyTieHand).
+ * Returns the take-offs left, oldest first: [{ amount (below 0), at, no }] (2.108.0: a correction paired with money added by hand,
+ * paircorrection.js, says them on its card).
  */
-export function takenOffBlock(e, { credits = [], changes = [] } = {}) {
+export function takenOff(e, { credits = [], changes = [] } = {}) {
   const since = rules.whenMs(e && e.at) || 0;
   const moves = adminMoves(e, credits, changes, since);
   const offs = moves.filter((x) => x.amount < 0), backs = moves.filter((x) => x.amount > 0), used = new Set();
-  const left = offs.filter((t) => {
+  return offs.filter((t) => {
     const b = backs.find((x) => !used.has(x) && putsBack(x, t));
     if (b) used.add(b);
     return !b;
   });
+}
+/** Take-offs in words: "R150 on 2026-11-25 (K-0012), R80 on 2026-11-26"; say: another way to write the day. */
+export const offWords = (left, say = day) => left.slice(0, 3).map((t) => `${rand(-t.amount)} on ${say(t.at)}${t.no ? ` (${t.no})` : ''}`).join(', ') + (left.length > 3 ? ` and ${left.length - 3} more` : '');
+/** Why money added by hand is not whole any more (takenOff), or ''. */
+export function takenOffBlock(e, facts = {}) {
+  const left = takenOff(e, facts);
   const net = c2(left.reduce((s, t) => s - t.amount, 0));
   if (!(net > 0)) return '';
-  const one = (t) => `${rand(-t.amount)} on ${day(t.at)}${t.no ? ` (${t.no})` : ''}`;
-  const list = left.slice(0, 3).map(one).join(', ') + (left.length > 3 ? ` and ${left.length - 3} more` : '');
+  const list = offWords(left);
   return left.length === 1
     ? `an admin took ${list.replace(' on ', ' of money paid ahead off on ')} after it was added by hand, and it was not put back: it could be this money`
     : `admins took ${rand(net)} of money paid ahead off after it was added by hand, and it was not put back (${list}): it could be this money`;

@@ -31,6 +31,7 @@ import * as ledger from './ledger.js';
 import { db, ApiError } from './core.js';
 import { same } from './same.js';
 import { rands } from './banklines.js';
+import { HAND_ID } from './pairwords.js';
 
 export const CLOSED = 'This month is closed. Re-open it first (two admins).';
 /** What to do, when a waiting payment cannot be confirmed because it stands on a line of a closed statement. */
@@ -106,6 +107,8 @@ const moved = (a, b) => { const A = new Set(a), B = new Set(b); return { gone: a
 const tieNos = (t) => (t ? [...list(t.payNos), t.pendingTopUp, t.joinGroup, t.other].filter(Boolean) : []);
 const depNos = (d) => (d && d.status === 'assigned' ? [d.payNo, ...list(d.alsoPays)].filter(Boolean) : []);
 const handOf = (l) => [l && l.handTie && l.handTie.entry].filter(Boolean);
+/** What a correction is paired with (paircorrection.js): payments, and since 2.108.0 the ledger entries of money added by hand. */
+const pairOf = (o) => { const c = (o && o.corrects) || {}; return [...list(c.payNos), ...list(c.entries)]; };
 const sumOf = (day, amount) => `${day}|${Math.round(Number(amount || 0) * 100)}`;
 
 /**
@@ -161,8 +164,8 @@ async function changes(xs, writes, locks, read) {
       if (d.kind === 'correction' ? month(d.day) : !['payment', 'cashFee', 'credit'].includes(d.kind) && !lines.length && month(d.day)) return true;
     } else if (coll === 'others') {
       if (w.op === 'create') { if (d.status === 'to-check' && month(d.day)) return true; continue; } // typed by hand; one booked from a line is told by its entry
-      const b = await before(), a = afterOf(b, w), c = moved(list(((b || {}).corrects || {}).payNos), list(((a || {}).corrects || {}).payNos));
-      if ((no(id) && differs(b, a, OTHER)) || [...c.gone, ...c.come].some(no)) return true;
+      const b = await before(), a = afterOf(b, w), c = moved(pairOf(b), pairOf(a));
+      if ((no(id) && differs(b, a, OTHER)) || [...c.gone, ...c.come].some((n) => no(n) || (HAND_ID.test(n) && dated(n)))) return true;
     } else if (coll === 'bankOut') {
       if (key(id)) { const b = await before(); if (differs(b, afterOf(b, w), ['booked'])) return true; }
     } else if (coll === 'bankStatements') {
@@ -220,6 +223,7 @@ export function lockOf({ rec, gap, data, depIds = new Map() }) {
   for (const l of data.lines) if (keys.has(l.key) && Number(l.in) > 0) sums.add(sumOf(l.d, l.in));
   for (const t of data.ties) if (keys.has(t.key)) tieNos(t).forEach((n) => nos.add(n));
   for (const d of data.deposits) if (keys.has(data.depKey.get(d.id))) { deps.add(d.id); depNos(d).forEach((n) => nos.add(n)); }
+  for (const l of data.lines) if (keys.has(l.key)) handOf(l).forEach((n) => nos.add(n)); // 2.108.0: money added by hand, wherever it is dated
   const waiting = new Set(data.payments.filter((p) => p.status === 'to-check').map((p) => p.no));
   for (const n of list(gap && gap.linked)) if (!nos.has(n)) (waiting.has(n) ? waits : nos).add(n);
   for (const p of data.payments) if (p.joinGroup && nos.has(p.joinGroup)) nos.add(p.no);
@@ -235,17 +239,17 @@ export function lockOf({ rec, gap, data, depIds = new Map() }) {
 export const LINE_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'undoCopies', 'reversePayment', 'restorePayment', 'paidDate', 'moveLine', 'bankRepair', 'bookOut', 'tieLines', 'tieBatch', 'joinFees', 'untieHand', 'otherCorrect', 'undoOther']);
 /** What a fix or a proposal says besides what it changes: a reason, and the payment an undone one is a copy of. */
 const ASIDE = ['reason', 'why', 'note', 'noLineWhy', 'summary', 'pair', 'memberWhy', 'partBefore', 'before'];
-/** The bank lines, payments and other money a fix's data or a proposal's slots are about (pure). */
+/** The bank lines, payments, other money and (2.108.0) money added by hand a fix's data or a proposal's slots are about (pure). */
 export function namedIn(v) {
   if (typeof v === 'string') {
     const row = v.split('|'), s = row[1] === 'undo' ? row.slice(0, 3).join('|') : v; // bankrepair.js rowKey: the last part is what it is a copy of
-    return s.match(/(?<![A-Za-z0-9])(?:L[0-9a-f]{16}|(?:P|M|JF)-\d{4,6})/g) || [];
+    return s.match(/(?<![A-Za-z0-9])(?:L[0-9a-f]{16}|(?:P|M|JF)-\d{4,6}|crd-BP-\d{3,6}-\d{10,14})/g) || [];
   }
   if (Array.isArray(v)) return [...new Set(v.flatMap(namedIn))];
   return v && typeof v === 'object' ? [...new Set(Object.entries(v).filter(([k]) => !ASIDE.includes(k)).flatMap(([, x]) => namedIn(x)))] : [];
 }
-/** Is one of these in this lock (setsOf)? */
-export const holdsAny = (lock, names) => names.some((x) => lock.keys.has(x) || lock.nos.has(x));
+/** Is one of these in this lock (setsOf)? Money added by hand is, also when it is only dated in it: the guard refuses that too. */
+export const holdsAny = (lock, names) => names.some((x) => lock.keys.has(x) || lock.nos.has(x) || (HAND_ID.test(x) && lock.dated.has(x)));
 
 /** The locks of the statements closed now, with sets (outside a save: for what is shown and asked). */
 export async function closedLocks(sid) {

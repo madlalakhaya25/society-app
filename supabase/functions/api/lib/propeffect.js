@@ -57,7 +57,7 @@ export const AFTER = Object.freeze({
   /** undoCounted (adminreverse.reversePayment): undone, and a ledger entry that takes the money out again, dated today. */
   undone: (d, { p, reason, memberWhy }) => ({ ...d, payments: change(d.payments, isPay(p.no), () => ({ status: 'undone', undoneReason: reason, memberWhy, reversed: { steps: [] } })),
     entries: d.entries.concat([ledger.undoEntry(p, d.entries.find((e) => e.id === ledger.payEntryId(p.no, ledger.payRound(p))) || null, { reason, at: new Date() })]) }),
-  /** pairCorrection: the other money record says which payments it corrects. */
+  /** pairCorrection: the other money record says which payments, and money added by hand, it corrects. */
   paired: (d, { no, corrects }) => ({ ...d, others: change(d.others, isPay(no), () => ({ corrects })) }),
   /** setPaidDate: the date on the payment, and the R0 correction that moves its ledger entry to that day. */
   paidDate: (d, { p, to, was }) => ({ ...d, payments: change(d.payments, isPay(p.no), () => ({ paidOn: to })),
@@ -148,7 +148,8 @@ export function proofLines(e) {
   const list = e.agrees.map((a) => (a === 'slip' ? 'the slip' : `the ${a}`)), last = list.pop();
   const agree = `Claude says ${list.length ? `${list.join(', ')} and ${last} agree` : `${last} agrees`}.`;
   const sure = e.sure === 'certain' ? 'Claude is certain.' : 'Claude is NOT certain, only likely: check it yourself. It is decided on its own, never with others.';
-  return [`${agree} ${sure}`, e.rival === 'none found' ? 'It looked for other money this could be: none found.' : `What else it could be: ${e.rival.what} (${e.rival.why}).`];
+  // notes (2.108.0): what the app itself found that the admins should know (pairCorrection: was money added by hand taken off again).
+  return [`${agree} ${sure}`, e.rival === 'none found' ? 'It looked for other money this could be: none found.' : `What else it could be: ${e.rival.what} (${e.rival.why}).`, ...(e.notes || [])];
 }
 /** A proposal Claude is not certain of: opened and decided one by one, never in a batch. */
 export const isLikely = (prop) => !!prop && !!prop.evidence && prop.evidence.sure === 'likely';

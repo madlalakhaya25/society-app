@@ -18,6 +18,8 @@ const DONE = { setAmount: 'Amount put right', amountDown: 'Amount put right', to
 const day = (d) => fmtDate(d) || String(d || '');
 /** The amount on the right of a closed row, or ''. */
 const amountOf = (p) => { const c = p.change || {}, n = c.amount ?? c.to; return n == null ? '' : R(n); };
+/** 2.108.0: what a correction was paired with: payments, and money paid ahead added by hand (BP number, amount, day), which has no number of its own. */
+const pairWords = (c) => [(c.payNos || []).join(', '), (c.hands || []).length ? `money added by hand for ${c.hands.map((h) => `${h.bp} (${R(h.amount)}, ${day(h.day)})`).join(', ')}` : ''].filter(Boolean).join(' and ');
 /**
  * What a proposal is about and what making it did (pure): [the fact, what was done]. Numbers only, never a name. New kinds need their
  * words here; one without them shows its label.
@@ -36,7 +38,7 @@ export function didWords(p) {
     case 'setPaidDate': return [`Paid date ${day(c.was) || 'none'} to ${day(c.date)}, the date of its ${c.lineKey ? 'bank line' : 'slip'}.`, 'No money moved.'];
     case 'setMethod': return [`"${c.was || 'Cash to an admin'}" to "${c.method || ''}", as its bank line shows.`, 'The amount did not change.'];
     case 'undoCounted': return [`${a} was counted, but ${c.code === 'someone' ? `its bank line names ${(t.bps || [])[0] || 'another member'}` : `it is not in the bank (${day(w.from)} to ${day(w.to)})`}.`, `It was undone. ${(c.steps || []).join(' ')} The payment can be recorded again.`.replace(/ +/g, ' ')];
-    case 'pairCorrection': return [`${c.no || ''}, ${a} money out, only corrects ${(c.payNos || []).join(', ')}, counted too high.`, 'They were paired. No money moved.'];
+    case 'pairCorrection': return [`${c.no || ''}, ${a} money out, only corrects ${pairWords(c)}, counted too high.`, 'They were paired. No money moved.'];
     default: return [String(p.label || ''), ''];
   }
 }

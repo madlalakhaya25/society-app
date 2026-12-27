@@ -74,13 +74,14 @@ export async function creditsOf(sid, member) {
   }
   return out;
 }
-/** The hand entries another bank line already holds (bankexplain.lineRest: a line split into a payment and credit added by hand). */
-export function provedOf(member, credits, stLines, pays) {
+/** The hand entries another bank line already holds, and which line: Map(entry => line key) (bankexplain.lineRest: a line split into a payment and credit added by hand). */
+export function provedLines(member, credits, stLines, pays) {
   const live = (pays || []).filter((p) => p && ['confirmed', 'to-check'].includes(p.status)), nos = new Set(live.map((p) => p.no));
   const mine = (stLines || []).map((l) => ({ ...l, key: l.key || l.id })).filter((l) => /^L/.test(String(l.key)) && (l.payNos || []).some((n) => nos.has(n)));
-  const { hand } = lineRest({ lines: mine, payments: live, members: [{ ...member, creditLog: credits }] });
-  return new Set([...hand].map((e) => e.entry || B.entryOf(member.bp, e)));
+  const { proved } = lineRest({ lines: mine, payments: live, members: [{ ...member, creditLog: credits }] });
+  return new Map([...proved].map(([key, { entry: e }]) => [e.entry || B.entryOf(member.bp, e), key]));
 }
+export const provedOf = (...x) => new Set(provedLines(...x).keys());
 /** The member's credit changes (creditChanges: credit taken off by two admins, takeCredit, and the ones asked before 2.34.0). */
 export const changesOf = (sid, bp) => db().collection(`${S(sid)}/creditChanges`).where('bp', '==', bp).limit(500).get().then((x) => x.docs.map((d) => d.data()));
 /** The roster as whoOf reads it (the name rule). */
@@ -527,6 +528,13 @@ P.registerKind('setMethod', {
 
 /* ---------------- the candidates Claude reads ---------------- */
 
+/** The saved money-in lines nothing is recorded, tied or noted on, not parked and not tied to money added by hand. */
+export function freeIn(bf) {
+  const { byKey } = bankRecords(bf.deposits, bf.lines, bf.bank);
+  const busy = new Set([...bf.lines.map((l) => l.id), ...bf.deposits.map((d) => d.lineKey || bf.bank.depKey.get(d.id)).filter(Boolean), ...byKey.keys()]);
+  return bf.bank.lines.filter((l) => Number(l.in) > 0 && !Number(l.out) && !busy.has(l.key) && !l.park && !handTied(l));
+}
+
 const LIVE_FIELDS = ['no', 'bp', 'amount', 'status', 'method', 'paidOn', 'topUpOf', 'applied', 'reopened', 'decidedAt', 'undoneAt', 'restored', 'round', 'earlier', 'source'];
 /**
  * Read only, numbers only (adminProposals { op: 'candidates', what }): the records that look like each kind, for Claude to check against
@@ -550,10 +558,7 @@ export async function proposalCandidates(sid, what) {
   if (what === 'ties') {
     const [entries, handTies, roster] = await Promise.all([
       ledger.allData(db().collection(`${S(sid)}/ledger`).where('kind', '==', 'credit'), 'id', 'ledger'), data(handRef(sid)).then((x) => (x && x.ties) || {}), data(ref(sid, 'stats/roster'))]);
-    const { byKey } = bankRecords(bf.deposits, bf.lines, bf.bank);
-    const busy = new Set([...bf.lines.map((l) => l.id), ...bf.deposits.map((d) => d.lineKey || bf.bank.depKey.get(d.id)).filter(Boolean), ...byKey.keys()]);
-    const free = bf.bank.lines.filter((l) => Number(l.in) > 0 && !Number(l.out) && !busy.has(l.key) && !l.park && !handTied(l)).map(strip);
-    const people = ((roster && roster.list) || []).map((e) => ({ bp: e.bp, n: e.n || '', s: e.s || '', c: e.c || '' }));
+    const free = freeIn(bf).map(strip), people = peopleOf(roster);
     const hand = entries.filter((e) => e && B.ENTRY.test(String(e.id || ''))).map((e) => ({ id: e.id, bp: e.bp, amount: Number(e.amount || 0), day: e.day }));
     const r = B.handHints({ entries: hand, lines: free, handTies, people });
     return { what, list: r.hints, several: r.several };
