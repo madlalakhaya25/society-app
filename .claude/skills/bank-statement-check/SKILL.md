@@ -292,6 +292,11 @@ cash line holds more, R5 still comes off once per cash line (the server works it
 only when your read of it (high or medium) shows the amount; the admin Claude works for never confirms what you suggest. Never
 suggest when the line is tied to another member's payment too, or when credit was already added by hand that day for the same
 difference (say so on the "please check" list instead).
+Since 2.109.0 each row has a `mark` and why (`say`), as admins see them: none = a top-up is due; `check` = money added by hand may be this
+money, look first; `given` = an admin added the difference by hand already; `ties` = the payment is on two bank lines. Suggest only rows with
+no mark; the server refuses `given` and `ties`. For `ties`, tell the owner which line is not the payment's: an admin taps "Put one line
+back" in Bank and app. The free line can then be a `tieHandMoney` proposal (6j) when it names the member alone; when it does not, a super
+admin joins it ("Join to money added by hand", two admins). Never Claude.
 
 ## 6j. Claude's proposals: a confirmed payment set to its real amount (robot key only, 2.84.0)
 A **confirmed** payment captured for MORE than the bank shows (e.g. R150 captured, R75 on the bank line and on the slip): propose

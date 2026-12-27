@@ -2,6 +2,31 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.109.0] - 2026-12-27
+
+**The top-up list knows what was already given by hand, a bank line can be joined to money added by hand, and one line can be taken off a payment that is on two.** Admins only: members see
+nothing new, no money moves by itself, and no rule about holds, support or who may confirm changed.
+
+### Added
+- **"Join to money added by hand"** on a free bank line, and **"Join to a bank line"** on money an admin added by hand (Money, Bank and app), when the amount is the same to the cent and the
+  days fit. A super admin picks one and says why, and a different full admin approves it. Until now only Claude could propose this, and only for a line that names one member. An invented
+  example: R75 added by hand on 5 December and a line of R75 on 4 December with no name. Joined, both sides come down by R75. When more than one fits, the page says so.
+- **"Put one line back"** on a payment that is on two bank lines: each line with its day, amount, words and balance, which one fits the paid date, and its own Put back. Also in Repair tools
+  on the member's page. Before, the app said to put them back one at a time and had no button for it. The free line can then be joined to money added by hand, or recorded.
+
+### Changed
+- **"Payments smaller than their bank line" counts only what still needs a top-up.** Where an admin already added the difference by hand, the row is under "Already given", closed, with the
+  day and no button: R75 confirmed, a line of R100, and R25 added by hand that day. Also with the R5 deposit fee still in it, or the whole line added and the rest taken off again.
+- A payment on two bank lines is not offered a top-up there: "Look at the ties first", with a button that opens its lines.
+- When it is not sure, the row stays, with one line that says what to check. One amount added by hand explains one payment only.
+- Bank and app says the same on "Tied, but the amounts differ". The amounts of both sides are worked out as before.
+
+### Safety
+- Asking for a top-up that looks already given warns first, and the admin who confirms reads the warning. Claude cannot suggest one.
+- Joining keeps every check of Claude's proposal except the name: a line with another member's BP number, a payment of the member that may be the line's money, a parked, tied or recorded
+  line, money taken off again, or a closed month still refuse it. Everything is checked again when it is approved. Never for your own membership. "Untie from money added by hand" undoes it.
+- A line that waits for a top-up cannot be put back until the top-up is decided.
+
 ## [2.108.0] - 2026-12-27
 
 **A correction can also be paired with money an admin added by hand, and with a payment that is inside another one.** Admins only: members see nothing new, no money moves, and no

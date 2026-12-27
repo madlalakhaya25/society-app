@@ -68,6 +68,9 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   less on a cash deposit; from a slip only when a read of the slip shows the amount, once per payment. A payment with a top-up that
   counts or waits is never undone or re-opened on its own: its top-up is undone or rejected first.
   The member reads "R15 added to your money paid ahead (your R90 payment on 1 Dec 2026)." (or "paid what you owed").
+- **2.109.0, admins only, no money moves:** a super admin joins a bank line to money an admin added by hand (the same amount, near each other) and a
+  different full admin approves; any full admin takes one line off a payment that is on two ("Put one line back"). "Payments smaller than their
+  bank line" shows what was already added by hand under "Already given": no second top-up for it.
 - **Where admins find it since 2.106.0:** Money, "Bank and app" (was Bank and fixes): both sides, "Do next", and "What Claude did" with Put back.
   The switch and limits: More, Society settings, "Claude's proposals". What waits, and "Confirm with one tap": Approvals. "Check first" on a
   member on hold is for full admins only and lifts no hold; members never see it.
