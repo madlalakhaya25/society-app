@@ -5,7 +5,8 @@
 // is gone. The society's "migrators" (the old app's editors) may still run the backup, as before.
 import { db, env } from './core.js';
 import * as ledger from './ledger.js';
-import { slipsToArchive, ARCHIVE_DAYS, slipKeepReason, deleteCheck, SCRIPT_V } from './slipstore.js';
+import { slipsToArchive, ARCHIVE_DAYS, slipKeepReason, deleteCheck, SCRIPT_V, slipMonth } from './slipstore.js';
+import { recentFor } from './recentcopy.js';
 import { fileSizes, busyFor, removeSlipFile, noteStorage } from './adminstorage.js';
 
 /**
@@ -100,6 +101,7 @@ export async function backupExport(authHeader, body) {
  *               copied to Drive, nothing open on the payment), with the Drive id and the size the app holds
  *   delete      (2.66.0) the script checked each Drive copy (there, not in the bin, the same size): the app's copy is deleted. Every
  *               field of that check is required, so an older script (which sends none) never causes a delete.
+ *   recent, recentLinks, recentDone  (2.105.0) a second copy of the slips and certificates of the last 90 days (recentcopy.js)
  * 2.29.0 waited for a second owner's script before deleting; the owner decided on 24 December 2026 that one owner is enough, with
  * the Drive copy checked on the night of the delete. Death certificates and every other file are never deleted here.
  */
@@ -124,6 +126,7 @@ export async function archiveFor(who, body, now = Date.now()) {
   const col = `societies/${sid}/payments`;
   const v = Number(body.v) || 1; // the script's version: 2.66.0's script sends 2
   await noteStorage(sid, { archiveAt: new Date(now), scriptV: v });
+  if (/^recent/.test(String(body.op))) return recentFor(sid, email, body, now);
   const allPays = () => ledger.allData(db().collection(col), 'no', 'payments');
   if (body.op === 'list') {
     const all = await allPays();
@@ -131,7 +134,7 @@ export async function archiveFor(who, body, now = Date.now()) {
     const sizes = await fileSizes(sid, pick.map((p) => p.file));
     const items = [];
     for (const p of pick) {
-      try { items.push({ no: p.no, name: String(p.file).split('/').pop(), month: String(p.paidOn || '').slice(0, 7) || 'unknown', size: sizes[p.file] || null, url: await env.files.signedUrl(p.file, 900) }); } catch { /* file already gone */ }
+      try { items.push({ no: p.no, name: String(p.file).split('/').pop(), month: slipMonth(p), size: sizes[p.file] || null, url: await env.files.signedUrl(p.file, 900) }); } catch { /* file already gone */ }
     }
     return { status: 200, body: { items, waiting: slipsToArchive(all, now, ARCHIVE_DAYS, 1e6).length } };
   }

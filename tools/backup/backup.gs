@@ -12,8 +12,15 @@
  *      the error names the same id.
  *   4. Run setupNightly() and allow the permissions. It makes the first backup straight away.
  * Every night at about 02:00 a file "<society>-<date>.json" is added to the Drive folder below; the
- * newest 30 are kept. If a night fails, Google emails the owner the error.
- * To restore, give the file to the developer: every record is in it, in the app's own format.
+ * newest 30 are kept. If a night fails, Google emails the owner the error. The message says which part failed: "BACKUP FAILED" means no
+ * records were saved that night; "The records were backed up (…), but …" means only the copy of slips or certificates did not finish.
+ * To restore: docs/restore.md. Every record is in the file, in the app's own format.
+ *
+ * 2.105.0: new slips and death certificates. After each backup the files that came in during the last 90 days are copied too: slips to
+ * "Payment slips/<year-month>", certificates to "Death certificates/<year-month>". What is in Drive already is not copied again. Google
+ * stops a script after 6 minutes, so this one stops by itself after 4 and a half and goes on the next night. It never deletes one of
+ * them, in Drive or in the app. The app deletes a certificate after the time the owner chose; the copy in Drive stays until the owner
+ * deletes that month's folder by hand (docs/restore.md, "Once a month").
  *
  * Payment slips: after each backup, slips of payments settled more than 90 days ago are copied from the app into
  * "Society app backups/Payment slips/<year-month>" in this Drive (up to 200 a night). Admins then see a "View (Google Drive)"
@@ -23,7 +30,7 @@
  * not in the bin, and the same size as the app's file; the app deletes only the slips this check passed. Never a death
  * certificate or any other file: only payment slips. Do not delete or move the "Payment slips" folder: it is the only copy then.
  * Updating from an older copy of this script: paste this whole file over Code.gs and save. Nothing else changes (the same
- * Google client, the same nightly trigger). An older script still backs up and copies slips, but the app never deletes a slip
+ * Google client, the same nightly trigger, the same permissions). An older script still backs up and copies slips, but the app never deletes a slip
  * for it.
  */
 var BACKUP_URL = 'https://aobqjeejzbsyxapeykwn.supabase.co/functions/v1/api/backup';
@@ -34,7 +41,36 @@ var ARCHIVE_URL = BACKUP_URL.replace(/\/backup$/, '/archive');
 var ARCHIVE_ROUNDS = 5;
 var ARCHIVE_V = 2; // 2.66.0: this script checks the Drive copy before the app deletes its own (the app needs 2 for a delete)
 
+var NIGHT_MS = 4.5 * 60 * 1000; // Google stops a script after 6 minutes: stop copying files well before that
+var startedAt_ = 0;
+/** No time left tonight for another file. For a step run by hand, the clock starts here. */
+function timeUp_() {
+  if (!startedAt_) startedAt_ = Date.now();
+  return Date.now() - startedAt_ > NIGHT_MS;
+}
+
+/** The nightly job: the records first. The files come after, and nothing that goes wrong with them touches the saved backup. */
 function backupNow() {
+  startedAt_ = Date.now();
+  var count;
+  try { count = saveRecords_(); } catch (e) {
+    Logger.log('BACKUP FAILED: ' + e.message);
+    throw new Error('BACKUP FAILED. No records were saved tonight. ' + e.message);
+  }
+  var wrong = [];
+  try {
+    var r = copyNewFiles();
+    if (r.failed) wrong.push(r.failed + ' new slips or certificates could not be copied.');
+  } catch (e) { wrong.push('New slips and certificates: ' + e.message); }
+  try { archiveSlips(); } catch (e) { wrong.push('Old slips: ' + e.message); }
+  if (!wrong.length) return count;
+  // An error here is what makes Google email the owner. The backup itself is already saved.
+  var text = 'The records were backed up (' + count + '), but the files were not all copied. It is tried again tomorrow night. ' + wrong.join(' ');
+  Logger.log(text);
+  throw new Error(text);
+}
+
+function saveRecords_() {
   var res = UrlFetchApp.fetch(BACKUP_URL, {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getIdentityToken() },
@@ -54,21 +90,73 @@ function backupNow() {
   files.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
   files.slice(BACKUP_KEEP).forEach(function (f) { f.setTrashed(true); });
   Logger.log('Saved ' + name + ': ' + out.count + ' records.');
-  try { archiveSlips(); } catch (e) { Logger.log('Slip archive: ' + e.message); }
   return out.count;
+}
+
+/**
+ * 2.105.0: copy the slips and death certificates of the last 90 days that are not in Drive yet, certificates first. Safe to run at any
+ * time: it looks at what is there. Never deletes. Returns { copied, left, failed }.
+ */
+function copyNewFiles() {
+  var list = archiveCall_({ sid: BACKUP_SID, op: 'recent' }).items || [];
+  var folders = {}, there = {}; // each month folder, and what it holds: read once each
+  var todo = list.filter(function (it) {
+    var key = it.kind + '/' + it.month;
+    if (!there[key]) there[key] = inFolder_(folders[key] = fileFolder_(it.kind, it.month));
+    return !(there[key][it.name] && there[key][it.name][it.size]);
+  });
+  var n = { slip: 0, certificate: 0 }, failed = 0, seen = 0;
+  for (var i = 0; i < todo.length && !timeUp_(); i += 20) {
+    var part = todo.slice(i, i + 20), urls = {};
+    archiveCall_({ sid: BACKUP_SID, op: 'recentLinks', nos: part.map(function (it) { return it.no; }) }).items.forEach(function (x) { urls[x.no] = x; });
+    part.forEach(function (it) {
+      if (timeUp_()) return; // the rest stays on the list for tomorrow
+      seen++;
+      var link = urls[it.no];
+      if (!link || link.name !== it.name) return; // changed or gone since the list was made: tomorrow's list is right again
+      try {
+        var res = UrlFetchApp.fetch(link.url, { muteHttpExceptions: true });
+        if (res.getResponseCode() !== 200) throw new Error('HTTP ' + res.getResponseCode());
+        var f = folders[it.kind + '/' + it.month].createFile(res.getBlob().setName(it.name));
+        if (f.getSize() !== it.size) throw new Error('the copy is not the same size');
+        n[it.kind]++;
+      } catch (e) { failed++; Logger.log(it.no + ' was not copied: ' + e.message); }
+    });
+  }
+  var left = todo.length - seen;
+  Logger.log('New files copied to Drive: ' + n.certificate + ' certificates and ' + n.slip + ' slips. ' + failed + ' failed.' + (left ? ' ' + left + ' left for tomorrow night.' : ''));
+  archiveCall_({ sid: BACKUP_SID, op: 'recentDone', slips: n.slip, certificates: n.certificate, left: left, failed: failed });
+  return { copied: n.slip + n.certificate, left: left, failed: failed };
+}
+
+/** What a folder holds: name -> { size: the file }. A file in the bin does not count. */
+function inFolder_(folder) {
+  var out = {}, it = folder.getFiles();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (f.isTrashed()) continue;
+    (out[f.getName()] = out[f.getName()] || {})[f.getSize()] = f;
+  }
+  return out;
 }
 
 /** Copy old payment slips from the app into Drive, then let the app delete its copies of old ones (see the note at the top). Safe to run at any time. */
 function archiveSlips() {
   var total = 0;
-  for (var round = 0; round < ARCHIVE_ROUNDS; round++) {
+  for (var round = 0; round < ARCHIVE_ROUNDS && !timeUp_(); round++) {
     var list = archiveCall_({ sid: BACKUP_SID, op: 'list' });
     if (!list.items || !list.items.length) break;
-    var done = [];
+    var done = [], there = {};
     list.items.forEach(function (it) {
-      var r = UrlFetchApp.fetch(it.url, { muteHttpExceptions: true });
-      if (r.getResponseCode() !== 200) return;
-      var f = slipFolder_(it.month).createFile(r.getBlob().setName(it.name));
+      if (timeUp_()) return;
+      // 2.105.0: copied when it was new (copyNewFiles): that copy is the one. The app still checks its size, now and before a delete.
+      if (!there[it.month]) there[it.month] = inFolder_(slipFolder_(it.month));
+      var f = it.size && there[it.month][it.name] && there[it.month][it.name][it.size];
+      if (!f) {
+        var r = UrlFetchApp.fetch(it.url, { muteHttpExceptions: true });
+        if (r.getResponseCode() !== 200) return;
+        f = slipFolder_(it.month).createFile(r.getBlob().setName(it.name));
+      }
       // 2.66.0: the Drive copy's size goes back too; the app keeps it only when it is the same as its own file.
       if (f && f.getId()) done.push({ no: it.no, driveId: f.getId(), size: f.getSize() });
     });
@@ -89,7 +177,7 @@ function archiveSlips() {
  */
 function deleteOldSlips_() {
   var deleted = 0;
-  for (var round = 0; round < ARCHIVE_ROUNDS; round++) {
+  for (var round = 0; round < ARCHIVE_ROUNDS && !timeUp_(); round++) {
     var list = archiveCall_({ sid: BACKUP_SID, op: 'deleteList' });
     if (!list.items || !list.items.length) break;
     var checked = [];
@@ -126,9 +214,11 @@ function archiveCall_(payload) {
   return JSON.parse(res.getContentText());
 }
 
-function slipFolder_(month) {
-  var parent = backupFolder_(), slips = parent.getFoldersByName('Payment slips');
-  var root = slips.hasNext() ? slips.next() : parent.createFolder('Payment slips');
+function slipFolder_(month) { return monthFolder_('Payment slips', month); }
+function fileFolder_(kind, month) { return kind === 'certificate' ? monthFolder_('Death certificates', month) : slipFolder_(month); }
+function monthFolder_(name, month) {
+  var parent = backupFolder_(), found = parent.getFoldersByName(name);
+  var root = found.hasNext() ? found.next() : parent.createFolder(name);
   var it = root.getFoldersByName(month);
   return it.hasNext() ? it.next() : root.createFolder(month);
 }
