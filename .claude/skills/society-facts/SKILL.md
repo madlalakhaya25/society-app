@@ -30,6 +30,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   Since 2.91.1 (**the owner, 26 Dec 2026**, "build ... bulk reject") a full admin can tick up to 25 payments waiting for a check and
   reject them with one reason from that list; each is rejected exactly as on its own (holds, money paid ahead, the reason the member
   reads). Admins only; never Claude.
+- **Help to finish in Your payments** (2.104.0): a gift given from money paid ahead has its own row there ("Help to finish", the late person's name,
+  "Paid from money paid ahead"). A gift that came with a payment, or from early help, is on that payment's row.
 - **Confirming a payment, and reversing one** (2.104.0, admins only): when a saved bank statement covers the paid date, Confirm asks for the bank line or
   a reason why there is none. A payment confirmed in error that the usual undo cannot take back can be reversed: a super admin asks, a
   different full admin approves (a super admin alone while "Super admin confirms alone" is on). Not when Help to finish was given from it.
