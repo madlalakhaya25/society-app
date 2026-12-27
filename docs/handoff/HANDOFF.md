@@ -22,10 +22,9 @@ Members also see Help to finish given from money paid ahead in Your payments (`m
 **Owner to do now (2.103.0 is live):** 1. make the deputy (More, Admins and PINs; 48 hours). 2. Switch on "Who confirms payments" (More, Society settings); switch it
 back when the records are clean. Rule: `lib/confirmby.js`; deputy: `lib/admin.js` `adminSetDeputy`, `lib/guard.js`.
 
-**Done outside the repo, 27 Dec (evening):** Claude recorded P-1071, P-1072 and P-1073 from the new statement (to 27 Dec 14:16, bank R39,756.54); another admin or
-the owner confirms them, and the owner still uploads that statement. On the owner's instruction Claude wrote 14 early help decisions straight to the records
-(same result as the app's own code): 11 accepted (F-0080, F-0084 to F-0093), 3 turned down (F-0081 to F-0083). Help to finish now: C-0006 R795 (53 givers),
-C-0005 R1,120 (56 givers); it closes 30 Dec about 20:25.
+**Done outside the repo, 27 Dec:** the owner uploaded the statement to 27 Dec (bank R40,181.54). P-1071 to P-1078 and Q-0173 are confirmed; bank and app are
+R285.65 apart (the bank has R2,300.65 more, the app R2,495.00 more, R480 explained). On the owner's instruction Claude wrote 14 early help decisions straight to the
+records (F-0080 to F-0093). Help to finish now: C-0006 R870 (58 givers), C-0005 R1,200 (60 givers); it closes 30 Dec about 20:25.
 
 **After 2.104.0 is live:** a payment confirmed in error that was waiting to be done by hand can be reversed in the app (Fix a payment, "Should not have
 been confirmed"), newest first when a later payment built on it. Help to finish for C-0006 and C-0005 stays by hand. Not built (parked): a fresh 5 days
