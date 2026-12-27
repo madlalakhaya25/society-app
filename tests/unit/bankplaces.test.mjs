@@ -144,7 +144,7 @@ test('Money: four parts, each tool once, every contribution opens its full card,
   assert.doesNotMatch(callRow({ ...c, person: '<img>' }, t, '', true), /<img>/i);
   assert.match(foldTile('ahead', 'Paid ahead', 'R255', ''), /^<details class="mtile" id="ahead">/);
   // 2.103.0: both sides, with the time of the check; a net from a check saved before 2.103.0 (gap) is never shown.
-  const sides = 'The bank has R65.00 more, the app R20.00', at = 'Mon, 21 Dec, 00:00';
+  const sides = 'Bank R65.00 more, app R20.00 more', at = 'Mon, 21 Dec, 00:00';
   assert.strictEqual(bankSub({ sides, at, red: true }, 2), `${sides} (checked ${at}) · 2 old deposits to close`);
   assert.strictEqual(bankSub({ gap: 'R65.00', red: true }, 1), '1 old deposit to close');
   assert.strictEqual(bankSub(null, 1), '1 old deposit to close');

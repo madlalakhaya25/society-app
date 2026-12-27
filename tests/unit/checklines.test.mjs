@@ -68,10 +68,10 @@ test('example A: confirmed payments with no bank line, R215; each thing its own 
   assert.deepStrictEqual([m.red, m.go, m.tab, m.count, m.serious], [true, 'fixmoney', 'c-bank', 1, false], "To do's line opens Checks at the failing line");
 });
 
-test('example B: "The bank has R215.00 more, the app R1,407.90"; the money-out line lands on Write them down', () => {
+test('example B: "Bank R215.00 more, app R1,407.90 more"; the money-out line lands on Write them down', () => {
   const st = { count: 2, gap: -119290, sides: { bankMore: 21500, appMore: 140790, explained: 0 }, items: ['2026-11-03 to 2026-12-20: The bank has R215.00 more, the app has R1,407.90 more. The bank went up R3500, the ledger up R4692.90.', '4 money-out bank lines (R1192.90) not in the ledger yet: Fix the money, Money out'] };
   const l = checkLines(night({ statement: st })).bad[0];
-  assert.deepStrictEqual([l.verdict, lineText(l), l.go.label], ['The bank has R215.00 more, the app R1,407.90', l.verdict, 'Open the statement']);
+  assert.deepStrictEqual([l.verdict, lineText(l), l.go.label], ['Bank R215.00 more, app R1,407.90 more', l.verdict, 'Open the statement']);
   assert.ok(wordCount(l.verdict) <= 8);
   assert.deepStrictEqual(l.items.map((x) => x.go.label), ['Open the statement', 'Write them down']);
   assert.deepStrictEqual(l.items[1].go, { label: 'Write them down', to: 't-moneyOut' });
@@ -80,7 +80,7 @@ test('example B: "The bank has R215.00 more, the app R1,407.90"; the money-out l
   assert.deepStrictEqual([m.text, m.sides, m.gapTo, m.at], [`${l.verdict} (${AT})`, l.verdict, 'Sun, 20 Dec', AT]);
   // R1,000 each way is R0 apart: both sides are said, never "R0.00". Both within R50 and still red: the explained lines.
   const say = (x) => checkLines(night({ statement: { ...st, ...x } })).bad[0].verdict;
-  assert.strictEqual(say({ gap: 0, sides: { bankMore: 100000, appMore: 100000, explained: 0 } }), 'The bank has R1,000.00 more, the app R1,000.00');
+  assert.strictEqual(say({ gap: 0, sides: { bankMore: 100000, appMore: 100000, explained: 0 } }), 'Bank R1,000.00 more, app R1,000.00 more');
   assert.strictEqual(say({ gap: 29000, sides: { bankMore: 0, appMore: 0, explained: 29000 } }), 'Bank and app R290.00 apart, all explained');
   // A check saved before 2.103.0, or a statement with no saved lines: no old net on the rows.
   const old = moneyLine(night({ statement: { ...st, sides: undefined } }));

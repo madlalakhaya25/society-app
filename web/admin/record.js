@@ -5,6 +5,7 @@
 import { esc, R, fmtDate as fmtDay } from './format.js';
 import { loadingState, showFail } from './ui.js';
 import { planFor, defaultItems, planLines, quickAmounts, ROUND } from './plan.js';
+import { keepsRound } from './money.js'; // 2.103.0: R5 over on a transfer is the member's own
 
 let seq = 0;
 // Each line of where the money goes gets a drawn icon (theme.css .il): paid, part paid, not paid, kept ahead, to the fund.
