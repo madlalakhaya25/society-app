@@ -16,6 +16,9 @@
 // 2.99.2: a bank line whose payment was undone as a copy of payment X (undoneline.js) is X's money. While X has no bank line it is a
 // likely tie to X (two admins, never the app); any other time its row under "Undone" says what is true, and Bring it back, which would
 // count the money twice, is not offered. Only the group and the words of such a line change, never an amount: the sum is the same.
+// 2.100.0: a cash deposit fee in the ledger (cashfees.js, kind cashFee) carries its bank line and is always in that line's bundle, so the
+// line is explained and the fee is never "In the app, not seen in the bank". A line with only its fee on the app's side (its tie was put
+// back) is read as a line with nothing: it can be matched and tied again.
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { cents, rands, pureNote } from './banklines.js';
@@ -187,6 +190,8 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (e.reverses) { if (items.has(e.reverses)) U.join(e.reverses, e.id); continue; }
     if (e.line && !reversed.has(e.id) && lineBy.has(e.line)) U.join(e.line, e.id);
   }
+  // 2.100.0: the cash deposit fee kept on a line, and what was taken back of it, belong with the line.
+  for (const e of all) if (e.kind === 'cashFee' && items.has(e.id) && lineBy.has(e.line)) U.join(e.line, e.id);
   // A credit added by hand that a line proves (the admin split one deposit in two, before members could pay ahead).
   if (members.length) {
     const { proved } = lineRest({ lines: (ties || []).filter((t) => /^L/.test(String(t.key || ''))), payments, members });
@@ -224,6 +229,8 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (f) b.f = { ...b.f, ...f, outside: Math.max(b.f.outside || 0, f.outside || 0), payout: b.f.payout || f.payout, ...(b.f.wait || f.wait ? { wait: [...new Set([...(b.f.wait || []), ...(f.wait || [])])] } : {}) };
     bundles.set(r, b);
   }
+  // 2.100.0: does the app have more on this bundle than a cash deposit fee?
+  const inApp = (b) => b.app.some((x) => x.e.kind !== 'cashFee');
   // Matching for what is not tied: money-in lines alone, confirmed payments alone (tiematch.js).
   const loneLines = [], lonePays = [], payOf = new Map(payments.map((p) => [p.no, p]));
   // 2.93.0 (fewer money tools, the review of #366): an undone payment Bring it back restores (undone as a copy, not restored yet); any
@@ -241,7 +248,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     }
   }
   for (const b of bundles.values()) {
-    if (b.bank.length && !b.app.length && !b.f.note && !b.f.wait && !b.copy) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park && !m.line.handTie) loneLines.push(m.line); }
+    if (b.bank.length && !inApp(b) && !b.f.note && !b.f.wait && !b.copy) { const m = b.bank.find((x) => !x.fee && cents(x.line.in) > 0); if (m && !m.line.park && !m.line.handTie) loneLines.push(m.line); }
     if (!b.bank.length && b.app.length && !b.f.note) {
       const nos = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))];
       if (nos.length === 1 && b.app.reduce((t, x) => t + x.amt, 0) > 0) { const p = payOf.get(nos[0]); if (p && p.status === 'confirmed' && !p.topUpOf) lonePays.push(payRow(p)); }
@@ -340,7 +347,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     const bank = b.bank.reduce((t, x) => t + x.amt, 0), app = b.app.reduce((t, x) => t + x.amt, 0), net = bank - app;
     const lineCount = new Set(b.bank.map((x) => x.line.key)).size;
     const feeAll = b.bank.filter((x) => x.fee).reduce((t, x) => t - x.amt, 0);
-    if (b.bank.length && b.app.length) {
+    if (b.bank.length && inApp(b)) {
       tiedLines += lineCount; tiedAmount += Math.abs(bank);
       if (b.f.how === 'app') { byApp.lines += lineCount; byApp.amount += Math.abs(bank); byApp.rows.push(rowOf(b, 'Tied by the app')); }
       if (b.copy) { addCopy(b, net); continue; }
@@ -348,7 +355,9 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       if (b.f.wait && net > 0) { add('waiting', b, net, { ...rowOf(b, 'Recorded from this bank line; the rest waits for a different admin to confirm it'), refs: b.f.wait }); continue; }
       if (b.f.undone && net > 0 && !pairHere(b)) { add('undone', b, net, rowOf(b, `${b.f.undone} was undone, but this bank line is its money`)); continue; }
       if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `The other side is in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
-      if (net > 0 && net <= SPARE_CENTS * lineCount + (b.f.kept || 0)) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
+      // 2.100.0: a fee already in the ledger is part of what a deposit may hold, so a small top-up still owed is not hidden here.
+      const booked = b.app.filter((x) => x.e.kind === 'cashFee').reduce((t, x) => t + x.amt, 0);
+      if (net > 0 && net + booked <= SPARE_CENTS * lineCount + (b.f.kept || 0)) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
       if (net < 0 && -net <= feeAll) { add('fees', b, net, rowOf(b, `The bank took a ${rands(-net)} fee`)); continue; }
       add('differs', b, net, rowOf(b, `The bank line is ${rands(bank)}, the app has ${rands(app)}`));
       continue;
@@ -372,6 +381,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     }
     // App only.
     if (b.f.note) { add('noted', b, net, rowOf(b, 'An admin saved a note')); continue; }
+    if (!inApp(b)) { add('timing', b, net, rowOf(b, 'A cash deposit fee; its bank line is not saved with this statement')); continue; }
     if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `Its bank line is in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
     const pay = b.app.find((x) => x.e.kind === 'payment');
     if (pay) {

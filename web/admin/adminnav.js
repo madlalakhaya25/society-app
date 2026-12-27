@@ -331,6 +331,22 @@ export function byMonth(entries) {
  */
 export const otherMoney = (entries) => (entries || []).filter((e) => e && (['other', 'otherFix'].includes(e.kind) || /^M-\d/.test(String(e.ref || ''))));
 
+/**
+ * 2.100.0: the cash deposit fees in the ledger (kind cashFee, lib/cashfees.js), folded into one row of "Other money" (pure): how many
+ * deposits have one now, their total, and the same by month, newest first. A fee taken back counts as none.
+ */
+export function cashFeesIn(entries) {
+  const by = new Map(), months = new Map();
+  for (const e of entries || []) {
+    if (!e || e.kind !== 'cashFee') continue;
+    const line = String(e.id || '').replace(/^fee-|-\d+$/g, ''), x = by.get(line) || { month: String(e.day || '').slice(0, 7), c: 0 };
+    x.c += Math.round(Number(e.amount || 0) * 100); by.set(line, x);
+  }
+  for (const x of by.values()) if (x.c > 0) { const m = months.get(x.month) || { month: x.month, n: 0, c: 0 }; m.n += 1; m.c += x.c; months.set(x.month, m); }
+  const list = [...months.values()].sort((a, b) => (a.month < b.month ? 1 : -1)).map((m) => ({ month: m.month, n: m.n, amount: m.c / 100 }));
+  return { n: list.reduce((t, m) => t + m.n, 0), amount: list.reduce((t, m) => t + Math.round(m.amount * 100), 0) / 100, months: list };
+}
+
 /** Find's filter counts, from the roster summary (adminRoster summary): the same rules as the filters on the server. */
 export function findCounts(s) {
   const x = s || {};

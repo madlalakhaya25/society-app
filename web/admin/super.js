@@ -17,7 +17,7 @@ import { aloneOn, ownKnown } from './alone.js';
 import { offWhy } from './superwhy.js'; // the quick wins: why a fix is off
 import { pickHtml, pickWire, topUpWhy } from './fixpick.js'; // tidier screens part 2: what is wrong first, one tool
 import { backWay, backOff } from './bringback.js'; // 2.93.0: one Bring it back (Re-open or Restore)
-import { autoTieHtml, autoTieWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically
+import { autoTieHtml, autoTieWire, cashFeeHtml, cashFeeWire } from './autoties.js'; // 2.72.0: Tie certain lines automatically; 2.100.0: cash deposit fees
 import { forMembersHtml, forMembersWire } from './formembers.js'; // 2.91.2: the member notice, help number and loading picture
 
 /** The "Super admin" fold on the member page. */
@@ -415,8 +415,8 @@ export function societyView() {
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
-    ${aloneHtml()}${extraTimeHtml()}${autoTieHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
-  forMembersWire(); aloneWire(); extraTimeWire(); autoTieWire(); potSetWire(); boostSetWire(); paintEarlySet();
+    ${aloneHtml()}${extraTimeHtml()}${autoTieHtml()}${cashFeeHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div></section>`);
+  forMembersWire(); aloneWire(); extraTimeWire(); autoTieWire(); cashFeeWire(); potSetWire(); boostSetWire(); paintEarlySet();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };

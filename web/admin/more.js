@@ -10,7 +10,7 @@ import { ring, barsSvg } from './todo.js';
 import { doneTo } from './app.js';
 import { askText } from './todoitems.js';
 import { downloadCsv } from './members.js';
-import { byMonth, otherMoney } from './adminnav.js';
+import { byMonth, otherMoney, cashFeesIn } from './adminnav.js';
 import { moneyRow } from './aprows.js';
 import { undoBtn, wireOtherUndo } from './otherundo.js'; // 2.91.1: Undo M-… on a confirmed other money row
 
@@ -50,6 +50,9 @@ function boostCard(b) {
     ${kv([['Asked of members', R(b.list.reduce((t, x) => t + x.each * x.asked, 0))], ['Given to families', R(sum('given'))], ['Given back to helpers', R(sum('back'))], ['Written off', R(sum('off'))]])}
     ${b.list.map(line).join('')}<p class="muted">Not separate ledger entries: what members give comes from their payments or money paid ahead (credit), and the family's payment is in the ledger as usual.${b.vote ? ` Members voted: ${esc(b.vote)} (${esc(b.by)}, ${esc(fmtDate(b.at))}).` : ''}</p></details>`;
 }
+/** 2.100.0: every cash deposit fee as one folded row (they follow the ties, so there is no Undo; each one is under Entries). */
+const feeFold = (f) => (!f.n ? '' : `<details class="card fold" id="lg-fees"><summary><span class="fold-t"><h2>Cash deposit fees ${esc(R(f.amount))}</h2><small class="muted">${f.n} cash ${f.n === 1 ? 'deposit' : 'deposits'}, added by the app</small></span></summary>
+    ${kv(f.months.map((m) => [`${monthName(m.month)} (${m.n})`, R(m.amount)]))}<p class="muted">The cash deposit fee (R5, kept by the society). The app adds it from the bank lines, and takes it back if the line is put back. Each one is under Entries.</p></details>`);
 export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if (mode) S.ledgerMode = mode;
   const m = ['month', 'other'].includes(S.ledgerMode) ? S.ledgerMode : 'entries'; // 2.99.5: other, only the M- entries
@@ -69,7 +72,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   // 2.31.0: a correction entry (R0) puts a mistake right without changing the entry; the corrected entry shows the day it had before.
   // 2.58.0: a correction of money out (Bank vs app, otherFix) is money out for the difference: less went out shows as +.
   const sign = (e) => (e.kind === 'correction' ? R(0) : e.kind === 'otherFix' ? (Number(e.amount) < 0 ? '+' : '−') + R(Math.abs(Number(e.amount))) : e.undo ? (e.dir === 'in' ? '−' : '+') + R(Math.abs(Number(e.amount))) : (e.dir === 'in' ? '+' : '−') + R(e.amount)); // 2.91.1: an undo takes it back
-  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? 'Money out corrected' : e.kind === 'payment' ? 'Payment' : e.kind === 'credit' ? 'Added as credit' : e.kind === 'payout' ? `Paid to the family${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'}${e.undo ? ' undone' : ''}`);
+  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? 'Money out corrected' : e.kind === 'payment' ? 'Payment' : e.kind === 'credit' ? 'Added as credit' : e.kind === 'cashFee' ? `Cash deposit fee${e.undo ? ' taken back' : ''}` : e.kind === 'payout' ? `Paid to the family${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'}${e.undo ? ' undone' : ''}`);
   // The record numbers, small and grey under it (a correction names its entry in the bold line).
   const codes = (e) => (e.kind === 'correction' ? '' : e.kind === 'payment' ? `${e.ref} · ${e.bp}` : e.kind === 'credit' ? e.bp : e.ref);
   // 2.91.1, the review of #356: green only when money came in (+); an undo of money in takes it back out, so it is not green.
@@ -79,7 +82,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     // 2.92.6, checks made simple: Approvals is the one place for a yes. Confirm and Reject are on its row there (the same rules: a
     // different full admin, or a super admin alone; Reject with a reason); the ledger lists them, with one link.
     acts: o.mine ? '<span class="chip warn">Another admin confirms</span>' : '' });
-  const others = otherMoney(r.entries);
+  const others = otherMoney(r.entries), fees = cashFeesIn(r.entries);
   const checkHtml = c.ok
     ? '<p class="msg ok">Every confirmed payment, payout to a family, other money and refund is in the ledger.</p>'
     : `<div class="card"><p class="msg err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
@@ -95,11 +98,11 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="other" class="${m === 'other' ? 'on' : ''}" aria-pressed="${m === 'other'}">Other money</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
     <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>
     <div id="lg-other"${m === 'other' ? '' : ' class="hide"'}><h2 class="sec">Other money <small>${others.length}, newest first</small></h2>
-      <p class="muted">Money in or out that is not a member's payment. An entry that can be undone has an Undo button under it.</p>
+      <p class="muted">Money in or out that is not a member's payment. An entry that can be undone has an Undo button under it.</p>${feeFold(fees)}
       <div class="card aplist">${others.length ? others.map(row).join('') : '<p class="muted">No other money in the ledger yet.</p>'}</div></div>
     <div id="lg-entries"${m === 'entries' ? '' : ' class="hide"'}>
     <h2 class="sec">Where it came from and went</h2><div class="card">${kv([['Joining fees', R(t.reg)], ['Contributions', R(t.contrib)], ['Paid ahead', R(t.ahead)],
-      ['More (or less) than was due', t.extra ? R(t.extra) : ''], ['Other money in', t.otherIn ? R(t.otherIn) : ''], ['Paid to families', R(t.payouts)], ['Other money out', R(t.otherOut)]])}</div>
+      ['More (or less) than was due', t.extra ? R(t.extra) : ''], ['Cash deposit fees', t.cashFees ? R(t.cashFees) : ''], ['Other money in', t.otherIn ? R(t.otherIn) : ''], ['Paid to families', R(t.payouts)], ['Other money out', R(t.otherOut)]])}</div>
     <h2 class="sec">Entries <small>${t.count}, newest first</small></h2>
     <div class="card aplist">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
     ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}</div>
@@ -117,8 +120,14 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     $('app').querySelectorAll('[data-lv]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
     $('lg-month').classList.toggle('hide', S.ledgerMode !== 'month'); $('lg-other').classList.toggle('hide', S.ledgerMode !== 'other'); $('lg-entries').classList.toggle('hide', S.ledgerMode !== 'entries');
   }; });
-  $('lg-add').onclick = () => run('adminOtherAdd', { dir: $('lg-dir').value, amount: Number($('lg-amt').value), day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
+  $('lg-add').onclick = async () => {
+    // 2.100.0: the amount as people type it ("R75.00", "75,00", "1 500"); loaded on the tap (bankcsv.js is not needed at start).
+    let centsOf; try { ({ centsOf } = await import('./bankcsv.js')); } catch (e) { return toast(e); }
+    const c = centsOf($('lg-amt').value);
+    if (!(c > 0)) { toast('Type the amount in rand, for example 75 or 12.50.', 'hint'); $('lg-amt').focus(); return; }
+    run('adminOtherAdd', { dir: $('lg-dir').value, amount: c / 100, day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
     .then((x) => { S.waitMoney = null; toast(`${x.no} saved. ${aloneNow() ? 'Confirm it in Approvals.' : 'A different admin confirms it in Approvals.'}`, aloneNow() ? 'done' : 'sent'); again(); }, (e) => toast(e));
+  };
   wireOtherUndo($('app'), again);
   if ($('lg-more')) $('lg-more').onclick = () => ledgerView(shown + LEDGER_PAGE, 'entries');
   if ($('lg-csv')) $('lg-csv').onclick = () => downloadCsv('money-ledger', ['Date', 'Entry', 'In or out', 'Amount', 'Reference', 'BP', 'Joining fee', 'Contributions', 'Paid ahead', 'More or less than due', 'Note', 'Confirmed by'],

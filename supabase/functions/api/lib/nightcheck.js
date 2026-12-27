@@ -40,6 +40,7 @@ import { memoryMap } from './payers.js';
 import { depositKeys, depositIds, rands, handTied } from './banklines.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 import { recordFault } from './errlog.js'; // 2.64.0: a read the night check could not make is a fault too
+import { cashFeeSync } from './admincashfee.js'; // 2.100.0: the cash deposit fees, before the checks
 import { isDepositMethod } from './depositmatch.js'; // 2.75.0: a cash deposit is named as one
 
 /**
@@ -433,6 +434,7 @@ export function logLine(r, trimmed = null, tied = null) {
  */
 export async function runMoneyCheck(sid, now = Date.now(), by = { name: 'System', email: '' }, { trimmed = null, tied = null } = {}) {
   const { data, missing } = await loadAll(sid);
+  await cashFeeSync(sid, { data, now }); // 2.100.0: from the records just read; what it adds is in data.ledger for the checks
   const r = moneyChecks(data, { now, missing });
   const out = { day: saDay(now), at: new Date(now), by: by.name, ...r, counts: { payments: (data.payments || []).length, members: (data.members || []).length, entries: (data.ledger || []).length },
     ...(trimmed ? { trimmed } : {}) };
