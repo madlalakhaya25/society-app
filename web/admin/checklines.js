@@ -8,7 +8,7 @@
 //   most one grey line of 15 words or fewer.
 //   Lines that passed: one closed line, "11 of 14 fine". The five quiet checks show only when they fail.
 // 2.103.0: two more lines, a change made outside the app and a night with no backup (16 checks, 8 lines); the statement line says both sides
-// ("Bank R… more, app R… more"), never only what is left when one is taken off the other.
+// ("Bank +R…, app +R…": what each has more; short, so it fits two lines at 320 px), never only what is left when one is taken off the other.
 // Only record numbers, dates and amounts are shown, never names (as casetext.js).
 import { R, fmtDate, fmtWhen } from './format.js';
 import { caseView, nice } from './casetext.js';
@@ -226,7 +226,7 @@ const rands = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R
 function sidesOf(st) {
   const s = st && st.sides;
   if (!s) return '';
-  return s.bankMore > 5000 || s.appMore > 5000 ? `Bank ${rands(s.bankMore)} more, app ${rands(s.appMore)} more` : `Bank and app ${rands(st.gap)} apart, all explained`;
+  return s.bankMore > 5000 || s.appMore > 5000 ? `Bank +${rands(s.bankMore)}, app +${rands(s.appMore)}` : `Bank and app ${rands(st.gap)} apart, all explained`;
 }
 /**
  * The line on the first screen (pure): { text, red, serious, go, tab, count, sides?, gapTo?, at? } from the last check (adminMoneyCheck; null
