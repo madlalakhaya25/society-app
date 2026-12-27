@@ -8,7 +8,7 @@ put(P, { name: 'Busizwe Phuthuma', levy: 75, regFee: 65, payout: 15000, maxMembe
   familyLockAt: D('2026-11-23T17:01Z'), memberUrl: 'https://society-app-a8c32.web.app', notice: { text: 'Contribution L-0007 is open: R75 each by Friday.', at: D('2026-11-24T10:00Z'), by: 'Owner' },
   bank: { bank: 'Sample Bank', accountName: 'Busizwe Phuthuma', accountNumber: '1234567890', branchCode: '000000' },
   counts: { active: 335, waiting: 0, fullyActive: 223, at: D('2026-11-25T07:00Z') }, owners: ['owner@example.com'], payoutApprovers: [{ email: 'owner@example.com', name: 'Owner' }, { email: 'two@example.com', name: 'Admin Two' }] });
-put(`${P}/admins/owner@example.com`, { name: 'Owner', role: 'full', email: 'owner@example.com', popia: { version: '2026-11-20', acceptedAt: D('2026-11-21T08:00Z') } });
+put(`${P}/admins/owner@example.com`, { name: 'Owner', role: 'full', super: true, email: 'owner@example.com', popia: { version: '2026-11-20', acceptedAt: D('2026-11-21T08:00Z') } });
 put(`${P}/admins/two@example.com`, { name: 'Admin Two', role: 'full', email: 'two@example.com' });
 put(`${P}/admins/helper@example.com`, { name: 'Helper', role: 'helper', email: 'helper@example.com' });
 const names = [['Thandi','Mokoena'],['Sipho','Dlamini'],['Lindiwe','Zulu'],['Jabu','Nkosi'],['Nandi','Khumalo'],['Bongani','Mthembu'],['Ayanda','Ndlovu'],['Lerato','Mahlangu'],['Zanele','Cele'],['Mandla','Shabalala']];
