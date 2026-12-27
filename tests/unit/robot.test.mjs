@@ -109,6 +109,7 @@ const FORBIDDEN = [
   'adminSeenDecide', 'adminSeenPending', 'adminWaitingMoney',
   // super admin, and everything a member does
   'adminViewAs', 'adminFixPaidDate', 'adminMoveBankLine', 'adminFixProof', 'adminReopenPayment',
+  'adminReversePreview', 'adminReversePayment', // 2.104.0
   'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId', 'memberHold', 'memberChoose', 'memberBuddy',
 ];
 

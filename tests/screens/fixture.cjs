@@ -316,6 +316,7 @@ const actions = {
   // 2.104.0: what a full reverse would do (the member page, Fix a payment), when the usual undo says by hand.
   adminReversePreview: (d) => ({ ok: true, no: d.no, bp: 'BP-0104', amount: 65, usual: false, steps: ['The joining fee is owed again. The 7 days to pay it start again on the day this is approved.', 'R65 comes out of the money record with a new entry. The first entry stays.'],
     before: { credit: 0, owes: [] }, after: { credit: 0, owes: [{ no: 'REG', amount: 65 }] }, familyPaid: [] }),
+  adminReversePayment: () => ({ ok: true, waiting: true, no: 'F-0019', note: 'Sent to a second admin (F-0019). Another full admin approves it in Needs your approval. Nothing has changed yet.' }),
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),
   adminWeekly: { text: '*Busizwe Phuthuma admin summary · 25 Nov 2026*\n\nActive members: 335 of 400\nJoined in the last 7 days: 4\nInvites not sent yet: 12\nFamily lists not registered: 40\nRegistration fee paid: 300 of 335\nFamily changes waiting: 3\nSupport requests being worked on: 1\n\nMembers who signed in this week: 30\nSign-in success this week: 77%\nPayments sent by members themselves: 13%\nItems still waiting: 7\n\nPayments to check: 3\nSupport on hold (contribution not paid): 12' },
   // 2.32.0: This week (lib/week.js adminThisWeek), made-up admin-only aggregates and names.

@@ -24,6 +24,7 @@
 //   stopCall (callstop.js, 2.76.0: a wrongly approved request stopped before the family is paid; what members paid becomes money paid ahead)
 //   untieHand (adminbanktools, 2.85.0, the security review of #331: a bank line untied from money added by hand; a super admin asks; no
 //   30-day limit, as a put-back has; no money moves)
+//   reversePayment (adminreverse, 2.104.0: a payment the usual undo leaves to be done by hand, taken back with everything it paid)
 //   undoOther (adminotherundo, 2.91.1: confirmed other money (M-…) undone; a new ledger entry takes it back out, the record stays)
 // 2.34.0 (the owner's trim of 19 December 2026, "tedious for a small team"): only the TWO_ADMIN_FIXES kinds (and cellphone changes,
 // admincells.js) still need a second full admin. The others are made at once by the one full admin who does them, with a reason, logged as before; a fix of
@@ -82,10 +83,11 @@ export function fixOnce(tx, sid, admin) {
  * 2.85.0: and untying a bank line from money added by hand (untieHand, adminbanktools.js: the line can then be recorded as new money).
  * 2.91.1: and undoing confirmed other money (undoOther, adminotherundo.js: the fund's money changes).
  * 2.101.0: and a joining fees group (joinFees, adminjoinfees.js: deposits and joining fees kept together, records only, like a tie).
+ * 2.104.0: and reversing a payment (reversePayment, adminreverse.js: money and what it paid, as undoPayment).
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther', 'joinFees']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther', 'joinFees']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -142,7 +144,7 @@ export async function noWaitingFix(sid, kind, key) {
 /** The number of a fix still waiting that would undo payment no (alone or with Claude's copies), or ''. */
 export async function waitingFixFor(sid, no) {
   const open = (await db().collection(`societies/${sid}/fixes`).where('status', 'in', ['to-check', 'running']).limit(500).get()).docs.map((d) => d.data());
-  const f = open.find((x) => x && x.data && ((x.kind === 'undoPayment' && x.data.no === no) || (x.kind === 'undoCopies' && (x.data.nos || []).includes(no))));
+  const f = open.find((x) => x && x.data && ((['undoPayment', 'undoClosedPayment', 'reversePayment'].includes(x.kind) && x.data.no === no) || (x.kind === 'undoCopies' && (x.data.nos || []).includes(no))));
   return f ? f.no : '';
 }
 

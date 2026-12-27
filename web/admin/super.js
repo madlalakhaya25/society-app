@@ -11,7 +11,7 @@ import { $, S, sp } from './state.js';
 import { db, collection, getDocs } from './backend.js';
 import { run, toast, twoStep, view, backMore, sentToSecond, readFailed } from './shell.js';
 import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
-import { fileForUpload, askSure, askUndo, askText, undoneWhere } from './todoitems.js';
+import { fileForUpload, askSure, askUndo, askText, undoneWhere, whyPick, wireWhy } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
 import { aloneOn, ownKnown } from './alone.js';
@@ -160,12 +160,20 @@ export function superWire(bp, pays, again, m = null) {
   // 2.104.0: the usual undo leaves it to be done by hand: what a full reverse would do (nothing is saved).
   const showReverse = async (no) => {
     let d; try { d = await run('adminReversePreview', { no }, 'Checking…'); } catch (e) { return toast(e); }
-    if (sel().no === no) $('su-rev').innerHTML = reverseHtml(d);
+    if (sel().no !== no) return;
+    const box = $('su-rev'); box.innerHTML = reverseHtml(d, whyPick());
+    if (!$('su-rev-go')) return;
+    const memberWhy = wireWhy(box);
+    $('su-rev-go').onclick = () => {
+      if (!need()) return;
+      if (!memberWhy()) { toast('Choose why. The member reads it.', 'hint'); return box.querySelector('#ask-w').focus(); }
+      twoStep($('su-rev-go'), () => run('adminReversePayment', { no, reason: why(), memberWhy: memberWhy() }, 'Sending…').then((r) => { sentToSecond(r); again(); }, (e) => toast(e)));
+    };
   };
   $('su-undo').onclick = async () => {
     if (!need()) return;
     const no = sel().no;
-    let r; try { r = await run('adminUndoPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return byHand(e.message) ? showReverse(no) : toast(e); }
+    $('su-rev').innerHTML = ''; let r; try { r = await run('adminUndoPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return byHand(e.message) ? showReverse(no) : toast(e); }
     const got = await askUndo(no, r, { reason: why() }); if (!got) return;
     let file = null;
     if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e); } }

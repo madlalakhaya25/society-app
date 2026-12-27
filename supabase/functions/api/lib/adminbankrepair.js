@@ -157,7 +157,7 @@ function busyNos(fixes) {
   const out = {};
   for (const f of fixes || []) {
     const d = f.data || {};
-    if (f.kind === 'undoPayment' && d.no) out[d.no] = f.no;
+    if (['undoPayment', 'reversePayment'].includes(f.kind) && d.no) out[d.no] = f.no;
     if (f.kind === 'undoCopies') for (const n of d.nos || []) out[n] = f.no;
     if (f.kind === 'moveLine') for (const n of [d.from, d.to]) if (n) out[n] = f.no;
   }
