@@ -443,6 +443,8 @@ ul.plan li{color:var(--text)}
 ul.plan li.yes::before{background:var(--ok)}ul.plan li.no::before,ul.plan li.wait::before{background:var(--bad)}ul.plan li.ahead::before,ul.plan li.fund::before{background:var(--navy)}
 .pl-part,.pl-no{font-weight:700}
 .psrc{font-size:var(--fs-small);color:var(--muted);margin:4px 0 0}
+/* Every link button, also outside a card: without this a new one shows as the browser's plain grey button. */
+button.link{background:none;border:0;padding:8px 0;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:44px}
 .rec .link.inl,.fold .link.inl,.card .link.inl{background:none;border:0;padding:8px 0;color:var(--navy);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;min-height:44px}
 .nw{white-space:nowrap}
 .mcrow{border-bottom:1px solid var(--line);padding-bottom:8px;margin-bottom:8px}.mcrow p{margin:8px 0}
