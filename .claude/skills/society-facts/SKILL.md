@@ -106,7 +106,7 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   when that has changed since. One Claude is not certain of ("Claude is not certain: open it") is opened and decided by itself, never with others.
   **Undo money that should not count** and **Pair a correction with its payments** (2.105.0, each off until a super admin switches it on, two
   different admins): the first takes back a confirmed payment that is not in the bank or is another member's money. It cannot be put back; the payment can
-  be recorded again, and the member reads that it was undone and why. The second only joins records, moves no money, and can be put back within 30 days.
+  be recorded again, and the member reads that it was undone and why. The second only joins records (payments, and since 2.108.0 money paid ahead an admin added by hand), moves no money, and can be put back within 30 days.
   **A super admin may be the second admin** (2.85.2, **the owner's decision of 25 Dec 2026**, a third admin off sick): the admin Claude
   works for may confirm (be B) only if they are a super admin, type why (10+ letters) and tick "I confirm this myself and am responsible
   for it"; they are held responsible (name and reason kept, logged, counted in This week). The same for a top-up Claude suggested for
