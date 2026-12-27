@@ -9,6 +9,7 @@ import { cleanStatement, cents, rands } from '../../supabase/functions/api/lib/b
 import { lineKey } from '../../supabase/functions/api/lib/reconcile.js';
 import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
 import { memoryLearn, memoryMap } from '../../supabase/functions/api/lib/payers.js';
+import { outLines } from '../../web/admin/bankfix.js';
 
 /** A small seeded random generator, so a failure can be run again. */
 function rng(seed) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
@@ -218,6 +219,31 @@ test('the nightly statement check uses the same function: its items are the grou
   // The same answer as the screen.
   const g = bankGap({ statement: st, lines, entries: data.ledger, payments: data.payments, ties: data.statementLines });
   assert.strictEqual(g.apart, 17500);
+});
+
+test('2.103.0: a few rand more: the deposit fee only on a cash or ATM line (topup.js), a top-up due on a transfer; the difference stays the same', () => {
+  const p = pay('P-0001', 'BP-0001', 75, '2026-12-08');
+  const at = (desc, inn, more = {}, paid = p, payments = [paid]) => { const { lines, statement } = build([['2026-12-08', inn, 0, 0, desc]]);
+    const g = bankGap({ statement, lines, entries: payments.map((x) => ent(x)), payments, ties: [{ key: lines[0].key, payNos: payments.map((x) => x.no), ...more }] }); return [g.groups.map((x) => x.id).join(), g.apart, g.sides.bankMore]; };
+  assert.deepStrictEqual(at('CASH DEPOSIT BP0001 TOWN', 80), ['spare', 500, 0]);
+  assert.deepStrictEqual(at('ATM DEPOSIT BP0001', 77), ['spare', 200, 0]);
+  assert.deepStrictEqual(at('PAYMENT RECEIVED BP0001', 80), ['differs', 500, 500]);
+  assert.deepStrictEqual(at('PAYMENT RECEIVED BP0001', 77), ['differs', 200, 200]);
+  assert.deepStrictEqual(at('CASH DEPOSIT BP0001 TOWN', 81), ['differs', 600, 600], 'more than the fee');
+  // As topup.js: the payment's own method says cash too; for several payments on one line only the line's words count.
+  assert.deepStrictEqual(at('BP0001', 80, {}, { ...p, method: 'Cash deposit' }), ['spare', 500, 0]);
+  const two = [{ ...p, method: 'Cash deposit' }, pay('P-0002', 'BP-0002', 75, '2026-12-08')];
+  assert.deepStrictEqual(at('PAYMENT RECEIVED', 155, {}, p, two), ['differs', 500, 500]);
+  assert.deepStrictEqual(at('CASH DEPOSIT', 155, {}, p, two), ['spare', 500, 0]);
+  assert.deepStrictEqual([at('CASH DEPOSIT', 85, { keptFee: 10 })[0], at('CASH DEPOSIT', 86, { keptFee: 10 })[0]], ['spare', 'differs'], 'a fee kept by a move (2.88.1), and no more than it');
+});
+
+test('2.103.0: a bank fee says it is one, so its line is not offered twice as money out', () => {
+  // The fee of a transfer was booked apart, and that entry is not in the ledger any more: the transfer and its fee are two rows of one line.
+  const { lines, statement } = build([['2026-12-09', 0, 375, 7.5, 'TRANSFER']]);
+  const g = bankGap({ statement, lines, entries: [], payments: [], ties: [], outLines: [{ ...lines[0], booked: { fee: 'bank-fee-made-up' } }] }), rows = g.groups.find((x) => x.id === 'outBank').rows;
+  assert.deepStrictEqual(rows.map((r) => [r.why, r.fee]), [['Money out not in the ledger yet', undefined], ['A bank fee not booked yet', true]]);
+  assert.deepStrictEqual(outLines(g).map((x) => [x.key, x.c]), [[lines[0].key, 37500]], 'once, not once more for the fee');
 });
 
 /* ---------- 2.103.0: each side on its own ---------- */

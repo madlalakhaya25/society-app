@@ -24,6 +24,12 @@ be taken off each other: R1,000 each way read as "R0.00 apart" and passed. No pa
 - **"No backup last night"**: every full admin sees it in the nightly check. Before, only super admins did, after 2 days.
 - Both have the small red badge in To do.
 
+### Fixed
+- **A few rand more on a transfer is the member's own money.** Bank and fixes called up to R5 more on any line "the cash deposit fee" and said "No top-up
+  for it". That is true only for cash and ATM deposits. On a transfer it is now under "Tied, but the amounts differ" and says a top-up is due: tap
+  Put the amount right. The total difference is the same; only where it is shown changes. "Payments smaller than their bank line" already had it right.
+- **A bank fee is no longer offered as money out** when an admin corrects an amount in the ledger to its bank line.
+
 ## [2.102.0] - 2026-12-27
 
 **"We may already have this payment"** (the owner, 27 Dec 2026: "when we record and then when the member uploads the same payment, we should not

@@ -160,14 +160,14 @@ test('case 6, R80 in cash for a payment of R75: the R5 is the cash deposit fee, 
   assert.deepStrictEqual(stops(k, 'P-9009'), []);
 });
 
-test("case 6, R80 by transfer for a payment of R75: the R5 is the member's (a top-up), but Bank vs app calls it the cash deposit fee (BUG)", () => {
+test("case 6, R80 by transfer for a payment of R75: the R5 is the member's (a top-up), also in Bank vs app (a BUG until 2.103.0)", () => {
   const k = cases.fiveMore(false), { g, groups, at } = gapOf(k), t = topUp(k);
   assert.deepStrictEqual([t.plan.stop, t.plan.diff, t.plan.cash], [undefined, 5, false], 'the top-up rules: R5 more counts for the member');
   assert.deepStrictEqual(t.list, [['P-9009', 5]], 'and Fix the money lists it as smaller than its bank line');
-  // BUG: the same row is under "A few rand more on a deposit", as explained, whose words say it is the cash deposit fee and "No top-up for it".
-  assert.deepStrictEqual([g.apart, groups, g.toFix], [500, { spare: 500 }, 0]);
-  assert.match(g.groups.find((x) => x.id === 'spare').todo, /cash deposit fee .* No top-up for it/);
-  assert.strictEqual(at('spare')[0].cash, undefined, 'the row itself knows it is not a cash deposit');
+  // Until 2.103.0 this row was under "A few rand more on a deposit", as explained, with "No top-up for it".
+  assert.deepStrictEqual([g.apart, groups, g.toFix, g.sides], [500, { differs: 500 }, 500, { bankMore: 500, appMore: 0, explained: 0 }], 'the same difference, now something to fix');
+  assert.strictEqual(at('differs')[0].why, "R5.00 more in the bank than P-9009. It came by transfer, so it is the member's own money, not a deposit fee: a top-up is due");
+  assert.strictEqual(at('differs')[0].cash, undefined);
 });
 
 /* ---------------- 7. one deposit holding several joining fees ---------------- */

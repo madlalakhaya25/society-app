@@ -32,6 +32,7 @@ import { payoutsOf, payoutFor, otherFor, inLedger, refundsOf, bookedBy, othersAf
 import { lineRest } from './bankexplain.js';
 import { isCash } from './banked.js';
 import { isDepositMethod } from './depositmatch.js';
+import { isCashDeposit, lineFee } from './topup.js'; // 2.103.0: one test for a cash deposit and its fee
 import { copyLines, sameMoneyAs } from './undoneline.js';
 import { groupsOf, sumWords, overWords } from './joinfees.js';
 
@@ -57,12 +58,12 @@ export const GROUPS = Object.freeze([
   ['undone', 'Undone, but its money is in the bank', true, 'The payment was undone, but the bank shows its money. A super admin taps Bring it back; a different full admin approves. If it was undone as a copy, its money is the other payment\'s: never bring back the copy.'],
   ['outBank', 'Money out in the bank, not in the app', true, 'Costs and bank charges not in the ledger yet. Book them in Fix the money, Money out.'],
   ['outApp', 'Money out in the app, not in the bank', true, 'Recorded twice: Reject it. The wrong amount: Correct it to the bank line. A different full admin approves; the first entry stays.'],
-  ['differs', 'Tied, but the amounts differ', true, 'A bank line is tied to payments of another amount. Check the payment, or put the line back.'],
+  ['differs', 'Tied, but the amounts differ', true, "A bank line is tied to payments of another amount. Check the payment, or put the line back. On a transfer a few rand more is the member's own money: tap Put the amount right to top it up."],
   ['dateFar', 'Paid date far from the bank date', true, 'More than 3 days apart. Check the paid date on the slip. If it is wrong, a super admin sets it to the bank date here.'],
   ['notSaved', 'Bank lines not saved for this statement', true, 'Upload the statement again in Bank vs app, so every line is kept.'],
   ['app', 'Tied by the app', false, 'Same amount, BP number and dates, and nothing else fits. If one is wrong, tap Put back.'],
   ['timing', 'Bank date in another statement', false, 'Timing only: the paid date and the bank date are 3 days or less apart, in different statements.'],
-  ['spare', 'A few rand more on a deposit', false, 'Up to R5 more than the payment on a line: the cash deposit fee (R5, kept by the society). No top-up for it.'],
+  ['spare', 'A few rand more on a deposit', false, 'Up to R5 more than the payment on a cash or ATM deposit: the cash deposit fee (R5, kept by the society). No top-up for it.'],
   ['fees', 'Bank charges on deposits', false, "The bank's fee on a cash deposit, taken from the money the member paid."],
   ['joinDone', 'Joining fees group, all covered', false, 'Two admins grouped these deposits with these joining fees. Which is whose is not known. It is not proof that one payment is in the bank.'],
   ['noted', 'Dealt with by an admin (note kept)', false, 'An admin saved a note on these lines.'],
@@ -94,8 +95,8 @@ function sets() {
  * tied: { lines, amount }, sum (Σ net: always equal to apart), match (the tiematch answer for the untied lines),
  * sides: { bankMore, appMore, explained } (2.103.0) }. Amounts in cents.
  */
-/** A bank line of cash paid in at a branch or an ATM (as tiematch.js reads it). */
-const CASH_LINE = /\b(?:cash|atm)\b/i;
+/** A bank line of cash paid in at a branch or an ATM. 2.103.0: topup.js's own test, so the two never disagree on what is a cash deposit. */
+const isCashLine = (l) => isCashDeposit(null, l.desc);
 
 export function bankGap({ statement, lines = [], entries = [], payments = [], requests = [], others = [], ties = [], deposits = [], depositKey = new Map(),
   outLines = [], members = [], payers = [], people = [], noAuto = new Set(), memory = new Map(), autoOff = false, handLines = [] } = {}) {
@@ -289,7 +290,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       const c = b.copy, o = c.owner, l = c.lines[0], more = c.bank - c.worth;
       const back = c.lines.some((x) => (x.noAutoWith || []).includes(o.no));
       const w = whoOf(l.desc || '', { payers, people, memory }), named = [...w.bps, ...w.pays, ...w.cells], other = named.length > 0 && !named.includes(o.bp);
-      const cash = isDepositMethod(o.method) || CASH_LINE.test(String(l.desc || ''));
+      const cash = isCashDeposit(o, l.desc);
       b.offered = true;
       return { keys: c.lines.map((x) => x.key).sort(), payNos: c.pays.slice().sort(), bps: [o.bp], bank: c.bank, app: c.worth, days: Math.round(o.paidOn ? apart(l.d, o.paidOn) : 0), strong: !back && !other && !c.waits, copy: c.no,
         why: `${c.no}, recorded from this line, was ${payOf.get(c.no).status} as a copy of ${o.no}: it is the money of ${o.no}${c.waits ? `. ${c.waits}, a top-up of ${o.no}, waits for a check: decide it first` : more > (cash ? SPARE_CENTS : 0) ? `. The line is ${rands(more)} more: once tied, tap Put the amount right on ${o.no}` : ''}`
@@ -343,13 +344,15 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       amount: l ? cents(l.in) || -cents(l.out) || bank : app, refs: [...new Set(b.app.map((x) => x.e.ref).filter((n) => n && !(n === b.f.undone && pairHere(b))))], ids: b.app.map((x) => x.id),
       bp: (p && p.bp) || (b.app.find((x) => x.e.bp) || {}).e?.bp || (l ? knownBp(l) : ''), paidOn: p ? p.paidOn || '' : '', how: b.f.how || '', ...(b.f.rule ? { rule: b.f.rule } : {}), why,
       // 2.58.0, for the buttons in the groups: the bank's date (a paid date set to it), the payment undone, a fee line.
-      bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone, ...(backCopy(payOf.get(b.f.undone)) ? { undoneCopy: true } : {}) } : {}), // 2.93.0: undoneCopy, Restore (bringback.js) ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}),
+      bankDay: l ? l.d : b.f.farDay || '', ...(b.f.undone ? { undone: b.f.undone, ...(backCopy(payOf.get(b.f.undone)) ? { undoneCopy: true } : {}) } : {}), // 2.93.0: undoneCopy, Restore (bringback.js)
+      // 2.103.0: this was behind the note above, so a bank fee was offered as money out in Correct the amount (bankfix.js outLines).
+      ...(b.bank.length && b.bank.every((x) => x.fee) ? { fee: true } : {}),
       // 2.92.4: an admin's note (a statement line or "pay-P-…" with no payment: what "Dealt with…" saved), so its row shows it and can
       // take it off. Not a set-aside deposit or a tie whose payments were withdrawn: those are noted too, but have no note of their own.
       ...(b.f.noted ? { noted: b.f.noted } : {}),
       // 2.75.0: a cash deposit: the screen shows "Cash deposit" on the row. With a payment, only its method decides ("Cash deposit";
       // never "Bank deposit", what a payment recorded from a statement line is saved as); a line with no payment, by its words.
-      ...((p ? isDepositMethod(p.method) : l && cents(l.in) > 0 && CASH_LINE.test(String(l.desc || ''))) ? { cash: true } : {}) };
+      ...((p ? isDepositMethod(p.method) : l && cents(l.in) > 0 && isCashLine(l)) ? { cash: true } : {}) };
   };
   /** 2.99.2: the row of an undone copy's line: likely (offered to X), parked, or under Undone with what is true. Nothing for R0 elsewhere. */
   const addCopy = (b, net) => {
@@ -358,6 +361,15 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
     if (b.offered) add('likely', b, net, { ...row(tieWhy(match, c.lines[0].key)), refs: [] });
     else if (net && park) add('parked', b, net, { ...row(`Parked. ${c.no}, recorded from it, was undone as a copy of ${c.to}`), park: { note: park.note || '', who: park.who || '', asked: park.asked || '', by: park.by || '' } });
     else if (net) { const { why, ...more } = copyWords(c); add('undone', b, net, { ...row(why), ...more }); }
+  };
+  /**
+   * 2.103.0: what a tied bundle's lines may hold more than its payments as the cash deposit fee, in cents (topup.js lineFee, line by line;
+   * a payment's method counts only when it is the one payment there, as for a top-up), and that one payment's number.
+   */
+  const feeRoom = (b) => {
+    const firsts = [...new Set(b.app.filter((x) => x.e.kind === 'payment').map((x) => x.e.ref))].map((n) => payOf.get(n)).filter((p) => p && !p.topUpOf);
+    const p = firsts.length === 1 ? firsts[0] : null, ls = b.bank.filter((x) => !x.fee && cents(x.line.in) > 0).map((x) => x.line);
+    return { room: ls.reduce((t, l) => t + cents(lineFee(p, l.desc, (flags.get(l.key) || {}).kept / 100 || 0)), 0), only: p ? p.no : '' };
   };
   // The payment an undone copy on this bundle's line is a copy of is on the line itself (a repair moved the line): nothing is undone here.
   const pairHere = (b) => { const p = b.f.undone && payOf.get(b.f.undone), x = p && sameMoneyAs(p); return !!x && b.app.some((y) => y.e.ref === x); };
@@ -383,7 +395,11 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       if (b.f.outside) { add(b.f.outside <= TIMING_DAYS || b.f.payout ? 'timing' : 'dateFar', b, net, rowOf(b, `The other side is in another statement, ${b.f.outside} ${b.f.outside === 1 ? 'day' : 'days'} away`)); continue; }
       // 2.100.0: a fee already in the ledger is part of what a deposit may hold, so a small top-up still owed is not hidden here.
       const booked = b.app.filter((x) => x.e.kind === 'cashFee').reduce((t, x) => t + x.amt, 0);
-      if (net > 0 && net + booked <= SPARE_CENTS * lineCount + (b.f.kept || 0)) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
+      // 2.103.0: only what topup.js keeps as the cash deposit fee (lineFee: R5 for each cash or ATM line, or what a move kept there). On a
+      // transfer the extra is the member's own money (the owner, 25 Dec 2026): something to fix, a top-up is due.
+      const { room, only } = feeRoom(b);
+      if (net > 0 && net + booked <= room) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
+      if (net > 0 && !room && net <= SPARE_CENTS * lineCount) { add('differs', b, net, rowOf(b, `${rands(net)} more in the bank than ${only || 'the app has'}. It came by transfer, so it is the member's own money, not a deposit fee: a top-up is due`)); continue; }
       if (net < 0 && -net <= feeAll) { add('fees', b, net, rowOf(b, `The bank took a ${rands(-net)} fee`)); continue; }
       add('differs', b, net, rowOf(b, `The bank line is ${rands(bank)}, the app has ${rands(app)}`));
       continue;
@@ -405,7 +421,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       const w = waitOf.get(key);
       if (w) { add('waiting', b, net, { ...rowOf(b, w.why), refs: w.nos, bp: w.bp }); continue; }
       const { bp, why: known } = knownOf(main.line);
-      add(bp ? 'unrecorded' : 'unknown', b, net, { ...rowOf(b, bp ? known : CASH_LINE.test(String(main.line.desc || '')) ? 'Cash deposit with no BP number: look for a cash deposit slip of this amount and day' : 'No BP number, and the payer is not known'), bp });
+      add(bp ? 'unrecorded' : 'unknown', b, net, { ...rowOf(b, bp ? known : isCashLine(main.line) ? 'Cash deposit with no BP number: look for a cash deposit slip of this amount and day' : 'No BP number, and the payer is not known'), bp });
       continue;
     }
     // App only.
