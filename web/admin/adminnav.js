@@ -13,7 +13,7 @@ import { rand as R } from './fmt.js';
  * page to show.
  *   2.9.0: send (WhatsApp messages), ideas, bank (Match bank statement).
  *   2.10.0: home (To do is the first screen); reg, nofam and paused (Find filters); dups (Possible doubles in To do);
- *   deposits (2.90.0: in Bank and fixes, Checks on all records; 2.92.8: its open deposits, on This statement); report (the ledger's "By month" view); money (the Money button).
+ *   deposits (2.90.0: in Bank and fixes, Checks on all records; 2.92.8: its open deposits, on This statement); report (the ledger's "By month" view; 2.99.5: also Other money); money (the Money button).
  *   2.32.0: week, errors, usage (Insights) and thisweek are one page, This week (full admins); waiting is Society settings (super
  *   admins); the old To do lists are parts of the 8 groups (todoTab), so an old list name opens its group at that part.
  *   2.91.2 (tidier screens): notice and helpcell are parts of Society settings (every admin opens it and sees what they may change);
@@ -324,6 +324,12 @@ export function byMonth(entries) {
   return Object.values(m).map((r) => ({ ...r, in: Math.round(r.in * 100) / 100, out: Math.round(r.out * 100) / 100 }))
     .sort((a, b) => (a.month === 'unknown' ? 1 : b.month === 'unknown' ? -1 : a.month < b.month ? 1 : -1));
 }
+
+/**
+ * 2.99.5: the money ledger's "Other money" view (pure): the entries that are other money (M- numbers and bookings from the statement: money in or out that is not a member's payment, credit or money
+ * to a family), with their undos and corrections, in the order given. Among over a thousand payments they took many taps to reach.
+ */
+export const otherMoney = (entries) => (entries || []).filter((e) => e && (['other', 'otherFix'].includes(e.kind) || /^M-\d/.test(String(e.ref || ''))));
 
 /** Find's filter counts, from the roster summary (adminRoster summary): the same rules as the filters on the server. */
 export function findCounts(s) {

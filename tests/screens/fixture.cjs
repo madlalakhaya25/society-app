@@ -139,7 +139,7 @@ const actions = {
       { id: 'out-C-0002', dir: 'out', kind: 'payout', amount: 1150, day: '2026-11-29', ref: 'C-0002', bp: 'BP-0102', note: 'Sipho Dube · L-0001 PAYOUT', by: 'Sipho' },
       { id: 'pay-P-0790', dir: 'in', kind: 'payment', amount: 150, day: '2026-11-28', ref: 'P-0790', bp: 'BP-0210', parts: { reg: 0, contrib: 75, ahead: 75, extra: 0 }, note: '', by: 'Thandi' },
       { id: 'pay-P-0788', dir: 'in', kind: 'payment', amount: 75, day: '2026-11-28', ref: 'P-0788', bp: 'BP-0144', parts: { reg: 0, contrib: 75, ahead: 0, extra: 0 }, note: '', by: 'Thandi' },
-      { id: 'oth-M-0002', dir: 'out', kind: 'other', amount: 9000, day: '2026-11-26', ref: 'M-0002', note: 'App development costs · DEV 26', recordedBy: 'Thandi', by: 'Sipho' },
+      { id: 'oth-M-0002', dir: 'out', kind: 'other', amount: 9000, day: '2026-11-26', ref: 'M-0002', note: 'App development costs · DEV 26', recordedBy: 'Thandi', by: 'Sipho', canUndo: true },
       { id: 'pay-P-0012', dir: 'in', kind: 'payment', amount: 65, day: '2026-11-20', ref: 'P-0012', bp: 'BP-0007', parts: { reg: 65, contrib: 0, ahead: 0, extra: 0 }, note: '', by: 'Sipho' },
     ] },
   // What a member owes, worked out from the made-up member (as the server does, roughly): registration if unpaid, then L-0007.

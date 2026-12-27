@@ -10,7 +10,7 @@ import { ring, barsSvg } from './todo.js';
 import { doneTo } from './app.js';
 import { askText } from './todoitems.js';
 import { downloadCsv } from './members.js';
-import { byMonth } from './adminnav.js';
+import { byMonth, otherMoney } from './adminnav.js';
 import { moneyRow } from './aprows.js';
 import { undoBtn, wireOtherUndo } from './otherundo.js'; // 2.91.1: Undo M-… on a confirmed other money row
 
@@ -52,7 +52,7 @@ function boostCard(b) {
 }
 export async function ledgerView(shown = LEDGER_PAGE, mode) {
   if (mode) S.ledgerMode = mode;
-  const m = S.ledgerMode === 'month' ? 'month' : 'entries';
+  const m = ['month', 'other'].includes(S.ledgerMode) ? S.ledgerMode : 'entries'; // 2.99.5: other, only the M- entries
   const here = stillHere();
   busy(true);
   let r, bad = null;
@@ -79,6 +79,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     // 2.92.6, checks made simple: Approvals is the one place for a yes. Confirm and Reject are on its row there (the same rules: a
     // different full admin, or a super admin alone; Reject with a reason); the ledger lists them, with one link.
     acts: o.mine ? '<span class="chip warn">Another admin confirms</span>' : '' });
+  const others = otherMoney(r.entries);
   const checkHtml = c.ok
     ? '<p class="msg ok">Every confirmed payment, payout to a family, other money and refund is in the ledger.</p>'
     : `<div class="card"><p class="msg err"><b>The ledger does not match the payments yet.</b></p><p class="muted">${c.missing.length ? `${c.missing.length} not in the ledger yet. ` : ''}${c.wrong.length ? `${c.wrong.length} with a different amount: ${esc(c.wrong.join(', '))}. ` : ''}${c.extra.length ? `${c.extra.length} for a payment or request that is not confirmed or paid: ${esc(c.extra.join(', '))}.` : ''}</p>
@@ -91,8 +92,11 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     ${checkHtml}${pot ? potCard(pot) : ''}${boost && boost.list.length ? boostCard(boost) : ''}
     ${r.waiting.length ? `<h2 class="sec">${aloneNow() ? 'Waiting to be confirmed' : 'Waiting for a second admin'} <small>${r.waiting.length}</small></h2><div class="card aplist">${r.waiting.map(wait).join('')}
       <button class="link inl" type="button" data-go="inbox" data-tab="othermoney">Confirm or reject in Approvals</button></div>` : ''}
-    <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
+    <div class="tabs mtab" role="group" aria-label="Show"><button type="button" data-lv="entries" class="${m === 'entries' ? 'on' : ''}" aria-pressed="${m === 'entries'}">Entries</button><button type="button" data-lv="other" class="${m === 'other' ? 'on' : ''}" aria-pressed="${m === 'other'}">Other money</button><button type="button" data-lv="month" class="${m === 'month' ? 'on' : ''}" aria-pressed="${m === 'month'}">By month</button></div>
     <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>
+    <div id="lg-other"${m === 'other' ? '' : ' class="hide"'}><h2 class="sec">Other money <small>${others.length}, newest first</small></h2>
+      <p class="muted">Money in or out that is not a member's payment. An entry that can be undone has an Undo button under it.</p>
+      <div class="card aplist">${others.length ? others.map(row).join('') : '<p class="muted">No other money in the ledger yet.</p>'}</div></div>
     <div id="lg-entries"${m === 'entries' ? '' : ' class="hide"'}>
     <h2 class="sec">Where it came from and went</h2><div class="card">${kv([['Joining fees', R(t.reg)], ['Contributions', R(t.contrib)], ['Paid ahead', R(t.ahead)],
       ['More (or less) than was due', t.extra ? R(t.extra) : ''], ['Other money in', t.otherIn ? R(t.otherIn) : ''], ['Paid to families', R(t.payouts)], ['Other money out', R(t.otherOut)]])}</div>
@@ -111,7 +115,7 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   $('app').querySelectorAll('[data-lv]').forEach((b) => { b.onclick = () => {
     S.ledgerMode = b.dataset.lv;
     $('app').querySelectorAll('[data-lv]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
-    $('lg-month').classList.toggle('hide', S.ledgerMode !== 'month'); $('lg-entries').classList.toggle('hide', S.ledgerMode === 'month');
+    $('lg-month').classList.toggle('hide', S.ledgerMode !== 'month'); $('lg-other').classList.toggle('hide', S.ledgerMode !== 'other'); $('lg-entries').classList.toggle('hide', S.ledgerMode !== 'entries');
   }; });
   $('lg-add').onclick = () => run('adminOtherAdd', { dir: $('lg-dir').value, amount: Number($('lg-amt').value), day: $('lg-day').value, reason: $('lg-why').value, bankRef: $('lg-ref').value }, 'Saving…')
     .then((x) => { S.waitMoney = null; toast(`${x.no} saved. ${aloneNow() ? 'Confirm it in Approvals.' : 'A different admin confirms it in Approvals.'}`, aloneNow() ? 'done' : 'sent'); again(); }, (e) => toast(e));

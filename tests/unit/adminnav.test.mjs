@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, fixTwo, tapTwice, OTHER_TASKS, isOther, mainRows, otherRows, waitingForOther } from '../../web/admin/adminnav.js';
+import { moved, NAV_GROUP, todoRows, waitingCount, nextList, byMonth, otherMoney, findCounts, FIN_LISTS, todoTab, partsOf, toPayCount, TODO_ROWS, TWO_ADMIN_FIXES, needsSecond, fixTwo, tapTwice, OTHER_TASKS, isOther, mainRows, otherRows, waitingForOther } from '../../web/admin/adminnav.js';
 import * as fixes from '../../supabase/functions/api/lib/fixes.js';
 
 const FULL = { full: true, owner: false }, OWNER = { full: true, owner: true, super: true }, LIMITED = { full: false, owner: false };
@@ -222,6 +222,13 @@ test('the ledger by month: money in, payments and money out, newest month first'
   const all = rows.reduce((t, r) => ({ in: t.in + r.in, out: t.out + r.out }), { in: 0, out: 0 });
   assert.deepStrictEqual(all, { in: 300.5, out: 15012 }, 'the months add up to the ledger totals');
   assert.deepStrictEqual(byMonth([]), []);
+});
+
+test('2.99.5: Other money in the ledger is every entry that is not a payment, credit or money to a family', () => {
+  const rows = [{ kind: 'payment', ref: 'P-0101' }, { kind: 'other', ref: 'M-0002' }, { kind: 'credit', ref: '' }, { kind: 'payout', ref: 'C-0002' },
+    { kind: 'other', ref: 'M-0002', undo: true }, { kind: 'otherFix', ref: 'M-0004' }, { kind: 'correction', ref: 'P-0101' }, { kind: 'other', ref: 'Bank charges Nov' }];
+  assert.deepStrictEqual(otherMoney(rows), [rows[1], rows[4], rows[5], rows[7]], 'in the order given');
+  assert.deepStrictEqual(otherMoney(), []);
 });
 
 test('Find counts come from the roster summary', () => {

@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.99.5] - 2026-12-27
+
+**Other money has its own view in the Money ledger** (the owner, 27 Dec 2026, looking for the Undo of an M- entry: "there is no undo"). The
+button was there, but under 660 newer entries, 60 at a time. Admins only; no rule or amount changed.
+
+### Added
+- **Money ledger, Other money:** a third view beside Entries and By month. It lists all other money at once (the M- entries and bookings from the
+  bank statement), with the Undo button on those that can be undone, and the undos and corrections already made.
+
 ## [2.99.4] - 2026-12-27
 
 **"Should not have been confirmed" offers the right button** (the owner, 27 Dec 2026: "P-0951 does not pay a closed contribution"). Super
