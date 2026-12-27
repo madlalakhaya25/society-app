@@ -460,7 +460,7 @@ reason, never a name.
    amount; top-ups stay at R5 (6i).
 4. Tell the owner: "N proposed (setPaidDate), waiting in Approvals". Never accept or confirm.
 
-## 6q. Money that should not count, and a correction with its payments (robot key only, 2.105.0)
+## 6q. Money that should not count, and a correction with its payments (robot key only, 2.105.0; 2.108.0)
 The same machinery as 6j: each kind is OFF until a super admin switches it on, A accepts, a different B opens the evidence and confirms. Evidence as in 6j.
 Rules: supabase/functions/api/lib/undocounted.js and paircorrection.js.
 1. `undoCounted`, only when `suggest-undo` cannot: a **confirmed** payment that was counted and should not be.
@@ -476,6 +476,17 @@ Rules: supabase/functions/api/lib/undocounted.js and paircorrection.js.
 2. `pairCorrection`: `{ "kind": "pairCorrection", "no": "M-0004", "payNos": ["P-0101", "P-0102"], "reason": "…", "evidence": { … } }`. Other money OUT that was only
    written to correct payments counted too high, with those payments (at most 6). Together they must be more than their bank lines by exactly the
    money out, to the cent. Records only, no ledger entry; both sides then stand under "Corrections with their payments". Put back within 30 days.
+   Two more shapes since 2.108.0 (every example is invented):
+   - **Money added by hand.** The money out corrected money paid ahead that an admin added by hand and that was the same money as a payment. Send its
+     ledger ids in `entries` (as `candidates ties` and `tieHandMoney` name them), alone or with `payNos`, at most 6 in all:
+     `{ "kind": "pairCorrection", "no": "M-0004", "payNos": ["P-0101"], "entries": ["crd-BP-0042-1701590400000"], "reason": "…", "evidence": { … } }`.
+     An entry with no bank line counts whole; one tied to a line counts against that line. Example: entries of R150, R150 and R80 with no line, and an entry
+     of R100 with P-0101 of R75 on one R100 line: 150 + 150 + 80 + (100 + 75 - 100) = R455, the money out.
+   - **A payment inside another.** A payment with no bank line, next to a payment of the SAME member, not smaller, that has one. Example: P-0102 R75 (no line)
+     inside P-0103 R300 on a R300 line; money out M-0005 of R75: `"no": "M-0005", "payNos": ["P-0102", "P-0103"]`.
+   - Refused when it is not certain: a free bank line of the same amount names that member near that day (it may be that very money: look at that line
+     first, `tieHandMoney` or a tie), the entry is in another pair, or it is about the admin you work for. The card says for each member whether an
+     admin took the money paid ahead off again. When it says nobody did, tell the owner: the member may still have that money.
 3. Not for a payment on the wrong line (Put back on This statement) and not for a bank line with no payment (`record`): one tool for each job.
 4. Tell the owner: "N proposed (undoCounted), waiting in Approvals; they cannot be put back". Never accept or confirm.
 
