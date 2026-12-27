@@ -549,7 +549,11 @@ async function confirmOne(req, sid, admin, row, bossEmail, ov = null) {
     const x = first(await A.adminProposalDecide({ ...sub(req, { step: 'confirm', no: id, ...(ov ? { override: { why: ov.why, own: ov.own } } : {}) }), ...(ov ? { ovBatch: ov.batch } : {}) }));
     return { ...ok(row.key, x.status || 'confirmed', x.override ? 'confirmed as the super admin Claude works for' : ''), ...(x.override ? { over: true } : {}) };
   }
-  if (row.group === 'tuw') { await A.adminDecidePayment(sub(req, { no: id, decision: 'confirmed' })); return ok(row.key, 'confirmed', 'the top-up is confirmed'); }
+  // 2.104.0: a top-up with no bank line that a saved statement covers needs a typed reason: it is given on the payment, in To do.
+  if (row.group === 'tuw') {
+    try { await A.adminDecidePayment(sub(req, { no: id, decision: 'confirmed' })); } catch (e) { if (/this payment has no bank line\./.test(String(e.message))) fail(`${e.message} Do that in To do, on ${id}.`); throw e; }
+    return ok(row.key, 'confirmed', 'the top-up is confirmed');
+  }
   if (row.group === 'fix') {
     const block = AP.fixConfirmBlock(rec, admin, bossEmail);
     if (block) fail(block);

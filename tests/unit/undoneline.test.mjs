@@ -355,7 +355,9 @@ test('the pair topped up from its slip first: the line is tied to both, and hold
   const wait = (await adminBankGap(as({}))).gap.ties.find((t) => t.copy);
   assert.strictEqual(wait.strong, false);
   assert.match(wait.why, new RegExp(`${r.payNo}, a top-up of P-0001, waits for a check: decide it first`));
-  await adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'));
+  // 2.104.0: a top-up from the slip has no bank line, and the statement covers its date: the confirm asks why.
+  assert.match(await err(adminDecidePayment(as({ no: r.payNo, decision: 'confirmed' }, 'two'))), /has no bank line/);
+  await adminDecidePayment(as({ no: r.payNo, decision: 'confirmed', noLineWhy: 'the line is still tied to the copy' }, 'two'));
   const t = (await adminBankGap(as({}))).gap.ties.find((x) => x.copy);
   assert.deepStrictEqual([t.payNos, t.bank, t.app, t.strong], [['P-0001', r.payNo].sort(), 9000, 9000, true]);
   assert.match(await err(ask([r.payNo])), /only P-0001 can be tied/, 'never the top-up alone');

@@ -9,7 +9,7 @@
 import { esc } from './format.js';
 import { run, toast, sentToSecond } from './shell.js';
 import { askText, askSure } from './todoitems.js';
-import { askRestore } from './super.js';
+import { askRestore, askNoLine } from './super.js';
 import { superAdmin } from './state.js';
 
 export const LABEL = 'Bring it back';
@@ -58,6 +58,7 @@ async function restore(no, again, why, slipShowsAll = false) {
     return toast(r.dry.proof.error, 'problem');
   }
   if (!(await askRestore(r.dry))) return;
+  if (r.dry.noLine) { const w = await askNoLine(r.dry); if (w == null) return; args.noLineWhy = w; } // 2.104.0
   run('adminRestorePayment', args, 'Sending…').then((res) => { if (!sentToSecond(res)) toast(`${no} restored`, 'done'); if (again) again(); }, (e) => toast(e));
 }
 

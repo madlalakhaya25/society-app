@@ -19,7 +19,7 @@
 //
 // confirmBlock (2.27.2, moved here from rules.js) is the two-admin rule for confirming a payment. The admin site uses the same rule
 // so it does not hold a payment its admin cannot confirm (the others can then confirm it), and the server refuses with it.
-import { rand } from './fmt.js'; // the same copy sits next to this file on the admin site
+import { rand, fmtDay } from './fmt.js'; // the same copy sits next to this file on the admin site
 
 export const LEGACY_CLAIM_MIN = 10;
 export const TOUCH_IDLE_MIN = 10;
@@ -173,6 +173,29 @@ export function amountStop(p, lineAmount = null) {
   const seen = ((p.proofRead || {}).amounts || []).map(Number).filter((v) => v > 0);
   return seen.length && seen.every(differs) ? `The slip shows ${seen.map(R).join(' or ')} (read by the phone), but this payment is ${R(amt)}.` : '';
 }
+/**
+ * 2.104.0 (the owner, 26 Dec 2026): a payment was confirmed although the bank statement of its days had no line for it, and only the
+ * statement check showed it later. Now, once a saved statement covers the paid date and COVER_DAYS days after it (a transfer can take
+ * that long to show), the confirm asks for the payment's bank line, or a reason of NO_LINE_MIN letters that is kept on the payment.
+ *   coveredTo  the last day of a saved statement that covers this payment, or '' (no date, or money handed to an admin, which reaches
+ *              the bank later with other cash). statements: [{ from, to }] whose lines were saved
+ *   bankStop   what the confirm says, or ''. covered: coveredTo's answer; tiedKeys: the payment's bank lines
+ *   noLineStop why the typed reason is not enough, or ''
+ * Rejecting never asks, and a payment no statement covers yet is confirmed as before, so no member's hold waits for a statement.
+ */
+export const COVER_DAYS = 3;
+export const NO_LINE_MIN = 10;
+const DAY_RE = /^\d{4}-\d\d-\d\d$/;
+export function coveredTo(p, statements = []) {
+  if (!p || !DAY_RE.test(String(p.paidOn || '')) || !Date.parse(p.paidOn) || p.method === 'Cash to an admin' || p.source === 'cash') return '';
+  const until = new Date(Date.parse(p.paidOn) + COVER_DAYS * 864e5).toISOString().slice(0, 10);
+  return (statements || []).filter((s) => s && s.from && s.to && s.from <= p.paidOn && s.to >= until).map((s) => s.to).sort().pop() || '';
+}
+export function bankStop(p, { covered = '', tiedKeys = [] } = {}) {
+  if (!p || !covered || (tiedKeys || []).length) return '';
+  return `The statement to ${fmtDay(covered)} covers this date, but this payment has no bank line. Choose its line, or say why there is none.`;
+}
+export const noLineStop = (why) => (String(why || '').trim().length < NO_LINE_MIN ? `Say why there is no bank line, in at least ${NO_LINE_MIN} letters (it is kept on the payment).` : '');
 /**
  * 2.82.0 (the owner, 24 Dec 2026): an admin withdraws a payment they recorded themselves, when it should never have been recorded
  * (for example a bank line that was the money behind credit added by hand). A withdrawn payment is gone: it leaves To do, the member

@@ -31,6 +31,7 @@
 //       ties any of its lines or payments, so one rule decides each line. RULE_VERSION 3.
 import { refBps, last4Of, lineFacts, matchPayers, payerText, samePerson, cleanName, memoryKey } from './payers.js';
 import { depositMatch, depositRow, lineOrder } from './depositmatch.js';
+import { rand } from './fmt.js';
 
 const c = (v) => Math.round(Number(v || 0) * 100);
 const DAY = 864e5;
@@ -324,6 +325,31 @@ export function sameMember({ ins, pays, who, grid, forPay, lineUsed = new Set(),
     }
   }
   return out;
+}
+
+/**
+ * 2.104.0: whether one bank line may be this payment's when an admin chooses it at the confirm (pure). who: whoOf(line.desc, ...). Returns
+ * { why: why not, or '', ev: what points at the member (evidence, '' when only the amount and the date do), fit: 'exact' | 'cash' | 'near',
+ * days }. Never a line that names another member (their BP number or cellphone number), nor a line of less than the payment.
+ */
+export function lineFor(p, line, who) {
+  const row = payRow(p), days = apart(line.d, row.paidOn), fit = amountFit(line, row), [ev] = evidence(who, line, row);
+  const R = (v) => rand(c(v) / 100), others = who.bps.filter((b) => b !== p.bp), cells = who.cells.filter((b) => b !== p.bp);
+  const why = !(c(line.in) > 0) ? 'That bank line is not money in.'
+    : others.length ? `That bank line names ${others.join(' and ')}, another member, not only ${p.bp}. Choose another line, or say why there is none.`
+      : cells.length && !who.cells.includes(p.bp) ? `That bank line has the cellphone number of ${cells.join(' and ')}, another member. Choose another line, or say why there is none.`
+        : !fit ? `That bank line is ${R(line.in)}, but ${p.no} is ${R(p.amount)}. A payment and its bank line are at most R5 apart.`
+          : c(line.in) < c(p.amount) ? `That bank line is ${R(line.in)}, less than ${p.no} (${R(p.amount)}). Correct the amount first.`
+            : !(days <= LIKELY_DAYS) ? `That bank line is of ${line.d}, more than ${LIKELY_DAYS} days from the paid date of ${p.no}. Correct the paid date first, or say why there is no line.` : '';
+  return { why, ev, fit, days };
+}
+/** The lines to offer for payment p, best first (pure): lineFor says yes, at most CERTAIN_DAYS apart. Returns [{ line, ev, fit, days }]. */
+export function linesFor(p, lines, ctx = {}) {
+  const w = { bp: 8, payer: 7, cell: 7, ref: 6, memory: 6, name: 5, cells: 4, family: 3 }, f = { exact: 4, cash: 3 };
+  const score = (x) => (w[x.ev] || 0) * 10 + (f[x.fit] || 0) + (CERTAIN_DAYS - x.days);
+  return (lines || []).filter((l) => l && l.key && c(l.in) >= c(p.amount) && apart(l.d, p.paidOn) <= CERTAIN_DAYS)
+    .map((line) => ({ line, ...lineFor(p, line, whoOf(line.desc, ctx)) })).filter((x) => !x.why).map(({ why, ...x }) => x)
+    .sort((a, b) => score(b) - score(a) || (a.line.key < b.line.key ? -1 : 1));
 }
 
 /** The first 2 to MAX_GROUP of these amounts (cents) that add up exactly to one of the targets, as their indexes; or null. Bounded. */
