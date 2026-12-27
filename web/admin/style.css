@@ -534,6 +534,8 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 .nsteps li.done i{background:var(--ok)}
 .nsteps li.now{color:var(--bad-ink)}
 .nsteps li.now i{background:var(--bad)}
+.revbox{border:1px solid var(--card-line);border-radius:12px;padding:10px 12px;margin-top:8px;overflow-wrap:anywhere}
+.revbox ul{margin:6px 0;padding-left:20px}
 .laline{border-top:1px solid var(--card-line);padding:8px 0}
 .laline p{margin:0 0 6px;overflow-wrap:anywhere}
 .nhask p{margin:4px 0}

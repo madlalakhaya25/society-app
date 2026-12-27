@@ -297,7 +297,7 @@ export async function undoDry(sid, society, no, { chain = null, calls = null } =
  * they received: when that is more than is collected after the undo (and given for help to finish), the nightly money check shows it
  * ("No family was paid more than was collected") until it is put right. ids: the contributions owed again; calls: all of them.
  */
-async function familyPaidWarn(sid, society, ids, calls) {
+export async function familyPaidWarn(sid, society, ids, calls) { // 2.104.0: a reverse says it too (adminreverse.js)
   const out = [], limit = Number(society.payout || 15000);
   for (const id of [...new Set(ids || [])]) {
     const reqs = (await db().collection(`societies/${sid}/requests`).where('callId', '==', id).limit(5).get()).docs.map((d) => d.data())

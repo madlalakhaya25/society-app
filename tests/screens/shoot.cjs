@@ -322,6 +322,8 @@ function audit() {
     if (!(k.rows >= 2 && k.on === '0' && moved === '1' && after.rows === k.rows - 1 && after.undo && back === k.rows)) { payBad = true; console.log('LAPTOP KEYS: expected rows, arrow to move, R to reject with Undo; got ' + JSON.stringify({ k, moved, after, back })); }
     else console.log('ok: laptop payments: list and chosen payment, arrow keys, R with undo');
     // 2.104.0: a saved statement covers the paid date: C asks for the bank line first (lineask.js). Cancel: nothing is confirmed.
+    await a.evaluate(() => { const r = [...document.querySelectorAll('.srow')].find((x) => /P-0454/.test(x.textContent)); if (r) r.click(); }); await a.waitForTimeout(150);
+    await a.click('#pay-open', { timeout: 1000 }).catch(() => {}); // when a row only shows it
     await a.waitForSelector('.phist .phl', { timeout: 5000 }).catch(() => {}); await a.keyboard.press('c'); await a.waitForSelector('#ask .laline', { timeout: 3000 }).catch(() => {});
     const la = await a.evaluate(() => ({ lines: document.querySelectorAll('#ask .laline [data-la]').length, none: !!document.getElementById('ask-none'), undo: !!document.querySelector('#pops .pop.undo') }));
     await a.click('#ask-none').catch(() => {}); await shot(a, 'a-bank-line'); await a.click('#ask-no').catch(() => {}); await a.waitForTimeout(200);
