@@ -48,6 +48,7 @@ import { byAppHtml, wireByApp } from './autoties.js'; // 2.72.0: "N tied by the 
 import { sectionsOf, chipCounts, bankHead, sectionOf, dressBtns, ROW_TITLE, todoWords, HINTS, noteKey } from './bankplaces.js';
 import { nextList, nextRowHtml, nextCard, effectAsk, effectFoot, effectHtml, headHtml, spanWords } from './banknext.js'; // 2.106.0
 import { beside, freshPane, onPanes, panes } from './beside.js';
+import { noteSides } from './nightcheck.js';
 import { oldDepsInto } from './olddeps.js'; // 2.92.8: the old deposits typed by hand, under Say who paid
 
 /** Cents as "R1,344.30", always with the cents (the server sends cents, so nothing is rounded twice; as lib/banklines.js rands). */
@@ -104,6 +105,8 @@ export async function bankGapView(id, at = '') {
   let r;
   try { r = await run('adminBankGap', id ? { id } : {}, false); } catch (e) { if (!$('bg-out')) return; readFailed($('bg-out'), e, () => bankGapView(id, at)); return; }
   if (!$('bg-out')) return; // another page was opened while it was adding up
+  const g = r.gap;
+  if (g && g.sides && r.statements[0] && r.statements[0].id === g.id) noteSides({ id: g.id, from: g.from, to: g.to, bankMore: g.sides.bankMore, appMore: g.sides.appMore, apart: g.apart }); // Money's row and Checks say these
   // 2.106.0: opened anew (not Back, nor after a fix here), it starts at the top of Do next; a link to one kind opens that kind.
   if (S.bgAt !== S.navN) { S.bgAt = S.navN; if (!S.was) { VIEW = 'next'; AT = ''; ALL = false; freshPane('bankgap'); } }
   if (sec && sec !== 'totals' && sec !== 'explained') { OPEN.add(sec); VIEW = 'kind'; }

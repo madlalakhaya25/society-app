@@ -3,6 +3,7 @@
 // read here (calls.js reads and draws the page). An open contribution is one row (who for, how many paid, the bar) that opens in place to
 // its full card, with its bead cloth and every button; a tile that has more to show opens in place too.
 import { esc, R, nameCase, fmtDate } from './format.js';
+import { liveWords } from './checklines.js';
 
 /** One row of a list that opens a page: its name, a grey line, a number and the arrow. */
 export const listRow = (go, label, sub = '', n = 0, attrs = '') => `<button type="button" class="mrowgo" data-go="${go}"${attrs}><span class="tl">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>${n ? `<span class="badge">${n}</span>` : ''}<svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
@@ -24,9 +25,10 @@ export function callRow(c, t, card, money) {
  * The grey line of the Bank and fixes row (pure): the statement's two sides (2.103.0) and the old deposits typed by hand still open (2.92.8). The page itself counts lines of
  * the statement ("15 to look at in this statement"). 2.92.6: what the nightly checks found is the Checks row's (checksSub), not this.
  */
-export function bankSub(line, unlinked) {
+export function bankSub(line, unlinked, now = null) {
   // The quick wins (26 Dec 2026): the numbers are the last check's, which can differ from the page (fixed since): it says when it ran.
-  const gap = line && line.sides ? `${line.sides} (${line.gapTo ? `statement to ${line.gapTo}, ` : ''}checked ${line.at})` : '';
+  // 2.106.0 (WO-12b): now: the two sides as they are now (nightcheck.js loadBankSides), the numbers the page shows; else the last check's.
+  const gap = now ? `${liveWords(now)} (statement to ${fmtDate(now.to) || now.to})` : line && line.sides ? `${line.sides} (${line.gapTo ? `statement to ${line.gapTo}, ` : ''}checked ${line.at})` : '';
   // 2.92.8: the open deposits typed by hand (the old list) are closed on This statement, each against its bank line.
   return [gap, unlinked ? `${unlinked} old ${unlinked === 1 ? 'deposit' : 'deposits'} to close` : ''].filter(Boolean).join(' · ') || 'The statement: match, say who paid, write down';
 }
