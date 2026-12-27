@@ -55,6 +55,7 @@ export function nextList(groups, ties) {
 }
 /** "sure", "likely", or what is the matter: said only from what the server worked out. */
 function wordOf({ gid, x, t }) {
+  if ((t || x).shut) return 'its month is closed'; // 2.107.0
   if (t) return t.waiting ? '' : gid === 'certain' ? 'sure' : t.strong ? 'likely' : 'check it first';
   if (gid === 'differs') return `${rs(net(x))} more in the ${net(x) > 0 ? 'bank' : 'app'}`;
   if (x.fit && ['waiting', 'unrecorded'].includes(gid)) return x.fit.sure;
@@ -98,7 +99,9 @@ export function nextCard(it, { warn = '', btns = '', facts = '', todo = '', eff 
 
 /** What to ask the server for "If you do this" of a row (lib/bankeffect.js), or null: the row's main button is a choice, not one thing. */
 export function effectAsk(it, me = {}) {
-  const { gid, x, t } = it, pays = (x.refs || []).filter((n) => /^P-\d{4,6}$/.test(n));
+  const { gid, x, t } = it;
+  if ((t || x).shut) return null; // 2.107.0: a closed month holds it, so nothing will be done
+  const pays = (x.refs || []).filter((n) => /^P-\d{4,6}$/.test(n));
   if (t) return t.waiting || t.copy ? null : { kind: 'tie', keys: t.keys, nos: t.payNos };
   if (gid === 'unrecorded') return x.keys.length === 1 && x.line && x.bp ? { kind: 'record', key: x.keys[0], bp: x.bp } : null;
   if (gid === 'waiting') return pays.length === 1 ? { kind: 'confirm', key: x.keys.length === 1 ? x.keys[0] : '', nos: pays } : null;
@@ -122,10 +125,10 @@ export function effectHtml(e, foot = '') {
 /** The most each side may be, in cents (as the nightly check, lib/nightcheck.js STATEMENT_GAP). */
 export const SIDE_MOST = 5000;
 export const balanced = (sides) => !!sides && sides.bankMore <= SIDE_MOST && sides.appMore <= SIDE_MOST;
-/** The head: both sides, the statement, and one line: balanced, or not yet. st: the statement's HTML (its dates, or the list to choose from). */
-export function headHtml(sides, st, left = 0) {
+/** The head: both sides, the statement, and one line: balanced, or not yet and what it takes to close the month (2.107.0; closed: the words when it is). st: the statement's HTML (its dates, or the list to choose from). */
+export function headHtml(sides, st, left = 0, closed = '') {
   const row = (l, v) => `<div class="urow"><span>${l}</span><b class="bgside${v > SIDE_MOST ? ' stbad' : ''}">${rs(v)}</b></div>`;
   const ok = balanced(sides);
   return `<div class="strows">${row('The bank has more', sides.bankMore)}${row('The app has more', sides.appMore)}</div>${st}
-    <p class="msg ${ok ? 'ok' : 'warn'}" id="bg-state">${ok ? `Balanced. Each side is R50 or less.${left ? ` ${left} still to tidy up.` : ''}` : 'Not balanced yet. Each side must be R50 or less.'}</p>`;
+    <p class="msg ${ok || closed ? 'ok' : 'warn'}" id="bg-state">${closed ? esc(closed) : ok ? `Balanced. Each side is R50 or less.${left ? ` ${left} still to tidy up.` : ''}` : `Not balanced yet. To close this month, ${rs(sides.bankMore)} and ${rs(sides.appMore)} must each be R50 or less.`}</p>`;
 }

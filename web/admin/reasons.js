@@ -50,6 +50,8 @@ export const REASONS = Object.freeze({
   undoOther: list('Recorded twice', 'Not on the bank statement', 'Confirmed by mistake', 'The wrong amount: it is recorded again'),
   usedLine: list('Found by the money check', 'Missing from the credit history', 'The member asked about their credit'),
   holdChain: list('A payment was restored', 'Found by the money check', 'The member had paid in time'),
+  // 2.107.0: a super admin asks to open a closed month again (a different full admin approves)
+  reopenMonth: list('A payment in it is wrong', 'A bank line is on the wrong payment', 'A slip came in late', 'Closed by mistake'),
   // Who pays for whom
   unlink: list('Linked by mistake', 'Does not pay for this member any more', 'A different person with the same name'),
   notPayer: list('A different person with the same name', 'Paid only once, as a favour', 'The payment was for someone else'),

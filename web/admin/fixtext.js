@@ -124,6 +124,7 @@ export function hintRows(hints) {
 export const CHECK_ROW = Object.freeze({
   ledger: ['Ledger and records differ', 'The money ledger does not match a payment, a payment to a family, other money or a refund.', 'Open the money ledger', 'ledger'],
   // 2.56.0: the bank and the app over the last statement, explained group by group, is Bank vs app.
+  closed: ['A closed month has changed', 'The two sides of a closed month are not what they were when it was closed. Look at what changed; to put something right in it, two admins re-open it first.', 'Open Bank and app', 'bankgap'], // 2.107.0
   statement: ['The bank and the app do not agree', 'The bank has money the app does not have, or the app has money the bank does not have. Each side must be R50 or less.', 'Open Bank and app', 'bankgap'],
   bank: ['Payments not seen in the bank', 'These payments were confirmed, but no bank line is linked to them.', 'Open the statement', 'bankgap'],
   // 2.103.0: about the records and the backup, with no page of their own to open.

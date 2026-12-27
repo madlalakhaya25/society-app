@@ -234,7 +234,7 @@ function audit() {
   await a.click('#bg-next .bxnext > summary:has-text("Record R150")').catch(() => {}); await a.waitForTimeout(400);
   const nx = await a.evaluate((wide) => { const o = [...document.querySelectorAll(wide ? '#bg-next .bxnext > summary[aria-current="true"]' : '#bg-next .bxnext[open]')], b = wide ? [...document.querySelectorAll('#bspane .nxcard')].find((e) => e.offsetParent) : o[0]; return { rows: document.querySelectorAll('#bg-next .bxnext').length, n: (document.getElementById('bg-n') || {}).textContent, state: (document.getElementById('bg-state') || {}).textContent, open: o.length, filled: b ? b.querySelectorAll('.bxacts .btn:not(.alt)').length : 0, eff: b ? (b.querySelector('.nxeff') || {}).textContent : '', beads: document.querySelectorAll('#bg-next .beadsvg').length, sum: (document.getElementById('bg-sum') || {}).open }; }, W >= 1100);
   await shot(a, 'a-bankgap-next');
-  if (nx.n !== `Do next (${nx.rows})` || !nx.rows || nx.open !== 1 || nx.filled !== 1 || !/If you do this/.test(nx.eff) || !/owes R0 \(was R75\)/.test(nx.eff) || nx.state !== 'Not balanced yet. Each side must be R50 or less.' || nx.beads || nx.sum) { payBad = true; console.log('BANK AND APP (2.106.0): expected Do next with its count, one row open with one filled button and what it does, no beads, and the sum folded; got ' + JSON.stringify(nx)); }
+  if (nx.n !== `Do next (${nx.rows})` || !nx.rows || nx.open !== 1 || nx.filled !== 1 || !/If you do this/.test(nx.eff) || !/owes R0 \(was R75\)/.test(nx.eff) || !/^Not balanced yet\. To close this month, R[\d,.]+ and R[\d,.]+ must each be R50 or less\.$/.test(nx.state) || nx.beads || nx.sum) { payBad = true; console.log('BANK AND APP (2.106.0): expected Do next with its count, one row open with one filled button and what it does, no beads, and the sum folded; got ' + JSON.stringify(nx)); }
   else console.log(`ok: Bank and app: ${nx.n}, one row open, what it does is said`);
   // 2.106.0: What Claude did, its first rows open: one with Put back, one written in the database (no Put back), one put back.
   const did = await a.evaluate(() => { const f = document.getElementById('bg-did'); if (f) f.open = true; document.querySelectorAll('#bg-did .didr details').forEach((d, i) => { if (i < 4) d.open = true; });
@@ -272,6 +272,21 @@ function audit() {
   bx.hints = await a.evaluate(() => [...document.querySelectorAll('[data-bggrp="unrecorded"] .chip.warn')].map((e) => e.textContent).join('|'));
   bx.unnote = await a.evaluate(() => document.querySelectorAll('#bg-exp [data-bgunnote]').length);
   if (!bx.sum || bx.open !== 1 || bx.filled !== 1 || bx.secs !== 5 || bx.out !== 'out' || bx.names !== 'Confirm|Say who paid|Match|Put right|Money out' || bx.hints !== 'Paid twice?|Odd amount' || bx.unnote !== 1 || !bx.old) { payBad = true; console.log('BANK AND FIXES (2.92.4, 2.92.8: old deposits after Say who paid): expected a list that adds up in 5 action groups and Explained, one row open with one filled button, one Money out, the hints and a note to take off; got ' + JSON.stringify(bx)); }
+  // 2.107.0 (WO-13), close a month: one that can be closed, one that waits for this admin's approval, and a closed one, whose lines have no
+  // button and no tick box but say why, with the quiet hint about "Super admin confirms alone" and its button to that setting.
+  const month = async (id, name) => {
+    await go(a, 'bankgap'); await a.waitForSelector('#bg-st'); await a.selectOption('#bg-st', id); await a.waitForSelector('#bg-close', { timeout: 5000 }).catch(() => {});
+    await a.click('#bg-next .bxnext > summary').catch(() => {}); await a.waitForTimeout(300);
+    const r = await a.evaluate(() => { const card = [...document.querySelectorAll('.nxcard')].find((e) => e.offsetParent); return { state: (document.getElementById('bg-state') || {}).textContent, main: [...document.querySelectorAll('#bg-close .btn')].map((b) => b.textContent).join('|'), wait: (document.querySelector('#bg-close .apchip') || {}).textContent || '',
+      row: card ? card.querySelectorAll('.bxacts button').length : -1, why: card ? (card.querySelector('.bxshut') || {}).textContent || '' : '', hint: !!document.querySelector('.clhint [data-tab="alone"]'), beads: document.querySelectorAll('.bghead .beadsvg').length }; });
+    await shot(a, name); return r;
+  };
+  const cm = [await month('2026-11-01_2026-11-30', 'a-month-ready'), await month('2026-10-01_2026-10-31', 'a-month-waiting'), await month('2026-09-01_2026-09-30', 'a-month-closed')];
+  if (cm[0].main !== 'Close this month' || !cm[0].row || cm[1].main !== 'Approve' || cm[1].wait !== 'Waiting for a second admin to close it' || !/^Balanced and closed on /.test(cm[2].state) || cm[2].main !== 'Re-open it' || cm[2].row !== 0
+    || cm[2].why !== 'No buttons here: 1 Sep to 30 Sep 2026 is closed. Re-open it first (two admins).' || !cm[2].hint || cm.some((x) => x.beads)) { payBad = true; console.log('CLOSE A MONTH (2.107.0): got ' + JSON.stringify(cm)); }
+  else console.log('ok: close a month: ready, waiting and closed');
+  await go(a, 'society', { tab: 'alone' }); await a.waitForTimeout(400);
+  if (!(await a.evaluate(() => (document.getElementById('ss-alone') || {}).open))) { payBad = true; console.log('CLOSE A MONTH (2.107.0): "Open that setting" did not open Super admin confirms alone'); }
   await go(a, 'calls'); await a.waitForTimeout(900);
   const mt = await a.evaluate(() => { const d = document.querySelector('.mcall'), was = !!d && d.open; if (d) d.open = true; return { was, parts: [...document.querySelectorAll('#app h2.sec')].map((h) => h.textContent).filter((t) => /^(Money in|Families|Bank and app|Books)$/.test(t)).join('|'), cloth: !!(d && d.querySelector('.curcall .beadsvg.cloth')) }; });
   await shot(a, 'a-calls-open');
