@@ -473,7 +473,7 @@ export const adminUndoRobotCopies = onCall(async (req) => {
   if (!can.length) return { ...dry, waiting: false };
   for (const r of can) {
     const busy = await waitingFixFor(sid, r.no);
-    if (busy) fail(`Undoing ${r.no} is already waiting in More, Confirm with one tap (${busy}). Untick it and press again, or deal with ${busy} first.`);
+    if (busy) fail(`Undoing ${r.no} is already waiting in Approvals, Confirm with one tap (${busy}). Untick it and press again, or deal with ${busy} first.`);
   }
   return undoCopies(sid, admin, society, list, { boss, expect: expect && typeof expect === 'object' ? expect : {},
     cannot: new Map(dry.results.filter((r) => !r.ok).map((r) => [r.no, r.error])) });

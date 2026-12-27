@@ -66,7 +66,7 @@ async function backJourneys(make, tok) {
   const asked = () => calls.filter((c) => c === 'adminApprovalOpen').length, one = asked();
   await go(a, 'ledger'); await h1(a, 'Money ledger'); await a.click('#app .back'); await seen(a, '#ap [data-apopen]'); await a.waitForTimeout(600);
   ok(one === 1 && asked() === 1, 'admin: coming back to an Approvals row does not count as opening it');
-  await a.click('[data-aptab="others"]'); await go(a, 'proposals'); await h1(a, 'Claude'); await a.click('#app .back');
+  await a.click('[data-aptab="others"]'); await go(a, 'proposals'); await h1(a, 'Society settings'); await a.click('#app .back'); // 2.106.0: a part of Society settings
   ok(await until(a, () => (document.querySelector('.aptabs .on') || { dataset: {} }).dataset.aptab === 'others'), 'admin: Back returns to the same tab of Approvals');
   // A refresh stays on the page, and Back still works.
   await go(a, 'calls'); await h1(a, 'Money'); await go(a, 'ledger'); await h1(a, 'Money ledger'); await a.reload();
@@ -215,7 +215,7 @@ async function laptopBack(make) {
   // Old screen names (2.9.0 and 2.10.0) still open the place where that job is now, so old links and Back keep working.
   // tools comes after ideas (More draws at once): after money, Money draws when its data comes and would cover Fix the money.
   for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#wk-tiles', 'This week'], ['errors', '#hl-problems[open]', 'App health at Errors and slow calls (2.91.2)'], ['usage', '#hl-numbers[open]', 'App health at the owner\'s numbers (2.91.2)'],
-    ['problems', '#hl-problems[open]', 'App health at Errors and slow calls'], ['storage', '#hl-storage[open]', 'App health at Storage and backups'], ['notice', '#fm-notice[open]', 'Society settings at Member notice (2.91.2)'], ['helpcell', '#fm-help[open]', 'Society settings at Help number (2.91.2)'], ['waiting', '#wf-go', 'Society settings'], ['ideas', '#out', 'More'], ['tools', '#fm', 'Fix the money (2.41.0, was Repair tools)'],
+    ['problems', '#hl-problems[open]', 'App health at Errors and slow calls'], ['storage', '#hl-storage[open]', 'App health at Storage and backups'], ['notice', '#fm-notice[open]', 'Society settings at Member notice (2.91.2)'], ['helpcell', '#fm-help[open]', 'Society settings at Help number (2.91.2)'], ['proposals', '#fm-claude[open] #qp [data-qpkind]', 'Society settings at Claude\'s proposals (2.106.0)'], ['waiting', '#wf-go', 'Society settings'], ['ideas', '#out', 'More'], ['tools', '#fm', 'Fix the money (2.41.0, was Repair tools)'],
     ['nightcheck', '#fm .ckhead #fm-run', 'Checks on all records, with Run it now (2.92.6: the Nightly check page is folded in)'], ['othertools', '#fm-tools[open] #t-ro', 'the Other tools fold on Checks on all records (2.92.6)'],
     ['bank', '#mc-fold[open]', 'Bank and app at Totals and Excel (2.92.4)'], ['moneycheck', '#mc-fold[open]', 'Bank and app at Totals and Excel (2.92.4)'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
     ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#od[open]', 'the old deposits typed by hand, on This statement (2.92.8)'],
@@ -232,8 +232,15 @@ async function laptopBack(make) {
   await a.click('#app [data-go="pin"]'); await seen(a, '#pn-go'); await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on a screen opened from More returns to More');
   // 2.47.0: More > Confirm with one tap opens the list itself; Back returns to More. Needs your approval goes back to To do.
   // 2.91.0: both are the one Approvals page (#ap).
-  await a.click('#app [data-go="othertasks"]'); ok(await seen(a, '#ap #apsec-one'), 'admin: More opens Confirm with one tap (One admin is enough, on Approvals)');
+  // 2.106.0: Confirm with one tap is a part of Approvals, not in More; its old name still opens it there.
+  ok(!(await a.$('#app [data-go="othertasks"]')), 'admin: More has no Confirm with one tap'); await go(a, 'othertasks');
+  ok(await seen(a, '#ap #apsec-one'), 'admin: the old Confirm with one tap opens that part of Approvals');
   await a.click('#app .back'); ok(await seen(a, '#app h2.mg'), 'admin: Back on Confirm with one tap returns to More');
+  // 2.106.0: What Claude did, on Bank and app: a link opens it, a member opened from a row comes back to it, still open.
+  await go(a, 'bankgap', { tab: 'did' }); ok(await seen(a, '#bg-did[open] .didr'), 'admin: a link opens What Claude did on Bank and app');
+  await a.click('.didr summary'); await a.click('.didr [data-bp]'); await a.waitForTimeout(700); await a.click('#app .back');
+  ok(await seen(a, '#bg-did[open] .didr'), 'admin: Back from a member returns to What Claude did, still open');
+  await go(a, 'more'); await seen(a, '#app h2.mg');
   // 2.95.1: Back is one step back, so it is opened from To do here (it was opened from More, and went to To do all the same).
   await go(a, 'todo'); await seen(a, '#todorows .today, #todorows .nextup, #todorows .alldone');
   await go(a, 'todo', { tab: 'second' }); await seen(a, '#ap .aptabs'); await a.click('#app .back'); ok(await seen(a, '#todorows'), 'admin: Back on Needs your approval, opened from To do, returns to To do');

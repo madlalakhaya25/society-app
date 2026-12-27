@@ -7,7 +7,7 @@
 // super admin checks and sends (the server checks again, lib/adminfixmoney.js and each fix's own call). The one-off tools are a page
 // of their own, Other tools (otherToolsView, More > Super admin). The words are in fixtext.js (tested).
 // 2.71.0: the buttons of a money-out line sit side by side at their own width (were stretched), its note folded under "How this works".
-// 2.84.0: a line to Claude's proposals (proposals.js): Claude proposes, a full admin accepts, a different full admin confirms.
+// 2.106.0: a line to What Claude did (claudedid.js; 2.84.0: it was to Claude's proposals): Claude proposes, a full admin accepts, a different full admin confirms.
 // 2.84.2: Claude's flags (claudeflags.js), warnings only: a full admin dismisses each with why.
 // 2.90.0: it is part 2 of Money > Bank and fixes, "Checks on all records"; every row, step and call is the same.
 // 2.92.6, checks made simple (the owner, 26 Dec 2026: the check drop-downs are "too information centric... the way it's displayed is
@@ -53,7 +53,7 @@ export const HOW = 'Each line is a nightly check that found something, or a repa
 export async function fixMoneyView(at = '') {
   view(`<section>${bankHead('fixmoney')}${waitSlot()}<p class="muted lead0">About every record, not only this statement. Not part of the statement's total.</p>
     <div id="fm">${loading()}</div><div id="fm-tu"></div><div id="fm-cf"></div><div id="dep"></div>
-    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('proposals', "Claude's proposals", 'The switch, the limits and the history')}</div>
+    <h2 class="sec">More pages</h2><div class="card mlist">${listRow('inbox', 'Approvals', 'What Claude suggests or proposes: accept, then confirm')}${listRow('bankgap', 'What Claude did', 'What, why, and Put back', 0, ' data-tab="did"')}</div>
     <details class="card fold"><summary><h2>How this works</h2></summary><p>${esc(HOW)}</p></details>
     ${superAdmin() ? toolsHtml(at === 'tools') : ''}</section>`);
   S.cur = 'fixmoney';

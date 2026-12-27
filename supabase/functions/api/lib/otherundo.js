@@ -48,7 +48,7 @@ export function undoOtherBlock(o, entry) {
   if (o.reverses) return `${o.no} puts back ${o.reverses}. The two belong together, so it is not undone on its own.`;
   if (o.reversedBy) return `${o.no} was already put back by ${o.reversedBy}.`;
   if ((Array.isArray(o.fixes) && o.fixes.length) || o.amountNow != null || o.bankLine) return `${o.no} was corrected in Bank and app. Put it right there, so its bank line and its corrections stay together.`;
-  if (o.corrects) return `${o.no} is paired with ${(o.corrects.payNos || []).join(', ')}, the payments it corrects (${o.corrects.prop}). Put that back first, in Claude's proposals.`; // 2.105.0
+  if (o.corrects) return `${o.no} is paired with ${(o.corrects.payNos || []).join(', ')}, the payments it corrects (${o.corrects.prop}). Put that back first: Bank and app, What Claude did.`; // 2.105.0
   if (!entry) return `${o.no} has no entry in the money ledger. Look at the ledger check first.`;
   if (entry.dir !== o.dir || Math.abs(Number(entry.amount) - Number(o.amount)) >= 0.005) return `${o.no}'s ledger entry does not match it. Look at the ledger check first.`;
   return '';

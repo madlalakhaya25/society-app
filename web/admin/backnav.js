@@ -7,7 +7,7 @@ import { moved, TODO_ROWS } from './adminnav.js';
 /** The page names a person knows, by screen (after adminnav.js moved). Every screen app.js navTo opens is here (a unit test checks). */
 export const PAGE_NAMES = Object.freeze({
   todo: 'To do', topay: 'Families to pay', find: 'Find', calls: 'Money', more: 'More', quick: 'Record a payment', log: 'Activity log', health: 'App health',
-  add: 'Add a member', admins: 'Admins', fixmoney: 'Checks on all records', proposals: "Claude's proposals", inbox: 'Approvals', ledger: 'Money ledger',
+  add: 'Add a member', admins: 'Admins', fixmoney: 'Checks on all records', inbox: 'Approvals', ledger: 'Money ledger',
   bankgap: 'Bank and app', cash: 'Cash paid in together', joinfees: 'Joining fees groups', reftip: 'Reference reminders', pin: 'Change my PIN', popiastats: 'Privacy and rules',
   society: 'Society settings', how: 'How-to videos', look: 'Colours and writing', thisweek: 'This week', payers: 'Who pays for whom',
 });

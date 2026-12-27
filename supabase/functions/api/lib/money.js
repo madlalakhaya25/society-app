@@ -383,7 +383,8 @@ export const adminSettleLines = onCall(async (req) => {
 /* ---------------- the money ledger ---------------- */
 
 const entryRow = (e) => ({ id: e.id, dir: e.dir, kind: e.kind, amount: Number(e.amount || 0), day: e.day || day(e.at), ref: e.ref || '', bp: e.bp || '',
-  method: e.method || '', parts: e.parts || null, note: e.note || '', by: e.by || '', recordedBy: e.recordedBy || '', ...(e.dayWas ? { dayWas: e.dayWas } : {}), ...(e.undo ? { undo: true } : {}) });
+  method: e.method || '', parts: e.parts || null, note: e.note || '', by: e.by || '', recordedBy: e.recordedBy || '', ...(e.dayWas ? { dayWas: e.dayWas } : {}), ...(e.undo ? { undo: true } : {}),
+  ...(ledger.takesBack(e) ? { of: ledger.takesBack(e) } : {}) }); // 2.106.0: the entry this one takes back, so the page shows the two together
 const otherRow = (o) => ({ no: o.no, dir: o.dir, amount: Number(o.amount || 0), day: o.day, reason: o.reason || '', bankRef: o.bankRef || '', status: o.status,
   recordedBy: o.recordedBy || '', mine: false, decidedBy: o.decidedBy || '', note: o.note || '' });
 

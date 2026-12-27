@@ -24,6 +24,7 @@ const READS = [
   'adminWeekly', 'adminDuplicates', 'adminMoneyFigures', 'adminAdvanceFigures', 'adminLedger', 'adminPayoutHeld', 'adminLine',
   'adminEarlySuggest', 'adminProblems', 'adminRefTips', 'adminTiesToLook', 'adminCashBatches', 'adminSeenPending',
   'adminProposals', // 2.84.0: Claude's proposals, the list
+  'adminClaudeDid', // 2.106.0: what Claude did, the list
   'adminClaudeFlags', // 2.84.2: Claude's flags and the month in numbers
   'adminTopUps', // 2.83.0: payments smaller than their bank line
   'adminApprovals', // 2.87.0: the approvals inbox, the list

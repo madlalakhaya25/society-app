@@ -235,6 +235,12 @@ function audit() {
   await shot(a, 'a-bankgap-next');
   if (nx.n !== `Do next (${nx.rows})` || !nx.rows || nx.open !== 1 || nx.filled !== 1 || !/If you do this/.test(nx.eff) || !/owes R0 \(was R75\)/.test(nx.eff) || nx.state !== 'Not balanced yet. Each side must be R50 or less.' || nx.beads || nx.sum) { payBad = true; console.log('BANK AND APP (2.106.0): expected Do next with its count, one row open with one filled button and what it does, no beads, and the sum folded; got ' + JSON.stringify(nx)); }
   else console.log(`ok: Bank and app: ${nx.n}, one row open, what it does is said`);
+  // 2.106.0: What Claude did, its first rows open: one with Put back, one written in the database (no Put back), one put back.
+  const did = await a.evaluate(() => { const f = document.getElementById('bg-did'); if (f) f.open = true; document.querySelectorAll('#bg-did .didr details').forEach((d, i) => { if (i < 4) d.open = true; });
+    return { rows: document.querySelectorAll('#cd-out>.didr').length, back: document.querySelectorAll('#bg-did [data-qpputback]').length, n: (f ? f.querySelector('summary').textContent : '') }; });
+  await a.waitForTimeout(200); await shot(a, 'a-bankgap-did');
+  if (did.rows !== 5 || did.back !== 1 || !/What Claude did \(5\)/.test(did.n)) { payBad = true; console.log('WHAT CLAUDE DID (2.106.0): expected 5 rows, one with Put back; got ' + JSON.stringify(did)); }
+  await a.evaluate(() => { document.getElementById('bg-did').open = false; });
   await a.click('[data-bxview="kind"]').catch(() => {}); await a.waitForTimeout(200); // the headings and tick boxes, as before
   await a.click('[data-bxsec="match"] > summary').catch(() => {}); await a.click('[data-bxsec="who"] > summary').catch(() => {}); await a.waitForTimeout(200); // 2.90.0: each section is closed at first
   const tie = async () => a.evaluate(() => ({ bar: (document.querySelector('[data-tickbar="likely"] .tbn') || {}).textContent || '', btn: (document.getElementById('bg-tieall') || {}).textContent || '', off: !!(document.getElementById('bg-tieall') || {}).disabled, boxes: document.querySelectorAll('[data-bgtie]').length }));

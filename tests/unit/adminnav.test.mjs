@@ -314,15 +314,15 @@ test('2.47.0: the admin site draws Needs your approval above the next card, what
   const read = (f) => readFileSync(new URL('../../web/admin/' + f, import.meta.url), 'utf8');
   const todoJs = read('todo.js'), shell = read('shell.js'), app = read('app.js'), html = read('index.html'), fix = read('fixmoney.js');
   assert.match(todoJs, /export const todoCount = \(\) => \(S\.me \? waitingCount\(mainRows\(rowsNow\(\)\)\) : 0\);/, 'the To do button and the tab title count To do only');
-  assert.match(todoJs, /export const otherCount = \(\) => \(S\.me \? waitingCount\(otherRows\(rowsNow\(\)\)\) : 0\);/);
+  assert.match(todoJs, /\nconst otherCount = \(\) => \(S\.me \? waitingCount\(otherRows\(rowsNow\(\)\)\) : 0\);/);
   assert.ok(todoJs.indexOf('appr && appr.n && appr !== r0') < todoJs.indexOf('    ${nextCard}\n'), 'above the card');
   assert.match(todoJs, /<h2 class="sec">Also waiting<\/h2>/);
-  assert.doesNotMatch(todoJs, /quiet\('confirm'/, '2.49.0: Confirm with one tap is in More only');
+  assert.doesNotMatch(todoJs, /quiet\('confirm'/, '2.106.0: Confirm with one tap is a part of Approvals only');
   assert.match(read('nightcheck.js'), /if \(!l\.red\) return '';/, '2.49.0: the money check row only when something is wrong');
   assert.match(todoJs, /With another admin \(\$\{asked\}\)/);
-  assert.match(shell, /const o = \$\('nb-more'\), k = full\(\) \? otherCount\(\) : 0;/);
-  assert.match(html, /data-go="more" data-nav="more">[\s\S]*?<b class="badge nb zero" id="nb-more">0<\/b><\/button>/);
-  assert.match(app, /\['Tasks', \[\['othertasks', 'Confirm with one tap', 'fin'\]\]\]/); // 2.90.0: Fix the money is in Money
+  // 2.106.0 (WO-12c): Confirm with one tap is not in More any more, nor counted on its button: it is a part of Approvals, in its number.
+  assert.doesNotMatch(shell + html, /nb-more/);
+  assert.doesNotMatch(app, /'Confirm with one tap', 'fin'/);
   assert.doesNotMatch(app, /\['othertools', 'Other tools', 'super'\]/, '2.92.6: Other tools is a fold on Checks on all records');
   assert.match(fix, /Other tools \(super admin\)/);
   assert.doesNotMatch(fix, /adminFixDecide/, 'fixes are approved in To do, not in Fix the money');
@@ -408,9 +408,9 @@ test('2.91.2: Errors and slow calls and Storage and backups are one App health p
   assert.match(app, /\['health', 'App health', 'superOrOwner'\]/);
   assert.match(app, /if \(v === 'health'\) return healthView\(to\.at \|\| tab\);/);
   assert.match(h, /\(sup \|\| owner\) && \['problems'/); assert.match(h, /sup && \['storage'/); assert.match(h, /owner && \['numbers'/);
-  // More has 10 items now (14 before; 2.92.6: Other tools is on Checks on all records): count the MORE list.
+  // More has 9 items now (14 before; 2.92.6: Other tools is on Checks on all records; 2.106.0: Confirm with one tap is in Approvals).
   const more = app.slice(app.indexOf('const MORE = ['), app.indexOf('const mayOpen'));
-  assert.strictEqual([...more.matchAll(/\['\w+', '[^']+', '\w+'\]/g)].length, 10);
+  assert.strictEqual([...more.matchAll(/\['\w+', '[^']+', '\w+'\]/g)].length, 9);
 });
 
 test('2.91.2: This week keeps four numbers at the top; the owner\'s numbers are in App health', async () => {

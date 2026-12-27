@@ -807,6 +807,8 @@ details.acc.bxnext>.nxcard>h2:first-child,.nxcard.card>h2:first-child{display:bl
 dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--text)}
 .bxacts{margin-top:var(--s3)}.bxacts .btn.sm{margin:0;padding:4px var(--s2);width:auto;flex:1 1 40%;min-width:0}.bxacts .btn.sm:not(.alt){flex:1 1 100%}
 .bxtodo{font-size:var(--fs-small);margin:var(--s3) 0 0}
+/* 2.106.0: What Claude did, its rows */
+#bg-did>summary small{display:block;font-size:var(--fs-small);font-weight:500}#cd-out{padding:0 var(--s3)}.didr+.didr,.didnot{border-top:1px solid var(--line)}.didr .bxbody>p{margin:var(--s2) 0 0;overflow-wrap:anywhere}
 .bxh{display:flex;justify-content:space-between;gap:var(--s2);margin:var(--s4) 2px var(--s1);font-size:var(--fs-body)}.bxh small{color:var(--muted);white-space:nowrap}
 .bxsum{margin-top:var(--s4)}.bxsum h2{margin-top:0}.bxsum dl.kv dd{text-align:right;font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:no-preference){.mtile[open]>.mtbody,.bxd[open]>.bxbody{animation:accin var(--t-view) var(--ease)}}
@@ -823,6 +825,8 @@ dl.kv{margin:0}dl.kv dt{color:var(--muted);font-weight:600}dl.kv dd{margin:0;min
 /* Rows in one card: a thin line between, the whole row to tap, no empty space where there is no tick box. */
 .aplist{padding:0 16px}.aplist>*+*{border-top:1px solid var(--line)}
 .apline{padding:8px 0}.apline>.mhead{margin:0}.apline>.mdesc{margin:2px 0;font-size:var(--fs-small);overflow-wrap:anywhere}
+/* 2.106.0: an entry taken back, under the one that took it back */
+.lgpair .lgof{margin:0;font-size:var(--fs-small);color:var(--muted)}.lgpair .lgof+.apline{margin-left:var(--s3);padding-left:var(--s3);border-left:3px solid var(--line)}
 .apline>.row{margin:8px 0 4px;gap:8px}.aplist>.urow{border-bottom:0;flex-wrap:nowrap}.aplist>.urow button.item{flex:1 1 0;min-width:0}.aplist>.urow .mini{flex:none}
 .aprb{display:block;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .aprb .mhead{margin:0;gap:4px 8px}

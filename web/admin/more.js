@@ -10,7 +10,7 @@ import { ring, barsSvg } from './todo.js';
 import { doneTo } from './app.js';
 import { askText } from './todoitems.js';
 import { downloadCsv } from './members.js';
-import { byMonth, otherMoney, cashFeesIn } from './adminnav.js';
+import { byMonth, otherMoney, cashFeesIn, pairedEntries } from './adminnav.js';
 import { moneyRow } from './aprows.js';
 import { undoBtn, wireOtherUndo } from './otherundo.js'; // 2.91.1: Undo M-… on a confirmed other money row
 
@@ -72,12 +72,14 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
   // 2.31.0: a correction entry (R0) puts a mistake right without changing the entry; the corrected entry shows the day it had before.
   // 2.58.0: a correction of money out (Bank vs app, otherFix) is money out for the difference: less went out shows as +.
   const sign = (e) => (e.kind === 'correction' ? R(0) : e.kind === 'otherFix' ? (Number(e.amount) < 0 ? '+' : '−') + R(Math.abs(Number(e.amount))) : e.undo ? (e.dir === 'in' ? '−' : '+') + R(Math.abs(Number(e.amount))) : (e.dir === 'in' ? '+' : '−') + R(e.amount)); // 2.91.1: an undo takes it back
-  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? 'Money out corrected' : e.kind === 'payment' ? 'Payment' : e.kind === 'credit' ? 'Added as credit' : e.kind === 'cashFee' ? `Cash deposit fee${e.undo ? ' taken back' : ''}` : e.kind === 'payout' ? `Paid to the family${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'}${e.undo ? ' undone' : ''}`);
+  const what = (e) => (e.kind === 'correction' ? `Correction · ${e.ref}` : e.kind === 'otherFix' ? 'Money out corrected' : e.kind === 'payment' ? (e.undo ? 'Payment taken back' : 'Payment') : e.kind === 'credit' ? 'Added as credit' : e.kind === 'cashFee' ? `Cash deposit fee${e.undo ? ' taken back' : ''}` : e.kind === 'payout' ? `Paid to the family${e.part ? (e.final ? ' · final part' : ` · part ${e.part}`) : ''}` : `${e.dir === 'in' ? 'Other money in' : 'Money out'}${e.undo ? ' undone' : ''}`);
   // The record numbers, small and grey under it (a correction names its entry in the bold line).
   const codes = (e) => (e.kind === 'correction' ? '' : e.kind === 'payment' ? `${e.ref} · ${e.bp}` : e.kind === 'credit' ? e.bp : e.ref);
   // 2.91.1, the review of #356: green only when money came in (+); an undo of money in takes it back out, so it is not green.
   const row = (e) => moneyRow({ title: what(e), amount: sign(e), cls: sign(e).startsWith('+') ? 'ok' : '', acts: undoBtn(e) ? `<div class="row">${undoBtn(e)}</div>` : '',
     sub: [codes(e), `${fmtDate(e.day)}${e.dayWas ? ` (corrected, was ${fmtDate(e.dayWas)})` : ''}`, e.note, e.by && (e.recordedBy ? `${e.recordedBy}, confirmed by ${e.by}` : e.by)].filter(Boolean).join(' · ') });
+  // 2.106.0: an entry that was taken back shows under the one that took it back, in one box: together they are R0.
+  const pair = ({ e, back }) => (back ? `<div class="lgpair">${row(e)}<p class="lgof">It takes back this entry:</p>${row(back)}</div>` : row(e)), rows = pairedEntries(r.entries);
   const wait = (o) => moneyRow({ title: `${o.dir === 'in' ? 'Money in' : 'Money out'}: ${o.reason}`, amount: R(o.amount), sub: `${o.no} · ${fmtDate(o.day)} · ref ${o.bankRef} · recorded by ${o.recordedBy}${o.own ? '. You confirm this one alone; it is kept in the log as confirmed alone by a super admin' : ''}`,
     // 2.92.6, checks made simple: Approvals is the one place for a yes. Confirm and Reject are on its row there (the same rules: a
     // different full admin, or a super admin alone; Reject with a reason); the ledger lists them, with one link.
@@ -99,13 +101,13 @@ export async function ledgerView(shown = LEDGER_PAGE, mode) {
     <div id="lg-month"${m === 'month' ? '' : ' class="hide"'}>${monthHtml(r.entries)}</div>
     <div id="lg-other"${m === 'other' ? '' : ' class="hide"'}><h2 class="sec">Other money <small>${others.length}, newest first</small></h2>
       <p class="muted">Money in or out that is not a member's payment. An entry that can be undone has an Undo button under it.</p>${feeFold(fees)}
-      <div class="card aplist">${others.length ? others.map(row).join('') : '<p class="muted">No other money in the ledger yet.</p>'}</div></div>
+      <div class="card aplist">${others.length ? pairedEntries(others).map(pair).join('') : '<p class="muted">No other money in the ledger yet.</p>'}</div></div>
     <div id="lg-entries"${m === 'entries' ? '' : ' class="hide"'}>
     <h2 class="sec">Where it came from and went</h2><div class="card">${kv([['Joining fees', R(t.reg)], ['Contributions', R(t.contrib)], ['Paid ahead', R(t.ahead)],
       ['More (or less) than was due', t.extra ? R(t.extra) : ''], ['Cash deposit fees', t.cashFees ? R(t.cashFees) : ''], ['Other money in', t.otherIn ? R(t.otherIn) : ''], ['Paid to families', R(t.payouts)], ['Other money out', R(t.otherOut)]])}</div>
     <h2 class="sec">Entries <small>${t.count}, newest first</small></h2>
-    <div class="card aplist">${r.entries.length ? r.entries.slice(0, shown).map(row).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
-    ${r.entries.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}</div>
+    <div class="card aplist">${rows.length ? rows.slice(0, shown).map(pair).join('') : '<p class="muted">Nothing in the ledger yet.</p>'}</div>
+    ${rows.length > shown ? '<button class="btn alt" type="button" id="lg-more">Show more</button>' : ''}</div>
     <details class="card fold"><summary><h2>Record other money</h2></summary>
       <p class="muted">For money in or out that is not on a bank statement and not a member's payment or a family's payout: cash costs, corrections. A line on a bank statement (costs, bank charges, bank interest) is booked with Money out, in Bank and app. ${aloneNow() ? 'It counts once you, or a different admin, confirm it.' : 'A different admin confirms it before it counts.'}</p>
       <label>In or out<select id="lg-dir"><option value="out">Money out</option><option value="in">Money in</option></select></label>
@@ -290,6 +292,7 @@ export function howView() {
     ${full() ? `<div class="card"><h2>Approvals: everything from Claude in one place</h2><p>To do &gt; Approvals lists what Claude left for a person: its proposals, top-ups, bank line ties and repairs, payments recorded twice, flags, and its answers when you asked it to fix something. One line each: what, the BP and P numbers, the rands and why.</p>
     <p>Accept is the first admin (A). Confirm is a different full admin (B): tap Open on each line first, so its slip and bank line show there, then tick and tap Confirm ticked (at most 10 that change money in one tap, 25 in all). Turn down ticked takes one reason for all of them. The app checks every rule again for each line and says which went through and why the others did not.</p>
     <p>The admin Claude works for is never B, unless they are a super admin who confirms one of its proposals with a reason and the tick, and is held responsible (the owner's decision of 25 Dec 2026). Never A, or who recorded what it corrects, as B.</p>
+    <p>What Claude did, with why and Put back, is under Money, Bank and app. Its switch and limits are in More, Society settings.</p>
     <p>"Ask Claude to fix this" is on a payment in To do and on a line in Money, Bank and app. Claude answers at its next run: a proposal in Approvals, or why it cannot. The old ways stay, under "Do it by hand instead".</p></div>` : ''}
     <div class="card"><h2>Videos for members</h2><p>Join, sign in, pay and see your payments, one contribution at a time, add family, report a death and follow the request, what to choose when support is on hold, and ask someone you trust to help.${on('boost') ? ' Help to finish is there too, while it is switched on.' : ''}${on('pot') ? ' The boost pot is there too, while it is switched on.' : ''} Members find them on the member site under "Help". Send a member the link when they are stuck.</p>
     ${site ? `<a class="btn alt" href="${esc(site)}" target="_blank" rel="noopener">Open the member site</a>` : ''}</div></section>`);
