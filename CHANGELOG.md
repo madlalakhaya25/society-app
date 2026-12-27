@@ -2,6 +2,30 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.101.0] - 2026-12-27
+
+**Joining fees groups in Bank and fixes** (the owner, 27 Dec 2026: "a few November cash deposits that show only a branch, these are most likely
+registration fees, which was before the app was this advanced ... I think we need a way to group those"). Which deposit is whose cannot be known,
+so the deposits and the joining fees are kept together under one name, and nobody has to guess. Records only: no money, member, hold, joining fee
+or ledger entry changes, and members see nothing new.
+
+### Added
+- **Bank and fixes, Joining fees groups** (full admins; the link is under the list of This statement). Make a group: choose a name and the dates
+  (30 Nov 2026 at the latest). The deposits with no owner and the joining fees with no bank line that fit are ticked; untick any that do not
+  belong. One that looks like a certain member's is shown with a hint and is not ticked. A different full admin approves, as for a tie. Never Claude.
+- **It says what is not covered,** for example "11 deposits, R895. 17 joining fees, R1,105. At least 4 fees (R260) are not covered by these
+  deposits." R65 or R70 is one fee, R130 to R140 is two; a deposit that is not made of whole joining fees is refused.
+- **Take one out** at any time, the same way: when an owner is found, take that deposit and that payment out and tie them as always. Or undo the
+  whole group.
+
+### Changed
+- **This statement** shows a group as one row. While its two sides do not cover each other it is under Say who paid, with the BP numbers to
+  ask, also when the gap happens to be R0. It is under Explained only when all is covered. The list still adds up to the gap, to the cent.
+- A group is **not** proof that a payment is in the bank: "seen in the bank" and the limit on paying a family do not count it.
+- A payment or a bank line in a group is not tied, moved, topped up, undone, recorded or put in a cash batch before it is taken out. The message says so.
+- **Cash deposit fees in the ledger** (only while that is turned on): for a group, what is over its joining fees on each cash or ATM line, R5 a line at
+  most. Never on a transfer. It is taken back when the line leaves the group.
+
 ## [2.100.0] - 2026-12-27
 
 **The app adds each cash deposit fee to the ledger by itself** (the owner said yes on 27 Dec 2026 to: "The app adds each R5 cash deposit fee

@@ -36,6 +36,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   captured as R75: the top-up is R75, not R80). Say "the cash deposit fee (R5, kept by the society)", not "the bank's fee".
   **In the ledger** (2.100.0, the owner's yes of 27 Dec 2026): the app adds each one as money in by itself, once a super admin turns on
   "Add cash deposit fees to the ledger" (More, Society settings; off at first; never Claude). Admins only: members never see it.
+  **Joining fees groups** (2.101.0): November 2026 deposits with no payer and joining fees with no bank line, kept together because which is whose
+  is not known. Records only, two admins, never Claude. Not proof of payment, and what is not covered is still to be sorted out.
   **Moves to a cash line: up to R10** (2.88.1, **the owner's decision of 25 Dec 2026**, "allow R10 on moves to cash lines", given
   by him directly; settled): when Claude's proposal
   moves a payment to its own CASH or ATM deposit line (moveToLine), that line may be up to R10 more than the payment (R150 on a R160

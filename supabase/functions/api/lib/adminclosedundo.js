@@ -11,6 +11,7 @@ import { askFix, registerFix } from './fixes.js';
 import { holdBack } from './rules.js';
 import { givenBack, undoBlock } from './boost.js';
 import { earlyUndoBlock } from './earlyrules.js';
+import { inGroup } from './banklines.js'; // 2.101.0: a payment in a joining fees group
 import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
 
 const payNo = (v) => { if (!/^P-\d{4,6}$/.test(String(v || ''))) fail('Payment not found.'); return String(v); };
@@ -21,6 +22,7 @@ async function closedUndoFacts(sid, no) {
   const p = (await pRef.get()).data();
   if (!p) fail('Payment not found.');
   if (p.status !== 'confirmed') fail('Only a confirmed payment can be undone.');
+  if (p.joinGroup) fail(inGroup(p, 'undo it')); // 2.101.0
   const calls = (await db().collection(`${S(sid)}/calls`).get()).docs.map((d) => d.data());
   const member = (await db().doc(`${S(sid)}/members/${p.bp}`).get()).data();
   if (!member) fail('Member not found.');
@@ -101,6 +103,7 @@ export async function undoClosedPayment(sid, admin, society, { no, reason, reope
     const p = pSnap.data();
     if (!p || ledger.payRound(p) !== ledger.payRound(f.p)) fail('Another admin just changed this payment. Open it again.');
     if (p.status !== 'confirmed') fail(p.status === 'undone' ? 'Another admin already undid this payment.' : 'Only a confirmed payment can be undone.');
+    if (p.joinGroup) fail(inGroup(p, 'undo it'));
 
     const liveCalls = f.calls.map((c) => {
       const i = paidCalls.findIndex((x) => x.id === c.id);

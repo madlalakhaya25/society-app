@@ -33,6 +33,7 @@ import { askFix, registerFix, noWaitingFix } from './fixes.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { aloneOn, ownBps, ALONE_WORDS } from './alone.js'; // 2.89.0
 import { longNumber } from './proposals.js';
+import { inGroup } from './banklines.js'; // 2.101.0: a payment in a joining fees group
 import { cashFeesOn, cashFeeSync, cashFeeState } from './admincashfee.js'; // 2.100.0
 
 /** The calling admin, who must be a super admin. */
@@ -202,6 +203,7 @@ async function moveFacts(sid, a, b) {
   const target = (await db().doc(`societies/${sid}/payments/${b}`).get()).data();
   if (!target) fail(`${b} was not found.`);
   if (['rejected', 'undone', 'withdrawn'].includes(target.status)) fail(`${b} is ${target.status}. Move the bank line to a payment that is confirmed or waiting for a check.`);
+  if (target.joinGroup) fail(inGroup(target, 'move the line')); // 2.101.0
   const deps = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', a).limit(ledger.LEDGER_MAX).get()).docs;
   const lines = (await ledger.readAll(db().collection(`societies/${sid}/statementLines`), 'key', 'statement lines')).filter((x) => (x.data().payNos || []).includes(a));
   if (!deps.length && !lines.length) fail(`No bank statement line is linked to ${a}.`);
@@ -216,6 +218,8 @@ export async function moveBankLine(sid, admin, { from: a, to: b, reason: why }) 
   const { target, deps, lines } = await moveFacts(sid, a, b);
   const moved = { from: a, to: b, reason: why, by: admin.name, byEmail: admin.email, at: new Date() };
   await db().runTransaction(async (tx) => {
+    const now = (await tx.get(db().doc(`societies/${sid}/payments/${b}`))).data(); // 2.101.0: put in a joining fees group meanwhile
+    if (now && now.joinGroup) fail(inGroup(now, 'move the line'));
     for (const x of deps) tx.update(db().doc(x.ref.path), { payNo: b, bp: target.bp, moved: keep(x.data().moved, moved) });
     for (const x of lines) tx.update(db().doc(x.ref.path), { payNos: [...new Set(x.data().payNos.map((v) => (v === a ? b : v)))], bp: target.bp, moved: keep(x.data().moved, moved) });
     log(sid, admin, 'Moved a bank statement line to another payment', `${deps.length + lines.length} line(s) from ${a} to ${b} (${target.bp}): ${why}`, tx);

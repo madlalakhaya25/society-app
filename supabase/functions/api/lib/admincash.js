@@ -15,7 +15,7 @@ import { asAdmin, log, notOwnBp } from './adminauth.js';
 import { askFix, registerFix, fixReason } from './fixes.js';
 import { cleanPick, batchable, CODE, FIRST, codeOf } from './cashbatch.js';
 import { tieFacts, batchNow, makeBatchTie } from './adminbankgap.js';
-import { rands } from './banklines.js';
+import { rands, inGroup } from './banklines.js';
 import * as rules from './rules.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -36,6 +36,12 @@ function takePays(index, code, nos, old = []) {
   return { pays: map };
 }
 
+/** 2.101.0: none of these payments was put in a joining fees group meanwhile (read in the same save as the batch). */
+async function notGrouped(tx, sid, nos) {
+  const g = (await tx.getAll(...nos.map((n) => db().doc(`${S(sid)}/payments/${n}`)))).map((s) => s.data()).find((p) => p && p.joinGroup);
+  if (g) fail(inGroup(g, 'put it in a batch'));
+}
+
 /** What a batch looks like on the screen (numbers only, never a member's name). */
 const row = (b) => ({ no: b.no, payNos: b.payNos || [], total: Math.round(Number(b.total || 0) * 100), day: b.day || '', status: b.status, by: b.by || '', at: b.at || null,
   ...(b.tie ? { tie: { key: b.tie.key, how: b.tie.how } } : {}), ...(b.deleted ? { deleted: { why: b.deleted.why, by: b.deleted.by } } : {}), edits: (b.edits || []).length });
@@ -43,7 +49,7 @@ const row = (b) => ({ no: b.no, payNos: b.payNos || [], total: Math.round(Number
 /** The facts for the batches: every batch, the cash payments, which payment is in which live batch, and the statement's answer. */
 async function batchFacts(sid) {
   const f = await tieFacts(sid);
-  const cash = (await all(sid, 'payments', 'no', (q) => ledger.only(q.where('status', 'in', ['confirmed', 'to-check']), ['no', 'bp', 'amount', 'paidOn', 'method', 'source', 'status'])))
+  const cash = (await all(sid, 'payments', 'no', (q) => ledger.only(q.where('status', 'in', ['confirmed', 'to-check']), ['no', 'bp', 'amount', 'paidOn', 'method', 'source', 'status', 'joinGroup'])))
     .filter(batchable);
   const taken = new Map();
   for (const b of f.batches || []) if (b && b.status !== 'deleted') for (const n of b.payNos || []) taken.set(n, b.no);
@@ -64,7 +70,7 @@ export const adminCashBatches = onCall(async (req) => {
   const batches = (f.batches || []).slice().sort((a, b) => (a.no < b.no ? 1 : -1)).slice(0, 100).map((b) => ({ ...row(b), ...(b.status === 'open' ? said(b.no) : {}) }));
   return {
     batches,
-    cash: cash.filter((p) => !f.lineNos.has(p.no)).map((p) => ({ no: p.no, bp: p.bp, amount: Math.round(Number(p.amount || 0) * 100), paidOn: p.paidOn || '', status: p.status, batch: taken.get(p.no) || '' }))
+    cash: cash.filter((p) => !f.lineNos.has(p.no) && !p.joinGroup).map((p) => ({ no: p.no, bp: p.bp, amount: Math.round(Number(p.amount || 0) * 100), paidOn: p.paidOn || '', status: p.status, batch: taken.get(p.no) || '' }))
       .sort((a, b) => (a.paidOn < b.paidOn ? -1 : a.paidOn > b.paidOn ? 1 : a.no < b.no ? -1 : 1)),
   };
 });
@@ -97,6 +103,7 @@ export const adminCashBatch = onCall(async (req) => {
     const d = dayOf(day);
     const was = await db().runTransaction(async (tx) => {
       const [c, ix] = await tx.getAll(ref, payIndex(sid));
+      await notGrouped(tx, sid, p.nos);
       const cur = c.data();
       if (!cur) fail('Unknown cash batch.');
       if (cur.status !== 'open') fail(cur.status === 'tied' ? `${n} is tied to its bank line: put the line back first (Bank vs app).` : `${n} was deleted.`);
@@ -141,6 +148,7 @@ async function makeBatch(sid, admin, p, d) {
   const cref = db().doc(`${S(sid)}/private/counters`);
   return db().runTransaction(async (tx) => {
     const [cs, ix] = await tx.getAll(cref, payIndex(sid));
+    await notGrouped(tx, sid, p.nos);
     const n = Math.max(Number((cs.data() || {}).nextCashBatch) || 0, FIRST) + 1;
     const code = codeOf(n), ref = db().doc(`${S(sid)}/cashBatches/${code}`);
     if (!CODE.test(code) || (await tx.get(ref)).exists) fail('The batch code could not be made. Please try again.');

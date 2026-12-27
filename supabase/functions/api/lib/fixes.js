@@ -80,10 +80,11 @@ export function fixOnce(tx, sid, admin) {
  * 2.76.0: and stopping a wrongly approved request before the first money is paid to the family (stopCall, callstop.js).
  * 2.85.0: and untying a bank line from money added by hand (untieHand, adminbanktools.js: the line can then be recorded as new money).
  * 2.91.1: and undoing confirmed other money (undoOther, adminotherundo.js: the fund's money changes).
+ * 2.101.0: and a joining fees group (joinFees, adminjoinfees.js: deposits and joining fees kept together, records only, like a tie).
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther', 'joinFees']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 

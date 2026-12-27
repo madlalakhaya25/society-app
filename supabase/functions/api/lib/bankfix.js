@@ -9,7 +9,7 @@
 //   Correct    other money out in the ledger with no bank line: recorded twice (taken back out in full) or the wrong amount (changed
 //              to what one bank line shows). A new ledger entry for the difference (ledger.otherFixEntry); the first one stays.
 //   Two lines  two payments that each have their own bank line are two real payments: never undone as a copy of each other.
-import { cents, rands } from './banklines.js';
+import { cents, rands, lineInGroup } from './banklines.js';
 import * as codes from './codes.js';
 
 /** The most members one bank line is split across, and the most bank lines in one payment (as tiematch MAX_GROUP). */
@@ -69,6 +69,7 @@ export function lineBusy({ tie = null, deposits = [], status = new Map(), line =
   if (line && line.handTie && line.handTie.entry) return 'This bank line is tied to money paid ahead that an admin added by hand, so it is already counted. If that is wrong, put it back in Claude\'s proposals.';
   if (tie) {
     const nos = (tie.payNos || []).map(String);
+    if (tie.joinGroup) return lineInGroup(tie); // 2.101.0
     if (!nos.length) return 'This bank line already has a note (dealt with). Put it back first if that is wrong.';
     const l = live(nos);
     if (l.length) return `This bank line is already tied to ${l.join(' and ')}. If that is wrong, put it back first.`;

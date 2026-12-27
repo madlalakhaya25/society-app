@@ -89,6 +89,8 @@ const ACTIONS = {
   adminSetAutoTie: admin.adminSetAutoTie, adminTiesToLook: admin.adminTiesToLook, adminCashBatches: admin.adminCashBatches, adminCashBatch: admin.adminCashBatch,
   // 2.100.0: the cash deposit fees in the ledger: the switch (off unless a super admin switched it on) and what it would add (admincashfee.js).
   adminCashFees: admin.adminCashFees, adminSetCashFees: admin.adminSetCashFees,
+  // 2.101.0: joining fees groups: deposits and joining fees of before 1 December 2026 kept together (adminjoinfees.js; fix kind joinFees).
+  adminJoinFees: admin.adminJoinFees, adminJoinFeesAsk: admin.adminJoinFeesAsk,
   adminBankSplit: admin.adminBankSplit, adminBankGroup: admin.adminBankGroup, adminBankPark: admin.adminBankPark, adminBankUnpark: admin.adminBankUnpark, adminOtherCorrect: admin.adminOtherCorrect,
   // 2.41.0: money out from the bank statement booked in the ledger (the lines are saved, Claude or a super admin suggests, a super
   // admin checks and asks, a different full admin approves), and Fix the money (every repair's check on one page).

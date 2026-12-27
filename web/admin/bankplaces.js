@@ -2,7 +2,7 @@
 // 2.90.0, Bank and fixes: one page (Money > Bank and fixes) for what were Bank vs app, Check the bank statement and Fix the money. This
 // is its map: where every group of the statement goes, by what the admin must do, and the words of each row. Nothing here talks to the
 // server or the page, so the unit tests check that every group has exactly one place and that the amounts add up to the gap, to the cent.
-//   This statement (view 'bankgap'): the 18 groups of the server's lib/bankgap.js, over one saved statement, in 6 action groups (2.92.4).
+//   This statement (view 'bankgap'): the 20 groups of the server's lib/bankgap.js, over one saved statement, in 6 action groups (2.92.4).
 //   They add up to its gap. It is the one list of a statement: the old line by line check is only its Totals and Excel fold now.
 //   Checks on all records (view 'fixmoney'): the nightly checks, the repairs, small payments, Claude's flags, money not linked to a
 //   member, old ties and the bank line keys. They look at every record, so their numbers are never added to the statement's.
@@ -11,18 +11,18 @@ import { esc } from './format.js';
 /**
  * What the admin must do, in the order it is worked: [id, heading, 'in' or 'out' or '' (both), the groups in it]. 2.92.4 (one statement,
  * one list; the finance review's "12 action groups become 6"): Confirm, Say who paid, Match, Put right, Money out, then Explained,
- * folded. Every one of the server's 18 groups is in exactly one of them, so they still add up to the gap, to the cent; each row keeps
+ * folded. Every one of the server's 20 groups (2.101.0: two are the joining fees group's) is in exactly one of them, so they still add up to the gap, to the cent; each row keeps
  * its own buttons (they follow the row's group, never its section).
  */
 export const ACTIONS = Object.freeze([
   ['confirm', 'Confirm', 'in', ['waiting']],
-  ['who', 'Say who paid', 'in', ['unrecorded', 'unknown', 'parked']],
+  ['who', 'Say who paid', 'in', ['unrecorded', 'unknown', 'joinFees', 'parked']],
   ['match', 'Match', 'in', ['certain', 'likely']],
   ['right', 'Put right', 'in', ['differs', 'dateFar', 'notSeen', 'undone', 'notSaved']],
   ['out', 'Money out', 'out', ['outBank', 'outApp']],
 ]);
 /** Nothing to do: closed, under the list. */
-export const EXPLAINED = Object.freeze(['app', 'timing', 'spare', 'fees', 'noted']);
+export const EXPLAINED = Object.freeze(['app', 'timing', 'spare', 'fees', 'joinDone', 'noted']);
 /**
  * Names from before 2.92.4 that links, the nightly check and Back may still use: the sections of 2.90.0 (find, undone, twice, again)
  * and the old line by line check (reconcile, moneycheck, compare), which is the Totals and Excel fold now.
@@ -66,6 +66,7 @@ export const ROW_TITLE = Object.freeze({
   certain: 'Sure match, not tied yet', likely: 'Looks like', differs: 'The amounts differ', dateFar: 'The dates are far apart',
   notSeen: 'Recorded, not in the bank', undone: 'Undone, but the money came', outBank: 'Money out, not in the ledger',
   outApp: 'In the ledger, not in the bank', notSaved: 'Lines of this statement are missing',
+  joinFees: 'Joining fees group, still to do', joinDone: 'Joining fees, all covered',
   app: 'Tied by the app', timing: 'In another statement', spare: 'A few rand more', fees: 'Bank charge', noted: 'Note kept',
 });
 /**

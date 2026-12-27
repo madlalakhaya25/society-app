@@ -276,7 +276,7 @@ export const CHECKS = [
       const spare = d.members ? lineRest({ lines: d.statementLines, payments: d.payments, members: d.members }).spare : new Map();
       const rows = r.payments.map((p) => ({ p, at: probableLine(p, { lines: d.statementLines, payments: d.payments, spare }) }));
       const n = rows.filter((x) => x.at).length;
-      return { items: [...rows.filter((x) => x.at), ...rows.filter((x) => !x.at)].map(({ p, at }) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: ${at ? at.why : seenPending(p.seenOnStatement) ? 'Claude saw it on the statement; a person must confirm it' : isDepositMethod(p.method) ? 'cash deposit, confirmed but not seen in the bank (look on the slip\'s date for a cash line of this amount)' : 'confirmed but not seen in the bank'}`),
+      return { items: [...rows.filter((x) => x.at), ...rows.filter((x) => !x.at)].map(({ p, at }) => `${p.no} ${R(p.amount)} paid ${p.paidOn}: ${at ? at.why : p.joinGroup ? `in the joining fees group ${p.joinGroup}: which deposit is its money is not known` : seenPending(p.seenOnStatement) ? 'Claude saw it on the statement; a person must confirm it' : isDepositMethod(p.method) ? 'cash deposit, confirmed but not seen in the bank (look on the slip\'s date for a cash line of this amount)' : 'confirmed but not seen in the bank'}`),
         note: n ? `${n} of ${rows.length} ${n === 1 ? 'is' : 'are'} probably on a bank line already saved.` : '' };
     },
   },

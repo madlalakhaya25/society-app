@@ -95,9 +95,9 @@ test('a greyed fix on the member page says why, in one line', () => {
 
 test('the screen counter counts every screen of today', () => {
   for (const v of ['me', 'history', 'buddy', 'paylink']) assert.ok(VIEW_SCREENS.m.includes(v), v);
-  for (const v of ['bankgap', 'fixmoney', 'inbox', 'proposals', 'nightcheck', 'cash', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'othertools', 'health', 'how', 'look']) assert.ok(VIEW_SCREENS.a.includes(v), v);
+  for (const v of ['bankgap', 'fixmoney', 'inbox', 'proposals', 'nightcheck', 'cash', 'joinfees', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'othertools', 'health', 'how', 'look']) assert.ok(VIEW_SCREENS.a.includes(v), v);
   // Each new admin screen name here is one navTo opens (older names stay: a link to one opens another screen, which is counted).
   const app = src('web/admin/app.js');
   // 2.92.6: nightcheck and othertools open Checks on all records (adminnav.js moved), which is counted.
-  for (const v of ['bankgap', 'fixmoney', 'inbox', 'proposals', 'cash', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'health', 'how', 'look']) assert.match(app, new RegExp(`v === '${v}'`), v);
+  for (const v of ['bankgap', 'fixmoney', 'inbox', 'proposals', 'cash', 'joinfees', 'reftip', 'payers', 'topay', 'thisweek', 'society', 'health', 'how', 'look']) assert.match(app, new RegExp(`v === '${v}'`), v);
 });

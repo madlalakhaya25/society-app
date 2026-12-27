@@ -91,6 +91,7 @@ const FORBIDDEN = [
   // statement the app ties from. Claude only suggests (adminTieAsk, and adminSettleLines with payments, both kept on the line).
   'adminSaveBankLines', 'adminAutoTie', 'adminSetAutoTie', 'adminTiePutBack', 'adminBankKeys', 'adminBankGroup', 'adminBankSplit', 'adminBankPark',
   'adminCashFees', 'adminSetCashFees', // 2.100.0: never sees or switches the cash deposit fees in the ledger
+  'adminJoinFees', 'adminJoinFeesAsk', // 2.101.0: never sees, makes or changes a joining fees group
   'adminBankUnpark', 'adminCashBatch', 'adminUsedLineRepair', 'adminOtherCorrect',
   // one admin, one decision (2.6.0): never takes, takes over or gives back a claim on a payment
   'adminChecking',

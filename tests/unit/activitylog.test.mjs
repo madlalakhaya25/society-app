@@ -27,6 +27,7 @@ const READS = [
   'adminTopUps', // 2.83.0: payments smaller than their bank line
   'adminApprovals', // 2.87.0: the approvals inbox, the list
   'adminWaitingMoney', // 2.92.6: Claude's seen marks and other money waiting, for Approvals
+  'adminJoinFees', // 2.101.0: the joining fees groups and what fits in one
   'adminCashFees', // 2.100.0: what the cash deposit fee switch would add
   'adminOldDeposits', // 2.92.8: the old deposits typed by hand and the lines each can be
 ];
@@ -42,7 +43,7 @@ const MUST_LOG = [
   'adminPledge', 'memberChoose', 'adminRunHoldCheck', 'adminSetExtraTime', // holds and pledges
   'adminMember', 'adminAddMember', 'adminFamily', 'adminDecideApproval', 'adminLeftUndo', 'adminKin', // members and families
   'adminSetLook', 'adminSetLoader', 'adminSetWaitFrom', 'adminSetRulesVersion', 'adminSetNotice', 'adminSetHelpCell', 'adminSetAdmin', 'adminSetPayoutApprovers', 'adminSetSuperAlone', 'adminSetCashFees', // settings
-  'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', // bank vs app
+  'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', 'adminJoinFeesAsk', // bank vs app
   'adminRobotSuggest', 'adminRobotDoubleNote', 'adminRobotSuggestUndo', 'adminPayerSuggest', 'adminSettleLines', // Claude (the robot); 2.72.1: its ties are suggestions, logged
   'adminMarkSeen', 'adminSeenDecide', // 2.72.3: a person confirms or takes off Claude's "seen in the bank" mark
   'submitPayment', 'submitRequest', 'memberChangeCode', 'memberSaveFamily', 'acceptPopia', 'memberSetId', 'memberBankLetter', 'memberRequestAddPerson', // members themselves

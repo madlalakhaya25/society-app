@@ -63,14 +63,14 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
   // 2.41.0: Repair tools is Fix the money now; the old name (links, Back) opens it.
   if (v === 'tools') v = 'fixmoney';
-  if (['quick', 'bankgap', 'cash', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'inbox', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['proposals', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do; 2.90.0: Fix the money too, it is in Money now)
+  if (['quick', 'bankgap', 'cash', 'joinfees', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'inbox', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['proposals', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do; 2.90.0: Fix the money too, it is in Money now)
   return { v };
 }
 
 /** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. 2.32.0: Families to pay (topay) is in Money. 2.90.0: so are the fixes, Claude's proposals and Payers. */
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'calls', inbox: 'todo', find: 'find', add: 'find', member: 'find',
-  calls: 'calls', quick: 'calls', bankgap: 'calls', fixmoney: 'calls', cash: 'calls', proposals: 'calls', payers: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
+  calls: 'calls', quick: 'calls', bankgap: 'calls', fixmoney: 'calls', cash: 'calls', joinfees: 'calls', proposals: 'calls', payers: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
   more: 'more', othertasks: 'more', how: 'more', log: 'more', health: 'more', thisweek: 'more', pin: 'more', look: 'more', society: 'more', othertools: 'calls', admins: 'more', popiastats: 'more',
 };
 
@@ -128,9 +128,9 @@ export const TODO_PARTS = [
  * 2.34.0 (the owner's trim of 19 Dec 2026): the fixes that still need a different full admin, the same list as the server's
  * (supabase/functions/api/lib/fixes.js TWO_ADMIN_FIXES; a unit test checks): undoing a confirmed payment, paying a family more than
  * the bank has shown, moving a bank line, the day a person was asked for and the start of the waiting period; 2.37.0: and restoring a
- * payment undone by mistake as a copy; 2.38.0: and the one-time repair of a missing "Used for" credit line; 2.39.1: and the one-time repair of holds after a restore; 2.40.0: and the bulk bank line repair; 2.41.0: and money out from the bank statement booked in the ledger; 2.55.1: and taking credit off a member; 2.56.0: and many likely bank line ties at once (tieLines); 2.76.0: and correcting money out that is not in the bank (otherCorrect); 2.76.0: and stopping a wrongly approved request before the family is paid (stopCall); 2.85.0: and untying a bank line from money added by hand (untieHand). A fix of another kind waiting from before 2.34.0 is for any full admin.
+ * payment undone by mistake as a copy; 2.38.0: and the one-time repair of a missing "Used for" credit line; 2.39.1: and the one-time repair of holds after a restore; 2.40.0: and the bulk bank line repair; 2.41.0: and money out from the bank statement booked in the ledger; 2.55.1: and taking credit off a member; 2.56.0: and many likely bank line ties at once (tieLines); 2.76.0: and correcting money out that is not in the bank (otherCorrect); 2.76.0: and stopping a wrongly approved request before the family is paid (stopCall); 2.85.0: and untying a bank line from money added by hand (untieHand); 2.101.0: and a joining fees group (joinFees). A fix of another kind waiting from before 2.34.0 is for any full admin.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'undoOther', 'joinFees']);
 /** A fix still for a different full admin than the one who asked. A fix with no kind is treated as one (the safe side). */
 export const needsSecond = (f) => !f || !f.kind || TWO_ADMIN_FIXES.includes(f.kind);
 /**

@@ -20,6 +20,7 @@ import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on eve
 import { twoLines } from './bankfix.js';
 import { undoStep, undoAcceptBlock } from './undorules.js'; // 2.89.0: undoing one of Claude's copies needs two admins, here as in Approvals
 import { robotFor } from './robot.js';
+import { inGroup } from './banklines.js'; // 2.101.0: a payment in a joining fees group
 import { aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 
 /* ---------------- possible doubles: the list, "both are real", and undo ---------------- */
@@ -241,7 +242,7 @@ async function undoFacts(sid, no, calls = null) {
   // Her other payments: a payment confirmed before the app kept where its money went is worked out from them (rules.oldPlan).
   const others = (await db().collection(`societies/${sid}/payments`).where('bp', '==', p0.bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   // 2.83.0, the review of #326: never a payment whose top-up counts or waits (the top-up would keep counting money it no longer has).
-  if (p0.status === 'confirmed') { const held = topUpHold(no, others, 'undo'); if (held) fail(held); }
+  if (p0.status === 'confirmed') { const held = topUpHold(no, others, 'undo') || inGroup(p0, 'undo it'); if (held) fail(held); } // 2.101.0: inGroup
   return { pRef, p0, calls: all, others };
 }
 
@@ -363,6 +364,7 @@ export async function undoPayment(sid, admin, society, { no, reason, pair, file,
     if (check) await check(tx, p);
     const alone = mark ? mark() : null;
     if (once) fixOnce(tx, sid, admin); // 2.55.13: made once, even when approving it is tried again (fixes.js)
+    if (p.status === 'confirmed' && p.joinGroup) fail(inGroup(p, 'undo it')); // 2.101.0: put in a joining fees group meanwhile
     const early = p.status === 'confirmed' ? earlyUndoBlock(m, no) : ''; // 2.55.8: early help kept or given (earlyrules.js)
     if (early) fail(early);
     // 2.62.0: each gift to help finish goes back to the member's money paid ahead first (only when safe, boost.ungiveAll; otherwise

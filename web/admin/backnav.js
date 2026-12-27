@@ -8,7 +8,7 @@ import { moved, TODO_ROWS } from './adminnav.js';
 export const PAGE_NAMES = Object.freeze({
   todo: 'To do', topay: 'Families to pay', find: 'Find', calls: 'Money', more: 'More', quick: 'Record a payment', log: 'Activity log', health: 'App health',
   add: 'Add a member', admins: 'Admins', fixmoney: 'Checks on all records', proposals: "Claude's proposals", inbox: 'Approvals', ledger: 'Money ledger',
-  bankgap: 'Bank and fixes', cash: 'Cash paid in together', reftip: 'Reference reminders', pin: 'Change my PIN', popiastats: 'Privacy and rules',
+  bankgap: 'Bank and fixes', cash: 'Cash paid in together', joinfees: 'Joining fees groups', reftip: 'Reference reminders', pin: 'Change my PIN', popiastats: 'Privacy and rules',
   society: 'Society settings', how: 'How-to videos', look: 'Colours and writing', thisweek: 'This week', payers: 'Who pays for whom',
 });
 const PICTURES = { notice: 'Death notice picture', prog: 'Progress picture', bprog: 'Help to finish picture', thanks: 'Thank-you picture' };
