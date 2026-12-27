@@ -297,15 +297,19 @@ function likelyHtml(r) {
     <p class="muted">${esc(todoWords(g.todo))} A tie is a note that the bank line is this payment's money: no money moves.</p></div>`;
 }
 
+/** The rows of Do next, kept on the answer (r.next, r.likely): the list, its heading and the "still to tidy up" line count the same. */
+function nextOf(r) {
+  const g = r.gap, likely = likelyTies(r).ties;
+  likely.forEach((t) => { if (t.waiting) t.strong = false; }); // as likelyHtml: asked already
+  r.likely = likely;
+  return r.next = nextList(g.groups, [...g.ties.filter((t) => t.tier === 'certain').map((t) => ({ t, i: -1 })), ...likely.map((t, i) => ({ t, i }))]);
+}
 /**
  * 2.106.0, Do next: every row to fix, the largest effect first (banknext.js), each opening to its card with the row's own buttons. A match
  * has its one button here too: the sure ones are all tied together as before, a likely one is sent to a different full admin by itself.
  */
 export function nextHtml(r) {
-  const g = r.gap, likely = likelyTies(r).ties, sure = g.ties.filter((t) => t.tier === 'certain'), by = new Map(g.groups.map((x) => [x.id, x])), me = { super: superAdmin() };
-  likely.forEach((t) => { if (t.waiting) t.strong = false; }); // as likelyHtml: asked already
-  r.likely = likely;
-  const list = r.next = nextList(g.groups, [...sure.map((t) => ({ t, i: -1 })), ...likely.map((t, i) => ({ t, i }))]);
+  const g = r.gap, list = nextOf(r), sure = g.ties.filter((t) => t.tier === 'certain'), by = new Map(g.groups.map((x) => [x.id, x])), me = { super: superAdmin() };
   if (!list.length) return '<p class="msg ok">Nothing to fix. Nice work.</p>';
   const todo = (it) => (it.t && it.gid === 'certain' ? '' : it.x.todo || (by.get(it.gid) || {}).todo || '');
   const card = (it) => {
@@ -397,7 +401,7 @@ function paint(r, id) {
   const st = r.statements.length > 1 ? `<label for="bg-st" class="bxst"><span>Statement</span><select id="bg-st">${r.statements.map((s) => `<option value="${esc(s.id)}"${s.id === g.id ? ' selected' : ''}>${esc(spanWords(s.from, s.to))}${s.lines ? '' : ' (lines not saved)'}</option>`).join('')}</select></label>` : `<p class="muted bxsmall">Statement ${esc(spanWords(g.from, g.to))}</p>`;
   const agree = !g.apart && !fixes && !sides.bankMore && !sides.appMore; // 2.80.0: nothing apart and nothing left
   const pick = (v, label) => `<button type="button" data-bxview="${v}" class="${v === VIEW ? 'on' : ''}" aria-pressed="${v === VIEW}">${label}</button>`;
-  box.innerHTML = `<div class="card bghead${head.ok && (g.apart || !fixes) ? ' ok' : ''}">${agree ? zeroApartHtml(g, 0, rc, markSvg()) + st : headHtml(sides, st, look)}</div>
+  box.innerHTML = `<div class="card bghead${head.ok && (g.apart || !fixes) ? ' ok' : ''}">${agree ? zeroApartHtml(g, 0, rc, markSvg()) + st : headHtml(sides, st, nextOf(r).length)}</div>
     ${look ? `<div class="bxdo"><h2 class="sec" id="bg-n"></h2>${look > 1 ? `<div class="tabs mtab" role="group" aria-label="Order">${pick('next', 'Largest first')}${pick('kind', 'By kind')}</div>` : ''}</div>` : ''}
     <div id="bg-list"></div>
     <div id="bg-didbox"></div>
