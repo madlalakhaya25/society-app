@@ -2,6 +2,24 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.108.0] - 2026-12-27
+
+**A correction can also be paired with money an admin added by hand, and with a payment that is inside another one.** Admins only: members see nothing new, no money moves, and no
+rule about holds, support or who may confirm changed. The switch is the one of 2.105.0, "Pair a correction with its payments".
+
+### Added
+- **Money paid ahead that an admin added by hand**, when it was the same money as a payment and money out was recorded to put it right. It can be paired alone or with payments, at most
+  6 in all. With no bank line it counts whole; tied to a bank line, it counts against that line. An invented example: R150 and R80 added by hand with no bank line, and money out of R230.
+- **A payment with no bank line that is inside another payment of the same member**, when that one has a bank line and is not smaller: R75 inside R300, whose line is R300.
+- **The admin who confirms sees every one of them** on opening it: whose it is, the date, the amount, and its bank line or that it has none. No names.
+- The card also says, for each member, whether an admin took the money paid ahead off again after it was added. If nobody did, it says to check.
+
+### Safety
+- Exact to the cent or refused, worked out again every time: when anything in a pair changes, both sides of the difference show again.
+- Refused while a free bank line of the same amount names that member near that day: it may be that very money.
+- Never the admin who added the money, two different admins, and it can be put back within 30 days. A closed month refuses it, also for money added by hand.
+- Pairs made before this version work as they did.
+
 ## [2.107.0] - 2026-12-27
 
 **Close a month: a statement that is balanced can be closed by two admins, and after that nothing about it changes without two admins opening it again.** Admins only: members see
