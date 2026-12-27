@@ -9,7 +9,7 @@ import { memberCreditLine } from '../../supabase/functions/api/lib/reads.js';
 import { keepInTx, takeEarly } from '../../supabase/functions/api/lib/earlyrules.js';
 import { giveInTx } from '../../supabase/functions/api/lib/boost.js';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { callPerson, earlyGifts, giftRows } from '../../web/member/memberux.js';
+import { callPerson, earlyGifts, earlyKept, giftRows } from '../../web/member/memberux.js';
 import { memDb } from './memdb.mjs';
 
 const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
@@ -20,8 +20,8 @@ const T = (d) => ({ toMillis: () => Date.parse(d) });
 /** The page for this member: { list, row (as words), credit, newest, box }. names: { 'L-…': who }, or none read. */
 function page(me, payments = [], names = {}) {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
-  const f = new Function('ME', 'SOC', 'ACCT', 'OWED', 't', 'rand', 'mask', 'shortDay', 'sc', 'topUpTxt', 'whyTxt', 'callPerson', 'giftRows', 'earlyGifts',
-    `${NAMES.map(cut).join('\n')}\nreturn { historyList, payRow, creditHtml, newestPayment, paymentsBox };`)(me, { levy: 75 }, { payments, calls: [], allCalls: Object.entries(names).map(([id, person]) => ({ id, person })) }, [], t, (n) => `R${n}`, (x) => x, (d) => String(d), (x) => x, () => '', () => '', callPerson, giftRows, earlyGifts);
+  const f = new Function('ME', 'SOC', 'ACCT', 'OWED', 't', 'rand', 'mask', 'shortDay', 'sc', 'topUpTxt', 'whyTxt', 'callPerson', 'giftRows', 'earlyGifts', 'earlyKept',
+    `${NAMES.map(cut).join('\n')}\nreturn { historyList, payRow, creditHtml, newestPayment, paymentsBox };`)(me, { levy: 75 }, { payments, calls: [], allCalls: Object.entries(names).map(([id, person]) => ({ id, person })) }, [], t, (n) => `R${n}`, (x) => x, (d) => String(d), (x) => x, () => '', () => '', callPerson, giftRows, earlyGifts, earlyKept);
   const words = (h) => h.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '|').replace(/\|[|\s]*/g, ' | ').replace(/ +/g, ' ').trim(), list = f.historyList();
   return { list, rows: list.map((p) => words(f.payRow(p))), credit: (me.creditLog || []).map((c) => words(f.creditHtml(c))), newest: f.newestPayment(list), box: words(f.paymentsBox(list)) };
 }
@@ -85,6 +85,21 @@ test('early help: the payment says which family it went to, and what is still ke
   // Kept from two payments, given together: each payment says its own part.
   const two = [{ amount: 10, reason: 'Early help used: P-9004', at: T('2026-12-20T10:00Z') }, { amount: 5, reason: 'Early help used: P-9005', at: T('2026-12-20T10:00Z') }, { amount: -15, reason: 'Help to finish: L-9002', at: T('2026-12-20T10:00Z') }];
   assert.deepStrictEqual([earlyGifts(two, 'P-9004'), earlyGifts(two, 'P-9005')], [[{ no: 'L-9002', amount: 10 }], [{ no: 'L-9002', amount: 5 }]]);
+});
+
+test('early help marked after the payment was confirmed (the payment itself does not say so): its row still names the families', () => {
+  const at = T('2026-12-23T10:00Z'), p = pay('P-9006', { amount: 40, items: ['ADV1'], applied: { paid: [], credit: 40, short: {} } });
+  const log = sent([{ amount: 40, reason: 'Paid R40 in advance (P-9006)', ref: 'P-9006', at }, { amount: -40, reason: 'Kept for Help to finish (P-9006)', ref: 'P-9006', at },
+    { amount: 15, reason: 'Early help used (P-9006)', ref: 'P-9006', at }, { amount: -15, reason: 'Help to finish L-9001 (C-9001)', ref: 'P-9006', at },
+    { amount: 20, reason: 'Early help used (P-9006)', ref: 'P-9006', at }, { amount: -20, reason: 'Help to finish L-9002 (C-9002)', ref: 'P-9006', at }]);
+  const row = (more = []) => page({ calls: {}, creditLog: log.concat(sent(more)) }, [p], WHO).rows;
+  assert.strictEqual(row().length, 1, 'no row of its own');
+  assert.match(row()[0], /in advance · R15 to help finish for the late Mavis N\. · R20 to help finish for the late Oupa T\. · R5 kept for Help to finish \|/);
+  assert.doesNotMatch(row()[0], /kept as credit/, 'the R40 is not called credit too');
+  // What was left goes back to money paid ahead: then it is credit again, and nothing is still kept.
+  const back = row([{ amount: 5, reason: 'Early help back to money paid ahead (P-9006)', ref: 'P-9006', at: T('2026-12-27T10:00Z') }])[0];
+  assert.match(back, /R5 was kept as credit · R15 to help finish/); assert.doesNotMatch(back, /kept for Help/);
+  assert.deepStrictEqual([earlyKept(log, 'P-9007', 0), earlyKept([], 'P-9006', 40), earlyKept(undefined, 'P-9006')], [0, 40, 0]);
 });
 
 test('no names read: the number stands alone, and the contributions paid from money paid ahead stay as they were', () => {

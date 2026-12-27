@@ -23,7 +23,7 @@ import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as re
 import { markMenu, sideBySide, onWidth, payParts, keepInView, dropFile } from './wide.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
 import { recordedFor } from './slipmatch.js';
-import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews, waitBar, giftRows, earlyGifts } from './memberux.js';
+import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews, waitBar, giftRows, earlyGifts, earlyKept } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -2457,11 +2457,11 @@ function appliedTxt(p) {
   const bits = Object.entries(a.short || {}).filter(([id, v]) => v > 0 && !since(id)).map(([, v]) => t('R{n} still to pay', { n: num(v) }));
   // 2.55.0: what went to help finish was kept as credit first and given at once: it is not credit the member still has.
   // 2.55.8: early help (marked by two admins) is kept for Help to finish, not as credit for contributions.
-  const kept = Math.round((Number(a.credit || 0) - Number(a.boost || 0) - Number(a.early || 0)) * 100) / 100;
+  const early = earlyKept(ME.creditLog, p.no, a.early), kept = Math.round((Number(a.credit || 0) - Number(a.boost || 0) - early) * 100) / 100;
   if (kept > 0) bits.push(t('R{n} was kept as credit', { n: num(kept) }));
   if (a.boost > 0) bits.push(t('R{n} to help finish', { n: num(a.boost) }));
   // 2.104.0: early help that went to a family since: which one, on this row (memberux.js earlyGifts); only the rest is still kept.
-  const went = a.early > 0 ? earlyGifts(ME.creditLog, p.no) : [], rest = Math.round((Number(a.early || 0) - went.reduce((s, g) => s + g.amount, 0)) * 100) / 100;
+  const went = early > 0 ? earlyGifts(ME.creditLog, p.no) : [], rest = Math.round((early - went.reduce((s, g) => s + g.amount, 0)) * 100) / 100;
   for (const g of went) bits.push(callWho(g.no) ? t('R{amount} to help finish for the late {name}', { amount: num(g.amount), name: callWho(g.no) }) : t('R{n} to help finish', { n: num(g.amount) }));
   if (rest > 0) bits.push(t('R{n} kept for Help to finish', { n: num(rest) }));
   return bits.length ? ' · ' + bits.join(' · ') : '';

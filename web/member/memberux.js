@@ -128,6 +128,14 @@ export function earlyGifts(log, no) {
   }
   return out;
 }
+/**
+ * 2.104.0: how much of payment no is early help (rands), less what went back to money paid ahead. Most early help is marked after the payment
+ * was confirmed, and is then only in the credit lines; saved: what the payment itself says (p.applied.early), when no line does.
+ */
+export function earlyKept(log, no, saved = 0) {
+  const sum = (kind) => (log || []).filter((c) => c && c.reason === `${kind}: ${no}`).reduce((s, c) => s + Math.abs(Number(c.amount) || 0), 0), put = sum('Kept for Help to finish');
+  return put > 0 ? Math.max(0, Math.round((put - sum('Early help back')) * 100) / 100) : Number(saved || 0);
+}
 
 /** The first box left empty ([[id, value], …]), so the page names it before asking the server; '' when all are filled in. */
 export const firstEmpty = (boxes) => ((boxes || []).find(([, v]) => !String(v ?? '').trim()) || [''])[0];
