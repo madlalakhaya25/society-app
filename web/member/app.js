@@ -23,7 +23,7 @@ import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as re
 import { markMenu, sideBySide, onWidth, payParts, keepInView, dropFile } from './wide.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
 import { recordedFor } from './slipmatch.js';
-import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews, waitBar, giftRows, earlyGifts, earlyKept } from './memberux.js';
+import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews, waitBar, giftRows, payHelps, earlyGifts, earlyKept } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -2442,13 +2442,21 @@ function historyList() {
 const callWho = (id) => mask(callPerson(id, OWED, ACCT && ACCT.calls, ACCT && ACCT.allCalls));
 /** 2.55.14: "the late Mavis N." for a contribution in a sentence; its number when the name is not known. */
 const lateCall = (id) => (callWho(id) ? t('the late {name}', { name: callWho(id) }) : id);
+let HELPED = []; // 2.105.0: the families this member's payments help ([{ no, call, person }]), read only when a payment has help on it
+async function loadHelped(list) {
+  HELPED = [];
+  if (list.some((p) => p.boost || (p.helps || []).length)) try { HELPED = (await call('memberBoost', { op: 'families' })).families || []; } catch { /* no signal: the rows say it without the name */ }
+}
+/** 2.105.0: each family a payment helps, with its amount: "R15 to help finish for the late Mavis N." and its number small after it. */
+const helpsHtml = (p) => payHelps(p, HELPED).map(({ amount, call: id, person }) => { const name = mask(person); return esc(amount > 0 ? (name ? t('R{amount} to help finish for the late {name}', { amount: num(amount), name }) : t('R{n} to help finish', { n: num(amount) }))
+  : name ? t('Help to finish for the late {name}', { name }) : t('Help to finish')) + codeTag(id); });
 /**
  * What a payment was for, as HTML (2.55.14: a contribution is "For the late Mavis N." with its number small and grey after it,
  * memberux.js; before, only "L-0007").
  */
 const forHtml = (p) => (p.items || []).map((n) => (n === 'REG' ? esc(t('Joining fee')) : /^ADV[1-6]$/.test(n) ? esc(t(n[3] > 1 ? '{n} contributions in advance' : '{n} contribution in advance', { n: n[3] }))
   : callWho(n) ? esc(t('For the late {name}', { name: callWho(n) })) + codeTag(n) : esc(n)))
-  .concat(p.boost || (Array.isArray(p.helps) && p.helps.length) ? [esc(t('Help to finish'))] : []).join(', '); // 2.62.0: helps (several families)
+  .concat(helpsHtml(p)).join(', ') || (p.boost || (p.helps || []).length ? esc(t('Help to finish')) : ''); // 2.62.0: helps (several families)
 /** A payment that was not the exact amount: what is still to pay (a short payment; 2.55.6: not once it is paid), or the extra that
  * was kept as credit (it may be used since). */
 function appliedTxt(p) {
@@ -2459,7 +2467,7 @@ function appliedTxt(p) {
   // 2.55.8: early help (marked by two admins) is kept for Help to finish, not as credit for contributions.
   const early = earlyKept(ME.creditLog, p.no, a.early), kept = Math.round((Number(a.credit || 0) - Number(a.boost || 0) - early) * 100) / 100;
   if (kept > 0) bits.push(t('R{n} was kept as credit', { n: num(kept) }));
-  if (a.boost > 0) bits.push(t('R{n} to help finish', { n: num(a.boost) }));
+  // 2.105.0: what went to help finish is said by forHtml, for each family (helpsHtml).
   // 2.104.0: early help that went to a family since: which one, on this row (memberux.js earlyGifts); only the rest is still kept.
   const went = early > 0 ? earlyGifts(ME.creditLog, p.no) : [], rest = Math.round((early - went.reduce((s, g) => s + g.amount, 0)) * 100) / 100;
   for (const g of went) bits.push(callWho(g.no) ? t('R{amount} to help finish for the late {name}', { amount: num(g.amount), name: callWho(g.no) }) : t('R{n} to help finish', { n: num(g.amount) }));
@@ -2471,7 +2479,7 @@ const PAY_LABEL = { 'to-check': 'Being checked', confirmed: 'Confirmed', rejecte
 const statusTxt = (p) => (p.credit ? t('Paid from money paid ahead') : p.status === 'to-check' && p.held ? t('Being checked with your other payment') : t(PAY_LABEL[p.status] || sc(p.status)));
 /** One payment as a stacked row, not a table: a table squeezes the columns on a phone (and more so with large text). */
 // boxed: the reason stands in the box above the list (notCounted), so the row does not say it again.
-const payRow = (p, boxed = false) => `<div class="prow"><div class="pl"><b>${esc(p.gift ? t('Help to finish') : p.no)}</b><b class="pamt">${esc(rand(p.amount))}</b></div><div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${p.topUp ? (topUpTxt(p) ? `<br>${esc(topUpTxt(p))}` : '') : `${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}${p.corrected ? ' · ' + esc(t('The amount was corrected to match the bank.')) : ''}${p.slipOf ? ' · ' + esc(t('Your slip {no} is linked to this payment.', { no: p.slipOf })) : ''}`}</div><div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${!boxed && ['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
+const payRow = (p, boxed = false) => `<div class="prow"><div class="pl">${p.gift ? `<b class="pgt">${esc(callWho(p.no) ? t('Help to finish for the late {name}', { name: callWho(p.no) }) : t('Help to finish'))}${codeTag(p.no)}</b>` : `<b>${esc(p.no)}</b>`}<b class="pamt">${esc(rand(p.amount))}</b></div>${p.gift ? '' : `<div class="pfor">${p.credit ? (callWho(p.no) ? esc(t('For the late {name}', { name: callWho(p.no) })) + codeTag(p.no) : esc(t('Contribution {id}', { id: p.no }))) : forHtml(p)}${p.topUp ? (topUpTxt(p) ? `<br>${esc(topUpTxt(p))}` : '') : `${esc(appliedTxt(p))}${p.recordedBy ? ' · ' + esc(t('An admin recorded it for you')) : ''}${p.corrected ? ' · ' + esc(t('The amount was corrected to match the bank.')) : ''}${p.slipOf ? ' · ' + esc(t('Your slip {no} is linked to this payment.', { no: p.slipOf })) : ''}`}</div>`}<div class="pl"><span class="muted">${esc(shortDay(p.paidOn))}</span><span class="pst ${esc(p.status)}">${esc(statusTxt(p))}</span></div>${!boxed && ['rejected', 'undone'].includes(p.status) ? `<div class="muted">${esc(whyTxt(p))}</div>` : ''}</div>`;
 /** A line under Paid ahead, in fixed words (the server sends no other, reads.js memberCreditLine). */
 function creditTxt(reason) {
   const [, kind, id] = String(reason || '').match(/^(.*?):? ((?:L|P)-\d+)$/) || [];
@@ -2496,7 +2504,8 @@ const freshNews = (p) => p.status === 'to-check' || (p.status === 'confirmed' &&
 function receiptCard(p) {
   const ok = p.status === 'confirmed', items = p.items || [];
   const name = items.length === 1 && /^L-/.test(items[0]) && !p.boost && !(p.helps || []).length ? callWho(items[0]) : '';
-  const forLine = name ? esc(t('R{amount} for the late {name}', { amount: num(p.amount), name })) : `${esc(rand(p.amount))} · ${forHtml(p)}`;
+  const all = !items.length && payHelps(p, HELPED), only = all && all.length === 1 && all[0].amount === Number(p.amount); // 2.105.0: only help, for one family: the amount once
+  const forLine = name ? esc(t('R{amount} for the late {name}', { amount: num(p.amount), name })) : only ? forHtml(p) : `${esc(rand(p.amount))} · ${forHtml(p)}`;
   const lines = ok ? [forLine + esc(appliedTxt(p)), esc(t('{no} · checked on {date}. Siyabonga.', { no: p.no, date: shortDay(msOf(p.decidedAt)) }))]
     : p.held ? [esc(t('Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.', { no: p.no, amount: num(p.amount) }))]
       : [esc(t('R{amount} is waiting for an admin to check it.', { amount: num(p.amount) })), esc(t('You do not need to send it again.')), `<span class="muted">${esc(p.no)} · ${forHtml(p)}</span>`];
@@ -2507,7 +2516,7 @@ async function renderHistory() {
   $('hist-who').textContent = `${ME.bp} · ${mask(ME.name + ' ' + ME.surname)}`;
   $('hist-new').innerHTML = $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
   busy(true);
-  try { await loadAcct(); } catch (e) { failBox($('hist-list'), e, renderHistory); return; } finally { busy(false); }
+  try { await loadAcct(); await loadHelped(ACCT.payments); } catch (e) { failBox($('hist-list'), e, renderHistory); return; } finally { busy(false); }
   const all = historyList(), newest = newestPayment(all), beads = newest && freshNews(newest) && !(await grieving());
   $('hist-new').innerHTML = newest ? (beads ? receiptCard(newest) : trackCard(newest)) : '';
   if ($('pn-wa')) waAdmin('pn-wa', t('Sawubona, I am writing about my payment {no}.', { no: newest.no }));

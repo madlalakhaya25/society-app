@@ -534,6 +534,8 @@ export function mineOf(b, bp, now = Date.now()) {
  * op 'see': { asks: [{ no, person, amount, until (ms), credit: may give from money paid ahead }], checking: [{ no, person, amount }]:
  * help in a payment still being checked (that family is not asked for again), mine: [mineOf] }. Nothing is asked while it is
  * switched off (what a helper gave is still shown).
+ * op 'families' (2.105.0): { families: [{ no, call, person }] }: the families this member's own payments help, in any status, so
+ *   the page can say which one: the number of the contribution and the short name every member already sees. Nothing of anyone else's.
  * op 'give' { no }: give the amount asked from money paid ahead, in one tap.
  * op 'unkeep' (2.55.8): the member's early help kept for Help to finish becomes money paid ahead again (then it pays what they owe, as
  *   all money paid ahead does). Only the member chooses this; it works also while Help to finish is off.
@@ -554,6 +556,11 @@ export const memberBoost = onCall(async (req) => {
     const free = asks.length && Number(m.credit || 0) > 0 ? owesNothing(society, m, await openCalls(sid), sent) : false;
     return { asks: asks.map(({ b, amount }) => ({ no: b.no, person: shortName(b.person), amount, until: ms(b.closesAt), credit: free && Number(m.credit || 0) >= amount - 0.004 })),
       checking: boosts.filter(waits).map((b) => ({ no: b.no, person: shortName(b.person), amount: sentAmount(waits(b), b.no) })), mine: boosts.map((b) => mineOf(b, bp, now)).filter(Boolean) };
+  }
+  if (op === 'families') {
+    const [mine, boosts] = await Promise.all([db().collection(`societies/${sid}/payments`).where('bp', '==', bp).limit(ledger.LEDGER_MAX).get(), db().collection(`societies/${sid}/boosts`).limit(200).get()]);
+    const nos = new Set(mine.docs.flatMap((d) => { const p = d.data(); return [p.boost, ...(Array.isArray(p.helps) ? p.helps : [])]; }).filter(Boolean));
+    return { families: boosts.docs.map((d) => d.data()).filter((b) => nos.has(b.no)).map((b) => ({ no: b.no, call: b.callId, person: shortName(b.person) })) };
   }
   if (op !== 'give' && op !== 'unkeep') fail('Please choose one.');
   if (req.auth.token.viewAs) throw new HttpsError('permission-denied', 'Viewing as a member is read only. Nothing can be changed.');

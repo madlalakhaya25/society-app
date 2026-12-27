@@ -321,7 +321,8 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .prow .pl{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:12px}
 .prow .pfor{margin-top:2px}
 .prow .pamt,.prow .pst{flex:none;white-space:nowrap}
-.prow .pl+.pfor,.prow .pfor+.pl{margin-top:4px}
+.prow .pl+.pfor,.prow .pfor+.pl,.prow .pl+.pl{margin-top:4px}
+.prow .pgt{max-width:calc(100% - 90px);overflow-wrap:break-word}
 .prow .muted{font-size:var(--fs-small);white-space:nowrap}.prow>.muted{white-space:normal}
 
 /* Family and lists */
