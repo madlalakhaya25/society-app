@@ -586,7 +586,7 @@ details.acc.req>.card>h2:first-child{display:none}
 .othert .tl{flex:1;min-width:0}
 .othert .tl small{display:block;font-weight:500;font-size:var(--fs-small);color:var(--muted);margin-top:2px;line-height:1.3}
 .othert .tic{background:var(--soft);color:var(--soft-ink)}
-.othert .chev{width:20px;height:20px;color:var(--muted)}
+.othert .chev,.today .chev{width:20px;height:20px;flex:none;color:var(--muted)}
 .menu .badge.zero{display:none}
 /* 2.35.0, payment card layout A: who and how much, then the slip, as big as the screen allows, then the reading of the slip, and
    Reject and Slide to confirm at the bottom for one thumb. Details stays under the buttons. */

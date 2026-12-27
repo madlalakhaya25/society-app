@@ -197,7 +197,7 @@ function callLines(only = () => true) {
 // 2.32.0: the red labels say what they mean ("Support was on hold", "Names do not match"); the same counts as before.
 const pills = (r) => `${r.clash ? `<span class="pill">Support was on hold${r.clash > 1 ? ` (${r.clash})` : ''}</span> ` : ''}${r.hold ? `<span class="pill">Names do not match${r.hold > 1 ? ` (${r.hold})` : ''}</span> ` : ''}`;
 /** One row of work, opening its group (To do's "Also waiting"). A group with nothing waiting is drawn calm. */
-const rowHtml = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"${r.n ? '' : ' class="is-zero"'}><span class="tic" aria-hidden="true">${beadIcon(ICON[r.key])}</span><span class="tl">${esc(r.label)}${r.sub || r.hold || r.clash ? `<small>${pills(r)}${esc(r.sub || '')}</small>` : ''}</span><span class="badge">${r.n}</span></button>`;
+const rowHtml = (r) => `<button type="button" data-go="todo" data-tab="${r.key}"${r.n || r.quiet ? '' : ' class="is-zero"'}><span class="tic" aria-hidden="true">${beadIcon(ICON[r.key])}</span><span class="tl">${esc(r.label)}${r.sub || r.hold || r.clash ? `<small>${pills(r)}${esc(r.sub || '')}</small>` : ''}</span>${r.n || !r.quiet ? `<span class="badge">${r.n}</span>` : icon('chev', 'i chev')}</button>`;
 /**
  * 2.35.0: the oldest thing in the group the "Next thing to do" card opens, in one or two short lines, so the admin knows what
  * the button opens: the oldest payment to check (who, BP number, how much, when it was sent), or the oldest family change or death
@@ -220,14 +220,14 @@ function paintRows() {
   const appr = main.find((r) => r.key === 'second'), asked = full() && !line ? waitingForOther(S.todo, String(S.me.email || '').toLowerCase(), aloneNow()) : 0;
   const quiet = (tab, ic, label, sub) => `<button type="button" class="othert" data-go="inbox" data-tab="${tab}"><span class="tic" aria-hidden="true"><svg class="i"><use href="#${ic}"/></svg></span><span class="tl">${esc(label)}<small>${esc(sub)}</small></span><svg class="i chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`;
   const a = (S.extra && S.extra.alerts) || null;
-  const pre = r0 ? nextPreview(r0.key) : '', more = line || doorsHtml(); // 2.89.0: "Nothing is waiting" only when that is so
+  const pre = r0 ? nextPreview(r0.key) : '', more = line || doorsHtml() || main.some((r) => r.quiet); // 2.89.0: "Nothing is waiting" only when that is so
   const nextCard = r0 ? `<div class="card nextup"><p class="nxk">Next thing to do</p><h2>${esc(r0.label)}</h2><p class="muted nxn">${pills(r0)}${esc(nextCount(r0))}</p>
       ${pre ? `<p class="nxp">${pre}</p>` : r0.sub ? `<p class="muted nxs">${esc(r0.sub)}</p>` : ''}
       <button class="btn nxgo" type="button" data-go="todo" data-tab="${r0.key}">Start with the next one${icon('chev', 'i ich')}</button></div>`
     : S.restWait ? `<div class="card">${loading('Checking what else is waiting…')}</div>`
     : `<div class="card alldone">${markSvg()}<b>${more ? 'Your lists are done' : 'All done for today'}</b><p class="muted">${more ? 'Only what is named on this page still waits.' : 'Nothing is waiting.'} Thank you, ${esc(first(S.me.name))}.${more ? '' : ' Go and rest.'}</p></div>`;
   if (panes()) return paintWide(box, { line, main, r0, appr, asked, quiet, a, nextCard });
-  const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines();
+  const also = main.filter((r) => (r.n || r.quiet) && r !== r0 && r !== appr).map(rowHtml).join('') + callLines();
   box.innerHTML = `${guardHtml()}
     ${moneyLineHtml() ? `<div class="today tdtop">${moneyLineHtml()}</div>` : ''}
     ${superAdmin() && backupLineHtml(a) ? `<div class="today tdtop">${backupLineHtml(a)}</div>` : ''}
@@ -246,7 +246,7 @@ function paintRows() {
 function paintWide(box, p) {
   const { line, main, r0, appr, a } = p, pays = S.todo.payments || [];
   const wcall = (c) => !c.stopped && c.owe != null && c.done != null; // a stopped one keeps its line
-  const also = main.filter((r) => r.n && r !== r0 && r !== appr).map(rowHtml).join('') + callLines((c) => !wcall(c));
+  const also = main.filter((r) => (r.n || r.quiet) && r !== r0 && r !== appr).map(rowHtml).join('') + callLines((c) => !wcall(c));
   let next = p.nextCard;
   if (r0 && r0.key === 'payments' && pays.length) {
     S.nxAt = (S.nxAt || 0) % pays.length;
@@ -297,7 +297,7 @@ export function renderTodo() {
   // then Reference reminders (its own page, read only when opened: one read less on a phone). Every mark and WhatsApp link stays.
   if (S.tab === 'talk') {
     const row = rowsNow().find((r) => r.key === 'talk') || { parts: {} };
-    box.innerHTML = partHead('remind', 'Remind today', row.parts.remind || 0) + moreHtml('remind') + partHead('holds', 'On hold: talk to them', row.parts.holds || 0) + holdsHtml()
+    box.innerHTML = partHead('remind', 'Remind today', row.parts.remind || 0) + moreHtml('remind') + partHead('holds', 'On hold: talk to them', row.parts.holds || (row.quiet ? '' : 0)) + holdsHtml()
       + `<h2 class="sec" id="part-refs">Reference reminders</h2><p class="muted">Members whose bank payments came in without their BP number as the reference: a WhatsApp reminder each.</p><button class="btn alt" type="button" data-go="reftip">Open Reference reminders${icon('chev', 'i ich')}</button>`;
     moreWire(box, 'remind'); holdsWire(box); return;
   }

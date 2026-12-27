@@ -5,7 +5,8 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **26 Dec 2026**, evening. Live: **2.99.2** (PR #386, the bank line of an undone copy), merged 26 Dec 2026. No release is open.
+Last updated: **27 Dec 2026**, morning. Live: **2.99.2** (PR #386, the bank line of an undone copy). Open: **2.99.3** (PR #388: no number on Talk to them today for
+members on hold nobody has contacted yet; the owner's yes of 27 Dec).
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
@@ -28,6 +29,7 @@ Last updated: **26 Dec 2026**, evening. Live: **2.99.2** (PR #386, the bank line
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
+| 2.99.3 | #388 | Talk to them today: no number for members on hold not contacted yet (open) |
 | 2.99.2 | #386 | The bank line of an undone copy goes to the payment it is a copy of |
 | 2.99.1 | #385 | Pay that could not load shows only the card; Back returns to the exact place |
 | 2.99.0 | #384 | The member site on a computer: a menu, Home in two parts, Pay side by side |
@@ -57,15 +59,19 @@ Last updated: **26 Dec 2026**, evening. Live: **2.99.2** (PR #386, the bank line
 - **The gap, statement to 26 Dec: R25.37** on 26 Dec, 21:30 UTC (it was R535.37; bank R39,046.54, app R39,021.17). A small gap does not mean all
   is matched: money missing on one side hides money missing on the other. Done that evening: P-1045 to P-1054 confirmed, top-ups of P-0456 and
   P-0490, copies P-0997 and P-0998 undone, Q-0168 to Q-0171 confirmed.
-  - Waiting for two admins: bank fees R7.28 (Money out); the top-up of P-0289 (R75, suggested by Claude). With both, and P-0283's R15, the
-    app is about R57 above the bank: expected.
+  - 27 Dec: the bank fees (R7.28) are approved, so the gap is R32.65. Waiting for two admins: the top-up of P-0289 (R75, suggested by Claude;
+    checked against every credit added by hand: it was never given). With it and P-0283's R15, the app is about R57 above the bank: expected.
   - P-0283 needs R15 more and P-0289 R75 more. 2.99.2 is live, and Money > Bank and fixes > Match offers each its bank line, ticked: one admin
     ties both, a different one approves; then Put the amount right on each (R15 and R75; no top-up of either waits now). Never "Bring it
     back" on P-0997 or P-0998: it counts the money twice.
-  - "R685.37 apart" on Checks was an old run (a minute before R660 was confirmed): Run it now shows the real R25.37.
-  - Q-0172 waits for two admins: P-0986 moves off P-0974's bank line onto its own (24 Dec, R40). Then tie P-0974 to the freed line. Never tie
-    P-1054 to the 24 Dec R40 line: its slip is of 26 Dec, so look for it on the next statement.
-  - P-0951 (R150) has only a picture of the screen before paying, and no bank line: ask for the real proof, else undo it.
+  - Q-0172 is confirmed: tie P-0974 to its line (24 Dec, R40; ticked in Match). Never tie P-1054 to a 24 Dec line: its slip is of 26 Dec.
+  - P-0951 (R150) has only a picture of the screen before paying, and no bank line. BP-0123 got R150 by hand on 30 Nov, so it may be that same
+    money: ask for the real proof, else undo it.
+  - P-0989 (R75) is real: its slip is of 8 Dec. Claude marked it as seen; two admins confirm in Approvals. It has no line because R75 lines are
+    each on the wrong payment: P-0268, P-0401, P-0548, P-0447, P-0565 and P-0400. No balance is wrong. To put right: 8 Dec (balance after
+    21509.94) to P-0989, 28 Nov (5140.03) to P-0268, 30 Nov (18076.27) to P-0401, 3 Dec (15011.60) to P-0548, 1 Dec (20438.94) to P-0447,
+    3 Dec (16196.60) to P-0565. P-0400's own line is the free R150 cash deposit of 30 Nov (16853.53). Never top up P-0400: BP-0214 got
+    the other R75 by hand that day.
   - By hand: P-0634's date to 4 Dec 2026 (typed as 2024); undo M-0006, M-0007 and M-0009; undo M-0003, record R380 and give BP-0267 R75
     credit back. M-0008: keep, but no refund to BP-0007 (its reason names BP-0139's line).
   - By hand, too much in the app: P-0904 R150 (same slip as P-0916's line, marked "both real"), P-0316 R75, P-0273 R75, P-0345 R75 (BP-0151, the bank
