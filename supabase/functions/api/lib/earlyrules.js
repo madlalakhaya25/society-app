@@ -84,7 +84,7 @@ export function spareOf(p, m, { regFee = 0, levy = 0, callAmounts = {}, paid = n
   if (!p) return 0;
   const help = Math.min(rules.helpTotal(p), Number(p.amount || 0)); // 2.62.0: every family it helps (either shape)
   const done = paid || [...(rules.regPaid(m || {}) ? ['REG'] : []), ...Object.keys((m && m.calls) || {})];
-  const a = rules.allocate({ amount: c2(Number(p.amount || 0) - help), items: p.items, regFee, levy, callAmounts, part: (m && m.part) || {}, paid: done });
+  const a = rules.allocate({ amount: c2(Number(p.amount || 0) - help), items: p.items, regFee, levy, callAmounts, part: (m && m.part) || {}, paid: done, keepRound: rules.keepsRound(p) });
   return c2(a.credit);
 }
 
@@ -214,19 +214,31 @@ export function earlyUndoBlock(m, no) {
  * R5: a payment can help only the families ticked, so R40 meant for two families of R20 gave R20 and kept R20 as money paid ahead).
  * Only that spare is offered (keep), never the help already on it, with a note for the admin. facts: { regFee, callAmounts } for a
  * payment waiting for a check (spareOf); callOf: { C-…: L-… } (the note names the contribution).
+ * 2.103.0: only what can really be kept is offered (markBlock). A R40 that went to a contribution is left out; when the same member's next
+ * payment finished that contribution and left money over, that later payment is offered instead, with a note. And what is left over
+ * after help is not offered once the member gave to every family still collecting (open: [{ no, gifts: { BP: … } }]): it stays theirs.
  */
-export function suggestions(payments, { levy = 75, members = {}, from = EARLY_FROM, regFee = 0, callAmounts = {}, callOf = {} } = {}) {
+export function suggestions(payments, { levy = 75, members = {}, from = EARLY_FROM, regFee = 0, callAmounts = {}, callOf = {}, open = [] } = {}) {
   const fromMs = Date.parse(`${from}T00:00:00+02:00`);
   const looks = (a) => a === EARLY_AMOUNT || (levy > 0 && a > EARLY_AMOUNT && Math.abs((a - EARLY_AMOUNT) / levy - Math.round((a - EARLY_AMOUNT) / levy)) < 1e-9);
   const spare = (p) => (p.status === 'confirmed' ? aheadOf(p) : spareOf(p, members[p.bp] || {}, { regFee, levy, callAmounts }));
   const helped = (p) => (p.status === 'confirmed' ? rules.helpsGiven(p) : rules.helpsOf(p));
-  return (payments || []).filter((p) => p && ['to-check', 'confirmed'].includes(p.status) && (ms(p.receivedAt) || Date.parse(`${p.paidOn}T12:00:00+02:00`) || 0) >= fromMs)
-    .filter((p) => !p.early && !marksFor(members[p.bp], p.no).some((x) => x.done !== 'removed'))
-    .map((p) => {
-      const h = rules.helpsOf(p).length ? helped(p) : null, left = h ? spare(p) : 0;
-      if (h ? left < 5 : !looks(c2(p.amount))) return null;
-      const note = h && !h.length ? `${rand(left)} is money paid ahead (the help on it was not given)` : h ? `${h.map((x) => `${rand(x.amount)}`).join(' and ')} already goes to help for ${h.map((x) => callOf[x.no] || x.no).join(' and ')}; ${rand(left)} more may be for another family` : '';
-      return { no: p.no, bp: p.bp, amount: c2(p.amount), status: p.status, paidOn: p.paidOn || '', at: ms(p.receivedAt) || 0, keep: h ? Math.min(EARLY_MOST, Math.floor(left)) : EARLY_AMOUNT,
+  const when = (p) => ms(p.receivedAt) || Date.parse(`${p.paidOn}T12:00:00+02:00`) || 0;
+  const gaveAll = (p) => open.length > 0 && open.every((f) => (f.gifts || {})[p.bp] || rules.helpsOf(p).some((h) => h.no === f.no));
+  const list = (payments || []).filter((p) => p && ['to-check', 'confirmed'].includes(p.status) && (ms(p.receivedAt) || Date.parse(`${p.paidOn}T12:00:00+02:00`) || 0) >= fromMs)
+    .filter((p) => !p.early && !marksFor(members[p.bp], p.no).some((x) => x.done !== 'removed'));
+  // A R40 with nothing left over: the member's next payment with money over, when that is not a R40 itself: { its number: the R40's }.
+  const instead = {};
+  for (const p of list) {
+    if (rules.helpsOf(p).length || !looks(c2(p.amount)) || spare(p) >= 5) continue;
+    const next = list.filter((x) => x.bp === p.bp && x.no !== p.no && when(x) >= when(p) && !rules.helpsOf(x).length && !looks(c2(x.amount)) && spare(x) >= 5).sort((a, b) => when(a) - when(b))[0];
+    if (next) instead[next.no] = p.no;
+  }
+  return list.map((p) => {
+      const h = rules.helpsOf(p).length ? helped(p) : null, left = spare(p);
+      if (left < 5 || (h ? gaveAll(p) : !looks(c2(p.amount)) && !instead[p.no])) return null;
+      const note = instead[p.no] ? `${instead[p.no]} went to a contribution. The money over is on ${p.no}` : h && !h.length ? `${rand(left)} is money paid ahead (the help on it was not given)` : h ? `${h.map((x) => `${rand(x.amount)}`).join(' and ')} already goes to help for ${h.map((x) => callOf[x.no] || x.no).join(' and ')}; ${rand(left)} more may be for another family` : '';
+      return { no: p.no, bp: p.bp, amount: c2(p.amount), status: p.status, paidOn: p.paidOn || '', at: ms(p.receivedAt) || 0, keep: Math.min(h ? EARLY_MOST : EARLY_AMOUNT, Math.floor(left)),
         credit: p.status === 'confirmed' ? c2((members[p.bp] || {}).credit) : null, ...(note ? { note } : {}) };
     }).filter(Boolean)
     .sort((a, b) => b.at - a.at || (a.no < b.no ? 1 : -1)).slice(0, 100);

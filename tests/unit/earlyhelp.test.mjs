@@ -103,7 +103,7 @@ test('the most that can be kept is R50 (what a member is asked in 30 days); amou
 
 test('suggestions: R40 (or a contribution and R40) since 21 December, not marked; only a suggestion', () => {
   const at = new Date('2026-12-22T08:00:00+02:00'), old = new Date('2026-12-15T08:00:00+02:00');
-  const pays = [{ no: 'P-9054', bp: 'BP-0001', amount: 40, status: 'to-check', receivedAt: at }, { no: 'P-9055', bp: 'BP-0002', amount: 115, status: 'confirmed', receivedAt: at },
+  const pays = [{ no: 'P-9054', bp: 'BP-0001', amount: 40, status: 'to-check', receivedAt: at }, { no: 'P-9055', bp: 'BP-0002', amount: 115, status: 'confirmed', receivedAt: at, applied: { credit: 40 } },
     { no: 'P-9056', bp: 'BP-0003', amount: 75, status: 'confirmed', receivedAt: at }, { no: 'P-0900', bp: 'BP-0004', amount: 40, status: 'confirmed', receivedAt: old },
     { no: 'P-9057', bp: 'BP-0005', amount: 40, status: 'rejected', receivedAt: at }, { no: 'P-9058', bp: 'BP-0006', amount: 40, status: 'confirmed', receivedAt: at }];
   const members = { 'BP-0002': { credit: 40 }, 'BP-0006': { early: { marks: [{ pay: 'P-9058', left: 40 }] } } };
@@ -284,4 +284,22 @@ test('the families a mark is for, and the list Claude may read', async () => {
   const fams = openFamilies({ requests: [docs[`${S}/requests/C-0003`], docs[`${S}/requests/C-0004`]], calls: [docs[`${S}/calls/L-0003`], docs[`${S}/calls/L-0004`]],
     members: Object.keys(docs).filter((k) => k.startsWith(`${S}/members/`)).map((k) => docs[k]), boosts: [], limit });
   assert.deepStrictEqual(fams, [{ callId: 'L-0003', no: 'C-0003', short: 300 }, { callId: 'L-0004', no: 'C-0004', short: 400 }]);
+});
+
+test('suggestions (2.103.0): only what can be kept; the later payment that holds the money; nothing left over once every family had help', () => {
+  const at = (d) => new Date(`2026-12-${d}T08:00:00+02:00`), facts = { levy: 75, callAmounts: { 'L-0009': 75 } };
+  // R40 went towards L-0009, then R75 finished it and left R40 ahead: the R75 is offered, never the R40.
+  const first = { no: 'P-9061', bp: 'BP-0001', amount: 40, status: 'confirmed', receivedAt: at(24), applied: { credit: 0 } };
+  const then = { no: 'P-9062', bp: 'BP-0001', amount: 75, status: 'confirmed', receivedAt: at(26), applied: { credit: 40 } };
+  let list = suggestions([first, then], { ...facts, members: { 'BP-0001': { credit: 40 } } });
+  assert.deepStrictEqual(list.map((x) => [x.no, x.keep, x.note]), [['P-9062', 40, 'P-9061 went to a contribution. The money over is on P-9062']]);
+  assert.deepStrictEqual(suggestions([first], facts), [], 'nothing of it can be kept, so it is not offered');
+  assert.deepStrictEqual(suggestions([then], { ...facts }), [], 'money over on its own is only money paid ahead');
+  assert.deepStrictEqual(suggestions([{ ...first, status: 'to-check', applied: null, items: ['L-0009'] }], facts), [], 'waiting: it pays the contribution first');
+  // R40 that helped both families: R5 is left over, and nobody is left to help.
+  const both = { no: 'P-9063', bp: 'BP-0002', amount: 40, status: 'confirmed', receivedAt: at(26), helps: ['C-0001', 'C-0002'], plan: { helps: { 'C-0001': 15, 'C-0002': 20 } }, applied: { credit: 40, boost: 35, helps: { 'C-0001': 15, 'C-0002': 20 } } };
+  const open = [{ no: 'C-0001', gifts: { 'BP-0002': { amount: 15 } } }, { no: 'C-0002', gifts: { 'BP-0002': { amount: 20 } } }];
+  assert.deepStrictEqual(suggestions([both], { ...facts, open }), []);
+  list = suggestions([both], { ...facts, open: [...open, { no: 'C-0003', gifts: {} }] });
+  assert.deepStrictEqual(list.map((x) => [x.no, x.keep]), [['P-9063', 5]], 'another family still asks');
 });
