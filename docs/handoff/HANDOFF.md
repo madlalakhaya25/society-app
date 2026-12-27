@@ -4,7 +4,7 @@
 Update it in the same pull request as your change (or in a small PR of its own for work outside the repo: a vote, a post,
 a money check). Keep it short and current: replace what is out of date, don't append a diary. What each version changed is in
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
-**Never a member's money here** (no BP, P-, Q- or M- number with an amount, a hold or a debt): `tools/privacycheck.mjs` fails the pull request.
+**Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
 Last updated: **27 Dec 2026**, night. Live: **2.104.0** (release 2 of 5 of the bank and app plan, live since 27 Dec).
 In review: **2.105.0** (`claude/release-2.105.0`, release 3 of 5; see CHANGELOG): Claude's proposals say what agrees and what they change
@@ -24,13 +24,14 @@ family; the privacy check; the nightly backup of slips and certificates to Drive
 - No cash was ever handed to an admin: "Cash to an admin" was the word of the first versions for a deposit or an EFT. So such a payment
   with no bank line was not paid, or its money is under another payment.
 - R5 or less more on a cash or ATM deposit is the cash deposit fee, kept by the society: no top-up. Up to R10 on a move to a cash line.
-- "One tool for each job" (26 Dec): Claude may not propose what another tool does (`proposals.js RETIRED_KINDS`, `STOP_NEW`).
+- "One tool for each job" (26 Dec): Claude may not propose what another tool does (`proposals.js RETIRED_KINDS`, `stopNew`).
 
 **Owner to do now:**
 1. Make the deputy (More, Admins and PINs; 48 hours). Then switch on "Who confirms payments" (More, Society settings); switch it back when
    the records are clean. Rule: `lib/confirmby.js`; deputy: `lib/admin.js adminSetDeputy`, `lib/guard.js`.
 2. After 2.105.0 is live: put the new `tools/backup/backup.gs` in Apps Script and share the backup folder with a second society Google
-   account (`docs/restore.md`, "Once"); then practise one restore (the same page).
+   account (`docs/restore.md`, "Once"); then practise one restore (the same page) and write its date here. Not practised with a real file yet.
+   Death certificates copied to Drive stay there until a person deletes the month's folder ("Once a month"): say if the script should do it.
 3. When you want Claude to use them: switch on "Undo money that should not count" and "Pair a correction with its payments" (Bank and fixes,
    Checks on all records, Claude's proposals).
 4. Close the 38 old deposits (This statement, "Old deposits: find the bank line"). Delete the Supabase secrets FIRST_MIGRATORS, MIGRATE_ON and
@@ -44,7 +45,11 @@ family; the privacy check; the nightly backup of slips and certificates to Drive
 proposal, or a super admin's tool in the app. Never "Tick all" on This statement: most lines "not recorded" are in the app already and need a tie.
 The one thing with no tool yet: Help to finish for the two open cases, and closed contributions with money already given to a family.
 
-**In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
+**After 2.105.0, the Content-Security-Policy:** it only reports. Before it is made real: open every page of both sites with the browser's console open for a
+week (a statement PDF, "Read the proof", Google sign-in, a slip, the videos) and look for "Report Only" lines; one about `new Function` from pdf.js is expected.
+A phone with a saved copy keeps the page's old headers until `index.html` itself changes (`sw.js saveAll`).
+
+**The new look, all merged** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
 - 2.94.0 hold timeline: merged, PR #378. 2.95.0 thread icons (`claude/thread-icons`): merged, PR #379. 2.96.0 navy pop-ups
   (`claude/popups`): merged, PR #381. The first profile merges the rest too, in order.
 - 2.98.0 laptop layout for the admin site (`claude/laptop-admin`): merged, PR #383. All in `web/admin/wide.css`, `wide.js` (rules, unit tested),

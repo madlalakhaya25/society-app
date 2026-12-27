@@ -141,7 +141,7 @@ test('recentDone writes one log line and the time for Storage and backups; a nig
   assert.deepStrictEqual(lines(), ['3 slips and 1 certificates from the last 90 days; 12 left for the next night; 2 could not be copied. The app keeps its own copy']);
   const s = storageSummary(SID, [], null, docs[`${S}/stats/storage`], 0, NOW);
   assert.deepStrictEqual(s.recent, { at: NOW, left: 12, failed: 2 });
-  assert.match(storageHtml(s), /New files copied<\/span><b class="stbad">[^<]* · 2 failed · 12 left</);
+  assert.match(storageHtml(s), /New files copied<\/span><b>2026-12-27T00:30<.*Not copied, tried again<\/span><b class="stbad">2<.*Left for tomorrow night<\/span><b>12</);
   assert.match(storageHtml({ ...s, recent: null }), /New files copied<\/span><b>not yet</);
 });
 

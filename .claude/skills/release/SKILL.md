@@ -20,4 +20,7 @@ description: The release checklist for this app (branch, version in three files,
 7. Commit and pull request: no AI attribution, no session links, no "Generated with" lines anywhere. Fill
    `.github/pull_request_template.md`.
 8. Merge (rebase) only when the owner says so, after CI passes, then watch the `Test and deploy` run on main and report each job.
-9. Never put real member data in code, tests or screenshots.
+9. Never put real member data in code, tests or screenshots. `node tools/privacycheck.mjs` runs in CI (2.105.0): cellphones, ID numbers, addresses, and a BP number
+   beside money or a hold. Only an example goes in `tools/privacy-allow.txt`, with why. The handoff holds no payment or member numbers.
+10. A new script, worker or address the pages load? Add it to both the policy in `firebase.json` (Content-Security-Policy-Report-Only) and `tests/unit/csp.test.mjs`. A change
+   to the script inside `index.html` needs its new fingerprint there (the test prints it).

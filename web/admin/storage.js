@@ -11,8 +11,6 @@ export const daysAgo = (d) => (d == null ? '' : d === 0 ? 'today' : d === 1 ? '1
 /** "Last backup: 5 days ago" (pure); 2.103.0: in hours for the first 2 days ("41 hours ago": one missed night); none known: "No backup found". */
 export const backupWords = (b) => (b && b.at ? `Last backup: ${b.late && b.hours && b.hours < 48 ? `${b.hours} hours ago` : daysAgo(b.days)}` : 'No backup found');
 
-/** 2.105.0: the second copy of new slips and certificates in Google Drive: "27 Dec 02:11", with what is left or failed (pure). */
-const recentWords = (r) => (!r ? 'not yet' : `${fmtWhen(new Date(r.at))}${r.failed ? ` · ${r.failed} failed` : ''}${r.left ? ` · ${r.left} left` : ''}`);
 /** One line per number, the number on the right (a long label wraps, the number stays readable at 320 px); red: bad. */
 const rows = (list) => `<div class="strows">${list.filter((r) => r[1] !== '').map(([l, v, bad]) => `<div class="urow"><span>${esc(l)}</span><b${bad ? ' class="stbad"' : ''}>${esc(v)}</b></div>`).join('')}</div>`;
 /** The panel (pure, from adminStorage). */
@@ -27,7 +25,9 @@ export function storageHtml(s) {
       ['Slips waiting to be copied', String(s.waiting)], ['Copied to Google Drive', String(s.copied)], ['Deleted from the app', String(s.deleted)],
       ['To be deleted in the next 30 days', s.dueSoon ? String(s.dueSoon) : ''], ['Kept for good', s.kept ? String(s.kept) : ''],
       ['Last backup', b.at ? `${fmtWhen(new Date(b.at))} · ${daysAgo(b.days)}` : 'none found', b.late],
-      ['New files copied', recentWords(s.recent), !!(s.recent && s.recent.failed)],
+      // 2.105.0: the second copy of new slips and certificates in Google Drive (lib/recentcopy.js); a row each, so none is too wide.
+      ['New files copied', s.recent ? fmtWhen(new Date(s.recent.at)) : 'not yet'], ['Not copied, tried again', s.recent && s.recent.failed ? String(s.recent.failed) : '', true],
+      ['Left for tomorrow night', s.recent && s.recent.left ? String(s.recent.left) : ''],
       ['Last slip copy', s.archiveAt ? fmtWhen(new Date(s.archiveAt)) : 'not yet'], ['Last slips deleted', s.deletedAt ? fmtWhen(new Date(s.deletedAt)) : '']])}
     <details><summary>How this works</summary>
     <p>The free plan has 1 GB for files. Members' slips use about 150 MB a month, so it would be full around May 2027 and members could not send slips.</p>

@@ -30,6 +30,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   Since 2.91.1 (**the owner, 26 Dec 2026**, "build ... bulk reject") a full admin can tick up to 25 payments waiting for a check and
   reject them with one reason from that list; each is rejected exactly as on its own (holds, money paid ahead, the reason the member
   reads). Admins only; never Claude.
+- **Which family** (2.105.0, **the owner, 27 Dec 2026**): every Help to finish row says which family it is for, on Your payments, the receipt and the admin
+  page ("Help to finish for the late …" with the L number). Never the family's BP number, never another member's gift.
 - **Help to finish in Your payments** (2.104.0): a gift given from money paid ahead has its own row there ("Help to finish", the late person's name,
   "Paid from money paid ahead"). A gift that came with a payment, or from early help, is on that payment's row.
 - **Confirming a payment, and reversing one** (2.104.0, admins only): when a saved bank statement covers the paid date, Confirm asks for the bank line or
@@ -94,8 +96,14 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   fixed reasons the member reads, "This small amount was a bank test, so it does not count as a payment." among them), booking bank
   interest or charges (Money out, or other money), undoing money counted inside another payment (the normal undo of a payment
   recorded twice), or taking a payment off a second bank line (Put back on This statement). The few made before stay readable and can
-  be put back by two admins until 24 Jan 2027. So Claude proposes six kinds: set the amount, remove a waiting copy, tie money added
-  by hand, set the method, move a payment to its own bank line, set the paid date. Admins only; never in a post.
+  be put back by two admins until 24 Jan 2027. So Claude proposes eight kinds: set the amount, remove a waiting copy, tie money added
+  by hand, set the method, move a payment to its own bank line, set the paid date, and since 2.105.0 the two below. Admins only; never in a post.
+  **What agrees, and what it does** (2.105.0): every proposal must say what Claude checked, how sure it is and which other payment or line it looked
+  at. The app works out what it changes (what the member owes, money paid ahead, hold, bank against app) and shows "If you do this:"; Accept is refused
+  when that has changed since. One Claude is not certain of ("Claude is not certain: open it") is opened and decided by itself, never with others.
+  **Undo money that should not count** and **Pair a correction with its payments** (2.105.0, each off until a super admin switches it on, two
+  different admins): the first takes back a confirmed payment that is not in the bank or is another member's money. It cannot be put back; the payment can
+  be recorded again, and the member reads that it was undone and why. The second only joins records, moves no money, and can be put back within 30 days.
   **A super admin may be the second admin** (2.85.2, **the owner's decision of 25 Dec 2026**, a third admin off sick): the admin Claude
   works for may confirm (be B) only if they are a super admin, type why (10+ letters) and tick "I confirm this myself and am responsible
   for it"; they are held responsible (name and reason kept, logged, counted in This week). The same for a top-up Claude suggested for
