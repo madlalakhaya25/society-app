@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.106.0] - 2026-12-27
+
+**One page says how the bank and the app stand, and what to do next, the largest first.** Bank and fixes is now called "Bank and app". Admins only: members see nothing new, and no
+rule about money, holds or who may confirm changed.
+
+### Added
+- **Bank and app opens with the position**: "The bank has more", "The app has more", and "Balanced" or "Not balanced yet. Each side must be R50 or less." Under it "Do next": one list,
+  the largest effect first, each row with what it is, the amount, and "sure", "likely" or "ask who paid". A row opens to one card (on a laptop, beside the list): who it most likely
+  is and why, who else fits, what the button does, and the same buttons as before. "By kind" shows the same rows under their headings, with the tick boxes.
+- **"If you do this"** on such a row: what the member owes and how much more the bank has, before and after. The app works it out on a copy of the records with the same code that would
+  record it. Where it cannot be sure (help, a joining fee group, a line nobody is known for) it says nothing.
+- **What Claude did**, on Bank and app: each confirmed proposal and each change written straight into the database, with what, why, who, when, and Put back where there is one (a different
+  full admin confirms it, as before). A database change has none, and says so. Turned down and expired ones are under "Not done".
+- **"Check first: a bank line of R… may be theirs."** on the page of a member on hold and in Talk to them today, when a bank line that names them is not recorded, or when a payment
+  undone in the last 30 days made them owe again. Full admins only. It lifts no hold.
+
+### Changed
+- **The Money tab, Checks and the page say the same two amounts.** The first two showed the last nightly check; now they show the statement as it is, at most 5 minutes old.
+- **The money ledger shows an undo with the entry it takes back**, in one box. The Excel file and the totals are as before.
+- **Claude's proposals** is now only its switch, kinds and limits, in Society settings. The waiting ones are in Approvals. **Confirm with one tap** is a part of Approvals and is not in More.
+  Old links open the new places.
+
 ## [2.105.0] - 2026-12-27
 
 **Claude's proposals say what they change before anyone decides, and Help to finish says which family.** Also: two more things Claude may propose, a second

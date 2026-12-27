@@ -150,6 +150,8 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      check wants one for each done booking and counts none extra
   errors/{autoId}                    System errors and refused requests, for the problems list in Insights (owner)
   stats/roster                       One small list of every member's key facts (admin screens read it in 1 read)
+  stats/bankSides                    2.106.0: the newest statement's two sides as last worked out (banksides.js): { id, from, to, bankMore, appMore,
+                                     apart (cents), at }. Used for 5 minutes; full admins only
   stats/moneyCheck                   2.31.0: the last nightly money check (nightcheck.js): { day, at, by, checks: [{ id, title, status: ok | fail |
                                      unchecked, count, items (record and BP numbers only, at most 50), note }], failed, unchecked, passed,
                                      counts }. Full admins only (adminMoneyCheck); the log has one line a night. 2.103.0: the statement check also

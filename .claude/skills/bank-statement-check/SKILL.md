@@ -297,7 +297,7 @@ difference (say so on the "please check" list instead).
 A **confirmed** payment captured for MORE than the bank shows (e.g. R150 captured, R75 on the bank line and on the slip): propose
 setting it to the bank's amount. Nothing changes until a full admin accepts it and a **different** full admin opens the slip and the
 bank line and confirms it (never the admin you work for, never the admin who recorded it). Only when a super admin switched
-"Claude's proposals" on (Fix the money > Claude's proposals); `node tools/money/robot.mjs proposals` shows whether it is on.
+"Claude's proposals" on (More > Society settings > Claude's proposals); `node tools/money/robot.mjs proposals` shows whether it is on.
 1. All three must agree: the bank line's money in, your read of the slip, and the amount you propose; a phone read of the slip, when
    there is one, must agree too. The payment must have exactly ONE bank record (statement line or deposit), that line, tied to it
    alone, for exactly the new amount: a payment over two lines is fixed by hand. With no slip, the bank line alone (say so in the reason).
@@ -323,8 +323,8 @@ bank line and confirms it (never the admin you work for, never the admin who rec
    that has a top-up or is one; a payment with a waiting proposal, or one that was put back before. Those go on the "please check" list
    to fix by hand.
 4. Never propose a payout, a death decision, a hold, a family list change, a leaver or refund, cellphones or codes, roles or
-   settings, Help to finish or the pot, or a message: the server refuses those kinds. Tell the owner: "N proposals are in Fix the
-   money > Claude's proposals".
+   settings, Help to finish or the pot, or a message: the server refuses those kinds. Tell the owner: "N proposals wait in Approvals".
+   What was confirmed is in Money > Bank and app > What Claude did, with Put back.
 Members see only the new amount and "The amount was corrected to match the bank." A change can be put back within 30 days (two admins;
 also while proposals are switched off). You never read why a person put one back.
 
@@ -357,7 +357,7 @@ and C numbers, dates, rands). A flag the records do not show is refused, with wh
 
 ## 6l. The bank-line tools: copies, hand money, cash methods (robot key only, 2.85.0)
 Three kinds of Claude's proposals that change records, never money (section 3 lessons of 24 Dec). Each kind is OFF until a super
-admin switches that kind on (Fix the money > Claude's proposals; Claude's proposals on is not enough). Two different admins, as in 6j;
+admin switches that kind on (Society settings > Claude's proposals; Claude's proposals on is not enough). Two different admins, as in 6j;
 a confirmed one can be put back within 30 days. Members see nothing new.
 1. Find candidates (read only, numbers only): `node tools/money/robot.mjs candidates copies`, `... ties`, `... methods`. A candidate
    is a hint from the records, never proof: check each against the statement (and the slip) first, as in steps 6a to 6d.
@@ -391,7 +391,7 @@ a confirmed one can be put back within 30 days. Members see nothing new.
    (the money comes first, 2.85.3). A removed copy of money added by hand ties
    its line to that money (the line is used). A wrong hand tie is taken off by two admins ("Untie from money added by hand" in Bank vs
    app, a super admin asks): never by Claude.
-4. Tell the owner: "N bank-line proposals are in Fix the money > Claude's proposals" and which kinds are still switched off.
+4. Tell the owner: "N bank-line proposals wait in Approvals" and which kinds are still switched off.
 
 ## 6m. A payment on the wrong bank line: move it to its own (robot key only, 2.86.0)
 The shape of 24 Dec: a confirmed payment tied to a bank line that is not its money (P-0533 on the 29 Nov R150 line, which is really money
@@ -416,8 +416,8 @@ old line, the new line and the slip); put back within 30 days.
 5. Once confirmed, `node tools/money/robot.mjs proposals` shows on it what happened to the old line. `tied`: it fitted money that
    member's admin added by hand (tieHandMoney's rule, checked in the same save) and is tied to it already; propose nothing more for it.
    `held`: it was not tied (the reason is in `why`), and it cannot be recorded for 30 days: work out whose money it is and tell the
-   owner, so two admins tie it to the right money, or the move is put back. Tell the owner: "N moves are in Fix the money > Claude's
-   proposals" and whether the kind is switched on.
+   owner, so two admins tie it to the right money, or the move is put back. Tell the owner: "N moves wait in Approvals"
+   and whether the kind is switched on.
 
 ## 6n. "Ask Claude to fix this": the ask queue (robot key only, 2.87.0)
 Admins ask from a payment card in To do, a member's page (super admins) or a line in Bank vs app. Each ask is a payment (P-…) or a
