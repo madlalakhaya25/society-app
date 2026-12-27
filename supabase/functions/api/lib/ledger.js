@@ -263,6 +263,8 @@ function badCashFees(entries) {
   return bad;
 }
 
+/** 2.106.0: the id of the entry this one takes back, or '': a payment's or other money's undo by its number, a booking's or fee's by `reverses`. */
+export const takesBack = (e) => (e && (e.reverses || (/-undo$/.test(String(e.id || '')) ? String(e.id).slice(0, -5) : ''))) || '';
 /** 2.91.1: the entry that takes undone other money back out (otherundo.js). */
 export const otherUndoEntryId = (no) => `${otherEntryId(no)}-undo`;
 /**

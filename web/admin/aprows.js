@@ -11,7 +11,7 @@ import * as parts from './parts.js';
 
 export const TABS = Object.freeze([['me', 'For me'], ['others', 'With others'], ['done', 'Done']]);
 /** The sections of For me, in order. One-admin and two-admin things are never in the same section. */
-export const SECTIONS = Object.freeze([['family', 'Families: open to approve'], ['money', 'Moves money: open each one first'], ['records', 'No money moves'], ['one', 'One admin is enough']]);
+export const SECTIONS = Object.freeze([['family', 'Families: open to approve'], ['money', 'Moves money: open each one first'], ['records', 'No money moves'], ['one', 'Confirm with one tap']]);
 /** Where an old To do list, or an old link, opens on this page: [tab, section]. */
 const PLACE = { second: ['me', ''], fixes: ['me', ''], cells: ['me', 'records'], payouts: ['me', 'family'], mine: ['others', ''], others: ['others', ''], done: ['done', ''],
   confirm: ['me', 'one'], payerlinks: ['me', 'one'], oldfixes: ['me', 'one'], credits: ['me', 'one'], extra: ['me', 'one'],
@@ -131,7 +131,7 @@ export function allItems(rows, p) {
   for (const a of t.extra || []) out.push({ key: `extra:${a.x.id}`, src: 'extra', a, tab: 'me', sec: 'one', title: `${a.x.days} extra ${Number(a.x.days) === 1 ? 'day' : 'days'} to pay`, who: a.x.bp || '', more: 0, code: a.x.callId || '', amount: 0 });
   // 2.92.6, checks made simple: Claude's "seen in the bank" marks (one full admin says yes or no) and other money waiting for a
   // different full admin (Confirm, or Reject with a reason), which were on the Nightly check page and the money ledger.
-  // 2.92.6 (the owner, 26 Dec 2026: Claude's seen marks need a second admin): in a two-admin section, never in One admin is enough.
+  // 2.92.6 (the owner, 26 Dec 2026: Claude's seen marks need a second admin): in a two-admin section, never in Confirm with one tap (one admin).
   // 2.93.3: r (markRow) when this admin can tick it; without it the row is opened and decided by itself, as before.
   for (const s of t.seen || []) { const r = s.mine ? null : markRow(s.x); out.push({ key: `seen:${s.x.no}`, src: 'seen', s, ...(r ? { r } : {}), tab: s.mine ? 'others' : 'me', sec: 'records', title: GROUP.seen, who: s.x.bp || '', more: 0, code: s.x.no || '', amount: Number(s.x.amount || 0), done: !!s.x.done }); }
   for (const m of t.others || []) out.push({ key: `other:${m.x.no}`, src: 'other', m, tab: m.mine ? 'others' : 'me', sec: 'money', title: m.x.dir === 'in' ? 'Money in to confirm' : 'Money out to confirm', who: '', more: 0, code: [m.x.no, m.x.reason].filter(Boolean).join(' · '), amount: Number(m.x.amount || 0), done: !!m.x.done });

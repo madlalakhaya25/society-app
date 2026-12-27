@@ -96,7 +96,7 @@ test('2.34.0: marking a member as left is one full admin with a reason, at once;
 
 test('2.34.0: marking as left asked before 2.34.0 is approved by any full admin, the asker included; the button points at it meanwhile', async () => {
   await oldLeft('F-0090', 'BP-0002', E.x, 'Admin X');
-  assert.match(await errOf(left(O, 'BP-0002')), /already asked before and is waiting in More, Confirm with one tap \(F-0090\)/);
+  assert.match(await errOf(left(O, 'BP-0002')), /already asked before and is waiting in Approvals, Confirm with one tap \(F-0090\)/);
   assert.strictEqual((await doc('members/BP-0002')).status, 'active');
   const r = await X.call('adminFixDecide', { sid: SID, no: 'F-0090', decision: 'confirmed' });
   assert.deepStrictEqual([r.done, r.result], [true, { ok: true }]);

@@ -138,7 +138,7 @@ export async function waitingFix(sid, kind, key) {
 /** Fail when a fix of this kind about key waits from before 2.34.0 (waitingFix). */
 export async function noWaitingFix(sid, kind, key) {
   const no = await waitingFix(sid, kind, key);
-  if (no) fail(`This was already asked before and is waiting in More, Confirm with one tap (${no}). Any full admin can approve it there with one tap, or turn it down.`);
+  if (no) fail(`This was already asked before and is waiting in Approvals, Confirm with one tap (${no}). Any full admin can approve it there with one tap, or turn it down.`);
 }
 
 /** The number of a fix still waiting that would undo payment no (alone or with Claude's copies), or ''. */

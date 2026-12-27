@@ -514,7 +514,7 @@ test('2.89.0: an undo of Claude\'s copies asked before 2.34.0 needs a different 
   docs[`societies/${SID}/fixes/F-0001`] = { no: 'F-0001', kind: 'undoCopies', label: "Undo the robot's copies", data: { nos: ['P-0102'] }, key: 'undoCopies:P-0102',
     summary: 'P-0102', reason: 'Same bank line as P-0101', status: 'to-check', askedBy: 'Admin B', askedByEmail: B, askedSuper: false, at: new Date() };
   // Not undone twice: pressing Undo on the list points at the one waiting.
-  await assert.rejects(adminUndoRobotCopies(as(OWNER, { nos: ['P-0102'] })), /already waiting in More, Confirm with one tap \(F-0001\)/);
+  await assert.rejects(adminUndoRobotCopies(as(OWNER, { nos: ['P-0102'] })), /already waiting in Approvals, Confirm with one tap \(F-0001\)/);
   assert.strictEqual(pay('P-0102').status, 'confirmed');
   // The admin who asked cannot approve it themselves; a different full admin does, and two people have decided it.
   await assert.rejects(adminFixDecide(as(B, { no: 'F-0001', decision: 'confirmed' })), /You asked for this yourself/);

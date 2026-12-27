@@ -45,6 +45,8 @@ export function moved(v, who = {}, tab = '') {
   // the loading picture and the society's rules. The old Member notice and Help number open it at that part.
   if (v === 'society') return { v: 'society' };
   if (v === 'notice' || v === 'helpcell') return { v: 'society', at: v === 'helpcell' && full ? 'help' : 'notice' };
+  // 2.106.0 (WO-12c): Claude's proposals is only its switch and limits now, a part of Society settings (full admins).
+  if (v === 'proposals') return full ? { v: 'society', at: 'claude' } : { v: 'more' };
   // 2.31.0: the nightly money check is for full admins. 2.92.6: its page is folded into Checks on all records, which the old name opens
   // (at the failing check when a link names it: its tab).
   if (v === 'nightcheck') return full ? { v: 'fixmoney' } : { v: 'todo' };
@@ -53,7 +55,8 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'health') return { v: who.super || who.owner ? 'health' : 'more' };
   if (v === 'problems') return who.super || who.owner ? { v: 'health', at: 'problems' } : { v: 'more' };
   if (v === 'storage') return who.super ? { v: 'health', at: 'storage' } : { v: 'more' };
-  // 2.47.0: Other tasks is only Confirm with one tap now (Needs your approval is on To do), so the old page opens that list.
+  // 2.47.0: Other tasks is only Confirm with one tap now (Needs your approval is on To do), so the old page opens that list. 2.106.0: it
+  // is a part of Approvals, no longer in More; the old name opens Approvals there.
   if (v === 'othertasks') return full ? { v: 'todo', tab: 'confirm' } : { v: 'more' };
   // 2.47.0: Other tools was a page in More (super admins). 2.92.6: it is the fold "Other tools (super admin)" at the end of Checks on all
   // records; the old name opens the page there.
@@ -63,15 +66,15 @@ export function moved(v, who = {}, tab = '') {
   if (v === 'todo' && tab) return { v: 'todo', ...todoTab(tab, full) };
   // 2.41.0: Repair tools is Fix the money now; the old name (links, Back) opens it.
   if (v === 'tools') v = 'fixmoney';
-  if (['quick', 'bankgap', 'cash', 'joinfees', 'reftip', 'ledger', 'add', 'fixmoney', 'proposals', 'inbox', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : ['proposals', 'payers'].includes(v) ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do; 2.90.0: Fix the money too, it is in Money now)
+  if (['quick', 'bankgap', 'cash', 'joinfees', 'reftip', 'ledger', 'add', 'fixmoney', 'inbox', 'payers'].includes(v) && !full) return { v: v === 'add' ? 'find' : v === 'payers' ? 'more' : 'todo' }; // money and repair screens are for full admins (2.26.0: Payers too; 2.87.0: Approvals, 'inbox', goes to To do; 2.90.0: Fix the money too, it is in Money now)
   return { v };
 }
 
-/** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. 2.32.0: Families to pay (topay) is in Money. 2.90.0: so are the fixes, Claude's proposals and Payers. */
+/** Which bottom-bar button (To do, Find, Money, More) is lit on each screen. 2.32.0: Families to pay (topay) is in Money. 2.90.0: so are the fixes and Payers. */
 export const NAV_GROUP = {
   todo: 'todo', nightcheck: 'calls', inbox: 'todo', find: 'find', add: 'find', member: 'find',
-  calls: 'calls', quick: 'calls', bankgap: 'calls', fixmoney: 'calls', cash: 'calls', joinfees: 'calls', proposals: 'calls', payers: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
-  more: 'more', othertasks: 'more', how: 'more', log: 'more', health: 'more', thisweek: 'more', pin: 'more', look: 'more', society: 'more', othertools: 'calls', admins: 'more', popiastats: 'more',
+  calls: 'calls', quick: 'calls', bankgap: 'calls', fixmoney: 'calls', cash: 'calls', joinfees: 'calls', payers: 'calls', reftip: 'calls', ledger: 'calls', topay: 'calls',
+  more: 'more', othertasks: 'todo', how: 'more', log: 'more', health: 'more', thisweek: 'more', pin: 'more', look: 'more', society: 'more', othertools: 'calls', admins: 'more', popiastats: 'more',
 };
 
 /**
@@ -148,13 +151,13 @@ export const TAP_TWICE_FIXES = Object.freeze(['undoCopies', 'memberLeft', 'close
 export const tapTwice = (f) => needsSecond(f) || TAP_TWICE_FIXES.includes(f.kind);
 /**
  * 2.35.0 (To do layout A, the owner's choice of 19 Dec 2026: "the dashboard looks too busy"): Confirm with one tap is not on To do:
- * it is one row at the end of To do and in More, with its count on the More button instead of To do's. 2.47.0 (the owner, 22 Dec
+ * it was one row in More, with its count on the More button. 2.106.0: it is a part of Approvals, counted there. 2.47.0 (the owner, 22 Dec
  * 2026: approvals "feel far or confusing"): Needs a second admin came back from there to the top of To do as one row, Needs your
  * approval, shown only when something waits for this admin. Who may approve what is the same; only where it is shown changes.
  */
 export const OTHER_TASKS = Object.freeze(['confirm']);
 export const isOther = (key) => OTHER_TASKS.includes(key);
-/** The rows To do shows (and counts on its button), and Confirm with one tap (counted on the More button). */
+/** The rows To do shows (and counts on its button), and Confirm with one tap (2.106.0: counted on Approvals' row). */
 export const mainRows = (rows) => rows.filter((r) => !isOther(r.key));
 export const otherRows = (rows) => rows.filter((r) => isOther(r.key));
 /** The parts of one group, in order: [[part, heading], …]. */
@@ -293,7 +296,7 @@ export function doorsOf(todo, refunds, me = '') {
   for (const r of refunds || []) out.push({ label: `Pay back credit · ${r.bp} · ${R(r.amount)}`, sub: 'It is filled in. Open it to pay, or to see who does.', bp: r.bp });
   return out;
 }
-/** Everything waiting in these rows: for the To do button and the tab title (mainRows), and the More button (otherRows, 2.35.0). */
+/** Everything waiting in these rows: for the To do button and the tab title (mainRows), and Confirm with one tap (otherRows, 2.35.0). */
 export const waitingCount = (rows) => rows.reduce((n, r) => n + r.n, 0);
 /**
  * The row to open after the list `from`: the next one down with something waiting, then from the top. '' when nothing else waits.
@@ -323,6 +326,18 @@ export function byMonth(entries) {
   }
   return Object.values(m).map((r) => ({ ...r, in: Math.round(r.in * 100) / 100, out: Math.round(r.out * 100) / 100 }))
     .sort((a, b) => (a.month === 'unknown' ? 1 : b.month === 'unknown' ? -1 : a.month < b.month ? 1 : -1));
+}
+
+/**
+ * 2.106.0 (WO-12c): the ledger's rows, an entry that was taken back together with the one that took it back (its `of`), at the newer one's
+ * place: [{ e, back: the entry it takes back, or null }]. Only how they are shown: every entry is there exactly once (an entry is in one
+ * pair at most), and the totals are the server's.
+ */
+export function pairedEntries(entries) {
+  const list = entries || [], by = new Map(list.map((e) => [e.id, e])), backOf = new Map(), used = new Set();
+  for (const e of list) if (e.of && e.of !== e.id && by.has(e.of) && !used.has(e.id) && !used.has(e.of)) { backOf.set(e.id, by.get(e.of)); used.add(e.id).add(e.of); }
+  const under = new Set([...backOf.values()].map((e) => e.id));
+  return list.filter((e) => !under.has(e.id)).map((e) => ({ e, back: backOf.get(e.id) || null }));
 }
 
 /**

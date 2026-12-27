@@ -4,6 +4,7 @@
 // both sites (super admins). They were three screens of their own (More > Member notice, More > Help number, and a card in Colours and
 // writing). Who may change each one is the same as before, and the server checks it again (adminSetNotice, adminSetHelpCell,
 // adminSetLoader). A super admin sees them above the society's rules (super.js societyView); every other admin sees only these.
+// 2.106.0 (WO-12c): Claude's proposals (the switch and the limits; full admins read them) is a part here too, claudeFold.
 import { esc, fmtWhen } from './format.js';
 import { $, S, full, superAdmin } from './state.js';
 import { view, backMore, run, toast, twoStep } from './shell.js';
@@ -41,6 +42,14 @@ export function forMembersHtml() {
     ${superAdmin() ? '<h2 class="mg">Rules and switches</h2>' : ''}`;
 }
 
+/** 2.106.0: Claude's switch and limits, read only when the fold is opened (proposals.js is loaded then). Full admins; a super admin switches. */
+export const claudeFold = () => (full() ? `<details class="card fold" id="fm-claude"><summary><span class="fold-t"><h2>Claude's proposals</h2><small class="muted">The switch and the limits</small></span></summary><div id="qp"></div></details>` : '');
+export function claudeWire() {
+  const d = $('fm-claude'); if (!d) return;
+  const load = () => { if (d.open && !d.dataset.read) { d.dataset.read = '1'; import('./proposals.js').then((m) => m.claudeSettings(), (e) => { delete d.dataset.read; toast(e); }); } };
+  d.addEventListener('toggle', load); load();
+}
+
 /** Draws one part again after a save, open, without drawing the rest of the page again. */
 function again(k) {
   const d = $('fm-' + k); if (!d) return;
@@ -72,12 +81,12 @@ function paintLoaderPicker() {
 
 /** Society settings for an admin who is not a super admin: only the parts for members. */
 export function forMembersView() {
-  view(`<section>${backMore()}<h1>Society settings</h1>${forMembersHtml()}</section>`);
+  view(`<section>${backMore()}<h1>Society settings</h1>${forMembersHtml()}${full() ? `<h2 class="mg">Claude</h2>${claudeFold()}` : ''}</section>`);
   S.cur = 'society';
-  forMembersWire();
+  forMembersWire(); claudeWire();
 }
 
-/** Opens the part asked for (an old link to Member notice or Help number) and shows it. */
+/** Opens the part asked for (an old link to Member notice, Help number or Claude's proposals) and shows it. */
 export function openPart(at) {
   const d = at && $('fm-' + at);
   if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); }

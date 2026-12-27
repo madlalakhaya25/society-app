@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// 2.106.0 (WO-12a and WO-12b), Bank and app end to end through the real server and database: what "If you do this" says about a bank
+// 2.106.0 (WO-12a to WO-12c, WO-14), Bank and app end to end through the real server and database: what "If you do this" says about a bank
 // line is what the app then really does, asking changes nothing, and the Money tab's row says the same two sides as the page. Claude (the
 // robot) can ask for neither. Made-up data only.
 import test from 'node:test';
@@ -19,6 +19,11 @@ test.before(async () => {
     [S]: { name: 'Bank And App Test', regFee: 65, levy: 75, maxMembers: 10, popiaVersion: '2026-11', owners: [E.s] },
     [`${S}/admins/${E.s}`]: { email: E.s, name: 'Super Person', role: 'full', super: true },
     [`${S}/admins/${E.a}`]: { email: E.a, name: 'Admin A', role: 'full' },
+    // 2.106.0 (WO-12c): a change written straight into the database, as its log line was, and a confirmed proposal of Claude's.
+    [`${S}/log/db1`]: { at: new Date('2026-12-05T08:00:00Z'), admin: 'Super Person', email: E.s, via: 'claude:database', action: 'Bank line tied', details: 'P-9009 to its line' },
+    [`${S}/log/p1`]: { at: new Date('2026-12-05T08:00:00Z'), admin: 'Admin A', email: E.a, action: 'Signed in', details: '' },
+    [`${S}/proposals/Q-0001`]: { no: 'Q-0001', kind: 'setMethod', label: 'Set the method', status: 'confirmed', target: { payNo: 'P-9008', bp: 'BP-9001' }, change: { was: 'Cash to an admin', method: 'EFT' }, evidence: {}, reason: 'its bank line', forEmail: E.s,
+      createdAt: new Date(Date.now() - 3 * 864e5), accepted: { by: 'Admin A', byEmail: E.a, at: new Date(Date.now() - 2 * 864e5) }, confirmed: { by: 'Super Person', byEmail: E.s, at: new Date(Date.now() - 864e5) } },
     [`${S}/calls/L-9001`]: { person: 'Made Up', amount: 75, liableCount: 1, paidCount: 0, open: true, openedAt: new Date('2026-12-01T08:00:00Z'), due: new Date('2026-12-15T08:00:00Z') },
     [`${S}/members/BP-9001`]: { bp: 'BP-9001', name: 'Made', surname: 'Bankapptest', cell: '0820009001', status: 'active', joinedAt: new Date('2026-10-01'), regFee: { status: 'paid' }, popia: { version: '2026-11' }, calls: {}, credit: 0, family: [] },
   });
@@ -43,4 +48,11 @@ test('what the row says it does is what the app does, and the Money row says the
   const after = await page();
   assert.deepStrictEqual([after.sides.bankMore, after.sides.appMore], [e.sides.after.bankMore, e.sides.after.appMore]);
   assert.strictEqual((await A.call('adminBankSides', { sid: SID })).sides.bankMore, after.sides.bankMore, 'the page refreshed what the row says');
+});
+
+test('What Claude did: the confirmed proposal with its Put back, and the change written in the database with none; never an email', async () => {
+  const r = await A.call('adminClaudeDid', { sid: SID }), byKind = Object.fromEntries(r.did.map((x) => [x.src, x]));
+  assert.deepStrictEqual([r.did.length, byKind.prop.no, byKind.prop.mayPutBack, byKind.prop.confirmed.by, byKind.db.action, byKind.db.details], [2, 'Q-0001', 'yes', 'Super Person', 'Bank line tied', 'P-9009 to its line']);
+  assert.doesNotMatch(JSON.stringify(r), /@test\.local/);
+  assert.match(await errOf(R.call('adminClaudeDid', { sid: SID })), /Claude \(the robot\) cannot do this/);
 });

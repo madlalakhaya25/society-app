@@ -8,7 +8,7 @@ import { $, S, sp, full, superAdmin, aloneNow } from './state.js';
 import { superOnly } from './confirmby.js'; // 2.103.0
 import { NAV_GROUP, toPayCount, waitsInLine } from './adminnav.js';
 import { emptyState, loadingState, fieldError, showFail } from './ui.js';
-import { flushUndo, todoCount, otherCount, updateTitle, claimCheck } from './todo.js';
+import { flushUndo, todoCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
 import { remindMsg } from './remindmsg.js';
 import { tapAgain, formProblems } from './adminux.js';
@@ -154,9 +154,6 @@ export function paintNavBadge() {
   // 2.32.0: the families to pay (approved support requests) are counted on the Money button, not in To do (full admins see it).
   const m = $('nb-calls'), p = full() ? toPayCount(S.todo) : 0;
   if (m) { m.textContent = p; m.classList.toggle('zero', !p); m.setAttribute('aria-label', p ? `${p} ${p === 1 ? 'family' : 'families'} to pay` : 'no family to pay'); }
-  // 2.35.0: Confirm with one tap is counted on the More button, not in To do (full admins).
-  const o = $('nb-more'), k = full() ? otherCount() : 0;
-  if (o) { o.textContent = k > 99 ? '99+' : k; o.classList.toggle('zero', !k); o.setAttribute('aria-label', k ? `${k} to confirm with one tap` : 'nothing to confirm'); }
 }
 export function twoStep(b, fn) {
   // The second tap puts the button's own words back, for a page that stays as it is (Send sign-in link).

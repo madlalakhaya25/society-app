@@ -106,7 +106,7 @@ test('part 2: every repair and every nightly check has one row, and each other t
   const keys = problemRows(o).map((x) => x.key);
   assert.deepStrictEqual([...keys].sort(), [...TOOLS.map((t) => `t-${t[0]}`), ...CHECKS.map((c) => `c-${c.id}`)].sort());
   const page = fn('fixmoney.js', 'fixMoneyView');
-  for (const part of ['topUpSection(', 'flagsInto(', 'toolsHtml(', 'runMoneyCheckNow()', "listRow('inbox'", "listRow('proposals'"]) assert.strictEqual(times(page, part), 1, part);
+  for (const part of ['topUpSection(', 'flagsInto(', 'toolsHtml(', 'runMoneyCheckNow()', "listRow('inbox'", "listRow('bankgap', 'What Claude did'"]) assert.strictEqual(times(page, part), 1, part); // 2.106.0: was Claude's proposals
   // 2.92.6: the Nightly check page is folded in (no row to it); Other tools, the bank line keys and the old ties are one fold at the end.
   assert.strictEqual(times(page, "listRow('nightcheck'"), 0);
   const tools = fn('fixmoney.js', 'toolsHtml');

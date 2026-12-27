@@ -103,7 +103,7 @@ function todayWords() {
  * change-waiting guard (never hidden), the money check (full admins, only when something is wrong), then one "Next thing to do" card for the first group with
  * something waiting (Payments to check first, the oldest payment first) with one big button that opens it. Under it, "Also
  * waiting": one short row for each other group with something in it, and one line for each open contribution ("R75 · L-0123 · 12
- * still owe", opening Remind today). 2.49.0: Confirm with one tap is in More only (its count is on the More button). 2.47.0: what waits for this admin's
+ * still owe", opening Remind today). 2.106.0: Confirm with one tap is a part of Approvals, counted there. 2.47.0: what waits for this admin's
  * approval is one row above the card (or the card itself, when it is the first thing waiting); what they asked for themselves is
  * one quiet row at the end.
  */
@@ -750,8 +750,8 @@ function decideAppGroup(bp) {
 export const openCodes = () => S.todo.codes.filter((c) => !c.sent);
 /** Everything waiting on To do: the same sum as its rows (the To do button's number and the tab title). */
 export const todoCount = () => (S.me ? waitingCount(mainRows(rowsNow())) : 0);
-/** 2.35.0: everything waiting in Confirm with one tap, the number on the More button. */
-export const otherCount = () => (S.me ? waitingCount(otherRows(rowsNow())) : 0);
+/** 2.35.0: everything waiting in Confirm with one tap (2.106.0: a part of Approvals), so a new one is noticed too. */
+const otherCount = () => (S.me ? waitingCount(otherRows(rowsNow())) : 0);
 export function updateTitle() { const n = todoCount(); document.title = (n ? `(${n}) ` : '') + (S.name || 'Admin') + ' · Admin'; paintNavBadge(); }
 /**
  * Every 30 seconds while To do is open. Every other time (once a minute, as before) the whole of To do is read again (2.63.1: the

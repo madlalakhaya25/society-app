@@ -49,6 +49,7 @@ import { sectionsOf, chipCounts, bankHead, sectionOf, dressBtns, ROW_TITLE, todo
 import { nextList, nextRowHtml, nextCard, effectAsk, effectFoot, effectHtml, headHtml, spanWords } from './banknext.js'; // 2.106.0
 import { beside, freshPane, onPanes, panes } from './beside.js';
 import { noteSides } from './nightcheck.js';
+import { didInto } from './claudedid.js'; // 2.106.0: What Claude did, with Put back
 import { oldDepsInto } from './olddeps.js'; // 2.92.8: the old deposits typed by hand, under Say who paid
 
 /** Cents as "R1,344.30", always with the cents (the server sends cents, so nothing is rounded twice; as lib/banklines.js rands). */
@@ -114,6 +115,7 @@ export async function bankGapView(id, at = '') {
   totals(r, sec === 'totals');
   const el = sec === 'totals' ? $('mc-fold') : sec === 'explained' ? $('bg-exp') : sec && document.querySelector(`[data-bxsec="${sec}"]`);
   if (el) { if (sec === 'explained') el.open = true; el.scrollIntoView({ block: 'start' }); }
+  didInto($('bg-didbox'), at === 'did'); // 2.106.0: What Claude did, read after the page is drawn too
   // 2.92.8: read after the page is drawn (at 'olddeps': the old Bank deposits link, opened there). Not there when none is open.
   await oldDepsInto($('bg-out'), at === 'olddeps', () => bankGapView((r.gap && r.gap.id) || id));
 }
@@ -387,7 +389,7 @@ export const listHtml = (r) => kindHtml(r) + restHtml(r);
 function paint(r, id) {
   const g = r.gap, box = $('bg-out');
   if (!g) {
-    box.innerHTML = `<div class="card"><p class="bgbig">No bank statement saved yet.</p><p class="muted">Download the statement from Capitec (the PDF, or the CSV file) and choose it here. It is read on this phone; every line is kept, for admins only.</p><label for="bg-f" class="btn">Choose the statement</label></div>`;
+    box.innerHTML = `<div class="card"><p class="bgbig">No bank statement saved yet.</p><p class="muted">Download the statement from Capitec (the PDF, or the CSV file) and choose it here. It is read on this phone; every line is kept, for admins only.</p><label for="bg-f" class="btn">Choose the statement</label></div><div id="bg-didbox"></div>`;
     return;
   }
   const head = g.head, fixes = g.groups.filter((x) => x.fix).length, sides = g.sides || { bankMore: Math.max(0, g.toFix), appMore: Math.max(0, -g.toFix) }; // no sides from a server older than 2.103.0
@@ -398,6 +400,7 @@ function paint(r, id) {
   box.innerHTML = `<div class="card bghead${head.ok && (g.apart || !fixes) ? ' ok' : ''}">${agree ? zeroApartHtml(g, 0, rc, markSvg()) + st : headHtml(sides, st, look)}</div>
     ${look ? `<div class="bxdo"><h2 class="sec" id="bg-n"></h2>${look > 1 ? `<div class="tabs mtab" role="group" aria-label="Order">${pick('next', 'Largest first')}${pick('kind', 'By kind')}</div>` : ''}</div>` : ''}
     <div id="bg-list"></div>
+    <div id="bg-didbox"></div>
     <label for="bg-f" class="btn alt">Upload a newer statement</label><p class="muted bxsmall">The PDF or the CSV file from Capitec. It is read on this phone.</p>
     ${restHtml(r)}
     <button class="btn alt" type="button" data-go="joinfees">Joining fees groups (before December 2026)${icon('chev', 'i ich')}</button>

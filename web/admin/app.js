@@ -12,7 +12,7 @@ import { bandSvg } from './beads.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, stillHere, samsungNet, chromeLink, twoStep, pageCheck, readFailed } from './shell.js';
-import { todoView, toPayView, otherCount, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle } from './todo.js';
+import { todoView, toPayView, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { seenDecide } from './nightcheck.js';
 import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblLink, dblProof, takeOver, superConfirm, bossConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
@@ -41,7 +41,6 @@ const refTipView = later('./reftip.js', 'refTipView'); // 2.70.0, Reference remi
 const weekView = later('./week.js', 'weekView');
 const healthView = later('./health.js', 'healthView'); // 2.91.2: App health (Errors and slow calls, Storage and backups, the owner's numbers)
 const fixMoneyView = later('./fixmoney.js', 'fixMoneyView'); // 2.92.6: also the nightly checks and Other tools (adminnav.js moved)
-const proposalsView = later('./proposals.js', 'proposalsView'); // 2.84.0: Claude's proposals (Fix the money)
 const approvalsView = later('./approvals.js', 'approvalsView'); // 2.87.0: Approvals ('inbox': 'approvals' is To do's Family changes), at the top of To do (full admins)
 const [lookView, deathNoticeView, progressView, boostProgressView, thanksView, closeCallView] = ['lookView', 'deathNoticeView', 'progressView', 'boostProgressView', 'thanksView', 'closeCallView'].map((n) => later('./pictures.js', n));
 
@@ -168,12 +167,11 @@ function start() {
  * the Money ledger ("By month") and Bank deposits under the bank statement check in Money.
  * 2.32.0: This week (the summary, the admins' work and, for the owner, More numbers: was Insights) and Society settings (the
  * waiting period and extra time) are in Super admin; Payers is in To do > Confirm with one tap (2.34.0) and on each member's page.
- * 2.35.0: Confirm with one tap (off To do) first, with its count. 2.47.0: Needs your approval is on To do; the tools used once in
+ * 2.106.0: Confirm with one tap is a part of Approvals, not here. 2.47.0: Needs your approval is on To do; the tools used once in
  * a while (they were at the end of Fix the money) are in Super admin.
  * 2.91.2: 14 items became 11 (Member notice and Help number are in Society settings; App health is two pages and the owner's numbers).
  */
 const MORE = [
-  ['Tasks', [['othertasks', 'Confirm with one tap', 'fin']]], // 2.90.0: Fix the money is in Money (Bank and fixes, Checks on all records)
   ['Help and records', [['how', 'How-to videos', 'all'], ['log', 'Activity log', 'all']]],
   ['My settings', [['pin', 'Change my PIN', 'all'], ['look', 'Colours and writing', 'all']]],
   // 2.91.2 (tidier screens): Society settings holds Member notice, Help number and Loading picture (each for the admins who could
@@ -185,9 +183,7 @@ const MORE = [
 ];
 const mayOpen = (who) => who === 'all' || (who === 'fin' && full()) || (who === 'owner' && S.me.owner) || (who === 'super' && superAdmin()) || (who === 'superOrOwner' && (superAdmin() || S.me.owner));
 export function moreView() {
-  const other = otherCount();
-  const item = ([go, label]) => (go === 'othertasks' ? `<button type="button" data-go="${go}"><span>${esc(label)} <span class="badge${other ? '' : ' zero'}">${other}</span></span>${icon('chev', 'i ich')}</button>`
-    : `<button type="button" data-go="${go}">${esc(label)}${go === 'society' && S.soc.notice ? ' <span class="badge">Notice on</span>' : ''}${icon('chev', 'i ich')}</button>`);
+  const item = ([go, label]) => `<button type="button" data-go="${go}">${esc(label)}${go === 'society' && S.soc.notice ? ' <span class="badge">Notice on</span>' : ''}${icon('chev', 'i ich')}</button>`;
   const groups = MORE.map(([title, items]) => {
     const shown = items.filter(([, , who]) => mayOpen(who));
     const extra = title === 'My settings' ? `${S.societies.length > 1 ? `<button type="button" data-go="switchsoc"><span>Switch society<br><span class="muted">${esc(S.soc.name || S.sid)}</span></span>${icon('chev', 'i ich')}</button>` : ''}<button type="button" id="inst-adm" class="hide">Add this app to your home screen${icon('chev', 'i ich')}</button><p class="hint hide" id="inst-help"></p>${samsungNet() ? `<a href="${esc(chromeLink())}">Open Admin in Chrome${icon('chev', 'i ich')}</a>` : ''}` : '';
@@ -263,7 +259,7 @@ function navTo(name, tabIn) {
     // What needs a yes is on one page: Needs your approval and Confirm with one tap (and their old lists) open Approvals at that part.
     if (v === 'inbox' && tab) return approvalsView({ at: tab });
     const list = v === 'todo' && tab ? todoTab(tab, full()) : {};
-    if (['second', 'confirm'].includes(list.tab)) { S.navOn = list.tab === 'confirm' ? 'othertasks' : 'inbox'; return approvalsView({ at: to.at || list.at || list.tab, from: list.tab }); }
+    if (['second', 'confirm'].includes(list.tab)) { S.navOn = 'inbox'; return approvalsView({ at: to.at || list.at || list.tab, from: list.tab }); }
     if (v === 'todo') return todoView(tab, to.at);
     if (v === 'topay') return toPayView(); // 2.32.0: Families to pay, at the top of Money
     if (v === 'find') { if (S.was) S.filter = S.was.filter; else if (to.filter) S.filter = to.filter; return findView(S.was ? S.was.q : ''); } // 2.95.1: Back: the same words and filter
@@ -274,7 +270,6 @@ function navTo(name, tabIn) {
     if (v === 'add') return addView();
     if (v === 'admins') return adminsView();
     if (v === 'fixmoney') return fixMoneyView(to.at || tab); // 2.41.0 (was Repair tools, 'tools': adminnav.js moved opens this); tab: the row to open
-    if (v === 'proposals') return proposalsView(); // 2.84.0: Claude proposes, two admins approve (full admins; adminnav.js moved)
     if (v === 'inbox') return approvalsView(); // 2.87.0: everything Claude left for a person, in one place (full admins)
     if (v === 'ledger') return ledgerView(((S.was || {}).page || {}).shown, to.mode);
     if (v === 'bankgap') return bankGapView('', to.at || tab); // 2.56.0; tab: the section to open
