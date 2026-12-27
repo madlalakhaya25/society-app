@@ -33,6 +33,7 @@ import { askFix, registerFix, noWaitingFix } from './fixes.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { aloneOn, ownBps, ALONE_WORDS } from './alone.js'; // 2.89.0
 import { longNumber } from './proposals.js';
+import { cashFeesOn, cashFeeSync, cashFeeState } from './admincashfee.js'; // 2.100.0
 
 /** The calling admin, who must be a super admin. */
 export async function asSuper(req, sid) {
@@ -97,6 +98,31 @@ export const adminSetSuperAlone = onCall(async (req) => {
   });
   await db().doc(`societies/${sid}/private/approvalCounts`).set({ at: new Date() }).catch(() => {});
   return { ok: true, on };
+});
+
+/**
+ * 2.100.0 (the owner's yes of 27 Dec 2026): "Add cash deposit fees to the ledger" on or off (More > Society settings; admincashfee.js).
+ * Off unless a super admin switched it on here: a person, never Claude (asAdmin refuses the robot), never from code. On needs a reason and
+ * adds the fees kept so far at once; off, what was added stays and nothing new is added. Both ways are logged. adminCashFees: the preview.
+ */
+export const adminCashFees = onCall(async (req) => {
+  const { sid } = req.data || {};
+  const { society } = await asSuper(req, sid);
+  return { on: cashFeesOn(society), ...await cashFeeState(sid) };
+});
+export const adminSetCashFees = onCall(async (req) => {
+  const { sid, on, reason } = req.data || {};
+  const { admin } = await asSuper(req, sid);
+  if (typeof on !== 'boolean') fail('Say whether the app adds the cash deposit fees to the ledger.');
+  const why = on ? reasonOf(reason) : String(reason || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  if (longNumber(why)) fail('The reason may not hold a cellphone, ID or account number (9 or more digits).');
+  const ref = db().doc(`societies/${sid}`);
+  await db().runTransaction(async (tx) => {
+    if (cashFeesOn((await tx.get(ref)).data()) === on) fail(on ? 'It is already on.' : 'It is already off.');
+    tx.set(ref, { cashFees: { on, by: admin.name, at: new Date(), ...(why ? { why } : {}) } }, { merge: true });
+    log(sid, admin, 'Add cash deposit fees to the ledger', `${on ? 'On: the app adds the cash deposit fees by itself' : 'Off: nothing new is added; what was added stays'}${why ? `. Why: ${why}` : ''}`, tx);
+  });
+  return { ok: true, on, ...(on ? { done: await cashFeeSync(sid) } : {}) };
 });
 
 /**

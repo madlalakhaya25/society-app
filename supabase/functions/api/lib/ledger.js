@@ -17,6 +17,8 @@
 //                                                      entry is never edited; the pages show it on the corrected day)
 //   societies/{sid}/ledger/pay-P-0123-set1   2.84.0: a confirmed payment set to its real amount (Claude proposed it, two admins approved,
 //                                                      proposals.js): the difference, below zero when it was less; -set2 puts it back
+//   societies/{sid}/ledger/fee-L0123456789abcdef   2.100.0: money in: the cash deposit fee kept on that bank line (cashfees.js); -2, -3 and so
+//                                                      on when it changes: the difference, below zero when it is taken back
 // 2.31.0: the database itself refuses to change or delete a ledger entry (migration 20261219200000_append_only.sql).
 import * as rules from './rules.js';
 import { db, fail } from './core.js';
@@ -243,6 +245,24 @@ export function otherEntry(o, { by, byEmail, at }) {
   };
 }
 
+/** 2.100.0: the entries of the cash deposit fee kept on a bank line: the line's key, and a number when it changed (cashfees.js). */
+export const cashFeeEntryId = (line, n = 1) => `fee-${line}${n > 1 ? `-${n}` : ''}`;
+/** The most kept on one deposit: R5, or up to R10 on a line a payment was moved to (linemove.MOVE_CASH_EXTRA; a unit test compares them). */
+export const CASH_FEE_MAX = 10;
+/** The fee kept on a bank line, or a change to it (amount below zero: taken back), on the line's day. Who and when are added when saved. */
+export const cashFeeEntry = ({ line, n, amount, day: d, note }) => ({ id: cashFeeEntryId(line, n), dir: 'in', kind: 'cashFee', amount: cents(amount), cents: true, day: d, ref: '', line, n,
+  ...(amount < 0 ? { undo: true } : {}), note: String(note || '').slice(0, 160) });
+/** The cash deposit fee entries that are not right: not money in, not on their own bank line, or a line's fee below R0 or over the most. */
+function badCashFees(entries) {
+  const sum = new Map(), bad = new Set(), mine = entries.filter((e) => e.kind === 'cashFee');
+  for (const e of mine) {
+    if (e.dir !== 'in' || !e.line || e.id !== cashFeeEntryId(e.line, e.n)) bad.add(e.id);
+    sum.set(e.line, cents((sum.get(e.line) || 0) + Number(e.amount || 0)));
+  }
+  for (const e of mine) if (sum.get(e.line) < 0 || sum.get(e.line) > CASH_FEE_MAX) bad.add(e.id);
+  return bad;
+}
+
 /** 2.91.1: the entry that takes undone other money back out (otherundo.js). */
 export const otherUndoEntryId = (no) => `${otherEntryId(no)}-undo`;
 /**
@@ -305,12 +325,13 @@ function badOtherFixes(entries, byId) {
 export function ledgerTotals(entries) {
   // 2.31.0: a correction entry (R0, paidDateCorrection) is not money: it is not counted.
   const money = entries.filter((e) => e && e.kind !== 'correction');
-  const t = { in: 0, out: 0, balance: 0, reg: 0, contrib: 0, ahead: 0, extra: 0, payouts: 0, otherIn: 0, otherOut: 0, count: money.length };
+  const t = { in: 0, out: 0, balance: 0, reg: 0, contrib: 0, ahead: 0, extra: 0, payouts: 0, cashFees: 0, otherIn: 0, otherOut: 0, count: money.length };
   for (const e of money) {
     const a = Number(e.amount || 0);
     if (e.dir === 'in') t.in += a; else t.out += a;
     if (e.kind === 'payment' || e.kind === 'credit') for (const k of ['reg', 'contrib', 'ahead', 'extra']) t[k] += Number((e.parts || {})[k] || 0);
     else if (e.kind === 'payout') t.payouts += a;
+    else if (e.kind === 'cashFee') t.cashFees += a; // 2.100.0: kept by the society, never members' money or money paid ahead
     else if (e.dir === 'in') t.otherIn += a; else t.otherOut += a;
   }
   // 2.30.0: amounts in cents add up to tiny fractions in floating point (0.1 + 0.2); the totals are kept to the cent.
@@ -342,6 +363,7 @@ function entryMatches(e, amt) {
  * a correction entry points at an entry that exists and is R0. Without them, other money and refunds are not checked (as before).
  * 2.41.0, with bookings (outBookings, moneyout.js): every booking done has its entry (money out, the same amount) and no entry made by
  * a booking (it has booking) is without one. Without them, those entries are not checked.
+ * 2.100.0: a cash deposit fee is money in on its bank line, never below R0 or over R10 in all (badCashFees).
  */
 export function ledgerCheck(entries, payments, requests, { others = null, members = null, bookings = null } = {}) {
   const byId = new Map(entries.map((e) => [e.id, e]));
@@ -408,7 +430,7 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
     const e = entries.find((x) => x.kind === 'refund' && x.bp === m.bp && !refundIds.has(x.id) && sameAmount(x.amount, r.amount) && x.dir === 'out');
     if (e) refundIds.add(e.id); else missing.push(`refund ${m.bp}`);
   }
-  const badFix = badOtherFixes(entries, byId);
+  const badFix = badOtherFixes(entries, byId), badFee = badCashFees(entries);
   for (const e of entries) {
     // 2.31.0: a correction points at an entry that exists and changes no money (R0).
     if (e.kind === 'correction') { if (!byId.has(e.fixes) || Number(e.amount || 0) !== 0) wrong.push(e.id); continue; }
@@ -416,6 +438,7 @@ export function ledgerCheck(entries, payments, requests, { others = null, member
     // 2.58.0: a correction of other money out points at money out that exists, and never takes it below R0 (otherFixEntry).
     if (e.kind === 'otherFix') { if (badFix.has(e.id)) wrong.push(e.id); continue; }
     if (e.kind === 'other') { if (others && !otherWant.has(e.id) && !undoWant.has(e.id)) extra.push(e.id); continue; }
+    if (e.kind === 'cashFee') { if (badFee.has(e.id)) wrong.push(e.id); continue; } // 2.100.0: from the bank lines, not a record of its own
     if (e.kind === 'refund') { if (members && e.dir !== 'out') wrong.push(e.id); continue; }
     if (e.kind !== 'credit' && !want.has(e.id)) extra.push(e.id);
   }

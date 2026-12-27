@@ -191,7 +191,7 @@ test('every forbidden action is refused for the robot key', async () => {
     adminViewAs: { bp: 'BP-0003' }, adminFixPaidDate: { no, paidOn: '2026-12-01', reason: 'robot try' }, adminFixProof: { no, file: freshPdf(), reason: 'robot try' },
     adminMoveBankLine: { from: no, to: 'P-0001', reason: 'robot try' }, adminReopenPayment: { no, reason: 'robot try' }, adminSettleLines: { undo: 'pay-P-0001' },
     // 2.72.1: never ties, asks for a tie, takes one off or saves the statement the app ties from.
-    adminAutoTie: {}, adminTiePutBack: { key: 'L00000000000000a1' }, adminSetAutoTie: { on: false, reason: 'robot try' }, adminSaveBankLines: { statement: {} },
+    adminAutoTie: {}, adminTiePutBack: { key: 'L00000000000000a1' }, adminSetAutoTie: { on: false, reason: 'robot try' }, adminSaveBankLines: { statement: {} }, adminCashFees: {}, adminSetCashFees: { on: true, reason: 'robot try' },
     adminFileLink: { path: `societies/${SID}/payments/${no}/x.pdf` }, submitPayment: { amount: 75 }, adminActivate: {},
     // One admin, one decision (2.6.0): the robot never claims a payment, takes one over, or clears a possible double.
     // The name check (2.17.0): the robot only reads. It never asks to reject, confirms, clears a name hold or rejects a request.

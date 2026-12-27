@@ -87,6 +87,8 @@ const ACTIONS = {
   adminSaveBankLines: admin.adminSaveBankLines, adminBankGap: admin.adminBankGap, adminAutoTie: admin.adminAutoTie, adminTieAsk: admin.adminTieAsk, adminTiePutBack: admin.adminTiePutBack, adminBankKeys: admin.adminBankKeys,
   // 2.72.0 (auto-linking): the switch for automatic tying, the old one-tap ties to look at, and cash batches.
   adminSetAutoTie: admin.adminSetAutoTie, adminTiesToLook: admin.adminTiesToLook, adminCashBatches: admin.adminCashBatches, adminCashBatch: admin.adminCashBatch,
+  // 2.100.0: the cash deposit fees in the ledger: the switch (off unless a super admin switched it on) and what it would add (admincashfee.js).
+  adminCashFees: admin.adminCashFees, adminSetCashFees: admin.adminSetCashFees,
   adminBankSplit: admin.adminBankSplit, adminBankGroup: admin.adminBankGroup, adminBankPark: admin.adminBankPark, adminBankUnpark: admin.adminBankUnpark, adminOtherCorrect: admin.adminOtherCorrect,
   // 2.41.0: money out from the bank statement booked in the ledger (the lines are saved, Claude or a super admin suggests, a super
   // admin checks and asks, a different full admin approves), and Fix the money (every repair's check on one page).

@@ -41,6 +41,7 @@ import { tiesToLook } from './tielook.js';
 import { loadMemory, memoryLearnTies, memoryUnlearnTie } from './adminpayers.js';
 import { cleanEvidence } from './bankrepair.js';
 import { withHints } from './stmthints.js';
+import { cashFeeSync } from './admincashfee.js';
 import { copyOf, copyLines, copyLinesOf, mayTake, takeOver, fromOf, handBack } from './undoneline.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -274,6 +275,7 @@ export const adminSaveBankLines = onCall(async (req) => {
   const auto = await autoTie(sid, admin).catch(() => ({ tied: 0, amount: 0 }));
   const f = await tieFacts(sid), m = await matchNow(sid, f);
   const marked = await markSeen(sid, m.waiting.slice(0, 600), st, admin);
+  await cashFeeSync(sid); // 2.100.0: the fees kept on this statement's cash lines, while a super admin has it switched on
   return { ok: true, id: st.id, lines: lines.length, saved, warnings, tied: auto.tied, marked };
 });
 
@@ -567,6 +569,7 @@ export const adminTiePutBack = onCall(async (req) => {
     const bps = was.bp ? [was.bp] : (await Promise.all(was.nos.map((no) => db().doc(`${S(sid)}/payments/${no}`).get().then((d) => (d.data() || {}).bp || '')))).filter(Boolean);
     await memoryUnlearnTie(sid, { ...was.line, key }, bps);
   }
+  await cashFeeSync(sid); // 2.100.0: a fee kept with this tie is taken back
   return { ok: true, was: was.nos };
 });
 

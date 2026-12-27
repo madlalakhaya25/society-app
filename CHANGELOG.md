@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.100.0] - 2026-12-27
+
+**The app adds each cash deposit fee to the ledger by itself** (the owner said yes on 27 Dec 2026 to: "The app adds each R5 cash deposit fee
+to the ledger by itself"). The society keeps the R5 a member adds on a cash or ATM deposit (R80 for R75). It is in the bank, but it was not in
+the ledger, so "The ledger matches the last bank statement" could never settle. The R50 limit of that check stays as it is. Admins only;
+members see nothing new. **Nothing is added until a super admin turns it on.**
+
+### Added
+- **More, Society settings: Add cash deposit fees to the ledger** (super admins, off at first). It shows how many cash deposits there are and
+  how much would be added. Turn it on only after the deposits with no owner and the payments not in the bank are sorted out. If it is turned
+  off later, what was added stays and nothing new is added. Never Claude.
+- While it is on, the app adds the fee as money in, on the day of the bank line: only for a cash or ATM deposit tied to a confirmed payment, one
+  fee for each deposit, R5 at most (up to R10 when two admins moved a payment to that line). Never for an EFT: that extra is the member's own
+  money. A top-up that is still owed is left for the top-up.
+- It runs every night with the money check, and also with Check now, when a statement is saved, on Put back, and when ties are confirmed in
+  Approvals. If a tie or a payment changes, a new entry puts the fee right. Nothing in the ledger is edited or deleted, and no fee is added twice.
+- **Money ledger:** Cash deposit fees has its own line under "Where it came from and went", and one folded row by month in Other money. It is
+  never counted as members' money. There is no Undo on it: it follows the bank lines.
+
+### Changed
+- **Bank and fixes:** a cash deposit whose fee is in the ledger has nothing left to explain.
+- **Record other money:** the amount can be typed as "R75.00", "75,00" or "1 500". Before, these were refused with a message that did not help.
+
 ## [2.99.6] - 2026-12-27
 
 **The admin sign-in is in the middle of a big screen** (the owner, 27 Dec 2026: "sign in page in big screen not centered"). From 900px wide

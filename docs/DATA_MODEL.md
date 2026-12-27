@@ -19,6 +19,9 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      mainDeceasedAt, ... (the late member's own fields), kin (the next of kin's entry as it was on the list), at, by }] and
                                      mainSince (the new main member's own date for the 30 days). joinedAt, the fee, calls, credit and holds stay.
                                      Members read only kin.addedAt and kin.firstList of pastMain (lib/reads.js)
+                                     2.100.0: the cash deposit fee kept on a bank line is `fee-{line key}` (kind cashFee, money in, line, n, the line's
+                                     day; cashfees.js); a change is `-2`, `-3` and so on with the difference (undo: true below R0). A line's fee is
+                                     its entries added up. Added by the app only while `society.cashFees.on` is true
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
                                      memberWhy (2.55.6): why it was not accepted or was undone, as the member reads it (a key of lib/payreasons.js,
                                      or ''). undoneReason and every other note are for the admins; members read only MEMBER_PAY_FIELDS (lib/reads.js)
@@ -234,6 +237,8 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
   admin is no longer a super admin. Every open is logged.
 - **Fix records**, each with a reason, a log line and the old value kept on the record: a payment's paid date (and its ledger day),
   which payment a bank statement line belongs to (`deposits` and `statementLines`), and the proof of a payment in any state.
+- **Cash deposit fees** (2.100.0, `adminSetCashFees`, More > Society settings; `admincashfee.js`): `society.cashFees` { on, by, at, why? }, off
+  unless `on` is exactly true, never sent to members. While on, the app adds the fees to the ledger (`ledger/fee-…`).
 - **Confirm alone** (2.89.0, `adminSetSuperAlone`, More > Society settings; `alone.js`): `society.superAlone` { on, by, at, why? }, off
   unless `on` is exactly true, never sent to members. While on, `asAdmin` gives a super admin `admin.alone` and the "a different admin"
   rules are lifted for them (never own membership, Open before Confirm, caps or versions; never what `ALONE_NOT` names). Where a rule was

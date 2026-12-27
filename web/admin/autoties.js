@@ -4,6 +4,7 @@
 //   - "Ties to look at" (super admins, read only): old one-tap ties from the money check where a line of the same day names the member's
 //     own BP number and is free or tied elsewhere (lib/tielook.js). The usual Put back and Move, with the same approvals as always.
 //   - The switch "Tie certain lines automatically" for More > Society settings (super admins; on unless switched off).
+//   - 2.100.0: the switch "Add cash deposit fees to the ledger" there too (super admins; off unless switched on), with what it would add.
 // The HTML builders are pure (the unit tests read them); wire* functions talk to the server.
 import { esc, R } from './format.js';
 import { $, S, superAdmin } from './state.js';
@@ -105,5 +106,47 @@ export function autoTieWire() {
       S.soc.autoTie = { on }; $('at-e').textContent = ''; toast('Saved', 'done');
       $('ss-autotie').querySelector('summary small').textContent = autoState(on);
     }, (e) => { $('at-e').textContent = e.message; });
+  };
+}
+
+/* ---------- 2.100.0, More > Society settings: the cash deposit fees in the ledger (the server: admincashfee.js) ---------- */
+const feeState = (on) => (on ? 'On: the app adds them' : 'Off: not in the ledger');
+const feeN = (n) => `${n} cash ${n === 1 ? 'deposit' : 'deposits'}`;
+/** The preview in words (pure). x: adminCashFees's answer, amounts in rand. */
+export function cashFeeWords(x) {
+  const { added = 0, addedR = 0, back = 0, backR = 0 } = (x && x.add) || {}, b = (x && x.booked) || { count: 0, amount: 0 };
+  const more = [added ? `${feeN(added)}, ${R(addedR)} would be added` : '', back ? `${feeN(back)}, ${R(backR)} would be taken back` : ''].filter(Boolean).join('. ');
+  return [b.count ? `In the ledger now: ${feeN(b.count)}, ${R(b.amount)}.` : '', more ? `${more}${x.on ? ' tonight' : ''}.` : b.count ? 'Nothing to add.' : 'No cash deposit fee to add.'].filter(Boolean).join(' ');
+}
+export function cashFeeHtml() {
+  if (!superAdmin()) return '';
+  const on = !!(S.soc && S.soc.cashFees && S.soc.cashFees.on === true);
+  return `<details class="card fold" id="ss-cashfee"><summary><span class="fold-t"><h2>Add cash deposit fees to the ledger</h2><small class="muted">${feeState(on)}</small></span></summary>
+    <p class="msg info">Turn it on only after the deposits with no owner and the payments not in the bank are sorted out, or the bank check could pass while money is still not explained.</p>
+    <div id="cf-p" role="status"><p>Counting…</p></div>
+    <label for="cf-on">Add cash deposit fees to the ledger</label><select id="cf-on"><option value="1"${on ? ' selected' : ''}>On</option><option value="0"${on ? '' : ' selected'}>Off</option></select>
+    <label for="cf-w">Why (kept in the log)</label><input id="cf-w" maxlength="160" autocomplete="off" placeholder="e.g. The deposits are sorted out">
+    <p class="msg err" id="cf-e" role="alert"></p><button class="btn alt" type="button" id="cf-go">Save</button>
+    <details><summary>How this works</summary><p>A member adds R5 on a cash or ATM deposit (R80 for R75). It is the cash deposit fee (R5, kept by the society). When this is on, the app adds each one to the ledger as money in, on the day of its bank line. No second admin is needed for each R5.</p>
+    <p>It is only for a cash deposit tied to a confirmed payment, one fee for each deposit. An EFT never has one. If a tie or a payment changes, the app adds a new entry that puts the fee right. Members never see it.</p>
+    <p>If you turn it off, the fees already added stay and no new ones are added.</p></details></details>`;
+}
+export function cashFeeWire() {
+  const box = $('ss-cashfee');
+  if (!box) return;
+  const read = async () => {
+    if (!box.open || box.dataset.done) return;
+    box.dataset.done = '1';
+    try { $('cf-p').innerHTML = `<p>${esc(cashFeeWords(await run('adminCashFees', {}, false)))}</p>`; } catch (e) { box.dataset.done = ''; readFailed($('cf-p'), e, read); }
+  };
+  box.addEventListener('toggle', read);
+  $('cf-go').onclick = () => {
+    const on = $('cf-on').value === '1', reason = $('cf-w').value.trim();
+    if (on && reason.length < 3) { $('cf-e').textContent = 'Say why (it is kept in the log).'; $('cf-w').focus(); return; }
+    run('adminSetCashFees', { on, reason }, 'Saving…').then((r) => {
+      S.soc.cashFees = { on }; $('cf-e').textContent = '';
+      toast(!on ? 'Saved' : r.done ? `Saved. ${feeN(r.done.added)}, ${R(r.done.addedR)} added.` : 'Saved. The app adds them tonight.', 'done');
+      box.querySelector('summary small').textContent = feeState(on); box.dataset.done = ''; read();
+    }, (e) => { $('cf-e').textContent = e.message; });
   };
 }

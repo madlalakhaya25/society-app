@@ -44,7 +44,8 @@ import { hasSlip } from './topup.js';
 import { topUpFacts } from './admintopup.js';
 import { rand } from './fmt.js';
 import { recordIssue } from './errlog.js';
-import { timeBudget } from './budget.js';
+import { timeBudget, CPU_BUDGET_MS } from './budget.js';
+import { cashFeeSync } from './admincashfee.js';
 import { copyLinesOf, mayTake } from './undoneline.js';
 
 const S = (sid) => `societies/${sid}`;
@@ -680,6 +681,8 @@ export const adminApprovalsDecide = onCall(async (req) => {
   const over = done.filter((r) => r.over).map((r) => AP.idOfKey(r.key));
   if (over.length) await log(sid, admin, P.overrideAction(admin.name), P.batchLogText(ov.batch, over));
   await log(sid, admin, 'Approvals', `${done.length} of ${results.length} ${word}${done.length ? `: ${done.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}${already.length ? ` · already done: ${already.map((r) => AP.idOfKey(r.key)).slice(0, 25).join(', ')}` : ''}${bad.length ? ` · ${AP.refusalText(bad)}` : ''}${remaining.length ? ` · ${remaining.length} left for the next call (time)` : ''}`);
+  // 2.100.0: the cash deposit fees of ties just made, once for the call and only with plenty of time left; else the night adds them.
+  if (step === 'confirm' && !remaining.length && done.some((r) => AP.kindOfKey(r.key) === 'fix') && budget.spent().cpu < CPU_BUDGET_MS / 2) await cashFeeSync(sid);
   return { ok: true, results, done: done.length, doneKeys: done.map((r) => r.key), notDone: [...already, ...bad].map((r) => r.key),
     ...(remaining.length ? { stoppedForTime: true, remaining } : {}), ...(ov && ov.ok ? { batch: ov.batch } : {}) };
 });

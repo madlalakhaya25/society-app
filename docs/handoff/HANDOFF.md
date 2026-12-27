@@ -5,7 +5,8 @@ Update it in the same pull request as your change (or in a small PR of its own f
 a money check). Keep it short and current: replace what is out of date, don't append a diary. The older
 `HANDOFF-x.y.z.md` files in this folder are history only.
 
-Last updated: **27 Dec 2026**, afternoon. Live: **2.99.5** (Money ledger, Other money). Live once merged: **2.99.6** (the admin sign-in is in the middle of a big screen).
+Last updated: **27 Dec 2026**, afternoon. Merged: **2.99.6** (the admin sign-in is in the middle of a big screen). Live once merged: **2.100.0** (cash deposit fees in the ledger,
+switched off until a super admin turns it on).
 The money work below is with the admins; Claude checks each step live.
 
 **In progress: the new look** (the owner's choices of 26 Dec; briefs and pictures in **`next/new-look/README.md`**, start there):
@@ -29,6 +30,7 @@ The money work below is with the admins; Claude checks each step live.
 **Releases live today (26 Dec 2026, newest first):**
 | Version | PR | What |
 |---|---|---|
+| 2.100.0 | `claude/cash-fee-ledger` | The app adds each cash deposit fee to the ledger (`cashfees.js`, `admincashfee.js`); a switch in Society settings, off at first |
 | 2.99.6 | `claude/signin-centre` | Admin sign-in, and pages with no menu, in the middle of a big screen (`web/admin/wide.css`) |
 | 2.99.5 | #391 | Money ledger: Other money, a view of only the M- entries, with their Undo |
 | 2.99.4 | #389 | Fix a payment: "Should not have been confirmed" also offers Undo; Put the bank line back |
@@ -59,21 +61,24 @@ The money work below is with the admins; Claude checks each step live.
   "Accept all".** Accept: P-0381, P-0382. Not seen: P-0003 (accepted already: the second admin must not confirm), P-0273, P-0316,
   P-0446. Look at the slip first: P-0076, P-0091, P-0166, P-0266, P-0270, P-0422, P-0440, P-0447, P-0459 (for the last six the likely line
   is tied to another payment). The confirm is by a different full admin, never the owner.
-- **The balance, statement to 27 Dec (uploaded): bank R39,241.54, app R39,020.89, R220.65 apart, as expected.** Checked by three money-checkers on
-  27 Dec. The app's total rebuilds to the cent; money out and bank fees all match. **The right end is not R0:** the bank stays about R205 to R300
-  above the app (R230 of cash deposit fees kept, less R25 of five payments accepted R5 short).
+- **The balance, statement to 27 Dec (uploaded): bank R39,241.54, app R39,060.89, R180.65 apart.** The app's total rebuilds to the cent; money out
+  and bank fees all match. It is made of R230 of cash deposit fees (R255 kept, less R25 of five payments accepted R5 short), R1,860.65 in the
+  bank and not in the app, and R1,910 in the app and not in the bank. The R50 limit of the check stays.
+  - **The fees:** once 2.100.0 is live and the two lists are sorted out, a super admin turns on "Add cash deposit fees to the ledger"
+    (More, Society settings). Not before: the check could pass while money both ways is still not explained.
+  - **Next:** put back 7 lines (P-0730, P-0676, P-0401, P-0548, P-0447, P-0565, P-0400) and look at the slip of P-0788 first; then Claude suggests
+    the ties.
   - **Never "Tick all" and never record the lists as they are.** Most lines "not recorded" or "payer not known" are already in the app and
     need a tie.
   - **Done on 27 Dec:** P-1059 to P-1063 confirmed, P-0643 brought back; P-0951, P-0904, P-0273 and P-0875 undone; P-0634's date; the lines of
     P-0422, P-0440, P-0459, P-0473, P-0654, P-0989 and P-0270; ties of P-0108, P-0128, P-0169, P-0171, P-0175, P-0285, P-0635, P-0643, P-0710.
-    P-1064 was rejected (the same slip as P-0794). M-0006, M-0007 and M-0009 undone; ties of P-0679, P-1054, P-1057, P-1058. **Keep M-0001, M-0002,
-    M-0003 and M-0008.**
+    P-1064 was rejected (the same slip as P-0794). M-0006, M-0007 and M-0009 undone; ties of P-0679, P-1054, P-1057, P-1058. Later the same day: P-1066 (top-up of P-0631), P-1067, M-0011 and M-0012, and the R75 credit off BP-0030. **Keep M-0001,
+    M-0002, M-0003 and M-0008.**
   - **Next, two members short by R75 each** (BP-0267 and BP-0230). Their wrong lines were put back on 27 Dec and Claude suggested the right ones: P-0631 to
-    22214.32, P-0320 to 3497.13, P-0352 to 12771.69. Once they are tied: top up P-0631 to R150, and record 5 Dec R75 (25146.34) for BP-0230. In Match
+    22214.32, P-0320 to 3497.13, P-0352 to 12771.69. P-0631 is topped up (P-1066). Once they are tied: record 5 Dec R75 (25146.34) for BP-0230, unless P-1067 is that money. In Match
     that line is wrongly offered to P-0352 again: do not tick it.
-  - P-1065 (R40, 27 Dec 10:52) was confirmed after the statement was saved, so the gap reads R40 less until the next statement.
-  - **By hand** (the app refuses, L-0001 is closed): P-0316: take R75 credit off BP-0030 and record R75 other money out. P-0345: R75 other money
-    out only (its credit was already cut). P-0446: the owner decides.
+  - **By hand** (the app refuses, L-0001 is closed): P-0316: the R75 credit is off BP-0030. R75 other money out each for P-0316 and P-0345: see if
+    M-0011 and M-0012 are these before recording more. P-0446: the owner decides.
   - **Match, wrong, do not tick:** P-0605 with 26732.98 or 22964.32 (it is the only one left). The three lines noted "BP-0046" are P-0381 (15969.69), P-0382 (16044.69) and P-0605 (19408.66): take the
     notes off, then tie.
   - **Put the bank line back, then tie:** P-0730 (30 Nov 14953.33 is BP-0123's hand credit; P-0730 to 15947.50, P-0913 to 16022.50; never record
