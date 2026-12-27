@@ -222,6 +222,10 @@ async function laptopBack(make) {
     ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {
     await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);
   }
+  // 2.99.5: Money ledger, Other money: only the M- entries, with Undo; then Entries again.
+  await go(a, 'ledger'); await a.click('[data-lv="other"]');
+  ok(await seen(a, '#lg-other:not(.hide) [data-ou="M-0002"]') && (await a.$$('#lg-other .apline')).length === 1 && !!(await a.$('#lg-entries.hide')), 'admin: Other money in the Money ledger shows only the M- entry, with its Undo');
+  await a.click('[data-lv="entries"]'); ok(await seen(a, '#lg-entries:not(.hide)') && !!(await a.$('#lg-other.hide')), 'admin: Entries shows the whole ledger again');
   // More is a bottom-bar button with the menu in groups, and Sign out at the end.
   await go(a, 'todo'); await a.waitForTimeout(400);
   await a.click('#botnav [data-go="more"]'); ok(await seen(a, '#app h2.mg') && await seen(a, '#out'), 'admin: More opens from the bottom bar, in groups, with Sign out');
