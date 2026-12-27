@@ -205,7 +205,7 @@ function audit() {
   // 2.91.2: Society settings starts with what members see: Member notice, Help number and Loading picture (a super admin here).
   await go(a, 'notice'); await a.waitForTimeout(500); await shot(a, 'a-society-notice');
   const fm = await a.evaluate(() => [...document.querySelectorAll('#app details[id^="fm-"]')].map((d) => d.id + (d.open ? ':open' : '')));
-  if (fm.join('|') !== 'fm-notice:open|fm-help|fm-loader') { payBad = true; console.log('SOCIETY SETTINGS (2.91.2): expected Member notice (open), Help number and Loading picture; got ' + JSON.stringify(fm)); }
+  if (fm.join('|') !== 'fm-notice:open|fm-help|fm-loader|fm-claude') { payBad = true; console.log('SOCIETY SETTINGS (2.91.2): expected Member notice (open), Help number, Loading picture and (2.106.0) Claude\'s proposals, closed; got ' + JSON.stringify(fm)); }
   // Fix the money (2.41.0, was Repair tools; the old name opens it). 2.47.0: one line per problem, opened with a tap; approving is in
   // To do only, and the tools used once in a while are on Other tools.
   await go(a, 'tools'); await a.waitForTimeout(700);
