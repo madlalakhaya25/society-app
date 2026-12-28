@@ -214,6 +214,7 @@ test('when help to finish starts: each ask is paid from early help (R15 and R20 
   assert.deepStrictEqual([member('BP-0021').early.left, member('BP-0019').onHold.callId], [40, 'L-0000'], 'it changes no hold');
   assert.deepStrictEqual(lines('BP-0005').slice(-2), [[15, 'Early help used (P-9054)'], [-15, 'Help to finish L-0003 (C-0003)']]);
   assert.deepStrictEqual((await memberBoost(me('BP-0005', { op: 'see' }))).asks, [], 'not asked again');
+  assert.strictEqual((await memberBoost(me('BP-0005', { op: 'see' }))).beads.length, 1, 'given from early help: the helper bead too (2.112.0)');
   const two = await startBoost('C-0004');
   assert.deepStrictEqual([two.each, two.early], [20, { members: 4, amount: 80 }], 'R15 + R20 = R35: within R50 in 30 days');
   assert.deepStrictEqual(['BP-0005', 'BP-0019', 'BP-0021', 'BP-0007'].map((bp) => [member(bp).early.left, member(bp).credit]), [[5, 0], [5, 0], [20, 0], [5, 0]]);

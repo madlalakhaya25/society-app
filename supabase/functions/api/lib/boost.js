@@ -551,9 +551,20 @@ export function mineOf(b, bp, now = Date.now()) {
 }
 
 /**
+ * 2.112.0, the helper bead (the owner, 28 Dec 2026: "editions for every month there is help"): the months in which this member gave help to
+ * finish, oldest first (['2026-12']), by the month each one opened (month). One for a month, however many families; however it was given
+ * and also once it came back. Not for a contribution that was stopped, nor for a gift taken back because its payment was undone (it is
+ * not in gifts any more). Only this member's own months: never an amount, a family or another member.
+ */
+export function helperMonths(boosts, bp) {
+  const mine = (boosts || []).filter((b) => b && !b.callStopped && c2(((b.gifts || {})[bp] || {}).amount) > 0);
+  return [...new Set(mine.map((b) => String(b.month || (ms(b.opensAt) ? saMonth(ms(b.opensAt)) : ''))).filter((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))].sort();
+}
+
+/**
  * op 'see': { asks: [{ no, person, amount, until (ms), credit: may give from money paid ahead }], checking: [{ no, person, amount }]:
- * help in a payment still being checked (that family is not asked for again), mine: [mineOf] }. Nothing is asked while it is
- * switched off (what a helper gave is still shown).
+ * help in a payment still being checked (that family is not asked for again), mine: [mineOf], beads: helperMonths }. Nothing is asked while it
+ * is switched off (what a helper gave is still shown).
  * op 'families' (2.105.0): { families: [{ no, call, person }] }: the families this member's own payments help, in any status, so
  *   the page can say which one: the number of the contribution and the short name every member already sees. Nothing of anyone else's.
  * op 'give' { no }: give the amount asked from money paid ahead, in one tap.
@@ -567,7 +578,7 @@ export const memberBoost = onCall(async (req) => {
   if (op === 'see') {
     const [society, m, boosts] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), db().doc(`societies/${sid}/members/${bp}`).get().then((d) => d.data()),
       db().collection(`societies/${sid}/boosts`).limit(200).get().then((q) => q.docs.map((d) => d.data()))]);
-    if (!m) return { asks: [], checking: [], mine: [] };
+    if (!m) return { asks: [], checking: [], mine: [], beads: [] };
     const sent = boosts.length ? await sentOf(sid, bp) : [], waits = (b) => (b.gifts || {})[bp] ? null : sentFor(sent, b.no);
     // 2.55.1: with the request, so nothing is asked once the family can no longer be paid (giftBlock).
     const open = boosts.filter((b) => askFor(m, society, b, now) > 0 && !waits(b));
@@ -575,7 +586,8 @@ export const memberBoost = onCall(async (req) => {
     const asks = open.map((b, i) => ({ b, amount: askFor(m, society, b, now, reqs[i] || {}) })).filter((x) => x.amount > 0);
     const free = asks.length && Number(m.credit || 0) > 0 ? owesNothing(society, m, await openCalls(sid), sent) : false;
     return { asks: asks.map(({ b, amount }) => ({ no: b.no, person: shortName(b.person), amount, until: ms(b.closesAt), credit: free && Number(m.credit || 0) >= amount - 0.004 })),
-      checking: boosts.filter(waits).map((b) => ({ no: b.no, person: shortName(b.person), amount: sentAmount(waits(b), b.no) })), mine: boosts.map((b) => mineOf(b, bp, now)).filter(Boolean) };
+      checking: boosts.filter(waits).map((b) => ({ no: b.no, person: shortName(b.person), amount: sentAmount(waits(b), b.no) })), mine: boosts.map((b) => mineOf(b, bp, now)).filter(Boolean),
+      beads: helperMonths(boosts, bp) };
   }
   if (op === 'families') {
     const [mine, boosts] = await Promise.all([db().collection(`societies/${sid}/payments`).where('bp', '==', bp).limit(ledger.LEDGER_MAX).get(), db().collection(`societies/${sid}/boosts`).limit(200).get()]);

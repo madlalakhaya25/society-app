@@ -1077,4 +1077,7 @@ export default {
   "We counted this payment already. You do not need to do anything else.": "Sesiyibalile kakade le nkokhelo. Akukho okunye okudingeka ukwenze.",
   "An admin is still checking this payment. You do not need to send the slip again.": "Umphathi usayihlola le nkokhelo. Akudingeki uthumele isilipi futhi.",
   "Your slip {no} is linked to this payment.": "Isilipi sakho {no} sixhunywe kule nkokhelo.",
+  // 2.112.0: the helper bead. DRAFT: not checked by a mother-tongue reader yet.
+  "Helper bead, {month}": "Ubuhlalu bomsizi, {month}",
+  "For the extra help you gave.": "Ngosizo lwakho olwengeziwe.",
 };

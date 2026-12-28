@@ -1077,4 +1077,7 @@ export default {
   "We counted this payment already. You do not need to do anything else.": "Re setse re badile tuelo e. Ga go sepe se sengwe se o tshwanetseng go se dira.",
   "An admin is still checking this payment. You do not need to send the slip again.": "Motsamaisi o sa ntse a tlhatlhoba tuelo e. Ga o tlhoke go romela slip gape.",
   "Your slip {no} is linked to this payment.": "Slip sa gago {no} se golagantswe le tuelo e.",
+  // 2.112.0: the helper bead. DRAFT: not checked by a mother-tongue reader yet.
+  "Helper bead, {month}": "Sebaga sa mothusi, {month}",
+  "For the extra help you gave.": "Ka ntlha ya thuso ya gago e e oketsegileng.",
 };

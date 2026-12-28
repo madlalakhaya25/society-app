@@ -210,6 +210,9 @@ test('giving from money paid ahead: one tap, a credit line, never a hold and nev
   assert.deepStrictEqual([boost().given, boost().givers, boost().gifts['BP-0001'].via, docs[`${S}/requests/C-0001`].boost.given], [30, 1, 'credit', 30]);
   assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).asks, [], 'helped: not asked again');
   assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 0, state: 'giving' }]);
+  // 2.112.0: the helper bead of the month this one opened in: only the member who gave is told, and only the month.
+  assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).beads, [boost().month]);
+  for (const bp of ['BP-0002', 'BP-0019', 'BP-0021']) assert.deepStrictEqual((await memberBoost(me(bp, { op: 'see' }))).beads, [], bp);
   await assert.rejects(memberBoost(me('BP-0001', { op: 'give', no: 'C-0001' })), /already helped/);
   // Money paid ahead pays the member's own contributions first: with something owed, it cannot be given.
   ahead(2, 75);
@@ -291,6 +294,10 @@ test('giving back: late contributions go back to the helpers in proportion, as c
   assert.deepStrictEqual(await checksFail(), [], 'the ledger, credit, contributions and help to finish add up');
   assert.deepStrictEqual(await settleBoosts('demo'), [], 'the nightly run leaves an ended one alone');
   assert.deepStrictEqual((await memberBoost(me('BP-0002', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 30, state: 'back' }]);
+  // 2.112.0: the helper bead stays: when it all came back, when help to finish is switched off, and long after it ended.
+  boost().done.at = ago(400); docs[S].boost = { ...docs[S].boost, on: false };
+  const later = await memberBoost(me('BP-0002', { op: 'see' }));
+  assert.deepStrictEqual([later.mine, later.beads], [[], [boost().month]]);
 });
 
 test('giving back: a contribution first paid by a copy that was undone counts once the real payment was seen (2.112.0)', async () => {

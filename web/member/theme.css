@@ -64,6 +64,8 @@
      bead icon (2.95.0: blue, cream, green, flame), the light on a bead, and the soft glow behind the candle */
   --bd-n:#002F57;--bd-b:#2B70A4;--bd-s:#A7D0ED;--bd-g:#EBB963;--bd-o:#CC842C;--bd-k:#146C3C;--bd-t:#D5E4F1;--bd-c:#F8DFB4;--bd-m:#D3E9D9;--bd-f:#F8DA98;
   --bd-hl:rgba(255,255,255,.45);--glow:rgba(255,214,140,.22);
+  /* 2.112.0: the helper bead, the same in every look: its gold (light to dark), the navy hands, the white heart, its cream beads */
+  --hb-1:#FFF3D6;--hb-2:#F3CB7F;--hb-3:#E0A548;--hb-4:#B56F1E;--hb-ink:#002F57;--hb-w:#fff;--hb-c:#F8DFB4;
   /* 2.94.0: the timeline of a support hold (.hline): on hold, the 72-hour gap (softer for a family, stronger for the admins), support back */
   --tl-hold:#A8660F;--tl-gap:#F0D3A0;--tl-gap2:#EBB963;--tl-back:#3E9A63;
   --hero:radial-gradient(circle,rgba(235,185,99,.38) 1px,transparent 1.5px) 0 0/10px 10px,linear-gradient(160deg,#2B70A4,#002F57);
@@ -224,6 +226,11 @@
 .beadsvg .bd-k{fill:var(--bd-k)}.beadsvg .bd-o{fill:var(--bd-o)}.beadsvg .bd-c{fill:var(--bd-c)}.beadsvg .bd-f{fill:var(--bd-f)}.beadsvg .bd-m{fill:var(--bd-m)}.beadsvg .bd-t{fill:var(--bd-t)}
 .beadsvg .bd-hl{fill:var(--bd-hl)}
 .beadsvg .bd-e{fill:none;stroke:var(--border);stroke-width:.8;opacity:.45}
+/* 2.112.0: the helper bead: a gold bead with navy hands and a white heart in every look (cream stays cream in the dark looks too); the
+   ring and its small beads take the colours above */
+.beadsvg.helper{--bd-c:var(--hb-c)}
+.beadsvg.helper .h1{stop-color:var(--hb-1)}.beadsvg.helper .h2{stop-color:var(--hb-2)}.beadsvg.helper .h3{stop-color:var(--hb-3)}.beadsvg.helper .h4{stop-color:var(--hb-4)}
+.beadsvg.helper .hh{fill:var(--hb-ink)}.beadsvg.helper .hw{fill:var(--hb-w)}
 .beadsvg.mark{width:44px;height:44px;flex-shrink:0}
 .beadsvg.cloth,.beadsvg.band{width:100%;height:auto}
 /* 2.80.0, bead icons: on a tile or a row (.tic) never under 36px, so the shape holds; large over a heading (.bhero) */

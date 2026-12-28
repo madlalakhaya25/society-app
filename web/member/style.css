@@ -539,6 +539,18 @@ small.code{font-weight:400;white-space:nowrap}
 .ob i{display:block;width:34px;height:34px;margin:5px auto;border-radius:50%;box-shadow:0 0 0 1px var(--card-line);background:radial-gradient(circle at 35% 30%,var(--bd-hl) 0 13%,transparent 16%),var(--ob)}
 .ob-n{--ob:var(--bd-n)}.ob-b{--ob:var(--bd-b)}.ob-o{--ob:var(--bd-o)}.ob-g{--ob:var(--bd-g)}
 .ob.on i{outline:3px solid var(--focus);outline-offset:2px}
+/* 2.112.0: the helper bead hangs from the middle of the string, the other beads on both sides of it; older editions in a small row under it */
+.obside{flex:1 1 0;min-width:0;display:flex;justify-content:space-around;align-items:flex-start}
+.obrow.hung{min-height:128px}
+.obh{flex:0 0 78px;width:78px;height:78px;margin-top:46px;border-radius:50%}
+.obh::before{content:"";position:absolute;left:38px;top:-10px;width:2px;height:12px;background:var(--gold)}
+.obh .beadsvg,.obold .beadsvg{position:relative;width:100%;height:100%}
+.obolds{display:flex;flex-wrap:wrap;justify-content:center;max-width:264px;margin:var(--s1) auto 0}
+.obold{margin:0;padding:3px;border-radius:50%}
+.obh.on,.obold.on{outline:3px solid var(--focus);outline-offset:1px}
+.obold.on{outline-offset:-2px}
+.ownbeads .obnote{display:inline-block;max-width:100%;margin:var(--s1) 0 var(--s2);padding:var(--s2) var(--s4);border-radius:12px;background:var(--note-bg);color:var(--note-ink);overflow-wrap:anywhere}
+.obnote b{display:block}
 .ownbeads .obsum{margin:var(--s2) 0 var(--s1);font-weight:800;color:var(--navy);font-size:var(--fs-big)}
 .ownbeads .hint{margin:0;overflow-wrap:anywhere}
 
