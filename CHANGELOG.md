@@ -2,6 +2,15 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.113.0] - 2026-12-28
+
+**The signs on messages are beads on a thread** (the owner, 28 December 2026). Members and admins see new drawings only: no word, colour, rule or time changed.
+
+### Changed
+- **The tick, the caution, the error, "sent", "wait" and "no signal" are drawn as beads**, as the other icons have been since 2.95.0: in the admin pop-ups, "Payment confirmed", the message boxes on both
+  sites, the tick after something is sent, and the card of a page that could not load. They are a little larger, so each bead shows.
+- **A grieving family's screens keep the plain signs**: the quiet Home, Report a death, the message after it is sent, and the box about names that do not match.
+
 ## [2.112.0] - 2026-12-28
 
 **A helper bead for members who gave extra help, and money seen in the bank after a copy is undone.** The owner chose the bead ("Two hands") and asked for an edition for every month with

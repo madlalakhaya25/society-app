@@ -18,6 +18,9 @@ slips, the month it was paid): the app does not delete them; the owner has a one
 2.112.0 (merged and live 28 Dec 2026): the helper bead "Two hands" (`boost.helperMonths`, `beads.js` `helperSvg`; one edition for each month with help to finish, automatic, **the owner's decisions of
 28 Dec 2026**, who saw all twelve before it went live), and money seen in the bank after a copy is undone (`banked.creditUse`): family payout caps can go up and helpers can get money back at a nightly run.
 To do: a mother-tongue reader for the two new sentences.
+2.113.0 (#412): the signs on messages are beads (`beads.js SIGNS`, `beadSign`, `signMask`; the masks `--ib-*` in `theme.css`). A new sign is a line in `SIGNS`.
+**Buttons:** the owner is choosing between drawings (28 Dec 2026): stitched, pressed, and beads on a thread. Nothing is built.
+**Three months' waiting instead of 30 days** (the owner, 28 Dec 2026; he says the members agreed): being built. It needs the start date from him; people added before that day keep their 30 days.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
@@ -154,7 +157,7 @@ rejecting: any other reason, or a typed one, shows only "Not approved".
 - Icons: bead icons lead, drawn as beads on a thread since 2.95.0 (bead icons on every To do tile; one line icon set at 2.2 stroke for menus and buttons; drawn icons, not text symbols).
 - Beads: all 8 bead accents (gold bead badges; the menu shows the warm pill plus three beads under the chosen item; section beads on To do
   and More; a bead string on Next thing to do; a bead ring when empty; the bead loader; PIN beads; the done glow). Never on money rows,
-  forms, warnings, deaths, families, name holds, on hold or rejections (also in the `society-facts` skill).
+  forms, warnings (except the message signs, 2.113.0), deaths, families, name holds, on hold or rejections (also in the `society-facts` skill).
 
 **Claude's proposals and Approvals, what to know:** each kind is off until a super admin switches it on. Reasons use a fixed word list
 (`proposals.js REASON_WORDS`; never "PayShap" or "plus"). An opening counts only for the version opened (`approvals.js versionOf`); a super admin's

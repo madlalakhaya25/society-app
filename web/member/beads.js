@@ -3,7 +3,7 @@
 // they look the same everywhere. Drawn in code, no image files. The same file is in web/member and web/admin (a unit test checks).
 // House rule (2.80.0, the owner's choice B): bead ICONS (beadIcon) say what a thing is, so they are allowed on tiles and rows.
 // DECORATION (cloth, band, mark, own beads, a large icon over a heading) stays one bead detail on a screen. Line icons stay for
-// navigation, forms, money lists, errors and warnings. A grieving family's screens (quiet Home, after a death is reported, the
+// navigation, forms and money lists; done, caution and error have the bead SIGNS (the owner, 28 Dec 2026). A grieving family's screens (quiet Home, after a death is reported, the
 // after-death picture) have the muted candle only: nothing cheerful.
 // Colours: the SVG only names them (classes bd-n, bd-b, …, set in theme.css per look); canvas pictures use HEX below.
 //   n navy, b blue, s silver-blue, g gold, o orange, k green; the soft shapes inside an icon (2.95.0): t blue, c cream, m green, f flame
@@ -201,3 +201,30 @@ export function beadIcon(name, { big = false, cls = '' } = {}) {
 }
 /** The quiet Home's candle: the muted candle, large. It is the only candle and the only bead work on that screen. */
 export const candleSvg = () => beadIcon('candle-muted', { big: true, cls: 'candle' });
+
+/**
+ * 2.113.0, the signs of a message (the owner, 28 Dec 2026: the tick, the caution and the error are beads on a thread too): the pop-ups,
+ * the message boxes and the "could not load" card. One colour, the message's own (currentColor), so they read as well as before.
+ * Each line is [SVG path, beads, bead width, closed]: the beads are the round dots of a dashed line, evenly spaced from end to end.
+ */
+const RING = ['M22 3.4a18.6 18.6 0 1 0 .01 0', 34, 2.8, 1];
+export const SIGNS = Object.freeze({
+  check: [RING, ['M12.8 22.6L19.6 29.4L31.6 15.6', 8, 4]],
+  info: [RING, ['M22 20.6V32', 4, 3.8], ['M22 13V13.1', 1, 4.6]],
+  mark: [RING, ['M16.4 16.8a5.6 5.6 0 1 1 8.6 4.7q-3 1.7-3 4.6', 7, 3.6], ['M22 32V32.1', 1, 4.6]],
+  clock: [RING, ['M22 10.6V22L30.4 26.8', 6, 3.9]],
+  stop: [RING, ['M12.8 22H31.2', 6, 3.9]],
+  warn: [['M22 4.4L40.6 37.8H3.4Z', 32, 3, 1], ['M22 16V26.2', 4, 3.7], ['M22 32V32.1', 1, 4.6]],
+  lock: [['M8.6 19.4H35.4V39.4H8.6Z', 28, 2.9, 1], ['M13.8 15.4V12.6a8.2 8.2 0 0 1 16.4 0V15.4', 10, 2.9], ['M22 27V31.8', 2, 4]],
+  send: [['M39.6 4.6L4 17.2L18.6 25.4L26.8 40Z', 32, 3, 1], ['M22.4 21.6L33.6 10.4', 5, 3]],
+  hand: [['M14.6 11.4V23.4', 4, 3.9], ['M20.4 6.4V22.6', 5, 3.9], ['M26.2 7.4V22.8', 5, 3.9], ['M32 12.4V23.6', 4, 3.9], ['M7.2 21.4L10.6 27.4L15.4 33.4L22 37.4L28.8 34.8L32 28', 9, 3.9],
+    ['M18.4 28.2H26.4', 3, 3.9]],
+  nosignal: [['M12.4 38V34', 2, 3.8], ['M20.4 38V26', 4, 3.8], ['M28.4 38V18', 6, 3.8], ['M36.4 38V10', 8, 3.8], ['M5.6 6.6L17.6 18.6', 5, 3.6], ['M17.6 6.6L14.6 9.6', 2, 3.6], ['M8.6 15.6L5.6 18.6', 2, 3.6]],
+});
+/** The lines of one sign. pathLength counts in beads, so they end on a bead; a dash of (almost) nothing with a round end is one bead. */
+const signLines = (name) => SIGNS[name].map(([d, n, w, closed]) => `<path d="${d}" stroke-width="${w}"${n > 1 ? ` pathLength="${closed ? n : n - 1}" stroke-dasharray=".001 .999"` : ''}/>`).join('');
+const SIGN_LINE = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
+/** A sign in the page, in the colour of its words. cls: an extra class. */
+export const beadSign = (name, cls = '') => svg(`bsign${cls ? ' ' + cls : ''}`, 44, 44, `<g ${SIGN_LINE} stroke="currentColor">${signLines(name)}</g>`);
+/** The same sign as a picture for CSS (theme.css draws the message boxes with a mask). */
+export const signMask = (name) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44"><g ${SIGN_LINE} stroke="black">${signLines(name)}</g></svg>`)}")`;

@@ -23,6 +23,7 @@ import { planHtml, sourceText, topUpCardHtml } from './record.js';
 import { S, $, full, superAdmin, aloneNow, confirmOff } from './state.js';
 import { nobodyFor, confirmFixBlock, NOBODY } from './confirmby.js'; // 2.103.0
 import { icon, clearStop } from './ui.js';
+import { beadSign } from './beads.js';
 import { payerCheckLine } from './flags.js';
 import { fixTwo, asksOther, tapTwice } from './adminnav.js';
 import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
@@ -1406,7 +1407,7 @@ document.addEventListener('input', async (ev) => {
 export { approvers, payoutAct } from './payouts.js';
 export function addThanks(t) {
   const d = document.createElement('div'); d.className = 'card thanks';
-  d.innerHTML = `<div class="tkhead"><span class="tkok">${icon('check')}</span><div><h2 style="margin:0">Payment confirmed</h2><p class="muted" style="margin:4px 0 0">${esc(t.name)}</p></div></div><p>Send a quick thank-you so they know their payment was received.</p><a class="btn wa" href="${esc(t.wa)}" target="_blank" rel="noopener">Send thank-you on WhatsApp</a><button class="btn alt" type="button">Close</button>`;
+  d.innerHTML = `<div class="tkhead"><span class="tkok">${beadSign('check')}</span><div><h2 style="margin:0">Payment confirmed</h2><p class="muted" style="margin:4px 0 0">${esc(t.name)}</p></div></div><p>Send a quick thank-you so they know their payment was received.</p><a class="btn wa" href="${esc(t.wa)}" target="_blank" rel="noopener">Send thank-you on WhatsApp</a><button class="btn alt" type="button">Close</button>`;
   d.querySelector('a').addEventListener('click', () => setTimeout(() => d.remove(), 1500));
   d.querySelector('button').onclick = () => d.remove();
   const box = $('thanksbox'); if (box) box.appendChild(d);
