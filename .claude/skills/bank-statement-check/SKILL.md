@@ -118,7 +118,8 @@ check as "changed outside the app" for 7 days.
 
 ## 6. Proof for the admins
 `python3 -I tools/money/proof.py statement.pdf payments.json members.json P-0101 P-0102 --out <folder>` (refresh payments.json
-first so the new payments are in it). Each picture shows the statement line cut from the PDF and marked, then the member's
+first so the new payments are in it). The account's balance and other people's lines are never in the picture (the owner, 28 Dec
+2026): keep it so in one made by hand too. Each picture shows the statement line cut from the PDF and marked, then the member's
 whole history: every bank line, the payment that covers it, payments with no bank line (cash, slips), and which claims are paid
 by what, so an admin can see why the money is for this claim and not a copy of an earlier one. Look at every picture.
 Then attach each picture to its payment:

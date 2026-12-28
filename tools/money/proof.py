@@ -9,6 +9,9 @@ statement's dates: every bank line linked to her (statement_check.link) next to 
 app payments with no bank line (cash, slips), and which claims are paid by what. That history is why the money belongs
 to this claim and is not a second copy of an earlier one. Writes "<P-no> <BP> statement.png" (private: has names; keep
 it out of git) for an admin to attach with "Add proof".
+
+The picture shows the one bank line only (the owner, 28 Dec 2026): the account's balance is painted over, and the lines above and
+below it (other people's money) are left out.
 """
 import argparse, base64, datetime as dt, html, json, os, re, subprocess, sys, tempfile
 from collections import defaultdict
@@ -20,7 +23,7 @@ DPI = 180
 
 
 def find_row(bbox_pages, line):
-    """(page number, yMin, yMax) of the statement row with this date and balance."""
+    """(page number, yMin, yMax, left edge of the balance, top of the next row or None) of the row with this date and balance."""
     date = line['date'].strftime('%d/%m/%Y')
     bal = f"{line['bal']:,.2f}".replace(',', ' ').split()
     for pno, words in enumerate(bbox_pages, 1):
@@ -30,23 +33,33 @@ def find_row(bbox_pages, line):
         for y, ws in rows.items():
             texts = [w[4] for w in sorted(ws)]
             if date in texts and texts[-len(bal):] == bal:
-                return pno, min(w[1] for w in ws), max(w[3] for w in ws)
+                y1, bal_x = max(w[3] for w in ws), min(w[0] for w in sorted(ws)[-len(bal):])
+                below = [w[1] for w in words if w[1] > y1 - 1 and re.fullmatch(r'\d\d/\d\d/\d{4}', w[4])]
+                return pno, min(w[1] for w in ws), y1, bal_x, min(below, default=None)
     return None
 
 
-def crop_png(pdf, pno, y0, y1, tmp):
+def crop_box(y0, y1, next_y):
+    """(top, bottom) of what is shown: this row and at most a wrapped second line of it, never another row."""
+    return y0 - 4, y1 + 14 if next_y is None else max(y1 + 1, min(y1 + 14, next_y - 2))
+
+
+def crop_png(pdf, pno, y0, y1, bal_x, next_y, tmp):
     from PIL import Image, ImageDraw
     base = os.path.join(tmp, f'p{pno}')
     if not os.path.exists(base + '.png'):
         subprocess.run(['pdftoppm', '-r', str(DPI), '-f', str(pno), '-l', str(pno), '-png', '-singlefile', pdf, base], check=True)
     s = DPI / 72
     img = Image.open(base + '.png').convert('RGB')
-    top, bot = max(0, int((y0 - 25) * s)), min(img.height, int((y1 + 62) * s))
+    a, b = crop_box(y0, y1, next_y)
+    top, bot = max(0, int(a * s)), min(img.height, int(b * s))
     c = img.crop((int(14 * s), top, img.width - int(14 * s), bot))
     hy0, hy1 = int((y0 - 3) * s) - top, int((y1 + 3) * s) - top
     band = c.crop((0, hy0, c.width, hy1))
     c.paste(Image.blend(band, Image.new('RGB', band.size, (250, 236, 120)), 0.45), (0, hy0))
-    ImageDraw.Draw(c).rectangle((2, hy0 - 2, c.width - 3, hy1 + 2), outline=(220, 30, 30), width=4)
+    draw = ImageDraw.Draw(c)
+    draw.rectangle((int((bal_x - 3) * s) - int(14 * s), 0, c.width, c.height), fill=(255, 255, 255))  # the account's balance is never shown
+    draw.rectangle((2, max(0, hy0 - 2), c.width - 3, hy1 + 2), outline=(220, 30, 30), width=4)
     path = os.path.join(tmp, f'crop{pno}_{int(y0)}.png')
     c.save(path)
     return path
