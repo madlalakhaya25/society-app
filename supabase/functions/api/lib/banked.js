@@ -8,8 +8,8 @@
 //   - cash handed to an admin counts only once its bank deposit is linked to the payment (a statement line saved as dealt with with
 //     the payment's number, or a deposit linked to it). A "seen" mark alone is not enough for cash: the admin paid it in later;
 //   - a contribution paid from money paid ahead counts for the part of that credit that came from banked payments (the credit
-//     history, oldest money used first; an undo takes back its own payment's credit first). Credit with no payment behind it
-//     (a credit change, credit added by hand before 1.48.4) is not banked, unless (2.48.0) the bank line of a payment of the same member
+//     history, oldest money used first; an undo takes back its own payment's credit first, and what that had paid is then paid by
+//     the member's other money: creditUse). Credit with no payment behind it (a credit change, credit added by hand before 1.48.4) is not banked, unless (2.48.0) the bank line of a payment of the same member
 //     is that payment and the credit to the rand: the admin split one deposit in two (bankexplain.js).
 // Earlier parts are never stopped by this. To pay more anyway, a different full admin must approve it, with a reason (fixes.js
 // kind overBanked, adminPayoutBankedAsk). This file only reads; nothing about the money changes.
@@ -18,6 +18,7 @@ import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { db } from './core.js';
 import { readCredits, withFullCredit } from './credits.js';
+import { useBackOf } from './advance.js';
 import { lineRest } from './bankexplain.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
@@ -85,6 +86,12 @@ export const helpKey = (callId) => `help:${callId}`;
 const stopKey = (why) => (/^(L-\d+) was stopped\b/.exec(why) || [])[1] || (/^Given back:.*, contribution stopped$/.test(why) ? helpKey((BACK_LINE.exec(why) || [])[1]) : '');
 
 /**
+ * 2.112.0: the line of an undone payment ("Undone: P-0012 (why)", the words of every undo: admindoubles.js, adminclosedundo.js,
+ * adminreverse.js). Not a refund, early help kept, or a payment set to its real amount ("Corrected: P-…"): those keep the payment.
+ */
+const UNDONE_LINE = /^Undone: (P-\d+)\b/;
+
+/**
  * Which confirmed payments have money seen in the bank. payments: every payment (any status); lineNos: payment numbers a bank line
  * points at (deposits, statement lines). Returns (no) => boolean.
  */
@@ -104,13 +111,32 @@ export function seenIn(payments, lineNos) {
  * The times on the lines do not always follow the order they were written: when a payment pays ahead and its credit pays an open
  * contribution at once, the "Used for" line has the time the payment reached the app, earlier than the "Paid … in advance" line.
  * So credit used before any money is there is owed, and the next money in pays that first (as if it had come first).
+ * 2.112.0: an undone payment's money was never there. Its undo takes what is left of that money, then what was used of it: each use is
+ * owed again, and the member's other money pays it, oldest first, then the next money in. Before, a contribution first paid by a copy
+ * stayed "not seen in the bank" for good, also when the real payment was seen. The same money is still counted once only.
  */
 export function creditUse(history, seen, hand = new Set()) {
   const pot = [], owed = [], out = {};
-  const lines = [...(history || [])].sort((a, b) => (rules.whenMs(a && a.at) || 0) - (rules.whenMs(b && b.at) || 0));
+  // An undo and what it gives back ("L-… owed again") have the same time, and are read in any order: the undo counts last.
+  const undoLast = (e) => (UNDONE_LINE.test(String((e && e.reason) || '')) ? 1 : 0);
+  const lines = [...(history || [])].sort((a, b) => (rules.whenMs(a && a.at) || 0) - (rules.whenMs(b && b.at) || 0) || undoLast(a) - undoLast(b));
   const add = (call, banked) => { if (call && banked) out[call].banked = c2(out[call].banked + banked); };
-  const spent = {}; // the money each use took, for a stop that gives it back
-  const took = (call, s, amount) => { if (call && amount > 0) (spent[call] = spent[call] || []).push({ left: amount, ref: s.ref, banked: s.banked }); };
+  const spent = {}, uses = []; // the money each use took, for a stop that gives it back; and all of them in the order they were used, for an undo
+  const took = (call, s, amount) => {
+    if (!call || !(amount > 0)) return;
+    const u = { call, left: amount, ref: s.ref, banked: s.banked, gone: 0 }; // gone: given back since ("L-… owed again"), so no longer in use
+    (spent[call] = spent[call] || []).push(u); uses.push(u);
+  };
+  /** Pay need for call from this money, in this order. Returns what is still short. */
+  const payFrom = (list, call, need) => {
+    for (const s of list) {
+      if (need <= 0.004) break;
+      const t = Math.min(s.left, need);
+      s.left = c2(s.left - t); need = c2(need - t); took(call, s, t);
+      if (s.banked) add(call, t);
+    }
+    return need;
+  };
   const comeIn = (s) => {
     for (const o of owed) {
       if (s.left <= 0.004) break;
@@ -124,9 +150,9 @@ export function creditUse(history, seen, hand = new Set()) {
   for (const e of lines) {
     const a = c2(e.amount);
     if (!a) continue;
-    const ref = payOf(e);
+    const why = String(e.reason || ''), undone = a < 0 ? (UNDONE_LINE.exec(why) || [])[1] || '' : '', ref = undone || payOf(e), help = HELP_LINE.exec(why);
     if (a > 0) {
-      const stopped = stopKey(String(e.reason || '')), u = out[stopped];
+      const stopped = stopKey(why), u = out[stopped];
       if (stopped && u) {
         let back = a;
         u.used = c2(u.used - a);
@@ -141,22 +167,31 @@ export function creditUse(history, seen, hand = new Set()) {
         if (back > 0.004) comeIn({ left: back, ref: '', banked: false });
         continue;
       }
-      comeIn({ left: a, ref, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(String(e.reason || ''))) });
+      comeIn({ left: a, ref, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(why)) });
+      // A use given back (owed again, or a gift taken back, before an undo): the undo does not take it a second time.
+      let gone = a;
+      for (const s of (spent[useBackOf(why) || (help ? helpKey(help[1]) : '')] || []).slice().reverse()) {
+        const t = Math.min(c2(s.left - s.gone), gone);
+        if (t > 0.004) { s.gone = c2(s.gone + t); gone = c2(gone - t); }
+      }
       continue;
     }
-    const help = HELP_LINE.exec(String(e.reason || ''));
-    const call = (/^Used for (L-\d+)$/.exec(String(e.reason || '')) || [])[1] || (help ? helpKey(help[1]) : null);
-    let need = -a, banked = 0;
+    const call = (/^Used for (L-\d+)$/.exec(why) || [])[1] || (help ? helpKey(help[1]) : null);
+    if (call) { const u = out[call] || (out[call] = { used: 0, banked: 0 }); u.used = c2(u.used - a); }
     // An undo (or a refund naming a payment) takes back that payment's own credit first; anything else, the oldest money first.
-    const order = ref ? pot.filter((s) => s.ref === ref).concat(pot.filter((s) => s.ref !== ref)) : pot;
-    for (const s of order) {
-      if (need <= 0.004) break;
-      const t = Math.min(s.left, need);
-      s.left = c2(s.left - t); need = c2(need - t); took(call, s, t);
-      if (s.banked) banked = c2(banked + t);
+    let need = payFrom(ref ? pot.filter((s) => s.ref === ref) : [], call, -a);
+    const again = [];
+    // Its money still in use first (those are owed again); then a use given back already, which nobody owes any more.
+    for (const back of undone ? [false, true] : []) for (const s of uses) {
+      const t = s.ref === ref ? Math.min(back ? Math.min(s.gone, s.left) : c2(s.left - s.gone), need) : 0;
+      if (!(t > 0.004)) continue;
+      s.left = c2(s.left - t); need = c2(need - t);
+      if (s.banked) add(s.call, -t);
+      if (back) s.gone = c2(s.gone - t); else again.push({ call: s.call, need: t });
     }
-    if (call) { const u = out[call] || (out[call] = { used: 0, banked: 0 }); u.used = c2(u.used - a); u.banked = c2(u.banked + banked); }
+    need = payFrom(ref ? pot.filter((s) => s.ref !== ref) : pot, call, need);
     if (need > 0.004) owed.push({ call, need });
+    for (const o of again) { const short = payFrom(pot, o.call, o.need); if (short > 0.004) owed.push({ call: o.call, need: short }); }
   }
   return out;
 }
