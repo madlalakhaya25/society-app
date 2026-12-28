@@ -468,8 +468,11 @@ chose 6 months on 24 Dec 2026.
   may be one of the 2; a different full admin pays it at the bank.
 - Payout capped at the bank (2.31.0, banked.js): the final part, the release and a payout in one go are never more in all than the
   money of that contribution seen in the bank (a confirmed payment with its bank line linked or marked seen on a statement; cash only
-  once its deposit or statement line is linked). Earlier parts are not checked. More needs a second full admin and a reason, for that
+  once its deposit or statement line is linked). 2.112.0: when a payment that paid ahead is undone, what its money had paid is paid by the member's other money, oldest first, then by later money
+  (`creditUse`), so it counts once that money is seen. Earlier parts are not checked. More needs a second full admin and a reason, for that
   version of the payout only (`payout.bankedOk { version, banked, collected, askedBy, approvedBy, reason, at }`); the part keeps
   `banked { banked, collected, over?, approvedBy?, reason? }`.
+- Helper beads (2.112.0, boost.js `helperMonths`): nothing new is saved. `memberBoost` op 'see' also answers `beads: ['2026-12', …]`: the `month` of each `boosts/{no}` that has a gift of this member
+  (`gifts[bp]`), one each, not when `callStopped`. Only their own months; `boosts/` itself stays unreadable to every page.
 - One request, one contribution (2.29.0): the final approval is one transaction; a request set back and approved again keeps its
   contribution. Only full admins change a request's status.
