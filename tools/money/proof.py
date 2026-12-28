@@ -48,6 +48,13 @@ def crop_box(y0, y1, next_y):
     return y0 - 4, y1 + 14 if next_y is None else max(y1 + 1, min(y1 + 14, next_y - 2))
 
 
+def clear_above(img, y):
+    """The lowest pixel row above y (inside this row's letters) with nothing printed on it, or -1: all above it is not this row. The
+    letters start a little higher than the PDF says, so painting up to the row's own top cut them."""
+    g = img.convert('L')
+    return next((i for i in range(y, -1, -1) if g.crop((0, i, g.width, i + 1)).getextrema()[0] > 150), -1)
+
+
 def crop_png(pdf, pno, y0, y1, bal_x, next_y, tmp):
     from PIL import Image, ImageDraw
     base = os.path.join(tmp, f'p{pno}')
@@ -58,7 +65,7 @@ def crop_png(pdf, pno, y0, y1, bal_x, next_y, tmp):
     a, b = crop_box(y0, y1, next_y)
     top, bot = max(0, int(a * s)), min(img.height, int(b * s))
     c = img.crop((int(14 * s), top, img.width - int(14 * s), bot))
-    ImageDraw.Draw(c).rectangle((0, 0, c.width, int(y0 * s) - top), fill=(255, 255, 255))  # nor the foot of the row above, when rows are close
+    ImageDraw.Draw(c).rectangle((0, -1, c.width, clear_above(c, int((y0 + 3) * s) - top)), fill=(255, 255, 255))  # nor the foot of the row above, when rows are close
     hy0, hy1 = int((y0 - 3) * s) - top, int((y1 + 3) * s) - top
     band = c.crop((0, hy0, c.width, hy1))
     c.paste(Image.blend(band, Image.new('RGB', band.size, (250, 236, 120)), 0.45), (0, hy0))
