@@ -10,7 +10,7 @@ import { esc, R, sc, fmtDate, fmtWhen, itemText } from './format.js';
 import { $, S, sp } from './state.js';
 import { db, collection, getDocs } from './backend.js';
 import { run, toast, twoStep, view, backMore, sentToSecond, readFailed } from './shell.js';
-import { waitOn, waitFor, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+import { waitOn, waitFor, threeOn, waitSay, isDay, today, addDays, dayOf, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { fileForUpload, askSure, askUndo, askText, undoneWhere, whyPick, wireWhy } from './todoitems.js';
 import { reasonHtml, reasonEl } from './reasons.js';
 import { extraTimeHtml, extraTimeWire } from './payers.js';
@@ -77,7 +77,7 @@ function askedWire(m, again) {
   if (!$('sa-p')) return;
   const sel = () => (m.family || []).find((p) => p.id === $('sa-p').value) || {};
   const paint = () => {
-    const p = sel(), w = waitFor(p, waitOn(S.soc));
+    const p = sel(), w = waitFor(p, S.soc);
     $('sa-d').max = dayOf(p.addedAt); $('sa-d').value = p.askedOn || dayOf(p.addedAt);
     if (p.askedHow && ASKED_HOW.includes(p.askedHow)) $('sa-h').value = p.askedHow;
     $('sa-n').value = (p.askedProof && p.askedProof.note) || '';
@@ -464,6 +464,38 @@ function confirmByWire() {
 }
 /** The owner's start date for the waiting period (30 November 2026, when the rule was agreed): suggested, never saved by itself. */
 const SUGGESTED_START = '2026-11-30';
+/** The owner's date for three months (28 December 2026): suggested while it is still today or later, never saved by itself. */
+const SUGGESTED_THREE = '2027-01-01';
+/**
+ * 2.115.0: the day the waiting period becomes three months (society.wait3From), under the start date. Only while the waiting period is
+ * on. Today or later; once that day has come it cannot be changed (the server checks both, also when it is approved).
+ */
+function threeHtml() {
+  if (!waitOn(S.soc)) return '';
+  const cur = isDay(S.soc.wait3From) ? S.soc.wait3From : '', set = S.soc.wait3Set || null, now = today(), hint = !cur && SUGGESTED_THREE >= now;
+  const last = set ? `<p class="muted">Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : '';
+  if (cur && cur <= now) return `<h3 class="ch">Three months instead of ${WAIT_DAYS} days</h3><p class="msg ok">Three months since ${esc(fmtDate(cur))}. People have been told their dates, so this cannot be changed.</p>${last}`;
+  return `<h3 class="ch">Three months instead of ${WAIT_DAYS} days</h3>
+    <p class="muted">${cur ? `Three months from ${esc(fmtDate(cur))}.` : `Not set: everyone waits ${WAIT_DAYS} days.`}</p>
+    <label for="w3-d">Three months from</label><input id="w3-d" type="date" min="${now}" max="${addDays(now, 365)}" value="${esc(cur || (hint ? SUGGESTED_THREE : ''))}">
+    ${hint ? `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_THREE))}. It is not saved until you tap Save and a second admin approves.</p>` : ''}
+    <label for="w3-r">Why (kept in the log)</label><input id="w3-r" maxlength="200" placeholder="e.g. The date members were told">
+    <p class="muted">For people added to a family list, new members, members who come back and the same person on a second list, on or after this day. Everyone from before it keeps ${WAIT_DAYS} days. An addition counts from the day it is approved, so approve the ones waiting in To do before this day.</p>
+    <p class="muted">Best approved the day before: anyone already added on the day itself is told a new, later date. A different full admin approves it${aloneOn(S.soc) ? ' (or a super admin alone, while that is on)' : ''}, at the latest on this day. Once the day has come it cannot be changed.</p>
+    <p class="msg err" id="w3-e" role="alert"></p><button class="btn" type="button" id="w3-go">Save</button>${cur ? `<button class="btn alt bad" type="button" id="w3-off">Clear (stay on ${WAIT_DAYS} days)</button>` : ''}${last}`;
+}
+function threeWire() {
+  if (!$('w3-go')) return;
+  const cur = S.soc.wait3From || null, err = (m) => { $('w3-e').textContent = m; };
+  const save = (d) => run('adminSetWait3From', { wait3From: d, reason: $('w3-r').value.trim() }, 'Saving…').then((r) => {
+    if (sentToSecond(r)) return err('');
+    S.soc.wait3From = r.wait3From; S.soc.wait3Set = { by: S.me.name || '', at: new Date(), was: cur };
+    toast(r.wait3From ? `Saved. Three months from ${fmtDate(r.wait3From)}.` : `Cleared. Everyone waits ${WAIT_DAYS} days.`, 'done'); societyView();
+  }, (e) => err(e.message));
+  const why = () => { if ($('w3-r').value.trim().length >= 3) return true; err('Say why (it is kept in the log).'); $('w3-r').focus(); return false; };
+  $('w3-go').onclick = () => { const d = $('w3-d').value; if (!d) return err('Choose a date.'); if (why()) save(d); };
+  if ($('w3-off')) $('w3-off').onclick = (ev) => { if (why()) twoStep(ev.target, () => save('')); };
+}
 /**
  * More > Society settings (2.32.0, super admins only): the waiting period and extra time on one page.
  * Waiting period (2.21.0): the day it starts (society.waitFrom). Until a super admin saves it, nothing waits. Saving checks the open
@@ -473,18 +505,19 @@ const SUGGESTED_START = '2026-11-30';
 export function societyView() {
   const cur = waitOn(S.soc), set = S.soc.waitSet || null;
   view(`<section>${backMore()}<h1>Society settings</h1>${forMembersHtml()}
-    <details class="card fold" id="ss-wait"><summary><span class="fold-t"><h2>Waiting period</h2><small class="muted">${cur ? `On from ${esc(fmtDate(cur))}, ${WAIT_DAYS} days` : 'Off: nobody waits'}</small></span></summary>
+    <details class="card fold" id="ss-wait"><summary><span class="fold-t"><h2>Waiting period</h2><small class="muted">${cur ? `On from ${esc(fmtDate(cur))}, ${esc(waitSay(S.soc, Date.now(), fmtDate))}` : 'Off: nobody waits'}</small></span></summary>
     <label for="wf-d">Start date</label><input id="wf-d" type="date" value="${esc(cur || SUGGESTED_START)}">
     ${cur ? '' : `<p class="muted">Suggested: ${esc(fmtDate(SUGGESTED_START))}, the day the rule was agreed. It is not saved until you tap Save.</p>`}
     <label for="wf-r">Why (kept in the log)</label><input id="wf-r" maxlength="200" placeholder="e.g. The date agreed at the meeting">
     <p class="muted">A different full admin approves the change in Approvals. Nothing changes until they do.</p>
     <p class="msg err" id="wf-e" role="alert"></p><button class="btn" type="button" id="wf-go">Save</button>${cur ? '<button class="btn alt bad" type="button" id="wf-off">Switch off (nobody waits)</button>' : ''}
-    <details><summary>How this works</summary><p>People added to a family list on or after this date are supported ${WAIT_DAYS} days after the day they are added, for every cause of death. People added before it are supported as before.</p>
+    ${threeHtml()}
+    <details><summary>How this works</summary><p>People added to a family list on or after this date are supported ${WAIT_DAYS} days after the day they are added${threeOn(S.soc) ? ` (three months from ${esc(fmtDate(threeOn(S.soc)))})` : ''}, for every cause of death. People added before it are supported as before.</p>
     <p>A baby added by a parent or step-parent within ${NEWBORN_DAYS} days of birth (birth certificate seen) does not wait. At most ${MAX_NEW} new people per member in 12 months, counted from this date; more needs two full admins and a reason. A member's first family list is not counted in that limit (it still waits).</p>
     <p>Saving checks the open support requests again. A death in the waiting period is marked on the request and it cannot be approved. Requests already approved, paid or closed are not changed.</p>
     ${set ? `<p>Last changed by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(fmtDate(set.was))})` : ''}.</p>` : ''}</details></details>
     ${confirmByHtml()}${aloneHtml()}${extraTimeHtml()}${autoTieHtml()}${cashFeeHtml()}${potSetHtml()}${boostSetHtml()}<div id="ss-early-box"></div>${claudeFold()}</section>`);
-  forMembersWire(); confirmByWire(); aloneWire(); extraTimeWire(); autoTieWire(); cashFeeWire(); potSetWire(); boostSetWire(); paintEarlySet(); claudeWire();
+  threeWire(); forMembersWire(); confirmByWire(); aloneWire(); extraTimeWire(); autoTieWire(); cashFeeWire(); potSetWire(); boostSetWire(); paintEarlySet(); claudeWire();
   const save = (d) => run('adminSetWaitFrom', { waitFrom: d, reason: $('wf-r').value.trim() }, 'Saving…').then((r) => {
     if (sentToSecond(r)) { $('wf-e').textContent = ''; return; }
     S.soc.waitFrom = r.waitFrom; S.soc.waitSet = { by: S.me.name || '', at: new Date(), was: cur || null };

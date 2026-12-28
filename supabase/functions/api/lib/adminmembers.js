@@ -257,12 +257,12 @@ export const adminMember = onCall(async (req) => {
       delete m.leftAt; delete m.leftReason;
       m.status = 'active';
       m.rejoinedAt = now;
-      m.family = waiting.markBack(m.family, now); // the whole family waits 30 days again (the owner, 23 December 2026)
+      m.family = waiting.markBack(m.family, now); // the whole family waits again (the owner, 23 December 2026)
       // The hold names the newest contribution owed: money pays the oldest first, so it ends when everything is paid.
       const newest = missed.length ? missed[missed.length - 1].id : owing[owing.length - 1];
       if (newest && !m.onHold) m.onHold = { since: now, callId: newest };
       log(sid, admin, 'Brought back after leaving', `${B}: ${reason.slice(0, 160)}${missed.length ? `; owes ${missed.map((c) => c.id).join(', ')}` : ''}`, tx);
-      const from = waiting.waitOn(society) ? waiting.addDays(waiting.today(now.getTime()), waiting.WAIT_DAYS) : '';
+      const from = waiting.waitEnd(waiting.today(now.getTime()), society);
       return { ok: true, ...(from ? { from } : {}), owes: missed.map((c) => ({ id: c.id, amount: Number(c.amount || levy) })) };
     });
   }
@@ -287,7 +287,7 @@ export const adminMember = onCall(async (req) => {
       if (rules.popiaOk(m, society)) fail('This member has already accepted.');
       const rec = { acceptedAt: on, where: `Recorded by ${admin.name}: ${how}`, recordedAt: new Date(), by: admin.name };
       m.popia = { version: society.popiaVersion || '1', ...rec };
-      if (society.rulesVersion) m.rules = { version: society.rulesVersion, ...rec };
+      if (society.rulesVersion) m.rules = { version: waiting.rulesWant(society), ...rec };
       log(sid, admin, 'Recorded rules and privacy acceptance', `${B}: ${how} on ${d.on}`, tx);
     });
     return { ok: true };

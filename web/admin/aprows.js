@@ -27,7 +27,7 @@ const PROP = { setAmount: 'Wrong amount', amountDown: 'Put the amount right', to
   undoCounted: 'Counted, not their money', pairCorrection: 'Pair a correction' }; // 2.105.0
 const GROUP = { tus: 'Paid more than recorded', tuw: 'Paid more than recorded', tie: 'Join to bank line', undo: 'Recorded twice: undo one', seen: 'Claude saw it in the bank' };
 const FIX = { undoPayment: 'Undo a payment', undoClosedPayment: 'Undo a payment', reversePayment: 'Reverse a payment', undoCopies: 'Recorded twice: undo', moveLine: 'On the wrong bank line', askedDay: 'Wrong day a person was asked for',
-  waitFrom: 'Start of the waiting period', restorePayment: 'Undone by mistake: put it back', usedLine: 'Missing "Used for" line', holdChain: 'Support holds to correct', bankRepair: 'Bank lines to put right',
+  waitFrom: 'Start of the waiting period', wait3From: 'Start of the three months’ waiting', restorePayment: 'Undone by mistake: put it back', usedLine: 'Missing "Used for" line', holdChain: 'Support holds to correct', bankRepair: 'Bank lines to put right',
   bookOut: 'Money out not in the ledger', takeCredit: 'Take credit off', earlyHelp: 'Keep early help', earlyBack: 'Give early help back', earlyMore: 'Add left-over early help', tieLines: 'Join to bank line', tieBatch: 'Join cash to its batch', joinFees: 'Joining fees group',
   kinTakeover: 'The next of kin takes over', kinUndo: 'Put a takeover back', leftUndo: 'Marked as left by mistake', otherCorrect: 'Money out to correct', stopCall: 'Stop a wrong request',
   untieHand: 'Take a bank line off', joinHand: 'Join to money added by hand', overBanked: 'Pay more than the bank shows', paidDate: 'Wrong paid date', fixProof: 'Proof to add', memberLeft: 'Mark a member as left', closeRemove: 'Close a contribution',
@@ -59,7 +59,7 @@ export function rowCode(r) {
 /* ---------------- where a row goes ---------------- */
 
 /** Fixes that change records only. Anything else, or a kind not known here, is under "Moves money" (the careful side). */
-const RECORD_FIX = Object.freeze(['moveLine', 'askedDay', 'waitFrom', 'usedLine', 'holdChain', 'tieLines', 'tieBatch', 'joinFees', 'kinTakeover', 'kinUndo', 'leftUndo', 'untieHand', 'joinHand', 'closeMonth', 'reopenMonth']);
+const RECORD_FIX = Object.freeze(['moveLine', 'askedDay', 'waitFrom', 'wait3From', 'usedLine', 'holdChain', 'tieLines', 'tieBatch', 'joinFees', 'kinTakeover', 'kinUndo', 'leftUndo', 'untieHand', 'joinHand', 'closeMonth', 'reopenMonth']);
 export const fixSection = (f) => (isFamilyFix(f) ? 'family' : RECORD_FIX.includes((f || {}).kind) ? 'records' : 'money');
 /** The section of an inbox row: what it changes (the server's word). Claude's flags and asks are only looked at, by one admin. */
 export const rowSection = (r) => (['flag', 'ask'].includes((r || {}).group) || (r || {}).next === 'dismiss' ? 'one' : (r || {}).changes === 'records' ? 'records' : 'money');

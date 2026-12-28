@@ -18,7 +18,7 @@ Hosting. Both are on free plans.
   time, in the order deaths were approved, each with 5 days to pay.
 - **Pay** is one step per screen: the amount, the society's bank details, the BP number as the reference, then a
   photo of the slip. Money paid ahead pays the next contribution by itself.
-- **My family**: keep the family list. New people are supported after a 30-day waiting period.
+- **My family**: keep the family list. New people are supported after a waiting period (30 days; three months from the day a super admin sets).
 - **Report a death** with the death certificate, and follow the request through four steps (Received, Checked,
   Members paying, Family receives).
 - **On hold?** Home explains why and offers three choices: *I am staying* (choose a day to pay), *I need help* (an

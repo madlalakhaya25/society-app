@@ -8,7 +8,7 @@
 //                                      askedBy, askedByEmail, askedSuper, at, decidedBy, decidedByEmail, decidedAt, note, result, lastTry }
 // The kinds (each module registers how its own fix is made, registerFix, so this file needs none of them):
 //   undoPayment (admindoubles)   undoCopies (admindoubles)   closeRemove (admindoubles)   memberLeft (adminmembers)
-//   paidDate, moveLine, fixProof, askedDay, waitFrom (adminsuper)   overBanked (payout: pay a family more than the bank has shown)
+//   paidDate, moveLine, fixProof, askedDay, waitFrom, wait3From (adminsuper)   overBanked (payout: pay a family more than the bank has shown)
 //   restorePayment (adminrestore, 2.37.0: a payment undone by mistake as a copy of another is confirmed again)
 //   usedLine (adminusedline, 2.38.0: a one-time repair, the "Used for L-…" credit line missing for a contribution paid from credit)
 //   holdChain (adminholdchain, 2.39.1: a one-time repair, the support holds after a restore checked again with all the member's payments)
@@ -94,7 +94,7 @@ export function fixOnce(tx, sid, admin) {
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'earlyMore', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'joinHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'wait3From', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'earlyMore', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'joinHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 

@@ -254,7 +254,8 @@ function rulesCard(r) {
   const set = r.rulesSet || null;
   const wait = r.rulesWaitFrom ? (r.waitFrom === r.rulesWaitFrom
     ? `<p class="msg ok">Waiting period starts ${esc(fmtDate(r.waitFrom))} (More > Society settings), the same day the rules name.</p>`
-    : `<p class="msg warn">The rules say the waiting period applies from ${esc(fmtDate(r.rulesWaitFrom))}, but More > Society settings says ${r.waitFrom ? esc(fmtDate(r.waitFrom)) : 'it is off'}. Check it before you ask members.</p>`) : '';
+    : `<p class="msg warn">The rules say the waiting period applies from ${esc(fmtDate(r.rulesWaitFrom))}, but More > Society settings says ${r.waitFrom ? esc(fmtDate(r.waitFrom)) : 'it is off'}. Check it before you ask members.</p>`)
+    + (r.wait3From ? `<p class="msg ok">The rules also say: three months from ${esc(fmtDate(r.wait3From))}, the day in Society settings.</p>` : '') : '';
   if (r.rulesVersion === r.latestRules) {
     return `<div class="card"><h2>Updated rules</h2><p class="msg ok">Members are asked to accept the rules of ${esc(r.latestRules)}, the rules the member page shows now.</p>${wait}${set ? `<p class="muted">Saved by ${esc(set.by)}, ${esc(fmtWhen(set.at))}${set.was ? ` (it was ${esc(set.was)})` : ''}.</p>` : ''}</div>`;
   }

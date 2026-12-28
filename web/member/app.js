@@ -8,7 +8,8 @@ import { fmtDay, fmtMonth, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
 import { planFor, keepsRound, defaultItems, quickSteps, stillOwed, helpCounts, topUpWords } from './money.js';
 import { listNameParts, nameCase } from './names.js';
-import { waitOn, waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, WAIT_DAYS } from './waiting.js';
+import { waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, threeOn, rulesWant, RULES_THREE, WAIT_DAYS } from './waiting.js';
+import { SWAPS, NEXT_STEP, LEAVING, RULES_NEW_LINE, waitPhase, wordsFor } from './waitwords.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
 import { holdState, backAgain, paymentNews } from './holdtext.js';
 import { holdLine as holdDays, holdLineHtml } from './holdline.js';
@@ -88,10 +89,11 @@ function show(v) {
   if (v !== 'home' && $('tilefail')) $('tilefail').innerHTML = ''; // 2.97.0: why another page could not open goes once a page opens
   if (read) v = 'popia';
   $('popia-accept').classList.toggle('hide', read);
+  if (v === 'popia' || v === 'help' || v === 'join') paintWait();
   if (v === 'popia') { const r = !!(SOC && SOC.rulesVersion); $('rules-box').classList.toggle('hide', !r); $('rules-ok-l').classList.toggle('hide', !r); $('rules-new').classList.toggle('hide', !(r && !read && rulesChanged())); }
   document.querySelectorAll('section.card').forEach((s) => s.classList.toggle('hide', s.id !== 'v-' + v));
   if (v === 'join') paintJoin();
-  if (v === 'help') paintHelp();
+  if (v === 'help') { paintHelp(); if (!SOC) joinFacts().then(paintWait); }
   if (v === 'me') document.querySelectorAll('#v-me details.merow').forEach((d) => { d.open = false; }); // 2.49.0: the rows start closed
   const h = document.querySelector('#v-' + v + ' h1'); if (h) h.focus();
   window.scrollTo(0, 0);
@@ -639,10 +641,12 @@ function homeCard(s) {
   if (!s.live) need.push('register your family list');
   if (need.length) return `<div class="st todo">${esc(t('To be fully active: {things}.', { things: need.map((x) => t(x)).join(' ' + t('and') + ' ') }))}${extra}</div>`;
   // 2.27.0: a new member in the 30-day waiting period is not supported yet: say from when, not "Your family is supported".
-  const mainWait = waitDay({ role: 'Main member' });
+  const mainWait = waitDay({ role: 'Main member' }), long = !!mainWait && waitFor(mainEntry(ME), SOC).three; // long: three months (2.115.0)
   // The whole family waits again after coming back (backAt on the people listed); before that release only the main member did.
   const allWait = mainWait && (ME.family || []).some((p) => p.backAt);
-  const okTxt = allWait ? t('All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.', { date: shortDay(mainWait), days: WAIT_DAYS }) : mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
+  const okTxt = allWait && long ? t('All paid. You and your family are supported from {date}. After a member comes back, the whole family waits three months.', { date: shortDay(mainWait) })
+    : long ? t('All paid. You are supported from {date}. New members are supported three months after they join.', { date: shortDay(mainWait) })
+    : allWait ? t('All paid. You and your family are supported from {date}. After a member comes back, the whole family waits {days} days.', { date: shortDay(mainWait), days: WAIT_DAYS }) : mainWait ? t('All paid. You are supported from {date}. New members are supported {days} days after they join.', { date: shortDay(mainWait), days: WAIT_DAYS }) : t('All paid. Your family is supported.');
   if (isFresh()) return welcomeCard(okTxt) + (payLine || ahead ? `<div class="st todo">${extra}</div>` : '');
   // 2.80.0: the first week after a hold is over (holdtext.js backAgain): the day support came back, with the bead calendar.
   const back = !mainWait && !allWait && !paymentNews(s.payments, msOf) && backAgain(ME, msOf);
@@ -920,6 +924,11 @@ async function paintRefTip() {
   $('reftip-ok').onclick = () => { refKeep({ ...k, ok: k.no }); box.innerHTML = ''; };
 }
 /* ---------- on hold: I am staying, I need help, I want to leave (2.51.0, the server's pledge.js) ---------- */
+/** The wait after coming back, on "I want to leave" (2.115.0: three months once that day has come, both while it is ahead). */
+function leaveWords() {
+  const k = waitPhase(threeDay(), today());
+  return k ? t(LEAVING[k], { date: threeDate() }) : t('You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.');
+}
 /** Ask the server what this member may choose, and draw it under the money card. No signal, or a death in the family: nothing is shown. */
 async function paintHoldPick() {
   let c = null; try { c = (await call('memberHold', {})).choice; } catch { return; }
@@ -948,7 +957,7 @@ function drawHoldPick(c, tab = '') {
       <p>${esc(t('You can pay R75 at a time. Your support stays on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Promise this day'))}</button>`
     : `<p>${esc(t('Please choose “I need help”. An admin will agree on a new date with you.'))}</p>`)
     : on === 'help' ? `<p>${esc(t('Money is tight, or there has been a death in the family. An admin will contact you privately, and can agree on a later day with you.'))}</p><button class="btn" type="button" id="pk-go">${esc(t('Ask an admin'))}</button>`
-      : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(t('You have 7 days to change your mind. If you come back, you pay what you missed, and you and your family wait 30 days.'))}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
+      : `<p>${esc(t('Your family will no longer be supported. Contributions you paid went to families and are not given back. Money you paid ahead is given back.'))}</p><p>${esc(leaveWords())}</p><button class="btn btn2" type="button" id="pk-go">${esc(t('Ask to leave'))}</button>`;
   box.innerHTML = `<div class="pick open"><h2>${esc(t('We would love you to stay'))}</h2><p>${esc(t('Cannot pay it all today? Please choose one. Only our admins see your answer.'))}</p>
     <div class="pk-tabs">${tabs.map(([k, l, m]) => `<button type="button" data-pick="${k}" aria-expanded="${k === on}"><span><b>${esc(l)}</b><small>${esc(m)}</small></span><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg></button>${k === on ? `<div class="pk-body">${panel}</div>` : ''}`).join('')}</div>
     <p class="msg err hide" id="pk-err" role="alert"></p></div>`;
@@ -1120,8 +1129,32 @@ async function loadMe() {
 }
 /** The version of the rules box this page shows (data-version on "Our updated rules"; rules.RULES_VERSION on the server). */
 function rulesShown() { return $('rules-box').dataset.version || ''; }
+/** The day the wait becomes three months, or '' (2.115.0): from the society once signed in, else from what the Join page reads. */
+const threeDay = () => (SOC ? threeOn(SOC) : (JINFO && JINFO.three) || '');
+/** "1 Jan 2027": that day in the member's language, always with the year. */
+const threeDate = () => inLang(fmtDay(threeDay(), 'en-ZA', new Date(0))).split(', ').pop();
+const PAGE_RULES = { version: $('rules-box').dataset.version, line: $('rules-new').textContent, for: $('rules-new').dataset.for };
+/**
+ * 2.115.0: the rules box, Help and Join say the waiting period that is in force (waitwords.js). No date set: the page stays as it is.
+ * With the date the rules box is a version of its own (RULES_THREE), so a member who accepts is recorded against what they read.
+ */
+function paintWait() {
+  const three = threeDay(), phase = waitPhase(three, today()), date = three ? threeDate() : '', box = $('rules-box');
+  if (!three && box.dataset.version === PAGE_RULES.version && !document.querySelector('[data-w3]')) return;
+  box.dataset.version = three ? RULES_THREE : PAGE_RULES.version;
+  $('rules-new').dataset.for = three ? RULES_THREE : PAGE_RULES.for;
+  $('rules-new').textContent = three ? t(RULES_NEW_LINE, { date }) : t(PAGE_RULES.line);
+  document.querySelectorAll('[data-w3more]').forEach((e) => e.remove());
+  document.querySelectorAll('#rules-box li, #v-help .faq p, #v-join .rules li, #jn-steps b').forEach((e) => {
+    const n = e.firstChild, was = e.dataset.w3 || (n && n.__en) || e.textContent.replace(/\s+/g, ' ').trim(), x = SWAPS.find((s) => s.was === was);
+    if (!x) return;
+    const words = wordsFor(x, phase);
+    if (words) { e.dataset.w3 = was; e.textContent = t(words, { date }); } else if (e.dataset.w3) { e.textContent = t(was); delete e.dataset.w3; }
+    if (phase) (x.more || []).slice().reverse().forEach((m) => { const li = document.createElement('li'); li.dataset.w3more = '1'; li.textContent = t(m); e.after(li); });
+  });
+}
 /** Has the member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server)? */
-const rulesOk = () => { const want = SOC.rulesVersion, v = String((ME && ME.rules && ME.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
+const rulesOk = () => { const want = rulesWant(SOC), v = String((ME && ME.rules && ME.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
 const popiaOk = () => !!(ME && ME.popia && ME.popia.version === (SOC.popiaVersion || '1') && rulesOk());
 /**
  * 2.28.0: the member accepted older rules than the ones this page shows, so the screen says in one line what is new. The line names
@@ -1301,7 +1334,7 @@ function renderFamily() {
 const isMain = (p) => !!p && (p.role === 'Main member' || p.id === 'main');
 function waitDay(p) {
   if (!p || p.deceasedAt) return '';
-  const w = waitFor(isMain(p) ? mainEntry(ME) : p, waitOn(SOC));
+  const w = waitFor(isMain(p) ? mainEntry(ME) : p, SOC);
   return w.waiting ? w.from : '';
 }
 /**
@@ -1311,11 +1344,13 @@ function waitDay(p) {
  */
 function waitTag(p, said) {
   if (!waitDay(p)) return '';
-  const e = isMain(p) ? mainEntry(ME) : p, w = waitFor(e, waitOn(SOC)), b = waitBar(w), from = shortDay(w.from), back = !!(w.back || e.rejoined);
+  const e = isMain(p) ? mainEntry(ME) : p, w = waitFor(e, SOC), b = waitBar(w), from = shortDay(w.from), back = !!(w.back || e.rejoined);
   const sure = `<b>${esc(t('Supported from {date}', { date: from }))}.</b>`;
-  const why = back ? t('After a member comes back, the whole family waits {days} days.', { days: WAIT_DAYS })
-    : p.alsoOn ? t('Also on another member’s list, so this listing waits {days} days.', { days: WAIT_DAYS })
-      : isMain(p) && !e.kin ? t('New members wait {days} days.', { days: WAIT_DAYS }) : t('Each new person waits {days} days.', { days: WAIT_DAYS });
+  // 2.115.0: the same reasons with three months. A list can have both, so the line for a new person says from which day.
+  const why = back ? (w.three ? t('After a member comes back, the whole family waits three months.') : t('After a member comes back, the whole family waits {days} days.', { days: WAIT_DAYS }))
+    : p.alsoOn ? (w.three ? t('Also on another member’s list, so this listing waits three months.') : t('Also on another member’s list, so this listing waits {days} days.', { days: WAIT_DAYS }))
+      : isMain(p) && !e.kin ? (w.three ? t('New members wait three months.') : t('New members wait {days} days.', { days: WAIT_DAYS }))
+        : w.three ? t('From {date}, each new person waits three months.', { date: threeDate() }) : t('Each new person waits {days} days.', { days: WAIT_DAYS });
   const line = `<p class="wsay">${sure}${said.has(why) ? '' : ' ' + esc(why)}</p>`;
   said.add(why);
   if (!b) return line;
@@ -1327,9 +1362,15 @@ function waitTag(p, said) {
 /** Why a death on this day cannot be reported for this person (while they had left, or the waiting period), in the member's language, or ''. */
 function waitWhy(p, dod) {
   if (!p) return '';
-  const away = awayOn(ME, dod), e = isMain(p) ? mainEntry(ME, dod) : entryOn(p, dod), from = waitStop(e, dod, waitOn(SOC));
+  const away = awayOn(ME, dod), e = isMain(p) ? mainEntry(ME, dod) : entryOn(p, dod), from = waitStop(e, dod, SOC), w = waitFor(e, SOC);
   if (away && away.sure) return t('We are very sorry for your loss. {name} passed away while this membership had ended, so this death cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name) });
-  if (from && (e.rejoined || waitFor(e, waitOn(SOC)).back)) return t('{name} is supported from {date}. After a member comes back, the whole family waits {days} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
+  if (from && w.three) {
+    const v = { name: nameCase(p.name), date: shortDay(from) };
+    if (e.rejoined || w.back) return t('{name} is supported from {date}. After a member comes back, the whole family waits three months. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', v);
+    return isMain(p) && !e.kin ? t('{name} is supported from {date}. New members are supported three months after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', v)
+      : t('{name} is supported from {date}. New people are supported three months after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', v);
+  }
+  if (from && (e.rejoined || w.back)) return t('{name} is supported from {date}. After a member comes back, the whole family waits {days} days. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
   if (from && isMain(p) && !e.kin) return t('{name} is supported from {date}. New members are supported {days} days after they join. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS });
   return from ? t('{name} is supported from {date}. New people are supported {days} days after they are added to a family list. A death before that date cannot be supported. If you have questions, WhatsApp an admin.', { name: nameCase(p.name), date: shortDay(from), days: WAIT_DAYS }) : '';
 }
@@ -1481,7 +1522,7 @@ function paintHow() {
 let JINFO = null;
 /** The facts people ask first, from the society's own settings. */
 async function joinFacts() {
-  if (!JINFO) { try { JINFO = await call('joinInfo', { sid: SID }); } catch { JINFO = {}; } }
+  if (!JINFO) { try { JINFO = await call('joinInfo', { sid: SID }); } catch { return {}; } } // not kept: asked again when the page is opened again
   return JINFO;
 }
 async function paintFront() {
@@ -1498,7 +1539,7 @@ async function joinBeads() {
   $('jn-feeline').textContent = j.regFee ? t('R{n}, once. This is next.', { n: j.regFee }) : '';
 }
 async function paintJoin() {
-  const j = await joinFacts();
+  const j = await joinFacts(); paintWait();
   $('jn-cost').classList.toggle('hide', !j.regFee); if (j.regFee) $('jn-cost').textContent = t('Joining fee: R{n}, paid once', { n: j.regFee });
   // The main list is full: joining puts the person on the waiting list, so say so before they fill anything in.
   $('jn-full').classList.toggle('hide', !j.full);
@@ -1508,6 +1549,7 @@ async function paintJoin() {
 // While Join is greyed out, the line under it says why.
 $('jn-ok').onchange = () => { $('b-join').disabled = !$('jn-ok').checked; $('jn-why').classList.toggle('hide', $('jn-ok').checked); };
 $('b-join').disabled = true;
+const joinPhase = () => waitPhase(threeDay(), today());
 let JOINED = null; // { bp, cell, code } until the new member opens their account; never stored on the phone
 $('b-join').onclick = async () => {
   $('e-join').textContent = ''; $('jn-out').classList.add('hide');
@@ -1529,7 +1571,7 @@ $('b-join').onclick = async () => {
     $('jn-wa').href = `https://wa.me/27${digits.slice(1)}?text=${encodeURIComponent(msg)}`;
     $('jn-next').textContent = r.status === 'waiting'
       ? t('The main list is full, so you are number {n} on the waiting list. An admin will let you know when a place opens.', { n: r.place || 1 })
-      : t('Support starts {days} days after you join, once an admin confirms your joining fee. People you add to your family list are supported {days} days after they are added. Open your account to pay the fee and add your family.', { days: WAIT_DAYS });
+      : joinPhase() ? t(NEXT_STEP[joinPhase()], { days: WAIT_DAYS, date: threeDate() }) : t('Support starts {days} days after you join, once an admin confirms your joining fee. People you add to your family list are supported {days} days after they are added. Open your account to pay the fee and add your family.', { days: WAIT_DAYS });
     $('jn-steps').classList.toggle('hide', r.status === 'waiting');
     $('jn-done').classList.remove('hide');
   } catch (e) { fail('e-join', e); }
@@ -2374,7 +2416,7 @@ $('rep-next1').onclick = () => {
   // 2.21.0: a person still in the waiting period today: any death so far is before the day they are supported from. Said here,
   // before anything is uploaded.
   // Waiting because the member came back: a death before they left can still be reported, so the date decides (repWaitCheck).
-  const who = repPerson(w), back = awayOn(ME, today()) || (isMain(who) ? mainEntry(ME).rejoined : waitFor(who, waitOn(SOC)).back);
+  const who = repPerson(w), back = awayOn(ME, today()) || (isMain(who) ? mainEntry(ME).rejoined : waitFor(who, SOC).back);
   const why = back ? '' : waitWhy(who, today());
   if (why) return fail('e-rep1', new Error(why));
   repReporter(w.value === 'main');

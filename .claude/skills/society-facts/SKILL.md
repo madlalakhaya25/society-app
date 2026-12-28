@@ -264,6 +264,11 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   members should be able to add their list.. once a list is entered they cannot enter new people again"): a member who never had
   anybody on their list enters their own first list on the member page, **once**. After that only an admin adds or changes people (a
   different admin approves an addition). Say "add everyone the first time"; never say an admin can open the list for them.
+- **Three months' waiting** (2.115.0, **the owner's decision of 28 Dec 2026**; his date is **1 January 2027**, and he says members were told). In the app only once
+  a super admin has saved the day (More, Society settings) and a different full admin approved it: check before you write that it is in force. A wait that counts
+  from that day or later is **three calendar months** (added 5 January, supported from 5 April; no such day: the last day of that month): new people on a
+  family list, new members, members who come back with their whole family, the same person on a second list. Everyone from before that day keeps 30 days and
+  their date. Everything else below stays (newborns, moves, 2 in 12 months, day asked). New members pay contributions while they wait: say so when they join.
 - **Waiting period of 30 days**, agreed on **30 November 2026** and in force from that day. The app has enforced it since 2.21.0
   (12 December 2026), with details the owner settled on 12 and 13 December (`waiting.js`, the same file on the server, admin and
   member sites; start date `society.waitFrom` = 2026-11-30). Never say the rule started on 12 December: only the app caught up then.

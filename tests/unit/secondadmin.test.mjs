@@ -78,7 +78,7 @@ test.beforeEach(() => {
 });
 
 test('2.34.0: risky undo and repair kinds still need a second admin; every other fix kind is one full admin', () => {
-  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'closeMonth', 'earlyBack', 'earlyHelp', 'earlyMore', 'holdChain', 'joinFees', 'joinHand', 'kinTakeover', 'kinUndo', 'leftUndo', 'moveLine', 'otherCorrect', 'overBanked', 'reopenMonth', 'restorePayment', 'reversePayment', 'stopCall', 'takeCredit', 'tieBatch', 'tieLines', 'undoClosedPayment', 'undoOther', 'undoPayment', 'untieHand', 'usedLine', 'waitFrom']);
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'closeMonth', 'earlyBack', 'earlyHelp', 'earlyMore', 'holdChain', 'joinFees', 'joinHand', 'kinTakeover', 'kinUndo', 'leftUndo', 'moveLine', 'otherCorrect', 'overBanked', 'reopenMonth', 'restorePayment', 'reversePayment', 'stopCall', 'takeCredit', 'tieBatch', 'tieLines', 'undoClosedPayment', 'undoOther', 'undoPayment', 'untieHand', 'usedLine', 'wait3From', 'waitFrom']);
   for (const k of TWO_ADMIN_FIXES) assert.ok(fixKinds().includes(k), `${k} is a registered fix`);
   assert.deepStrictEqual(fixKinds().filter((k) => !needsSecond(k)).sort(), ['closeRemove', 'fixProof', 'memberLeft', 'paidDate', 'undoCopies']);
 });

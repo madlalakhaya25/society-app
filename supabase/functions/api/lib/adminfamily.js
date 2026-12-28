@@ -367,7 +367,7 @@ async function askReplace(sid, bp, admin, society, p, name, relationship, reason
     person: { name, relationship: rel, role: p.role === 'next-of-kin' ? 'next-of-kin' : 'dependent' }, ...(why ? { reason: why } : {}), ...(mark ? { overLimit: mark } : {}),
     keyedBy: `Admin: ${admin.name}`, keyedByEmail: admin.email, status: 'waiting', submittedAt: FieldValue.serverTimestamp() });
   await log(sid, admin, 'Asked to put a new person in place of another', `${bp}: ${p.name} -> ${name} (not a spelling fix: a new person with a new date). A different admin must approve it.${why ? ' Why: ' + why : ''}`);
-  return { ok: true, approvalId: ref.id, second: true, note: `${name} is a different person, not a spelling fix of ${was}. Sent for approval as a new person: a different admin approves it, and the ${waiting.WAIT_DAYS}-day waiting period starts from that day.` };
+  return { ok: true, approvalId: ref.id, second: true, note: `${name} is a different person, not a spelling fix of ${was}. Sent for approval as a new person: a different admin approves it, and the ${waiting.threeOn(society) ? `waiting period, ${waiting.waitSay(society)},` : `${waiting.WAIT_DAYS}-day waiting period`} starts from that day.` };
 }
 
 /** A person's relationship, date of birth and certificate in words, for the log and the card. */

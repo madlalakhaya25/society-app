@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.115.0] - 2026-12-28
+
+**The waiting period can become three months, from a day a super admin sets.** The owner's rule change of 28 December 2026. Until the day is saved nothing changes: everyone waits 30 days.
+
+### Added
+- **"Three months instead of 30 days"** under More, Society settings, Waiting period: the day it starts. The owner's date, 1 January 2027, is filled in as a suggestion. A super admin saves it with a
+  reason and a different full admin approves it, best the day before.
+- From that day the wait is **three calendar months** for new people on a family list, new members, members who come back (with their whole family) and the same person on a second member's list. Added on
+  5 January: supported from 5 April. If the month has no such day, it is the last day of that month.
+- Before that day the rules, Help, Join and "I want to leave" say both: 30 days now, and three months from the date. From that day they say three months. Join also says that a new member pays
+  contributions while they wait.
+
+### Not changed
+- Everyone whose wait counts from a day before the date keeps 30 days, so their "Supported from" date does not move. Somebody added earlier on the day itself, before it is approved, does move to three months. A day asked for earlier, once a super admin has verified it, counts as before.
+- A parent's own baby added within 60 days of birth still does not wait. A baby moved between lists, at most 2 new people in 12 months, the first family list and the 72-hour gap after a hold stay the same.
+
+### Safety
+- The day must be today or later, also when it is approved, and cannot be changed or cleared once it has come. An addition counts from the day it is approved, so approve the ones waiting before that day.
+- One place works out the length of the wait, for the server and both sites, and a test checks that nothing goes around it.
+- The rules with three months are a new version (2026-12-28). Members are **not** asked to accept them by themselves: a super admin asks, under More, Privacy and rules, once the day is saved.
+- The new words are in isiZulu, isiXhosa, Sesotho and Setswana as a draft: a mother-tongue reader has not checked them yet.
+
 ## [2.114.0] - 2026-12-28
 
 **Buttons are soft squares with a fine thread of gold beads** (the owner, 28 December 2026). Members and admins see a new shape: no word, rule or money changed.

@@ -29,6 +29,18 @@ const RULES_VERSION = RULES_VERSIONS[RULES_VERSIONS.length - 1];
 const RULES_HASH = '009177062fb9fedd';
 /** The day the rules box says the waiting period applies from ("This applies from 30 November 2026"): society.waitFrom should match. */
 const RULES_WAIT_FROM = '2026-11-30';
+/**
+ * 2.115.0: once a super admin gives the three months a date (society.wait3From), the member page fills it into the box (waitwords.js),
+ * and those are the rules of waiting.RULES_THREE, a version of its own. Its hash is kept as RULES_HASH is: the same test, the same rule.
+ * The next new date in RULES_VERSIONS must be later than RULES_THREE, and set waiting.RULES_BEFORE_THREE to it.
+ */
+const RULES_THREE_HASH = '9f71cf0729f2946f';
+/** The version of the rules the member page shows this society's members now, and what is new in it. */
+function rulesNow(society) {
+  const three = waiting.threeOn(society);
+  return three ? { version: waiting.RULES_THREE, isNew: `New since the rules of ${RULES_VERSION}: the waiting period is three months, not 30 days, for people added to a family list, new members, members who come back and the same person on a second list, when that is on or after ${three}. Everyone from before that day keeps 30 days. New members pay contributions during the wait too.` }
+    : { version: RULES_VERSION, isNew: RULES_NEW };
+}
 /** What is new in RULES_VERSION, in one line for the super admin who asks members to accept it (More > Privacy and rules). */
 const RULES_NEW = 'New since the first rules (2026-11-27): the waiting period (30 days for new people on a family list and for new members, from 30 November 2026; the same person on a second list waits 30 days from its own date; at most 2 new people in any 12 months; a parent’s own baby added within 60 days of birth, with the birth certificate, does not wait), holds and the 72-hour gap. Gone: the lines about a reminder, a final notice, removal and 24 months, and that money left over is used to run the group.';
 
@@ -38,7 +50,7 @@ const RULES_NEW = 'New since the first rules (2026-11-27): the waiting period (3
  * than the society's) has accepted; before, only the society's exact version counted.
  */
 function rulesAccepted(member, society) {
-  const want = society.rulesVersion;
+  const want = waiting.rulesWant(society);
   if (!want) return true;
   const v = String((member.rules && member.rules.version) || '');
   return v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want);
@@ -61,10 +73,10 @@ function popiaOk(member, society) {
  * member is asked to open the app again.
  */
 function rulesSeen(sent, society) {
-  const want = society.rulesVersion || null;
+  const want = waiting.rulesWant(society);
   if (!want) return null;
   const v = String(sent || '');
-  if (!RULES_VERSIONS.includes(v)) return want;
+  if (!RULES_VERSIONS.includes(v) && v !== waiting.RULES_THREE) return want;
   return v === want || v > want ? v : 'old';
 }
 
@@ -925,17 +937,17 @@ function waitReview(person, dod, society, ok, no, warn = []) {
   const start = waiting.waitOn(society);
   if (!start) return;
   person = waiting.entryOn(person, dod); // a return after the death does not count for it
-  const w = waiting.waitFor(person, start), stop = waiting.waitStop(person, dod, start);
+  const w = waiting.waitFor(person, society), stop = waiting.waitStop(person, dod, society), long = waiting.waitLong(w.three);
   const main = person.id === 'main', added = main && !person.kin ? (person.rejoined ? 'came back on' : 'joined on') : 'added on'; // kin: took over, their own date on the list
   // 2.21.1: the wait counts from the day the member asked, once a super admin verified it (waiting.countedDay).
   const asked = w.asked ? `asked on ${w.counted} (verified by super admin), ` : '';
   // The same person on another member's list (the owner, 13 December): this listing waits from its own date; the other is unchanged.
-  const also = w.also && w.counted >= start ? ` Also on another member's list (since ${person.alsoOn.since}): this listing waits ${waiting.WAIT_DAYS} days from its own date.` : '';
+  const also = w.also && w.counted >= start ? ` Also on another member's list (since ${person.alsoOn.since}): this listing waits ${long} from its own date.` : '';
   // The member left and came back (the owner, 23 December): the whole family waits again.
   if (w.back) {
-    if (stop) no(`Waiting period: the member came back on ${w.back}, so the whole family waits again: supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that`);
+    if (stop) no(`Waiting period: the member came back on ${w.back}, so the whole family waits again: supported from ${stop} (${long}). The date of death is before that`);
     else ok.push(`Waiting period passed: the member came back on ${w.back}, supported from ${w.from}`);
-  } else if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${asked}${added} ${w.listed}, supported from ${stop} (${waiting.WAIT_DAYS} days). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
+  } else if (stop) no(`Waiting period: ${main ? 'the main member ' : ''}${asked}${added} ${w.listed}, supported from ${stop} (${long}). The date of death is before that${also ? '.' + also.replace(/\.$/, '') : ''}`);
   else if (also && w.waits) ok.push(`Waiting period passed: supported from ${w.from}.${also}`);
   else if (w.newborn && w.counted >= start) ok.push(`No waiting period: a parent added their baby within ${waiting.NEWBORN_DAYS} days of birth (born ${person.born})`);
   else if (w.waits) ok.push(`Waiting period passed: supported from ${w.from}`);
@@ -1815,4 +1827,4 @@ export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'evening',
 export const LOADERS = ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine', 'circle', 'gold', 'motto'];
 export const DEFAULT_LOADER = 'beads';
 export { ownLineTopUps, amountStop, coveredTo, bankStop, noLineStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { CHECK_AGAIN_TEXT, hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proposalTopUpBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, helpsOf, helpTotal, helpsGiven, helpWords, MAX_ADVANCE, allocate, keepsRound, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };
+export { CHECK_AGAIN_TEXT, hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, RULES_THREE_HASH, rulesNow, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proposalTopUpBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, helpsOf, helpTotal, helpsGiven, helpWords, MAX_ADVANCE, allocate, keepsRound, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };

@@ -4,7 +4,7 @@
 // Beyond a full admin, a super admin can:
 //   - view any member's page as the member sees it, read only (every open is logged; app.js refuses every change in that view)
 //   - correct a payment's paid date, move a bank statement line to the right payment, add or replace the proof of any payment
-//   - set the day the waiting period starts (2.21.0, adminSetWaitFrom)
+//   - set the day the waiting period starts (2.21.0, adminSetWaitFrom), and the day it becomes three months (2.115.0, adminSetWait3From)
 //   - ask every member to accept the updated rules (2.27.0, adminSetRulesVersion)
 //   - switch "Super admin confirms alone" on or off (2.89.0, adminSetSuperAlone; alone.js)
 //   - switch "Who confirms payments" (2.103.0, adminSetConfirmBy; confirmby.js)
@@ -385,18 +385,55 @@ export async function setWaitFrom(sid, admin, society, { waitFrom }) {
   const day = waitDay(society, waitFrom);
   const was = waiting.waitOn(society) || null;
   await db().doc(`societies/${sid}`).set({ waitFrom: day || null, waitSet: { by: admin.name, email: admin.email, at: new Date(), was } }, { merge: true });
-  // People added since the start date who are also on another member's list are marked first (their listing waits 30 days and
+  // People added since the start date who are also on another member's list are marked first (their listing waits and
   // gets no newborn exemption), so the open requests are checked with the marks.
   const also = day ? await markAlsoListed(sid, day) : 0;
-  const marked = await markOpenRequests(sid, day);
+  const marked = await markOpenRequests(sid, { ...society, waitFrom: day });
   await log(sid, admin, day ? 'Set the start of the waiting period' : 'Cleared the start of the waiting period',
-    `${day ? `People added on or after ${day} are supported ${waiting.WAIT_DAYS} days after they are added.` : 'Nobody waits.'}${was ? ` It was ${was}.` : ''} Open support requests in the waiting period: ${marked}.${also ? ` Also on another member's list (marked): ${also}.` : ''}`);
+    `${day ? `People added on or after ${day} are supported ${waiting.WAIT_DAYS} days after they are added${waiting.threeOn({ ...society, waitFrom: day }) ? ` (three months from ${waiting.threeOn({ ...society, waitFrom: day })})` : ''}.` : 'Nobody waits.'}${was ? ` It was ${was}.` : ''} Open support requests in the waiting period: ${marked}.${also ? ` Also on another member's list (marked): ${also}.` : ''}`);
   return { ok: true, waitFrom: day || null, marked, also };
 }
 
 /**
- * Ask every member to accept the updated rules (2.27.0, More > Privacy and rules, super admins only): saves rules.RULES_VERSION, the
- * version of the rules box the member page shows now, as society.rulesVersion. Every active member who has not accepted these rules
+ * The day the waiting period becomes three months instead of 30 days (2.115.0, the owner, 28 December 2026): society.wait3From. The same
+ * safeguards as the start of the waiting period: a super admin asks, a different full admin approves, a reason, the log (wait3Set: who,
+ * when, what it was). Today or later, checked again when it is approved, so nobody from before that day is changed (somebody
+ * added earlier on the day itself, before the approval, moves to three months: best approved the day before); once that day has come it cannot be moved or cleared for the same reason. The waiting period itself must be on. Until it is saved nothing changes.
+ */
+export const adminSetWait3From = onCall(async (req) => {
+  const { sid, wait3From, reason } = req.data || {};
+  const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can set when the three months start.');
+  const day = wait3Day(society, wait3From);
+  return askFix(sid, admin, { kind: 'wait3From', data: { wait3From: day }, key: 'society', reason: reason || `${day ? 'Set' : 'Clear'} the start of the three months`,
+    summary: `Waiting period of three months: ${society.wait3From || 'none'} to ${day || 'none (30 days stays)'}` });
+});
+registerFix('wait3From', { label: 'Change when the waiting period becomes three months', run: (sid, admin, society, d) => setWait3From(sid, admin, society, d) });
+
+/** The day asked for, checked ('' clears it). */
+function wait3Day(society, v) {
+  const day = String(v || '').trim(), on = waiting.waitOn(society), was = waiting.isDay(society.wait3From) ? society.wait3From : '', now = waiting.today();
+  if (!on) fail('Set the start of the waiting period first.');
+  if (day === was) fail(day ? `The three months already start on ${day}.` : 'The three months have no start date to clear.');
+  if (was && was <= now) fail(`The three months started on ${was} and people have been told their dates, so this cannot be changed.`);
+  const ceiling = waiting.addDays(now, 365);
+  if (day && (!waiting.isDay(day) || day < now || day < on || day > ceiling)) fail(`Choose a date from ${on > now ? on : now} to ${ceiling}. An earlier day would change dates people were already told.`);
+  return day;
+}
+
+/** Save it, once approved, and check the open support requests again (someone added today, when the day is today). */
+export async function setWait3From(sid, admin, society, { wait3From }) {
+  const day = wait3Day(society, wait3From), was = society.wait3From || null;
+  await db().doc(`societies/${sid}`).set({ wait3From: day || null, wait3Set: { by: admin.name, email: admin.email, at: new Date(), was } }, { merge: true });
+  const marked = await markOpenRequests(sid, { ...society, wait3From: day });
+  await log(sid, admin, day ? 'Set the start of the three months’ waiting' : 'Cleared the start of the three months’ waiting',
+    `${day ? `A wait that counts from ${day} or later is three months; before that day it stays ${waiting.WAIT_DAYS} days.` : `The wait stays ${waiting.WAIT_DAYS} days.`}${was ? ` It was ${was}.` : ''} Open support requests in the waiting period: ${marked}.`);
+  return { ok: true, wait3From: day || null, marked };
+}
+
+/**
+ * Ask every member to accept the updated rules (2.27.0, More > Privacy and rules, super admins only): saves rules.rulesNow, the
+ * version of the rules box the member page shows now (2.115.0: another one once the three months have a date), as society.rulesVersion. Every active member who has not accepted these rules
  * (or newer ones) then sees the rules and privacy screen at their next visit and ticks the rules again, as the app has done since
  * 1.23.0. 2.28.0: a member who already accepted the rules the page shows (rules.rulesSeen) is not asked again. Nothing is sent and no member record
  * changes. Only that one version can be saved, so the version always names rules the member page really shows; saving it again
@@ -406,7 +443,7 @@ export const adminSetRulesVersion = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can ask members to accept the updated rules.');
-  const was = society.rulesVersion || null, now = rules.RULES_VERSION;
+  const was = society.rulesVersion || null, now = rules.rulesNow(society).version;
   if (was === now) return { ok: true, rulesVersion: now, same: true };
   await db().doc(`societies/${sid}`).set({ rulesVersion: now, rulesSet: { by: admin.name, email: admin.email, at: new Date(), was } }, { merge: true });
   await log(sid, admin, 'Asked members to accept the updated rules', `Rules version ${now}${was ? ` (it was ${was})` : ''}. Every active member who has not accepted these rules yet is asked at their next visit.`);
@@ -417,7 +454,7 @@ export const adminSetRulesVersion = onCall(async (req) => {
  * Mark the open support requests whose death falls in the waiting period (waitBlock: { from, listed }), and clear the mark where it
  * no longer applies. Only requests waiting for a check or on hold that were never approved. Returns how many are marked.
  */
-export async function markOpenRequests(sid, waitFrom) {
+export async function markOpenRequests(sid, society) {
   const open = (await db().collection(`societies/${sid}/requests`).where('status', 'in', ['pending', 'disputed']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data())
     .filter((r) => r && r.no && !r.approvedAt && !r.callId);
   const bps = [...new Set(open.map((r) => r.bp))];
@@ -426,9 +463,9 @@ export async function markOpenRequests(sid, waitFrom) {
   for (const r of open) {
     // A main member who joined (or came back) on or after the start date waits too (mainEntry: the later of the two dates).
     const person = r.personId === 'main' ? (members[r.bp] ? waiting.mainEntry(members[r.bp], r.dateOfDeath) : null) : ((members[r.bp] || {}).family || []).find((p) => p.id === r.personId);
-    const from = person ? waiting.waitStop(person, r.dateOfDeath, waitFrom) : '';
+    const from = person ? waiting.waitStop(person, r.dateOfDeath, society) : '';
     if (from) n += 1;
-    const back = from && (person.rejoined ? waiting.dayOf(person.addedAt) : waiting.waitFor(waiting.entryOn(person, r.dateOfDeath), waitFrom).back);
+    const back = from && (person.rejoined ? waiting.dayOf(person.addedAt) : waiting.waitFor(waiting.entryOn(person, r.dateOfDeath), society).back);
     if (from || r.waitBlock) await db().doc(`societies/${sid}/requests/${r.no}`).update({ waitBlock: from ? { from, listed: waiting.dayOf(person.addedAt), ...(back ? { back } : {}), at: new Date() } : null });
   }
   return n;
@@ -496,8 +533,7 @@ export async function fixAsked(sid, admin, society, { bp: B, personId, day, how,
     log(sid, admin, 'Fixed the date a person was asked for', `${B}: ${p.name}. Asked on: ${was} -> ${day} (${how}), verified by ${admin.name}. Proof: ${why}${pic ? ' (picture added)' : ''}. Added on ${listed}; the waiting period counts from ${counted}.`, tx);
   });
   // Open support requests: a death that is no longer (or is now) in the waiting period is marked again.
-  const start = waiting.waitOn(society);
-  const marked = start ? await markOpenRequests(sid, start) : 0;
+  const marked = waiting.waitOn(society) ? await markOpenRequests(sid, society) : 0;
   return { ok: true, name, counted, before, marked };
 }
 

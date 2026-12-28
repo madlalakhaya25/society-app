@@ -180,10 +180,11 @@ function hideForMember(p, data, token) {
   // own (2.79.0): this contribution is for their own family, so "Your own beads" leaves it out. Never whose any other one is.
   if (p[2] === 'calls') return { ...Object.fromEntries(MEMBER_CALL_FIELDS.filter((k) => k in data).map((k) => [k, data[k]])), ...(data.stopped ? { stopped: true } : {}),
     ...(data.bp && token && data.bp === token.bp ? { own: true } : {}) };
-  // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it. rulesSet
+  // waitSet (2.21.0): which admin set the start of the waiting period. Members see the date (waitFrom), not who set it
+  // (2.115.0: the same for the three months, wait3Set and wait3From). rulesSet
   // (2.27.0): the same for the rules version (rulesVersion is still sent: the member page needs it).
   // 2.29.0: nor the admins' pending or recent changes, or who approves payouts (noEmails then takes out any email left).
-  if (p.length === 2) { const { owners, migrators, waitSet, rulesSet, pendingChange, recentChange, cashFees, confirmBy, confirmBySet, payoutApprovers, superAlone, ...rest } = data; return rest; } // 2.89.0: superAlone (how the admins work), 2.103.0: confirmBy; 2.100.0: cashFees
+  if (p.length === 2) { const { owners, migrators, waitSet, wait3Set, rulesSet, pendingChange, recentChange, cashFees, confirmBy, confirmBySet, payoutApprovers, superAlone, ...rest } = data; return rest; } // 2.89.0: superAlone (how the admins work), 2.103.0: confirmBy; 2.100.0: cashFees
   if (p[2] === 'payments') return memberPayment(data);
   // 2.21.0: a baby moved from another member's list keeps where it came from (movedFrom) for the admins; members see the dates, never
   // the other member's BP number or entry. 2.21.1: nor who verified the day a person was asked for, or the proof.

@@ -17,7 +17,7 @@ import { REASONS, reasonHtml, reasonPicked, reasonEl } from './reasons.js';
 import { claimState, claimLook, msOf, TOUCH_IDLE_MIN, cardBlock, stuckWith, overrideTopUp, amountStop, withdrawBlock, WITHDRAW_MIN } from './claim.js';
 import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem } from './propwait.js'; // 2.85.2
 import { nameWords } from './names.js';
-import { waitOn, newbornNoWait, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+import { waitOn, newbornNoWait, threeOn, isThree, waitLong, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
 import { changeCard, alsoRows, sameNameRows, noWaitNow } from './famchange.js';
 import { planHtml, sourceText, topUpCardHtml } from './record.js';
 import { S, $, full, superAdmin, aloneNow, confirmOff } from './state.js';
@@ -948,7 +948,7 @@ function waitKv(x) {
   const today = new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10);
   const early = p.askedOn && p.askedOn < today ? [['Counted from', 'The day of approval. The earlier day asked counts only after a super admin checks the proof (Super admin on the member page).']] : [];
   const soon = noWaitNow(x);
-  return [...asked, ...early, ...alsoRows(x, S.soc), ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `Supported ${WAIT_DAYS} days after approval`],
+  return [...asked, ...early, ...alsoRows(x, S.soc), ['Waiting period', soon ? `None: a parent adds their baby within ${NEWBORN_DAYS} days of birth` : `Supported ${waitLong(isThree(today, S.soc))} after approval${threeOn(S.soc) > today ? `, or three months when approved on or after ${fmtDate(threeOn(S.soc))}` : ''}`],
     ...(x.firstList ? [['First family list', `Not counted in the limit of ${MAX_NEW} new people in 12 months`]] : []),
     ...(x.overLimit ? [['Over the limit', `New person number ${x.overLimit.n} in 12 months (the limit is ${MAX_NEW}). Why: ${x.overLimit.reason}`, 'kvbad']] : [])];
 }

@@ -19,9 +19,14 @@ slips, the month it was paid): the app does not delete them; the owner has a one
 28 Dec 2026**, who saw all twelve before it went live), and money seen in the bank after a copy is undone (`banked.creditUse`): family payout caps can go up and helpers can get money back at a nightly run.
 To do: a mother-tongue reader for the two new sentences.
 2.113.0 (#412): the signs on messages are beads (`beads.js SIGNS`, `beadSign`, `signMask`; the masks `--ib-*` in `theme.css`). A new sign is a line in `SIGNS`.
-2.114.0: buttons are soft squares (`--r-btn` 14px), with a fine thread of gold beads on the big filled one (`theme.css` `--btn-bead`; `.nobead` turns it off). It fills while
+2.114.0 (#413, live): buttons are soft squares (`--r-btn` 14px), with a fine thread of gold beads on the big filled one (`theme.css` `--btn-bead`; `.nobead` turns it off). It fills while
 sending (`ui.js` `pressWait`, called by `busy()`); after 4 seconds the usual loader shows.
-**Three months' waiting instead of 30 days** (the owner, 28 Dec 2026; he says the members agreed): being built. It needs the start date from him; people added before that day keep their 30 days.
+2.115.0 (**the owner's decision of 28 Dec 2026**): three calendar months' waiting instead of 30 days, for waits that count from `society.wait3From` (`waiting.js waitEnd`, the one place; the words:
+`waitwords.js`). Unset: nothing changes. **To do by the owner, before 1 January 2027:** a super admin saves 1 January 2027 (More, Society settings, Waiting period; it is filled in) and a different full admin
+approves it, best by 31 December; approve the family additions waiting in To do first (they count from approval). Then, if wanted, ask members to accept the rules of 2026-12-28 (More, Privacy and rules).
+Not done: the how-to videos and `tests/demos/record.cjs` still say 30 days, and a mother-tongue reader for the new texts.
+The owner said yes (28 Dec 2026) to asking members to accept the new rules, after the date is saved: a super admin taps it.
+**Being built (2.116.0, the owner's yes of 28 Dec 2026):** stages as beads: a member's payments, the family's request (calm blue), and paying a family (admins, a bead that fills half per yes).
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
