@@ -331,3 +331,24 @@ export async function watchUpdate(ready) {
   let at = Date.now();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - at > 36e5) { at = Date.now(); reg.update().catch(() => {}); } });
 }
+
+/* ---------- 2.114.0: the main button shows the waiting (theme.css .sending) ---------- */
+const MAIN_BTN = '.btn:not(.btn2,.alt,.bad,.sm,.wa,.wagreen,.ok,[disabled])';
+/** How long the button waits alone; after that the usual loader shows, with its words. */
+export const ALONE_MS = 4000;
+let pressed = null, waitTick = 0;
+if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('click', (e) => { const b = e.target.closest ? e.target.closest('button,a,summary') : null; pressed = b && b.matches(MAIN_BTN) ? { b, at: Date.now() } : null; }, true);
+const seen = (b) => b.isConnected && b.offsetParent !== null && getComputedStyle(b).getPropertyValue('--btn-bead').trim() !== 'transparent';
+function endPress(ld) { clearInterval(waitTick); waitTick = 0; ld.classList.remove('onbtn'); document.querySelectorAll('.btn.sending').forEach((b) => b.classList.remove('sending')); }
+/**
+ * Called by busy() on both sites, after the loader is shown or hidden. When the wait began with a tap on a main button that is still on the
+ * page, its beads fill and the loader stays unseen (it still stops taps); without one, or when it takes long, the loader shows as always.
+ */
+export function pressWait(on) {
+  const ld = document.getElementById('loader');
+  if (!on) { pressed = null; return endPress(ld); }
+  if (waitTick || !pressed || Date.now() - pressed.at > ALONE_MS || !seen(pressed.b)) return;
+  const { b } = pressed, from = Date.now(); pressed = null;
+  b.classList.add('sending'); ld.classList.add('onbtn');
+  waitTick = setInterval(() => { if (Date.now() - from > ALONE_MS || !seen(b)) endPress(ld); }, 150);
+}

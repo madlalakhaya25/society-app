@@ -57,7 +57,7 @@ export async function todoView(tab, at) {
   if (!S.tab) { S.filter = ''; return rowsView(); } // as Home did, the first screen clears the Find filter
   const label = TODO_ROWS.find((r) => r[0] === S.tab)[1];
   view(`<section>${back()}<h1>${esc(label)}</h1>
-    <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist">${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
+    <div id="thanksbox" aria-live="polite"></div><div id="todopre"></div><div id="todolist"${S.tab === 'requests' ? ' class="nobead"' : ''}>${loading()}</div><div id="todopost"></div><div id="todonext"></div></section>`);
   S.cur = 'todo';
   if (S.tab === 'payments') S.keep = () => ({ pay: ((S.todo.payments || [])[S.sel] || {}).no });
   const here = stillHere();
@@ -85,7 +85,7 @@ export function openPay(no) { foldSave('p:' + no, true); S.payAt = no; }
  */
 export async function toPayView() {
   view(`<section>${back('calls', 'Money')}<h1>Families to pay</h1>
-    <div id="thanksbox" aria-live="polite"></div><div id="todolist">${loading()}</div></section>`);
+    <div id="thanksbox" aria-live="polite"></div><div id="todolist" class="nobead">${loading()}</div></section>`);
   S.cur = 'todo'; S.tab = 'topay'; S.at = ''; if (!S.was) freshPane(S.tab);
   const here = stillHere(), bad = await Promise.all([loadTodo(), loadFinished()]).then(() => null, (e) => e);
   if (bad) { if (here()) readFailed($('todolist'), bad, toPayView); return; }

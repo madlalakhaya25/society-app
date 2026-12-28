@@ -3,7 +3,7 @@
 // member's own data.
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
-import { applyLook, setSocietyLook, setSocietyLoader, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate, clearStop, showFail, failKind, FAIL_WORDS } from './ui.js';
+import { pressWait, applyLook, setSocietyLook, setSocietyLoader, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate, clearStop, showFail, failKind, FAIL_WORDS } from './ui.js';
 import { fmtDay, fmtMonth, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
 import { planFor, keepsRound, defaultItems, quickSteps, stillOwed, helpCounts, topUpWords } from './money.js';
@@ -74,7 +74,7 @@ let SOC = null, ME = null, NEXT = 'home';
 
 /* ---------- small helpers ---------- */
 let ldN = 0;
-function busy(on, text) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = text || 'Loading…'; $('loader').classList.toggle('hide', !ldN); }
+function busy(on, text) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = text || 'Loading…'; $('loader').classList.toggle('hide', !ldN); pressWait(ldN > 0); }
 async function run(name, data, text) {
   busy(true, text);
   try { return await call(name, data); }

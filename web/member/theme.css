@@ -29,6 +29,8 @@
   --accent:var(--gold);--tic-bg:var(--goldtint);--stat:var(--navy);
   /* filled things (buttons, the main tile, a chosen option): navy with white words; silver-blue with navy words in Night sky */
   --fill:#002F57;--fill-ink:#fff;--fill-press:#001F3A;--fill-sub:#A7D0ED;--main-tic:#CC842C;--main-tic-ink:#002F57;--fill-badge:#EBB963;--fill-badge-ink:#002F57;
+  /* the beads on the main button (2.114.0) */
+  --btn-bead:#EBB963;--btn-dim:rgba(0,0,0,.22);
   --btn:var(--fill);--btn-ink:var(--fill-ink);--btn-press:var(--fill-press);
   /* always dark, in every look (undo bar, picture viewer): white words on deep navy */
   --deep:#002F57;--deep2:#001F3A;--ok-fill:#146C3C;--deep-line:transparent;--alarm:#8A1C12;
@@ -53,9 +55,9 @@
   --fs-num:30px;--fs-h1:24px;--fs-h2:20px;--fs-big:18px;--fs-body:16px;--fs-small:14px;
   /* typing boxes and drop-downs: one style everywhere (2.14.0) */
   --h-field:52px;--bw-field:2px;
-  /* buttons (2.13.0): every button you press is fully round, in two heights (big 52px, small 44px), with the same 2px border and
-     the same bold words. Cards, boxes, inputs and notes keep the soft corners above, so a button always looks like a button. */
-  --r-btn:999px;--h-btn:52px;--h-btn-s:44px;--bw-btn:2px;--fw-btn:700;
+  /* buttons (2.13.0): every button you press has the same shape, in two heights (big 52px, small 44px), with the same 2px border and the
+     same bold words. 2.114.0 (the owner, 28 Dec 2026): a soft square like the cards, no longer fully round. */
+  --r-btn:14px;--h-btn:52px;--h-btn-s:44px;--bw-btn:2px;--fw-btn:700;
   /* movement: quick and gentle; switched off for people who ask their phone for less motion */
   --ease:cubic-bezier(.2,.8,.2,1);--t-press:150ms;--t-view:220ms;
   --bead-h:10px;
@@ -177,6 +179,7 @@
   --head-ink:#fff;--head-sub:#C9D0F0;
 }
 :root[data-look="ember"]{
+  --btn-bead:#5C3E0B;
   /* Night ember (2.63.0): a second dark look beside Night sky. Near-black instead of blue, cards lifted by a lighter surface (no
      shadows), warm gold buttons with dark words and warm headings, a soft header with a few gold stars. */
   color-scheme:dark;
@@ -206,6 +209,7 @@
   --tl-hold:#D29A4C;--tl-gap:#6E5A35;--tl-gap2:#8A7040;--tl-back:#4FAE78;
 }
 :root[data-look="clear"]{
+  --btn-bead:transparent;
   /* Big and clear (2.63.0), for older members and bright sunlight: black words on white, thick dark lines, bigger writing and taller
      buttons (58px), underlined links, no patterns. Only sizes grow; the spacing steps stay. It is a look, not the "Bigger writing"
      setting: a phone can have both. */
@@ -611,3 +615,17 @@ details.acc-in[open]>:not(summary){animation:accin var(--t-view) var(--ease)}
   :where(:root:not([data-look="clear"])) .empty .eic.ok{animation:lk-settle .42s var(--ease) both}
 }
 /* ---------- warm look: end ---------- */
+
+/* 2.114.0, the thread on the main button (the owner, 28 Dec 2026): a fine line of small gold beads just inside the edge of a big filled
+   button. While what it was tapped for is being sent, the beads light one by one (ui.js pressWait). Never on the outlined, small, red or
+   WhatsApp buttons, on a button that is off, on a grieving family's screens, the admins' support requests (.nobead) or in "Big and clear". */
+body.quiet,#v-report,#ok-icon.calm~*,.nobead{--btn-bead:transparent}
+@property --fillup{syntax:'<angle>';inherits:false;initial-value:360deg}
+.btn:not(.btn2,.alt,.bad,.sm,.wa,.wagreen,.ok,[disabled]){position:relative}
+.btn:not(.btn2,.alt,.bad,.sm,.wa,.wagreen,.ok,[disabled])::before{content:'';position:absolute;inset:3px;border:1.5px dotted var(--btn-bead);border-radius:calc(var(--r-btn) - 5px);opacity:.72;pointer-events:none}
+.btn.sending::before{opacity:1;--fillup:0deg;-webkit-mask:conic-gradient(black var(--fillup),var(--btn-dim) 0);mask:conic-gradient(black var(--fillup),var(--btn-dim) 0);animation:fillup 4s cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes fillup{from{--fillup:0deg}to{--fillup:330deg}}
+@media (prefers-reduced-motion:reduce){.btn.sending::before{animation:none;--fillup:180deg}}
+/* The loader while a button shows the waiting: it still stops every tap and still says its words to a screen reader, but is not seen. */
+#loader.onbtn{background:transparent}
+#loader.onbtn .ldbox{opacity:0}

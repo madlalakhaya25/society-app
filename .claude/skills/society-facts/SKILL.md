@@ -312,6 +312,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   outline, over a soft filled shape, with a few gold beads. Never the old square grid of beads. The muted candle stays quiet (blue and gold).
 - The signs on messages (done, caution, error, sent, no signal) are beads on a thread too (2.113.0, **the owner, 28 Dec 2026**). A grieving
   family's screens keep the plain signs.
+- Buttons are soft squares; the big filled one has a fine thread of small gold beads that fills while it sends (2.114.0, **the owner, 28 Dec
+  2026**). Never on a grieving family's screens or the admins' support requests and Families to pay.
 - **Helper bead** (2.112.0, **the owner, 28 Dec 2026**): a gold bead with two hands in "Your own beads" for each month a member gave help to finish in. Only they see it, under "All paid".
   They keep it when the money comes back. Never say an amount, how many helpers there are, or who has one.
 - **Never on** money rows, forms, warnings, deaths, families, name holds, on hold or rejections.

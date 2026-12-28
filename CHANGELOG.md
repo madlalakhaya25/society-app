@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.114.0] - 2026-12-28
+
+**Buttons are soft squares with a fine thread of gold beads** (the owner, 28 December 2026). Members and admins see a new shape: no word, rule or money changed.
+
+### Changed
+- **Every button has soft corners like the cards**, no longer fully round.
+- **The big filled button has a fine line of small gold beads** just inside its edge. The outlined, small, red and WhatsApp buttons stay plain, and so does "Big and clear".
+- **The beads fill while it sends.** After a tap on that button its beads light one by one in place of the loading picture. The page still takes no second tap, and after 4 seconds the loading
+  picture shows with its words, as before.
+- **No beads around a death**: the quiet Home, Report a death, the message after it, and the admins' support requests and Families to pay keep plain buttons.
+
 ## [2.113.0] - 2026-12-28
 
 **The signs on messages are beads on a thread** (the owner, 28 December 2026). Members and admins see new drawings only: no word, colour, rule or time changed.
