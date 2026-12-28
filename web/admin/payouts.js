@@ -8,7 +8,7 @@
 // 2.20.1: nothing is kept back on the early parts; R500 is held back from the final part and released as one last payment once no
 // payment for the contribution was undone or rejected for 7 days after collection ended (S.held: those dates, from the server).
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
-import { S, $, full } from './state.js';
+import { S, $, full, superAdmin } from './state.js';
 import { run, toast, kv, collectedNow, twoStep, sentToSecond, pageCheck } from './shell.js';
 import { boostShown } from './cards.js';
 import { reopenRequests } from './todo.js';
@@ -18,6 +18,7 @@ import { reasonHtml } from './reasons.js';
 import { holderFits } from './names.js';
 import * as parts from './parts.js';
 import { seenStop, accountStop } from './moneystop.js';
+import { earlyMoreAsk } from './earlymore.js'; // 2.110.0
 
 /** Paying the family: filled in by one admin, approved by 2 of the approvers (2.42.0), then recorded with the bank reference. */
 export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
@@ -279,7 +280,7 @@ function boostHtml(x, i) {
       <p class="muted">Started by ${esc(b.by)}, ${esc(fmtWhen(b.at))}.${b.stopped ? ` Stopped by ${esc(b.stopped.by)}: ${esc(b.stopped.why)}.` : ''} What members gave is paid to the family with the next payment, only as far as it is seen in the bank.${open ? ' The release of the held amount waits until it closes.' : ''}</p>
       ${open && !b.stopped ? `${reasonHtml('pbsr' + i, 'stopHelp', { label: 'Why stop asking?', attrs: 'maxlength="200"' })}<button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
       ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}
-      ${b.state === 'open' && !b.stopped && x.bp !== S.me.bp ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="early">Use early help money now</button><p class="muted">Members who paid early help give their ask from it by themselves when this starts and every night. This does it now.</p>` : ''}</div>`;
+      ${b.state === 'open' && !b.stopped && x.bp !== S.me.bp ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="early">Use early help money now</button><p class="muted">Members who paid early help give their ask from it by themselves when this starts and every night. This does it now.</p>${superAdmin() ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="more">Add the left-over early help</button><p class="muted">Members who gave their ask and still have a little early help left. Tell them first; a different full admin approves it.</p>` : ''}` : ''}</div>`;
   }
   if (x.bp === S.me.bp) return '';
   const why = (all.why || {})[x.no]; // approved, money is missing, but it cannot start now: the server's reason
@@ -353,6 +354,7 @@ export async function payoutAct(d, t) {
     if (d.op === 'start') return twoStep(t, () => run('adminBoost', { op: 'start', no: x.no }, 'Saving…').then((r) => { delete (S.boostCheck || {})[x.no]; back2(`Started: ${r.asked} members are asked ${R(r.each)} each.${r.early && r.early.amount > 0 ? ` ${R(r.early.amount)} came from the early help of ${r.early.members} ${r.early.members === 1 ? 'member' : 'members'}.` : ''}`)(); }, err));
     if (d.op === 'back') return run('adminBoost', { op: 'back', no: x.no }, 'Saving…').then((r) => back2(r.added > 0 ? `${R(r.added)} given back to ${r.members} members.` : 'Nothing new to give back yet.', r.added > 0 ? 'done' : 'hint')(), err);
     if (d.op === 'early') return run('adminBoost', { op: 'early', no: x.no }, 'Saving…').then((r) => back2(r.amount > 0 ? `${R(r.amount)} given from the early help of ${r.members} ${r.members === 1 ? 'member' : 'members'}.` : 'No early help to use for this family now.', r.amount > 0 ? 'done' : 'hint')(), err);
+    if (d.op === 'more') return earlyMoreAsk(x.no, reopenRequests); // 2.110.0
     const why = $('pbsr' + i) ? $('pbsr' + i).value.trim() : '';
     if (!pageCheck([['pbsr' + i, 'reason', 'Choose why, or type it (it is kept in the log).']])) return;
     return twoStep(t, () => run('adminBoost', { op: 'stop', no: x.no, why }, 'Saving…').then(back2('Stopped. What members gave stays with the family.'), err));

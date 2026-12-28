@@ -48,6 +48,7 @@ const ACTIONS = {
   adminBoost: admin.adminBoost, // 2.55.0, help to finish (boost.js)
   memberBoost: admin.memberBoost, // 2.55.0: members see and give (boost.js)
   adminEarly: admin.adminEarly, adminEarlySuggest: admin.adminEarlySuggest, // 2.55.8, early help for Help to finish (early.js)
+  adminEarlyMore: admin.adminEarlyMore, // 2.110.0, add the left-over early help (earlymore.js)
   memberBuddy: buddy.memberBuddy, buddyInfo: buddy.buddyInfo, buddyPay: buddy.buddyPay, // 2.52.0 (buddy.js)
   adminPayLink: paylink.adminPayLink, payLinkInfo: paylink.payLinkInfo, payLinkPay: paylink.payLinkPay, // 2.81.0, each member's own pay link (paylink.js)
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,

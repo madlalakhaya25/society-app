@@ -16,6 +16,7 @@
 //   bookOut (adminmoneyout, 2.41.0: money out from the bank statement booked in the ledger: costs, bank charges, a bank fee on a payout)
 //   takeCredit (admindoubles, 2.55.1: credit taken off a member, added by mistake; one full admin did it at once from 2.34.0)
 //   earlyHelp, earlyBack (early.js, 2.55.8: part of a payment kept for Help to finish, and given back to money paid ahead)
+//   earlyMore (earlymore.js, 2.110.0: what is left over of early help added to the help members gave a family; a super admin asks)
 //   tieLines (adminbankgap, 2.56.0: likely bank line ties asked at once in Bank vs app; a tie is a note, no money moves)
 //   kinTakeover, kinUndo (kin.js: the next of kin becomes the main member after a death, and putting that back)
 //   leftUndo (leftundo.js: a member marked as left by mistake, undone as if they never left)
@@ -38,7 +39,7 @@
 import * as rules from './rules.js';
 import { onCall, fail, db } from './core.js';
 import { asAdmin, log, nextNo, notOwnBp } from './adminauth.js';
-import { isAlone, aloneFix, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
+import { isAlone, aloneFix, aloneMark, ownBps, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { confirmFixBlock } from './confirmby.js'; // 2.103.0
 import { LINE_FIXES, askedClosed } from './closemonth.js'; // 2.107.0: a closed month
 
@@ -85,6 +86,7 @@ export function fixOnce(tx, sid, admin) {
  * 2.76.0: and stopping a wrongly approved request before the first money is paid to the family (stopCall, callstop.js).
  * 2.85.0: and untying a bank line from money added by hand (untieHand, adminbanktools.js: the line can then be recorded as new money).
  * 2.109.0: and joining a bank line to money added by hand (joinHand, adminhandjoin.js: the line is then never recorded as new money).
+ * 2.110.0: and adding left-over early help to what members gave a family (earlyMore, earlymore.js: members' money, as earlyHelp).
  * 2.91.1: and undoing confirmed other money (undoOther, adminotherundo.js: the fund's money changes).
  * 2.101.0: and a joining fees group (joinFees, adminjoinfees.js: deposits and joining fees kept together, records only, like a tie).
  * 2.104.0: and reversing a payment (reversePayment, adminreverse.js: money and what it paid, as undoPayment).
@@ -92,7 +94,7 @@ export function fixOnce(tx, sid, admin) {
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'joinHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'earlyMore', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'joinHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -156,13 +158,14 @@ export async function waitingFixFor(sid, no) {
 
 /**
  * Who makes the fix when it is approved: the admin who asked (their email, so every rule about who did what still applies to
- * them), named with the admin who approved it ("Admin A, approved by Admin B") on the records and in the log.
+ * them), named with the admin who approved it ("Admin A, approved by Admin B") on the records and in the log. approverBps (2.110.0): the
+ * approver's own membership, for a fix about many members (earlyMore), which leaves that one out.
  */
 const doer = (f, approver) => ({ ...(rules.sameAdmin(approver.email, f.askedByEmail)
   // 2.34.0: a one-admin fix from before 2.34.0 approved by the admin who asked is simply theirs.
   ? { email: f.askedByEmail, name: String(f.askedBy || approver.name).slice(0, 80), role: 'full', super: !!f.askedSuper, bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }
   : { email: f.askedByEmail, name: `${f.askedBy}, approved by ${approver.name}`.slice(0, 80), role: 'full', super: !!f.askedSuper,
-    bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }), ...(f.askedHadBp ? { hadBp: f.askedHadBp } : {}), fix: f.no }); // fix: for fixOnce (2.55.13)
+    bp: f.askedBp || '', askedBy: f.askedBy, approvedBy: approver.name, approvedByEmail: approver.email }), ...(f.askedHadBp ? { hadBp: f.askedHadBp } : {}), approverBps: ownBps(approver), fix: f.no }); // fix: for fixOnce (2.55.13)
 
 /** Did this admin ask for this fix, and does it need a different admin? */
 const ownAsk = (f, admin) => (needsSecond(f.kind) || f.kind === 'undoCopies') && rules.sameAdmin(admin.email, f.askedByEmail);

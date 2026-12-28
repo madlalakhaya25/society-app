@@ -134,7 +134,10 @@ export function earlyGifts(log, no) {
   for (const c of log || []) {
     const [, pay] = /^Early help used: (P-\d+)$/.exec(c.reason) || [], [, id] = /^Help to finish: (L-\d+)$/.exec(c.reason) || [];
     if (pay && c.amount > 0) { used = used.filter((u) => u.at === at(c)).concat({ pay, amount: c.amount, at: at(c) }); continue; }
-    if (id && c.amount < 0 && !c.fromAhead) out.push(...used.filter((u) => u.pay === no && u.at === at(c)).map((u) => ({ no: id, amount: u.amount })));
+    if (id && c.amount < 0 && !c.fromAhead) for (const u of used.filter((x) => x.pay === no && x.at === at(c))) {
+      const had = out.find((g) => g.no === id); // 2.110.0: more of it given to the same family later is one amount
+      if (had) had.amount = Math.round((had.amount + u.amount) * 100) / 100; else out.push({ no: id, amount: u.amount });
+    }
     used = [];
   }
   return out;
