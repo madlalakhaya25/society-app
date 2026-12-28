@@ -219,8 +219,6 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .trk{margin:12px 0 4px;padding:12px 16px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);box-shadow:var(--shadow)}
 #v-pay .trk{margin:8px 0}
 #pay-mine{margin-top:24px}
-/* Report a death > Your requests: four steps, so the words are a little smaller */
-.steps4 .steps li{font-size:var(--fs-small);line-height:1.25}
 #rep-mine .hint{margin:8px 2px 16px}
 #rep-newh{margin-top:24px}
 /* Report a death: a bar that fills as the steps go by */
@@ -244,20 +242,6 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 #rep-people small{font-weight:500;font-size:var(--fs-small);color:var(--muted)}
 #hist-credit .sech{margin-top:24px}
 .trk .th{font-size:var(--fs-body);color:var(--muted)}
-.steps{display:flex;list-style:none;margin:12px 0 4px;padding:0}
-/* 2.55.14: each label keeps to its own step (isiZulu labels, and English on a 320 px phone, ran into each other) */
-.steps li{flex:1;min-width:0;position:relative;text-align:center;font-size:var(--fs-small);font-weight:700;color:var(--muted);padding:24px 2px 0;overflow-wrap:break-word;hyphens:auto}
-.steps li i{position:absolute;top:0;left:50%;width:20px;height:20px;margin-left:-8px;border-radius:50%;background:var(--line);z-index:1}
-.steps li::before{content:'';position:absolute;top:9px;left:-50%;right:50%;height:3px;background:var(--line)}
-.steps li:first-child::before{display:none}
-.steps li.done,.steps li.now{color:var(--navy)}
-.steps li.done i{background:var(--ok)}
-.steps li.now i{background:var(--accent);box-shadow:0 0 0 5px var(--tic-bg)}
-.steps li.done::before,.steps li.now::before{background:var(--ok)}
-/* A request on a name hold (2.18.0): "Checked" is held, with a gold "!", and the line up to it is done. */
-.steps li.held{color:var(--warn)}
-.steps li.held::before{background:var(--ok)}
-.steps li.held i{background:var(--gold);color:var(--deep2);font-style:normal;font-size:var(--fs-small);font-weight:800;line-height:20px;text-align:center}
 .trk .th .chip{margin-left:4px;vertical-align:middle}
 /* 2.97.0: how far a payment that was not accepted got (app.js notCounted), in the clear stop's white panel: a tick, a "!", an empty ring */
 .trk .hbin>.hline:first-child{margin-top:0}
@@ -369,18 +353,11 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
   header .t{font-size:18px}
   header .in{gap:8px;padding:12px 12px}
   header .hsign{padding:0 8px}
-  /* 2.55.14: a request's four steps one under the other on a phone, so every label is whole in any language (side by side, the
-     isiZulu labels, and English at 320 px, were broken in the middle of words or ran into each other) */
-  .steps4 .steps{flex-direction:column;gap:10px}
-  .steps4 .steps li{padding:0 0 0 32px;text-align:left;line-height:20px;overflow-wrap:normal}
-  .steps4 .steps li i{left:0;margin-left:0}
-  .steps4 .steps li::before{top:-10px;left:9px;right:auto;width:3px;height:10px}
     }
 /* Computers and bigger screens: wide.css (2.99.0). Here only what a phone must not show: the menu in the header, and the words that
    are for a computer. */
 .topnav,.on-pc,.on-side{display:none}
 @media (prefers-reduced-motion:no-preference){
-  .steps li.now i{animation:ldpulse 1.6s ease-in-out infinite}
   section.card:not(.hide){animation:vin var(--t-view) var(--ease)}
 }
 @media (prefers-reduced-motion:reduce){
@@ -566,19 +543,9 @@ small.code{font-weight:400;white-space:nowrap}
 .qcard p{margin:0 0 var(--s2)}
 .qcard .qwho{font-size:var(--fs-small);color:var(--muted);font-weight:700}
 .qcard .btn{margin-top:var(--s2)}
-.qsteps{list-style:none;margin:var(--s3) 0 var(--s2);padding:var(--s2) 0 0;border-top:1px solid var(--line)}
-.qsteps li{position:relative;display:flex;align-items:center;flex-wrap:wrap;column-gap:var(--s2);min-height:40px;padding-left:32px;color:var(--muted)}
-.qsteps li span{flex:1 1 auto}
-.qsteps li small{font-size:var(--fs-small);margin-left:auto}
-.qsteps li i{position:absolute;left:2px;top:12px;width:16px;height:16px;box-sizing:border-box;border-radius:50%;border:2px solid var(--border);background:var(--card);z-index:1;font-style:normal}
-.qsteps li::after{content:'';position:absolute;left:9px;top:28px;bottom:-12px;width:2px;background:var(--line)}
-.qsteps li:last-child::after{display:none}
-.qsteps li.done,.qsteps li.now,.qsteps li.held{color:var(--text)}
-.qsteps li.done i{background:var(--navy);border-color:var(--navy)}
-.qsteps li.done::after{background:var(--navy)}
-.qsteps li.now i{background:var(--gold2);border-color:var(--gold);box-shadow:0 0 0 4px var(--tic-bg)}
-.qsteps li.now span{font-weight:800;color:var(--navy)}
-.qsteps li.held i{background:var(--gold);border-color:var(--gold);color:var(--deep2);font-size:11px;font-weight:800;line-height:12px;text-align:center}
+.qcard .bsl.qsteps{max-width:none;margin:var(--s3) 0 var(--s2);padding:var(--s2) 0 0;border-top:1px solid var(--line)}
+/* 2.116.0: the muted candle beside the first request on Report a death */
+.trk .th.cdl{display:flex;align-items:center;gap:var(--s3)}.trk .th.cdl .beadsvg{flex:none;width:44px;height:44px}
 .qown{margin:0 0 var(--s4)}
 .qown p{margin:0 0 var(--s2)}
 .qown .st{font-size:var(--fs-body);font-weight:600;box-shadow:none}

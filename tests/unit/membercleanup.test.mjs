@@ -121,7 +121,7 @@ test('2.49.0: My details is four short rows; Pay has one row for past payments; 
   for (const id of ['me-oldcode', 'me-newcode2', 'b-me-code', 'me-id', 'b-me-id', 'me-big', 'lookpick', 'signout']) assert.ok(me.includes(`id="${id}"`), id);
   assert.ok(!/<details[^>]*open/.test(me), 'the rows start closed');
   assert.match(fn('paymentsBox'), /data-go="history"/);
-  assert.match(fn('renderHistory'), /trackCard\(newest\)/);
+  assert.match(fn('renderHistory'), /trackCard\(newest, calm\)/);
   assert.strictEqual((html.match(/>Back to start</g) || []).length, 1, 'only on the "received" screen, which has no Back at the top');
   assert.ok(!html.includes('<p class="prog">My details</p>') && !html.includes('<p class="prog">My family</p>') && !html.includes('<p class="prog">Join</p>'));
 });

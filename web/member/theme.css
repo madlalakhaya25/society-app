@@ -262,7 +262,7 @@ header img{box-shadow:0 0 0 2px var(--gold2),0 0 0 4px var(--deep)}
 /* On a small phone (320px): a status row puts its words under the label, and the payment steps keep whole words */
 :root[data-look="clear"] .ar{flex-wrap:wrap}
 :root[data-look="clear"] .ar b{flex:1 0 100%;text-align:left;margin:0;padding-left:40px}
-@media (max-width:359px){:root[data-look="clear"] .steps li{font-size:14px}}
+@media (max-width:359px){:root[data-look="clear"] .bst li{font-size:14px}}
 /* Hero, chips and fact boxes */
 .hero{position:relative;overflow:hidden;background:var(--hero);color:var(--hero-ink);border-radius:var(--r-l);padding:24px 16px}
 .hero h2{color:inherit;margin:0 0 8px}.hero p{margin:0}
@@ -616,6 +616,61 @@ details.acc-in[open]>:not(summary){animation:accin var(--t-view) var(--ease)}
 }
 /* ---------- warm look: end ---------- */
 
+/* 2.116.0, stages on a thread (beads.js stageLine and stageList; the owner, 28 Dec 2026). .bst: side by side, the drawing with the words
+   under it. .down: one under the other. .calm: a grieving family's, blue, without gold, ticks or movement. "Big and clear" keeps plain
+   round steps. Every label keeps to its own step, so long words never run into each other. */
+.bst{margin:var(--s3) -8px}
+.bst>.beadsvg{width:100%;max-width:400px;height:auto;margin:0 auto}
+.bsl{list-style:none;padding:0;margin:0}
+.bst .bsl{display:flex;max-width:400px;margin:0 auto}
+.bsl li{position:relative;margin:0;color:var(--muted);font-weight:700}
+.bsl li i{font-style:normal}
+.bst li{flex:1 1 0;min-width:0;padding:4px 1px 0;text-align:center;font-size:var(--fs-small);line-height:1.25;overflow-wrap:break-word;hyphens:auto}
+.bst li i{display:none}
+.bsl li.done{color:var(--navy)}.bsl li.now{color:var(--goldtext)}.bsl li.held{color:var(--warn)}
+.bsl:not(.calm) li.done:last-child{color:var(--navy)}
+.stages .th{fill:none;stroke:var(--bd-o);stroke-width:1.3}.stages .th.off{opacity:.45}
+.stages .tk{fill:none;stroke:var(--on-dark);stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}.stages .tk.ink{stroke:var(--hb-ink)}
+.stages .em{fill:var(--card);stroke:var(--border);stroke-opacity:.55;stroke-width:2.2}
+.stages .rg{fill:none;stroke:var(--bd-g);stroke-width:2.3;stroke-linecap:round}
+.stages .sh{fill:var(--hb-c)}.stages .so{fill:none;stroke:var(--bd-o);stroke-width:1.6}
+.stages .st{fill:var(--hb-ink);font-weight:800;font-size:12px}
+/* four steps on a very small phone: a long word may use the room beside a short one, so it is never broken in the middle */
+@media (max-width:359px){.bst.four{margin-left:-14px;margin-right:-14px}.bst.four li span:not(.sr-only){display:inline-block;margin:0 -8px}}
+/* one under the other */
+.bsl.down{max-width:420px;margin:var(--s3) 0 var(--s1)}
+.down li{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:var(--s2);min-height:44px;padding:11px 0 0 36px;line-height:22px;font-size:var(--fs-body);text-align:left}
+.down li span{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+.down li small{font-weight:500;font-size:var(--fs-small);color:var(--muted);margin-left:auto}
+.down li i{position:absolute;left:6px;top:12px;width:20px;height:20px;box-sizing:border-box;border-radius:50%;z-index:1;text-align:center;font-size:var(--fs-small);font-weight:800;line-height:16px;background:var(--card);border:2px solid var(--border)}
+.down li::after{content:'';position:absolute;left:12px;top:32px;bottom:-12px;width:8px;background:var(--line)}
+.down li:last-child::after{display:none}
+.down li.done i{background:var(--tickmark) center/14px no-repeat,var(--bd-k);border-color:transparent}
+.down li.now i{background:var(--bd-g);border-color:var(--bd-g);box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--bd-g)}
+.down li.done::after{background:var(--bd-g)}
+.calm li.done,.calm li.held{color:var(--text)}.calm li.now{color:var(--navy)}
+.calm li.done i{background:var(--bd-b);border-color:var(--bd-b)}
+.calm li.done::after{background:var(--bd-b)}
+.calm li.now i{background:var(--bd-n);border-color:var(--bd-n);box-shadow:0 0 0 4px var(--bd-t),0 0 0 5.5px var(--bd-b)}
+:root[data-look="ember"] .calm li.now{color:var(--text)}
+.calm li.held i{border-color:var(--text);color:var(--text)}
+.calm li:not(.done,.now,.held) i{border-color:var(--bd-b)}
+:root:not([data-look="clear"]) .down li::after{-webkit-mask:radial-gradient(circle,currentColor 2.4px,transparent 2.9px) 50% 0/8px 8px no-repeat round;mask:radial-gradient(circle,currentColor 2.4px,transparent 2.9px) 50% 0/8px 8px no-repeat round}
+:root:not([data-look="clear"]) .calm li.now::after{background:var(--bd-s)}
+:root:not([data-look="clear"]) .calm li:is(.done,.now) i::before{content:'';position:absolute;left:4px;top:3px;width:4px;height:4px;border-radius:50%;background:var(--bd-hl)}
+/* Big and clear: plain steps */
+:root[data-look="clear"] .bst>.beadsvg{display:none}
+:root[data-look="clear"] .bst li{padding-top:28px}
+:root[data-look="clear"] .bst li i{display:block;position:absolute;top:0;left:50%;width:22px;height:22px;margin-left:-11px;box-sizing:border-box;border-radius:50%;background:var(--card);border:2px solid var(--border);z-index:1;line-height:18px;font-weight:800}
+:root[data-look="clear"] .bst li::before{content:'';position:absolute;top:9px;left:-50%;right:50%;height:3px;background:var(--line)}
+:root[data-look="clear"] .bst li:first-child::before{display:none}
+:root[data-look="clear"] .bst li.done i{background:var(--tickmark) center/16px no-repeat,var(--ok);border-color:var(--ok)}
+:root[data-look="clear"] .bst li.now i{background:var(--accent);box-shadow:0 0 0 4px var(--tic-bg)}
+:root[data-look="clear"] .bst li:is(.done,.now,.held)::before{background:var(--ok)}
+:root[data-look="clear"] .down li::after{left:15px;width:3px}
+@keyframes stbead{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:no-preference){.bst.go .sb{animation:stbead .3s var(--ease) both}}
+
 /* 2.114.0, the thread on the main button (the owner, 28 Dec 2026): a fine line of small gold beads just inside the edge of a big filled
    button. While what it was tapped for is being sent, the beads light one by one (ui.js pressWait). Never on the outlined, small, red or
    WhatsApp buttons, on a button that is off, on a grieving family's screens, the admins' support requests (.nobead) or in "Big and clear". */
@@ -629,3 +684,5 @@ body.quiet,#v-report,#ok-icon.calm~*,.nobead{--btn-bead:transparent}
 /* The loader while a button shows the waiting: it still stops every tap and still says its words to a screen reader, but is not seen. */
 #loader.onbtn{background:transparent}
 #loader.onbtn .ldbox{opacity:0}
+/* 2.116.0: on the smallest phones a long status label goes over two lines, never past the edge. */
+@media (max-width:359px){.chip{white-space:normal;text-align:left}}

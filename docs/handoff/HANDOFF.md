@@ -26,7 +26,8 @@ sending (`ui.js` `pressWait`, called by `busy()`); after 4 seconds the usual loa
 approves it, best by 31 December; approve the family additions waiting in To do first (they count from approval). Then, if wanted, ask members to accept the rules of 2026-12-28 (More, Privacy and rules).
 Not done: the how-to videos and `tests/demos/record.cjs` still say 30 days, and a mother-tongue reader for the new texts.
 The owner said yes (28 Dec 2026) to asking members to accept the new rules, after the date is saved: a super admin taps it.
-**Being built (2.116.0, the owner's yes of 28 Dec 2026):** stages as beads: a member's payments, the family's request (calm blue), and paying a family (admins, a bead that fills half per yes).
+2.116.0 (**the owner's choice from drawings, 28 Dec 2026**): stages as beads (`beads.js` `stageLine`, `stageList`; `theme.css` `.bst`, `.bsl`, `.calm`): a member's payments, the family's request (calm blue),
+and paying a family (`web/admin/paystages.js`, a bead that fills half with the first of two approvals). Look only, no rule changed.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**

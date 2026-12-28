@@ -471,7 +471,8 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 .dcmp .same span{display:block;padding:4px 8px;border-radius:8px;background:var(--bad-bg);color:var(--bad-ink);text-align:center}
 .warn .dcmp .same span{background:var(--warn-bg);color:var(--warn)}
 /* 2.97.0: the old bank account and the new one (moneystop.js), last 4 digits only */
-.acpair{display:flex;align-items:center;justify-content:space-between;gap:var(--s2)}
+/* 2.116.0: it wraps, so on a small phone with wide letters the new account's last digits are never cut off. */
+.acpair{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--s2)}
 .acpair span{display:flex;flex-direction:column}.acpair span:last-child{text-align:right}
 .acpair small{color:var(--muted);font-size:var(--fs-small)}.acpair b{font-size:var(--fs-big);white-space:nowrap}
 .acpair .gone{color:var(--muted);text-decoration:line-through}.acpair>.i{flex:none;color:var(--bad)}

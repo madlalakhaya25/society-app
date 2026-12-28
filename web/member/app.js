@@ -15,7 +15,7 @@ import { holdState, backAgain, paymentNews } from './holdtext.js';
 import { holdLine as holdDays, holdLineHtml } from './holdline.js';
 import { wayBack, firstPay } from './wayback.js';
 import { dueFor, countdown, daysLeft } from './streak.js';
-import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, ownRows, helperSvg, beadIcon } from './beads.js';
+import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, ownRows, helperSvg, beadIcon, stageLine, stageList } from './beads.js';
 import { quietMarks, quietNow, quietState, quietSteps, quietCalled } from './quiet.js';
 import { placeOf, putBack, stopPutBack } from './keepplace.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
@@ -731,12 +731,12 @@ async function findQuiet() {
   try { if (q) localStorage.removeItem(QUIET_NO); else localStorage.setItem(QUIET_NO, key); } catch { /* ignore */ }
   return q;
 }
-/** A request's steps with their days, down the card. */
-function quietStepsHtml(r, state) {
-  const marks = quietSteps(state); if (!marks) return '';
+/** A request's steps with their days, down the card: the calm blue thread (2.116.0, beads.js), on the quiet Home and in Your requests. */
+function quietStepsHtml(r, state, cls = 'qsteps', marks = quietSteps(state)) {
+  if (!marks) return '';
   const labels = [t('Received'), t('Checked'), t('Members paying'), t('Family receives')];
   const days = [shortDay(r.received), shortDay(r.checked), state === 'paying' ? t('until {date}', { date: shortDay(r.due) }) : '', shortDay(r.paid)];
-  return `<ol class="qsteps">${marks.map((c, i) => `<li class="${c}"><i>${c === 'held' ? '!' : ''}</i><span>${esc(labels[i])}</span>${days[i] ? `<small>${esc(days[i])}</small>` : ''}</li>`).join('')}</ol>`;
+  return stageList(marks.map((state, i) => ({ label: esc(labels[i]), state, day: esc(days[i]) })), { cls });
 }
 /** One request on the quiet Home, in calm words for where it is (quiet.js quietState). The rules and the money words are as before. */
 function quietCard(r, ownPaid, many) {
@@ -1599,12 +1599,18 @@ function paymentsBox(all) {
   const p = newestPayment(all);
   return all.length ? `<div class="merows"><button class="merow" type="button" data-go="history"><span>${esc(t('Your payments'))}${p ? `<small>${esc(p.no)} · ${esc(statusTxt(p))}</small>` : ''}</span></button></div>` : '';
 }
-/** One payment with its steps: Sent -> Being checked -> Confirmed. */
-function trackCard(p) {
+/**
+ * Where a payment is: Sent, Being checked, Confirmed, as beads on a thread (2.116.0, beads.js). calm: a grieving family's, the quiet blue
+ * one. In zu, xh, st and tn the words are too long to stand side by side on a phone, so there the steps go under each other.
+ */
+function payThread(p, calm) {
+  const ok = p.status === 'confirmed', steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => ({ label: esc(x), state: ok || !i ? 'done' : i === 1 ? 'now' : '' }));
+  return calm || getLang() !== 'en' ? stageList(steps, { cls: 'steps', calm }) : stageLine(steps, { cls: 'steps', go: true });
+}
+/** One payment with its steps. */
+function trackCard(p, calm = false) {
   if (['rejected', 'undone'].includes(p.status)) return notCounted(p);
-  const st = p.status === 'confirmed' ? 3 : 2;
-  const steps = [t('Sent'), t('Being checked'), t('Confirmed')].map((x, i) => `<li class="${i + 1 < st ? 'done' : i + 1 === st ? (st === 3 ? 'done' : 'now') : ''}"><i></i>${esc(x)}</li>`).join('');
-  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${forHtml(p)}</div><ol class="steps">${steps}</ol></div>`;
+  return `<div class="trk"><div class="th"><b>${esc(p.no)}</b> · ${esc(rand(p.amount))} · ${forHtml(p)}</div>${payThread(p, calm)}</div>`;
 }
 /**
  * 2.97.0: the newest payment when it was not accepted, or was undone: how far it got, why, and what to do next (payreasons.js payNext;
@@ -2268,7 +2274,8 @@ async function paintMyRequests() {
   }
   REP_LIST = list.length; $('rep-newh').classList.toggle('hide', !list.length);
   repFormShown(REP_OPEN || !list.length);
-  box.innerHTML = list.length ? `<h2 class="sech">${esc(t('Your requests'))}</h2>` + list.map(requestCard).join('') : '';
+  const lit = list.find((x) => !['rejected', 'disputed'].includes(x.status)); // 2.116.0: the muted candle, once on this screen
+  box.innerHTML = list.length ? `<h2 class="sech">${esc(t('Your requests'))}</h2>` + list.map((r) => requestCard(r, r === lit)).join('') : '';
   // Not accepted for the names: the WhatsApp button goes to the help number with a first message; no number, "speak to an admin".
   for (const r of list.filter((x) => x.status === 'rejected' && x.why === 'name')) {
     waAdmin('rqwa-' + r.no, t('Sawubona, my request {no} was not accepted because of the names. Please check it with me.', { no: r.no })).then((ok) => { const n = $('rqnowa-' + r.no); if (n) n.classList.toggle('hide', ok); });
@@ -2282,11 +2289,12 @@ async function paintMyRequests() {
     waAdmin('rqwa-' + r.no, t('Sawubona, the names on my request {no} are being checked. Please help me with it.', { no: r.no })).then((ok) => { const n = $('rqnowa-' + r.no); if (n) n.classList.toggle('hide', ok); });
   }
 }
-function requestCard(r) {
+/** The top of a request's card. candle: the muted candle beside it, on the first card with steps (the only one on this screen). */
+const reqTop = (words, candle) => (candle ? `<div class="th cdl">${beadIcon('candle-muted', { big: true })}<div>${words}</div></div>` : `<div class="th">${words}</div>`);
+function requestCard(r, candle) {
   const now = { pending: 2, approved: 3, paid: 5 }[r.status] || 0; // the step happening now (5: every step done)
   const bad = r.status === 'rejected' || r.status === 'disputed';
-  const steps = [t('Received'), t('Checked'), t('Members paying'), t('Family receives')]
-    .map((x, i) => `<li class="${i + 1 < now ? 'done' : i + 1 === now ? 'now' : ''}"><i></i>${esc(x)}</li>`).join('');
+  const marks = [1, 2, 3, 4].map((n) => (n < now ? 'done' : n === now ? 'now' : ''));
   const due = msOf(r.due), day = (v) => shortDay(v);
   const hint = r.status === 'pending' ? t('Our admins are checking it and will phone you.')
     : r.status === 'approved' && r.sent > 0 ? '' // part of the money was sent (2.20.0): the lines below say what and when
@@ -2295,8 +2303,8 @@ function requestCard(r) {
       : r.status === 'paid' ? (r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: day(r.paid) }) : t('The family has been paid.'))
         : r.status === 'rejected' ? t('Not approved. An admin will contact you to explain.') : r.again ? t('We are checking this request again. We are sorry for the wait. An admin will phone you.') : t('On hold. An admin will contact you.');
   const who = r.person ? ' · ' + t('for the late {name}', { name: nameCase(r.person) }) : ''; // 2.20.2: capitals per word
-  const head = `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)}</div>${bad || r.why ? '' : `<ol class="steps">${steps}</ol>`}</div>`;
-  if (r.why === 'name-hold') return heldCard(r, who);
+  const head = `<div class="trk steps4">${reqTop(`<b>${esc(r.no)}</b>${esc(who)}`, candle)}${bad || r.why ? '' : quietStepsHtml(r, quietState(r, Date.now(), msOf), 'steps', marks)}</div>`;
+  if (r.why === 'name-hold') return heldCard(r, who, candle);
   if (r.status === 'rejected' && r.why === 'name') return head + nameMismatchHtml(r);
   if (quietState(r, Date.now(), msOf) === 'hold-stop') return head + holdStopHtml(r);
   return head + (hint ? `<p class="hint">${esc(hint)}</p>` : '') + sentHtml(r) + letterHtml(r);
@@ -2349,11 +2357,9 @@ wireLetters($('acct'), () => renderAcct());
  * side by side so the family can spot a wrong file themselves, what happens now, and a WhatsApp button with a ready first message
  * (paintMyRequests points it). The server sends the names for this member's own request only (rules.memberRequestView).
  */
-function heldCard(r, who) {
-  const steps = [[t('Received'), 'done', ''], [t('Checked'), 'held', '!'], [t('Members paying'), '', ''], [t('Family receives'), '', '']]
-    .map(([x, c, mark]) => `<li class="${c}"><i>${mark}</i>${esc(x)}</li>`).join('');
+function heldCard(r, who, candle) {
   const names = r.listName || r.certName ? `<div class="namecmp"><p><small>${esc(t('On your family list'))}</small><b>${esc(nameCase(r.listName))}</b></p><p><small>${esc(t('On the certificate (as we read it)'))}</small><b>${esc(r.certName)}</b></p></div>` : '';
-  return `<div class="trk steps4"><div class="th"><b>${esc(r.no)}</b>${esc(who)} <span class="chip warn">${esc(t('Names being checked'))}</span></div><ol class="steps">${steps}</ol></div>
+  return `<div class="trk steps4">${reqTop(`<b>${esc(r.no)}</b>${esc(who)} <span class="chip warn">${esc(t('Names being checked'))}</span>`, candle)}${quietStepsHtml(r, 'name-hold', 'steps')}</div>
     <div class="msg warn heldmsg"><span class="mh">${esc(t('The names do not match yet'))}</span>${esc(t('We are checking the names on the death certificate. They must match your family list: the same surname and at least one first name.'))}</div>
     ${names}
     <p class="hint"><b>${esc(t('What happens now?'))}</b> ${esc(t('An admin will phone you soon. If a wrong or unclear file was sent, tell the admin and send the right certificate on WhatsApp.'))}</p>
@@ -2572,6 +2578,7 @@ const freshNews = (p) => p.status === 'to-check' || (p.status === 'confirmed' &&
 /**
  * 2.80.0: the newest payment as a bead screen: the green tick once it is confirmed (for 7 days), the hourglass while it is being
  * checked. A payment not accepted or undone, an older one, and a grieving family's keep the card with its steps (trackCard).
+ * 2.116.0: under the words, where it is as beads on a thread.
  */
 function receiptCard(p) {
   const ok = p.status === 'confirmed', items = p.items || [];
@@ -2581,7 +2588,7 @@ function receiptCard(p) {
   const lines = ok ? [forLine + esc(appliedTxt(p)), esc(t('{no} · checked on {date}. Siyabonga.', { no: p.no, date: shortDay(msOf(p.decidedAt)) }))]
     : p.held ? [esc(t('Payment {no} (R{amount}) arrived. It looks like another payment of yours, so an admin is checking both. You do not need to send it again.', { no: p.no, amount: num(p.amount) }))]
       : [esc(t('R{amount} is waiting for an admin to check it.', { amount: num(p.amount) })), esc(t('You do not need to send it again.')), `<span class="muted">${esc(p.no)} · ${forHtml(p)}</span>`];
-  return `<div class="receipt-bead bhero">${beadIcon(ok ? 'check' : 'hourglass', { big: true })}<h2>${esc(ok ? t('Payment confirmed') : t('Payment sent'))}</h2>${lines.map((x) => `<p>${x}</p>`).join('')}</div>`;
+  return `<div class="receipt-bead bhero">${beadIcon(ok ? 'check' : 'hourglass', { big: true })}<h2>${esc(ok ? t('Payment confirmed') : t('Payment sent'))}</h2>${lines.map((x) => `<p>${x}</p>`).join('')}${payThread(p, false)}</div>`;
 }
 /* ---------- Every payment (Pay > Your payments): the newest with its steps (2.49.0, it was on Pay), then every one ---------- */
 async function renderHistory() {
@@ -2589,8 +2596,8 @@ async function renderHistory() {
   $('hist-new').innerHTML = $('hist-list').innerHTML = ''; $('hist-credit').innerHTML = '';
   busy(true);
   try { await loadAcct(); await loadHelped(ACCT.payments); } catch (e) { failBox($('hist-list'), e, renderHistory); return; } finally { busy(false); }
-  const all = historyList(), newest = newestPayment(all), beads = newest && freshNews(newest) && !(await grieving());
-  $('hist-new').innerHTML = newest ? (beads ? receiptCard(newest) : trackCard(newest)) : '';
+  const all = historyList(), newest = newestPayment(all), calm = !!newest && await grieving(), beads = newest && freshNews(newest) && !calm;
+  $('hist-new').innerHTML = newest ? (beads ? receiptCard(newest) : trackCard(newest, calm)) : '';
   if ($('pn-wa')) waAdmin('pn-wa', t('Sawubona, I am writing about my payment {no}.', { no: newest.no }));
   $('hist-list').innerHTML = all.length
     ? `<div class="plist">${all.map((p) => payRow(p, p === newest && !beads)).join('')}</div>`

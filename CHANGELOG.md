@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.116.0] - 2026-12-28
+
+**Stages are beads on a thread** (the owner's choice from drawings, 28 December 2026). Only the look changed: no word, rule, step or permission.
+
+### Changed
+- **A member's payment** (Pay, Your payments): Sent, Being checked and Confirmed are three big beads on a thread. Done is green with a tick, where it is now is gold in a ring of fine beads, and small beads
+  reach half way to the next one. Once confirmed, the last bead is gold too, with its tick. The small beads come one by one when the page opens; they stand still when the phone asks for less motion.
+- **The family's request** (Report a death, the names being checked, and the quiet Home): a calm blue thread down the card with the day beside each step. No gold bead, no tick and nothing that moves. The
+  muted candle stands once beside the first request on Report a death. A grieving family's payment has the calm thread too.
+- **Paying a family** (admins): one line with Fill in, Approve, Pay and Proof for each part, the final part and the release. The Approve bead fills half with the first approval ("1/2") and is whole with the
+  second. Pay shows "!" while the payment may not be made yet. It always needs two approvers, also while "Super admin confirms alone" is on.
+- "Big and clear" keeps plain round steps. Screen readers hear the same list, with the step it is at.
+
+### Fixed
+- On a small phone with wide letters the last digits of the new account were cut off in "The bank account changed". The new account now goes under the old one. Long status labels wrap too.
+
 ## [2.115.0] - 2026-12-28
 
 **The waiting period can become three months, from a day a super admin sets.** The owner's rule change of 28 December 2026. Until the day is saved nothing changes: everyone waits 30 days.

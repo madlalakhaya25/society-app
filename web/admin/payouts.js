@@ -18,6 +18,7 @@ import { reasonHtml } from './reasons.js';
 import { holderFits } from './names.js';
 import * as parts from './parts.js';
 import { seenStop, accountStop } from './moneystop.js';
+import { payLine } from './paystages.js';
 import { earlyMoreAsk } from './earlymore.js'; // 2.110.0
 
 /** Paying the family: filled in by one admin, approved by 2 of the approvers (2.42.0), then recorded with the bank reference. */
@@ -75,6 +76,12 @@ export function letterBox(x, i, { form } = {}) {
   return `<div class="card bl">${head}${facts}${flag}${typeIt}</div>`;
 }
 
+/** 2.116.0: the stages of the payment before (its proof, or all done), when none waits and none can be filled in now. */
+function lastLine(x) {
+  const p = parts.lastPart(x);
+  return p ? `<div class="card"><p class="pph"><b>${p.release ? 'Held amount released' : p.final ? 'Final part' : `Part ${p.n}`}</b></p>${payLine(x, { list: approvers() })}</div>` : '';
+}
+
 /** The parts already paid (number, date, amount, who, reference, proof), with the proof upload for a part that has none. */
 function partsList(x, i) {
   const list = parts.partsOf(x);
@@ -104,8 +111,8 @@ function stopHtml(x, i) {
 
 /** Before the family's last step (the release, or finishing), when help to finish could still start (S.boost.can, the server's answer). */
 const helpFirst = (x) => (((S.boost || {}).can || {})[x.no] ? '<p class="msg warn pphelp"><b>Start help to finish first, if members should be asked.</b> Once this family has had its last payment, it can no longer start.</p>' : '');
-/** The fill-in form: the next part, or the final part once collection has ended. v: a waiting payment's values when changing it. */
-function form(x, i, m, v = {}) {
+/** The fill-in form: the next part, or the final part once collection has ended. v: a waiting payment's values when changing it. line: its stages (2.116.0). */
+function form(x, i, m, v = {}, line = '') {
   const r = m.room, list = approvers();
   const ask = r.final || r.release ? '' : `<fieldset class="plain ppask"><legend>The family's ask (WhatsApp or letter, from the cellphone on file)</legend>
     ${v.ask && v.ask.file ? `<p class="muted">Kept: ${v.ask.how === 'written' ? 'a letter' : 'a WhatsApp'} <button class="lnk" type="button" data-file="${esc(v.ask.file)}">View</button>. Add a new one only to replace it.</p>` : ''}
@@ -114,7 +121,7 @@ function form(x, i, m, v = {}) {
     <label class="check"><input type="checkbox" id="pac${i}"><span>It came from ${esc([x.claimantCell, x.loginCell].filter(Boolean).filter((c, k, a) => a.indexOf(c) === k).join(' or '))} (the cellphone on file)</span></label></fieldset>`;
   const head = r.release ? `<b>Release of the held amount</b> · not one of the ${parts.MAX_PAYMENTS} payments, no minimum`
     : r.final ? `<b>Final part</b> · no minimum, ${esc(R(r.keep))} held back for ${parts.HOLD_DAYS} days` : `<b>Part ${r.next} of up to ${parts.MAX_PAYMENTS}</b>`;
-  return `<p class="pph">${head}</p>${r.release && !v.version ? helpFirst(x) : ''}
+  return `<p class="pph">${head}</p>${line}${r.release && !v.version ? helpFirst(x) : ''}
     <label for="pa${i}">Amount for the family (${R(r.final || r.release ? 1 : parts.PART_MIN)} to ${R(r.room)})</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || r.room || '')}">
     ${ask}
     <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
@@ -202,7 +209,7 @@ function waitingHtml(x, i, m, p) {
       : `<p class="msg ok">${esc(okLine)} Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}" placeholder="e.g. BP ${esc(x.callId || x.no)} P${p.part || 1}"><button class="btn" type="button" data-ppd="${i}">I paid it at the bank</button>`)
       : `<p class="muted">Money is sent only after ${esc(who)} have approved (${got} so far).</p>`;
-  return `<div class="card"><p class="pph"><b>${esc(kindOf(p))}</b> · ${esc(x.no)}</p>${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
+  return `<div class="card"><p class="pph"><b>${esc(kindOf(p))}</b> · ${esc(x.no)}</p>${payLine(x, { list, stop: !!(bk && bk.stop) || !!(x.partsStop || {}).stopped })}${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
     ${ask ? `<p class="muted">${ask}</p>` : ''}${bankedHtml(x, i)}${accountHtml(x, i, p)}${flagHtml}
     ${changed ? '<p class="msg err">The family\'s bank letter changed after this was filled in. Fill it in again so the approvers see it.</p>' : ''}
     <p class="muted ppneed">${esc(`${Who()} must approve this exact payment.`)}</p>
@@ -312,19 +319,19 @@ export function payoutPanel(x, i) {
   // 2.56.1 (item 8 of the admin review): while a payment waits, what to do comes first (approve, or pay at the bank); the figures
   // and the parts paid before are folded under it.
   if (p) return `<h2 class="sec">Pay the family</h2>${waitingHtml(x, i, m, p)}<details class="fold"><summary>Money so far, and parts paid</summary><div class="card infocard ppbox">${box}${when}</div>${letterBox(x, i, { form: true })}${partsList(x, i)}</details>${potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}` + stop;
-  if (stopped) return head + stop;
+  if (stopped) return head + lastLine(x) + stop;
   const last = parts.lastPart(x);
-  if (last && !(last.proof && last.proof.file)) return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
-  if (r.can) return head + `<div class="card">${form(x, i, m)}</div>` + stop;
+  if (last && !(last.proof && last.proof.file)) return head + `${lastLine(x)}<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
+  if (r.can) return head + `<div class="card">${form(x, i, m, {}, payLine(x, { list, canFill: true }))}</div>` + stop;
   if (r.finish) {
     // Nothing held: finishing is the family's end, so it waits while help to finish is open (the server refuses it too).
     const hb = r.why === 'held' ? null : ((S.boost || {}).list || []).find((y) => y.no === x.no && (y.state === 'open' || y.state === 'waits'));
     if (hb) return head + `<p class="muted ppquiet">Help to finish is still open for this family, until ${esc(fmtDate(hb.closesAt))}. Finishing waits until it closes, so what members give can still reach the family.</p>` + stop;
     const ask = x.finishAsk, word = r.why === 'held' ? 'the final part has nothing to pay' : r.release ? 'nothing is left to release' : 'the family has received everything';
-    return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>${r.why === 'held' ? '' : helpFirst(x)}${ask ? `<p class="muted">${esc(ask.by)} asked to finish, ${esc(fmtWhen(ask.at))}.</p>` : ''}
+    return head + `${lastLine(x)}<p class="muted ppquiet">${esc(quietLine(x, m))}</p>${r.why === 'held' ? '' : helpFirst(x)}${ask ? `<p class="muted">${esc(ask.by)} asked to finish, ${esc(fmtWhen(ask.at))}.</p>` : ''}
       ${ask && ask.byEmail === S.me.email ? '<p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-pfinish="${i}">${ask ? `Confirm: ${word}` : `Finish: ${word}`}</button>`}` + stop;
   }
-  return head + `<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
+  return head + `${lastLine(x)}<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
 }
 
 document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.target.closest('[data-pvsel]'); if (s) { const w = $('pfw' + s.dataset.pvsel); if (w) w.hidden = !s.value; } });

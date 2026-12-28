@@ -99,7 +99,7 @@ test('the payment screens say "send it again", never "pay again": a part payment
   assert.ok(card.length > 0);
   assert.doesNotMatch(card, /pay again/);
   assert.match(card, /appliedTxt\(p\)/, 'what is still to pay is kept on a confirmed payment');
-  assert.match(app, /newest && freshNews\(newest\) && !\(await grieving\(\)\)/, 'no tick for a grieving family');
+  assert.match(app, /calm = !!newest && await grieving\(\), beads = newest && freshNews\(newest\) && !calm;/, 'no tick for a grieving family');
 });
 
 test('"supported again" gives way to a payment being checked or held, or one not accepted or undone this week', () => {
