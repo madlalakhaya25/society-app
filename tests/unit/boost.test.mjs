@@ -17,7 +17,7 @@ import { payoutEntry } from '../../supabase/functions/api/lib/ledger.js';
 import { adminUndoPayment } from '../../supabase/functions/api/lib/admindoubles.js';
 import { adminUndoClosedPayment } from '../../supabase/functions/api/lib/adminclosedundo.js';
 import { runMoneyCheck } from '../../supabase/functions/api/lib/nightcheck.js';
-import { creditUse, seenIn } from '../../supabase/functions/api/lib/banked.js';
+import { bankEvidence, bankedWith, creditUse, seenIn } from '../../supabase/functions/api/lib/banked.js';
 import { advanceFigures } from '../../supabase/functions/api/lib/advance.js';
 import { undoPlan } from '../../supabase/functions/api/lib/rules.js';
 import { canRead } from '../../supabase/functions/api/lib/reads.js';
@@ -291,6 +291,27 @@ test('giving back: late contributions go back to the helpers in proportion, as c
   assert.deepStrictEqual(await checksFail(), [], 'the ledger, credit, contributions and help to finish add up');
   assert.deepStrictEqual(await settleBoosts('demo'), [], 'the nightly run leaves an ended one alone');
   assert.deepStrictEqual((await memberBoost(me('BP-0002', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 30, state: 'back' }]);
+});
+
+test('giving back: a contribution first paid by a copy that was undone counts once the real payment was seen (2.112.0)', async () => {
+  for (const real of [false, true]) {
+    setup();
+    ahead(1, 30); ahead(2, 30);
+    await startIt();
+    for (const n of [1, 2]) await memberBoost(me(bpOf(n), { op: 'give', no: 'C-0001' }));
+    latePay(20, 750, 'L-0001');
+    // BP-0019 paid ahead; the money was recorded twice, and the copy (undone since) had paid the contribution.
+    const line = (amount, reason, days, ref) => ({ amount, reason, by: 'Admin two', at: ago(days), ...(ref ? { ref } : {}) });
+    const pay = (no, status, seen) => { docs[`${S}/payments/${no}`] = { no, bp: 'BP-0019', amount: 750, status, items: ['ADV1'], applied: { paid: [], credit: 750 }, receivedAt: ago(4), decidedAt: ago(4), ...(seen ? { seenOnStatement: { at: ago(1) } } : {}) }; };
+    pay('P-2001', 'undone', false); pay('P-2002', 'confirmed', real);
+    Object.assign(member('BP-0019'), { calls: { 'L-0001': 'credit' }, credit: 0, creditLog: [line(750, 'Paid 1 contribution in advance (P-2001)', 4, 'P-2001'), line(-750, 'Used for L-0001', 3.5),
+      line(750, 'Paid 1 contribution in advance (P-2002)', 3, 'P-2002'), line(-750, 'Undone: P-2001 (same money as P-2002)', 2, 'P-2001')] });
+    const members = Object.entries(docs).filter(([k]) => k.startsWith(`${S}/members/`)).map(([, m]) => m).filter((m) => m.calls['L-0001']);
+    const b = bankedWith(await bankEvidence('demo'), { callId: 'L-0001', amount: 750, members });
+    assert.deepStrictEqual([b.collected, b.banked, b.unseen], real ? [15000, 15000, []] : [15000, 14250, ['P-2001', 'P-2002']]);
+    const out = await settleBoost('demo', 'C-0001');
+    assert.deepStrictEqual([out.total, out.added], real ? [60, 60] : [0, 0], 'the helpers get back what the bank shows, not more');
+  }
 });
 
 test('after 90 days what late members did not pay is written off, and each helper is told', async () => {
