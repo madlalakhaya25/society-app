@@ -6,11 +6,11 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **27 Dec 2026**, night. Live: **2.108.0** since 27 December 2026 (function v337, checked, no errors). The five releases of the bank and app plan (2.103.0 to 2.107.0) are live too.
-2.108.0: `pairCorrection` also takes money an admin added by hand (`entries`), and a payment with no bank line that is inside another payment of the same member.
-**2.109.0 is in progress** (branch `claude/release-2.109.0`): the top-up list marks what was already given by hand (`alreadygiven.js`), "Join to money added by hand" (`adminhandjoin.js`, fix kind
-`joinHand`: a super admin asks, a different full admin approves; `banktools.handTiePlan` with `person`) and "Put one line back" for a payment on two lines (`paylines.js`). Once live: go through the
-top-up list, the two-line rows first, then join the lines that come free.
+Last updated: **28 Dec 2026**. Live: **2.109.0** (the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines).
+To do with it: go through the top-up list, the two-line rows first, then join the lines that come free.
+**2.110.0 is in progress** (branch `claude/release-2.110.0`): "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full
+admin approves; `boost.giveMoreInTx` makes the same gift larger, `gift.extra` keeps each addition). **The owner's decision of 28 Dec 2026:** the members are told first and can say no. It must be
+live before the open Help to finish closes (30 Dec, evening).
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**

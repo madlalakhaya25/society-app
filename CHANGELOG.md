@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.110.0] - 2026-12-28
+
+**What is left over of members' early help can go to a family that is still short.** The owner's decision of 28 December 2026: the members are told first and can say no. Members read
+nothing new: only the amount they helped with is higher. No hold and nobody's support changes.
+
+### Added
+- **"Add the left-over early help"** on an open Help to finish, for a super admin: the members who gave this family what it asks and still have early help left that may go to it, by BP
+  number, with what is left and what they gave. An invented example: R40 kept, R15 and R20 given to two families, R5 left. A left-over of exactly R5 is ticked; a larger one is not. Take
+  off anyone who wants to keep it. The page shows the total, and what the family is short before and after.
+- A different full admin approves it, and sees who gives how much. Members who can no longer give are left out and named with why; the others still give.
+
+### Safety
+- Checked again for each member when it is approved: Help to finish is still open, the family can still be paid and is still short, the money is still kept. Never more than the family is
+  short (the oldest early help first), and at most R50 a member in 30 days. Run twice, nobody gives twice.
+- It is the same gift made larger, so the member counts once, and late payments are given back up to all they gave. Never your own membership or family, and never Claude.
+- A payment whose help had left-over early help added to it is undone by hand.
+
 ## [2.109.0] - 2026-12-27
 
 **The top-up list knows what was already given by hand, a bank line can be joined to money added by hand, and one line can be taken off a payment that is on two.** Admins only: members see
