@@ -6,19 +6,18 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **28 Dec 2026**. Live: **2.111.0** since 28 December 2026.
+Last updated: **28 Dec 2026**. Live: **2.112.0** since 28 December 2026 (api function version 341).
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
-larger, `gift.extra` keeps each addition). **The owner's decision of 28 Dec 2026:** the members are told first and can say no. **To do by the owner before 30 Dec 2026, about 20:25** (Help to finish
-closes): tell the members, then send it and approve it. After that nothing can be added and the left-over goes back to the members as money paid ahead.
+larger, `gift.extra` keeps each addition). **Done on 28 Dec 2026:** the left-over was added for all 33 members, and the four payments of the last day were marked as early help. Help to finish closes 30 Dec 2026, about 20:25.
 Proof pictures cut from the statement (`tools/money/proof.py`) no longer show the account's balance or other people's lines (the owner, 28 Dec 2026). Members could never open them (full admins only).
-2.111.0 (merged and live 28 Dec 2026, `adminnewpics.js`): older pictures made by the tool still showed the balance to full admins. All 56 new ones were sent (`robot.mjs new-pictures`, `new-picture`, made with
-`proof.py --line-only`) and wait beside the old ones. **To do by a super admin:** App health, Storage and backups, "New statement pictures", "Swap all": it deletes the old files for good. The other 15 are
-slips or pictures added by hand and stay. **The copies in the owner's Google Drive** (Society app backups, Payment slips, the month it was paid) are not deleted by the app.
-**2.112.0 is in progress** (branch `claude/release-2.112.0`): the helper bead "Two hands" (`boost.helperMonths`, `beads.js` `helperSvg`; one edition for each month with help to finish, automatic, **the
-owner's decisions of 28 Dec 2026**), and money seen in the bank after a copy is undone (`banked.creditUse`): family payout caps can go up and helpers can get money back at the next nightly run. To do:
-a mother-tongue reader for the two new sentences.
+2.111.0 (merged and live 28 Dec 2026, `adminnewpics.js`): older pictures made by the tool still showed the balance to full admins. **Done:** all 56 were swapped by a super admin the same day and the old files are
+deleted (`robot.mjs new-pictures` shows none left). The other 15 are slips or pictures added by hand and stay. **To do by the owner:** the old copies in the owner's Google Drive (Society app backups, Payment
+slips, the month it was paid): the app does not delete them; the owner has a one-time script for it.
+2.112.0 (merged and live 28 Dec 2026): the helper bead "Two hands" (`boost.helperMonths`, `beads.js` `helperSvg`; one edition for each month with help to finish, automatic, **the owner's decisions of
+28 Dec 2026**, who saw all twelve before it went live), and money seen in the bank after a copy is undone (`banked.creditUse`): family payout caps can go up and helpers can get money back at a nightly run.
+To do: a mother-tongue reader for the two new sentences.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
