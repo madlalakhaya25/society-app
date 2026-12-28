@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { ICONS, HEX, beadIcon, iconBeads, candleSvg } from '../../web/member/beads.js';
+import { ICONS, HEX, SIGNS, beadIcon, beadSign, signMask, iconBeads, candleSvg } from '../../web/member/beads.js';
 import { backAgain, holdState, paymentNews, BACK_SHOW_DAYS } from '../../web/member/holdtext.js';
 import { thanksText, familyPaidDay } from '../../web/admin/cards.js';
 import { zeroApartHtml } from '../../web/admin/bankfix.js';
@@ -129,4 +129,21 @@ test('the picture dates the money by the last part, not by a later change to the
   const d = { society: 'Sample Society', amount: 14000, paidOn: '2027-01-11T10:00:00Z', paidLast: true };
   assert.match(thanksText(d).after, /^given to the family, last paid on Mon, 11 Jan( 2027)?$/);
   assert.strictEqual(thanksText({ ...d, paidOn: '' }).after, 'given to the family');
+});
+
+test('2.113.0: the message signs are beads on a thread: every sign asked for is there, the beads never touch, and grief keeps the plain line', () => {
+  assert.strictEqual(read('member/beads.js'), read('admin/beads.js'));
+  for (const [name, lines] of Object.entries(SIGNS)) {
+    for (const svg of [beadSign(name), decodeURIComponent(signMask(name))]) assert.doesNotMatch(svg, /NaN|undefined|#[0-9A-Fa-f]{6}/, name);
+    assert.match(beadSign(name), /aria-hidden="true".*stroke="currentColor"/);
+    for (const [d, n, w] of lines) assert.ok(/^M/.test(d) && n >= 1 && w >= 2.6 && w <= 4.6, `${name}: ${d}`);
+  }
+  const pops = [...read('admin/popup.js').match(/const ICON = \{([^}]*)\}/)[1].matchAll(/: '([\w-]+)'/g)].map((m) => m[1]);
+  const fails = [...read('member/ui.js').match(/FAIL_WORDS = [^]*?\}\);/)[0].matchAll(/: \['([\w-]+)'/g)].map((m) => m[1]);
+  const masks = [...read('member/ui.js').match(/SIGN_MASKS = \[([^\]]*)\]/)[1].matchAll(/'([\w-]+)'/g)].map((m) => m[1]);
+  assert.ok(pops.length === 6 && fails.length === 5 && masks.length === 6);
+  for (const n of [...pops, ...fails, ...masks]) assert.ok(SIGNS[n], n);
+  const css = read('member/theme.css'), used = css.split('\n').filter((l) => l.includes('--ib-'));
+  assert.ok(used.length === 8);
+  for (const l of used) { assert.ok(masks.includes(l.match(/--ib-([a-z]+)/)[1]), l); assert.match(l, /body:not\(\.quiet\).*#v-report \*,#ok-icon\.calm~\*,\.heldmsg/); }
 });

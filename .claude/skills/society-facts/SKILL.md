@@ -310,6 +310,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   beads, section beads, a bead string on Next thing to do, a bead ring when a list is empty, the bead loader, PIN beads, the done glow).
 - The owner's decision of 26 Dec 2026 (2.95.0): every bead icon, big or small, is **beads on a thread**: small even beads along the real
   outline, over a soft filled shape, with a few gold beads. Never the old square grid of beads. The muted candle stays quiet (blue and gold).
+- The signs on messages (done, caution, error, sent, no signal) are beads on a thread too (2.113.0, **the owner, 28 Dec 2026**). A grieving
+  family's screens keep the plain signs.
 - **Helper bead** (2.112.0, **the owner, 28 Dec 2026**): a gold bead with two hands in "Your own beads" for each month a member gave help to finish in. Only they see it, under "All paid".
   They keep it when the money comes back. Never say an amount, how many helpers there are, or who has one.
 - **Never on** money rows, forms, warnings, deaths, families, name holds, on hold or rejections.

@@ -2611,8 +2611,9 @@ function done(h, box, what, next, look = '') {
   $('ok-h').textContent = h; $('ok-box').textContent = box; $('ok-what').textContent = what; $('ok-next').textContent = next;
   $('ok-box').className = (calm ? 'msg note' : 'msg ok') + (kept ? ' hide' : '');
   const ic = $('ok-icon'); ic.classList.remove('go'); ic.querySelectorAll('.beadsvg').forEach((x) => x.remove());
-  ic.classList.toggle('calm', calm); ic.classList.toggle('beaded', joy);
+  ic.classList.toggle('calm', calm); ic.classList.toggle('beaded', joy || !look);
   if (joy || calm) ic.insertAdjacentHTML('beforeend', beadIcon(joy ? 'hourglass' : 'candle-muted', { big: true }));
+  else if (!look) ic.insertAdjacentHTML('beforeend', beadIcon('check', { big: true })); // 2.113.0: the tick is beads too
   void ic.offsetWidth; ic.classList.add('go');
   if (joy) try { navigator.vibrate && navigator.vibrate([40, 30, 80]); } catch { /* not supported */ }
   $('ok-wa').href = 'https://wa.me/?text=' + encodeURIComponent(`${SOCIETY_NAME || 'Busizwe Phuthuma'}: ${box}. ${what} ${t('Please keep this number.')}`);

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Shared by both sites (identical copy in web/member and web/admin; CI checks they match): looks (themes), the loader, drawn icons, tick,
 // counting numbers.
-import { fillSvg } from './beads.js';
+import { fillSvg, beadSign, signMask } from './beads.js';
 import { isChunkError } from './issues.js';
 const LS = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private window: the look just is not remembered */ } } };
 
@@ -194,12 +194,14 @@ export function iconSay(name, label, cls = 'i') {
 /** The same drawn icons for CSS (2.14.0): the message boxes and lists draw them with mask-image: var(--ic-info) and friends,
  *  in the box's own colour. Set once on <html>; html.ic tells theme.css they are there. */
 const MASKS = ['info', 'check', 'clock', 'warn', 'mark', 'stop', 'lock', 'celebrate', 'arrow', 'x', 'open', 'plus', 'minus'];
+const SIGN_MASKS = ['info', 'check', 'clock', 'warn', 'stop', 'lock'];
 export function iconMasks(root = typeof document !== 'undefined' ? document.documentElement : null) {
   if (!root) return;
   for (const n of MASKS) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${PATHS[n]}</svg>`;
     root.style.setProperty('--ic-' + n, `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
   }
+  for (const n of SIGN_MASKS) root.style.setProperty('--ib-' + n, signMask(n)); // 2.113.0: the message boxes, as beads on a thread
   root.classList.add('ic');
 }
 iconMasks();
@@ -274,7 +276,7 @@ export const UNCHANGED = 'Nothing was changed.';
 export function failCard(e, { sure = false, say = (s) => s, online } = {}) {
   const kind = failKind(e, online), [pic, title, todo] = FAIL_WORDS[kind];
   const text = [sure && kind !== 'out' ? say(UNCHANGED) : '', kind === 'said' ? say(String(e.message || e)) : say(todo)].filter(Boolean).join(' ');
-  return `<div class="empty failc" role="alert" data-why="${kind}"><span class="eic">${icon(pic)}</span><p class="fct">${plain(say(title))}</p><p class="fcw">${plain(text)}</p><button class="btn" type="button" data-fail="${kind === 'out' ? 'in' : 'again'}">${plain(say(kind === 'out' ? 'Sign in' : 'Try again'))}</button></div>`;
+  return `<div class="empty failc" role="alert" data-why="${kind}"><span class="eic">${beadSign(pic)}</span><p class="fct">${plain(say(title))}</p><p class="fcw">${plain(text)}</p><button class="btn" type="button" data-fail="${kind === 'out' ? 'in' : 'again'}">${plain(say(kind === 'out' ? 'Sign in' : 'Try again'))}</button></div>`;
 }
 /** Put the card in box and make its button work: again() reads once more, signIn() opens the sign-in. */
 export function showFail(box, e, { again, signIn, ...o } = {}) {

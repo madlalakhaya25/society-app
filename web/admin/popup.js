@@ -11,9 +11,10 @@
 // Undo or an open problem: it is shown under them. The words and the rules are pure (the unit tests check them); the page part is below.
 import { esc } from './format.js';
 import { icon } from './ui.js';
+import { beadSign } from './beads.js';
 
 export const KINDS = ['done', 'sent', 'hint', 'problem'];
-const ICON = { done: 'check', sent: 'send', hint: 'hand', problem: 'alert', wait: 'clock', nosignal: 'nosignal' };
+const ICON = { done: 'check', sent: 'send', hint: 'hand', problem: 'warn', wait: 'clock', nosignal: 'nosignal' };
 
 /* ---------- which kind (pure) ---------- */
 const PROBLEM = /^(?:not (?:saved|done|sent)\b|could not\b|cannot\b|something went wrong|we could not reach|no answer from the server)|\bnot (?:done|recorded|sent)\b/i;
@@ -161,7 +162,7 @@ function cardNode(c) {
   const d = document.createElement('div');
   d.className = `pop ${c.kind}${c.slot === 'undo' ? ' undo' : ''}`; d.dataset.popid = c.id;
   const act = c.act ? `<button type="button" class="popact"${c.slot === 'undo' ? ' data-undo="1"' : ''}>${esc(c.act.label)}</button>` : '';
-  d.innerHTML = `<span class="popic" aria-hidden="true">${icon(ICON[c.icon || c.kind])}</span><div class="popt"><b>${words(c.title)}</b>${c.sub ? `<span>${words(c.sub)}</span>` : ''}${c.slot === 'stay' ? act : ''}</div>`
+  d.innerHTML = `<span class="popic" aria-hidden="true">${beadSign(ICON[c.icon || c.kind])}</span><div class="popt"><b>${words(c.title)}</b>${c.sub ? `<span>${words(c.sub)}</span>` : ''}${c.slot === 'stay' ? act : ''}</div>`
     + (c.slot === 'stay' ? `<button type="button" class="popx" aria-label="Close this message">${icon('x')}</button>` : act);
   // The Undo button is answered by app.js (data-undo), as before.
   const a = d.querySelector('.popact'); if (a && c.act.fn) a.onclick = () => { dropPop(c.id); c.act.fn(); };

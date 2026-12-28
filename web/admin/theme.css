@@ -441,6 +441,17 @@ html.ic .msg.stop::before{-webkit-mask-image:var(--ic-stop);mask-image:var(--ic-
 html.ic .msg.lock::before,html.ic .msg.chk::before{-webkit-mask-image:var(--ic-lock);mask-image:var(--ic-lock)}
 html.ic .msg.party::before{-webkit-mask-image:var(--ic-celebrate);mask-image:var(--ic-celebrate)}
 /* A box that brings its own drawn icon (the admins' notice, "Put this app on your home screen") */
+/* 2.113.0: the message signs are beads on a thread (beads.js SIGNS), a little larger so each bead shows. A grieving family's screens (the
+   quiet Home, Report a death) and the messages after a death is reported keep the plain line. */
+html.ic :where(body:not(.quiet)) .msg:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{left:13px;top:10px;width:28px;height:28px}
+html.ic :where(body:not(.quiet)) .msg:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{-webkit-mask-image:var(--ib-info);mask-image:var(--ib-info)}
+html.ic :where(body:not(.quiet)) .msg.ok:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{-webkit-mask-image:var(--ib-check);mask-image:var(--ib-check)}
+html.ic :where(body:not(.quiet)) .msg.warn:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{-webkit-mask-image:var(--ib-warn);mask-image:var(--ib-warn)}
+html.ic :where(body:not(.quiet)) .msg.note:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{-webkit-mask-image:var(--ib-clock);mask-image:var(--ib-clock)}
+html.ic :where(body:not(.quiet)) .msg.err:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{-webkit-mask-image:var(--ib-warn);mask-image:var(--ib-warn)}
+html.ic :where(body:not(.quiet)) .msg.stop:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{-webkit-mask-image:var(--ib-stop);mask-image:var(--ib-stop)}
+html.ic :where(body:not(.quiet)) .msg.lock:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{-webkit-mask-image:var(--ib-lock);mask-image:var(--ib-lock)}
+html.ic :where(body:not(.quiet)) .msg.chk:where(:not(#v-report *,#ok-icon.calm~*,.heldmsg,.party))::before{-webkit-mask-image:var(--ib-lock);mask-image:var(--ib-lock)}
 html.ic .msg.own::before{display:none}
 .msg.own{padding-left:16px;display:flex;gap:12px;align-items:flex-start}
 .msg.own>.i{width:22px;height:22px;margin-top:1px}
@@ -512,6 +523,7 @@ html.ic .rb.ro-differs::before{-webkit-mask-image:var(--ic-x);mask-image:var(--i
 .empty .eic{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:50%;background:var(--soft);color:var(--navy)}
 .empty .eic.ok{background:var(--ok-bg);color:var(--ok)}
 .empty .eic .i{width:28px;height:28px}
+.empty .eic .bsign{width:42px;height:42px}
 /* 2.97.0: a page that could not be read (ui.js failCard): what is wrong in a bold line, then what to do, then one wide button */
 .empty .fct{font-size:var(--fs-big);font-weight:700;color:var(--navy)}
 .empty .fcw{font-weight:400;color:var(--muted);line-height:1.45}
