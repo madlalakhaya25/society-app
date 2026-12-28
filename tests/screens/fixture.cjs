@@ -194,6 +194,9 @@ const actions = {
   // 2.66.0: Storage and backups (lib/adminstorage.js adminStorage), More > Super admin > Storage and backups. Invented numbers.
   adminStorage: { files: 701, mb: 168, usedMb: 170, freeMb: 1024, pct: 17, waiting: 12, copied: 40, deleted: 25, dueSoon: 8, kept: 68,
     backup: { at: Date.parse('2026-11-24T00:14Z'), days: 1, late: false }, archiveAt: Date.parse('2026-11-24T00:16Z'), deletedAt: Date.parse('2026-11-24T00:16Z'), recent: { at: Date.parse('2026-11-24T00:17Z'), left: 212, failed: 3 }, oldScript: false, copyDays: 90 },
+  // 2.111.0: New statement pictures on the same page (lib/adminnewpics.js adminSwapPictures). Invented numbers.
+  adminSwapPictures: { max: 25, rows: [{ no: 'P-0401', bp: 'BP-0101', old: 'societies/demo/payments/P-0401/old.png', fresh: 'societies/demo/payments/P-0401/new.png' },
+    { no: 'P-0402', bp: 'BP-0102', old: 'societies/demo/payments/P-0402/old.png', fresh: 'societies/demo/payments/P-0402/new.png', why: 'your own membership: a different super admin does it' }] },
   adminMoneyFigures: { regFee: 65, levy: 75, coverFrom: '2026-11-23', creditNow: 150, creditMembers: 1,
     waiting: [{ no: 'P-0452', bp: 'BP-0101', amount: 150, paidOn: '2026-11-25', method: 'EFT', k: 'L' }], settled: {},
     payments: [

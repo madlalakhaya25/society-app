@@ -110,6 +110,7 @@ const FORBIDDEN = [
   // super admin, and everything a member does
   'adminViewAs', 'adminFixPaidDate', 'adminMoveBankLine', 'adminFixProof', 'adminReopenPayment',
   'adminReversePreview', 'adminReversePayment', // 2.104.0
+  'adminSwapPictures', // 2.111.0: it may send a new statement picture, never swap one in or delete one
   'submitPayment', 'submitRequest', 'acceptPopia', 'memberSaveFamily', 'memberChangeCode', 'memberSetId', 'memberHold', 'memberChoose', 'memberBuddy',
 ];
 
@@ -127,7 +128,8 @@ test('the robot may read, record from the statement, add a proof, look up what i
   // 2.84.0: propose a fix and read the list of proposals (adminproposals.js); a full admin accepts and a different one confirms.
   // 2.84.2: leave a flag and read the flags (adminclaudeflags.js); a full admin (a person) dismisses one.
   // 2.87.0: read the asks ("Ask Claude to fix this") and mark one answered (adminapprovals.js); never the approvals inbox itself.
-  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankGap', 'adminBankRepairSuggest', 'adminBookOutSuggest', 'adminClaudeAsks', 'adminClaudeFlags', 'adminDeposits', 'adminEarlySuggest', 'adminFlagAdd', 'adminMarkSeen', 'adminMoneyFigures', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminProposalAdd', 'adminProposals', 'adminRecordFromStatement',
+  // 2.111.0: send a new statement picture for one it made (adminnewpics.js); a super admin swaps it in, never Claude.
+  assert.deepStrictEqual([...robot.ROBOT_ACTIONS].sort(), ['adminBankGap', 'adminBankRepairSuggest', 'adminBookOutSuggest', 'adminClaudeAsks', 'adminClaudeFlags', 'adminDeposits', 'adminEarlySuggest', 'adminFlagAdd', 'adminMarkSeen', 'adminMoneyFigures', 'adminNewPicture', 'adminOwed', 'adminPayerSuggest', 'adminPayers', 'adminPaymentProof', 'adminProposalAdd', 'adminProposals', 'adminRecordFromStatement',
     'adminRobotBankQueue', 'adminRobotDoubleNote', 'adminRobotQueue', 'adminRobotSuggest', 'adminRobotSuggestUndo', 'adminRoster', 'adminSaveOutLines', 'adminSettleLines', 'adminTieAsk', 'adminTopUpSuggest', 'adminTopUps']);
   assert.ok(robot.robotMay('read'));
 });

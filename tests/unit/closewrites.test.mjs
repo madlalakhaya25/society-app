@@ -30,6 +30,7 @@ const WRITERS = {
   'adminhandkinds.js': ['applyDecline', 'declineBack', 'applyBook', 'bookBack'], 'adminhistory.js': ['adminRobotAsk'], 'adminjoinfees.js': ['KIND'],
   'adminlinemove.js': ['applyMove', 'moveBack'], 'adminlinkslip.js': ['adminLinkSlip'], 'adminmoneyin.js': ['makeIn'], 'adminmoneyout.js': ['adminSaveOutLines', 'makeOne'],
   'adminmorekinds.js': ['writeDate', 'dateBack'], 'adminolddeposits.js': ['adminOldDepositLink'], 'adminotherundo.js': ['undoOther'], 'adminpaircorrection.js': ['applyPair', 'pairBack'],
+  'adminnewpics.js': ['adminNewPicture', 'swapOne', 'finish'], // a payment's picture and its trace, and where another payment keeps it: nothing the lock looks at
   'adminpay.js': ['adminDecidePayment', 'adminFixAmount', 'filePayment', 'adminSaveProofFacts', 'adminSetPayMethod', 'adminPaymentProof', 'adminDepositAssign', 'adminRecordFromStatement'],
   'adminproposals.js': ['applySetAmount', 'applyPutBack'], 'adminrestore.js': ['restorePayment'], 'adminreverse.js': ['reversePayment'],
   'adminrobot.js': ['adminRobotSuggest', 'payerSlip', 'adminRobotSuggestUndo'], 'adminsuper.js': ['fixPaidDate', 'moveBankLine', 'fixProof', 'adminReopenPayment'],

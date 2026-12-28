@@ -19,6 +19,13 @@
 //       adds the proof to a payment that has none: waiting for a check, or already confirmed (only the picture is added; the
 //       payment, holds and credit stay as they are). Refused when it has a proof, was rejected or undone, or the same picture
 //       is already the proof of another payment.
+//   node tools/money/robot.mjs new-pictures
+//       2.111.0: the payments whose proof is a statement picture you made and added (numbers only): "todo" may get a new one, "waiting" has a
+//       new one that a super admin must still swap in, "swapped" is done. A picture made since 28 Dec 2026 needs no new one: leave it.
+//   node tools/money/robot.mjs new-picture P-0101 picture.png
+//       a new picture for one of them (PNG, made with proof.py --line-only), without the account's balance or other people's lines. It waits
+//       beside the old one, which stays the proof. A super admin looks at both and swaps them (App health > Storage and backups); you can
+//       never swap or delete one. Refused for a member's slip and for a proof a person added. Sent again, it replaces the one that waits.
 //   node tools/money/robot.mjs seen 2026-11-06 2026-12-07 P-0101 P-0102 ...   (or a file with one P-no per line instead of the list)
 //       the money check: marks these payments as seen on the statement of those dates (a note only). Payments already marked are
 //       left as they are. In To do, payments Claude marked are left out of "Confirm the N on the statement": a person opens each.
@@ -346,6 +353,19 @@ async function proof(no, file) {
   }
 }
 
+async function newPictures() {
+  const r = await call('adminNewPicture', { op: 'list' });
+  console.log(JSON.stringify(r, null, 2));
+  console.error(`${r.todo.length} may get a new picture, ${r.waiting.length} wait for a super admin, ${r.swapped.length} swapped.`);
+}
+async function newPicture(no, file) {
+  if (!/^P-\d{4,6}$/.test(String(no || '')) || !file || path.extname(file).toLowerCase() !== '.png') stop('usage: node tools/money/robot.mjs new-picture P-0101 picture.png');
+  const buf = fs.readFileSync(file);
+  if (buf.length > MAX_BYTES) stop('The file is larger than 3 MB. Make the picture smaller first.');
+  const r = await call('adminNewPicture', { op: 'add', no, file: { type: 'image/png', data: buf.toString('base64') } });
+  console.log(`${no}: ${r.same ? 'this picture waits already' : `the new picture waits${r.replaced ? ' (it replaced the one before)' : ''}`}. The old one stays the proof until a super admin swaps them.`);
+}
+
 async function seen(from, to, rest) {
   const D = /^\d{4}-\d{2}-\d{2}$/;
   if (!D.test(String(from || '')) || !D.test(String(to || '')) || !rest.length) stop('usage: node tools/money/robot.mjs seen 2026-11-06 2026-12-07 P-0101 [P-0102 ...] | nos.txt');
@@ -630,10 +650,10 @@ async function settle(file) {
 
 if (!KEY) stop('Set BP_ROBOT_KEY first (the robot key; never put it in a file in the repository).');
 const rest = args.filter((x) => !x.startsWith('--')).slice(3);
-const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
+const run = { owed: () => owed(a1), record: () => record(a1), proof: () => proof(a1, a2), 'new-pictures': () => newPictures(), 'new-picture': () => newPicture(a1, a2), seen: () => seen(a1, a2, rest), settle: () => settle(a1),
   queue: () => (flag('bank') ? bankQueue(a1) : queue(a1)), 'repair-suggest': () => repairSuggest(a1), 'book-out': () => bookOut(a1), suggest: () => suggest(a1), note: () => note(a1), 'suggest-undo': () => suggestUndo(a1),
   gap: () => gap(a1), 'tie-suggest': () => tieSuggest(a1), topups: () => topups(), 'topup-suggest': () => topUpSuggest(a1),
   propose: () => propose(a1), proposals: () => proposals(), candidates: () => candidates(a1), flag: () => flagAdd(a1), flags: () => flagList(a1),
   asks: () => asks(), answer: () => answer(a1, a2, rest[0]) }[cmd];
-if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves|declines|bookings|insides|unties|dates | flag flags.json | flags [YYYY-MM] | asks | answer A-0001 proposal Q-0012|flag F-0007|cannot why');
+if (!run) stop('usage: node tools/money/robot.mjs owed BP-0042 | record entries.json [--dry-run] [--allow-dup] | proof P-0101 picture.png | new-pictures | new-picture P-0101 picture.png | seen FROM TO P-0101 ... | settle lines.json | queue [--bank] [folder] | suggest suggestions.json | note notes.json | suggest-undo undo.json | repair-suggest rows.json | book-out rows.json [--dry-run] | gap [statement id] | tie-suggest ties.json | topups | topup-suggest topups.json | propose fixes.json | proposals | candidates copies|ties|methods|moves|declines|bookings|insides|unties|dates | flag flags.json | flags [YYYY-MM] | asks | answer A-0001 proposal Q-0012|flag F-0007|cannot why');
 run().catch((e) => stop(e.message));
