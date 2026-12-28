@@ -24,6 +24,7 @@ import '../../supabase/functions/api/lib/adminmoneyout.js';
 import '../../supabase/functions/api/lib/adminclosedundo.js';
 import '../../supabase/functions/api/lib/adminclosemonth.js'; // 2.107.0: closeMonth, reopenMonth
 import '../../supabase/functions/api/lib/early.js'; // 2.55.8: earlyHelp, earlyBack
+import '../../supabase/functions/api/lib/earlymore.js'; // 2.110.0: earlyMore
 import '../../supabase/functions/api/lib/adminbankgap.js'; // 2.56.0: tieLines
 import '../../supabase/functions/api/lib/kin.js'; // kinTakeover, kinUndo
 import '../../supabase/functions/api/lib/leftundo.js';
@@ -77,7 +78,7 @@ test.beforeEach(() => {
 });
 
 test('2.34.0: risky undo and repair kinds still need a second admin; every other fix kind is one full admin', () => {
-  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'closeMonth', 'earlyBack', 'earlyHelp', 'holdChain', 'joinFees', 'joinHand', 'kinTakeover', 'kinUndo', 'leftUndo', 'moveLine', 'otherCorrect', 'overBanked', 'reopenMonth', 'restorePayment', 'reversePayment', 'stopCall', 'takeCredit', 'tieBatch', 'tieLines', 'undoClosedPayment', 'undoOther', 'undoPayment', 'untieHand', 'usedLine', 'waitFrom']);
+  assert.deepStrictEqual([...TWO_ADMIN_FIXES].sort(), ['askedDay', 'bankRepair', 'bookOut', 'closeMonth', 'earlyBack', 'earlyHelp', 'earlyMore', 'holdChain', 'joinFees', 'joinHand', 'kinTakeover', 'kinUndo', 'leftUndo', 'moveLine', 'otherCorrect', 'overBanked', 'reopenMonth', 'restorePayment', 'reversePayment', 'stopCall', 'takeCredit', 'tieBatch', 'tieLines', 'undoClosedPayment', 'undoOther', 'undoPayment', 'untieHand', 'usedLine', 'waitFrom']);
   for (const k of TWO_ADMIN_FIXES) assert.ok(fixKinds().includes(k), `${k} is a registered fix`);
   assert.deepStrictEqual(fixKinds().filter((k) => !needsSecond(k)).sort(), ['closeRemove', 'fixProof', 'memberLeft', 'paidDate', 'undoCopies']);
 });

@@ -39,6 +39,8 @@
 // has boost and plan.boost: rules.helpsOf reads both). Each family keeps its own ask, limits and gift; the payment must cover everything
 // owed plus all the help (rules.helpCounts), when it is sent and again when it is confirmed. An undo takes each gift back first when
 // nothing of it can have reached the family or come back to the member (ungiveBlock); otherwise it is undone by hand, as before.
+// 2.110.0: what is left over of a member's early help after they gave the ask can be added to that same gift (giveMoreInTx, earlymore.js: two
+// admins): the gift's amount goes up, and gift.extra keeps each addition. It is one gift and one helper everywhere.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as parts from './parts.js';
@@ -59,8 +61,8 @@ export const BOOST_WINDOW = 30;
 export const SHOW_DAYS = 30;
 const DAY = 864e5, c2 = ledger.cents, ms = rules.toMs;
 const SYSTEM = { name: 'System', email: '' };
-const boostRef = (sid, no) => db().doc(`societies/${sid}/boosts/${no}`);
-const reqRef = (sid, no) => db().doc(`societies/${sid}/requests/${no}`);
+export const boostRef = (sid, no) => db().doc(`societies/${sid}/boosts/${no}`);
+export const reqRef = (sid, no) => db().doc(`societies/${sid}/requests/${no}`);
 const setRef = (sid) => db().doc(`societies/${sid}/private/boost`);
 const NO = /^C-\d{4,6}$/;
 const saDay = (t) => new Date(t + 2 * 36e5).toISOString().slice(0, 10);
@@ -176,6 +178,24 @@ export function giveInTx(tx, sid, { member, b, r, want, room, via, at, by, early
   return amount;
 }
 
+/** 2.110.0: what was added to a gift from left-over early help (rands): gift.extra [{ amount, pay, fix, at }]. */
+export const extraOf = (g) => c2(((g && g.extra) || []).reduce((t, x) => t + c2(x && x.amount), 0));
+/**
+ * 2.110.0: add to a gift this member gave already, in a transaction (earlymore.js; the money became credit just before, takeEarly). The same
+ * checks and the same credit line as a gift, and the same gift: its amount goes up, so what is given back later is up to all of it, and the
+ * member counts once. Once for each fix. Changes member; writes the boost and the request. Returns the rands added.
+ */
+export function giveMoreInTx(tx, sid, { member, b, r, want, room, pay, fix, at, by }) {
+  const g = (b.gifts || {})[member.bp], amount = c2(Math.min(Number(want || 0), Number(room || 0), Number(member.credit || 0)));
+  if (!g || !(amount > 0) || b.callStopped || giftBlock(r) || (g.extra || []).some((x) => x.fix === fix)) return 0;
+  member.credit = c2(Number(member.credit || 0) - amount);
+  rules.creditNote(member, { amount: -amount, reason: giftWhy(b), ref: pay, by, at });
+  const gifts = { ...b.gifts, [member.bp]: { ...g, amount: c2(c2(g.amount) + amount), extra: [...(g.extra || []), { amount, pay, fix, at }] } }, given = c2(Number(b.given || 0) + amount), full = c2(room - amount) <= 0;
+  tx.update(boostRef(sid, b.no), { gifts, given, givers: Object.keys(gifts).length, ...(full ? { full: true, fullAt: at } : {}) });
+  tx.update(reqRef(sid, b.no), { boost: { ...(r.boost || {}), given, ...(full ? { full: true } : {}) } });
+  return amount;
+}
+
 /**
  * What goes back to the helpers (pure). gifts: { bp: { amount } }; back: { bp: rands already given back }; seen: the money for this
  * death seen in the bank (contributions and gifts); limit: R15,000. paid (2.55.1): what the family received in all, once the family
@@ -243,7 +263,7 @@ export function giftsSeen(ev, helpers, b) {
 
 const allOf = (sid, c, key) => ledger.allData(db().collection(`societies/${sid}/${c}`), key, c);
 /** What members paid for a contribution (members marked paid × its amount), as the payout counts it. */
-async function collectedOf(sid, callId, members = null) {
+export async function collectedOf(sid, callId, members = null) {
   const call = callId ? (await db().doc(`societies/${sid}/calls/${callId}`).get()).data() || null : null;
   const list = members || await allOf(sid, 'members', 'bp');
   const counted = call ? list.filter((m) => (m.calls || {})[callId]) : [];
@@ -286,8 +306,8 @@ function adminRow(b, collected, limit, on, now) {
 
 /** 2.55.8: how many members gave from early help, and how much (only counts: who gave is never shown). */
 export function earlyGiven(b) {
-  const g = Object.values((b && b.gifts) || {}).filter((x) => x && x.early);
-  return { n: g.length, amount: c2(g.reduce((t, x) => t + Number(x.amount || 0), 0)) };
+  const of = (x) => (x && x.early ? c2(x.amount) : extraOf(x)), g = Object.values((b && b.gifts) || {}).filter((x) => of(x) > 0); // 2.110.0: and left-over early help added to any gift
+  return { n: g.length, amount: c2(g.reduce((t, x) => t + of(x), 0)) };
 }
 
 /* ---------- admins ---------- */
@@ -652,8 +672,9 @@ export function giveFromPayment(tx, sid, ctx, { b, r }, { member, p, by, at }) {
 export const giftIsBack = (b, bp) => !!(b && b.callStopped && (b.gifts || {})[bp]) && Math.abs(c2((b.back || {})[bp]) - c2(b.gifts[bp].amount)) < 0.005;
 export function ungiveBlock({ b, r, bp, pay, amount }) {
   const g = b && (b.gifts || {})[bp];
-  if (!g || g.via !== pay || Math.abs(c2(g.amount) - c2(amount)) > 0.004) return `${pay}'s help is not on ${b ? b.no : 'the family'}'s help to finish as it was given`;
+  if (!g || g.via !== pay || Math.abs(c2(c2(g.amount) - extraOf(g)) - c2(amount)) > 0.004) return `${pay}'s help is not on ${b ? b.no : 'the family'}'s help to finish as it was given`;
   if (giftIsBack(b, bp)) return '';
+  if (extraOf(g) > 0) return `${rand(extraOf(g))} of left-over early help was added to it for ${b.no}`; // 2.110.0
   if (c2((b.back || {})[bp]) > 0) return `money was already given back to ${bp} for ${b.no}`;
   if (!b.active) return `help to finish for ${b.no} has ended`;
   if (giftBlock(r)) return `the family of ${b.no} was paid or cannot be paid any more`;

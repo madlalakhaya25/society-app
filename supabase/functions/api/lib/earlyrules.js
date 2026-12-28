@@ -66,6 +66,9 @@ const fits = (x, callId) => Number(x.left || 0) > 0 && !x.done && (!(x.fams || [
 /** Rands kept that may go to this family (by its contribution number). */
 export const earlyFor = (m, callId) => c2(marksOf(m).filter((x) => fits(x, callId)).reduce((t, x) => t + Number(x.left || 0), 0));
 
+/** 2.110.0: when the oldest mark that may go to this family was made (ms): the left-over is used oldest mark first (earlymore.js). */
+export const earlyAt = (m, callId) => Math.min(...marksOf(m).filter((x) => fits(x, callId)).map((x) => ms(x.at) || 0));
+
 /** "L-0003, L-0004" or ['L-0003'] as a clean list of contribution numbers (at most 6). */
 export function famList(v) {
   const raw = Array.isArray(v) ? v : String(v || '').split(/[\s,;]+/);

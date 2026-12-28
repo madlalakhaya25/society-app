@@ -67,6 +67,7 @@ export const REASONS = Object.freeze({
   stopHelp: list('Started by mistake', 'The family asked us to stop', 'The family needs its last payment now'),
   // 2.55.8: early help for Help to finish (Society settings, Early help)
   earlyMark: list('The member said it is for the families', 'Paid extra with no contribution that size', 'The member asked on WhatsApp', 'Paid for Help to finish before it was on'),
+  earlyMore: list('The members were told and agreed', 'The family is still short, and the members were told', 'The members asked to give it'), // 2.110.0
   earlyBack: list('The member asked for it back', 'Marked by mistake', 'Not meant as early help', 'The member needs it for contributions'),
 });
 

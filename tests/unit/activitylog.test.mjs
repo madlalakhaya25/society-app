@@ -40,7 +40,7 @@ const READS = [
 const MUST_LOG = [
   'adminDecidePayment', 'adminUndoPayment', 'adminUndoClosedPayment', 'adminReversePayment', 'adminFixAmount', 'adminRecordCash', 'adminReopenPayment', 'adminRestorePayment', 'adminWithdrawPayment', 'adminLinkSlip', 'adminLineIsPayment', // payments (2.82.0: withdraw my recording; 2.102.0: a slip linked to a recorded payment)
   'adminProposalAdd', 'adminProposalOpen', 'adminProposalDecide', 'adminProposalPutBack', 'adminProposalSwitch', // 2.84.0: Claude proposes, two admins approve
-  'adminEarly', 'adminBoost', 'adminPot', 'memberBoost', // early help, Help to finish, the pot
+  'adminEarly', 'adminEarlyMore', 'adminBoost', 'adminPot', 'memberBoost', // early help, Help to finish, the pot
   'memberBuddy', 'buddyPay', // buddy
   'adminPayLink', 'payLinkPay', // 2.81.0: each member's own pay link
   'adminRefundPrepare', 'adminRefundPaid', // refunds

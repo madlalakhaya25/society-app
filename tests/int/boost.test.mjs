@@ -122,6 +122,9 @@ test('2.55.8 early help: a super admin marks R40 a member paid early, a differen
   const ask = { sid: SID, op: 'ask', no: 'P-9050', amount: 40, fams: 'L-0004', why: 'The member said it is for the families' };
   assert.match(await errOf(C.call('adminEarly', ask)), /Only a super admin/);
   assert.match(await errOf(M4.call('adminEarly', ask)), /./, 'members cannot');
+  // 2.110.0: what is left over of it, for a family (earlymore.js).
+  assert.match(await errOf(C.call('adminEarlyMore', { sid: SID, op: 'see', no: 'C-0003' })), /Only a super admin/);
+  assert.match(await errOf(M4.call('adminEarlyMore', { sid: SID, op: 'see', no: 'C-0003' })), /./, 'members cannot');
   const asked = await A.call('adminEarly', ask);
   assert.ok(asked.waiting);
   assert.strictEqual((await readDoc(`${S}/members/BP-0003`)).credit, 90, 'nothing before a second admin approves');
