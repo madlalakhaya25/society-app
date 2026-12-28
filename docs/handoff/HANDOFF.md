@@ -12,6 +12,8 @@ lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
 larger, `gift.extra` keeps each addition). **The owner's decision of 28 Dec 2026:** the members are told first and can say no. **To do by the owner before 30 Dec 2026, about 20:25** (Help to finish
 closes): tell the members, then send it and approve it. After that nothing can be added and the left-over goes back to the members as money paid ahead.
+Proof pictures cut from the statement (`tools/money/proof.py`) no longer show the account's balance or other people's lines (the owner, 28 Dec 2026). Members could never open them (full admins only);
+the 71 older pictures still show the balance to full admins.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
