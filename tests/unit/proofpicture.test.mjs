@@ -45,3 +45,15 @@ test('a member never receives the picture of a payment, or where it is kept', ()
   const link = readFileSync(new URL('../../supabase/functions/api/lib/adminmembers.js', import.meta.url), 'utf8');
   assert.match(link, /asAdmin\(req, sid, \{ full: isPay \}\)/); // the link to a slip: full admins only
 });
+
+test('the proof picture: the foot of the row above is painted out, and this row keeps the tops of its letters', () => {
+  const py = `import sys; sys.path.insert(0, sys.argv[1]); import proof
+from PIL import Image, ImageDraw
+img = Image.new('RGB', (60, 30), (244, 244, 244)); d = ImageDraw.Draw(img)
+d.rectangle((5, 0, 40, 2), fill=(0, 0, 0)); d.rectangle((5, 6, 40, 20), fill=(0, 0, 0))
+print(proof.clear_above(img, 12), proof.clear_above(img, 1))`;
+  const r = spawnSync('python3', ['-I', '-B', '-c', py, dir], { encoding: 'utf8' });
+  if (/No module named 'PIL'/.test(r.stderr)) return; // the picture tools are not on every computer
+  assert.strictEqual(r.status, 0, r.stderr || String(r.error));
+  assert.strictEqual(r.stdout.trim(), '5 -1'); // between the two rows; nothing free above: nothing painted
+});
