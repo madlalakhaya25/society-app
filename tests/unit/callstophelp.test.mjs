@@ -96,6 +96,9 @@ test('one payment helped both families: only the stopped family\'s help goes bac
   // Home says it came back for the one, and thanks them for the other.
   const mine = (await memberBoost(me(19, { op: 'see' }))).mine.map((m) => [m.no, m.gave, m.back, boostMineLine(m)]);
   assert.deepStrictEqual(mine, [['C-0001', 20, 20, 'back'], ['C-0002', 15, 0, 'thanks']]);
+  // 2.112.0: the helper bead is for the family that still gets help, not for the stopped one.
+  const beads = async (n) => (await memberBoost(me(n, { op: 'see' }))).beads;
+  assert.deepStrictEqual([await beads(19), await beads(1), await beads(2), await beads(6)], [[B(2).month], [], [], []]);
   assert.deepStrictEqual((await memberBoost(me(6, { op: 'see' }))).asks.map((a) => a.no), ['C-0002'], 'nobody is asked for the stopped family');
   await settleBoosts('demo');
   assert.deepStrictEqual([B(2).active, B(2).given, B(1).done.kind, await checks()], [true, 45, 'back', []]);
@@ -110,6 +113,7 @@ test('a payment whose help came back can be undone: what is with the other famil
   assert.deepStrictEqual([dry.helpBack, dry.took, dry.credit], [[{ no: 'C-0002', amount: 15 }], 35, 0]);
   await undoPayment('demo', ONE, docs[S], { no, reason: 'not our bank account' });
   assert.deepStrictEqual([P(no).status, M(19).credit, B(2).given, B(2).gifts, B(1).given, B(1).back], ['undone', 0, 0, {}, 20, { [bpOf(19)]: 20 }]);
+  assert.deepStrictEqual((await memberBoost(me(19, { op: 'see' }))).beads, [], 'the payment is undone: no helper bead (2.112.0)');
   assert.deepStrictEqual(await checks(), []);
   // While the stop still has to give it back, the undo is for a person, as before.
   assert.match(ungiveBlock({ b: { ...B(1), back: {} }, r: R(1), bp: bpOf(19), pay: no, amount: 20 }), /has ended/);

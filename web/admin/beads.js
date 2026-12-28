@@ -90,6 +90,40 @@ export function helpedCalls(m, calls) {
 /** The colour of the member's n-th own bead (0 is the first). */
 export const ownColour = (i) => ['n', 'b', 'o', 'g'][i % 4];
 
+/**
+ * The rows of "Your own beads": six to a string, as { from, to, helper }. 2.112.0: a helper bead hangs from the middle of the last string
+ * when there is room beside it (at most four beads, two on each side, also on a 320px phone), else from a short string of its own.
+ */
+export function ownRows(count, helper = false) {
+  const rows = [];
+  for (let i = 0; i < count; i += 6) rows.push({ from: i, to: Math.min(i + 6, count), helper: false });
+  if (!helper) return rows;
+  const last = rows[rows.length - 1];
+  if (last && last.to - last.from <= 4) last.helper = true; else rows.push({ from: count, to: count, helper: true });
+  return rows;
+}
+
+/* ---------- the helper bead (2.112.0) ---------- */
+/**
+ * "Two hands", the owner's choice of 28 Dec 2026: a gold bead with two hands lifting a heart, in a ring of twenty small beads. There is an
+ * edition for each month members gave help to finish in. Only the ring changes: one fixed look for each calendar month, the ring's colour
+ * and its small beads in turn (two colours). They differ in light and dark or in the pattern, not only in colour (a unit test checks).
+ * December is the one the owner chose: a navy ring with gold and cream beads.
+ */
+export const HELPER_RINGS = [['s', 'ng'], ['o', 'cccn'], ['b', 'ggss'], ['g', 'nc'], ['n', 'sssso'], ['s', 'oonn'], ['b', 'cn'], ['o', 'nnss'], ['n', 'ooss'], ['g', 'bbbbn'], ['b', 'nnnng'], ['n', 'gc']];
+/** The helper bead of a month ('2026-12'). Its size comes from the CSS; the name is on the button around it. */
+export function helperSvg(ym) {
+  const [ring, beads] = HELPER_RINGS[Number(String(ym).slice(5, 7)) - 1], id = `hb${ym}`, n = (v) => Number(v.toFixed(2));
+  let body = `<defs><radialGradient id="${id}" cx=".36" cy=".3" r=".8"><stop class="h1" offset="0"/><stop class="h2" offset=".35"/><stop class="h3" offset=".75"/><stop class="h4" offset="1"/></radialGradient></defs><circle class="bd-${ring}" cx="50" cy="50" r="49"/>`;
+  for (let i = 0; i < 20; i += 1) {
+    const a = (2 * Math.PI * i) / 20, x = 50 + 43.2 * Math.sin(a), y = 50 - 43.2 * Math.cos(a);
+    body += `<circle class="bd-${beads[i % beads.length]}" cx="${n(x)}" cy="${n(y)}" r="4.6"/><circle class="bd-hl" cx="${n(x - 1.38)}" cy="${n(y - 1.38)}" r="1.1"/>`;
+  }
+  return svg('helper', 100, 100, `${body}<circle fill="url(#${id})" cx="50" cy="50" r="36"/>`
+    + '<g class="hh" transform="translate(20.5 21.5) scale(1.34)"><path d="M7.5 13.5C4 15 4.5 24 7 29C9 33 13.5 34.5 13.5 39H20V32C20 27.5 16 25 12.5 24C10.5 20 11 13 7.5 13.5Z"/><path d="M36.5 13.5C40 15 39.5 24 37 29C35 33 30.5 34.5 30.5 39H24V32C24 27.5 28 25 31.5 24C33.5 20 33 13 36.5 13.5Z"/></g>'
+    + '<path class="hw" d="M50 53C41 46.5 37.5 42.5 37.5 37.8a6.5 6.5 0 0 1 12.5-2.5a6.5 6.5 0 0 1 12.5 2.5C62.5 42.5 59 46.5 50 53Z"/><ellipse class="hw" fill-opacity=".55" cx="36" cy="25" rx="9" ry="4" transform="rotate(-32 36 25)"/>');
+}
+
 /* ---------- bead icons (2.80.0; beads on a thread since 2.95.0) ---------- */
 // The owner's choice of 26 Dec 2026: small, even beads strung along the real outline of the shape, over a soft filled shape, with a
 // few gold beads (before: beads on a square grid, which looked like blurry pixels at 36px). Every drawing is 44 x 44.

@@ -22,7 +22,8 @@ const handle = require('./mock.cjs');
   // 2.55.0: help to finish on too (made up): Home's card and line, the Pay box, the ledger card and the settings switch are checked.
   const D = (s) => Date.parse(s);
   fx.docs[fx.P].boost = { on: true };
-  fx.actions.memberBoost = { asks: [{ no: 'C-0005', person: 'Thandi S.', amount: 20, until: D('2026-12-30T10:00Z'), credit: true }], mine: [{ no: 'C-0004', person: 'Sipho Z.', gave: 30, back: 12.5, state: 'giving' }] };
+  fx.actions.memberBoost = { asks: [{ no: 'C-0005', person: 'Thandi S.', amount: 20, until: D('2026-12-30T10:00Z'), credit: true }], mine: [{ no: 'C-0004', person: 'Sipho Z.', gave: 30, back: 12.5, state: 'giving' }],
+    beads: ['2026-10', '2026-11', '2026-12'] }; // 2.112.0: three helper beads
   fx.actions.adminBoost = { on: true, everOn: true, vote: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no', by: 'Owner', at: D('2026-11-20T09:00Z'), can: {},
     list: [{ no: 'C-0005', callId: 'L-0006', short: 1500, asked: 150, each: 10, opensAt: D('2026-11-21T10:00Z'), closesAt: D('2026-11-28T10:00Z'), state: 'days', given: 900, givers: 90, back: 450, off: 0, done: '', by: 'Owner', at: D('2026-11-21T10:00Z'), stopped: null, room: 0, backUntil: D('2027-02-19T10:00Z'), collected: 14100, limit: 15000 },
       // 2.61.0: an open one on the approved request (made up; a real family has the pot or help to finish, never both), so its progress
@@ -555,6 +556,14 @@ function audit() {
     tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), big: ((document.querySelector('#okcard .big') || {}).textContent || '').trim(),
     beads: [...document.querySelectorAll('#v-home .tile .tic .bico')].filter((e) => e.getBoundingClientRect().width >= 30).length })); // 2.80.0: each tile's bead icon
   if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || !/^All paid\./.test(home.big) || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details' || home.beads !== 5) { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the calm "All paid." card and five tiles, got ' + JSON.stringify(home)); }
+  // 2.112.0: the helper beads: the newest hangs from the string, older ones under it; no bead over another or outside the card.
+  const hb = await s.evaluate(() => {
+    const card = document.querySelector('#acct #ownbeads'); if (!card) return null;
+    const c = card.getBoundingClientRect(), r = [...card.querySelectorAll('.ob')].map((e) => e.getBoundingClientRect());
+    return { said: [...card.querySelectorAll('[data-edition]')].map((e) => e.getAttribute('aria-label').replace(/\u00a0/g, ' ')).join('|'), big: card.querySelectorAll('.obh').length, note: card.querySelector('.obnote').textContent.replace(/\u00a0/g, ' '),
+      bad: r.some((x, i) => x.left < c.left || x.right > c.right || r.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1)) };
+  });
+  if (!hb || hb.bad || hb.big !== 1 || (!LANG_CODE && (hb.said !== 'Helper bead, December 2026|Helper bead, November 2026|Helper bead, October 2026' || hb.note !== 'Helper bead, December 2026For the extra help you gave.'))) { famBad = true; console.log('HELPER BEADS (2.112.0): got ' + JSON.stringify(hb)); }
   // 2.70.0: the BP number as the bank reference: the card says it once, with a big Copy button and Got it (which hides it).
   const rt = await s.evaluate(() => ({ text: ((document.querySelector('#homeref .reftip p') || {}).textContent || '').trim(), copy: ((document.querySelector('#homeref .reftip .btn') || {}).textContent || '').trim(), ok: !!document.getElementById('reftip-ok') }));
   if (rt.text !== 'Please use BP-0101 as the reference when you pay. It lets us find your payment in the bank straight away.' || rt.copy !== 'Copy BP-0101' || !rt.ok) { famBad = true; console.log('HOME REFERENCE CARD (2.70.0): expected the sentence, "Copy BP-0101" and Got it, got ' + JSON.stringify(rt)); }
@@ -707,6 +716,7 @@ function audit() {
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
   await o.goto(`${BASE}/member/index.html`); await o.waitForTimeout(1200); await shot(o, 'm-home-owes');
+  if (await o.evaluate(() => !!document.querySelector('#acct #ownbeads'))) { famBad = true; console.log('HELPER BEADS (2.112.0): shown to a member who owes'); }
   // The one card says the total and each item (registration fee R65 and L-0007 R75), and the membership is paused; Pay stands out.
   const owes = await o.evaluate(() => ({ big: (document.querySelector('#owecard .big') || {}).textContent, lines: document.querySelectorAll('#owecard .ln').length, btn: (document.querySelector('#owecard .btn') || {}).textContent, paused: /paused/.test((document.getElementById('owecard') || {}).textContent || ''), tile: !document.getElementById('tile-pay').classList.contains('hide') }));
   // 2.35.0: the big button is the way to Pay: no Pay tile as well while something is owed.

@@ -4,7 +4,7 @@
 import { call, member, db, doc, getDoc, collection, query, where, getDocs, VERSION, trackView } from './backend.js';
 import { SOCIETY_ID, SOCIETY_NAME, LANGUAGE_PICKER } from './config.js';
 import { applyLook, setSocietyLook, setSocietyLoader, chooseLook, hasOwnLook, lookPicker, icon, bigWriting, fieldError, watchUpdate, clearStop, showFail, failKind, FAIL_WORDS } from './ui.js';
-import { fmtDay, fmtWhen, rand } from './fmt.js';
+import { fmtDay, fmtMonth, fmtWhen, rand } from './fmt.js';
 import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.js';
 import { planFor, keepsRound, defaultItems, quickSteps, stillOwed, helpCounts, topUpWords } from './money.js';
 import { listNameParts, nameCase } from './names.js';
@@ -14,7 +14,7 @@ import { holdState, backAgain, paymentNews } from './holdtext.js';
 import { holdLine as holdDays, holdLineHtml } from './holdline.js';
 import { wayBack, firstPay } from './wayback.js';
 import { dueFor, countdown, daysLeft } from './streak.js';
-import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, beadIcon } from './beads.js';
+import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, ownRows, helperSvg, beadIcon } from './beads.js';
 import { quietMarks, quietNow, quietState, quietSteps, quietCalled } from './quiet.js';
 import { placeOf, putBack, stopPutBack } from './keepplace.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
@@ -658,30 +658,58 @@ function homeCard(s) {
 /**
  * 2.79.0, "Your own beads" (in place of "4 in a row paid on time"): one bead for each family this member helped (beads.js helpedCalls,
  * the server's rule), shown to nobody else. Paid beads only: never a gap, a score or a comparison. Tap a bead for the name.
+ * 2.112.0: with it, the helper bead of each month they gave help to finish in (HELPER, the server's list of their own months): the
+ * newest hangs from the string, older ones are smaller under it. Never an amount, a count of helpers, or a month without one.
  */
+let HELPER = { bp: '', months: [] };
+const helperMonths = () => (ME && HELPER.bp === ME.bp ? HELPER.months : []); // never the months of someone who signed in before on this phone
+/** "December 2026"; in another language with the month word its dates use ("Dis 2026"). */
+function monthWords(ym) {
+  const d = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 15, 12);
+  return (getLang() === 'en' ? `${d.toLocaleDateString('en-ZA', { month: 'long' })} ${d.getFullYear()}` : inLang(fmtMonth(d))).replace(/ /g, '\u00a0'); // on one line
+}
 function ownBeadsCard() {
   // Their own family's contribution is not "a family you helped". If the closed ones could not be read, that is not known: no beads.
   const ids = ACCT && ACCT.closedOk !== false ? helpedCalls(ME, ACCT.allCalls) : [];
-  if (!ids.length) return '';
-  const rows = [];
-  for (let i = 0; i < ids.length; i += 6) rows.push(ids.slice(i, i + 6));
+  const months = [...helperMonths()].sort().reverse();
+  if (!ids.length && !months.length) return '';
+  const bead = (at, x) => {
+    const id = ids[at], name = callWho(id), who = name ? t('For the late {name}', { name }) : id;
+    return `<button type="button" class="ob ob-${ownColour(at)}" style="--dy:${Math.round(56 * x * (1 - x))}px" data-who="${esc(who)}" aria-label="${esc(who)}"><i></i></button>`;
+  };
+  const helper = (ym, cls) => { const w = t('Helper bead, {month}', { month: monthWords(ym) }); return `<button type="button" class="ob ${cls}" data-edition="${esc(w)}" aria-label="${esc(w)}">${helperSvg(ym)}</button>`; };
   // A string that hangs in a gentle curve, six beads to a row; each bead sits on the curve.
-  const row = (list, at) => `<div class="obrow"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 8 Q50 36 100 8"/></svg>`
-    + list.map((id, i) => {
-      const x = (i + 0.5) / list.length, name = callWho(id);
-      const who = name ? t('For the late {name}', { name }) : id;
-      return `<button type="button" class="ob ob-${ownColour(at + i)}" style="--dy:${Math.round(56 * x * (1 - x))}px" data-who="${esc(who)}" aria-label="${esc(who)}"><i></i></button>`;
-    }).join('') + '</div>';
-  return `<div class="ownbeads" id="ownbeads"><h2>${esc(t('Your own beads'))}</h2><p class="muted">${esc(t('Only you see this.'))}</p>${rows.map((r, i) => row(r, i * 6)).join('')}
-    <p class="obsum">${esc(ids.length === 1 ? t('You helped 1 family. Siyabonga.') : t('You helped {n} families. Siyabonga.', { n: ids.length }))}</p><p class="hint" id="ob-who" aria-live="polite">${esc(t('Tap a bead to see the name.'))}</p></div>`;
+  const row = (r) => {
+    const n = r.to - r.from, left = Math.ceil(n / 2), at = (k) => r.from + k, list = (from, to, x) => Array.from({ length: to - from }, (_, i) => bead(at(from + i), x(i))).join('');
+    return `<div class="obrow${r.helper ? ' hung' : ''}"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 8 Q50 36 100 8"/></svg>`
+      + (r.helper ? `<span class="obside">${list(0, left, (i) => 0.37 * (i + 0.5) / left)}</span>${helper(months[0], 'obh')}<span class="obside">${list(left, n, (i) => 0.63 + 0.37 * (i + 0.5) / (n - left))}</span>` : list(0, n, (i) => (i + 0.5) / n)) + '</div>';
+  };
+  return `<div class="ownbeads" id="ownbeads" data-months="${esc(months.join(' '))}"><h2>${esc(t('Your own beads'))}</h2><p class="muted">${esc(t('Only you see this.'))}</p>${ownRows(ids.length, months.length > 0).map(row).join('')}
+    ${months.length > 1 ? `<div class="obolds">${months.slice(1).map((ym) => helper(ym, 'obold')).join('')}</div>` : ''}
+    ${ids.length ? `<p class="obsum">${esc(ids.length === 1 ? t('You helped 1 family. Siyabonga.') : t('You helped {n} families. Siyabonga.', { n: ids.length }))}</p>` : ''}
+    ${months.length ? `<p class="obnote"><b id="ob-edition" aria-live="polite">${esc(t('Helper bead, {month}', { month: monthWords(months[0]) }))}</b>${esc(t('For the extra help you gave.'))}</p>` : ''}
+    ${ids.length ? `<p class="hint" id="ob-who" aria-live="polite">${esc(t('Tap a bead to see the name.'))}</p>` : ''}</div>`;
 }
 function wireOwnBeads(box) {
   const card = box.querySelector('#ownbeads'); if (!card) return;
   card.onclick = (ev) => {
     const b = ev.target.closest('.ob'); if (!b) return;
     card.querySelectorAll('.ob').forEach((x) => x.classList.toggle('on', x === b));
-    card.querySelector('#ob-who').textContent = b.dataset.who;
+    const said = card.querySelector(b.dataset.edition ? '#ob-edition' : '#ob-who'); // a helper bead says its month in the gold note
+    said.textContent = b.dataset.edition || b.dataset.who;
   };
+}
+/**
+ * 2.112.0: the member's helper beads came (with what help to finish asks, loadBoost: no read of its own). Only where "Your own beads" is
+ * shown: under "All paid", never on a hold, with something owed, or on the quiet Home.
+ */
+function paintHelperBeads(box) {
+  const ok = box.querySelector('#okcard:not(.backcard)'), old = box.querySelector('#ownbeads');
+  if (!ok || (old ? old.dataset.months : '') === [...helperMonths()].sort().reverse().join(' ')) return;
+  const html = ownBeadsCard(), mark = ok.querySelector('.big .beadsvg');
+  if (old) old.outerHTML = html; else ok.insertAdjacentHTML('afterend', html);
+  if (html && mark) mark.outerHTML = icon('check'); // one bead detail on a screen
+  wireOwnBeads(box);
 }
 /* ---------- the quiet Home (2.79.0, quiet.js) ---------- */
 let QUIET = null;
@@ -788,7 +816,8 @@ let BOOST = { asks: [], mine: [] }, BOOST_PICK = '', BOOST_GAVE = '', HOME_OWES 
 async function loadBoost() {
   BOOST = { asks: [], mine: [] };
   if (!SOC || !SOC.boost || !member.token) return BOOST;
-  try { BOOST = await call('memberBoost', { op: 'see' }); } catch { /* no signal: nothing is shown */ }
+  const bp = ME && ME.bp;
+  try { BOOST = await call('memberBoost', { op: 'see' }); HELPER = { bp, months: BOOST.beads || [] }; } catch { /* no signal: nothing is shown */ }
   return BOOST;
 }
 /** "Mavis N." inside a sentence; lateEnd: at the end of one ("for the late Mavis N."), so the full stop is not written twice. */
@@ -803,6 +832,7 @@ async function paintBoost() {
   const box = $('homeboost'); if (!box) return;
   await loadBoost();
   if (!$('homeboost')) return;
+  paintHelperBeads($('acct'));
   const give = (a) => (helpButton(HOME_OWES) === 'give' ? t('Give R{amount}', { amount: num(a.amount) }) : t('Add it to a payment'));
   const ask = (a) => `<div class="boost"><h3>${esc(t('Help the family of the late {name}: R{amount}', { name: lateName(a.person), amount: num(a.amount) }))}</h3>
     <p>${esc(t('Your choice. It helps the family reach R15,000.'))} <span class="muted">${esc(t('Open until {date}.', { date: shortDay(a.until) }))}</span></p>
