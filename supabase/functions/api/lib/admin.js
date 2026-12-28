@@ -10,7 +10,8 @@ import { newPin, changePin, pinResetLink } from './adminpin.js';
 import * as ledger from './ledger.js';
 import { asAdmin, log } from './adminauth.js';
 import { maybeApplyHolds } from './adminmembers.js';
-import { RULES_VERSION, RULES_NEW, RULES_WAIT_FROM, rulesAccepted } from './rules.js';
+import { rulesNow, RULES_WAIT_FROM, rulesAccepted } from './rules.js';
+import { rulesWant, threeOn } from './waiting.js';
 import { adminChangeWaits, propose, applyIfDue, bpFields, superFields, describe } from './guard.js';
 import { cleanAwayUntil } from './proposals.js';
 
@@ -243,7 +244,7 @@ export const adminPopiaStats = onCall(async (req) => {
   const v = society.popiaVersion || '1';
   const ms = (await db().collection(`societies/${sid}/members`).where('status', 'in', ['active', 'waiting']).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   const act = ms.filter((m) => m.status === 'active');
-  const rv = society.rulesVersion || null;
+  const rv = rulesWant(society), latest = rulesNow(society);
   const privOk = (m) => !!(m.popia && m.popia.version === v);
   const rulesOk = (m) => rulesAccepted(m, society); // 2.28.0: these rules or newer ones (accepted before a super admin asked everyone)
   const missing = act.filter((m) => !(privOk(m) && rulesOk(m)))
@@ -254,5 +255,5 @@ export const adminPopiaStats = onCall(async (req) => {
   // latestRules (2.27.0): the version of the rules the member page shows now, so a super admin can ask members to accept it.
   // latestNew (2.28.0): what is new in it; rulesWaitFrom: the day the rules box says the waiting period applies from, next to the
   // society's own start date (waitFrom), so the owner can check they agree before asking members.
-  return { version: v, rulesVersion: rv, latestRules: RULES_VERSION, latestNew: RULES_NEW, rulesWaitFrom: RULES_WAIT_FROM, waitFrom: society.waitFrom || null, rulesSet: society.rulesSet || null, active: act.length, accepted: act.length - missing.length, rulesAccepted: rv ? act.filter(rulesOk).length : null, waiting: ms.length - act.length, missing, admins };
+  return { version: v, rulesVersion: rv, latestRules: latest.version, latestNew: latest.isNew, ...(threeOn(society) ? { wait3From: threeOn(society) } : {}), rulesWaitFrom: RULES_WAIT_FROM, waitFrom: society.waitFrom || null, rulesSet: society.rulesSet || null, active: act.length, accepted: act.length - missing.length, rulesAccepted: rv ? act.filter(rulesOk).length : null, waiting: ms.length - act.length, missing, admins };
 });

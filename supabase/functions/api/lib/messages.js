@@ -12,6 +12,7 @@ import { personKey } from './names.js';
 import { listedTwice, mergeBlock } from './twice.js';
 import { recheckAlsoListed } from './adminfamily.js';
 import { todoReads } from './todoreads.js';
+import { threeOn } from './waiting.js';
 
 /**
  * Tick a contribution reminder as sent (shown on the Contributions screen). reminded[bp] is the latest one { at, by }; 2.27.2: the
@@ -105,7 +106,8 @@ export const joinInfo = onCall(async (req) => {
   const list = r.list || [], max = Number(s.maxMembers || 400);
   const full = list.filter((e) => e.st === 'active').length >= max;
   return { regFee: rules.feeInUse(s) ? Number(s.regFee) : 0, levy: Number(s.levy || 0), payout: Number(s.payout || 15000), family: 14, open: s.joinOpen !== false,
-    max, full, ...(full ? { waiting: list.filter((e) => e.st === 'waiting').length } : {}) };
+    max, full, ...(threeOn(s) ? { three: threeOn(s) } : {}), // 2.115.0: the day the wait becomes three months, for the Join and Help pages
+    ...(full ? { waiting: list.filter((e) => e.st === 'waiting').length } : {}) };
 });
 
 /** Full admins set (or clear) the help number. */

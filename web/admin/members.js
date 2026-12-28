@@ -30,9 +30,9 @@ import { amountRightAsk, LABEL as RIGHT } from './amountright.js'; // 2.93.0: on
 import { backHtml, bringBack } from './bringback.js'; // 2.93.0: one button, Re-open or Restore
 import { clueSlot } from './flags.js';
 import { paintClues } from './holdclue.js'; // 2.106.0: Check first, on a member on hold
-import { waitOn, waitFor, listsLocked, sameEntry, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW } from './waiting.js';
+import { waitOn, waitFor, listsLocked, sameEntry, parentRel, mainEntry, ASKED_HOW, WAIT_DAYS, NEWBORN_DAYS, MAX_NEW, threeOn, waitLong, waitSay, rulesWant } from './waiting.js';
 /** The member accepted the rules the society asks for, or newer ones (2.28.0, the same rule as rules.rulesAccepted on the server). */
-const rulesAccepted = (m, soc) => { const want = soc.rulesVersion, v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
+const rulesAccepted = (m, soc) => { const want = rulesWant(soc), v = String((m.rules && m.rules.version) || ''); return !want || v === want || (/^\d{4}-\d{2}-\d{2}$/.test(v) && v > want); };
 
 /* ---------- find and member page ---------- */
 const FILTERS = [['fee', 'Fee not paid'], ['nofam', 'No family list'], ['paused', 'Paused'], ['hold', 'On hold'], ['waiting', 'Waiting list']];
@@ -175,11 +175,11 @@ function reqLine(r) {
  */
 function waitLine(p) {
   if (p.deceasedAt) return '';
-  const w = waitFor(p, waitOn(S.soc));
+  const w = waitFor(p, S.soc);
   // The member left and came back (the owner, 23 December 2026): the whole family waits again.
   if (w.waiting && w.back) return ` · <b class="bad-t">Supported from ${esc(fmtDate(w.from))} (waiting period: the member came back on ${esc(fmtDate(w.back))})</b>`;
   // The same person on another member's list (2.21.0, p.alsoOn): this listing waits from its own date; To do, Possible doubles shows the other list.
-  if (w.waiting) return ` · <b class="bad-t">Supported from ${esc(fmtDate(w.from))} (waiting period${w.also ? `: also on another member's list since ${esc(fmtDate(p.alsoOn.since))}, this listing waits ${WAIT_DAYS} days` : ''})</b>`;
+  if (w.waiting) return ` · <b class="bad-t">Supported from ${esc(fmtDate(w.from))} (waiting period${w.also ? `: also on another member's list since ${esc(fmtDate(p.alsoOn.since))}, this listing waits ${waitLong(w.three)}` : ''})</b>`;
   if (w.newborn && waitOn(S.soc) && w.listed >= waitOn(S.soc)) return ` · born ${esc(fmtDate(p.born))}, no waiting period (a parent added their baby)`;
   return p.movedFrom ? ` · moved from ${esc(p.movedFrom.bp)}` : '';
 }
@@ -201,14 +201,14 @@ const askedVals = (i) => ($('aqd' + i) && $('aqd' + i).value ? { askedOn: $('aqd
 /** "Counted from: …" for a person on the list (2.21.1): the day the waiting period counts from, and a day asked not yet verified. */
 function countedLine(p) {
   if (!waitOn(S.soc) || p.deceasedAt) return '';
-  const w = waitFor(p, waitOn(S.soc));
+  const w = waitFor(p, S.soc);
   if (!w.listed) return '';
   const unverified = !p.askedVerified && p.askedOn && p.askedOn < w.listed ? ` · asked on ${esc(fmtDate(p.askedOn))}, not verified` : '';
   return ` · Counted from: ${w.asked && !w.back ? `asked on ${esc(fmtDate(w.counted))} (verified by super admin)` : w.back ? `the member came back on ${esc(fmtDate(w.back))}` : `approved on ${esc(fmtDate(w.listed))}`}${unverified}`;
 }
 /** The main member's own waiting period (2.21.0): joined or came back on or after the start date, and not supported yet. */
 function mainWait(m) {
-  const e = mainEntry(m), w = waitFor(e, waitOn(S.soc));
+  const e = mainEntry(m), w = waitFor(e, S.soc);
   return w.waiting ? ` <b class="bad-t">${esc(m.name || 'The main member')} ${e.rejoined ? 'came back' : e.kin ? 'was put on the family list' : 'joined'} on ${esc(fmtDate(w.listed))}: supported from ${esc(fmtDate(w.from))}.</b>` : '';
 }
 /**
@@ -301,7 +301,7 @@ export async function memberView(bp) {
     ${m.status !== 'left' ? '<details class="card fold fin" id="rec-fold"><summary><h2>Record a payment</h2></summary><p class="muted">For cash given to you, or a bank payment the member sent you proof of (for example on WhatsApp).</p><div id="rec-box"></div></details>' + waitSlot() : ''}
     <div class="fin"><h2 class="sec">Payments</h2><div class="card">${creditPaid(m).map((c) => `<div class="urow"><span><b>${esc(c.id)}</b> &middot; ${R(c.amount)}<br><span class="muted">Paid from credit (money paid ahead)${c.at ? ' · ' + esc(fmtDate(c.at)) : ''}</span></span></div>`).join('')}${giftsHtml(m)}${pays.length ? pays.sort((a, b) => (a.no < b.no ? 1 : -1)).map((p) => `<div class="urow"><span><b>${esc(p.no)}</b> &middot; ${R(p.amount)}${slipLink(p)}<br><span class="muted">${esc((p.items || []).map((it) => (it === 'REG' ? 'Joining fee' : it)).join(', '))}</span>${helpedHtml(p, m)}${topUpNote(p) ? `<br><span class="muted">${esc(topUpNote(p))}</span>` : ''}${undoneHtml(p)}${withdrawnHtml(p)}${full() && !own && p.status === 'confirmed' && !p.topUpOf ? `<br><button type="button" class="btn alt sm" data-topup="${esc(p.no)}">${RIGHT}</button>` : ''}</span><span class="chip ${p.status === 'confirmed' ? 'ok' : p.status === 'rejected' || p.status === 'undone' ? 'bad' : p.status === 'withdrawn' ? '' : 'warn'}">${esc(sc(p.status))}</span></div>`).join('') : creditPaid(m).length || aheadGifts(m.creditLog).length ? '' : '<p class="muted">No payments yet.</p>'}</div></div>
     <h2 class="sec">Family list (${fam.length})</h2><div class="card">
-      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}${countedLine(p)}</span></span>${icon('chev', 'i ich')}</button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added, and so is a main member who joined since then. When a member comes back after leaving, the whole family waits ${WAIT_DAYS} days again. A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.${mainWait(m)}</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
+      ${fam.length ? `<div id="famrows">${fam.map((p, n) => `<button type="button" class="urow frow${fam.length > 5 && n >= 5 ? ' hide' : ''}" data-person="${esc(p.id)}"><span><b>${esc(p.name)}</b><br><span class="muted">${p.role === 'next-of-kin' ? 'Next of kin · covered' : 'Dependant'}${p.relationship ? ' · ' + esc(p.relationship) : ''}${p.cell ? ' · ' + esc(p.cell) : ''}${p.deceasedAt ? ' · passed away ' + esc(p.deceasedAt) : ''}${p.requestNo ? ' · ' + esc(p.requestNo) : ''}${waitLine(p)}${countedLine(p)}</span></span>${icon('chev', 'i ich')}</button>`).join('')}</div>${waitOn(S.soc) ? `<p class="muted">Waiting period: people added on or after ${esc(fmtDate(waitOn(S.soc)))} are supported ${WAIT_DAYS} days after they are added, and so is a main member who joined since then. When a member comes back after leaving, the whole family waits ${WAIT_DAYS} days again.${threeOn(S.soc) ? ` From ${esc(fmtDate(threeOn(S.soc)))}: three months instead of ${WAIT_DAYS} days, for everyone added, joining or coming back on or after that day.` : ''} A baby added by a parent within ${NEWBORN_DAYS} days of birth does not wait.${mainWait(m)}</p>` : ''}${fam.length > 5 ? `<button type="button" class="btn alt" id="fam-all">Show all ${fam.length}</button>` : ''}` : '<p class="muted">No family list yet.</p>'}
       <details class="card fold"><summary><h2>Add people</h2></summary>
         <p class="plc ${placesLeft ? '' : 'full'}" id="ap-places"><b>${Math.min(14, taken)} of 14 · ${placesLeft ? `${placesLeft} ${placesLeft === 1 ? 'place' : 'places'} left` : 'full'}</b></p>
         ${placesLeft ? `<p class="muted">Fill in one block for each person. Tap "Add another person" for more.</p>
@@ -343,7 +343,7 @@ export async function memberView(bp) {
       })()}
       ${(m.removed || []).length ? `<details class="card fold"><summary><h2>Removed from the list (${m.removed.length})</h2></summary>${m.removed.map((p) => `<div class="urow"><span><b>${esc(p.name)}</b> · ${esc(p.role === 'next-of-kin' ? 'Next of kin' : 'Dependant')}<br><span class="muted">Added ${esc(fmtDate(p.addedAt))} · removed ${esc(fmtDate(p.removedAt))} by ${esc(p.removedBy)}: ${esc(p.reason)}</span></span>${full() && !own && m.status !== 'left' && canPutBack(p) ? `<button type="button" class="mini alt" data-putback="${esc(p.id)}">Put back</button>` : ''}</div>`).join('')}</details>` : ''}
       ${leftCard(m, own)}
-      ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p><p class="muted">${waitOn(S.soc) ? `The whole family waits ${WAIT_DAYS} days again before they are supported. ` : ''}A death while they had left is never supported.</p>${reasonHtml('bk-r', 'back', { label: 'Why are they coming back?', attrs: 'placeholder="e.g. Explained why she could not be reached"' })}<button class="btn" type="button" id="bk-go"${own ? ' disabled' : ''}>Bring back</button></details>` : ''}
+      ${m.status === 'left' ? `<details class="card fold"><summary><h2>Bring back</h2></summary><p class="muted">Left${m.leftAt ? ' on ' + esc(fmtDate(m.leftAt)) : ''}${m.leftReason ? ': ' + esc(m.leftReason) : ''}.</p><p class="muted">${esc(first(m.name))} comes back with the same BP number and family list. Every contribution missed while away is added to what they owe, and support stays on hold until it is all paid.</p><p class="muted">${waitOn(S.soc) ? `The whole family waits again before they are supported: ${esc(waitSay(S.soc, Date.now(), fmtDate))}. ` : ''}A death while they had left is never supported.</p>${reasonHtml('bk-r', 'back', { label: 'Why are they coming back?', attrs: 'placeholder="e.g. Explained why she could not be reached"' })}<button class="btn" type="button" id="bk-go"${own ? ' disabled' : ''}>Bring back</button></details>` : ''}
       ${m.status !== 'left' ? `<details class="card fold"><summary><h2>Mark as left</h2></summary><p class="muted">Their whole family stops being supported. Their BP number is never reused. Tap twice; it is kept in the activity log with your reason.</p>${reasonHtml('lf-r', 'left', { label: 'Reason' })}<button class="btn bad" type="button" id="lf-go">Mark as left</button></details>` : ''}
     </details>
     ${superAdmin() ? superHtml(m, pays) : ''}</section>`);
@@ -365,7 +365,7 @@ export async function memberView(bp) {
       if (!n || n === p.name) return;
       // 2.21.0: a change that keeps none of the first names is a different person: sent for approval as a new person (new date).
       if (waitOn(S.soc) && !sameEntry(p, n)) {
-        const why = await askText(`${n} is a different person, not a spelling fix`, { label: `Why is ${n} taking ${p.name}'s place? They are sent for approval as a new person: a new date, so the ${WAIT_DAYS}-day waiting period starts again.`, reasons: 'replace', ok: 'Send for approval' });
+        const why = await askText(`${n} is a different person, not a spelling fix`, { label: `Why is ${n} taking ${p.name}'s place? They are sent for approval as a new person: a new date, so the waiting period starts again: ${waitSay(S.soc, Date.now(), fmtDate)}.`, reasons: 'replace', ok: 'Send for approval' });
         if (why) famOp('fix', p.id, { person: { name: n }, reason: why }, 'Sent for approval');
         return;
       }

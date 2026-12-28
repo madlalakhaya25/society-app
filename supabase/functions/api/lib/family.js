@@ -43,7 +43,7 @@ export const memberSaveFamily = onCall(async (req) => {
   // 2.19.0: one entry per person. Someone already on the list or waiting for approval is refused (the next of kin is supported
   // too, so they are never added again as a dependant).
   const waitingList = (await db().collection(`societies/${sid}/approvals`).where('bp', '==', bp).where('status', '==', 'waiting').get()).docs.map((d) => d.data());
-  // 2.21.0: the same person on another member's list waits 30 days from this date (read only while the waiting period is on).
+  // 2.21.0: the same person on another member's list waits from this date (read only while the waiting period is on).
   const others = await otherLists(sid, soc);
   let added = 0;
   await withMember(sid, bp, async (m, tx) => {

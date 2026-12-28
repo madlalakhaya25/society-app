@@ -30,10 +30,17 @@
 //     back (backAt on each person, set by "Bring back"; members who came back before that have none and keep their dates). The day
 //     added does not change, so the limit of 2 and a first list count as before. A death while the member had left is never
 //     supported, also after they came back (awayOn).
+//   - 2.115.0 (the owner, 28 December 2026): THREE CALENDAR MONTHS instead of 30 days, for everyone above who waits, from a second
+//     start date (society.wait3From, set by a super admin; not set: nothing changes). Which rule a person has is decided by the day
+//     their wait counts from (the day added, or asked and verified; joined; came back): before that date 30 days, on or after it
+//     three months. Added 5 January: supported from 5 April; when the month has no such day, its last day. waitEnd is the one place
+//     that works it out, so pass the society itself to supportedFrom, waitFor and waitStop, never waitOn(society) (a test checks).
 import { personKey, listNameParts, similarName } from './names.js';
 
-/** Days a new person waits before they are supported. */
+/** Days a new person waits before they are supported, when their wait counts from a day before the three months started. */
 export const WAIT_DAYS = 30;
+/** Calendar months they wait when it counts from that day or later (2.115.0). */
+export const WAIT_MONTHS = 3;
 /** A baby added by a parent this many days after birth, or fewer, does not wait. */
 export const NEWBORN_DAYS = 60;
 /** New people a member may add in any 12 months without two full admins and a reason. */
@@ -60,12 +67,53 @@ export const saDay = (ms) => new Date(ms + 2 * 36e5).toISOString().slice(0, 10);
 export const dayOf = (v) => { const t = msOf(v); return t ? saDay(t) : ''; };
 /** A yyyy-mm-dd date n days later (or earlier, for a negative n). */
 export const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10);
+/** The same day n calendar months later, or the last day of that month when it has no such day (30 November: 28 or 29 February). */
+export function addMonths(day, n) {
+  const [y, m, d] = day.split('-').map(Number), last = new Date(Date.UTC(y, m - 1 + n + 1, 0));
+  last.setUTCDate(Math.min(d, last.getUTCDate()));
+  return last.toISOString().slice(0, 10);
+}
 /** Whole days from one yyyy-mm-dd date to another. */
 export const daysBetween = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY);
 /** Today in South Africa. */
 export const today = (now = Date.now()) => saDay(now);
 /** The society's start date, or '' while it is not set (then nothing waits). */
 export const waitOn = (society) => (society && isDay(society.waitFrom) ? society.waitFrom : '');
+/** The day the three months start (2.115.0), or '' while it is not set or nobody waits. Never before the waiting period itself. */
+export function threeOn(society) {
+  const on = waitOn(society);
+  if (!on || !isDay(society.wait3From)) return '';
+  return society.wait3From > on ? society.wait3From : on;
+}
+/** Does a wait that counts from this day last three months (true) or 30 days (false)? */
+export const isThree = (day, society) => { const three = threeOn(society); return !!three && isDay(day) && day >= three; };
+/**
+ * The first day of support for a wait that counts from this day (yyyy-mm-dd), or '' when it is before the waiting period started (or
+ * that is not set). The only place the length of the wait is worked out. society: the society, or only its start date as text (then
+ * always 30 days, as before 2.115.0).
+ */
+export function waitEnd(day, society) {
+  const on = typeof society === 'string' ? (isDay(society) ? society : '') : waitOn(society);
+  if (!on || !isDay(day) || day < on) return '';
+  return isThree(day, society) ? addMonths(day, WAIT_MONTHS) : addDays(day, WAIT_DAYS);
+}
+/** How long a wait is, in the admins' words. */
+export const waitLong = (three) => (three ? 'three months' : `${WAIT_DAYS} days`);
+/** The rule for someone added today, in the admins' words: "30 days", "30 days (three months from …)" once the date is set, "three months" from it. */
+export function waitSay(society, now = Date.now(), fmt = (d) => d) {
+  const three = threeOn(society);
+  return !three ? waitLong(false) : isThree(today(now), society) ? waitLong(true) : `${waitLong(false)} (three months from ${fmt(three)})`;
+}
+
+/* 2.115.0: the member page's rules box says both waits once the three months have a date: that text is the rules of this version. */
+export const RULES_THREE = '2026-12-28';
+/** The rules box without it (rules.RULES_VERSION). */
+export const RULES_BEFORE_THREE = '2026-12-19';
+/**
+ * The version of the rules the society asks members to accept (society.rulesVersion), or null. When the date was taken back after
+ * members were asked, the page shows the older rules again, so those are the ones asked for (nobody is locked out).
+ */
+export const rulesWant = (society) => { const v = (society && society.rulesVersion) || null; return v === RULES_THREE && !threeOn(society) ? RULES_BEFORE_THREE : v; };
 
 /** How a member asked for a person to be added (2.21.1). */
 export const ASKED_HOW = ['WhatsApp', 'phone call', 'in person', 'other'];
@@ -135,18 +183,17 @@ export function newbornNoWait(p) {
 /**
  * The day this person is supported from (yyyy-mm-dd), or '' when the entry has no date added.
  *   Added before the start date, no start date, or a baby with no wait: the day they were added.
- *   Otherwise: 30 days after the day they were added.
+ *   Otherwise: 30 days after the day they were added, or three months from the second start date (waitEnd).
  *   Moved from another list (movedFrom, the entry as it was there): the earlier of the two.
- *   The member left and came back (backAt): not before 30 days after they came back.
+ *   The member left and came back (backAt): not before the same wait after they came back.
  */
-export function supportedFrom(p, waitFrom, depth = 0) {
+export function supportedFrom(p, society, depth = 0) {
   const listed = countedDay(p); // 2.21.1: the day asked, when verified and earlier
   if (!listed) return '';
-  let from = listed;
-  if (isDay(waitFrom) && listed >= waitFrom && !newbornNoWait(p)) from = addDays(listed, WAIT_DAYS);
-  const was = p.movedFrom && depth < 5 ? supportedFrom(p.movedFrom, waitFrom, depth + 1) : '';
+  let from = (!newbornNoWait(p) && waitEnd(listed, society)) || listed;
+  const was = p.movedFrom && depth < 5 ? supportedFrom(p.movedFrom, society, depth + 1) : '';
   if (was && was < from) from = was;
-  const back = dayOf(p.backAt), again = back && isDay(waitFrom) && back >= waitFrom ? addDays(back, WAIT_DAYS) : '';
+  const again = waitEnd(dayOf(p.backAt), society);
   return again > from ? again : from;
 }
 /** This entry as it was on the day of a death: the last time the member came back on or before it (backAt, backWas), if any. */
@@ -160,19 +207,22 @@ export const markBack = (family, at) => (family || []).map((p) => (!p || p.decea
  * Where a person is with the waiting period on a day: { listed (the day added), counted (the day the wait counts from: the day
  * added, or the day asked when verified), asked (counted from the day asked), from, waits (their support starts after the day it
  * counts from), waiting (not supported yet today), newborn (a baby with no wait), also (on another member's list), back (the day the
- * member came back, when the wait is because of that, else '') }.
+ * member came back, when the wait is because of that, else ''), three (the wait is three months, not 30 days) }.
  */
-export function waitFor(p, waitFrom, now = Date.now()) {
-  const listed = dayOf(p && p.addedAt), counted = countedDay(p), from = supportedFrom(p, waitFrom), back = dayOf(p && p.backAt);
-  return { back: back && from > supportedFrom({ ...p, backAt: null }, waitFrom) ? back : '', listed, counted, asked: !!counted && counted < listed, from, waits: !!from && from > counted, waiting: !!from && today(now) < from, newborn: newbornNoWait(p), also: !!(p && p.alsoOn) };
+export function waitFor(p, society, now = Date.now()) {
+  const listed = dayOf(p && p.addedAt), counted = countedDay(p), from = supportedFrom(p, society);
+  const own = p && p.backAt ? supportedFrom({ ...p, backAt: null }, society) : from, back = from > own ? dayOf(p.backAt) : '';
+  const moved = !back && p && p.movedFrom && from && from === supportedFrom(p.movedFrom, society) ? countedDay(p.movedFrom) : '';
+  const three = !!from && from > counted && isThree(back || moved || counted, society);
+  return { back, three, listed, counted, asked: !!counted && counted < listed, from, waits: !!from && from > counted, waiting: !!from && today(now) < from, newborn: newbornNoWait(p), also: !!(p && p.alsoOn) };
 }
 
 /**
  * A death in the waiting period: the day the person is supported from, or ''. A death before the day the person was added is
  * the other stop (rules.requestReview), so it is not counted here.
  */
-export function waitStop(p, dod, waitFrom) {
-  const listed = dayOf(p && p.addedAt), from = supportedFrom(entryOn(p, dod), waitFrom);
+export function waitStop(p, dod, society) {
+  const listed = dayOf(p && p.addedAt), from = supportedFrom(entryOn(p, dod), society);
   if (!isDay(dod) || !listed || !from || dod < listed || dod >= from) return '';
   return from;
 }

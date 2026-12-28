@@ -225,7 +225,7 @@ export const adminUpdateRequest = onCall(async (req) => {
       // death falls in it.
       const bornId = person.born && !wasApproved ? idBorn(id, old.dateOfDeath) : '';
       if (bornId && bornId !== person.born) {
-        const stop = waiting.waitStop({ ...person, born: bornId }, old.dateOfDeath, waiting.waitOn(society));
+        const stop = waiting.waitStop({ ...person, born: bornId }, old.dateOfDeath, society);
         if (stop) fail(`This claim cannot be approved: by the date of birth in the ID number (${bornId}, not ${person.born} as on the family list), ${person.name} was not added within ${waiting.NEWBORN_DAYS} days of birth, so the waiting period applies: supported from ${stop}. If the ID number was typed wrong, type it again.`);
         more.push(`ID number says born ${bornId}; the family list says ${person.born}`);
       }

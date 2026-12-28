@@ -46,7 +46,7 @@ const MUST_LOG = [
   'adminRefundPrepare', 'adminRefundPaid', // refunds
   'adminPledge', 'memberChoose', 'adminRunHoldCheck', 'adminSetExtraTime', // holds and pledges
   'adminMember', 'adminAddMember', 'adminFamily', 'adminDecideApproval', 'adminLeftUndo', 'adminKin', // members and families
-  'adminSetLook', 'adminSetLoader', 'adminSetWaitFrom', 'adminSetRulesVersion', 'adminSetNotice', 'adminSetHelpCell', 'adminSetAdmin', 'adminSetPayoutApprovers', 'adminSetSuperAlone', 'adminSetConfirmBy', 'adminSetDeputy', 'adminSetCashFees', // settings
+  'adminSetLook', 'adminSetLoader', 'adminSetWaitFrom', 'adminSetWait3From', 'adminSetRulesVersion', 'adminSetNotice', 'adminSetHelpCell', 'adminSetAdmin', 'adminSetPayoutApprovers', 'adminSetSuperAlone', 'adminSetConfirmBy', 'adminSetDeputy', 'adminSetCashFees', // settings
   'adminBankSplit', 'adminBankGroup', 'adminBankPark', 'adminBankUnpark', 'adminOtherCorrect', 'adminTieAsk', 'adminTiePutBack', 'adminAutoTie', 'adminFixDecide', 'adminSetAutoTie', 'adminCashBatch', 'adminJoinFeesAsk', 'adminHandJoin', 'adminUntieHand', // bank vs app
   'adminRobotSuggest', 'adminRobotDoubleNote', 'adminRobotSuggestUndo', 'adminPayerSuggest', 'adminSettleLines', // Claude (the robot); 2.72.1: its ties are suggestions, logged
   'adminMarkSeen', 'adminSeenDecide', // 2.72.3: a person confirms or takes off Claude's "seen in the bank" mark

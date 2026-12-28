@@ -3,7 +3,7 @@
 // it can be cleared); open support requests with a death in the wait are marked and cannot be approved, approved ones are never
 // touched; the limit of 2 new people (a member is told to speak to an admin, a 3rd needs a full admin with a reason and a different
 // full admin); a baby moved from a grandparent's list to a parent's list by two full admins; a name change to a different person
-// goes for approval as a new person with a new date. Made-up data only.
+// goes for approval as a new person with a new date. 2.115.0: the day the wait becomes three months. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, approved } from './helpers.mjs';
@@ -166,4 +166,26 @@ test('a spelling fix stays a fix; a change to a different person goes for approv
   const lerato = m.family.find((x) => x.name === 'Lerato Waittest');
   assert.strictEqual(saDay(Date.parse(lerato.addedAt.$date || lerato.addedAt)), TODAY, 'a new date: the 30 days start again');
   assert.match(m.removed.find((x) => x.id === 't2').reason, /^Replaced by Lerato Waittest \(a different person, not a spelling fix\): Thandiwe moved away$/);
+});
+
+test('2.115.0: three months from a day a super admin sets: today or later, a second full admin, members see the day but not who set it', async () => {
+  const set = (who, wait3From) => who.call('adminSetWait3From', { sid: SID, wait3From, reason: 'The date members were told' }), soc = () => readDoc(`societies/${SID}`);
+  for (const who of [A, L]) assert.match(await errOf(set(who, TODAY)), /super admin|full admins/);
+  for (const bad of [dayAgo(1), '2027-02-30']) assert.match(await errOf(set(S, bad)), /Choose a date from/);
+  assert.match(await errOf(set(S, '')), /no start date to clear/);
+  assert.ok(!(await client().call('joinInfo', { sid: SID })).three, 'not set: nothing new for the Join page');
+  const later = dayOn(TODAY, 5), asked = await set(S, later);
+  assert.strictEqual(asked.waiting, true);
+  assert.ok(!(await soc()).wait3From, 'nothing saved yet');
+  await A.call('adminFixDecide', { sid: SID, no: asked.no, decision: 'confirmed' });
+  assert.deepStrictEqual([(await soc()).wait3From, (await soc()).wait3Set.email, (await soc()).waitFrom], [later, E.s, START]);
+  assert.strictEqual((await client().call('joinInfo', { sid: SID })).three, later);
+  const seen = (await M.call('read', { path: `societies/${SID}` })).data;
+  assert.deepStrictEqual([seen.wait3From, seen.wait3Set], [later, undefined]);
+  // Those who joined or were added before that day keep their 30 days.
+  assert.strictEqual((await req('C-0003')).waitBlock.from, dayOn(dayAgo(4), 30));
+  // Before the day it can be taken back, or set to today; once the day has come it stays.
+  assert.strictEqual((await approved(S, B, 'adminSetWait3From', { sid: SID, wait3From: '' })).wait3From, null);
+  await approved(S, A, 'adminSetWait3From', { sid: SID, wait3From: TODAY });
+  for (const v of ['', later]) assert.match(await errOf(set(S, v)), /cannot be changed/);
 });

@@ -71,7 +71,7 @@ const ACTIONS = {
   // 2.29.0: an admin chooses their PIN with the owner's one-time link; a different full admin confirms a cellphone change.
   adminPinLinkSet: admin.adminPinLinkSet, adminCellDecide: admin.adminCellDecide,
   joinSociety: admin.joinSociety, memberSaveFamily: family.memberSaveFamily, adminAllowFamily: family.adminAllowFamily,
-  adminViewAs: admin.adminViewAs, adminSetWaitFrom: admin.adminSetWaitFrom, adminSetRulesVersion: admin.adminSetRulesVersion, adminCreditHistory: admin.adminCreditHistory, adminFixAsked: admin.adminFixAsked, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
+  adminViewAs: admin.adminViewAs, adminSetWaitFrom: admin.adminSetWaitFrom, adminSetWait3From: admin.adminSetWait3From, adminSetRulesVersion: admin.adminSetRulesVersion, adminCreditHistory: admin.adminCreditHistory, adminFixAsked: admin.adminFixAsked, adminFixPaidDate: admin.adminFixPaidDate, adminMoveBankLine: admin.adminMoveBankLine, adminFixProof: admin.adminFixProof, adminReopenPayment: admin.adminReopenPayment,
   // 2.37.0: restore a payment undone by mistake as a copy (a super admin asks, a different full admin approves).
   adminRestorePayment: admin.adminRestorePayment,
   // 2.38.0: a one-time repair, a missing "Used for" credit line (a super admin asks, a different full admin approves).

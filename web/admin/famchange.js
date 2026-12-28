@@ -4,7 +4,7 @@
 // page or server access, so the unit tests check them (tests/unit/famchange.test.mjs). The server checks everything again (adminfamily.js).
 import { esc, fmtDate, fmtWhen } from './format.js';
 import { personKey } from './names.js';
-import { newbornNoWait, supportedFrom, waitOn, dayOf, WAIT_DAYS, NEWBORN_DAYS } from './waiting.js';
+import { newbornNoWait, supportedFrom, waitOn, waitSay, dayOf, NEWBORN_DAYS } from './waiting.js';
 
 /** A person's details in words, before and after a correction (the same words as the server's log). */
 export const detailsText = (p) => `${p.relationship || 'no relationship'}, ${p.born ? `born ${fmtDate(p.born)}, birth certificate ${p.bornSeen === true ? 'seen' : 'not seen'}` : 'no date of birth'}`;
@@ -12,7 +12,7 @@ export const detailsText = (p) => `${p.relationship || 'no relationship'}, ${p.b
 export function changeCard(x, soc = {}) {
   const p = x.person || {}, sent = [['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]];
   if (x.kind === 'correct') {
-    const from = (d) => { const e = { ...d, addedAt: x.addedAt, ...(x.alsoOn ? { alsoOn: x.alsoOn } : {}) }; return supportedFrom(e, waitOn(soc)); };
+    const from = (d) => { const e = { ...d, addedAt: x.addedAt, ...(x.alsoOn ? { alsoOn: x.alsoOn } : {}) }; return supportedFrom(e, soc); };
     const a = from(x.was || {}), b = from(p);
     return { title: `Correct: ${p.name}`, rows: [['Member', `${x.bp} · ${x.member}`], ['Was', detailsText(x.was || {})], ['Becomes', detailsText(p)],
       ...(waitOn(soc) && a && a !== b ? [['Supported from', `${fmtDate(b)} (now ${fmtDate(a)})`, 'kvbad']] : []), ...sent],
@@ -24,7 +24,7 @@ export function changeCard(x, soc = {}) {
   return null;
 }
 /** A new person who is on another member's list already: this listing waits, also for a baby. [] when not, or no waiting period. */
-export const alsoRows = (x, soc = {}) => (x.alsoOn && waitOn(soc) ? [['Also on another list', `Since ${fmtDate(x.alsoOn.since)}, so this listing waits ${WAIT_DAYS} days${(x.person || {}).born ? '. For a baby of this member: reject this, and use "Move to a parent\'s list" on the other member\'s page' : ''}`, 'kvbad']] : []);
+export const alsoRows = (x, soc = {}) => (x.alsoOn && waitOn(soc) ? [['Also on another list', `Since ${fmtDate(x.alsoOn.since)}, so this listing waits ${waitSay(soc, Date.now(), fmtDate)}${(x.person || {}).born ? '. For a baby of this member: reject this, and use "Move to a parent\'s list" on the other member\'s page' : ''}`, 'kvbad']] : []);
 /** No wait for this new person if approved now? A baby on another member's list always waits. */
 export const noWaitNow = (x) => newbornNoWait({ ...x.person, addedAt: Date.now(), ...(x.alsoOn ? { alsoOn: x.alsoOn } : {}) });
 /** A new person with the member's own name: maybe the member listed twice, maybe a father and son. */
