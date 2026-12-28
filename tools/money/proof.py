@@ -2,7 +2,7 @@
 """Proof pictures for payments recorded from the bank statement.
 
 Usage:
-  python3 -I tools/money/proof.py statement.pdf payments.json members.json P-0704 [P-0705 ...] --out <folder>
+  python3 -I tools/money/proof.py statement.pdf payments.json members.json P-0704 [P-0705 ...] --out <folder> [--line-only]
 
 For each payment: the statement line, cut from the PDF and marked, and under it the member's history over the
 statement's dates: every bank line linked to her (statement_check.link) next to the app payment that covers it, the
@@ -12,6 +12,10 @@ it out of git) for an admin to attach with "Add proof".
 
 The picture shows the one bank line only (the owner, 28 Dec 2026): the account's balance is painted over, and the lines above and
 below it (other people's money) are left out.
+
+--line-only (2.111.0): only the title and that one bank line, no history and no contributions. For the new pictures that replace old ones
+(robot.mjs new-picture). The history lists bank lines found by surname too (statement_check.link), so one of them can be another
+person's of the same surname: look at every picture made with the history.
 """
 import argparse, base64, datetime as dt, html, json, os, re, subprocess, sys, tempfile
 from collections import defaultdict
@@ -54,6 +58,7 @@ def crop_png(pdf, pno, y0, y1, bal_x, next_y, tmp):
     a, b = crop_box(y0, y1, next_y)
     top, bot = max(0, int(a * s)), min(img.height, int(b * s))
     c = img.crop((int(14 * s), top, img.width - int(14 * s), bot))
+    ImageDraw.Draw(c).rectangle((0, 0, c.width, int(y0 * s) - top), fill=(255, 255, 255))  # nor the foot of the row above, when rows are close
     hy0, hy1 = int((y0 - 3) * s) - top, int((y1 + 3) * s) - top
     band = c.crop((0, hy0, c.width, hy1))
     c.paste(Image.blend(band, Image.new('RGB', band.size, (250, 236, 120)), 0.45), (0, hy0))
@@ -79,10 +84,23 @@ def claim_state(how, cid, covers, items):
     return 'still owed' if cid in items else 'not paid yet'
 
 
+def page_html(head, img64, below=''):
+    """The page that becomes the picture: the title, the bank line, and what comes under it (nothing with --line-only)."""
+    return f"""<!doctype html><html><head><meta charset='utf-8'><style>
+body{{margin:0;font-family:'DejaVu Sans',Arial,sans-serif;color:#0B2A4A;background:#fff}} .w{{width:1412px;padding:0 0 18px}}
+h1{{font-size:30px;margin:0;padding:14px 16px 8px;color:#0B2A55}} h2{{font-size:24px;margin:18px 16px 6px;color:#0B2A55}}
+img{{display:block;width:1412px}} .c{{font-size:22px;margin:6px 16px;line-height:1.5}}
+table{{border-collapse:collapse;margin:0 16px;width:1380px;font-size:20px}} td{{padding:5px 8px;border-top:1px solid #DDE5EE;vertical-align:top}}
+td.r{{text-align:right;white-space:nowrap}} tr.this td{{background:#FAF0A8;font-weight:700}} i{{color:#A86A10}}</style></head><body><div class='w'>
+<h1>{head}</h1>
+<img src='data:image/png;base64,{img64}'>
+{below}</div></body></html>"""
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('pdf'); ap.add_argument('payments'); ap.add_argument('members'); ap.add_argument('pay', nargs='+')
-    ap.add_argument('--out', required=True)
+    ap.add_argument('--out', required=True); ap.add_argument('--line-only', action='store_true')
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     tmp = tempfile.mkdtemp()
@@ -171,19 +189,13 @@ def main():
             claims.append(f"<b>Registration</b>: {'paid' if cid_reg == 'paid' else 'this payment' if 'REG' in covers else 'not paid yet'}")
 
         img64 = base64.b64encode(open(crop, 'rb').read()).decode()
-        page = f"""<!doctype html><html><head><meta charset='utf-8'><style>
-body{{margin:0;font-family:'DejaVu Sans',Arial,sans-serif;color:#0B2A4A;background:#fff}} .w{{width:1412px;padding:0 0 18px}}
-h1{{font-size:30px;margin:0;padding:14px 16px 8px;color:#0B2A55}} h2{{font-size:24px;margin:18px 16px 6px;color:#0B2A55}}
-img{{display:block;width:1412px}} .c{{font-size:22px;margin:6px 16px;line-height:1.5}}
-table{{border-collapse:collapse;margin:0 16px;width:1380px;font-size:20px}} td{{padding:5px 8px;border-top:1px solid #DDE5EE;vertical-align:top}}
-td.r{{text-align:right;white-space:nowrap}} tr.this td{{background:#FAF0A8;font-weight:700}} i{{color:#A86A10}}</style></head><body><div class='w'>
-<h1>{no} · {bp} · Capitec statement, page {row[0]} · {line['date']:%d/%m/%Y} · {rand(line['amount'])}</h1>
-<img src='data:image/png;base64,{img64}'>
-<h2>Why it is for this claim: all of {bp}'s money, {d0:%d %b} to {d1:%d %b}</h2>
+        head = f"{no} · {bp} · Capitec statement, page {row[0]} · {line['date']:%d/%m/%Y} · {rand(line['amount'])}"
+        below = '' if a.line_only else f"""<h2>Why it is for this claim: all of {bp}'s money, {d0:%d %b} to {d1:%d %b}</h2>
 <div class='c'>{' · '.join(claims)}</div>
 <table><tr><td colspan=4><b>Bank lines</b> (found by BP number, payer name or surname)</td></tr>{''.join(tr)}</table>
 {('<h2>In the app with no bank line here (cash, slips, other accounts)</h2><table>' + oth + '</table>') if oth else ''}
-</div></body></html>"""
+"""
+        page = page_html(head, img64, below)
         hp = os.path.join(tmp, no + '.html')
         open(hp, 'w', encoding='utf-8').write(page)
         out = os.path.join(a.out, f'{no} {bp} statement.png')
