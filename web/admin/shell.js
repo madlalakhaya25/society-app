@@ -7,7 +7,7 @@ import { popiaView } from './app.js';
 import { $, S, sp, full, superAdmin, aloneNow } from './state.js';
 import { superOnly } from './confirmby.js'; // 2.103.0
 import { NAV_GROUP, toPayCount, waitsInLine } from './adminnav.js';
-import { emptyState, loadingState, fieldError, showFail } from './ui.js';
+import { pressWait, emptyState, loadingState, fieldError, showFail } from './ui.js';
 import { flushUndo, todoCount, updateTitle, claimCheck } from './todo.js';
 import { collectionEnded } from './parts.js';
 import { remindMsg } from './remindmsg.js';
@@ -25,7 +25,7 @@ import { toast, notLoaded, savesNothing, dropLoads } from './popup.js';
 
 /* ---------- plumbing ---------- */
 let ldN = 0;
-export function busy(on, t) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = t || 'Loading…'; $('loader').classList.toggle('hide', !ldN); }
+export function busy(on, t) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = t || 'Loading…'; $('loader').classList.toggle('hide', !ldN); pressWait(ldN > 0); }
 // 2.96.0: the pop-up message (done, sent, hint or problem) is popup.js; every screen still takes it from here.
 export { toast, notLoaded };
 export async function run(name, data, text) {
