@@ -131,6 +131,15 @@ Then attach each picture to its payment:
   another payment" means the picture is wrong for this payment: stop and look, do not retry.
 - **Without it:** send the pictures to the admins; they open each payment, **Add proof** (the picture) and **Confirm**.
 
+The history under the line lists bank lines found by surname too, so one can be another person's of the same surname. `--line-only` makes the
+picture with the title and the one bank line only.
+
+**A new picture for an old one (2.111.0).** Pictures made before 28 Dec 2026 show the society's balance. `node tools/money/robot.mjs new-pictures`
+lists which payments may get a new one (only a PNG you made and added; never a slip or a proof a person added). Make each with `--line-only`, look
+at it, and send it: `node tools/money/robot.mjs new-picture P-0101 "<folder>/P-0101 BP-0042 statement.png"`. It waits beside the old one. A super
+admin opens both and swaps them (App health, Storage and backups, "New statement pictures"); that deletes the old file for good. You never swap or
+delete one.
+
 ## 6b. The app's money check (robot key only)
 After recording and proofs, mark in the app what the statement showed, so the admins' bank statement check (in Money) and To do agree with it:
 - `node tools/money/robot.mjs seen <first date> <last date> nos.txt` (nos.txt: one P-no per line) for every payment you tied to a

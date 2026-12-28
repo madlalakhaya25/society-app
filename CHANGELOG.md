@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.111.0] - 2026-12-28
+
+**New statement pictures without the society's balance.** Older pictures of a bank statement line, made by Claude as the proof of a payment, also showed the society's balance and the payments next to
+it. No member can open them, only full admins, but a picture can be passed on. Each can now get a new picture with its own line only. Members see nothing new.
+
+### Added
+- **"New statement pictures"** in App health, Storage and backups, for super admins: each payment by number, with its old and its new picture to open, a tick for each and "Swap all". The ask says that
+  the old pictures are deleted for good. It works in small groups and can be pressed again; an old picture that could not be deleted is tried again.
+- Claude can send a new picture for one it made itself (`robot.mjs new-pictures`, `new-picture`). It waits beside the old one, which stays the proof. Claude cannot swap or delete a picture.
+- `proof.py --line-only`: a picture with only the title and the one bank line.
+
+### Safety
+- Only a PNG that Claude made and added to a payment recorded from the statement. Never a member's slip, a PDF or a photo, or a proof that a person added or replaced. Checked again at each swap.
+- Only the picture changes: no money, status, hold, credit, bank line or "seen" mark, so it also works for a closed month. A payment with a fix waiting is left until that is decided. Never your own membership.
+- Another payment that points to the old picture (a possible double) points to the new one. Who swapped it and when stays on the payment and in the activity log.
+- Copies in the owner's Google Drive are not deleted by the app. The new pictures are copied there the next night.
+
 ## [2.110.0] - 2026-12-28
 
 **What is left over of members' early help can go to a family that is still short.** The owner's decision of 28 December 2026: the members are told first and can say no. Members read
