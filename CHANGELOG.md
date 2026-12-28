@@ -2,6 +2,29 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.112.0] - 2026-12-28
+
+**A helper bead for members who gave extra help, and money seen in the bank after a copy is undone.** The owner chose the bead ("Two hands") and asked for an edition for every month with
+help to finish, 28 December 2026.
+
+### Added
+- **The helper bead** in "Your own beads" on a member's Home: a gold bead with two hands lifting a heart, for members who gave help to finish. One for each month they gave in, also when they
+  helped two families that month. It hangs from the middle of the string; older ones are smaller, in a row under it. "Helper bead, December 2026. For the extra help you gave."
+- Each calendar month has its own ring (December: navy with gold and cream beads). A new month needs no setting. A month without help to finish has none.
+- It counts however they gave: with a payment, from money paid ahead or from early help. They keep it when the money comes back and after help to finish has ended.
+
+### Fixed
+- **A contribution first paid by a payment recorded twice now counts as seen in the bank once the real payment is seen.** When the copy was undone, the contribution stayed "not seen in the bank" for
+  good. So a family could be paid less than the bank shows, and helpers got their money back later than they should. An invented example: a copy of R150 paid two contributions of R75, and the real
+  R150 is on the statement. After the undo both now count, R75 each. Before, neither did.
+- The same money is still counted once only. No money, payment or hold changes: only how much of a contribution the app can show was in the bank.
+
+### Safety
+- Only the member sees their beads. The server tells their own page only their own months: no amount, no family, no count of helpers, and nothing about anyone else. No extra data is used.
+- The beads show only under "All paid", as before: never on hold, with something owed, or for a family dealing with a death. None for a contribution that was stopped, or a gift taken back because its
+  payment was undone.
+- The new words are in isiZulu, isiXhosa, Sesotho and Setswana as a draft: a mother-tongue reader has not checked them yet.
+
 ## [2.111.0] - 2026-12-28
 
 **New statement pictures without the society's balance.** Older pictures of a bank statement line, made by Claude as the proof of a payment, also showed the society's balance and the payments next to
