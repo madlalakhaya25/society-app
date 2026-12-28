@@ -319,6 +319,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   family's screens keep the plain signs.
 - Buttons are soft squares; the big filled one has a fine thread of small gold beads that fills while it sends (2.114.0, **the owner, 28 Dec
   2026**). Never on a grieving family's screens or the admins' support requests and Families to pay.
+- Stages are beads on a thread (2.116.0, **the owner, 28 Dec 2026**): a member's payment (Sent, Being checked, Confirmed) in green and gold; a family's request is a calm blue thread with
+  the days, never gold, a tick or movement; admins see Fill in, Approve, Pay, Proof when paying a family, with a bead that is half full after the first of two approvals.
 - **Helper bead** (2.112.0, **the owner, 28 Dec 2026**): a gold bead with two hands in "Your own beads" for each month a member gave help to finish in. Only they see it, under "All paid".
   They keep it when the money comes back. Never say an amount, how many helpers there are, or who has one.
 - **Never on** money rows, forms, warnings, deaths, families, name holds, on hold or rejections.

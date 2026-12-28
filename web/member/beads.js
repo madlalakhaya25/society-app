@@ -202,6 +202,55 @@ export function beadIcon(name, { big = false, cls = '' } = {}) {
 /** The quiet Home's candle: the muted candle, large. It is the only candle and the only bead work on that screen. */
 export const candleSvg = () => beadIcon('candle-muted', { big: true, cls: 'candle' });
 
+/* ---------- stages on a thread (2.116.0, the owner's choice of 28 Dec 2026) ---------- */
+/**
+ * Where something is, as beads on a thread. steps: [{ label, state, day, got, need, more }], in order; state is 'done', 'now', 'held'
+ * (it waits, "!") or '' (not reached). label, day and more are ready HTML (the page has escaped and translated them); more is for screen
+ * readers. The words are always a real list, with aria-current on the step it is at, so the drawing is never the only thing that says it.
+ */
+export const stageAt = (steps) => { const i = steps.findIndex((s) => s.state === 'now' || s.state === 'held'); return i >= 0 ? i : steps.map((s) => s.state).lastIndexOf('done'); };
+const stageItems = (steps) => steps.map((s, i) => `<li class="${s.state}"${i === stageAt(steps) ? ' aria-current="step"' : ''}><i>${s.state === 'held' ? '!' : ''}</i><span>${s.label}${s.more || ''}</span>${s.day ? `<small>${s.day}</small>` : ''}</li>`).join('');
+/**
+ * The calm one, for a grieving family: down the card, blue, the day beside each step. No gold, no tick, no movement (theme.css .calm).
+ * calm: false is the same list in the colours of a payment, for a language whose words are too long to stand side by side on a phone.
+ */
+export const stageList = (steps, { cls = '', calm = true } = {}) => `<ol class="${cls ? `${cls} ` : ''}bsl down${calm ? ' calm' : ''}">${stageItems(steps)}</ol>`;
+const STAGE_TICK = (x, y) => `<path class="tk" d="M${x - 4.6} ${y + 0.4}l3.2 3.2 6-6.8"/>`;
+/** A bead filled from the left for got of need people, with the count in it (the same colours in every look, so the count is readable). */
+function shareBead(x, y, r, got, need) {
+  const f = Math.max(0, Math.min(1, got / need)), dx = r * (2 * f - 1), h = Math.sqrt(r * r - dx * dx), n = (v) => Number(v.toFixed(2));
+  const part = f <= 0 ? '' : f >= 1 ? `<circle class="bd-g" cx="${x}" cy="${y}" r="${r}"/>` : `<path class="bd-g" d="M${n(x + dx)} ${n(y - h)}A${r} ${r} 0 ${f > 0.5 ? 1 : 0} 0 ${n(x + dx)} ${n(y + h)}Z"/>`;
+  return `<circle class="sh" cx="${x}" cy="${y}" r="${r}"/>${part}<circle class="so" cx="${x}" cy="${y}" r="${r}"/><text class="st" x="${x}" y="${y + 4.2}" text-anchor="middle">${got}/${need}</text>`;
+}
+/**
+ * Side by side, for a payment and for paying a family (admins): a sagging thread, green beads with a tick for what is done, a gold one in
+ * a ring for where it is now, small beads half way to the next. All done: the last bead is gold in its ring, with its tick. A step that
+ * needs more than one person fills by its share (got of need). go: the small beads come one after the other, once (theme.css).
+ */
+export function stageLine(steps, { cls = '', colours = 'gsgb', go = false } = {}) {
+  const n = steps.length, gap = 300 / n, r = n > 3 ? 11 : 12, y = 22, sag = gap * 0.09, at = (i) => gap * (i + 0.5), all = steps.every((s) => s.state === 'done');
+  const v = (a) => Number(a.toFixed(2)), ringed = (i) => steps[i].state === 'now' || (all && i === n - 1);
+  let thread = '', big = '', k = 0;
+  steps.forEach((s, i) => {
+    const x = at(i);
+    if (i < n - 1) {
+      const reach = steps[i + 1].state ? 1 : s.state === 'now' ? 0.5 : 0, count = Math.round(gap / 7.6);
+      thread += `<path class="th${reach ? '' : ' off'}" d="M${v(x)} ${y}Q${v(x + gap / 2)} ${v(y + 2 * sag)} ${v(x + gap)} ${y}"/>`;
+      for (let j = 1; j < count; j += 1) {
+        const f = j / count;
+        if (f > reach || f * gap < r + (ringed(i) ? 9 : 3) || (1 - f) * gap < r + (ringed(i + 1) ? 9 : 3)) continue;
+        thread += `<g class="sb"${go ? ` style="animation-delay:${k * 40}ms"` : ''}>${dot(v(x + gap * f), v(y + 4 * sag * f * (1 - f)), 2.9, colours[k % colours.length])}</g>`; k += 1;
+      }
+    }
+    if (ringed(i) && !(s.need > 1)) big += `<circle class="rg" cx="${v(x)}" cy="${y}" r="${r + 6}" pathLength="30" stroke-dasharray=".001 .999"/>`;
+    big += s.state === 'now' && s.need > 1 ? shareBead(v(x), y, r + 3.5, s.got, s.need)
+      : s.state === 'held' ? `<circle class="sh" cx="${v(x)}" cy="${y}" r="${r}"/><circle class="so" cx="${v(x)}" cy="${y}" r="${r}"/><text class="st" x="${v(x)}" y="${y + 5}" text-anchor="middle">!</text>`
+        : ringed(i) ? dot(v(x), y, r, 'g') + (all ? STAGE_TICK(v(x), y).replace('"tk"', '"tk ink"') : '')
+          : s.state === 'done' ? dot(v(x), y, r, 'k') + STAGE_TICK(v(x), y) : `<circle class="em" cx="${v(x)}" cy="${y}" r="${r - 1}"/>`;
+  });
+  return `<div class="bst${n > 3 ? ' four' : ''}${go ? ' go' : ''}">${svg('stages', 300, 44, thread + big)}<ol class="${cls ? `${cls} ` : ''}bsl">${stageItems(steps)}</ol></div>`;
+}
+
 /**
  * 2.113.0, the signs of a message (the owner, 28 Dec 2026: the tick, the caution and the error are beads on a thread too): the pop-ups,
  * the message boxes and the "could not load" card. One colour, the message's own (currentColor), so they read as well as before.

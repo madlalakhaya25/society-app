@@ -78,8 +78,8 @@ body.in #v-home #tile-pay{grid-column:1/-1;flex-direction:row;align-items:center
 :is(.owecard,.okcard){padding:28px}
 .owecard .ln b{min-width:64px}
 .reftip .linkbtn{align-self:flex-start}
-.qsteps li span{flex:0 1 auto}
-.qsteps li small{margin-left:4px}
+.bsl.qsteps li span{flex:0 1 auto}
+.bsl.qsteps li small{margin-left:4px}
 
 /* Both grids: rows 1 to 8 are kept for what comes above (the greeting, a reason why the phone was signed out), however many show. */
 /* Signed out: who we are, Join and Sign in on the left; what you can do on the right */
