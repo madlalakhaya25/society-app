@@ -46,6 +46,7 @@ export * from './adminolddeposits.js'; // 2.92.8, the old deposits list: each op
 export * from './admincash.js'; // 2.72.0, cash batches
 export { adminJoinFees, adminJoinFeesAsk } from './adminjoinfees.js'; // 2.101.0, joining fees groups
 export { adminStorage } from './adminstorage.js'; // 2.66.0, slip storage and backups (super admins)
+export { adminNewPicture, adminSwapPictures } from './adminnewpics.js'; // 2.111.0, new statement pictures without the account balance
 export * from './adminbankfix.js'; // 2.58.0, Bank vs app R2: fix buttons inside the groups
 export * from './adminfixmoney.js';
 export { adminTopUps, adminTopUp, adminTopUpSuggest, adminTopUpDismiss } from './admintopup.js'; // 2.83.0, top up a payment

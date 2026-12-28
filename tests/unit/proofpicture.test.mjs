@@ -39,9 +39,9 @@ print(proof.crop_box(700, 708, None))`;
 test('a member never receives the picture of a payment, or where it is kept', () => {
   const src = readFileSync(new URL('../../supabase/functions/api/lib/reads.js', import.meta.url), 'utf8');
   const fields = JSON.parse(src.match(/const MEMBER_PAY_FIELDS = (\[[^\]]*\])/)[1].replace(/'/g, '"'));
-  for (const k of ['file', 'fileHash', 'driveUrl', 'archived', 'oldProofs', 'undoProof', 'from', 'doubles', 'proofAddedBy']) assert.ok(!fields.includes(k), k);
+  for (const k of ['file', 'fileHash', 'driveUrl', 'archived', 'oldProofs', 'undoProof', 'from', 'doubles', 'proofAddedBy', 'newPicture', 'pictureSwapped', 'bankPicture']) assert.ok(!fields.includes(k), k);
   const fn = src.slice(src.indexOf('function memberPayment('), src.indexOf('export function memberCreditLine'));
-  assert.doesNotMatch(fn, /data\.(?:file|fileHash|driveUrl|archived|oldProofs|undoProof|from)\b/);
+  assert.doesNotMatch(fn, /data\.(?:file|fileHash|driveUrl|archived|oldProofs|undoProof|from|newPicture|pictureSwapped|bankPicture)\b/);
   const link = readFileSync(new URL('../../supabase/functions/api/lib/adminmembers.js', import.meta.url), 'utf8');
   assert.match(link, /asAdmin\(req, sid, \{ full: isPay \}\)/); // the link to a slip: full admins only
 });

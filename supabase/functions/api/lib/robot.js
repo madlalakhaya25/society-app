@@ -58,7 +58,10 @@ export const ROBOT_ACTIONS = new Set(['adminRecordFromStatement', 'adminPaymentP
   'adminFlagAdd', 'adminClaudeFlags',
   // 2.87.0: read what admins asked it to fix ("Ask Claude to fix this") and mark one answered with the proposal or flag it made, or why it
   // cannot. Never the inbox itself (adminApprovals, adminApprovalOpen, adminApprovalsDecide): never accept, confirm or turn down.
-  'adminClaudeAsks']);
+  'adminClaudeAsks',
+  // 2.111.0: send a new statement picture for one it made and added itself (adminnewpics.js: it waits beside the old one, which stays the
+  // proof) and read which payments still need one (numbers only). Never swap or delete a picture: a super admin does (adminSwapPictures).
+  'adminNewPicture']);
 export const robotMay = (fn) => fn === 'read' || ROBOT_ACTIONS.has(fn);
 /** At most this many robot calls an hour for one society, so a runaway script stops. */
 export const ROBOT_PER_HOUR = 300;

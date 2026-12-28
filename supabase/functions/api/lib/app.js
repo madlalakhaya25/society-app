@@ -83,6 +83,7 @@ const ACTIONS = {
   adminBankRepairSuggest: admin.adminBankRepairSuggest, adminBankRepair: admin.adminBankRepair, adminBankRepairDrop: admin.adminBankRepairDrop,
   adminRobotBankQueue: admin.adminRobotBankQueue,
   adminStorage: admin.adminStorage, // 2.66.0: files, MB used of the free 1 GB, slips copied to Google Drive and deleted, backups (super admins)
+  adminNewPicture: admin.adminNewPicture, adminSwapPictures: admin.adminSwapPictures, // 2.111.0: new statement pictures: Claude sends one, a super admin swaps it in (adminnewpics.js)
   // 2.56.0, Bank vs app: every statement line kept, the gap in groups, the app's certain ties, likely ties asked at once (a different full
   // admin approves: fix kind tieLines), Put back, and the one-time key on old deposits.
   adminSaveBankLines: admin.adminSaveBankLines, adminBankGap: admin.adminBankGap, adminBankEffect: admin.adminBankEffect, adminBankSides: admin.adminBankSides, adminAutoTie: admin.adminAutoTie, adminTieAsk: admin.adminTieAsk, adminTiePutBack: admin.adminTiePutBack, adminBankKeys: admin.adminBankKeys,

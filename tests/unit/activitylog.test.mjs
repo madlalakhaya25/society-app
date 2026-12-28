@@ -56,6 +56,7 @@ const MUST_LOG = [
   'adminStopCall', // 2.76.0: stop a wrongly approved request
   'adminOtherUndo', 'adminRejectPayments', // 2.91.1: undo confirmed other money (asked), reject several payments
   'adminTopUp', 'adminTopUpSuggest', 'adminTopUpDismiss', // 2.83.0: top up a payment (asked, Claude's suggestion, dismissed)
+  'adminNewPicture', 'adminSwapPictures', // 2.111.0: a new statement picture sent by Claude, swapped in by a super admin
   'adminFlagAdd', 'adminFlagDismiss', // 2.84.2: Claude leaves a flag, a full admin dismisses it
 ];
 

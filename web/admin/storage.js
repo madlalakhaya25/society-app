@@ -5,6 +5,7 @@
 import { esc, fmtWhen } from './format.js';
 import { run, loading, readFailed } from './shell.js';
 import { beadIcon } from './beads.js';
+import { newPicsInto } from './newpics.js'; // 2.111.0
 
 /** "today", "1 day ago", "5 days ago" (pure). */
 export const daysAgo = (d) => (d == null ? '' : d === 0 ? 'today' : d === 1 ? '1 day ago' : `${d} days ago`);
@@ -41,7 +42,8 @@ export async function storageInto(box) {
   box.innerHTML = loading();
   let s = null;
   try { s = await run('adminStorage', {}, false); } catch (e) { readFailed(box, e, () => storageInto(box), { sure: true }); return; }
-  box.innerHTML = storageHtml(s);
+  box.innerHTML = `<div id="np"></div>${storageHtml(s)}`;
+  await newPicsInto(box.firstElementChild);
 }
 
 /** To do (super admins): a red row when the last nightly backup is more than 36 hours old (adminAlerts' backup). '' otherwise (pure). */
