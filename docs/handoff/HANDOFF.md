@@ -6,11 +6,12 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **28 Dec 2026**. Live: **2.109.0** (the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines).
-To do with it: go through the top-up list, the two-line rows first, then join the lines that come free.
-**2.110.0 is in progress** (branch `claude/release-2.110.0`): "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full
-admin approves; `boost.giveMoreInTx` makes the same gift larger, `gift.extra` keeps each addition). **The owner's decision of 28 Dec 2026:** the members are told first and can say no. It must be
-live before the open Help to finish closes (30 Dec, evening).
+Last updated: **28 Dec 2026**. Live: **2.110.0** since 28 December 2026 (function v339, checked, no errors).
+2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
+lines that come free.
+2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
+larger, `gift.extra` keeps each addition). **The owner's decision of 28 Dec 2026:** the members are told first and can say no. **To do by the owner before 30 Dec 2026, about 20:25** (Help to finish
+closes): tell the members, then send it and approve it. After that nothing can be added and the left-over goes back to the members as money paid ahead.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
