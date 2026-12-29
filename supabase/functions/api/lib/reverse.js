@@ -23,8 +23,21 @@ const HAND = 'It stays by hand.';
 /** The fields of a member a reverse may change (adminreverse.js saves these and nothing else). */
 export const MEMBER_FIELDS = Object.freeze(['calls', 'part', 'partBeforeCredit', 'credit', 'regFee', 'arrears', 'holds', 'onHold']);
 
-/** Where a payment confirmed before the app kept it put its money, when that is certain (rules.oldPlan), in the shape of p.applied. */
-function oldApplied(member, p, calls, levy, others) {
+/**
+ * 2.117.0 (the owner, 29 Dec 2026): a payment confirmed before the app kept where its money went that was only the joining fee: it is for REG and
+ * nothing else, for exactly the joining fee, and the member's record says it was this payment. Then all of it was the joining fee.
+ */
+function oldFeeOnly(member, p, society) {
+  const items = (p.items || []).map(String), fee = Number(society.regFee || 0), rec = member.regFee || {};
+  return items.length === 1 && items[0] === 'REG' && fee > 0 && near(Number(p.amount), fee) && rec.status === 'paid' && !!p.no && rec.paymentNo === p.no;
+}
+/**
+ * Where a payment confirmed before the app kept it put its money, when that is certain (rules.oldPlan), in the shape of p.applied.
+ * oldFee: also when it was only the joining fee (oldFeeOnly). Here and not in rules.oldPlan, so the usual undo stays as it is.
+ */
+function oldApplied(member, p, calls, society, others, oldFee) {
+  const levy = Number(society.levy || 0);
+  if (oldFee && oldFeeOnly(member, p, society)) return { applied: { paid: ['REG'], short: {}, credit: 0, partBefore: {}, parts: { reg: r2(p.amount), contrib: 0, ahead: 0, extra: 0 } } };
   const a = rules.oldPlan(member, p, calls, levy, others);
   if (a.error) return { error: `${p.no} was confirmed before the app kept where its money went, and it cannot be worked out for certain. ${HAND}` };
   const byId = Object.fromEntries(calls.map((c) => [c.id, c])), left = r2(Number(p.amount) - a.credit);
@@ -53,11 +66,12 @@ function feeShare(member, p, mine) {
 /**
  * The plan. member: with the whole credit history as creditLog (credits.mergeHistory)   p: the payment   calls: every contribution
  * others: the member's other payments   society: { levy, regFee, regFeeLive, regDays }   at: the day it is made
+ * oldFee: an old payment that was only the joining fee may be reversed too (2.117.0): people only, never Claude's undoCounted, so off unless asked
  * Returns { ok, steps: [plain sentences], member: { before, after }, refuse, owed: [contributions owed again], closed: [those of them that are
  * closed: kept owing], notes: [the lines for the credit history], took, holds }. refuse: why it cannot be done here ('' when ok); then
  * after is the member as it is. Changes nothing it was given.
  */
-export function reversePlan(member, p, calls = [], others = [], society = {}, { at = new Date() } = {}) {
+export function reversePlan(member, p, calls = [], others = [], society = {}, { at = new Date(), oldFee = false } = {}) {
   const stop = (why) => ({ ok: false, refuse: why, steps: [], member: { before: member, after: member }, owed: [], closed: [], notes: [], took: 0, holds: [] });
   if (!member || !p) return stop('Payment not found.');
   if (p.status !== 'confirmed') return stop('Only a confirmed payment can be reversed.');
@@ -71,7 +85,7 @@ export function reversePlan(member, p, calls = [], others = [], society = {}, { 
   if (member.refund && !member.refund.paidAt) return stop('A refund of this member\'s money paid ahead is filled in but not paid. Pay it or take it away first.');
 
   let ap = p.applied;
-  if (!ap) { const o = oldApplied(member, p, calls, levy, others); if (o.error) return stop(o.error); ap = o.applied; }
+  if (!ap) { const o = oldApplied(member, p, calls, society, others, oldFee); if (o.error) return stop(o.error); ap = o.applied; }
   const parts = ap.parts || {}, put = ['reg', 'contrib', 'ahead', 'extra'].reduce((t, k) => t + Number(parts[k] || 0), 0);
   if (!near(r2(put), r2(p.amount))) return stop(`${no} is ${rand(p.amount)}, but the app kept where ${rand(r2(put))} of it went. ${HAND}`);
   const me = { ...p, applied: ap }, mine = [me, ...(others || []).filter((q) => q && q.no !== no && q.bp === p.bp && q.status === 'confirmed')];

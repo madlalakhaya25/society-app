@@ -337,7 +337,7 @@ const actions = {
     hints: [{ key: 'L00000000000000e5', part: 'out', d: '2026-12-03', amount: 150, month: '2026-12', desc: 'TRANSFER MADE UP', looksLikeCharge: false }],
     counts: { open: 4, openTotal: 1192.9, booked: 0, payout: 1, other: 0, lines: 6 } } : { ok: true, waiting: true, no: 'F-0013' }),
   // 2.104.0: what a full reverse would do (the member page, Fix a payment), when the usual undo says by hand.
-  adminReversePreview: (d) => ({ ok: true, no: d.no, bp: 'BP-0104', amount: 65, usual: false, steps: ['The joining fee is owed again. The 7 days to pay it start again on the day this is approved.', 'R65 comes out of the money record with a new entry. The first entry stays.'],
+  adminReversePreview: (d) => ({ ok: true, no: d.no, bp: 'BP-0104', amount: 65, paidOn: '2026-11-20', lines: [{ d: '2026-11-20', in: 65 }], usual: false, steps: ['The joining fee is owed again. The 7 days to pay it start again on the day this is approved.', 'R65 comes out of the money record with a new entry. The first entry stays.'],
     before: { credit: 0, owes: [] }, after: { credit: 0, owes: [{ no: 'REG', amount: 65 }] }, familyPaid: [] }),
   adminReversePayment: () => ({ ok: true, waiting: true, no: 'F-0019', note: 'Sent to a second admin (F-0019). Another full admin approves it in Needs your approval. Nothing has changed yet.' }),
   adminUndoPayment: (d) => (d.dryRun ? { ok: true, no: d.no, bp: 'BP-0103', amount: 75, took: 75, credit: 0, owes: ['L-0007'] } : { ok: true, owes: ['L-0007'] }),
