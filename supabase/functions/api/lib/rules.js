@@ -1664,6 +1664,8 @@ const holdAgainText = (member) => `${member.bp}: ${member.onHold.callId} is late
  * ended because they were paid did not really end: its record is taken out of member.holds and the member is on hold again from
  * when that hold first began (onHold.since as it was), so the history never says the hold ended at money that does not count. If
  * the member is already on hold for another contribution, it stays one hold, from the earlier of the two starts, for both (also).
+ * 2.117.0: that hold then keeps its own start (own), so it is right again when the payment is brought back (holdSplit). A hold put
+ * together before 2.117.0 has none: when it was its own is not kept, so nothing is written for it here.
  * A void hold (lifted by the app) is never put back. Returns [{ callId, since }] for the log. Changes member.
  */
 function holdBack(member, owedAgain, ref, at = new Date()) {
@@ -1683,6 +1685,7 @@ function holdBack(member, owedAgain, ref, at = new Date()) {
       member.onHold = { since, callId: h.callId, ...(ids.length > 1 ? { also: ids.slice(1) } : {}), again };
     } else {
       const cur = member.onHold;
+      if (!cur.own && whenMs(cur.since) && !(cur.also || []).length) cur.own = new Date(whenMs(cur.since));
       if (!whenMs(cur.since) || since.getTime() < whenMs(cur.since)) cur.since = since;
       const also = [...new Set([...(cur.also || []), ...ids])].filter((x) => x !== cur.callId);
       if (also.length) cur.also = also;
@@ -1692,6 +1695,66 @@ function holdBack(member, owedAgain, ref, at = new Date()) {
   }
   return back;
 }
+
+/** 2.117.0: is the current hold two holds put together after an undo (holdBack)? Only then holdSplit has anything to look at. */
+const holdMerged = (m) => ['also', 'again'].every((k) => Array.isArray(((m && m.onHold) || {})[k]) && m.onHold[k].length > 0);
+
+/**
+ * 2.117.0: when the current hold (put together, holdMerged) began for its own contribution (call), as holdStart gives it: { since, fromDue? },
+ * or null when that is not known. holdBack keeps it since 2.117.0 (own). For a hold from before, it is the member's own due time, with any extra
+ * time; not when the hold could have begun later than that: they owed it only once the joining fee was paid (holdStart), after they came
+ * back, or again after an undo.
+ */
+function holdOwnStart(member, call, now, society) {
+  const h = member.onHold, own = whenMs(h.own), due = call ? memberDue(member, call) : 0;
+  if (own) return { since: new Date(own), ...(h.fromDue ? { fromDue: true } : {}) };
+  if (!due || due > now || (feeInUse(society) && !regPaid(member))) return null;
+  const kept = (member.arrears || {})[h.callId] || {};
+  if (!h.fromDue && (kept.undone || kept.whileAway || whenMs(member.rejoinedAt) > due)) return null;
+  const start = holdStart(member, call, now, society);
+  return start.fromDue ? { since: start.since, fromDue: true } : null;
+}
+
+/**
+ * 2.117.0: a payment was undone by mistake while the member was on hold for another contribution, so holdBack made one hold of the two, from the
+ * earlier start; now that payment is brought back. The older hold did end at that money after all, so there are two again: the past one, as it
+ * was, and the current one from its own start. Left as one, a death between the two would be stopped although support was not on hold.
+ * Only when it is certain, else null and the hold stays as it is:
+ *   - everything the older hold was for is paid by a confirmed payment (not from money paid ahead: when that was there is not known here), and the
+ *     current hold's own contribution is not paid;
+ *   - every payment that was undone (again) is confirmed now, and they ended one and the same hold (one end: was);
+ *   - nothing else late could belong to the current hold: nothing else kept owing, and no other open contribution due before its own start;
+ *   - the older hold ended before the current one began by itself (holdOwnStart). It ended when the last payment for it reached the app, or, when
+ *     its own record says later (was), at the payment that reached the app then (holdEndAt: also one for another late contribution); a time at
+ *     which none did can be when an admin confirmed it: not certain. Nor when a payment for it came after that end: it was paid another way.
+ *   payments: the member's, as they are now   calls: every contribution
+ * Returns { onHold, holds, past (the record put back in holds), from (the start the hold had until now) }. Changes nothing.
+ */
+function holdSplit(member, { payments = [], calls = [], society = {}, now = Date.now() } = {}) {
+  if (!holdMerged(member)) return null;
+  const { also, again, own: _own, since: from, fromDue: _due, ...rest } = member.onHold, paid = member.calls || {}, ids = also.map(String), callId = String(rest.callId || '');
+  if (!callId || paid[callId] || !ids.every((id) => paid[id] === 'paid') || again.length >= 5) return null; // again keeps the last 5: an older one may be gone
+  if (Object.keys(member.arrears || {}).some((id) => id !== callId && !paid[id])) return null;
+  const mine = (payments || []).filter((p) => p && p.bp === member.bp && p.status === 'confirmed'), refs = again.map((a) => String((a && a.ref) || ''));
+  const ends = new Set(again.map((a) => whenMs(a && a.was))), was = [...ends][0];
+  if (ends.size !== 1 || !refs.every((no) => mine.some((p) => p.no === no))) return null;
+  const pays = (p, id) => (p.applied ? (p.applied.paid || []).includes(id) : (p.items || []).map(String).includes(id));
+  const put = (p, id) => pays(p, id) || (!!p.applied && (p.applied.short || {})[id] != null);
+  if (!ids.every((id) => mine.some((p) => pays(p, id)))) return null;
+  const theirs = mine.filter((p) => refs.includes(p.no) || ids.some((id) => put(p, id)));
+  if (!theirs.every((p) => whenMs(p.receivedAt))) return null;
+  const last = theirs.reduce((a, p) => (whenMs(p.receivedAt) > whenMs(a.receivedAt) ? p : a)), got = whenMs(last.receivedAt);
+  const start = holdOwnStart(member, (calls || []).find((c) => c && c.id === callId), now, society), began = whenMs(from), end = Math.max(was || got, began), by = mine.find((p) => whenMs(p.receivedAt) === end) || (end === began ? last : null);
+  if (!start || !began || !by || got > end || !(end < whenMs(start.since))) return null;
+  if ((calls || []).some((c) => c && c.open !== false && !c.stopped && c.id !== callId && !paid[c.id] && joinedInTime(member, c) && memberDue(member, c) && memberDue(member, c) < whenMs(start.since))) return null;
+  // The record as endHold keeps it, in its place: oldest first. again stays on it, so the history shows it was undone and brought back.
+  const old = { onHold: { callId: ids[0], also: ids.slice(1), since: from, again } };
+  const past = endHold(old, 'payment', end, by.no);
+  const holds = Array.isArray(member.holds) ? member.holds : [], k = holds.findIndex((x) => x && whenMs(x.since) > began), i = k < 0 ? holds.length : k;
+  return { onHold: { ...rest, ...start }, holds: [...holds.slice(0, i), past, ...holds.slice(i)], past, from };
+}
+/** The log line for it, after the member's number: "on hold for L-9003 from 12 Nov, not 1 Nov; L-9001 was paid 4 Nov (P-9001)". */
+const holdSplitText = (bp, s) => `${bp}: on hold for ${s.onHold.callId} from ${saShort(whenMs(s.onHold.since))}, not ${saShort(whenMs(s.from))}; ${holdIds(s.past).join(' and ')} ${holdIds(s.past).length > 1 ? 'were' : 'was'} paid ${saShort(whenMs(s.past.until))} (${s.past.ref})`;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "12 Dec", or "16 Dec 09:08" with the time, in South African time (UTC+2), with the year when it is not `year`. */
@@ -1817,7 +1880,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdWindow, holdStops, holdDates, rejectedForHold, REJECTED_HOLD, HOLD_REASON, holdsShown, saShort };
+export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdMerged, holdSplit, holdSplitText, holdWindow, holdStops, holdDates, rejectedForHold, REJECTED_HOLD, HOLD_REASON, holdsShown, saShort };
 /*  2.63.0: Shweshwe indigo, Night ember and Big and clear added beside the first three (ui.js LOOKS on both sites). */
 /*  2.91.6: Evening (warm, dim paper for after sunset), chosen by a person, never by itself. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'evening', 'ember', 'clear'];

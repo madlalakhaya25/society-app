@@ -16,7 +16,8 @@ import { payerNote } from './adminpayers.js';
 import { queueLearn, learnNow } from './afterpay.js';
 import { giftContexts, giftReads, giveFromPayment } from './boost.js';
 import { keepInTx, spareOf, marksFor } from './earlyrules.js';
-import { callsInTx } from './admindoubles.js';
+import { callsInTx, paysInTx, putHoldRight } from './admindoubles.js';
+import { recheckRequests } from './holdrecheck.js'; // 2.117.0
 import { lineKey } from './reconcile.js';
 import { handTied, HAND_TIED, lineInGroup } from './banklines.js'; // 2.85.0
 import { movedOffStop, movedOffNote } from './linemove.js'; // 2.86.0: a line a payment was moved off (moveToLine)
@@ -85,7 +86,7 @@ export const adminDecidePayment = onCall(async (req) => {
   const proposedTopUp = p0.data().topUpOf && p0.data().topUp && p0.data().topUp.proposal ? p0.data() : null; // read once, before the save
   // 2.104.0: what a saved statement asks of this payment, and the bank line chosen for it (confirmline.js).
   const bank = decision === 'confirmed' ? await linePre(sid, p0.data(), String(lineKey || '')) : null;
-  let thanks = null, decided = null;
+  let thanks = null, decided = null, holdRight = false;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
     const help = helpCtx.length ? await giftReads(tx, sid, helpCtx) : [];
@@ -94,6 +95,8 @@ export const adminDecidePayment = onCall(async (req) => {
     const live = await callsInTx(tx, sid, allCalls);
     const openCalls = live.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
+    // 2.117.0: on hold for two contributions put together after an undo: is that hold right again with this payment (rules.holdSplit)?
+    const theirs = decision === 'confirmed' && rules.holdMerged(member) ? await paysInTx(tx, sid, bp) : null;
     // 2.83.0: a top-up (topup.js): the payment it tops up and its bank line are read here, before anything is written.
     const topUp = p.topUpOf ? await topUpInTx(tx, sid, p, decision, tuPre) : null;
     // The review of #326: credit added by hand that day for the same difference was a warning to the admin who asked; the admin who
@@ -241,6 +244,8 @@ export const adminDecidePayment = onCall(async (req) => {
       if (rules.holdPaid(member)) rules.endHold(member, end.why, end.at, end.ref);
       // 2.55.2: another open contribution is late too: support stays on hold, for that one (rules.holdAgain).
       if (wasHeld && rules.holdAgain(member, openCalls, { society, waiting: waits })) log(sid, admin, 'Support on hold', rules.holdAgainText(member), tx);
+      // 2.117.0: this payment had been undone by mistake while they were on hold for another contribution: two holds again, each with its own dates.
+      holdRight = !!theirs && putHoldRight(tx, sid, admin, member, { payments: theirs.map((x) => (x.no === p.no ? { ...x, ...upd } : x)), calls: live, society });
       // The thank-you message says what is still to pay: not what credit has just paid.
       const stillShort = Object.fromEntries(Object.entries(a.short).filter(([it]) => !byCredit.includes(it)));
       thanks = rules.thanksLink(society.name || 'The society', member, { ...p, applied: { ...applied, short: stillShort } });
@@ -261,6 +266,7 @@ export const adminDecidePayment = onCall(async (req) => {
     queueLearn(tx, sid, p.no, admin); // 2.78.0: a note only: what is learned from it, after the answer (afterpay.js)
     decided = p;
   });
+  if (holdRight) await recheckRequests(sid, admin, bp, 'hold date'); // 2.117.0: a support request marked for the days that were not on hold
   // 2.78.0: what the app only learns from the decision (the payer register and the payer memory, 2.27.2 and 2.59.0) runs after the
   // answer, so the admin does not wait for it. Everything about the money was saved above. afterpay.js keeps a failure as a fault,
   // and the nightly run does what was missed (the note queued in the transaction above).

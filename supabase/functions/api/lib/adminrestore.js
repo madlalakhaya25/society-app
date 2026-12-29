@@ -16,6 +16,7 @@ import { onCall, fail, db } from './core.js';
 import { log, withMember, notOwnBp } from './adminauth.js';
 import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix } from './fixes.js';
+import { recheckRequests } from './holdrecheck.js'; // 2.117.0: moved there
 import * as restore from './restore.js';
 import { coveredBy, cleanNoLine } from './confirmline.js'; // 2.104.0
 
@@ -186,25 +187,4 @@ export async function restorePayment(sid, admin, society, { no, reason, slipShow
   });
   out.requests = await recheckRequests(sid, admin, f.b.bp);
   return out;
-}
-
-/**
- * The member's open support requests (waiting for a check or disputed, never approved) are checked against her holds as they are
- * now, as the past-holds rebuild did (2.23.0): a hold stop that no longer applies is taken off the card (holdClash), one that does is put on.
- * Approving reads the member's holds again anyway (admincalls). Returns how many changed.
- */
-export async function recheckRequests(sid, admin, bp, by = 'restore') {
-  const m = (await db().doc(`${S(sid)}/members/${bp}`).get()).data();
-  const reqs = (await db().collection(`${S(sid)}/requests`).where('bp', '==', bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
-  let n = 0;
-  for (const r of reqs) {
-    if (!r || !r.no || !['pending', 'disputed'].includes(r.status) || r.approvedAt || r.callId || !/^\d{4}-\d\d-\d\d$/.test(String(r.dateOfDeath || ''))) continue;
-    const lines = rules.holdStops(m, r.dateOfDeath);
-    if (!lines.length && !r.holdClash) continue;
-    await db().doc(`${S(sid)}/requests/${r.no}`).update({ holdClash: lines.length ? { lines, at: new Date(), by } : null, holds: rules.holdsShown(m) });
-    if (!lines.length) await log(sid, admin, 'Hold clash cleared after a restore', `${r.no} ${bp} (died ${r.dateOfDeath}): no hold stop any more`);
-    else if (!r.holdClash) await log(sid, admin, 'Hold clash after a restore', `${r.no} ${bp} (died ${r.dateOfDeath}): a hold put back stops it`);
-    n++;
-  }
-  return n;
 }

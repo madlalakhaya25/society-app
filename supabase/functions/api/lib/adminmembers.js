@@ -12,7 +12,8 @@ import * as ledger from './ledger.js';
 import { log, asAdmin, withMember, notOwnBp } from './adminauth.js';
 import { nameLocked, protectedFix, mainRenamed } from './adminfamily.js';
 import { applyCredit, putFact } from './admincalls.js';
-import { callsInTx } from './admindoubles.js';
+import { callsInTx, paysInTx, putHoldRight } from './admindoubles.js';
+import { recheckRequests } from './holdrecheck.js'; // 2.117.0
 import { same } from './same.js';
 import { openNext } from './callline.js';
 import { finishStops } from './callstop.js';
@@ -425,6 +426,19 @@ async function extraArrearsHolds(sid, now, facts) {
   return n;
 }
 
+/**
+ * 2.117.0: a member whose hold was put together with an older one after a mistaken undo, and whose payment was brought back since (confirmed before
+ * 2.117.0, or restored): their hold is put right (rules.holdSplit). The payments are read only for a member it can be: one with such a hold,
+ * with everything the older one was for paid. Not certain: the hold stays as it is.
+ */
+async function putHoldsRight(sid, now, facts) {
+  const back = (m) => rules.holdMerged(m) && !(m.calls || {})[m.onHold.callId] && m.onHold.also.every((id) => (m.calls || {})[id]);
+  for (const { bp } of facts.members.filter(back)) {
+    const right = await holdWith(sid, facts, bp, async (m, tx) => back(m) && putHoldRight(tx, sid, SYSTEM, m, { payments: await paysInTx(tx, sid, bp), calls: facts.calls, society: facts.society, now }));
+    if (right) await recheckRequests(sid, SYSTEM, bp, 'hold date');
+  }
+}
+
 /** 2.76.0: is this member still kept owing a contribution that was stopped at the same moment (callstop.js has not reached them yet)? */
 async function owesStopped(tx, sid, m) {
   const ids = Object.keys(m.arrears || {});
@@ -483,6 +497,7 @@ async function readPeople(sid, facts) {
 async function applyHolds(sid, now, facts) {
   if (!(await holdWorkToDo(sid, now, facts.calls))) return 0;
   await readPeople(sid, facts);
+  await putHoldsRight(sid, now, facts);
   const late = await extraArrearsHolds(sid, now, facts);
   const calls = await giveOpenCallsTheFullTime(sid, facts.open);
   facts.open = calls;
