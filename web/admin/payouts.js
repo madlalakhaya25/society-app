@@ -287,7 +287,7 @@ function boostBar(x, b, i) {
  * 2.55.0: help to finish on this request (S.boost, adminBoost; full admins). Started: asked, given, given back, written off, and
  * Stop. Not started but it can: Check first (the server works out every figure), then Start. Nothing otherwise.
  */
-function boostHtml(x, i) {
+function boostHtml(x, i, m) {
   const all = S.boost || {}, b = (all.list || []).find((y) => y.no === x.no), can = (all.can || {})[x.no], ck = (S.boostCheck || {})[x.no];
   // 2.76.0: it was for a contribution that was stopped (callstop.js), and this request was approved again: nothing of it is for the family.
   if (b && b.callStopped) return `<div class="card infocard ppboost"><h3>Help to finish</h3><p class="muted">Members gave ${R(b.given)} for ${esc(b.callId)}, which was stopped. ${b.done ? 'All of it went back to them.' : `${R(b.back)} went back to them so far; the app goes on by itself.`} It is once per death, so it cannot start again for this family.</p></div>`;
@@ -330,13 +330,13 @@ export function payoutPanel(x, i) {
   const when = r.release ? `<p class="msg ${r.ready && !r.finish ? 'ok' : 'warn'} ppheld">${r.finish ? `Nothing is left to release: payments were undone after collection ended.` : r.ready ? `The ${parts.HOLD_DAYS} days are up: the held amount can be released.` : esc(heldLine(r))}</p>`
     : m.end.ended ? `<p class="msg ok">Collection ended (${esc(ENDED[m.end.why] || 'closed')}): ${r.keep <= 0 ? `${r.finish ? 'everything was paid.' : 'the final part is due.'}` : `${r.why === 'held' ? `what is left (${esc(R(r.keep))}) is all held back` : `the final part is due, and ${esc(R(r.keep))} is held back`} for ${parts.HOLD_DAYS} days in case a payment is undone.`}</p>`
     : `<p class="muted">The family may ask for what has come in so far. Up to ${parts.MAX_PAYMENTS} payments; each part at least ${R(parts.PART_MIN)}. Collection ends when ${R(m.limit)} is reached${m.end.endsMs ? `, or on ${esc(fmtDate(m.end.endsMs))}` : ''}. Then the final part pays the family what is left${parts.KEEP_BACK > 0 ? `, less ${R(parts.KEEP_BACK)} held back for ${parts.HOLD_DAYS} days in case a payment is undone` : ': nothing is held back'}.</p>`;
-  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${ownFamily(x) ? '' : potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
+  const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${ownFamily(x) ? '' : potHtml(x, i, m)}${boostHtml(x, i, m)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
   if (ownFamily(x)) return head + `<p class="muted ppquiet">This is your own family, so other full admins do the payments.${p ? ` ${esc(kindOf(p))} of ${esc(R(p.amount))} is filled in.` : ''}</p>`;
   if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
   const stop = stopHtml(x, i), stopped = (x.partsStop || {}).stopped;
   // 2.56.1 (item 8 of the admin review): while a payment waits, what to do comes first (approve, or pay at the bank); the figures
   // and the parts paid before are folded under it.
-  if (p) return `<h2 class="sec">Pay the family</h2>${waitingHtml(x, i, m, p)}<details class="fold"><summary>Money so far, and parts paid</summary><div class="card infocard ppbox">${box}${when}</div>${letterBox(x, i, { form: true })}${partsList(x, i)}</details>${potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}` + stop;
+  if (p) return `<h2 class="sec">Pay the family</h2>${waitingHtml(x, i, m, p)}<details class="fold"><summary>Money so far, and parts paid</summary><div class="card infocard ppbox">${box}${when}</div>${letterBox(x, i, { form: true })}${partsList(x, i)}</details>${potHtml(x, i, m)}${boostHtml(x, i, m)}${overNote(m)}` + stop;
   if (stopped) return head + lastLine(x) + stop;
   const last = parts.lastPart(x);
   if (last && !(last.proof && last.proof.file)) return head + `${lastLine(x)}<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
