@@ -274,7 +274,7 @@ function potHtml(x, i, m) {
 
 /** "R20 each from 600 members": what help to finish asks (adminBoost check, or a boost already started). */
 const askWords = (b) => `${R(b.each)} each from ${b.asked} members`;
-const BOOST_STATE = { open: 'Open', waits: 'Opens with the next contribution', full: 'Closed: the family can receive the full amount', days: 'Closed: its days are over', stopped: 'Stopped', off: 'Paused: help to finish is switched off' };
+const BOOST_STATE = { open: 'Open', waits: 'Opens with the next contribution', full: 'Closed: the family can receive the full amount', days: 'Closed: its days are over', stopped: 'Stopped', final: 'Closed: the family had its final payment', off: 'Paused: help to finish is switched off' };
 /**
  * 2.61.0: how far the family is, like the contribution card (calls.js): what members contributed (gold) and the help given (navy)
  * toward the limit, "Help given R… · still missing R… · open until …", and the progress picture (pictures.js boostProgressView).

@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.121.0] - 2026-12-29
+
+**Help that was never used goes back to the helpers** (the owner's decision of 29 December 2026), and money that is in the bank is followed through corrections made by hand. For admins; nothing new to read for members.
+
+### Changed
+- **Final early payment:** when all the Help to finish for that family was given only after its last payment, none of it can have reached the family. Then all of it goes back to the helpers at once as money paid
+  ahead, each exactly what they still have with this family. Everything else that was not paid out stays with the society fund, also what late members pay after it. Before, only as much went back as late
+  members had paid. If one gift came before or with that payment, or its time is not known, the rule of 2.120.0 holds for all of it. Families paid in the usual way are not touched.
+- Never more than was given, never twice, and never more than the money seen in the bank that the family did not receive. What is not seen yet goes back when it is, every night.
+- The box and the approval say it plainly: the help was not used, how much goes back now and to how many members, what goes back later, and what the society fund keeps.
+- The approval is refused when the help changed after it was asked (moved, undone or added to): ask again, so both admins see the right figures.
+- Help to finish for a family closed this way asks nobody any more, and nothing of it can be moved to another family.
+
+### Fixed
+- **Money seen in the bank** (the most a family can be paid, and what goes back to helpers) was sometimes too low, because the app lost track of a member's money when credit was corrected by hand. It now follows
+  the same money:
+  - early help that was kept and then given counts as the money it came from, in whatever order the lines are read;
+  - credit put back by an admin ("put back to unpaid") or by an undo ("owed again") is the money that was used, as proven as it was. A payment corrected to a smaller amount proves only that amount;
+  - credit an admin took off by hand and gave back ("Correction: the R75 taken off on 30 Nov …") is that same money, once;
+  - a part a payment paid before credit paid the rest still counts when an earlier use of credit came back.
+- The same rand is never counted twice, and a payment that was undone or not seen is never proof.
+
 ## [2.120.1] - 2026-12-29
 
 **Viewing as a member shows what the member sees.** For super admins only; members always saw their own page right.

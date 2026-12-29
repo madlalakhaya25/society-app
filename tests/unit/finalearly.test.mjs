@@ -8,8 +8,9 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { adminBoost, memberBoost, settleBoost } from '../../supabase/functions/api/lib/boost.js';
+import { adminBoost, helpUnused, memberBoost, settleBoost, ungiveBlock } from '../../supabase/functions/api/lib/boost.js';
 import { adminFinalEarly, finalBlock } from '../../supabase/functions/api/lib/finalearly.js';
+import { fromBlock } from '../../supabase/functions/api/lib/movehelp.js';
 import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import { adminPayoutPrepare, adminPayoutFinish } from '../../supabase/functions/api/lib/payout.js';
 import { runMoneyCheck } from '../../supabase/functions/api/lib/nightcheck.js';
@@ -61,10 +62,12 @@ function help(ns, amount = 30, more = {}) {
   docs[`${S}/boosts/${NO}`] = { no: NO, callId: 'L-0001', person: 'Gogo Testing', bp: 'BP-0021', short: 4500, asked: 20, each: 30, month: '2026-12', opensAt: ago(5), closesAt: new Date(Date.now() + 2 * DAY), at: ago(5), by: 'Admin one', gifts, given, givers: ns.length, back: {}, active: true, ...more };
   request().boost = { at: ago(5), each: 30, short: 4500, opensAt: ago(5), closesAt: new Date(Date.now() + 2 * DAY), given };
 }
+/** 2.121.0: this helper gave before the family's last payment (11 days ago), so the rule for late money holds for all of the help. */
+const before = (n) => { boost().gifts[bpOf(n)].at = ago(11.2); };
 const credits = (ns) => ns.map((n) => member(n).credit);
 
 test('the dry run shows both amounts: what was here and not paid out is the fund\'s, what came after goes to helpers first', async () => {
-  setup(); help([1, 2, 3, 4]); pays(15); // R10,500 by the day of the part; R750 after it; R120 of help
+  setup(); help([1, 2, 3, 4]); before(1); pays(15); // R10,500 by the day of the part; R750 after it; R120 of help
   const d = await see();
   assert.deepStrictEqual([d.paid, d.parts, d.collected, d.before, d.notPaid, d.late, d.lateN, d.lateWaits], [9000, 1, 11250, 10500, 1500, 750, 1, 0]);
   assert.deepStrictEqual([d.help, d.givers, d.had, d.back, d.backN, d.more, d.fund], [120, 4, 0, 120, 4, 0, 2250]);
@@ -89,9 +92,9 @@ test('the dry run shows both amounts: what was here and not paid out is the fund
 });
 
 test('no late money: nothing goes to helpers, however much was not paid out; late money after it does, as far as it is seen in the bank', async () => {
-  setup(); help([1, 2, 3, 4]);
+  setup(); help([1, 2, 3, 4]); before(1);
   const d = await see();
-  assert.deepStrictEqual([d.notPaid, d.late, d.back, d.more, d.fund], [1500, 0, 0, 120, 1620]);
+  assert.deepStrictEqual([d.unused, d.notPaid, d.late, d.back, d.more, d.fund], [false, 1500, 0, 0, 120, 1620]);
   assert.strictEqual((await close()).back, 0);
   assert.deepStrictEqual(credits([1, 2, 3, 4]), [0, 0, 0, 0]);
   pays(15, new Date(), { seenOnStatement: null }); await settleBoost('demo', NO);
@@ -101,7 +104,7 @@ test('no late money: nothing goes to helpers, however much was not paid out; lat
 });
 
 test('a payment that reached the app before the last part but was confirmed after it is not late money', async () => {
-  setup(); help([1, 2]);
+  setup(); help([1, 2]); before(2);
   pays(15, ago(11.5), { decidedAt: ago(2) }); // here before the part was paid (11 days ago)
   const d = await see();
   assert.deepStrictEqual([d.before, d.notPaid, d.late, d.back], [11250, 2250, 0, 0]);
@@ -123,7 +126,7 @@ test('up to what each still has with this family: help moved away first is not g
 });
 
 test('money given back pays what the helper still owes, and never more goes back than they gave', async () => {
-  setup(); help([16], 800); pays(15); // BP-0016 gave R800 and still owes L-0001 (R750)
+  setup(); help([16], 800); before(16); pays(15); // BP-0016 gave R800 and still owes L-0001 (R750)
   const d = await see();
   assert.deepStrictEqual([d.late, d.back, d.more], [750, 750, 50]);
   await close();
@@ -220,11 +223,117 @@ test('the family reads that it was the final payment, and no other amount, reaso
 test('the admin page: every figure in words, and what it did', async () => {
   const pre = "const R = (n) => 'R' + n; const esc = (s) => String(s ?? ''); const fmtDate = () => '3 Dec 2026';\n";
   const w = await import(`data:text/javascript,${encodeURIComponent(pre + readFileSync(new URL('../../web/admin/finalearly.js', import.meta.url), 'utf8').replace(/^import .*$/gm, ''))}`);
-  setup(); help([1, 2, 3, 4]); pays(15);
+  setup(); help([1, 2, 3, 4]); before(1); pays(15);
   const d = await see(), r = await ask();
   assert.deepStrictEqual(w.finalRows(d), [['Paid to the family', 'R9000 in 1 part, the last on 3 Dec 2026'], ['Here by that day, not paid out', 'R1500: stays with the society fund'],
     ['Came in after that day', 'R750 from 1 member'], ['Help members gave', 'R120 from 4 members'], ['Goes back to them now', 'R120 to 4 members, as money paid ahead'], ['Left for the society fund', 'R2250']]);
   assert.deepStrictEqual(w.finalAsk(docs[`${S}/fixes/${r.no}`]), [['The family was told', 'WhatsApp voice note'], ...w.finalRows(d)], 'the second admin sees the same');
   assert.strictEqual(w.finalDone((await yes(r.no)).result), 'C-0001 is closed: the family received R9000, its final payment. R120 went back to 4 members who helped. R2250 stays with the society fund.');
   assert.deepStrictEqual(Object.keys(w.TOLD), ['voice', 'whatsapp', 'phone', 'person', 'written']);
+});
+
+/* ---------- 2.121.0: help given only after the family's last payment was never used, so all of it goes back ---------- */
+
+/** The owner's example with made-up members: R12,525 collected (R1,050 of it after the last payment), R1,145 of help from 58 members, R9,150 paid. */
+function example() {
+  setup({ paid: 0, part: 9150 }); call().amount = 75;
+  for (let n = 1; n <= 170; n++) {
+    docs[`${S}/members/${bpOf(n)}`] = { ...docs[`${S}/members/BP-0022`], bp: bpOf(n), surname: `Member${n}`, credit: 0, creditLog: [], calls: {} };
+    if (n > 167) continue;
+    pays(n, n <= 153 ? ago(12) : ago(2)); Object.assign(docs[`${S}/payments/${pno(n)}`], { amount: 75, applied: { paid: ['L-0001'], credit: 0, parts: { contrib: 75 } } });
+  }
+  request().bp = 'BP-0170';
+  help(Array.from({ length: 58 }, (_, i) => i + 1), 20);
+  boost().gifts['BP-0058'].amount = 5; boost().given = 1145; request().boost.given = 1145; // 57 x R20 and R5
+  member(58).creditLog = [{ ...member(58).creditLog[0], amount: 5 }, { ...member(58).creditLog[1], amount: -5 }];
+}
+const totalBack = () => Math.round(100 * Object.values(boost().back || {}).reduce((t, a) => t + a, 0)) / 100;
+
+test('all the help came after the last payment: all of it goes back at once, the rest is the fund\'s, also what members pay later', async () => {
+  example();
+  const d = await see();
+  assert.deepStrictEqual([d.unused, d.paid, d.collected, d.late, d.lateN, d.help, d.givers, d.back, d.backN, d.more, d.fund], [true, 9150, 12525, 1050, 14, 1145, 58, 1145, 58, 0, 3375]);
+  const r = await ask({ paid: 9150, help: 1145 });
+  assert.strictEqual(docs[`${S}/fixes/${r.no}`].summary, 'Close C-0001 (L-0001) as paid at R9,150, the family\'s final payment. Not paid out: R2,325. Came in after it: R1,050. Help given after it was not used: R1,145 goes back to 58 helpers now, all of it. R3,375 stays with the society fund');
+  assert.deepStrictEqual((await yes(r.no)).result, { finalEarly: true, no: NO, paid: 9150, back: 1145, backN: 58, fund: 3375, unused: true });
+  assert.deepStrictEqual([credits([1, 57, 58, 59]), totalBack(), boost().active, boost().done.kind, boost().done.back], [[20, 20, 5, 0], 1145, false, 'back', 1145], 'each what they gave; it has ended, also before its days were over');
+  for (let i = 0; i < 2; i++) assert.strictEqual(await settleBoost('demo', NO), null, 'never twice');
+  // A late payment after closing: every helper has had all of theirs, so it is the fund's.
+  pays(168); docs[`${S}/payments/${pno(168)}`].amount = 75; await settleBoost('demo', NO);
+  assert.deepStrictEqual([totalBack(), credits([1, 58, 168])], [1145, [20, 5, 0]]);
+  // The member reads what they gave and that it came back, and keeps the helper bead.
+  const mine = await memberBoost(me(1, { op: 'see' }));
+  assert.deepStrictEqual([mine.asks, mine.mine.map((x) => [x.gave, x.back, x.state]), mine.beads], [[], [[20, 20, 'back']], ['2026-12']]);
+  const row = (await adminBoost(two({ op: 'see' }))).list[0];
+  assert.deepStrictEqual([row.state, row.done, row.back, row.off], ['final', 'back', 1145, 0]);
+  docs[`${S}/stats/storage`] = { backupAt: new Date() };
+  assert.deepStrictEqual((await runMoneyCheck('demo')).checks.find((c) => c.id === 'boost').status, 'ok');
+  assert.match(fromBlock(boost()), /had its final payment/);
+  assert.match(ungiveBlock({ b: boost(), r: request(), bp: 'BP-0001', pay: 'credit', amount: 20 }), /already given back/);
+});
+
+test('one gift on or before the last payment, or with no known time: the rule for late money, for all of it', async () => {
+  const last = () => request().parts[0].paidAt;
+  for (const [say, at] of [['before', () => ago(11.2)], ['at that moment', last], ['not known', () => null]]) {
+    example(); boost().gifts['BP-0007'].at = at();
+    const d = await see();
+    assert.deepStrictEqual([d.unused, d.back, d.more, d.fund], [false, d.back, Math.round(100 * (1145 - d.back)) / 100, Math.round(100 * (12525 + 1145 - 9150 - d.back)) / 100], say);
+    assert.ok(d.back <= 1050 && d.back > 1049, `${say}: at most what members paid after it`);
+  }
+  // What was added to a gift counts too, and a gift that was moved away whole does not.
+  const r = { status: 'paid', finalEarly: {}, paidAt: ago(11) }, g = (amount, at, extra) => ({ amount, at, ...(extra ? { extra } : {}) });
+  assert.deepStrictEqual([helpUnused({ gifts: { a: g(30, ago(3), [{ amount: 5, at: ago(2) }]) } }, r), helpUnused({ gifts: { a: g(30, ago(3), [{ amount: 5, at: ago(12) }]) } }, r), helpUnused({ gifts: { a: g(30, ago(3), [{ amount: 5 }]) } }, r),
+    helpUnused({ gifts: { a: g(30, ago(3)), b: g(0, ago(12)) } }, r), helpUnused({ gifts: { b: g(0, ago(3)) } }, r), helpUnused(null, r)], [true, false, false, true, false, false]);
+  assert.deepStrictEqual([helpUnused({ gifts: { a: g(30, ago(3)) } }, { ...r, finalEarly: undefined }), helpUnused({ gifts: { a: g(30, ago(3)) } }, { ...r, paidAt: null })], [false, false], 'only a final early payment, on a known day');
+});
+
+test('not all of the money is seen in the bank yet: what is seen goes back now, the rest when it is, never more than was given', async () => {
+  setup({ part: 9000 }); help([1, 2, 3, 4], 500);
+  for (let n = 13; n <= 14; n++) docs[`${S}/payments/${pno(n)}`].seenOnStatement = null; // R9,000 of R10,500 and the help are seen
+  for (const n of [1, 2]) docs[`${S}/payments/P-1${String(n).padStart(3, '0')}`].seenOnStatement = null; // and only R1,000 of the R2,000 of help
+  const d = await see();
+  assert.deepStrictEqual([d.unused, d.help, d.back, d.backN, d.more, d.fund], [true, 2000, 1000, 4, 1000, 1500]);
+  const r = await close();
+  assert.deepStrictEqual([r.back, r.more, r.fund, credits([1, 2, 3, 4]), boost().active], [1000, 1000, 1500, [250, 250, 250, 250], true]);
+  assert.match(fromBlock(boost()), /had its final payment/, 'nothing of it can be moved away meanwhile');
+  await settleBoost('demo', NO); assert.strictEqual(totalBack(), 1000);
+  for (let n = 13; n <= 14; n++) docs[`${S}/payments/${pno(n)}`].seenOnStatement = { at: new Date() };
+  await settleBoost('demo', NO); await settleBoost('demo', NO);
+  assert.deepStrictEqual([credits([1, 2, 3, 4]), totalBack(), boost().done.kind], [[500, 500, 500, 500], 2000, 'back']);
+});
+
+test('help moved away before it was asked is not given back here; changed since it was asked: it is refused', async () => {
+  setup(); help([1, 2, 3]);
+  const r = await ask({ help: 90 });
+  const was = JSON.stringify(boost());
+  for (const [say, change] of [['moved', () => { boost().gifts['BP-0001'] = { ...boost().gifts['BP-0001'], amount: 25, out: [{ amount: 5, to: 'C-0002', fix: 'F-0900', at: ago(1) }] }; boost().given = 85; }],
+    ['a gift undone', () => { delete boost().gifts['BP-0003']; boost().given = 60; }], ['given earlier than was shown', () => before(2)]]) {
+    change();
+    assert.match(await err(yes(r.no)), /What members gave to help finish changed since this was asked/, say);
+    assert.deepStrictEqual([request().status, credits([1, 2, 3])], ['approved', [0, 0, 0]], say);
+    docs[`${S}/boosts/${NO}`] = JSON.parse(was, (k, v) => (/(^at|At)$/.test(k) && v ? new Date(v) : v));
+  }
+  assert.match(await err(ask({ help: 60 })), /What members gave to help finish changed/);
+  assert.strictEqual((await yes(r.no)).result.back, 90, 'as it was shown');
+});
+
+test('a family paid the usual way, or still waiting, is not touched by it', async () => {
+  // The same records, but the request was closed as paid in the usual way: only what late members paid goes back.
+  setup(); help([1, 2, 3, 4], 500); pays(15);
+  Object.assign(request(), { status: 'paid', paidAmount: 9000, paidAt: request().parts[0].paidAt });
+  await settleBoost('demo', NO); assert.strictEqual(totalBack(), 750);
+  setup(); help([1, 2, 3, 4], 500); pays(15); await settleBoost('demo', NO);
+  assert.deepStrictEqual([totalBack(), boost().active], [0, true], 'approved: late money goes to the family first');
+});
+
+test('the admin page says it: not used, all of it goes back, and what the fund keeps', async () => {
+  const pre = "const R = (n) => 'R' + n; const esc = (s) => String(s ?? ''); const fmtDate = () => '3 Dec 2026';\n";
+  const w = await import(`data:text/javascript,${encodeURIComponent(pre + readFileSync(new URL('../../web/admin/finalearly.js', import.meta.url), 'utf8').replace(/^import .*$/gm, ''))}#2`);
+  example();
+  assert.deepStrictEqual(w.finalRows(await see()).slice(3), [['Help members gave', 'R1145 from 58 members, given after the last payment, so it was not used'],
+    ['Goes back to them now', 'All of it: R1145 to 58 members, as money paid ahead'], ['Left for the society fund', 'R3375']]);
+  const part = { paid: 9000, parts: 1, late: 0, help: 2000, givers: 4, had: 0, unused: true, back: 1000, backN: 4, more: 1000, fund: 1500 };
+  assert.deepStrictEqual(w.finalRows(part).slice(4, 6), [['Goes back to them now', 'R1000 to 4 members, as money paid ahead'], ['Goes back to them later', 'R1000, once it is seen in the bank']]);
+  assert.match(w.finalRows({ ...part, back: 0, more: 2000 })[4][1], /^Nothing yet: the money for this death is not seen in the bank/);
+  assert.strictEqual(w.finalDone({ no: NO, paid: 9000, back: 1000, backN: 4, more: 1000, fund: 1500 }), 'C-0001 is closed: the family received R9000, its final payment. R1000 went back to 4 members who helped. R1000 more goes back to them once it is seen in the bank. R1500 stays with the society fund.');
 });

@@ -6,7 +6,7 @@
 //           confirms alone" is on). Never for the asker's or the approver's own membership or either family, never Claude.
 //   Family B  approved, short of R15,000 and still payable (boost.giftBlock). Its help to finish may have closed (the money was given while it was
 //           open), but not when its contribution was stopped, when what members gave was settled, or once its last payment is filled in (an earlier part may be: the rest comes in a later one).
-//   Family A  whatever state it is in: closed by its days, stopped by an admin, its further payments stopped, or paid. Nothing about it changes
+//   Family A  whatever state it is in: closed by its days, stopped by an admin, its further payments stopped, or paid (not at a final early payment). Nothing about it changes
 //           but what its helpers gave it, and it must keep at least what was already paid (or filled in) for it (spareFor). Not once its own
 //           contribution was stopped or its help settled: that money went back to the helpers or was written off.
 //   Helper  an active member, not of family B, who still has at least that amount with family A and had nothing given back from it. Someone with
@@ -50,10 +50,11 @@ export function toBlock(b, r) {
   if (r.payout && (r.payout.release || r.payout.final || !r.payout.part)) return 'The last payment to this family is filled in, so moved help could not reach it. Take that payment back first (if nobody has approved it yet), then move the help.';
   return '';
 }
-/** Why nothing can be moved away from this family now, or '' (pure). Its state does not matter otherwise: closed, stopped or paid. */
+/** Why nothing can be moved away from this family now, or '' (pure). Its state does not matter otherwise: closed, stopped or paid in the usual way. */
 export function fromBlock(a) {
   if (!a) return 'That family has no help to finish.';
   if (a.callStopped) return 'The contribution for that family was stopped: its help went back to the members.';
+  if (a.finalEarly) return 'That family had its final payment: what members gave goes back to them.'; // 2.121.0 (finalearly.js)
   if (a.done || a.active === false) return 'Help to finish for that family has ended: what members gave was already settled.';
   return c2(a.given) > 0 ? '' : 'Nothing is left of what members gave that family.';
 }
