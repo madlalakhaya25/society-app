@@ -95,7 +95,7 @@ const bypassFor = (p) => (p && p.bankedOk && Number(p.bankedOk.version) === Numb
  */
 const fundsOf = (r, t, limit) => parts.familyMoney({ collected: t.collected, limit, top: r.potTop, boost: (r.boost || {}).given });
 /** Where the money stands for a request now: collected, whether collection has ended, and what can be paid (parts.partRoom). */
-function roomFor(r, t, society) {
+export function roomFor(r, t, society) {
   const limit = Number(society.payout || 15000);
   const end = parts.collectionEnded({ collected: t.collected, limit, open: t.call ? t.call.open !== false : true, openedAt: t.call && t.call.openedAt });
   return { limit, end, room: parts.partRoom({ collected: fundsOf(r, t, limit), limit, paid: parts.paidSoFar(r), count: parts.partsOf(r).length, ended: end.ended }) };

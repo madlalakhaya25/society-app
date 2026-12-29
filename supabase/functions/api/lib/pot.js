@@ -27,7 +27,9 @@ export const potOf = (p) => (p && p.pot && p.status === 'confirmed' ? c2(Math.mi
 export function potLine(c, r, limit) {
   const got = c2(c.collected), top = Number(((r || {}).potTop || {}).amount || 0);
   const gets = r && r.status === 'paid' ? c2(r.paidAmount) : parts.familyMoney({ collected: got, limit, top: r && r.potTop });
-  return { extra: c2(Math.max(0, got - gets)), out: c2(clamp(gets - Math.min(got, limit), 0, top)) };
+  // 2.120.0: a family that took an earlier payment as its last one (finalearly.js): what it did not get, up to the limit, is the society fund's.
+  const kept = r && r.finalEarly ? Math.max(gets, Math.min(got, limit)) : gets;
+  return { extra: c2(Math.max(0, got - kept)), out: c2(clamp(gets - Math.min(got, limit), 0, top)) };
 }
 
 /**

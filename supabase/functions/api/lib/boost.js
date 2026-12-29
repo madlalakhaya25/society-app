@@ -45,6 +45,8 @@
 // 2.118.0: a small part of what a member gave one family can be moved to another (movehelp.js: two admins). The first gift's amount goes down
 // (gift.out keeps each part that left); the other family's goes up (gift.extra with from), or a gift of only moved money is made there. Whether
 // a member gave what a family asks is then gaveAsk, never only "is there a gift": moved money is not their answer to the ask.
+// 2.120.0: a family that took an earlier payment as its last one (finalearly.js, request.finalEarly) had its last payment when that part was
+// paid. What members paid after that goes back to the helpers, as above; what was there already and was not paid out stays with the fund.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as parts from './parts.js';
@@ -257,17 +259,24 @@ export function lastPaidAt(r) {
 /**
  * 2.55.13: when this member's contribution was marked paid (ms): the confirmed payment that paid it (when it was confirmed), or the
  * credit line that paid it ("Used for L-…"); 0 when not known. history: the member's whole credit history; payments: every payment.
+ * reached (2.120.0, a final early payment): when that payment reached the app instead. That family was closed later than it was paid, so
+ * money already here on that day must not count as late only because an admin confirmed it (or restored it) afterwards.
  */
-export function paidWhen(m, callId, payments, history) {
+export function paidWhen(m, callId, payments, history, reached = false) {
   const how = ((m && m.calls) || {})[callId];
   if (how === 'credit') return Math.max(0, ...(history || []).filter((e) => String(e.reason || '') === `Used for ${callId}` && Number(e.amount) < 0).map((e) => ms(e.at) || 0));
-  return Math.max(0, ...(payments || []).filter((p) => p && p.bp === m.bp && p.status === 'confirmed' && (((p.applied || {}).paid) || p.items || []).includes(callId)).map((p) => ms(p.decidedAt) || 0));
+  return Math.max(0, ...(payments || []).filter((p) => p && p.bp === m.bp && p.status === 'confirmed' && (((p.applied || {}).paid) || p.items || []).includes(callId)).map((p) => (reached && ms(p.receivedAt)) || ms(p.decidedAt) || 0));
 }
 /** 2.55.13: money seen in the bank for the contributions marked paid after the family's last payment (at), or null before it. */
-export function lateSeen(ev, { callId, amount, counted, at }) {
+export function lateSeen(ev, { callId, amount, counted, at, reached = false }) {
   if (!at) return null;
-  const late = new Set(withFullCredit(counted, ev.credits).filter((m) => paidWhen(m, callId, ev.payments, m.creditLog) > at).map((m) => m.bp));
-  return late.size ? bankedWith(ev, { callId, amount, members: counted.filter((m) => late.has(m.bp)) }).banked : 0;
+  const late = lateOf(ev, { callId, counted, at, reached });
+  return late.length ? bankedWith(ev, { callId, amount, members: late }).banked : 0;
+}
+/** 2.120.0: the members whose contribution came after the family's last payment (at). */
+export function lateOf(ev, { callId, counted, at, reached = false }) {
+  const late = new Set(withFullCredit(counted, ev.credits).filter((m) => paidWhen(m, callId, ev.payments, m.creditLog, reached) > at).map((m) => m.bp));
+  return counted.filter((m) => late.has(m.bp));
 }
 
 /** Rands of gifts seen in the bank: each helper's gift line and the money it took (banked.creditUse, under helpKey). 2.119.0: also money added by hand tied to its bank line. */
@@ -427,6 +436,20 @@ export const adminBoost = onCall(async (req) => {
 /* ---------- giving back ---------- */
 
 /**
+ * What goes back to the helpers now, worked out from the records as they are (reads only): { members, call, counted, collected, paid, late:
+ * the late money seen in the bank, lateMembers, plan: backPlan }. r: the request; b: its help to finish, or null (nobody helped). 2.120.0:
+ * settleBoost pays exactly this back, and a final early payment shows it first, with the request as it would be (finalearly.js).
+ */
+export async function backFigures(sid, { callId, b, r, limit }) {
+  const [members, ev] = await Promise.all([allOf(sid, 'members', 'bp'), bankEvidence(sid)]);
+  const { call, counted, collected } = await collectedOf(sid, callId, members), amount = Number((call || {}).amount || 0);
+  const cb = call ? bankedWith(ev, { callId, amount, members: counted }).banked : 0, helpers = b ? members.filter((m) => (b.gifts || {})[m.bp]) : [];
+  const paid = familyPaid(r), when = { callId, amount, counted, at: lastPaidAt(r), reached: !!(r && r.finalEarly) }, late = paid != null && call ? lateSeen(ev, when) : null;
+  const plan = backPlan({ gifts: (b || {}).gifts, back: (b || {}).back, seen: c2(cb + (b ? giftsSeen(ev, helpers, b) : 0)), limit, paid, late });
+  return { members, call, counted, collected, paid, late, lateMembers: paid != null && when.at ? lateOf(ev, when) : [], plan };
+}
+
+/**
  * Give back to the helpers what late members paid for this death, as credit (backPlan), and close the boost when it is over: full
  * when the family can receive R15,000, ended when everything was given back, or written off after BACK_DAYS. Each helper is one
  * transaction (the member and the boost), so a failure part way leaves nothing half done, and running it again gives nothing twice.
@@ -436,13 +459,9 @@ export async function settleBoost(sid, no, now = Date.now(), by = SYSTEM) {
   const b = (await boostRef(sid, no).get()).data();
   if (!b || !b.active) return null;
   const society = (await db().doc(`societies/${sid}`).get()).data() || {}, limit = Number(society.payout || 15000);
-  const [members, ev, open, r] = await Promise.all([allOf(sid, 'members', 'bp'), bankEvidence(sid), openCallsOldestFirst(sid), reqRef(sid, no).get().then((d) => d.data() || null)]);
-  const { call, counted, collected } = await collectedOf(sid, b.callId, members);
+  const [open, r] = await Promise.all([openCallsOldestFirst(sid), reqRef(sid, no).get().then((d) => d.data() || null)]);
+  const { collected, plan } = await backFigures(sid, { callId: b.callId, b, r, limit });
   if (!b.full && roomOf(b, collected, limit) <= 0) await boostRef(sid, no).update({ full: true, fullAt: new Date(now) }); // late money closed it
-  const cb = call ? bankedWith(ev, { callId: b.callId, amount: Number(call.amount || 0), members: counted }).banked : 0;
-  const helpers = members.filter((m) => (b.gifts || {})[m.bp]);
-  const paid = familyPaid(r), late = paid != null && call ? lateSeen(ev, { callId: b.callId, amount: Number(call.amount || 0), counted, at: lastPaidAt(r) }) : null;
-  const plan = backPlan({ gifts: b.gifts, back: b.back, seen: c2(cb + giftsSeen(ev, helpers, b)), limit, paid, late });
   let added = 0, n = 0;
   for (const x of plan.all.filter((y) => y.add > 0)) {
     const waiting = await waitingOf(sid, x.bp);

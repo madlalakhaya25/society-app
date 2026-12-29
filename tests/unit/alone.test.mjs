@@ -125,7 +125,7 @@ test('mayAlone: only while the setting is exactly on, only a super admin who is 
 });
 
 test('what always needs two people is one named list: a family\'s money, the next of kin, deaths and holds, family lists', () => {
-  assert.deepStrictEqual([...ALONE_NOT.fixes], ['overBanked', 'stopCall', 'kinTakeover', 'kinUndo', 'closeMonth', 'reopenMonth']); // 2.107.0: closing and re-opening a month
+  assert.deepStrictEqual([...ALONE_NOT.fixes], ['overBanked', 'stopCall', 'kinTakeover', 'kinUndo', 'closeMonth', 'reopenMonth', 'finalEarly']); // 2.107.0: closing and re-opening a month; 2.120.0: a final early payment
   assert.deepStrictEqual(Object.keys(ALONE_NOT.areas), ['payout.js', 'admincalls.js', 'adminfamily.js', 'kin.js', 'callstop.js', 'guard.js', 'banked.js']);
   // 2.92.9 (the owner, 26 Dec 2026: "seen marks always need a second admin"): Claude's seen marks; adminSeenDecide (money.js) keeps no alone path.
   // 2.93.3: its helpers too (decideMark, one mark; decideMarks, several).

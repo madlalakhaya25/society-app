@@ -84,7 +84,7 @@ test('the collected figure kept when the family was paid is labelled as such whe
   const calls = read('web/admin/calls.js'), todo = read('web/admin/todoitems.js');
   assert.match(calls, /'Collected when the family was paid'/);
   assert.match(calls, /\], snapRow\(c\)\]\.filter\(Boolean\)\)/, 'next to Family received on the contribution');
-  assert.match(todo, /\['Collected when the family was paid', paid && full\(\) && Number\(x\.collected\) > 0/, 'and on a finished request, full admins only');
+  assert.match(todo, /'Collected when the family was paid', paid && full\(\) && Number\(x\.collected\) > 0/, 'and on a finished request, full admins only');
 });
 
 /* ---------- amounts in server messages read as on every page ---------- */

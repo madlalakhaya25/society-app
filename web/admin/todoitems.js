@@ -43,6 +43,7 @@ import { reverseAsk } from './reverseview.js'; // 2.104.0
 import { joinAsk } from './handjoin.js'; // 2.109.0
 import { moreAsk, moreDone } from './earlymore.js'; // 2.110.0
 import { moveAsk, moveDone } from './movehelp.js'; // 2.118.0
+import { finalAsk, finalDone } from './finalearly.js'; // 2.120.0
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
@@ -801,7 +802,7 @@ export function fixCard(x, i) {
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
   if (x.status === 'running') return stuckFixCard(x, i);
   const yes = approveBtn(x, i, 'Approve');
-  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ...reverseAsk(x), ...joinAsk(x), ...moreAsk(x), ...moveAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
+  return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ...reverseAsk(x), ...joinAsk(x), ...moreAsk(x), ...moveAsk(x), ...finalAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
     ${own ? ALONE_ASK : ''}${mine ? `<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different ${confirmFixBlock(S.soc, null, x.kind) ? 'super' : 'full'} admin must approve it.</p>` : `${yes}<button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
 }
@@ -844,6 +845,7 @@ export function fixDoneNote(r) {
   if (r.callId && r.no && r.done != null && !Array.isArray(r.done)) return stopDone(r); // 2.76.0: a stopped contribution
   if (r.earlyMore) return moreDone(r); // 2.110.0
   if (r.moveHelp) return moveDone(r); // 2.118.0
+  if (r.finalEarly) return finalDone(r); // 2.120.0
   if (r.already) return 'It had already been made before it stopped. Nothing was made again.'; // 2.55.13 (fixes.js fixOnce)
   if (Array.isArray(r.booked) && r.total != null) { // 2.41.0: money out booked from the bank statement
     return `${r.booked.length} ${r.booked.length === 1 ? 'booking' : 'bookings'} in the ledger, ${R(r.total)} in all (${r.booked.map((b) => `${b.entry} ${R(b.amount)}`).join(', ') || 'none'}).`
@@ -1078,7 +1080,8 @@ export function doneReqCard(x) {
       // Money only for full admins, as everywhere.
       ['Family received', paid && full() && Number(x.paidAmount) > 0 ? `${R(x.paidAmount)}${x.paidAt ? ' on ' + fmtDate(x.paidAt) : ''}` : ''],
       // 2.57.2: a snapshot, kept when the family was paid; members who paid later are not in it.
-      ['Collected when the family was paid', paid && full() && Number(x.collected) > 0 ? R(x.collected) : '']])}
+      ...(paid && x.finalEarly ? [['Final payment', 'The family took it as its last payment, as agreed']] : []),
+      [x.finalEarly ? 'Collected when it was closed' : 'Collected when the family was paid', paid && full() && Number(x.collected) > 0 ? R(x.collected) : '']])}
     ${x.rejectedFor === 'hold' ? `<p class="muted">${HOLD_SEEN}</p>` : ''}
     ${notes.map((n) => `<p class="muted">Last note: ${esc(n)}</p>`).join('')}
     ${slipBtn(x, 'View death certificate')}

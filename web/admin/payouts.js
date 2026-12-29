@@ -22,6 +22,7 @@ import { seenStop, accountStop } from './moneystop.js';
 import { payLine } from './paystages.js';
 import { earlyMoreAsk } from './earlymore.js'; // 2.110.0
 import { canMoveTo, moveHelpAsk } from './movehelp.js'; // 2.118.0
+import { finalEarlyAsk } from './finalearly.js'; // 2.120.0
 
 /** Paying the family: filled in by one admin, approved by 2 of the approvers (2.42.0), then recorded with the bank reference. */
 export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
@@ -111,6 +112,13 @@ function stopHtml(x, i) {
     ${reasonHtml('psr' + i, s.stopped ? 'restartParts' : 'stopParts', { attrs: 'maxlength="200"' })}<button class="btn ${s.stopped ? '' : 'bad'}" type="button" data-pstop="${i}" data-op="${s.stopped ? 'restart' : 'stop'}">${s.stopped ? 'Ask to restart' : 'Ask to stop'}</button></details>`;
 }
 
+/**
+ * 2.120.0: the family took what it was paid as its last payment (finalearly.js): a super admin sees every figure first, then asks. Not while a
+ * payment is filled in, before anything was paid, or when everything was paid (Finish). The server checks all of it again.
+ */
+const finalHtml = (x, i, r) => (!superAdmin() || x.payout || !parts.partsOf(x).length || (r.finish && !r.release) || (x.heldBack && !x.heldBack.released) ? ''
+  : `<details class="fold ppfinal"><summary>This was the family's final payment</summary><p class="muted">For a family that chose to take what it was paid as its last payment. The request is then closed at ${esc(R(parts.paidSoFar(x)))}, and nothing more can be paid to this family.</p>
+    <button class="btn alt" type="button" data-pfinal="${i}">See what happens</button></details>`);
 /** 2.119.0: help to finish is still open (or waits to open) for this family: its last payment waits for it (the server checks it again, boostBusy). */
 const helpOpen = (x) => ((S.boost || {}).list || []).find((y) => y.no === x.no && (y.state === 'open' || y.state === 'waits')) || null;
 const helpWaits = (x, b, what) => `Help to finish is still open for this family, until ${fmtDate(b.closesAt)}. ${what} waits until it closes, so what members give can still reach the family.`;
@@ -333,7 +341,7 @@ export function payoutPanel(x, i) {
   const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${ownFamily(x) ? '' : potHtml(x, i, m)}${boostHtml(x, i, m)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
   if (ownFamily(x)) return head + `<p class="muted ppquiet">This is your own family, so other full admins do the payments.${p ? ` ${esc(kindOf(p))} of ${esc(R(p.amount))} is filled in.` : ''}</p>`;
   if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
-  const stop = stopHtml(x, i), stopped = (x.partsStop || {}).stopped;
+  const stop = finalHtml(x, i, r) + stopHtml(x, i), stopped = (x.partsStop || {}).stopped;
   // 2.56.1 (item 8 of the admin review): while a payment waits, what to do comes first (approve, or pay at the bank); the figures
   // and the parts paid before are folded under it.
   if (p) return `<h2 class="sec">Pay the family</h2>${waitingHtml(x, i, m, p)}<details class="fold"><summary>Money so far, and parts paid</summary><div class="card infocard ppbox">${box}${when}</div>${letterBox(x, i, { form: true })}${partsList(x, i)}</details>${potHtml(x, i, m)}${boostHtml(x, i, m)}${overNote(m)}` + stop;
@@ -358,7 +366,7 @@ document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.
 
 /** The buttons on the Pay the family panel. */
 export async function payoutAct(d, t) {
-  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.bletter ?? d.pbank ?? d.ppot ?? d.pboost ?? d.pback), x = S.todo.requests[i]; if (!x) return;
+  const i = Number(d.pp ?? d.pap ?? d.ppd ?? d.pcallrec ?? d.pstop ?? d.pfinish ?? d.pfinal ?? d.bletter ?? d.pbank ?? d.ppot ?? d.pboost ?? d.pback), x = S.todo.requests[i]; if (!x) return;
   const back2 = (msg, kind = 'done') => () => { toast(msg, kind); reopenRequests(); };
   const err = (e) => toast(e);
   if (d.pp != null) {
@@ -375,6 +383,7 @@ export async function payoutAct(d, t) {
   if (d.pcallrec != null) return run('adminPayoutCall', { no: x.no, version: x.payout.version, answer: $('pcr' + i).value, note: $('pcn' + i).value }, 'Saving…').then((r) => back2(r.unlocked ? 'Saved. Approval is unlocked.' : 'Saved. Approval stays locked.')(), err);
   if (d.pstop != null) return twoStep(t, () => run('adminPartsStop', { no: x.no, op: d.op, reason: $('psr' + i) ? $('psr' + i).value : '' }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.stopped === true ? 'Further payments are stopped.' : r.stopped === false ? 'Payments can start again.' : 'Saved', r.asked ? 'sent' : 'done')(), err));
   if (d.pfinish != null) return twoStep(t, () => run('adminPayoutFinish', { no: x.no }, 'Saving…').then((r) => back2(r.asked ? 'Asked. A different full admin must confirm it.' : r.held > 0 ? `Finished. ${R(r.held)} is held back for ${parts.HOLD_DAYS} days, then released to the family.` : 'Finished. The thank-you can now be sent from Money.', r.asked ? 'sent' : 'done')(), err));
+  if (d.pfinal != null) return finalEarlyAsk(x.no, reopenRequests); // 2.120.0
   if (d.ppot != null) return twoStep(t, () => run('adminPot', { op: d.op, no: x.no }, 'Saving…').then((r) => back2(r.amount ? `${R(r.amount)} added from the boost pot.` : 'Taken off.')(), err));
   if (d.pboost != null) { // 2.55.0, help to finish
     if (d.op === 'check') return run('adminBoost', { op: 'check', no: x.no }, 'Checking…').then((r) => { S.boostCheck = { ...(S.boostCheck || {}), [x.no]: r }; reopenRequests(); }, err);

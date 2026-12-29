@@ -1109,4 +1109,6 @@ export default {
   // 2.118.0: help moved to another family. DRAFT for first-language review.
   "R{amount} of your help for the late {from} now helps the family of the late {to}.": "I-R{amount} yoncedo lwakho ngenxa yokusweleka kuka-{from} ngoku inceda usapho lomfi {to}.",
   "R{n} of your help now helps another family.": "I-R{n} yoncedo lwakho ngoku inceda olunye usapho.",
+  // 2.120.0: the final early payment. DRAFT for first-language review.
+  "This was the final payment, as agreed with your family. We are keeping you in our thoughts.": "Le ibiyintlawulo yokugqibela, njengoko kuvunyelwene nosapho lwakho. Sihlala sinicinga.",
 };

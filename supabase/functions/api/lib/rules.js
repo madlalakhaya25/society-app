@@ -1225,6 +1225,8 @@ function memberRequestView(x, call, opensMs = 0, member = null) {
     ...(status === 'approved' && !call && opensMs ? { opens: new Date(opensMs).toISOString() } : {}),
     paid: status === 'paid' ? iso(x.paidAt) : '',
     amount: status === 'paid' ? Math.max(0, Math.round(Number(x.paidAmount || 0))) : 0,
+    // 2.120.0: the family took an earlier payment as its last one (finalearly.js): it reads that this was the final payment. Never why or who.
+    ...(status === 'paid' && x.finalEarly ? { final: true } : {}),
     ...(status === 'approved' && familyPartsView(x) ? { sent: familyPartsView(x).sent, sentAt: familyPartsView(x).lastAt, last4: familyPartsView(x).last4 } : {}),
     // 2.20.1: collection ended and an amount is held back (never shown, never promised): the family is not told members are still
     // contributing any more.

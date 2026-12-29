@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **29 Dec 2026**. Live: **2.118.0** since 29 December 2026; 2.119.0 is in its pull request.
+Last updated: **29 Dec 2026**. Live: **2.119.0** since 29 December 2026 (api function version 348; 2.118.0 was 347); 2.120.0 is in its pull request.
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -40,7 +40,10 @@ who offered it, then R5 of the rest (one waits at a time for a family). A mother
 2.119.0 (**the owner's decision of 29 Dec 2026: "let's not hold"**): no R500 is held back from a family's last payment any more (`parts.KEEP_BACK` is 0; an amount held before is still released). A last payment for
 less than what can be paid is saved as a part, and the rest can be paid at once (`payout.js`, `rest`). It waits while Help to finish is open and not full (`boost.boostBusy`); stop the help to pay sooner.
 Money added by hand counts as seen in the bank once its line is tied (`banked.tiedOf`, `handTiesOf`): tie the free lines first, then pay.
-Next: 2.120.0 "Final early payment" (a family that chose to take its early payment as the last one), stacked on 2.119.0.
+2.120.0 (**the owner's decision of 29 Dec 2026**): "Final early payment" (`finalearly.js` on both sides, fix kind `finalEarly`): a family that chose to take its early payment as the last one is closed as paid at what it
+received. A super admin asks, a different full admin approves, **never alone** (`alone.js` `ALONE_NOT`: a family's money stays with two people; the owner can decide otherwise). No money moves. Paid on the day of the last part:
+what had reached the app by then and was not paid out is the fund's, what comes after goes to the helpers first (`boost.backFigures`, one plan for the dry run and the pay back). It cannot be put back in the app.
+To do when it is live: move the help first (2.118.0), tell the family, then a super admin looks at the figures and asks. A mother-tongue reader for the new sentence.
 Bank check, 29 Dec 2026: the bank side passes (R5); the app side is R365 and waits for an admin's slip search.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. What is left: cash deposits with no name (park them with a note), a few old joining fees with no

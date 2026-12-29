@@ -14,7 +14,7 @@ const STAND_IN = {
     export const kv = (rows) => rows.map(([k, v]) => '<p>' + esc(k) + ': ' + esc(v) + '</p>').join('');
     export const collectedNow = (id) => { const n = ((S.callFig || {})[id] || {}).collected || 0; return { n, amount: n * S.soc.levy }; };`,
   './todo.js': 'export const reopenRequests = () => {};', './app.js': 'export const doneTo = () => {};', './todoitems.js': 'export const fileForUpload = () => {};',
-  './earlymore.js': 'export const earlyMoreAsk = () => {};', './movehelp.js': 'export const canMoveTo = () => false, moveHelpAsk = () => {};',
+  './earlymore.js': 'export const earlyMoreAsk = () => {};', './movehelp.js': 'export const canMoveTo = () => false, moveHelpAsk = () => {};', './finalearly.js': 'export const finalEarlyAsk = () => {};',
 };
 globalThis.document = globalThis.document || { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }; // payouts.js listens for taps
 const { S } = await import(pathToFileURL(ADMIN + '/state.js').href);
@@ -62,4 +62,17 @@ test('without help to finish the panel is drawn too; more came in since it was f
   const t = words(payoutPanel(page(null, paying(13750)), 0));
   assert.match(t, /R500 more can be paid to the family than this payment\. Paid as it is, the request stays open/);
   assert.doesNotMatch(words(payoutPanel(page(null, paying(14250)), 0)), /more can be paid to the family/);
+});
+
+test('2.120.0: "This was the family\'s final payment" is there for a super admin once a part was paid, and nothing is filled in', () => {
+  const part = { parts: [{ n: 1, amount: 9000, paidAt: new Date(Date.now() - 10 * DAY), proof: { file: 'p1.pdf' } }], paidSoFar: 9000 };
+  const draw = (boost, payout, extra, isSuper = true) => { const x = page(boost, payout, extra); S.me.super = isSuper; return payoutPanel(x, 3); };
+  for (const boost of [null, help('open'), help('days')]) {
+    const h = draw(boost, null, part);
+    assert.match(h, /data-pfinal="3"/); assert.match(words(h), /closed at R9,000, and nothing more can be paid to this family/);
+  }
+  assert.match(draw(null, null, { ...part, partsStop: { stopped: true, by: 'Admin B', at: new Date(), reason: 'Test' } }), /data-pfinal/, 'also when further payments are stopped');
+  assert.doesNotMatch(draw(null, null, part, false), /data-pfinal/, 'super admins only');
+  assert.doesNotMatch(draw(null, null, {}), /data-pfinal/, 'nothing was paid yet');
+  assert.doesNotMatch(draw(null, { ...paying(5250), part: 2 }, part), /data-pfinal/, 'a payment is filled in');
 });

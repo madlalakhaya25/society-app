@@ -50,11 +50,12 @@ export const isAlone = (admin) => !!admin && admin.alone === true && admin.super
  * Claude's "seen in the bank" marks are here (2.92.9, the owner, 26 Dec 2026): the one who accepted a mark, and the admin Claude works for,
  * never confirm it.
  *   fixes   kinds of fixes.js: paying a family more than the bank has shown, stopping an approved request, the next of kin taking over a
- *           membership and putting that back; 2.107.0: closing a month and re-opening it (the second pair of eyes is what a close is)
+ *           membership and putting that back; 2.107.0: closing a month and re-opening it (the second pair of eyes is what a close is);
+ *           2.120.0: closing a request at a family's final early payment (a family's money stays with two people)
  *   areas   the files whose own two-person rules are not touched, and what they are about
  */
 export const ALONE_NOT = Object.freeze({
-  fixes: Object.freeze(['overBanked', 'stopCall', 'kinTakeover', 'kinUndo', 'closeMonth', 'reopenMonth']),
+  fixes: Object.freeze(['overBanked', 'stopCall', 'kinTakeover', 'kinUndo', 'closeMonth', 'reopenMonth', 'finalEarly']),
   areas: Object.freeze({
     'payout.js': 'approving and paying a family',
     'admincalls.js': 'approving or rejecting a death report, and a name hold',

@@ -2,6 +2,25 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.120.0] - 2026-12-29
+
+**Final early payment** (the owner's decision of 29 December 2026). A family that was paid a part early can choose to take it as its last payment. Its request is then closed at what it received.
+
+### Added
+- **"This was the family's final payment"** on Families to pay, for a super admin, once a part was paid. Before anything is asked the box shows every figure: what was paid to the family, what was here by the day of
+  that payment and was not paid out, what came in after it, what members gave as Help to finish, what goes back to them now, what may still go back, and what is left for the society fund. The admin says how
+  the family was told and why. A different full admin approves it in Needs your approval and sees the same figures. **It always takes two people**, also while "Super admin confirms alone" is on.
+- **No money moves**: no bank payment, no new ledger entry, nothing held back. The family was paid on the day of its last part, not the day this is approved.
+- **What was here by that day and was not paid out stays with the society fund.** It is never given to helpers as late money. What reaches the app after that day goes to the members who gave Help to finish
+  first, up to what each still has with this family (help moved to another family does not count), once it is seen in the bank, and never twice. The rest stays with the society fund.
+- Nothing more can be filled in for that family, and Help to finish takes nothing more for it. The contribution stays open for members who still owe it.
+- It is refused while a payment to the family is filled in, while help is waiting to be moved to or from it, while an amount held back before 2.119.0 must still be released, or before the proof of the last part
+  is in. It works when Help to finish is open, closed or stopped.
+- The family reads on its own page: "This was the final payment, as agreed with your family. We are keeping you in our thoughts." (zu, xh, st, tn: drafts for first-language review). No other amount, no reason.
+
+### Changed
+- For a request closed this way the boost pot does not count the money left below R15,000 as its own: it belongs to the society fund.
+
 ## [2.119.0] - 2026-12-29
 
 **Nothing is held back from a family any more** (the owner's decision of 29 December 2026), and money an admin added by hand counts as seen in the bank once its own bank line is tied to it.
