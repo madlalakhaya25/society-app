@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.117.0] - 2026-12-29
+
+**Reversing a payment, and what a mistaken reverse leaves behind.** Three small things for super admins, approved by the owner on 29 December 2026. No new page, and nothing members read.
+
+### Added
+- **"Reverse a payment" works for an old payment that was only the joining fee.** A payment confirmed before the app kept where its money went could only be put right by hand. Now a super admin can ask
+  for the reverse when it was for the joining fee and nothing else, for exactly the joining fee, and the member's record says it was this payment. A different full admin approves it, as always. Every
+  other old payment that cannot be worked out for certain still stays by hand, and Claude's own proposals may not use this.
+- **The reverse box says which payment it is**, first and in bold: its number, amount and paid date. When a bank line is tied to it, it warns: "This money is in the bank", with the date and amount of the
+  line (never its words) and "If you meant another payment, choose it above". The admin can still go on.
+
+### Fixed
+- **A hold's start date is right again after a payment undone by mistake is brought back.** While a member was on hold for another contribution, the undo made one hold of the two, from the earlier date, and
+  it kept that date after the payment was confirmed again. So a death between the two holds would have been stopped, although support was not on hold then. Now the first hold is a past hold again, ended when its
+  payment reached the app, and the current one starts on its own date. The hold check puts right a member it already happened to, by itself, with one line in the activity log ("Support hold date put right").
+- Open support requests of that member are checked again at the same time, as after a restore.
+
+### Safety
+- The two holds are only taken apart when it is certain: everything the first one was for is paid by confirmed payments, nothing else late is owed, and the first hold ended before the second one began.
+  Otherwise nothing changes. The 72 hours after the first hold still count.
+- Reversing only the joining fee never puts a hold on or lifts one: a hold for a contribution stays as it is, with its date.
+
 ## [2.116.0] - 2026-12-28
 
 **Stages are beads on a thread** (the owner's choice from drawings, 28 December 2026). Only the look changed: no word, rule, step or permission.

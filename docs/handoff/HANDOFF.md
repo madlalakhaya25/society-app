@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **28 Dec 2026**. Live: **2.112.0** since 28 December 2026 (api function version 341).
+Last updated: **29 Dec 2026**. Live: **2.112.0** since 28 December 2026 (api function version 341).
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -28,6 +28,9 @@ Not done: the how-to videos and `tests/demos/record.cjs` still say 30 days, and 
 The owner said yes (28 Dec 2026) to asking members to accept the new rules, after the date is saved: a super admin taps it.
 2.116.0 (**the owner's choice from drawings, 28 Dec 2026**): stages as beads (`beads.js` `stageLine`, `stageList`; `theme.css` `.bst`, `.bsl`, `.calm`): a member's payments, the family's request (calm blue),
 and paying a family (`web/admin/paystages.js`, a bead that fills half with the first of two approvals). Look only, no rule changed.
+2.117.0 (approved by the owner, 29 Dec 2026), for super admins: "Reverse a payment" also takes an old payment that was only the joining fee (`reverse.js`, `oldFee`: off unless a person asks). **Claude's proposals
+may not use it**: `undoCounted` still refuses such a payment. The box says which payment it is and warns when its money is in the bank. A hold's start is right again after a payment undone by mistake is brought
+back (`rules.holdSplit`, at the confirm and in the hold check). To do after it is live: look in the activity log for "Support hold date put right"; a hold the app was not certain of stays as it was.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
