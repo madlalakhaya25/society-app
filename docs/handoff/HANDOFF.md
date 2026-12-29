@@ -46,6 +46,8 @@ what had reached the app by then and was not paid out is the fund's, what comes 
 To do, in this order, from 30 Dec 2026 18:00 (the helpers may say no until then): the two moves of help (2.118.0: the full gift of the few who agreed, then R5 of as few others as needed; leave out helpers
 whose own family has a death report waiting), pay the family that waits for R15,000 in one payment (phone them first to confirm the account; the bank check may stop the last R100 or so: "Pay more than banked", two
 people), then "Final early payment" for the other family (always two people; the family was told by voice note). After that, approve the waiting death reports one at a time. A mother-tongue reader for the new sentence.
+2.120.1 (pull request open, not merged): "view as member" hid parts of the member's page (helper beads, help to finish lines, Your requests, the quiet Home, the choices on hold), because the page's own list of calls
+was shorter than the server's. Fixed: both lists are `VIEW_CALLS` (`backend.js`, `lib/app.js`), and a unit test keeps them the same. Reads only; members were never affected.
 Bank check, 29 Dec 2026: the bank side passes (R5); the app side is R365 and waits for an admin's slip search.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. Checked again after it: every line of it is recorded or explained, but one cash deposit with no name. What is left: cash deposits with no name (park them with a note), a few old joining fees with no

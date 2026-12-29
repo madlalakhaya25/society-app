@@ -211,8 +211,9 @@ async function caller(req) {
 
 /** What the usage page counts when it succeeds. */
 const COUNTED = { memberSignIn: 'signIn', submitPayment: 'slip', adminRecordCash: 'cash', submitRequest: 'claim', memberSaveFamily: 'family', acceptPopia: 'popia' };
-/** What a super admin viewing as a member may call: reads, the two public facts the member page asks for, and the member's own requests (read only). */
-const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo', 'memberRequests', 'memberHold', 'memberBoost']); // memberBoost: 'give' refuses a view itself
+/** What a super admin viewing as a member may call: reads, the two public facts the member page asks for, and the member's own requests (read only). 2.120.1: the page's
+ *  own list (backend.js VIEW_CALLS) names the same calls, or the page hides a part without a word (a unit test compares the two). */
+export const VIEW_CALLS = new Set(['read', 'helpInfo', 'joinInfo', 'memberRequests', 'memberHold', 'memberBoost']); // memberBoost: 'give' refuses a view itself
 
 export async function handle(req) {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });

@@ -16,7 +16,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api${LOCAL ? '' : '?forceFunctionRegion=eu-west-1'}`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.120.0';
+export const VERSION = '2.120.1';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -54,8 +54,16 @@ if (typeof location !== 'undefined' && location.hash.startsWith('#viewas=')) {
   put('session', VIEW, decodeURIComponent(location.hash.slice(8)));
   history.replaceState(null, '', location.pathname + location.search);
 }
-/** What a page may ask the server while viewing as a member: nothing that changes anything (the server refuses it too). */
-const VIEW_CALLS = ['read', 'helpInfo', 'joinInfo'];
+/**
+ * What a page may ask the server while viewing as a member: reads only, nothing that changes anything (the server refuses it too).
+ * 2.120.1: the same calls as the server's VIEW_CALLS (lib/app.js; a unit test compares them), each with when it is only a read, so
+ * a super admin sees what the member sees: their requests, the choices on hold, help to finish and the helper beads.
+ */
+const always = () => true;
+export const VIEW_CALLS = { read: always, helpInfo: always, joinInfo: always, memberRequests: always,
+  memberHold: (d) => !Object.keys(d).length, // it only asks what may be chosen; choosing is memberChoose
+  memberBoost: (d) => d.op === 'see' || d.op === 'families' }; // never 'give' or 'unkeep'
+const mayView = (fn, data) => !!VIEW_CALLS[fn] && VIEW_CALLS[fn](data || {});
 export const VIEW_ONLY = 'Viewing as a member is read only. Nothing can be changed.';
 
 /** Members: a session token from memberSignIn. Kept until the tab closes, or for 30 days if the member says it is their own phone. */
@@ -215,7 +223,7 @@ async function callHeaders() {
 /* ---------- calling the server ---------- */
 /** Run a server action. Throws an Error with a message meant for the person using the page. */
 export async function call(fn, data = {}) {
-  if (member.viewing && !VIEW_CALLS.includes(fn)) { const e = new Error(VIEW_ONLY); e.code = 'permission-denied'; throw e; }
+  if (member.viewing && !mayView(fn, data)) { const e = new Error(VIEW_ONLY); e.code = 'permission-denied'; throw e; }
   if (data && data.sid) lastSid = data.sid;
   const headers = await callHeaders();
   let r;

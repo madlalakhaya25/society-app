@@ -728,6 +728,7 @@ async function findQuiet() {
   if (!certain && seen === key) return null;
   let list; try { list = await myRequests(); } catch { return certain; } // no signal: what the record makes certain, without steps
   const q = quietNow(ME, list, Date.now(), msOf);
+  if (member.viewing) return q; // 2.120.1: nothing about the viewed member is kept on the admin's phone, and that phone's own note stays
   try { if (q) localStorage.removeItem(QUIET_NO); else localStorage.setItem(QUIET_NO, key); } catch { /* ignore */ }
   return q;
 }
