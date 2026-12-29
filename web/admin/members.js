@@ -125,7 +125,7 @@ function creditPaid(m) {
   });
 }
 /** 2.105.0: Help to finish given from money paid ahead, as rows of Payments (helprows.js). The same money is in Credit history; nothing adds these up. */
-const giftsHtml = (m) => aheadGifts(m.creditLog).map((g) => `<div class="urow"><span><b>Help to finish</b> &middot; ${R(g.amount)}<br><span class="muted">${esc(g.call)} (${esc(g.no)}), from money paid ahead${g.at ? ' · ' + esc(fmtDate(g.at)) : ''}</span></span></div>`).join('');
+const giftsHtml = (m) => aheadGifts(m.creditLog).map((g) => `<div class="urow"><span><b>Help to finish</b> &middot; ${R(g.amount)}<br><span class="muted">${esc(g.call)} (${esc(g.no)}), ${g.from ? `moved from ${esc(g.from)}` : 'from money paid ahead'}${g.at ? ' · ' + esc(fmtDate(g.at)) : ''}</span></span></div>`).join('');
 /** 2.105.0: which family a payment helped and how much, early help too, on its own row. */
 const helpedHtml = (p, m) => payGifts(p, m).map((l) => `<br><span class="muted">${esc(l)}</span>`).join('');
 /**

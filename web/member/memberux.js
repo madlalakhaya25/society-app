@@ -111,7 +111,32 @@ export function callPerson(id, ...lists) {
  * 2.104.0 (the owner, 27 Dec 2026): Help to finish given from money paid ahead, as rows of Your payments. log: the member's credit lines
  * (reads.js memberCreditLine; fromAhead only on these gifts, so one that came with a payment is never shown twice).
  */
-export const giftRows = (log) => (log || []).filter((c) => c && c.fromAhead && c.amount < 0).map((c) => ({ no: (/(L-\d+)$/.exec(c.reason) || ['', ''])[1], amount: Math.abs(c.amount), at: c.at })).filter((g) => g.no);
+export function giftRows(log) {
+  const rows = (log || []).filter((c) => c && c.fromAhead && c.amount < 0).map((c) => ({ no: (/(L-\d+)$/.exec(c.reason) || ['', ''])[1], amount: Math.abs(c.amount), at: c.at })).filter((g) => g.no);
+  // 2.118.0: a part moved to another family (helpMoves): less for the first one, and a row of its own for the other, with where it came from.
+  const moves = helpMoves(log);
+  return lessMoved(rows.concat(moves.map((x) => ({ no: x.to, amount: x.amount, at: x.at, from: x.from }))), moves).filter((g) => g.amount > 0);
+}
+/**
+ * 2.118.0: help an admin moved to another family (the server's movehelp.js): [{ from: 'L-…', to: 'L-…', amount, at }], the same two families once.
+ * pay: only the help that came with that payment; without it, only help from money paid ahead. The line of the other family is the same money.
+ */
+export function helpMoves(log, pay = '') {
+  const out = [];
+  for (const c of log || []) {
+    const [, from, to] = /^Help moved: (L-\d+) to (L-\d+)$/.exec((c && c.reason) || '') || [];
+    if (!to || !(c.amount > 0) || (c.pay || '') !== pay) continue;
+    const had = out.find((x) => x.from === from && x.to === to);
+    if (had) Object.assign(had, { amount: cent(had.amount + c.amount), at: c.at }); else out.push({ from, to, amount: c.amount, at: c.at });
+  }
+  return out;
+}
+const cent = (n) => Math.round(n * 100) / 100;
+/** 2.118.0: rows ([{ no or call: 'L-…', amount }]) without what was moved away from each family. */
+export function lessMoved(rows, moves) {
+  const left = {}; for (const x of moves) left[x.from] = cent((left[x.from] || 0) + x.amount);
+  return rows.map((g) => { const id = g.no || g.call, off = Math.min(left[id] || 0, g.amount); if (!(off > 0)) return g; left[id] = cent(left[id] - off); return { ...g, amount: cent(g.amount - off) }; });
+}
 /**
  * 2.105.0 (the owner, 27 Dec 2026): the families a payment helps, each with its amount: [{ amount, call: 'L-…', person }]. fams: memberBoost
  * 'families' ([{ no: 'C-…', call, person }]). Once confirmed or undone, what was given (applied.helps, or one family in applied.boost

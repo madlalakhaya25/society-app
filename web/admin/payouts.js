@@ -20,6 +20,7 @@ import * as parts from './parts.js';
 import { seenStop, accountStop } from './moneystop.js';
 import { payLine } from './paystages.js';
 import { earlyMoreAsk } from './earlymore.js'; // 2.110.0
+import { canMoveTo, moveHelpAsk } from './movehelp.js'; // 2.118.0
 
 /** Paying the family: filled in by one admin, approved by 2 of the approvers (2.42.0), then recorded with the bank reference. */
 export const approvers = () => (S.soc.payoutApprovers || []).filter((a) => a && a.email);
@@ -279,6 +280,8 @@ function boostHtml(x, i) {
   if (b) {
     const rows = kv([['Asked', `${askWords(b)} (${R(b.short)} was missing)`], ['Open', `${fmtDate(b.opensAt)} to ${fmtDate(b.closesAt)}`], ['Now', BOOST_STATE[b.state] || b.state],
       ['Given', `${R(b.given)} by ${b.givers} ${b.givers === 1 ? 'member' : 'members'}`], ['Still missing', R(b.room)],
+      // 2.118.0: help moved between families (movehelp.js): it is in what was given above, or no longer.
+      ...(b.movedIn > 0 ? [['Moved here from another family', `${R(b.movedIn)} of what was given`]] : []), ...(b.movedOut > 0 ? [['Moved to another family', `${R(b.movedOut)}, not in what was given any more`]] : []),
       ['Given back', `${R(b.back)}${b.done === 'back' ? ' (everything)' : b.done ? '' : ` (late payments, until ${fmtDate(b.backUntil)})`}`], ...(b.off ? [['Written off', R(b.off)]] : []),
       // 2.55.8: part of what was given came from early help (members who paid before it was switched on): counts only.
       ...(b.early && b.early.n ? [['From early help', `${R(b.early.amount)} by ${b.early.n} ${b.early.n === 1 ? 'member' : 'members'}`]] : [])]);
@@ -287,7 +290,8 @@ function boostHtml(x, i) {
       <p class="muted">Started by ${esc(b.by)}, ${esc(fmtWhen(b.at))}.${b.stopped ? ` Stopped by ${esc(b.stopped.by)}: ${esc(b.stopped.why)}.` : ''} What members gave is paid to the family with the next payment, only as far as it is seen in the bank.${open ? ' The release of the held amount waits until it closes.' : ''}</p>
       ${open && !b.stopped ? `${reasonHtml('pbsr' + i, 'stopHelp', { label: 'Why stop asking?', attrs: 'maxlength="200"' })}<button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
       ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}
-      ${b.state === 'open' && !b.stopped && x.bp !== S.me.bp ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="early">Use early help money now</button><p class="muted">Members who paid early help give their ask from it by themselves when this starts and every night. This does it now.</p>${superAdmin() ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="more">Add the left-over early help</button><p class="muted">Members who gave their ask and still have a little early help left. Tell them first; a different full admin approves it.</p>` : ''}` : ''}</div>`;
+      ${b.state === 'open' && !b.stopped && x.bp !== S.me.bp ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="early">Use early help money now</button><p class="muted">Members who paid early help give their ask from it by themselves when this starts and every night. This does it now.</p>${superAdmin() ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="more">Add the left-over early help</button><p class="muted">Members who gave their ask and still have a little early help left. Tell them first; a different full admin approves it.</p>` : ''}` : ''}
+      ${superAdmin() && x.bp !== S.me.bp && canMoveTo(b, x, all.list) ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="move">Move help from another family</button><p class="muted">A small equal part of what each helper gave another family comes to this one. Tell the helpers first; a different full admin approves it.</p>` : ''}</div>`;
   }
   if (x.bp === S.me.bp) return '';
   const why = (all.why || {})[x.no]; // approved, money is missing, but it cannot start now: the server's reason
@@ -362,6 +366,7 @@ export async function payoutAct(d, t) {
     if (d.op === 'back') return run('adminBoost', { op: 'back', no: x.no }, 'Saving…').then((r) => back2(r.added > 0 ? `${R(r.added)} given back to ${r.members} members.` : 'Nothing new to give back yet.', r.added > 0 ? 'done' : 'hint')(), err);
     if (d.op === 'early') return run('adminBoost', { op: 'early', no: x.no }, 'Saving…').then((r) => back2(r.amount > 0 ? `${R(r.amount)} given from the early help of ${r.members} ${r.members === 1 ? 'member' : 'members'}.` : 'No early help to use for this family now.', r.amount > 0 ? 'done' : 'hint')(), err);
     if (d.op === 'more') return earlyMoreAsk(x.no, reopenRequests); // 2.110.0
+    if (d.op === 'move') return moveHelpAsk(x.no, reopenRequests); // 2.118.0
     const why = $('pbsr' + i) ? $('pbsr' + i).value.trim() : '';
     if (!pageCheck([['pbsr' + i, 'reason', 'Choose why, or type it (it is kept in the log).']])) return;
     return twoStep(t, () => run('adminBoost', { op: 'stop', no: x.no, why }, 'Saving…').then(back2('Stopped. What members gave stays with the family.'), err));

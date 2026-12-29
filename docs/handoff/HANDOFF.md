@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **29 Dec 2026**. Live: **2.116.0** since 28 December 2026; 2.117.0 goes live when its pull request is merged.
+Last updated: **29 Dec 2026**. Live: **2.117.0** since 29 December 2026 (api function version 346); 2.118.0 is in its pull request.
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -33,6 +33,11 @@ may not use it**: `undoCounted` still refuses such a payment. The box says which
 back (`rules.holdSplit`, at the confirm and in the hold check). To do after it is live: look in the activity log for "Support hold date put right"; a hold the app was not certain of stays as it was.
 Also in 2.117.0, "Match it to its bank line" (`othermatch.js`, `adminothermatch.js`; the kinds `joinHand` and `untieHand`): other money in recorded by hand and its bank line, shown once on each side. To do after it is
 live: a full admin asks for the one old R65 entry in Bank and app, and a different full admin approves.
+2.118.0 (**the owner's decision of 29 Dec 2026**): "Move help from another family" on a family's Help to finish card (`movehelp.js` on both sides, fix kind `moveHelp`; a super admin asks, a different full admin
+approves). A small equal part of what each helper gave one family (R5 at first) goes to the other, which is short of R15,000. **The helpers are told first and can say no.** Nothing else about the first family changes.
+`gift.out` and `gift.extra` with `from` keep each move; whether a member gave the ask is now `boost.gaveAsk`, never "is there a gift". To do after it is live: two moves, first the whole gift of the few helpers
+who offered it, then R5 of the rest (one waits at a time for a family). A mother-tongue reader for the two new sentences.
+Bank check, 29 Dec 2026: the bank side passes (R5); the app side is R365 and waits for an admin's slip search.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. What is left: cash deposits with no name (park them with a note), a few old joining fees with no
 bank line (ask for the slip, else reverse them), and the joining fees group, which has three fees more than its deposits cover. Do not close the month while deposits are parked.

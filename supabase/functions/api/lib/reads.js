@@ -6,6 +6,7 @@ import { robotFor } from './robot.js';
 import { maskAccounts } from './checks.js';
 import { isPayReason } from './payreasons.js';
 import { memberEarly } from './earlyrules.js';
+import { MOVED_LINE } from './banked.js'; // 2.118.0
 import { setTotal, payRound } from './ledger.js';
 import { wantsSlip, bankCash } from './slipmatch.js'; // 2.102.0
 
@@ -156,8 +157,10 @@ function memberPayment(data) {
  */
 export function memberCreditLine(c) {
   const r = String((c && c.reason) || ''), id = (re) => (r.match(re) || [])[1] || '', pay = id(/(P-\d{4,6})/);
+  const moved = MOVED_LINE.exec(r);
   const reason = /^Used for L-\d+$/.test(r) ? r
     : /^Undone: P-\d+/.test(r) ? `Undone: ${pay}`
+      : moved ? `Help moved${moved[3] === 'to' ? '' : ' here'}: ${moved[3] === 'to' ? `${moved[1]} to ${moved[4]}` : `${moved[4]} to ${moved[1]}`}` // 2.118.0 (movehelp.js)
       : /^L-\d+ was stopped\b/.test(r) ? `Stopped: ${id(/^(L-\d+)/)}` // 2.76.0 (callstoprules.js)
       : /^L-\d+ owed again:/.test(r) ? `Owed again: ${id(/^(L-\d+)/)}`
         : /^Help to finish L-\d+/.test(r) ? `Help to finish: ${id(/(L-\d+)/)}`
@@ -172,7 +175,8 @@ export function memberCreditLine(c) {
   // 2.104.0: a gift given from money paid ahead (boost.js giveInTx: a gift that came with a payment, or from early help, has that payment in
   // ref). Then the page shows it in Your payments; the other two are on their payment's row already. Only that, never the payment or an admin.
   const ahead = /^Help to finish: L-\d+$/.test(reason) && c.amount < 0 && !c.ref;
-  return { amount: c && c.amount, at: c && c.at, reason, ...(ahead ? { fromAhead: true } : {}) };
+  // 2.118.0: pay: which of the member's own payments that help came with, so the page says it on that payment's row ('' from money paid ahead).
+  return { amount: c && c.amount, at: c && c.at, reason, ...(ahead ? { fromAhead: true } : {}), ...(moved && /^P-\d+$/.test(String(c.ref || '')) ? { pay: c.ref } : {}) };
 }
 /** What a member reads of their own records. */
 function hideForMember(p, data, token) {

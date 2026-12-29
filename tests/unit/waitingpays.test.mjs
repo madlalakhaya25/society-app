@@ -11,7 +11,7 @@ import * as page from '../../web/member/money.js';
 import { holdState, backFrom } from '../../web/member/holdtext.js';
 import { fmtDay, fmtWhen } from '../../web/member/fmt.js';
 import { daysLeft } from '../../web/member/streak.js';
-import { earlyKept } from '../../web/member/memberux.js';
+import { earlyKept, helpMoves, lessMoved } from '../../web/member/memberux.js';
 
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
 const SOC = { regFee: 65, levy: 75 };
@@ -117,7 +117,7 @@ const run = (name, given) => new Function(...Object.keys(given), `${APP.match(ne
 
 test('Your payments: what has been paid since is not "still to pay" for ever, and credit "was kept"', () => {
   const p = { status: 'confirmed', applied: { short: { 'L-0001': 70, 'L-0002': 75, REG: 20 }, credit: 75 } };
-  const txt = (ME) => run('appliedTxt', { ME, t: said, num: String, earlyKept })(p);
+  const txt = (ME) => run('appliedTxt', { ME, t: said, num: String, earlyKept, helpMoves, lessMoved, movedTxt: String })(p);
   assert.strictEqual(txt({ calls: {}, regFee: {} }), ' · R70 still to pay · R75 still to pay · R20 still to pay · R75 was kept as credit');
   assert.strictEqual(txt({ calls: { 'L-0001': 'credit' }, regFee: { status: 'paid' } }), ' · R75 still to pay · R75 was kept as credit');
 });

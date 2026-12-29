@@ -18,7 +18,7 @@ import { isOwnBp } from './alone.js';
 import { askFix, fixReason, registerFix, waitingFix } from './fixes.js';
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
-import { BOOST_MONTH, BOOST_STEP, BOOST_WINDOW, boostOn, boostRef, boostState, collectedOf, giftBlock, giveMoreInTx, reqRef, roomOf } from './boost.js';
+import { BOOST_MONTH, BOOST_STEP, BOOST_WINDOW, baseOf, boostOn, boostRef, boostState, collectedOf, gaveAsk, giftBlock, giveMoreInTx, reqRef, roomOf } from './boost.js';
 import { earlyAt, earlyFor, takeEarly } from './earlyrules.js';
 import { rand } from './fmt.js';
 
@@ -35,21 +35,21 @@ export const nearBoosts = (boosts, b) => (boosts || []).filter((x) => x && x.no 
 /** What this member may still give in those days: BOOST_MONTH less what they gave, and less what an open one still asks of them. near: nearBoosts. */
 export function monthRoom(near, b, bp, now = Date.now()) {
   const given = (x) => c2(((x.gifts || {})[bp] || {}).amount), asks = (x) => { const st = boostState(x, now); return x.bp !== bp && (st.open || st.why === 'waits') ? c2(x.each) : 0; };
-  return Math.max(0, c2(BOOST_MONTH - given(b) - near.reduce((t, x) => t + (given(x) || asks(x)), 0)));
+  return Math.max(0, c2(BOOST_MONTH - given(b) - near.reduce((t, x) => t + given(x) + (gaveAsk(x, bp) ? 0 : asks(x)), 0)));
 }
 /** Why this member cannot add to what they gave this family, or '' (pure; the admins' words). */
 export function moreBlock(m, b, { near = [], now = Date.now() } = {}) {
   const g = (b.gifts || {})[(m || {}).bp];
   if (!m || m.status !== 'active') return 'not an active member';
   if (m.bp === b.bp) return 'the family\'s own membership';
-  if (!g || c2(g.amount) < c2(b.each)) return 'did not give what this family asks';
+  if (!g || baseOf(g) < c2(b.each)) return 'did not give what this family asks';
   if (!(earlyFor(m, b.callId) > 0)) return 'nothing of their early help is left for this family';
   return monthRoom(near, b, m.bp, now) > 0 ? '' : `${rand(BOOST_MONTH)} in ${BOOST_WINDOW} days is reached`;
 }
 /** The members the page lists, oldest mark first (pure): [{ bp, left, gave, can, tick, why }]. own(bp): the admin's own membership. */
 export function moreRows({ members, b, boosts, own = () => false, now = Date.now() }) {
   const near = nearBoosts(boosts, b);
-  return (members || []).filter((m) => m.status === 'active' && m.bp !== b.bp && earlyFor(m, b.callId) > 0 && c2(((b.gifts || {})[m.bp] || {}).amount) >= c2(b.each) && (b.gifts || {})[m.bp])
+  return (members || []).filter((m) => m.status === 'active' && m.bp !== b.bp && earlyFor(m, b.callId) > 0 && gaveAsk(b, m.bp) && baseOf(b.gifts[m.bp]) >= c2(b.each))
     .sort((x, y) => earlyAt(x, b.callId) - earlyAt(y, b.callId) || (x.bp < y.bp ? -1 : 1))
     .map((m) => {
       const why = own(m.bp) ? 'your own membership: a different super admin asks for it' : moreBlock(m, b, { near, now }), left = earlyFor(m, b.callId), can = why ? 0 : Math.min(left, monthRoom(near, b, m.bp, now));

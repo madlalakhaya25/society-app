@@ -9,20 +9,20 @@ import { memberCreditLine } from '../../supabase/functions/api/lib/reads.js';
 import { keepInTx, takeEarly } from '../../supabase/functions/api/lib/earlyrules.js';
 import { giveInTx } from '../../supabase/functions/api/lib/boost.js';
 import { env } from '../../supabase/functions/api/lib/core.js';
-import { callPerson, earlyGifts, earlyKept, giftRows, payHelps } from '../../web/member/memberux.js';
+import { callPerson, earlyGifts, earlyKept, giftRows, helpMoves, lessMoved, payHelps } from '../../web/member/memberux.js';
 import { stageLine, stageList } from '../../web/member/beads.js';
 import { memDb } from './memdb.mjs';
 
 const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
 /** One top-level function or const of the page, as it is written there. */
 const cut = (name) => { const i = app.search(new RegExp(`^(?:const ${name} =|function ${name}\\()`, 'm')); assert.ok(i >= 0, name); const s = app.slice(i); return s.slice(0, s.startsWith('function') ? s.indexOf('\n}\n') + 2 : s.search(/;(?: \/\/.*)?\n/) + 1); };
-const NAMES = ['num', 'esc', 'ms', 'historyList', 'callWho', 'codeTag', 'helpsHtml', 'forHtml', 'appliedTxt', 'PAY_LABEL', 'statusTxt', 'payRow', 'creditTxt', 'creditHtml', 'newestPayment', 'paymentsBox', 'receiptCard', 'payThread', 'trackCard'];
+const NAMES = ['num', 'esc', 'ms', 'historyList', 'callWho', 'codeTag', 'helpsNow', 'movedTxt', 'movedOf', 'helpsHtml', 'forHtml', 'appliedTxt', 'PAY_LABEL', 'statusTxt', 'payRow', 'creditTxt', 'creditHtml', 'newestPayment', 'paymentsBox', 'receiptCard', 'payThread', 'trackCard'];
 const T = (d) => ({ toMillis: () => Date.parse(d) });
 /** The page for this member: { list, row (as words), credit, newest, box }. names: { 'L-…': who }, or none read. */
 function page(me, payments = [], names = {}, helped = []) {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
-  const f = new Function('ME', 'SOC', 'ACCT', 'OWED', 't', 'rand', 'mask', 'shortDay', 'sc', 'topUpTxt', 'whyTxt', 'callPerson', 'giftRows', 'earlyGifts', 'earlyKept', 'payHelps', 'HELPED', 'beadIcon', 'msOf', 'stageLine', 'stageList', 'getLang',
-    `${NAMES.map(cut).join('\n')}\nreturn { historyList, payRow, creditHtml, newestPayment, paymentsBox, receiptCard, trackCard };`)(me, { levy: 75 }, { payments, calls: [], allCalls: Object.entries(names).map(([id, person]) => ({ id, person })) }, [], t, (n) => `R${n}`, (x) => x, (d) => String(d), (x) => x, () => '', () => '', callPerson, giftRows, earlyGifts, earlyKept, payHelps, helped, () => '', (x) => x, stageLine, stageList, () => 'en');
+  const f = new Function('ME', 'SOC', 'ACCT', 'OWED', 't', 'rand', 'mask', 'shortDay', 'sc', 'topUpTxt', 'whyTxt', 'callPerson', 'giftRows', 'earlyGifts', 'earlyKept', 'payHelps', 'helpMoves', 'lessMoved', 'HELPED', 'beadIcon', 'msOf', 'stageLine', 'stageList', 'getLang',
+    `${NAMES.map(cut).join('\n')}\nreturn { historyList, payRow, creditHtml, newestPayment, paymentsBox, receiptCard, trackCard };`)(me, { levy: 75 }, { payments, calls: [], allCalls: Object.entries(names).map(([id, person]) => ({ id, person })) }, [], t, (n) => `R${n}`, (x) => x, (d) => String(d), (x) => x, () => '', () => '', callPerson, giftRows, earlyGifts, earlyKept, payHelps, helpMoves, lessMoved, helped, () => '', (x) => x, stageLine, stageList, () => 'en');
   const words = (h) => h.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '|').replace(/\|[|\s]*/g, ' | ').replace(/ +/g, ' ').trim(), list = f.historyList();
   return { list, rows: list.map((p) => words(f.payRow(p))), credit: (me.creditLog || []).map((c) => words(f.creditHtml(c))), newest: f.newestPayment(list), box: words(f.paymentsBox(list)), html: list.map((p) => f.payRow(p)), receipt: (i) => words(f.receiptCard(list[i])), track: (i) => words(f.trackCard(list[i])) };
 }
@@ -135,6 +135,32 @@ test('2.105.0: a payment with help says which family, and how much, on its row, 
   assert.strictEqual(page(me, [one]).rows[0], '| P-9010 | R15 | R15 to help finish | 2026-12-01 | Confirmed |');
   assert.match(page(me, [{ ...one, helps: ['C-9001'], applied: undefined, status: 'to-check' }]).rows[0], /\| Help to finish \|/);
   assert.deepStrictEqual(payHelps({ status: 'to-check' }, null), []);
+});
+
+test('2.118.0: help moved to another family: said once in plain words, on the row it came from; each family with what it has now', () => {
+  const at = T('2026-12-29T10:00Z'), two = (ref) => [{ amount: 5, reason: 'Help to finish L-9002 (C-9002), moved to L-9001 (C-9001)', ref, at }, { amount: -5, reason: 'Help to finish L-9001 (C-9001), moved from L-9002 (C-9002)', ref, at }];
+  const SAY = 'R5 of your help for the late Oupa T. now helps the family of the late Mavis N.';
+  // From money paid ahead: a row for each family.
+  const ahead = [{ amount: -20, reason: 'Help to finish L-9002 (C-9002)', at: T('2026-12-20T10:00Z') }];
+  const r = page({ calls: {}, creditLog: sent([...ahead, ...two()]) }, [], WHO);
+  assert.deepStrictEqual(r.rows, [`| Help to finish for the late Mavis N. | L-9001 | R5 | ${SAY} | 2026-12-29 | Paid from money paid ahead |`, '| Help to finish for the late Oupa T. | L-9002 | R15 | 2026-12-20 | Paid from money paid ahead |']);
+  assert.strictEqual(r.credit[1], SAY, 'under Paid ahead: one line, in words');
+  assert.match(app, /filter\(\(c\) => !\/\^Help moved here: \/\.test\(c\.reason\)\)/);
+  // With a payment: on its row and its receipt.
+  const p = pay('P-9010', { amount: 20, items: [], helps: ['C-9002'], applied: { boost: 20, helps: { 'C-9002': 20 }, credit: 20 } });
+  const own = page({ calls: {}, creditLog: sent([{ amount: -20, reason: 'Help to finish L-9002 (C-9002)', ref: 'P-9010', at: T('2026-12-01T09:00Z') }, ...two('P-9010')]) }, [p], WHO, FAMS);
+  assert.strictEqual(own.rows.length, 1);
+  assert.match(own.rows[0], /P-9010 \| R20 \| R15 to help finish for the late Oupa T\. \| L-9002 \| · R5 of your help for the late Oupa T\. now helps the family of the late Mavis N\. \|/);
+  assert.match(own.receipt(0), /R20 · R15 to help finish .*now helps the family of the late Mavis N\./);
+  // All of it: only the family that has it now.
+  const whole = page({ calls: {}, creditLog: sent([...ahead, ...two().map((c) => ({ ...c, amount: c.amount * 4 }))]) }, [], WHO);
+  assert.deepStrictEqual(whole.rows, ['| Help to finish for the late Mavis N. | L-9001 | R20 | R20 of your help for the late Oupa T. now helps the family of the late Mavis N. | 2026-12-29 | Paid from money paid ahead |']);
+  // Early help kept from a payment: what is still kept does not change.
+  const e = pay('P-9004', { amount: 40, items: [], applied: { paid: [], credit: 40, early: 40, short: {} } });
+  const log = [{ amount: 20, reason: 'Early help used (P-9004)', ref: 'P-9004', at: T('2026-12-23T10:00Z') }, { amount: -20, reason: 'Help to finish L-9002 (C-9002)', ref: 'P-9004', at: T('2026-12-23T10:00Z') }, ...two('P-9004')];
+  assert.match(page({ calls: {}, creditLog: sent(log) }, [e], WHO).rows[0], /· R15 to help finish for the late Oupa T\. · R20 kept for Help to finish · R5 of your help for the late Oupa T\. now helps/);
+  // No names read.
+  assert.match(page({ calls: {}, creditLog: sent([...ahead, ...two()]) }).rows[0], /R5 of your help now helps another family\./);
 });
 
 test('2.105.0: a long name wraps next to the amount at 320 px (the title has its own width)', () => {

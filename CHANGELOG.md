@@ -2,6 +2,28 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.118.0] - 2026-12-29
+
+**Move help from another family** (the owner's decision of 29 December 2026). Members gave Help to finish to two families. A small equal part of what each helper gave one of them can now go to the other, which
+is still short of R15,000. The helpers are told first and can say no.
+
+### Added
+- **"Move help from another family"** on a family's Help to finish card (Families to pay), for a super admin. The box shows the other family, each helper with their name and what they gave, how much moves (R5
+  each at first; the amount can be changed), and what the family is short before and after. As many helpers as are needed are ticked, the first gifts first. "Tick none" clears the list, "Tick as many as needed"
+  fills it again. Anyone who said no is taken off. A different full admin approves it in Needs your approval.
+- It can be done more than once: for example the whole gift of a few helpers first, then R5 of the rest. Someone who has nothing left with the first family is not in the list any more.
+- **Members read it in plain words** in Your payments: "R5 of your help for the late … now helps the family of the late …", and each family's amount is what it has now. Money paid ahead stays the same.
+- The member's page on the admin site and the Help to finish card say what was moved, and from which family.
+
+### Safety
+- Only the help moves. The first family's request, contribution and Help to finish stay as they are, also when its help was closed, stopped or its further payments were stopped. It never keeps less than was
+  already paid for it, or is filled in to be paid.
+- The other family must still be payable and short of R15,000, and never gets more than it is short: the last helper's part is cut to fit. Everything is checked again for each member when it is saved.
+- Left out, with why: a member who is not active, who already got something back, who gave less than the amount, or whose own family it is. Never for the membership or family of the admin who asks or approves,
+  and never by Claude.
+- Each move is two lines in the member's credit history that come to R0. The ledger, the bank check and money seen in the bank do not change, and late payments are given back for each family as its gifts are now.
+- Someone who only has moved help with a family can still give what that family asks. A payment whose help was moved is undone by hand. The nightly check compares what left one family with what came to the other.
+
 ## [2.117.0] - 2026-12-29
 
 **Reversing a payment, and what a mistaken reverse leaves behind.** Three small things for super admins, approved by the owner on 29 December 2026, and one for full admins in Bank and app. No new page, and nothing members read.
