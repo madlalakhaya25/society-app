@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.120.1] - 2026-12-29
+
+**Viewing as a member shows what the member sees.** For super admins only; members always saw their own page right.
+
+### Fixed
+- A super admin's "view as member" page left out some parts without saying so: the helper beads, the help to finish lines, the names of the families a payment helped, Your requests, the quiet Home of a family
+  dealing with a death, and the choices of a member on hold. The page did not ask the server for them. They show now, as the member sees them.
+- It is still read only. A button that would change something (giving from money paid ahead, using early help for own payments, a choice on hold) says "Viewing as a member is read only. Nothing can be changed."
+- Viewing a member keeps nothing about that member's requests on the admin's phone.
+
 ## [2.120.0] - 2026-12-29
 
 **Final early payment** (the owner's decision of 29 December 2026). A family that was paid a part early can choose to take it as its last payment. Its request is then closed at what it received.

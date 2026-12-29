@@ -564,6 +564,13 @@ function audit() {
       bad: r.some((x, i) => x.left < c.left || x.right > c.right || r.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1)) };
   });
   if (!hb || hb.bad || hb.big !== 1 || (!LANG_CODE && (hb.said !== 'Helper bead, December 2026|Helper bead, November 2026|Helper bead, October 2026' || hb.note !== 'Helper bead, December 2026For the extra help you gave.'))) { famBad = true; console.log('HELPER BEADS (2.112.0): got ' + JSON.stringify(hb)); }
+  // 2.120.1: a super admin viewing this member (read only) sees the same helper beads; giving from money paid ahead is refused in the page.
+  const tokV = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member', viewAs: 'owner@example.com', exp: Date.now() + 36e5 })).toString('base64url') + '.s';
+  const va = await make(() => {});
+  await va.goto(`${BASE}/member/index.html#viewas=${encodeURIComponent(tokV)}`); await va.waitForTimeout(1200); await shot(va, 'm-home-viewas');
+  const use = await va.$('[data-boostuse]'); if (use) { await use.click(); await use.click(); await va.waitForTimeout(200); }
+  const vw = await va.evaluate(() => ({ bar: !document.getElementById('viewas').classList.contains('hide'), beads: document.querySelectorAll('#acct #ownbeads [data-edition]').length, err: (document.querySelector('#homeboost [role="alert"]:not(.hide)') || {}).textContent || '' }));
+  if (!vw.bar || vw.beads !== 3 || !/read only/.test(vw.err)) { famBad = true; console.log('VIEW AS A MEMBER (2.120.1): expected the bar, three helper beads and "read only" on giving, got ' + JSON.stringify(vw)); }
   // 2.70.0: the BP number as the bank reference: the card says it once, with a big Copy button and Got it (which hides it).
   const rt = await s.evaluate(() => ({ text: ((document.querySelector('#homeref .reftip p') || {}).textContent || '').trim(), copy: ((document.querySelector('#homeref .reftip .btn') || {}).textContent || '').trim(), ok: !!document.getElementById('reftip-ok') }));
   if (rt.text !== 'Please use BP-0101 as the reference when you pay. It lets us find your payment in the bank straight away.' || rt.copy !== 'Copy BP-0101' || !rt.ok) { famBad = true; console.log('HOME REFERENCE CARD (2.70.0): expected the sentence, "Copy BP-0101" and Got it, got ' + JSON.stringify(rt)); }
