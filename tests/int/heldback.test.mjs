@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
-// The held amount (2.20.1, the owner's choice of 11 December): nothing is kept back on an early part; R500 is held back from the
-// final part (all of it when R500 or less is left) and released as one last payment, through the same four steps, once no payment
-// for the contribution was undone or rejected for 7 days after collection ended. The release is the held amount less anything
-// undone since then, never negative, has no minimum, and is not one of the 3 payments. Made-up data only.
+// The held amount (2.20.1 to 2.118.0; since 2.119.0 nothing is held back any more, the owner's decision of 29 December 2026). A family whose
+// amount was held back before that still gets it: one last payment, through the same four steps, once no payment for the contribution was
+// undone or rejected for 7 days after collection ended. The release is the held amount less anything undone since then, never negative, has
+// no minimum, and is not one of the 3 payments. The holds are put in here as they were saved then (hold). Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { client, seed, readDoc, codeHash, newSid, adminToken, errOf, freshPdf, bankIt } from './helpers.mjs';
@@ -33,6 +33,9 @@ async function payPart(no, amount, bankRef, extra = {}) {
   await B.call('adminPayoutProof', { sid: SID, no, file: freshPdf(), part: paid.part });
   return paid;
 }
+/** An amount held back before 2.119.0, as the final part (or finishing it) saved it on the request and the contribution. paid: the family's total by then. */
+const hold = (no, callId, amount, from, paid, finalPart) => { const heldBack = { amount, from, at: from, finalPart, cap: paid + amount };
+  return seed({ [`societies/${SID}/requests/${no}`]: { heldBack }, [`societies/${SID}/calls/${callId}`]: { heldBack, paidSoFar: paid, paidAmount: paid } }, true); };
 /** A made-up undone payment for a contribution, with its two ledger lines (in, and taken back out), so the ledger check holds. */
 async function undone(pno, bp, callId, amount, at) {
   await seed({
@@ -84,7 +87,7 @@ test('money already paid at the bank: R9,300 collected, nothing paid, collection
   await B.call('adminPayoutProof', { sid: SID, no: 'C-0001', file: freshPdf(), part: 1 });
 });
 
-test('collection ends with R150 left: all of it is held; two admins finish the final part, and the thank-you unlocks', async () => {
+test('R150 held back before 2.119.0: the request stays approved, and the family is not told of it', async () => {
   await seed({ [`societies/${SID}/calls/L-0001`]: { open: false, closedAt: ago(1) } }, true);
   // 2.78.0: the 7 days for To do, counted from the members (no roster yet) and from the roster: the same answer.
   const byMembers = await A.call('adminPayoutHeld', { sid: SID, nos: ['C-0001', 'C-0002'] });
@@ -92,13 +95,10 @@ test('collection ends with R150 left: all of it is held; two admins finish the f
   assert.deepStrictEqual(await A.call('adminPayoutHeld', { sid: SID, nos: ['C-0001', 'C-0002'] }), byMembers);
   assert.deepStrictEqual(Object.keys(byMembers.held), ['C-0001'], 'C-0002 is still collecting');
   assert.ok(Math.abs(byMembers.held['C-0001'].fromMs - ago(1).getTime()) < 60e3);
-  assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0001', 150))), /R150 is left: all of it is held back/);
-  assert.strictEqual((await A.call('adminPayoutFinish', { sid: SID, no: 'C-0001' })).asked, true);
-  assert.match(await errOf(A.call('adminPayoutFinish', { sid: SID, no: 'C-0001' })), /different full admin/);
-  const f = await B.call('adminPayoutFinish', { sid: SID, no: 'C-0001' });
-  assert.deepStrictEqual([f.finished, f.held], [true, 150]);
-  const x = await req('C-0001');
-  assert.deepStrictEqual([x.status, x.heldBack.amount, x.heldBack.finalPart, x.finishAsk, x.paidAmount], ['approved', 150, 0, null, undefined]);
+  // Since 2.119.0 the R150 that is left can be paid at once, and nothing is finished without it.
+  assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0001', 151))), /final part can be at most R150: R9,300 was collected \(up to the limit\), and R9,150 was already paid to the family\.$/);
+  assert.match(await errOf(A.call('adminPayoutFinish', { sid: SID, no: 'C-0001' })), /still money to pay to this family/);
+  await hold('C-0001', 'L-0001', 150, ago(1), 9150, 0);
   const c = await callDoc('L-0001');
   assert.deepStrictEqual([c.paidAmount, c.heldBack.amount], [9150, 150], 'the thank-you does not wait for the release');
   // The family: what was sent, not "still contributing", and never the held amount.
@@ -126,18 +126,18 @@ test('the held amount is not released before 7 days after collection ended; then
   assert.match(e.note, /^Release of the held amount of the support for C-0001/);
 });
 
-test('three payments, R500 held on the final part, an undo restarts the 7 days and makes the release smaller; the release is a 4th payment', async () => {
+test('three payments, R500 held back before 2.119.0, an undo restarts the 7 days and makes the release smaller; the release is a 4th payment', async () => {
   await payPart('C-0002', 3000, 'SAMPLE C2 P1', { ask: ask() });
   await payPart('C-0002', 3000, 'SAMPLE C2 P2', { ask: ask() });
   assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0002', 2000, { ask: ask() }))), /Two parts were already paid/);
   await seed({ [`societies/${SID}/calls/L-0002`]: { open: false, closedAt: ago(1) } }, true);
-  // The final part: R8,000 − R6,000 − R500 held back.
-  assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0002', 1501))), /final part can be at most R1,500: .* R500 is held back/);
+  // The final part: R8,000 − R6,000; nothing is held back. For less than that, it is one more part and the request stays open.
+  assert.match(await errOf(A.call('adminPayoutPrepare', pay('C-0002', 2001))), /final part can be at most R2,000: .* R6,000 was already paid to the family\.$/);
   const fin = await payPart('C-0002', 1500, 'SAMPLE C2 FINAL');
-  assert.deepStrictEqual([fin.part, fin.final, fin.held, fin.paidSoFar], [3, true, 500, 7500]);
-  assert.deepStrictEqual([(await req('C-0002')).status, (await callDoc('L-0002')).paidAmount], ['approved', 7500]);
+  assert.deepStrictEqual([fin.part, fin.final, fin.held, fin.rest, fin.paidSoFar], [3, false, 0, 500, 7500]);
+  assert.deepStrictEqual([(await req('C-0002')).status, (await callDoc('L-0002')).paidAmount], ['approved', undefined], 'the thank-you waits for the last payment');
   // An undo after collection ended: R250 less collected, and the 7 days start again from it.
-  await seed({ [`societies/${SID}/requests/C-0002`]: { heldBack: { from: ago(10) } } }, true);
+  await hold('C-0002', 'L-0002', 500, ago(10), 7500, 3);
   await seed({ [`societies/${SID}/members/BP-0032`]: member(32, {}) });
   await undone('P-0902', 'BP-0032', 'L-0002', 250, ago(2));
   const h = await A.call('adminPayoutHeld', { sid: SID, nos: ['C-0002'] });
@@ -156,8 +156,9 @@ test('three payments, R500 held on the final part, an undo restarts the 7 days a
 
 test('never a negative amount: the family already paid more than was finally collected; two admins close it at R0', async () => {
   await seed({ [`societies/${SID}/calls/L-0003`]: { open: false, closedAt: ago(9) } }, true);
-  const fin = await payPart('C-0003', 4500, 'SAMPLE C3 FINAL'); // R5,000 collected, paid in one go less R500
-  assert.deepStrictEqual([fin.part, fin.final, fin.held], [1, true, 500]);
+  const fin = await payPart('C-0003', 4500, 'SAMPLE C3 FINAL'); // R5,000 collected
+  assert.deepStrictEqual([fin.part, fin.rest, fin.held], [1, 500, 0]);
+  await hold('C-0003', 'L-0003', 500, ago(9), 4500, 1);
   await seed({ [`societies/${SID}/members/BP-0005`]: member(5, { 'L-0001': 'paid', 'L-0002': 'paid' }) });
   await undone('P-0903', 'BP-0005', 'L-0003', 1000, ago(8));
   // R4,000 collected now, R4,500 paid: nothing to release (never −R500).

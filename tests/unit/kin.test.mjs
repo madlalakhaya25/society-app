@@ -227,5 +227,5 @@ test('the main member\'s own death from the report to the payment, with the take
   mem().calls[callId] = 'paid'; docs[`${S}/members/BP-0002`].calls[callId] = 'paid';
   Object.assign(docs[`${S}/calls/${callId}`], { amount: 750, openedAt: ago(9), due: ago(4), open: false, closedAt: ago(1) });
   await adminPayoutPrepare(as('one', { no, amount: 1000, paidTo: 'Nomsa Madeup', account: 'FNB 62 0000 1111' }));
-  assert.deepStrictEqual([req().payout.amount, req().member, req().person], [1000, 'Sipho Madeup', 'Sipho Madeup'], 'R1500 came in, R500 is held back');
+  assert.deepStrictEqual([req().payout.amount, req().member, req().person], [1000, 'Sipho Madeup', 'Sipho Madeup'], 'R1500 came in');
 });

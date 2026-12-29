@@ -14,11 +14,13 @@
 // steps above. Up to two early parts (each at least R2,000, each asked for by the family in writing; nothing kept back since
 // 2.20.1) while members are still contributing, then the final part when collection ends (R15,000 collected, 7 days, or the
 // contribution closed). Only one part waits at a time, and the next can be filled in only once the last one's proof is in.
-// 2.20.1: R500 is held back from the final part (heldBack on the request and the contribution), and released as one last payment
-// (a part with release: true, not one of the 3, no minimum) once no payment for the contribution was undone or rejected for 7 days
-// after collection ended. The request stays "approved" until the release is paid (or the held amount is R0 and two admins finish
-// it), then becomes "paid" with the total (paidAmount). The contribution gets paidAmount with the final part, so the thank-you
-// does not wait for the release; the release adds to it. A family paid in one go is simply paid one final part (and the release).
+// 2.119.0 (the owner's decision of 29 December 2026): nothing is held back any more. The final part is everything collected up to
+// R15,000 less what was already paid; the request is then paid with the total (paidAmount) and closed, so the final part waits while
+// help to finish is open or a payment for it waits for a check, as the release did (boostBusy). If more came in than the final part
+// pays, it is kept as one more part and the request stays open: the rest can be paid at once, in the next payment.
+// From 2.20.1 to 2.118.0 R500 was held back from the final part (heldBack on the request and the contribution). A family whose
+// amount was held then still gets it: one last payment (a part with release: true, not one of the 3, no minimum) once no payment for
+// the contribution was undone or rejected for 7 days after collection ended, and the request is paid then.
 // A payout filled in before 2.20.0 (no part number) is still paid the old way: one payment, out-C-…, the request paid.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -188,9 +190,9 @@ export const adminPayoutPrepare = onCall(async (req) => {
   if (last && !(last.proof && last.proof.file)) fail(`Part ${last.n}'s proof must be uploaded before the next payment is filled in.`);
   const t = await collectedFor(sid, r.callId);
   const x = await stageFor(sid, r, t, society);
-  // 2.55.0: the release of the held amount waits while help to finish is open (or a payment for it waits for a check), so it can
-  // include what members gave: after the release there is no payment to the family left.
-  const busy = x.room.release ? await boostBusy(sid, r) : '';
+  // 2.55.0: the family's last payment waits while help to finish is open (or a payment for it waits for a check), so it can include
+  // what members gave: after it there is no payment to the family left. 2.119.0: the final part too, not only the release.
+  const busy = x.room.release || x.room.final ? await boostBusy(sid, r) : '';
   if (busy) fail(busy);
   if (!x.room.can) fail(roomWords(x, x.end));
   const amt = Number(amount);
@@ -363,9 +365,9 @@ export const adminPayoutPaid = onCall(async (req) => {
   if (r0.potTop && !r0.heldBack && (await potFor(sid, soc0)).balance < 0) fail('Payments were undone and the boost pot no longer has this money. Take off the help from the pot, then fill in the payment again.');
   const fromPot = ev ? await potSeen(sid, soc0, r0, ev) : 0;
   const fromHelp = ev ? await boostSeen(sid, r0, ev) : 0; // 2.55.0: what members gave, as far as it was seen in the bank
-  // 2.55.1: the release is the family's last payment. Checked again now, not only when it was filled in: while help to finish is
-  // open (or a payment for it waits), what members give would have no payment left to reach the family.
-  const busy = r0.payout && r0.payout.release ? await boostBusy(sid, r0) : '';
+  // 2.55.1: the family's last payment (2.119.0: the final part too). Checked again now, not only when it was filled in: while help to
+  // finish is open (or a payment for it waits), what members give would have no payment left to reach the family.
+  const busy = capped(r0.payout) ? await boostBusy(sid, r0) : '';
   if (busy) fail(busy);
   const out = await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
@@ -375,8 +377,8 @@ export const adminPayoutPaid = onCall(async (req) => {
     if (rules.sameAdmin(r.payout.preparedByEmail, admin.email)) fail(`${r.payout.preparedBy} filled in this payout, so a different full admin records that it was paid.`);
     const block = waitingBlock(r); if (block) fail(block);
     const p = r.payout, now = new Date();
-    // 2.55.1: help to finish started after this release was filled in: its amount leaves out what members gave.
-    if (p.release && r.boost && rules.toMs(r.boost.at) > rules.toMs(p.preparedAt)) fail('Help to finish started after this release was filled in. Fill it in again, so it includes what members gave.');
+    // 2.55.1: help to finish started after this last payment was filled in: its amount leaves out what members gave.
+    if (capped(p) && r.boost && rules.toMs(r.boost.at) > rules.toMs(p.preparedAt)) fail('Help to finish started after this payment was filled in. Fill it in again, so it includes what members gave.');
     const fee = p.via ? Number(p.fee || 0) : 0;
     // The limit again, as it is now (inside the transaction): what was collected and confirmed may have gone down (a payment undone).
     // 2.30.0: read in the transaction (collectedFor with tx): the contribution and every member counted.
@@ -424,17 +426,19 @@ export const adminPayoutPaid = onCall(async (req) => {
     const refDoc = usedRef(sid, 'refs', key), seen = (await tx.get(refDoc)).data();
     if (seen) fail(`This bank reference was already used for ${seen.no} part ${seen.part}. Type the reference of this payment, as the bank shows it.`);
     const total = parts.paidSoFar(r) + p.amount;
-    const part = { n, final: !!p.final, ...(p.release ? { release: true, held: Number(p.held || 0) } : {}), amount: p.amount, keep: p.keep || 0, paidTo: p.paidTo, account: p.account, accountKey: r.payAccountKey || '', ...(p.via ? { via: p.via, fee } : {}),
+    // What is held back when the final part is paid (parts.KEEP_BACK: nothing since 2.119.0), and what is still to pay to the family: more
+    // was confirmed since it was filled in, or it was filled in for less. Then it is one more part and the request stays open for the rest.
+    const held = p.final ? Math.max(0, Math.min(parts.KEEP_BACK, room.cap - total)) : 0, rest = p.final && !held ? Math.max(0, room.cap - total) : 0;
+    const last = !!p.final && !rest;
+    const part = { n, final: last, ...(p.release ? { release: true, held: Number(p.held || 0) } : {}), amount: p.amount, keep: p.keep || 0, paidTo: p.paidTo, account: p.account, accountKey: r.payAccountKey || '', ...(p.via ? { via: p.via, fee } : {}),
       bankRef: bref, version: p.version, preparedBy: p.preparedBy, preparedByEmail: p.preparedByEmail, approvals: p.approvals || [], flags: p.flags || [],
       ...(p.ask ? { ask: p.ask } : {}), ...(p.accountChange ? { accountChange: p.accountChange, callCheck: p.callCheck } : {}),
       collected: t.collected, contributors: t.members, paidBy: admin.name, paidByEmail: admin.email, paidAt: now, ...(bankNote ? { banked: bankNote } : {}) };
     const list = done.concat([part]);
     tx.create(refDoc, { no, part: n, at: now });
-    const kind = { n, final: !!p.final, release: !!p.release };
+    const kind = { n, final: last, release: !!p.release };
     tx.create(ledger.ledgerRef(sid, ledger.partEntryId(no, n)), ledger.payoutEntry({ ...r, no }, { amount: p.amount, bankRef: bref, by: admin.name, byEmail: admin.email, at: now, part: kind }));
     if (fee > 0) tx.create(ledger.ledgerRef(sid, ledger.partFeeEntryId(no, n)), ledger.payoutFeeEntry({ ...r, no }, { amount: fee, via: p.via.name, by: admin.name, byEmail: admin.email, at: now, part: kind }));
-    // 2.20.1: what is held back when the final part is paid: R500, or less when less is left (never more than what is left).
-    const held = p.final ? Math.max(0, Math.min(parts.KEEP_BACK, room.cap - total)) : 0;
     // collected and contributors, here and wherever a payment is saved: a snapshot, what was confirmed when the family was paid. Late
     // contributions come after it and it is not worked out again, so nothing on screen may show it as "collected": the screens count
     // who has paid now (shell.js collectedNow, from adminroster.js calls).
@@ -446,24 +450,25 @@ export const adminPayoutPaid = onCall(async (req) => {
       const rel = { amount: p.amount, part: n, at: now, by: admin.name, byEmail: admin.email };
       tx.update(ref, { parts: list, paidSoFar: total, payout: null, ...paidAll, heldBack: { ...r.heldBack, released: rel } });
       if (callRef) tx.update(callRef, { ...callAll, heldBack: { ...((t.call || {}).heldBack || {}), released: rel } });
-    } else if (p.final && held > 0) {
+    } else if (last && held > 0) {
       // The final part with an amount held back: the request stays approved until the release, but the contribution gets the
       // total so far (the thank-you unlocks now, as before 2.20.1; it does not wait for the release).
       const fromMs = parts.endedAt({ end: x.end, closedAt: t.call && t.call.closedAt, now: now.getTime() });
       const hb = heldRec(held, fromMs, now, { finalPart: n, cap: room.cap });
       tx.update(ref, { parts: list, paidSoFar: total, payout: null, heldBack: hb, updatedAt: now });
       if (callRef) tx.update(callRef, { ...callAll, heldBack: hb });
-    } else if (p.final) {
-      // The final part with nothing held (nothing was left): the request is paid with the total, and the thank-you unlocks.
+    } else if (last) {
+      // The final part: the request is paid with the total, and the thank-you unlocks.
       tx.update(ref, { parts: list, paidSoFar: total, payout: null, ...paidAll });
       if (callRef) tx.update(callRef, callAll);
     } else {
-      // An early part: the request stays approved, and only what was paid so far is written (never paidAmount: no thank-you yet).
+      // An early part, or a final part with more still to pay (rest): the request stays approved, and only what was paid so far is
+      // written (never paidAmount: no thank-you yet).
       tx.update(ref, { parts: list, paidSoFar: total, payout: null, updatedAt: now });
       if (callRef) tx.update(callRef, { paidSoFar: total, partsPaid: n, lastPartAt: now });
     }
-    log(sid, admin, p.release ? 'Paid the family: the held amount released' : p.final ? 'Paid the family: final part' : `Paid the family: part ${n}`, `${no} ${rand(p.amount)} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ ${rand(fee)} bank fees)` : ''} (${bref}); paid so far ${rand(total)}${held > 0 ? `; ${rand(held)} held back for ${parts.HOLD_DAYS} days` : ''}; approved by ${(p.approvals || []).map((a) => a.name).join(', ')}${bankNote ? `; ${rand(bankNote.banked)} of ${rand(bankNote.collected)} seen in the bank${bankNote.over ? ` (more than banked: approved by ${bankNote.approvedBy})` : ''}` : ''}`, tx);
-    return { part: n, final: !!p.final, release: !!p.release, held, paidSoFar: total };
+    log(sid, admin, p.release ? 'Paid the family: the held amount released' : last ? 'Paid the family: final part' : `Paid the family: part ${n}`, `${no} ${rand(p.amount)} to ${p.paidTo}${p.via ? ` through ${p.via.name} (+ ${rand(fee)} bank fees)` : ''} (${bref}); paid so far ${rand(total)}${held > 0 ? `; ${rand(held)} held back for ${parts.HOLD_DAYS} days` : ''}${rest > 0 ? `; ${rand(rest)} still to pay` : ''}; approved by ${(p.approvals || []).map((a) => a.name).join(', ')}${bankNote ? `; ${rand(bankNote.banked)} of ${rand(bankNote.collected)} seen in the bank${bankNote.over ? ` (more than banked: approved by ${bankNote.approvedBy})` : ''}` : ''}`, tx);
+    return { part: n, final: last, release: !!p.release, held, rest, paidSoFar: total };
   });
   return { ok: true, ...out };
 });
@@ -517,9 +522,8 @@ export const adminPayoutProof = onCall(async (req) => {
 
 /**
  * Finish with no bank payment, two full admins (the first asks, a different one confirms). Two cases:
- *   - collection ended and nothing is left for the final part (everything was paid in parts, or what is left is R500 or less and is
- *     all held back, 2.20.1): with an amount held, the hold starts (heldBack) and the contribution gets the total so far (the
- *     thank-you unlocks); with nothing held, the request is paid at what was paid in parts.
+ *   - collection ended and nothing is left for the final part (everything was paid in parts): the request is paid at what was paid in
+ *     parts. (With an amount to hold back, parts.KEEP_BACK, none since 2.119.0: the hold starts instead, heldBack.)
  *   - the held amount is R0 (payments were undone after collection ended, 2.20.1): nothing is released and the request is paid.
  * No ledger entry (each part has its own).
  */

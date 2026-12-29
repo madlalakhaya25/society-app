@@ -203,17 +203,16 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - **Paying in parts** (2.20.0, the owner's rules of 11 Dec 2026): the family may ask (on WhatsApp or in writing, from the cellphone on
   file) for what has come in so far. At most 3 payments for a death: two early parts (each at least R2,000, nothing kept back since
   2.20.1) and the final part when collection ends (R15,000 reached, 7 days after the contribution opened, or a full admin closed it).
-  **R500 is held back** from the final part (all of it when R500 or less is left) and paid to the family as one last payment once no
-  payment for that contribution was undone or rejected for 7 days after collection ended. Since 2.48.0 that last payment is everything
-  collected up to R15,000 less what was already paid (so money members paid late goes to the family too), never negative
-  (2.20.1; before, R300 was kept back on each early part). That release goes through the same steps, is not one of the 3 payments
-  and has no minimum. Never promise the R500 to a family: it depends on no payment being undone. Never more
+  **Nothing is held back** (2.119.0, the owner's decision of 29 Dec 2026): the final part is everything collected up to R15,000 less what
+  was already paid, and then the family is fully paid. (Before, R500 was held back for 7 days; a family whose amount was held then still
+  gets it, one last payment 7 days after collection ended.) If the final payment is for less than what is left, the rest is paid in a next
+  payment. It waits while help to finish is open and not full, unless an admin stops the help. Never more
   than R15,000 in all, never more than what was collected and confirmed, no top-up from the fund, no part paid to an undertaker.
   Every part goes through the same steps (filled in, 2 of the approvers approve, a different full admin pays, the bank's proof). The
   family sees "R… has been sent to you so far. Members are still contributing.", the date and the last 4 digits of the account,
-  never an amount still to come (after collection ends, without "Members are still contributing", and never the held amount).
+  never an amount still to come (after collection ends, without "Members are still contributing").
   Paying everything at once after collection ends stays the normal way. The thank-you post and picture come only after the final
-  part, with the total paid by then (they do not wait for the held amount). Progress posts always show everything collected, never
+  part, with the total paid by then. Progress posts always show everything collected, never
   less a part.
 - **Boost pot** (2.54.0, the owner, 22 Dec 2026): built but **off until members vote yes** (14 days' notice and a poll); a super admin
   switches it on and writes down the vote. Never say it exists or helps families before that. It starts at R0, never uses the society

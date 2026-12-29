@@ -4,12 +4,15 @@
 // copies the same, so the "Can pay now" an admin sees is worked out by the rule the server checks. Plain functions only: no
 // database, no page. Unit tests: tests/unit/parts.test.mjs.
 //
-// The rules (the owner approved all eight recommendations; rule 4 changed in 2.20.1, the owner's choice of 11 December):
+// The rules (the owner approved all eight recommendations; rule 4 changed in 2.20.1, the owner's choice of 11 December, and in 2.119.0, the
+// owner's decision of 29 December 2026, "let's not hold"):
 //   1. every part except the final one is at least R2,000; the final part has no minimum;
 //   2. the family asks by WhatsApp or in writing from the cellphone on file, and a screenshot of the ask is kept with the part;
 //   3. at most 3 payments for one death: two parts, then the final part (the release of the held amount does not count);
-//   4. nothing is kept back on the early parts. R500 is held back when collection ends: the final part pays what is left less R500
-//      (all of it is held when R500 or less is left). The held amount is released to the family as one last payment once no
+//   4. nothing is held back (2.119.0, KEEP_BACK): the final part is everything collected, up to R15,000, less what was already paid, and
+//      the request is then paid. If less than that is paid (more came in meanwhile, or the bank has not shown all of it yet), the request
+//      stays open and the rest is paid in a next payment. From 2.20.1 to 2.118.0 R500 was held back when collection ended. A family with
+//      an amount held then still gets it: it is released as one last payment once no
 //      payment for that contribution has been undone or rejected for 7 days after collection ended: the held amount less anything
 //      undone since then, never less than R0. It goes through the same steps as a part, has no minimum, and is not one of the 3;
 //   5. collection ends when R15,000 is collected and confirmed, 7 days after the contribution opened, or when a full admin closes
@@ -26,8 +29,8 @@ import { rand } from './fmt.js';
 
 export const PART_MIN = 2000;
 export const MAX_PAYMENTS = 3;
-/** Held back when collection ends (2.20.1; before, R300 was kept back on every early part instead). Only ever at the end. */
-export const KEEP_BACK = 500;
+/** Held back when collection ends: nothing since 2.119.0 (the owner's decision of 29 December 2026; it was R500 since 2.20.1). The one place to put it back. */
+export const KEEP_BACK = 0;
 export const COLLECT_DAYS = 7;
 /** The held amount is released once no payment for the contribution was undone or rejected for this many days after collection ended. */
 export const HOLD_DAYS = 7;
@@ -70,15 +73,14 @@ export function endedAt({ end, closedAt, now = Date.now() }) {
 
 /**
  * What can be paid now, the one rule for the fill-in screen and for the server (checked when a part is filled in and again inside
- * the transaction that records it as paid). 2.20.1: nothing is kept back on an early part; R500 is held back from the final part.
- *   early part: can be paid now = min(limit, collected and confirmed) − already paid
- *   final part: can be paid now = min(limit, collected and confirmed) − already paid − R500 (held: R500, or all of it when less is left)
+ * the transaction that records it as paid). 2.119.0: nothing is held back, on an early part or the final one (KEEP_BACK, R0; it was R500).
+ *   can be paid now = min(limit, collected and confirmed) − already paid (the final part: less KEEP_BACK, or all of it when less is left)
  * collected: what members paid and an admin confirmed (or paid from money paid ahead). paid: already paid in parts. count: parts
  * already paid. ended: collection has ended (collectionEnded), so the next payment is the final part.
  * Returns { cap, paid, keep, room, final, next, min, can, finish, why }:
  *   keep: held back (the final part only). final: the next payment is the final part. room: the most it can be. min: its smallest
  *   amount. can: a payment can be filled in now. finish: collection ended and nothing is left for the final part (everything was
- *   paid in parts, or what is left is R500 or less and is all held): two admins finish it with no bank payment.
+ *   paid in parts): two admins finish it with no bank payment.
  *   why (when it cannot): 'max' (two parts were paid: the rest is the final part, when collection ends), 'small' (less than
  *   R2,000 can be paid now), 'held' (collection ended and what is left is all held), 'nothing' (nothing left to pay).
  */
@@ -150,7 +152,7 @@ export function partAmountError(amount, room) {
   if (!room.final && !room.release && a < PART_MIN) return `A part must be at least ${rand(PART_MIN)}. Only the final part can be smaller.`;
   if (a > room.room) {
     if (room.release) return `The release can be at most ${rand(room.room)}: ${rand(room.held)} was held back${room.more ? `, and ${rand(room.more)} more came in after collection ended` : ''}${room.undone ? `, less ${rand(room.undone)} undone since collection ended` : ''}.`;
-    return room.final ? `The final part can be at most ${rand(room.room)}: ${rand(room.cap)} was collected (up to the limit), ${rand(room.paid)} was already paid to the family, and ${rand(room.keep)} is held back for ${HOLD_DAYS} days in case a payment is undone.`
+    return room.final ? `The final part can be at most ${rand(room.room)}: ${rand(room.cap)} was collected (up to the limit), and ${rand(room.paid)} was already paid to the family.${room.keep > 0 ? ` ${rand(room.keep)} is held back for ${HOLD_DAYS} days in case a payment is undone.` : ''}`
       : `This part can be at most ${rand(room.room)}: ${rand(room.cap)} was collected (up to the limit), and ${rand(room.paid)} was already paid to the family.`;
   }
   return '';

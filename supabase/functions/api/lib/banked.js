@@ -10,7 +10,8 @@
 //   - a contribution paid from money paid ahead counts for the part of that credit that came from banked payments (the credit
 //     history, oldest money used first; an undo takes back its own payment's credit first, and what that had paid is then paid by
 //     the member's other money: creditUse). Credit with no payment behind it (a credit change, credit added by hand before 1.48.4) is not banked, unless (2.48.0) the bank line of a payment of the same member
-//     is that payment and the credit to the rand: the admin split one deposit in two (bankexplain.js).
+//     is that payment and the credit to the rand: the admin split one deposit in two (bankexplain.js), or (2.119.0) its own bank line is tied to
+//     it by two admins (bankLines.handTie, handTies below), as Bank vs app counts it already (bankgap.js).
 // Earlier parts are never stopped by this. To pay more anyway, a different full admin must approve it, with a reason (fixes.js
 // kind overBanked, adminPayoutBankedAsk). This file only reads; nothing about the money changes.
 import { isOwnBp } from './alone.js'; // 2.92.6: never your own membership (2.92.9: the alone setting never lifts these rules)
@@ -20,6 +21,7 @@ import { db } from './core.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { useBackOf } from './advance.js';
 import { lineRest } from './bankexplain.js';
+import { byHand } from './payhistory.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 
 const c2 = ledger.cents;
@@ -115,7 +117,8 @@ export function seenIn(payments, lineNos) {
 
 /**
  * Credit used for each contribution and how much of it came from banked money, from one member's whole credit history (oldest
- * first). seen: seenIn's function; hand: credit entries added by hand that a bank line proves (bankexplain.lineRest). Returns { [callId]: { used, banked } }.
+ * first). seen: seenIn's function; hand: credit entries added by hand that a bank line proves (bankexplain.lineRest); tied (2.119.0): those with a
+ * bank line of their own (tiedOf): entry => rands proven. Returns { [callId]: { used, banked } }.
  * The times on the lines do not always follow the order they were written: when a payment pays ahead and its credit pays an open
  * contribution at once, the "Used for" line has the time the payment reached the app, earlier than the "Paid … in advance" line.
  * So credit used before any money is there is owed, and the next money in pays that first (as if it had come first).
@@ -123,7 +126,7 @@ export function seenIn(payments, lineNos) {
  * owed again, and the member's other money pays it, oldest first, then the next money in. Before, a contribution first paid by a copy
  * stayed "not seen in the bank" for good, also when the real payment was seen. The same money is still counted once only.
  */
-export function creditUse(history, seen, hand = new Set()) {
+export function creditUse(history, seen, hand = new Set(), tied = new Map()) {
   const pot = [], owed = [], out = {};
   // An undo and what it gives back ("L-… owed again") have the same time, and are read in any order: the undo counts last.
   // 2.118.0: and of the two lines of moved help, the one that takes the money for the other family.
@@ -176,7 +179,10 @@ export function creditUse(history, seen, hand = new Set()) {
         if (back > 0.004) comeIn({ left: back, ref: '', banked: false });
         continue;
       }
-      comeIn({ left: a, ref, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(why)) });
+      // 2.119.0: tied to its own bank line, up to the tied amount. Proven by lineRest too: it is still one entry, counted once.
+      const sure = ref || stopped || hand.has(e) || BACK_LINE.test(why) ? 0 : Math.min(a, c2(tied.get(e)));
+      if (sure > 0) comeIn({ left: sure, ref, banked: true });
+      if (a - sure > 0.004) comeIn({ left: c2(a - sure), ref, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(why)) });
       // A use given back (owed again, or a gift taken back, before an undo): the undo does not take it a second time.
       let gone = a;
       for (const s of (spent[useBackOf(why) || (help ? helpKey(help[1]) : '')] || []).slice().reverse()) {
@@ -207,13 +213,27 @@ export function creditUse(history, seen, hand = new Set()) {
 }
 
 /**
+ * 2.119.0: this member's credit entries added by hand whose own bank line is tied to them (pure). handTies: { [ledger entry id]: { bp, amount } }
+ * (bankEvidence). Returns Map(the entry, the same object => rands proven). Each tie is used for one entry only.
+ */
+export function tiedOf(m, handTies) {
+  const out = new Map(), used = new Set();
+  for (const e of (m && m.creditLog) || []) {
+    const id = byHand(e) && !useBackOf(String(e.reason || '')) ? ledger.creditEntryId(m.bp, rules.toMs(e.at)) : '', t = id && (handTies || {})[id];
+    if (!t || t.bp !== m.bp || !(c2(t.amount) > 0) || used.has(id)) continue;
+    used.add(id); out.set(e, c2(t.amount));
+  }
+  return out;
+}
+
+/**
  * How much of one contribution's money was seen in the bank (pure: tested with made-up data).
  *   callId, amount: the contribution and what each member pays   members: the members counted for it (calls[callId] set), each with
  *   creditLog as the whole credit history   payments: every payment (any status)   lineNos: Set of payment numbers a bank line points at
- * lines: the statement lines, for credit added by hand (2.48.0).
+ * lines: the statement lines, for credit added by hand (2.48.0). handTies: credit added by hand tied to its own bank line (2.119.0, tiedOf).
  * Returns { collected, banked, notSeen, cash, members, unseen: [payment numbers with no bank line yet], noPayment: n }.
  */
-export function bankedFor({ callId, amount, members, payments, lineNos, lines = [] }) {
+export function bankedFor({ callId, amount, members, payments, lineNos, lines = [], handTies = {} }) {
   const amt = c2(amount), seen = seenIn(payments, lineNos), { hand } = lineRest({ lines, payments: payments || [], members: (members || []).filter(Boolean) });
   const conf = new Map();
   for (const p of payments || []) if (p && p.status === 'confirmed') (conf.get(p.bp) || conf.set(p.bp, []).get(p.bp)).push(p);
@@ -227,7 +247,7 @@ export function bankedFor({ callId, amount, members, payments, lineNos, lines = 
     const how = m.calls[callId];
     let got = 0;
     if (how === 'credit') {
-      const u = creditUse(m.creditLog, seen, hand)[callId] || { used: 0, banked: 0 };
+      const u = creditUse(m.creditLog, seen, hand, tiedOf(m, handTies))[callId] || { used: 0, banked: 0 };
       const before = Math.max(0, c2(amt - u.used)); // a part paid by a payment before credit finished it (partBeforeCredit)
       const partSeen = towards.length > 0 && towards.every((p) => seen(p.no));
       got = c2(Math.min(amt, u.banked + (partSeen ? before : 0)));
@@ -251,16 +271,33 @@ export function bankLineNos(deposits, lines) {
   return s;
 }
 
+/**
+ * 2.119.0: the money added by hand whose own bank line two admins tied to it: { [ledger entry id]: { bp, amount } }. private/handTies says which
+ * lines (one small document), and each of those lines must still say the same: a tie put back leaves both in one save, so it stops counting
+ * at once. Never more than the line's own money. Other money in matched to its line (oth-…, othermatch.js) is not credit, so it is left out.
+ */
+async function handTiesOf(sid) {
+  const ties = ((await db().doc(`societies/${sid}/private/handTies`).get()).data() || {}).ties || {};
+  const list = Object.entries(ties).filter(([id, t]) => /^crd-/.test(id) && t && t.key), out = {};
+  if (!list.length) return out;
+  const lines = (await db().getAll(...list.map(([, t]) => db().doc(`societies/${sid}/bankLines/${t.key}`)))).map((d) => d.data() || {});
+  list.forEach(([id], i) => {
+    const l = lines[i], h = l.handTie;
+    if (h && h.entry === id && h.bp) out[id] = { bp: h.bp, amount: Math.min(c2(h.amount), c2(l.in)) };
+  });
+  return out;
+}
+
 /** What bankedFor needs that does not change in a transaction: payments, bank lines and the credit history (read whole). */
 export async function bankEvidence(sid) {
   const all = (c, key) => ledger.allData(db().collection(`societies/${sid}/${c}`), key, c);
-  const [payments, deposits, lines, credits] = await Promise.all([all('payments', 'no'), all('deposits', 'id'), all('statementLines', 'key'), readCredits(sid)]);
-  return { payments, lineNos: bankLineNos(deposits, lines), lines, credits };
+  const [payments, deposits, lines, credits, handTies] = await Promise.all([all('payments', 'no'), all('deposits', 'id'), all('statementLines', 'key'), readCredits(sid), handTiesOf(sid)]);
+  return { payments, lineNos: bankLineNos(deposits, lines), lines, credits, handTies };
 }
 
 /** bankedFor for a contribution, with the counted members (read in the caller's transaction when it has one). */
 export function bankedWith(ev, { callId, amount, members }) {
-  return bankedFor({ callId, amount, members: withFullCredit(members, ev.credits), payments: ev.payments, lineNos: ev.lineNos, lines: ev.lines });
+  return bankedFor({ callId, amount, members: withFullCredit(members, ev.credits), payments: ev.payments, lineNos: ev.lineNos, lines: ev.lines, handTies: ev.handTies });
 }
 
 /** The words for an admin when a payout would be more than the money banked (the paid step refuses with them). */

@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.119.0] - 2026-12-29
+
+**Nothing is held back from a family any more** (the owner's decision of 29 December 2026), and money an admin added by hand counts as seen in the bank once its own bank line is tied to it.
+
+### Changed
+- **The last payment to a family is everything that is left**: what was collected, up to R15,000, less what was already paid. Before, R500 was held back for 7 days. The request is then paid and closed. This is for
+  every family from now on. The approvals, the bank's proof and the limit of the money seen in the bank stay exactly as they were.
+- **A last payment for less than what is left no longer closes the request.** This happens when more money came in after it was filled in, or when it was filled in for less because not all the money was seen in
+  the bank yet. It is saved as one more part, the page says how much is still to pay, and the rest can be paid at once.
+- While Help to finish is still open for a family and not full, its last payment waits, as the held R500 did before. The page says so before anything is filled in. An admin can stop the help to pay sooner.
+- An amount that was held back before this version is still released to the family as before, 7 days after collection ended.
+
+### Fixed
+- **Money added by hand counts as seen in the bank when its bank line is tied to it** ("Join to money added by hand"). Before, the line was tied but the money still showed as "not seen in the bank", so a family's last
+  payment could be stopped for money that is there. It counts up to the amount of the line, once, and only while the tie is there. No money moves.
+
 ## [2.118.0] - 2026-12-29
 
 **Move help from another family** (the owner's decision of 29 December 2026). Members gave Help to finish to two families. A small equal part of what each helper gave one of them can now go to the other, which

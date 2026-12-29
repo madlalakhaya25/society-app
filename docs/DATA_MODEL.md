@@ -35,7 +35,7 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   requests/{requestNo}               Support requests (claims): keyedByEmail (the admin who reported it for the member; they never approve it), idKind ('other' passport or permit, 'none'; none for a South African ID number), certNo, idPep (2.29.0; idHash on requests approved before)/idLast4, firstApproval { by, email, at, reason, warns, ... } while a second admin must approve (any ✗; 2.7.0), approvedBy, secondApprovalBy, payout
                                      (the one waiting payment: version, part, final, release, held, keep, ask, accountChange, callCheck; 2.20.0), parts
                                      [{ n, final, release, amount, keep, account, bankRef, approvals, proof, paidBy, paidAt, ... }] and paidSoFar (paid
-                                     in parts, 2.20.0), heldBack { amount, from, at, finalPart, cap, released { amount, part, at, by } } (2.20.1: R500; 2.48.0: the last part is everything collected up to R15,000 less what was paid
+                                     in parts, 2.20.0), heldBack { amount, from, at, finalPart, cap, released { amount, part, at, by } } (2.20.1 to 2.118.0 only, nothing new is held since 2.119.0: R500; 2.48.0: the last part is everything collected up to R15,000 less what was paid
                                      held back from the final part, from when collection ended, until released as one last part; the request stays
                                      approved until then; also on calls/{callId}),
                                      payoutVersion, partsStop { stopped, ask, last, history }, finishAsk, bankLetter { file, hash, at, by, changedAt,
@@ -481,6 +481,11 @@ chose 6 months on 24 Dec 2026.
   (`creditUse`), so it counts once that money is seen. Earlier parts are not checked. More needs a second full admin and a reason, for that
   version of the payout only (`payout.bankedOk { version, banked, collected, askedBy, approvedBy, reason, at }`); the part keeps
   `banked { banked, collected, over?, approvedBy?, reason? }`.
+- Money added by hand and the bank (2.119.0, banked.js `handTiesOf`, `tiedOf`): a credit entry an admin added by hand counts as seen in the bank up to
+  the amount of the bank line tied to it, when `private/handTies` and `bankLines.handTie` agree. One entry for each tie, and never an entry that is
+  already proven another way. Nothing new is saved.
+- The last payment (2.119.0): nothing is held back (`parts.KEEP_BACK` 0). When it is less than all that can be paid by then, it is saved with
+  `final: false`, the request stays approved, and `paidAmount` (the thank-you) waits for the next payment.
 - Helper beads (2.112.0, boost.js `helperMonths`): nothing new is saved. `memberBoost` op 'see' also answers `beads: ['2026-12', …]`: the `month` of each `boosts/{no}` that has a gift of this member
   (`gifts[bp]`; since 2.118.0 one they gave themselves, not only help moved there), one each, not when `callStopped`. Only their own months; `boosts/` itself stays unreadable to every page.
 - One request, one contribution (2.29.0): the final approval is one transaction; a request set back and approved again keeps its

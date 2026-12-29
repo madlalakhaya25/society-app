@@ -426,7 +426,7 @@ const PAY_ACTIONS = {
   adminRoster: async (x) => { const r = await actions.adminRoster(x); if (x.op === 'calls' && r.calls && r.calls['L-0007']) r.calls['L-0007'] = { ...r.calls['L-0007'], collected: 200, open: false, openedMs: Date.now() - 8 * 864e5 }; return r; },
   adminPayoutPrepare: (d) => { docs[REQ6] = { ...docs[REQ6], payout: { version: 1, part: 1, final: true, amount: d.amount, paidTo: d.paidTo, account: d.account, preparedBy: ADMINS[me], preparedByEmail: me, preparedAt: at(0), approvals: [] } }; return { ok: true }; },
   adminPayoutApprove: () => { const x = docs[REQ6]; x.payout.approvals.push({ name: ADMINS[me], email: me, at: at(0), version: 1 }); return { ok: true, agreed: x.payout.approvals.length > 1 }; },
-  adminPayoutPaid: (d) => { const { payout: y, ...x } = docs[REQ6]; docs[REQ6] = { ...x, parts: [{ n: 1, amount: y.amount, final: true, paidAt: at(0), paidBy: ADMINS[me], bankRef: d.bankRef }], heldBack: { amount: 500, from: Date.now() } }; return { ok: true, part: 1, final: true, held: 500 }; },
+  adminPayoutPaid: (d) => { const { payout: y, ...x } = docs[REQ6]; docs[REQ6] = { ...x, parts: [{ n: 1, amount: y.amount, final: true, paidAt: at(0), paidBy: ADMINS[me], bankRef: d.bankRef }], status: 'paid', paidAmount: y.amount, paidAt: at(0) }; return { ok: true, part: 1, final: true, held: 0, rest: 0 }; },
 };
 /* ---- 23 Dec 2026: approve a death, names that differ, leaving and coming back, the main member dies (made up; one block) ---- */
 /** A made-up death certificate, as a picture (what "View death certificate" opens). */
@@ -754,7 +754,7 @@ const ADMIN = {
   'a-payout': { title: 'Pay a family', me: 'two@example.com', docs: PAY_DOCS, actions: PAY_ACTIONS, run: async (d) => {
     const open = async () => { await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="topay"]'); if (!(await d.pg.$('[data-fold="r:C-0006"][open]'))) await d.tap('#app summary:has-text("C-0006")'); };
     await d.say('Tap Money, then Families to pay. Open the approved request.', 2600); await open();
-    await d.see('.ppbox'); await d.say('It shows what can be paid now. R500 is held back from the final part.', 3000);
+    await d.see('.ppbox'); await d.say('It shows what can be paid now. The final part is everything left: nothing is held back.', 3000);
     await d.see('#pa0, [id^="pa"][inputmode]'); await d.type('[id^="pk"]', 'Sample 1234567890'); await d.see('#pa0, [id^="pa"][inputmode]');
     await d.say('Fill in the amount and the bank account. No bank letter? Phone the family to check it.', 3600);
     await d.tap('[data-pp]'); await d.wait(500); await d.twice('[data-pap]'); await d.wait(500);
@@ -763,7 +763,7 @@ const ADMIN = {
     await d.twice('[data-pap]'); await d.wait(500); await d.scroll('[data-ppd]'); await d.type('[id^="br"]', 'BP L-0007 P1');
     await d.say('A different full admin than the one who filled it in pays at the bank, and types the reference.', 4000);
     await d.twice('[data-ppd]'); await d.wait(800); await open(); await d.see('.pparts');
-    await d.say('Last, add the bank\'s proof. The held money is paid the same way, once 7 days pass after collection ends with no payment undone.', 5200);
+    await d.say('Last, add the bank\'s proof. The family is fully paid now.', 5200);
     await d.end('Never fill in, approve or pay for your own family.');
   } },
   'a-fix': { title: 'Lines on the wrong payment', me: 'two@example.com', docs: () => { sentFix = false; return { ...NO_FIXES, [`${P}/fixes/F-0015`]: undefined }; }, actions: FIX_ACTIONS, run: async (d) => {

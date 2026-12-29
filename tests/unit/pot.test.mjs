@@ -42,7 +42,7 @@ test('late contributions repay the pot first, then the family gets more, up to t
   assert.deepStrictEqual([f(12000), f(12375), f(12750), f(13500), f(16000)], [12750, 12750, 12750, 13500, 15000]);
   assert.strictEqual(f(11850), 12600, 'undone money is off the family amount');
   assert.strictEqual(familyMoney({ collected: 16000, limit }), 16000, 'no help: as before');
-  assert.deepStrictEqual([partRoom({ collected: f(12000), limit, ended: true }).room, releaseRoom({ collected: f(12375), limit, paid: 12250, held: 500 }).amount], [12250, 500]);
+  assert.deepStrictEqual([partRoom({ collected: f(12000), limit, ended: true }).room, releaseRoom({ collected: f(12375), limit, paid: 12250, held: 500 }).amount], [12750, 500]);
 });
 
 test('only R5 left over after everything the payment pays counts, and only while confirmed', () => {
@@ -82,9 +82,9 @@ test('help for a family: worked out by the server, once, before the payment; the
   assert.deepStrictEqual([(await see()).balance, (await see()).can], [788, {}], 'below R1,000 it gives nothing more');
   await assert.rejects(adminPot(admin({ op: 'add', no: 'C-0002' })), /already has help/);
   await assert.rejects(adminPot(admin({ op: 'add', no: 'C-0003' })), /opens at R1,000/);
-  // The payment: R12,000 collected + R787, less the R500 held back.
-  await assert.rejects(adminPayoutPrepare(admin({ no: 'C-0002', amount: 12288, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' })), /at most R12,287/);
-  await adminPayoutPrepare(admin({ no: 'C-0002', amount: 12287, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' }));
+  // The payment: R12,000 collected + R787 (2.119.0: nothing is held back).
+  await assert.rejects(adminPayoutPrepare(admin({ no: 'C-0002', amount: 12788, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' })), /at most R12,787/);
+  await adminPayoutPrepare(admin({ no: 'C-0002', amount: 12787, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' }));
   // Five late contributions repay R375 of it.
   pay('L-0002', 161, 165);
   assert.strictEqual((await see()).balance, 1163);

@@ -20,7 +20,7 @@ test.before(async () => {
     [`societies/${SID}/admins/${E.b}`]: { email: E.b, name: 'Admin B', role: 'full' },
     [`societies/${SID}/admins/${E.c}`]: { email: E.c, name: 'Admin C', role: 'full' },
     [`societies/${SID}/admins/${E.d}`]: { email: E.d, name: 'Admin D', role: 'limited' },
-    // Three members paid L-0001: R2,250 collected, but the limit here is R2,000 (2.20.1: R500 of it is held back at the end).
+    // Three members paid L-0001: R2,250 collected, but the limit here is R2,000 (2.119.0: nothing is held back at the end).
     [`societies/${SID}/members/BP-0001`]: member(1), [`societies/${SID}/members/BP-0002`]: member(2), [`societies/${SID}/members/BP-0003`]: member(3),
     [`societies/${SID}/calls/L-0001`]: { id: 'L-0001', amount: 750, open: true, person: 'Late Person', requestNo: 'C-0001', openedAt: new Date('2026-11-27') },
     [`societies/${SID}/requests/C-0001`]: { no: 'C-0001', bp: 'BP-0001', person: 'Late Person', status: 'approved', callId: 'L-0001', approvedBy: 'Admin A', approvedByEmail: E.a },
@@ -42,14 +42,14 @@ test('only the owner chooses the approvers: 2 to 5 full admins', async () => {
 test('filling in a payout: approved requests only, what was collected up to the limit, name and account needed', async () => {
   assert.match(await errOf(D.call('adminPayoutPrepare', { ...PAY, amount: 1500, paidTo: 'Member One', account: 'Bank 12345678' })), /full admins/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { sid: SID, no: 'C-0002', amount: 1500, paidTo: 'Member One', account: 'Bank 12345678' })), /approved request/);
-  assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 1501, paidTo: 'Member One', account: 'Bank 12345678' })), /at most R1,500: R2,000 was collected \(up to the limit\), R0 was already paid to the family, and R500 is held back/);
+  assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 2001, paidTo: 'Member One', account: 'Bank 12345678' })), /at most R2,000: R2,000 was collected \(up to the limit\), and R0 was already paid to the family\.$/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 99.5, paidTo: 'Member One', account: 'Bank 12345678' })), /whole rands/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 1500, paidTo: '', account: 'Bank 12345678' })), /name of the person/);
   assert.match(await errOf(A.call('adminPayoutPrepare', { ...PAY, amount: 1500, paidTo: 'Member One', account: '' })), /account number/);
   const { version } = await A.call('adminPayoutPrepare', { ...PAY, amount: 1400, paidTo: 'Member One', account: 'Bank 12345678' });
   assert.strictEqual(version, 1);
   const p = (await readDoc(`societies/${SID}/requests/C-0001`)).payout;
-  assert.deepStrictEqual([p.amount, p.paidTo, p.collected, p.contributors, p.approvals.length, p.keep], [1400, 'Member One', 2250, 3, 0, 500]);
+  assert.deepStrictEqual([p.amount, p.paidTo, p.collected, p.contributors, p.approvals.length, p.keep], [1400, 'Member One', 2250, 3, 0, 0]);
 });
 
 test('2 of the 3 approvers are enough (2.42.0); changing the payout starts again; nobody records it as paid before that', async () => {
@@ -90,13 +90,14 @@ test('recording the payment: bank reference needed; paid, in the ledger, and not
   assert.match(await errOf(B.call('adminPayoutPaid', { ...PAY, bankRef: 'CAPITEC PAY 77' })), /Admin B filled in this payout, so a different full admin/);
   await A.call('adminPayoutPaid', { ...PAY, bankRef: 'CAPITEC PAY 77' });
   const r = await readDoc(`societies/${SID}/requests/C-0001`);
-  // 2.20.1: R500 is held back, so the request stays approved until it is released; what was paid is on the part.
+  // 2.119.0: R500 is still to pay (it was filled in for less), so the request stays approved; what was paid is on the part.
   const p1 = r.parts[0];
-  assert.deepStrictEqual([r.status, r.paidSoFar, p1.amount, p1.paidTo, p1.bankRef, p1.paidBy, r.heldBack.amount], ['approved', 1500, 1500, 'Member One', 'CAPITEC PAY 77', 'Admin A', 500]);
-  // 2.20.0: paying everything at once is the final part (part 1), with its own ledger line.
+  assert.deepStrictEqual([r.status, r.paidSoFar, p1.amount, p1.paidTo, p1.bankRef, p1.paidBy, p1.final, r.heldBack], ['approved', 1500, 1500, 'Member One', 'CAPITEC PAY 77', 'Admin A', false, undefined]);
+  // 2.20.0: each part has its own ledger line.
   const e = await readDoc(`societies/${SID}/ledger/out-C-0001-p1`);
   assert.deepStrictEqual([e.dir, e.amount, e.callId], ['out', 1500, 'L-0001']);
-  assert.strictEqual((await readDoc(`societies/${SID}/calls/L-0001`)).paidAmount, 1500);
+  const c1 = await readDoc(`societies/${SID}/calls/L-0001`);
+  assert.deepStrictEqual([c1.paidSoFar, c1.paidAmount], [1500, undefined], 'the thank-you waits for the last payment');
   assert.match(await errOf(B.call('adminPayoutPaid', { ...PAY, bankRef: 'AGAIN' })), /no payout to record/);
   assert.match(await errOf(B.call('adminPayoutPrepare', { ...PAY, amount: 10, paidTo: 'Member One', account: 'Bank 12345678' })), /proof must be uploaded/);
   assert.match(await errOf(A.call('adminUpdateRequest', { ...PAY, status: 'disputed' })), /stays approved/);
@@ -111,7 +112,7 @@ test('an approver who is taken off the list no longer counts, and the payout wai
     [`societies/${SID}/requests/C-0003`]: { no: 'C-0003', bp: 'BP-0003', person: 'Second Person', status: 'approved', callId: 'L-0002', approvedBy: 'Admin A', approvedByEmail: E.a },
   }, true);
   const P3 = { sid: SID, no: 'C-0003' };
-  const { version } = await A.call('adminPayoutPrepare', { ...P3, amount: 250, paidTo: 'Member Three', account: 'Bank 87654321' }); // R750 less R500 held
+  const { version } = await A.call('adminPayoutPrepare', { ...P3, amount: 750, paidTo: 'Member Three', account: 'Bank 87654321' }); // everything collected
   await A.call('adminPayoutApprove', { ...P3, version });
   await B.call('adminPayoutApprove', { ...P3, version });
   // A change to the approvers waits 48 hours (shown at the top of To do), and payouts are paused meanwhile.
@@ -129,7 +130,7 @@ test('an approver who is taken off the list no longer counts, and the payout wai
   await bankIt(SID, 'L-0002', { bps: ['BP-0003'], amount: 750 });
   await B.call('adminPayoutPaid', { ...P3, bankRef: 'PAY 3' });
   const r3 = await readDoc(`societies/${SID}/requests/C-0003`);
-  assert.deepStrictEqual([r3.status, r3.paidSoFar, r3.heldBack.amount], ['approved', 250, 500]);
+  assert.deepStrictEqual([r3.status, r3.paidAmount, r3.parts[0].final, r3.heldBack], ['paid', 750, true, undefined]);
 });
 
 test('paying through an admin: the society pays the admin the amount plus bank fees, then the proof is added', async () => {
@@ -149,7 +150,7 @@ test('paying through an admin: the society pays the admin the amount plus bank f
   await bankIt(SID, 'L-0003', { bps: ['BP-0002'], amount: 750 });
   await B.call('adminPayoutPaid', { ...P4, bankRef: 'PAY TO ADMIN C' });
   const r = await readDoc(`societies/${SID}/requests/C-0004`);
-  assert.deepStrictEqual([r.status, r.paidSoFar, r.parts[0].fee, r.parts[0].via.name, r.heldBack.amount], ['approved', 250, 50, 'Admin C', 500]);
+  assert.deepStrictEqual([r.status, r.paidSoFar, r.parts[0].fee, r.parts[0].via.name], ['approved', 250, 50, 'Admin C']);
   assert.strictEqual((await readDoc(`societies/${SID}/ledger/out-C-0004-p1`)).amount, 250);
   const fee = await readDoc(`societies/${SID}/ledger/out-C-0004-p1-fee`);
   assert.deepStrictEqual([fee.dir, fee.amount, fee.kind], ['out', 50, 'payout']);
