@@ -12,6 +12,7 @@
 import { cents, rands, lineInGroup } from './banklines.js';
 import * as codes from './codes.js';
 import { pairedWords } from './pairwords.js';
+import { otherNoOf } from './othermatch.js'; // 2.117.0
 
 /** The most members one bank line is split across, and the most bank lines in one payment (as tiematch MAX_GROUP). */
 export const MAX_SPLIT = 8;
@@ -67,6 +68,8 @@ export function cleanGroup(lines, amount = null) {
 export function lineBusy({ tie = null, deposits = [], status = new Map(), line = null } = {}) {
   const live = (nos) => nos.filter((n) => ['confirmed', 'to-check'].includes(status.get(n)));
   // 2.85.0: a line tied to money paid ahead added by hand (tieHandMoney) is that money.
+  const other = otherNoOf(((line || {}).handTie || {}).entry); // 2.117.0: matched to other money in
+  if (other) return `This bank line is matched to other money in ${other}, so it is already counted. If that is wrong, a super admin takes the match off (Undo ${other} in the Money ledger).`;
   if (line && line.handTie && line.handTie.entry) return 'This bank line is tied to money paid ahead that an admin added by hand, so it is already counted. If that is wrong, a super admin unties it in Bank and app.';
   if (tie) {
     const nos = (tie.payNos || []).map(String);

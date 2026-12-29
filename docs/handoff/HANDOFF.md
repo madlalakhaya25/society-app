@@ -31,6 +31,8 @@ and paying a family (`web/admin/paystages.js`, a bead that fills half with the f
 2.117.0 (approved by the owner, 29 Dec 2026), for super admins: "Reverse a payment" also takes an old payment that was only the joining fee (`reverse.js`, `oldFee`: off unless a person asks). **Claude's proposals
 may not use it**: `undoCounted` still refuses such a payment. The box says which payment it is and warns when its money is in the bank. A hold's start is right again after a payment undone by mistake is brought
 back (`rules.holdSplit`, at the confirm and in the hold check). To do after it is live: look in the activity log for "Support hold date put right"; a hold the app was not certain of stays as it was.
+Also in 2.117.0, "Match it to its bank line" (`othermatch.js`, `adminothermatch.js`; the kinds `joinHand` and `untieHand`): other money in recorded by hand and its bank line, shown once on each side. To do after it is
+live: a full admin asks for the one old R65 entry in Bank and app, and a different full admin approves.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**

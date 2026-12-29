@@ -4,7 +4,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [2.117.0] - 2026-12-29
 
-**Reversing a payment, and what a mistaken reverse leaves behind.** Three small things for super admins, approved by the owner on 29 December 2026. No new page, and nothing members read.
+**Reversing a payment, and what a mistaken reverse leaves behind.** Three small things for super admins, approved by the owner on 29 December 2026, and one for full admins in Bank and app. No new page, and nothing members read.
 
 ### Added
 - **"Reverse a payment" works for an old payment that was only the joining fee.** A payment confirmed before the app kept where its money went could only be put right by hand. Now a super admin can ask
@@ -12,6 +12,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   other old payment that cannot be worked out for certain still stays by hand, and Claude's own proposals may not use this.
 - **The reverse box says which payment it is**, first and in bold: its number, amount and paid date. When a bank line is tied to it, it warns: "This money is in the bank", with the date and amount of the
   line (never its words) and "If you meant another payment, choose it above". The admin can still go on.
+- **"Match it to its bank line"** in Bank and app, on other money in that an admin recorded by hand. Such an entry and its own bank line showed once on each side ("not recorded" and "not seen in the bank"),
+  and nothing in the app could put that right; money out could already be matched. The box lists the free bank lines of exactly the same amount, 3 days or less from its day. Any full admin asks and a different
+  full admin approves. Only the link is saved: no money moves. A super admin can ask to take the match off again, with "Undo" on the entry in the Money ledger;
+  a different full admin approves that too.
 
 ### Fixed
 - **A hold's start date is right again after a payment undone by mistake is brought back.** While a member was on hold for another contribution, the undo made one hold of the two, from the earlier date, and
@@ -23,6 +27,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - The two holds are only taken apart when it is certain: everything the first one was for is paid by confirmed payments, nothing else late is owed, and the first hold ended before the second one began.
   Otherwise nothing changes. The 72 hours after the first hold still count.
 - Reversing only the joining fee never puts a hold on or lifts one: a hold for a contribution stays as it is, with its date.
+- A bank line is matched to other money in only while it is free: not tied, noted, parked, suggested, moved, in a deposit, or waiting in another ask or proposal. It is checked again when it is approved. Never in a
+  closed month, never by Claude, and the approver is told when the line names a member. The entry cannot be undone while it is matched.
 
 ## [2.116.0] - 2026-12-28
 

@@ -31,6 +31,7 @@ import { lineRest } from './bankexplain.js';
 import { creditsCol, lineKey as creditKey } from './credits.js';
 import { depositId, handTied } from './banklines.js';
 import { rand } from './fmt.js';
+import { tiedTo } from './othermatch.js'; // 2.117.0: a line may also be other money in (M-…)
 
 const S = (sid) => `societies/${sid}`;
 const ref = (sid, path) => db().doc(`${S(sid)}/${path}`);
@@ -381,7 +382,7 @@ export const adminUntieHand = onCall(async (req) => {
   const copy = B.copyTieUntie(tie, await copyProp(sid, tie), Date.now());
   if (copy.stop) fail(copy.stop);
   return askFix(sid, admin, { kind: UNTIE_KIND, data: { key: k, entry: tie.entry }, key: k, bp: tie.bp, reason,
-    summary: `Untie bank line ${short(k)} (${line.d}, ${rand(line.in)}) from ${tie.bp}'s ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop || tie.fix ? ` (${tie.prop || tie.fix})` : ''}.${copy.warn ? ` ${copy.warn}.` : ''} No money moves; the line is free again` });
+    summary: `Untie bank line ${short(k)} (${line.d}, ${rand(line.in)}) from ${tiedTo(tie)}${tie.prop || tie.fix ? ` (${tie.prop || tie.fix})` : ''}.${copy.warn ? ` ${copy.warn}.` : ''} No money moves; the line is free again` });
 });
 
 /** The removeCopy proposal whose removed copy left this tie (handTie.copy), or null. tx: read in that save. */
@@ -410,7 +411,7 @@ async function untieHand(sid, admin, society, d) {
     tx.update(ref(sid, `bankLines/${key}`), { handTie: null,
       handTiedBefore: (line.handTiedBefore || []).concat([{ ...tie, fix: admin.fix || '', backBy: admin.askedBy || admin.name, approvedBy: admin.approvedBy || '', backAt: at }]).slice(-5) });
     tx.set(handRef(sid), { ...(ht.data() || {}), ties });
-    log(sid, admin, 'Bank line untied from money added by hand', `${admin.fix || ''} bank line ${short(key)} ${line.d} ${rand(line.in)}: ${tie.bp} ${rand(tie.amount)} added by hand on ${tie.day}${tie.prop ? ` (tied by ${tie.prop})` : ''}. The line is free again${tie.copy ? `; ${tie.copy}, a removed copy, stays withdrawn` : ''}. No money moved`.trim(), tx);
+    log(sid, admin, 'Bank line untied from money added by hand', `${admin.fix || ''} bank line ${short(key)} ${line.d} ${rand(line.in)}: ${tiedTo(tie)}${tie.prop ? ` (tied by ${tie.prop})` : ''}. The line is free again${tie.copy ? `; ${tie.copy}, a removed copy, stays withdrawn` : ''}. No money moved`.trim(), tx);
     return { ok: true, key, done: true };
   });
 }

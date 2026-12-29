@@ -32,8 +32,16 @@ export async function bankTieNow(sid, o) {
   return bankTie(o.no, mo.inLedger(lines, { others, payouts: mo.payoutsOf(requests) }), new Map(lines.map((l) => [l.key, l])));
 }
 
+/** 2.117.0: the saved bank line this other money in is matched to (othermatch.js), or ''. t: a transaction, or null. */
+async function matchedLine(sid, no, t = null) {
+  const r = db().doc(`${S(sid)}/private/handTies`), x = (await (t ? t.get(r) : r.get())).data();
+  return (((x || {}).ties || {})[ledger.otherEntryId(no)] || {}).key || '';
+}
+const MATCHED = (no) => `${no} is matched to its bank line. A super admin takes the match off first (Undo ${no} in the Money ledger), then it can be undone.`;
+
 /**
  * Full admins (people): ask a second admin to undo confirmed other money. Returns askFix's answer ({ ok, waiting, no, note }).
+ * 2.117.0: matched to its bank line: the match is taken off first (dry says so: matched, the line's key).
  * dry: true only checks and returns { ok, dry, bank } (bank: the bank lines it explains, said in the ask box, or ''); nothing is kept.
  */
 export const adminOtherUndo = onCall(async (req) => {
@@ -44,6 +52,9 @@ export const adminOtherUndo = onCall(async (req) => {
   const o = os.data();
   const block = undoOtherBlock(o, es.exists ? es.data() : null);
   if (block) fail(block);
+  const matched = await matchedLine(sid, n);
+  if (matched && dry) return { ok: true, dry: true, bank: '', matched };
+  if (matched) fail(MATCHED(n));
   const tie = await bankTieNow(sid, o), stop = bankBlock(n, tie, rand);
   if (stop) fail(stop);
   const bank = bankNote(tie, rand);
@@ -70,6 +81,7 @@ async function undoOther(sid, who, society, d) {
     // A correction made in Bank and fixes meanwhile (its first entry), or this undo made already: never twice.
     if (fs.exists) fail(`${n} was corrected in Bank and app. Put it right there, so its bank line and its corrections stay together.`);
     if (us.exists) fail(`${n} was already undone.`);
+    if (await matchedLine(sid, n, tx)) fail(MATCHED(n)); // 2.117.0
     fixOnce(tx, sid, who);
     const at = new Date(), byEmail = who.approvedByEmail || who.email;
     // 2.89.0: kept as alone only when a super admin approved their own ask while the setting is on (a rule was really lifted).
