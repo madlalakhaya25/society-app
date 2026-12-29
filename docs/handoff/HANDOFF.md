@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **29 Dec 2026**. Live: **2.120.1** since 29 December 2026 (api function version 350). **2.121.0 is a pull request, not merged:** it must be live before the other family's "Final early payment" is recorded.
+Last updated: **29 Dec 2026**, evening. Live: **2.121.0** since 29 December 2026 (api function version 351). No release is in progress.
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -47,10 +47,12 @@ A mother-tongue reader for the new sentence.
 the rest stays with the society fund, also what late members pay. One gift before that payment: the rule above, for all of it. It is refused when the help changed after it was asked.
 Also 2.121.0 (asked for by the owner): `banked.creditUse` follows the same money through corrections made by hand (early help, a use put back, credit taken off and given back, a part paid first), so money that is on the
 statement counts for a family's payment.
-**To do now, in this order:** (1) the first family's payment is filled in and waits for its approvals and for "Pay more than banked" (phone them first to confirm the account; look again after 2.121.0 is live: it may not be needed); (2) 2.121.0 live; (3) "Final early
-payment" for the other family (always two people; the family was told by voice note); (4) approve the waiting death reports, one at a time.
+**Done on 29 Dec 2026:** both families have had their last payment (one R15,000; the other closed at what it had received, and its helpers got their help back). Both contributions are closed;
+members who have not paid still owe them (where that money goes: section 2). A thank-you post for the first family is ready and checked.
+**To do now:** approve the waiting death reports, one at a time, in the order they came in: one new contribution, then wait for its 5 days. Look for stops (hold, 72 hours, waiting period, names) just before each one.
 2.120.1 (live): "view as member" shows all of the member's page. The page's list of calls and the server's are both `VIEW_CALLS` (`backend.js`, `lib/app.js`); a unit test keeps them the same.
-Bank check, 29 Dec 2026: the bank side passes (R5); the app side is R365 and waits for an admin's slip search.
+Bank check, 29 Dec 2026, evening: the bank side passes (R5); the app side is R300 and waits for members' slips. Left: two old joining fees with no bank line, the joining fees group (three fees more than its
+deposits cover) and a few small differences. To fix later: "Bank sides" and "payment seen in the bank" hit the database time limit three times on 29 Dec (`adminBankSides`, `adminPayoutBanked`).
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. Checked again after it: every line of it is recorded or explained, but one cash deposit with no name. What is left: cash deposits with no name (park them with a note), a few old joining fees with no
 bank line (ask for the slip, else reverse them), and the joining fees group, which has three fees more than its deposits cover. Do not close the month while deposits are parked.
@@ -64,7 +66,7 @@ bank line (ask for the slip, else reverse them), and the joining fees group, whi
   27 Dec 2026: "an Actions budget is preventing further use"). Set a small Actions budget first (GitHub, Settings, Billing and licensing). Never merge around it: the server would update
   and the sites would not.
 - For now only super admins confirm payments, once the switch is on; the owner names one deputy (**never write who in the repo**).
-- Two death reports wait for R15,000, agreed with both families. The others come after that, one at a time.
+- One death at a time: the next report is approved only when the contribution before it has had its 5 days.
 - Every Help to finish row says which family, on both sites (2.105.0).
 - `adminNames` stays exactly as it is, for good.
 - No cash was ever handed to an admin: "Cash to an admin" was the word of the first versions for a deposit or an EFT. So such a payment
@@ -142,7 +144,7 @@ Every version with what changed, why and the security reviews: `CHANGELOG.md` (n
 ## 2. Help to finish (the voluntary boost): ON since 23 Dec 2026
 - CHANGELOG 2.55.0 (the start), 2.55.8 and 2.103.0 (early help), 2.62.0 (several families), 2.104.0 and 2.105.0 (what the member and the admins see).
   Rules: `lib/boost.js`, `earlyrules.js`. Members voted yes on 21 Dec 2026; only a super admin switches it on or off in the app, never code.
-- One family has all it needs; the other's stays open to about 30 Dec 2026 20:25, or until its final early payment is approved. Late money goes to the family first, then back to the helpers; giving back stops 90 days after.
+- Both families of December are paid and closed (29 Dec 2026). Late money for the one that received R15,000 goes back to its helpers first, up to what each gave (it stops 90 days after), then the fund. For the other, all of it goes to the fund.
 - Left to do: measure for 3 months (how many helped, days to R15,000, how much was given back, whether on-time paying dropped). The
   boost pot (`pot.js`) is separate and off.
 
