@@ -235,6 +235,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   **Left-over early help** (2.110.0, **the owner's decision of 28 Dec 2026**): what is left of the money a member paid early for Help to finish
   can go to a family that is still short, on top of what they gave it (two admins; at most R50 in 30 days). The members are **told first
   and can say no**. Say it went to the family only once it did.
+  **Moved to another family** (2.118.0, **the owner's decision of 29 Dec 2026**): a small part of what members gave one family (R5 each, or the
+  whole gift of those who offered it) can move to another that is still short (two admins). The members are **told first and can say no**.
 - **Bank confirmation letter** (2.20.0): optional when reporting a death (or added later on Your requests until the family is paid).
   It helps the admins pay the right account; a missing letter never stops a request (the admins phone the family instead).
 - Up to **15 people** on one membership (the member plus 14), any age, **no health questions**.

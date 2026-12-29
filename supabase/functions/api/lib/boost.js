@@ -41,6 +41,9 @@
 // nothing of it can have reached the family or come back to the member (ungiveBlock); otherwise it is undone by hand, as before.
 // 2.110.0: what is left over of a member's early help after they gave the ask can be added to that same gift (giveMoreInTx, earlymore.js: two
 // admins): the gift's amount goes up, and gift.extra keeps each addition. It is one gift and one helper everywhere.
+// 2.118.0: a small part of what a member gave one family can be moved to another (movehelp.js: two admins). The first gift's amount goes down
+// (gift.out keeps each part that left); the other family's goes up (gift.extra with from), or a gift of only moved money is made there. Whether
+// a member gave what a family asks is then gaveAsk, never only "is there a gift": moved money is not their answer to the ask.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as parts from './parts.js';
@@ -148,7 +151,7 @@ export const roomOf = (b, collected, limit) => Math.max(0, c2(limit - collected 
 export function askFor(m, society, b, now = Date.now(), r = null) {
   if (!boostOn(society) || !b || !boostState(b, now).open || !askable(m, society, b.bp)) return 0;
   if (r && giftBlock(r)) return 0;
-  return (b.gifts || {})[m.bp] ? 0 : Number(b.each || 0);
+  return gaveAsk(b, m.bp) ? 0 : Number(b.each || 0);
 }
 
 /**
@@ -167,19 +170,31 @@ export function openAt(b, at) {
  */
 export function giveInTx(tx, sid, { member, b, r, want, room, via, at, by, early = false }) {
   const amount = c2(Math.min(Number(want || 0), Number(room || 0), Number(member.credit || 0)));
-  if (!(amount > 0) || (b.gifts || {})[member.bp]) return 0;
+  if (!(amount > 0) || gaveAsk(b, member.bp)) return 0;
   if (b.callStopped) return 0; // 2.76.0: the contribution was stopped (callstop.js): what was given went back, nothing more is taken
   if (giftBlock(r)) return 0; // 2.55.1: no payment is left to reach the family: the money stays the member's credit
   member.credit = c2(Number(member.credit || 0) - amount);
   rules.creditNote(member, { amount: -amount, reason: giftWhy(b), ...(/^P-\d+$/.test(String(via)) ? { ref: via } : {}), by, at });
-  const gifts = { ...(b.gifts || {}), [member.bp]: { amount, at, via, ...(early ? { early: true } : {}) } }, given = c2(Number(b.given || 0) + amount), full = c2(room - amount) <= 0;
-  tx.update(boostRef(sid, b.no), { gifts, given, givers: Object.keys(gifts).length, ...(full ? { full: true, fullAt: at } : {}) });
+  const had = (b.gifts || {})[member.bp]; // 2.118.0: help moved here before they gave the ask (gaveAsk): it stays, and the ask is added to it
+  const gifts = { ...(b.gifts || {}), [member.bp]: { amount: c2(c2(had && had.amount) + amount), at, via, ...(early ? { early: true } : {}), ...(had && had.extra ? { extra: had.extra } : {}), ...(had && had.out ? { out: had.out } : {}) } }, given = c2(Number(b.given || 0) + amount), full = c2(room - amount) <= 0;
+  tx.update(boostRef(sid, b.no), { gifts, given, givers: giversOf(gifts), ...(full ? { full: true, fullAt: at } : {}) });
   tx.update(reqRef(sid, b.no), { boost: { ...(r.boost || {}), given, ...(full ? { full: true } : {}) } });
   return amount;
 }
 
-/** 2.110.0: what was added to a gift from left-over early help (rands): gift.extra [{ amount, pay, fix, at }]. */
-export const extraOf = (g) => c2(((g && g.extra) || []).reduce((t, x) => t + c2(x && x.amount), 0));
+const sumOf = (list) => c2((list || []).reduce((t, x) => t + c2(x && x.amount), 0));
+/** 2.110.0: what was added to a gift (rands): gift.extra [{ amount, pay, fix, at }]; 2.118.0: with from (C-…), moved from that family. */
+export const extraOf = (g) => sumOf(g && g.extra);
+/** 2.118.0: the part of it that was moved here from another family. */
+export const movedIn = (g) => sumOf(((g && g.extra) || []).filter((x) => x && x.from));
+/** 2.118.0: what was moved away from a gift to other families: gift.out [{ amount, to: C-…, pay, fix, at }], not in its amount any more. */
+export const movedOut = (g) => sumOf(g && g.out);
+/** 2.118.0: what the member gave as their answer to the ask: the gift without what was added later, and with what was moved away. */
+export const baseOf = (g) => (g ? c2(c2(g.amount) - extraOf(g) + movedOut(g)) : 0);
+/** 2.118.0: did this member give this family what it asked? Help moved here from another family is not an answer to the ask. */
+export const gaveAsk = (b, bp) => baseOf(((b && b.gifts) || {})[bp]) > 0;
+/** How many members have help with this family now (2.118.0: a gift that was moved away whole is kept at R0, and is not one). */
+export const giversOf = (gifts) => Object.values(gifts || {}).filter((g) => c2(g && g.amount) > 0).length;
 /**
  * 2.110.0: add to a gift this member gave already, in a transaction (earlymore.js; the money became credit just before, takeEarly). The same
  * checks and the same credit line as a gift, and the same gift: its amount goes up, so what is given back later is up to all of it, and the
@@ -191,7 +206,7 @@ export function giveMoreInTx(tx, sid, { member, b, r, want, room, pay, fix, at, 
   member.credit = c2(Number(member.credit || 0) - amount);
   rules.creditNote(member, { amount: -amount, reason: giftWhy(b), ref: pay, by, at });
   const gifts = { ...b.gifts, [member.bp]: { ...g, amount: c2(c2(g.amount) + amount), extra: [...(g.extra || []), { amount, pay, fix, at }] } }, given = c2(Number(b.given || 0) + amount), full = c2(room - amount) <= 0;
-  tx.update(boostRef(sid, b.no), { gifts, given, givers: Object.keys(gifts).length, ...(full ? { full: true, fullAt: at } : {}) });
+  tx.update(boostRef(sid, b.no), { gifts, given, givers: giversOf(gifts), ...(full ? { full: true, fullAt: at } : {}) });
   tx.update(reqRef(sid, b.no), { boost: { ...(r.boost || {}), given, ...(full ? { full: true } : {}) } });
   return amount;
 }
@@ -297,16 +312,18 @@ async function startFacts(sid, society, no, now) {
 function adminRow(b, collected, limit, on, now) {
   const st = boostState(b, now, on), back = c2(Object.values(b.back || {}).reduce((t, a) => t + Number(a || 0), 0));
   return { no: b.no, callId: b.callId, person: b.person || '', short: b.short, asked: b.asked, each: b.each, opensAt: ms(b.opensAt), closesAt: ms(b.closesAt),
-    state: st.open ? 'open' : st.why, given: c2(b.given), givers: Number(b.givers || 0), back, off: b.done && b.done.kind === 'off' ? c2(b.done.off) : 0,
+    state: st.open ? 'open' : st.why, given: c2(b.given), givers: Number(b.givers || 0), movedIn: movedOf(b, movedIn), movedOut: movedOf(b, movedOut), back, off: b.done && b.done.kind === 'off' ? c2(b.done.off) : 0,
     done: b.done ? b.done.kind : '', doneAt: b.done ? ms(b.done.at) : 0, by: b.by || '', at: ms(b.at), stopped: b.stopped ? { by: b.stopped.by, why: b.stopped.why, at: ms(b.stopped.at) } : null,
     room: roomOf(b, collected, limit), backUntil: ms(b.opensAt) + BACK_DAYS * DAY, early: earlyGiven(b),
     // 2.61.0: what members contributed for this death now, and the limit, for the progress bar and picture (web/admin/cards.js boostShown).
     collected: c2(collected), limit, ...(b.callStopped ? { callStopped: true } : {}) }; // 2.76.0: its contribution was stopped (callstop.js)
 }
 
-/** 2.55.8: how many members gave from early help, and how much (only counts: who gave is never shown). */
+/** 2.118.0: help moved here from another family, or away to one (movehelp.js), for the card. */
+const movedOf = (b, of) => c2(Object.values((b && b.gifts) || {}).reduce((t, g) => t + of(g), 0));
+/** 2.55.8: how many members gave from early help, and how much (only counts: who gave is never shown). 2.118.0: help moved here is not early help. */
 export function earlyGiven(b) {
-  const of = (x) => (x && x.early ? c2(x.amount) : extraOf(x)), g = Object.values((b && b.gifts) || {}).filter((x) => of(x) > 0); // 2.110.0: and left-over early help added to any gift
+  const of = (x) => (x && x.early ? Math.max(0, c2(c2(x.amount) - movedIn(x))) : c2(extraOf(x) - movedIn(x))), g = Object.values((b && b.gifts) || {}).filter((x) => of(x) > 0); // 2.110.0: and left-over early help added to any gift
   return { n: g.length, amount: c2(g.reduce((t, x) => t + of(x), 0)) };
 }
 
@@ -428,14 +445,16 @@ export async function settleBoost(sid, no, now = Date.now(), by = SYSTEM) {
   for (const x of plan.all.filter((y) => y.add > 0)) {
     const waiting = await waitingOf(sid, x.bp);
     const got = await withMember(sid, x.bp, async (m, tx) => {
-      const cur = (await tx.get(boostRef(sid, no))).data(), wasHeld = !!m.onHold, add = c2(x.want - c2((cur.back || {})[x.bp] || 0));
+      const cur = (await tx.get(boostRef(sid, no))).data(), wasHeld = !!m.onHold;
+      // 2.118.0: never more than the gift is now (a part of it may have been moved to another family since the plan was made).
+      const want = Math.min(x.want, c2(((cur.gifts || {})[x.bp] || {}).amount)), add = c2(want - c2((cur.back || {})[x.bp] || 0));
       if (!cur.active || !(add > 0)) return 0;
       m.credit = c2(Number(m.credit || 0) + add);
       rules.creditNote(m, { amount: add, reason: backWhy(b), by: 'The app', at: new Date(now) });
       // Credit pays a contribution that is open, as all credit does (it is "money paid ahead").
       payOpenFromCredit(m, open, society, null);
       if (wasHeld && rules.holdAgain(m, open, { society, waiting, now })) log(sid, SYSTEM, 'Support on hold', rules.holdAgainText(m), tx); // 2.55.2
-      tx.update(boostRef(sid, no), { back: { ...(cur.back || {}), [x.bp]: x.want }, backAt: new Date(now) });
+      tx.update(boostRef(sid, no), { back: { ...(cur.back || {}), [x.bp]: want }, backAt: new Date(now) });
       return add;
     });
     if (got > 0) { added = c2(added + got); n += 1; }
@@ -487,7 +506,7 @@ export async function applyEarly(sid, no, now = Date.now(), by = SYSTEM, only = 
   const [society, b0, r0] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), boostRef(sid, no).get().then((d) => d.data()), reqRef(sid, no).get().then((d) => d.data())]);
   if (!b0 || !boostOn(society) || !boostState(b0, now).open || giftBlock(r0)) return { members: 0, amount: 0 };
   const members = await allOf(sid, 'members', 'bp');
-  const who = members.filter((m) => (!only || m.bp === only) && m.status === 'active' && m.bp !== b0.bp && !(b0.gifts || {})[m.bp] && earlyFor(m, b0.callId) > 0);
+  const who = members.filter((m) => (!only || m.bp === only) && m.status === 'active' && m.bp !== b0.bp && !gaveAsk(b0, m.bp) && earlyFor(m, b0.callId) > 0);
   if (!who.length) return { members: 0, amount: 0 };
   const { collected } = await collectedOf(sid, b0.callId, members), limit = Number(society.payout || 15000);
   let n = 0, total = 0;
@@ -495,7 +514,7 @@ export async function applyEarly(sid, no, now = Date.now(), by = SYSTEM, only = 
     try {
       const got = await withMember(sid, m0.bp, async (m, tx) => {
         const [b, r] = await Promise.all([tx.get(boostRef(sid, no)).then((d) => d.data()), tx.get(reqRef(sid, no)).then((d) => d.data())]);
-        if (!b || !boostState(b, now).open || giftBlock(r) || (b.gifts || {})[m.bp] || m.status !== 'active' || m.bp === b.bp) return 0;
+        if (!b || !boostState(b, now).open || giftBlock(r) || gaveAsk(b, m.bp) || m.status !== 'active' || m.bp === b.bp) return 0;
         const room = roomOf(b, collected, limit), want = c2(Math.min(Number(b.each || 0), room, earlyFor(m, b.callId)));
         if (!(want > 0)) return 0;
         const at = new Date(now), { amount, pay } = takeEarly(m, { no, callId: b.callId, want, at, by: 'The app' });
@@ -545,7 +564,7 @@ export const shortName = (n) => { const p = String(n || '').trim().split(/\s+/).
 /** What a helper sees about a gift: given; given back so far; ended: everything back, or written off. Shown SHOW_DAYS after it ended. */
 export function mineOf(b, bp, now = Date.now()) {
   const g = (b.gifts || {})[bp];
-  if (!g) return null;
+  if (!g || !(c2(g.amount) > 0)) return null; // 2.118.0: R0: all of it was moved to another family
   if (b.done && now - ms(b.done.at) > SHOW_DAYS * DAY) return null;
   return { no: b.no, person: shortName(b.person), gave: c2(g.amount), back: c2((b.back || {})[bp] || 0), state: b.done && ['off', 'back'].includes(b.done.kind) ? b.done.kind : 'giving' };
 }
@@ -554,10 +573,10 @@ export function mineOf(b, bp, now = Date.now()) {
  * 2.112.0, the helper bead (the owner, 28 Dec 2026: "editions for every month there is help"): the months in which this member gave help to
  * finish, oldest first (['2026-12']), by the month each one opened (month). One for a month, however many families; however it was given
  * and also once it came back. Not for a contribution that was stopped, nor for a gift taken back because its payment was undone (it is
- * not in gifts any more). Only this member's own months: never an amount, a family or another member.
+ * not in gifts any more). 2.118.0: help moved to another family neither takes a month away nor adds one (baseOf). Only this member's own months: never an amount, a family or another member.
  */
 export function helperMonths(boosts, bp) {
-  const mine = (boosts || []).filter((b) => b && !b.callStopped && c2(((b.gifts || {})[bp] || {}).amount) > 0);
+  const mine = (boosts || []).filter((b) => b && !b.callStopped && gaveAsk(b, bp));
   return [...new Set(mine.map((b) => String(b.month || (ms(b.opensAt) ? saMonth(ms(b.opensAt)) : ''))).filter((m) => /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))].sort();
 }
 
@@ -579,7 +598,7 @@ export const memberBoost = onCall(async (req) => {
     const [society, m, boosts] = await Promise.all([db().doc(`societies/${sid}`).get().then((d) => d.data() || {}), db().doc(`societies/${sid}/members/${bp}`).get().then((d) => d.data()),
       db().collection(`societies/${sid}/boosts`).limit(200).get().then((q) => q.docs.map((d) => d.data()))]);
     if (!m) return { asks: [], checking: [], mine: [], beads: [] };
-    const sent = boosts.length ? await sentOf(sid, bp) : [], waits = (b) => (b.gifts || {})[bp] ? null : sentFor(sent, b.no);
+    const sent = boosts.length ? await sentOf(sid, bp) : [], waits = (b) => gaveAsk(b, bp) ? null : sentFor(sent, b.no);
     // 2.55.1: with the request, so nothing is asked once the family can no longer be paid (giftBlock).
     const open = boosts.filter((b) => askFor(m, society, b, now) > 0 && !waits(b));
     const reqs = open.length ? (await db().getAll(...open.map((b) => reqRef(sid, b.no)))).map((d) => d.data() || null) : [];
@@ -616,7 +635,7 @@ export const memberBoost = onCall(async (req) => {
   const limit = Number(society.payout || 15000);
   return withMember(sid, bp, async (m, tx) => {
     const b = (await tx.get(boostRef(sid, no))).data(), r = (await tx.get(reqRef(sid, no))).data();
-    if ((b.gifts || {})[bp]) fail('You already helped this family. Thank you.');
+    if (gaveAsk(b, bp)) fail('You already helped this family. Thank you.');
     if (sentFor(sent, no)) fail('Your help for this family is being checked. Thank you.');
     const want = r ? askFor(m, society, b, now, r) : 0;
     if (!want) fail('Help to finish is closed. Thank you.');
@@ -684,8 +703,11 @@ export function giveFromPayment(tx, sid, ctx, { b, r }, { member, p, by, at }) {
 export const giftIsBack = (b, bp) => !!(b && b.callStopped && (b.gifts || {})[bp]) && Math.abs(c2((b.back || {})[bp]) - c2(b.gifts[bp].amount)) < 0.005;
 export function ungiveBlock({ b, r, bp, pay, amount }) {
   const g = b && (b.gifts || {})[bp];
-  if (!g || g.via !== pay || Math.abs(c2(c2(g.amount) - extraOf(g)) - c2(amount)) > 0.004) return `${pay}'s help is not on ${b ? b.no : 'the family'}'s help to finish as it was given`;
+  if (!g || g.via !== pay || Math.abs(baseOf(g) - c2(amount)) > 0.004) return `${pay}'s help is not on ${b ? b.no : 'the family'}'s help to finish as it was given`;
+  // 2.118.0: before the stopped contribution below: what was moved did not come back to the member with it, another family has it.
+  if (movedOut(g) > 0) return `${rand(movedOut(g))} of it was moved to help finish for ${[...new Set(g.out.map((x) => x.to))].join(' and ')}`;
   if (giftIsBack(b, bp)) return '';
+  if (movedIn(g) > 0) return `${rand(movedIn(g))} moved from another family was added to it for ${b.no}`; // 2.118.0
   if (extraOf(g) > 0) return `${rand(extraOf(g))} of left-over early help was added to it for ${b.no}`; // 2.110.0
   if (c2((b.back || {})[bp]) > 0) return `money was already given back to ${bp} for ${b.no}`;
   if (!b.active) return `help to finish for ${b.no} has ended`;
@@ -707,7 +729,7 @@ export function ungiveInTx(tx, sid, { member, b, r, pay, by, at, collected, limi
   rules.creditNote(member, { amount, reason: giftWhy(b), ref: pay, by, at });
   const { [member.bp]: _gone, ...gifts } = b.gifts || {}, given = c2(Number(b.given || 0) - amount);
   const full = roomOf({ given }, collected, limit) <= 0; // it was full only because of this gift: it asks again
-  tx.update(boostRef(sid, b.no), { gifts, given, givers: Object.keys(gifts).length, ...(b.full && !full ? { full: false, fullAt: null } : {}) });
+  tx.update(boostRef(sid, b.no), { gifts, given, givers: giversOf(gifts), ...(b.full && !full ? { full: false, fullAt: null } : {}) });
   const rb = { ...(r.boost || {}), given };
   if (rb.full && !full) delete rb.full;
   tx.update(reqRef(sid, b.no), { boost: rb });

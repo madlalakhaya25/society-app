@@ -57,7 +57,7 @@ export function moneyIn(member, payments = [], society = {}, calls = []) {
   }
   for (const e of member.creditLog || []) {
     const a = r2(e && e.amount), why = String((e && e.reason) || '');
-    if (!(a < 0) || !ms(e.at) || /^Used for L-\d+/.test(why) || /^Undone: P-/.test(why)) continue;
+    if (!(a < 0) || !ms(e.at) || /^Used for L-\d+/.test(why) || /^Undone: P-/.test(why) || /, moved from L-\d+ \(C-\d+\)$/.test(why)) continue; // 2.118.0: moved help was given before: not money out again
     out.push({ at: ms(e.at), amount: a, ref: String(e.ref || 'credit') });
   }
   return out.sort((x, y) => x.at - y.at);

@@ -79,11 +79,19 @@ export const HELP_LINE = /^Help to finish (L-\d+)\b/;
 export const BACK_LINE = /^Given back: help to finish (L-\d+)\b/;
 export const helpKey = (callId) => `help:${callId}`;
 /**
+ * 2.118.0: help moved to another family (movehelp.js) has two lines at the same moment, together R0: "Help to finish L-0007 (C-0006), moved to
+ * L-0008 (C-0007)" (+) and "Help to finish L-0008 (C-0007), moved from L-0007 (C-0006)" (−). The first gives the same money back, as proven in
+ * the bank as when it was given (as a stop, stopKey), and the second takes exactly that money: seen money is never counted for both families.
+ */
+export const MOVED_LINE = /^Help to finish (L-\d+) \((C-\d+)\), moved (to|from) (L-\d+) \((C-\d+)\)$/;
+/** What a moved line's money is marked with between the two lines ("L-0007>L-0008"), or ''. */
+const moveTag = (why) => { const m = MOVED_LINE.exec(why); return !m ? '' : m[3] === 'to' ? `${m[1]}>${m[4]}` : `${m[4]}>${m[1]}`; };
+/**
  * 2.76.0: a contribution that was stopped (callstoprules.js) gives back what credit had paid for it ("L-0009 was stopped: paid ahead again")
  * and every gift ("Given back: help to finish L-0009 (C-0005), contribution stopped"). The same money comes back, so it is as proven in the
  * bank as when it was used: never proof by itself.
  */
-const stopKey = (why) => (/^(L-\d+) was stopped\b/.exec(why) || [])[1] || (/^Given back:.*, contribution stopped$/.test(why) ? helpKey((BACK_LINE.exec(why) || [])[1]) : '');
+const stopKey = (why) => (/^(L-\d+) was stopped\b/.exec(why) || [])[1] || ((MOVED_LINE.exec(why) || [])[3] === 'to' ? helpKey(MOVED_LINE.exec(why)[1]) : '') || (/^Given back:.*, contribution stopped$/.test(why) ? helpKey((BACK_LINE.exec(why) || [])[1]) : '');
 
 /**
  * 2.112.0: the line of an undone payment ("Undone: P-0012 (why)", the words of every undo: admindoubles.js, adminclosedundo.js,
@@ -118,7 +126,8 @@ export function seenIn(payments, lineNos) {
 export function creditUse(history, seen, hand = new Set()) {
   const pot = [], owed = [], out = {};
   // An undo and what it gives back ("L-… owed again") have the same time, and are read in any order: the undo counts last.
-  const undoLast = (e) => (UNDONE_LINE.test(String((e && e.reason) || '')) ? 1 : 0);
+  // 2.118.0: and of the two lines of moved help, the one that takes the money for the other family.
+  const undoLast = (e) => { const why = String((e && e.reason) || ''); return UNDONE_LINE.test(why) ? 2 : (MOVED_LINE.exec(why) || [])[3] === 'from' ? 1 : 0; };
   const lines = [...(history || [])].sort((a, b) => (rules.whenMs(a && a.at) || 0) - (rules.whenMs(b && b.at) || 0) || undoLast(a) - undoLast(b));
   const add = (call, banked) => { if (call && banked) out[call].banked = c2(out[call].banked + banked); };
   const spent = {}, uses = []; // the money each use took, for a stop that gives it back; and all of them in the order they were used, for an undo
@@ -150,19 +159,19 @@ export function creditUse(history, seen, hand = new Set()) {
   for (const e of lines) {
     const a = c2(e.amount);
     if (!a) continue;
-    const why = String(e.reason || ''), undone = a < 0 ? (UNDONE_LINE.exec(why) || [])[1] || '' : '', ref = undone || payOf(e), help = HELP_LINE.exec(why);
+    const why = String(e.reason || ''), undone = a < 0 ? (UNDONE_LINE.exec(why) || [])[1] || '' : '', ref = undone || payOf(e), help = HELP_LINE.exec(why), tag = moveTag(why);
     if (a > 0) {
       const stopped = stopKey(why), u = out[stopped];
       if (stopped && u) {
         let back = a;
         u.used = c2(u.used - a);
         for (const o of owed) if (o.call === stopped && back > 0.004) { const t = Math.min(o.need, back); o.need = c2(o.need - t); back = c2(back - t); } // used before any money was there
-        for (const s of (spent[stopped] || []).reverse()) {
+        for (const s of (spent[stopped] || []).slice().reverse()) {
           const t = Math.min(s.left, back);
           if (!(t > 0.004)) continue;
           s.left = c2(s.left - t); back = c2(back - t);
           if (s.banked) u.banked = c2(u.banked - t);
-          comeIn({ left: t, ref: s.ref, banked: s.banked });
+          comeIn({ left: t, ref: s.ref, banked: s.banked, tag });
         }
         if (back > 0.004) comeIn({ left: back, ref: '', banked: false });
         continue;
@@ -179,7 +188,8 @@ export function creditUse(history, seen, hand = new Set()) {
     const call = (/^Used for (L-\d+)$/.exec(why) || [])[1] || (help ? helpKey(help[1]) : null);
     if (call) { const u = out[call] || (out[call] = { used: 0, banked: 0 }); u.used = c2(u.used - a); }
     // An undo (or a refund naming a payment) takes back that payment's own credit first; anything else, the oldest money first.
-    let need = payFrom(ref ? pot.filter((s) => s.ref === ref) : [], call, -a);
+    let need = tag ? payFrom(pot.filter((s) => s.tag === tag), call, -a) : -a; // 2.118.0: moved help takes the money that was moved
+    need = payFrom(ref ? pot.filter((s) => s.ref === ref) : [], call, need);
     const again = [];
     // Its money still in use first (those are owed again); then a use given back already, which nobody owes any more.
     for (const back of undone ? [false, true] : []) for (const s of uses) {

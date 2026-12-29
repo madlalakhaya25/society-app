@@ -31,7 +31,7 @@ import { onCall, fail, db } from './core.js';
 import { asAdmin, log } from './adminauth.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { earlyProblems } from './earlyrules.js';
-import { isCash, bankLineNos, seenCounts, seenPending } from './banked.js';
+import { isCash, bankLineNos, seenCounts, seenPending, MOVED_LINE } from './banked.js';
 import { ROBOT_LINE_REASONS } from './robotlines.js';
 import { useBackOf } from './advance.js';
 import { outState, refundsOf } from './moneyout.js';
@@ -345,27 +345,35 @@ export const CHECKS = [
       const known = new Set();
       for (const b of d.boosts || []) {
         const gifts = Object.entries(b.gifts || {}), given = c2(gifts.reduce((t, [, g]) => t + c2(g && g.amount), 0));
-        const giftRe = `Help to finish ${b.callId} (${b.no})`, backRe = `Given back: help to finish ${b.callId} (${b.no})`;
+        // 2.118.0: help moved to or from another family (movehelp.js) has the same words with where to or from after them.
+        const giftRe = `Help to finish ${b.callId} (${b.no})`, giftLines = (m) => (m ? (m.creditLog || []).filter((e) => e.reason === giftRe || (MOVED_LINE.test(String(e.reason || '')) && e.reason.startsWith(`${giftRe}, moved `))) : []), backRe = `Given back: help to finish ${b.callId} (${b.no})`;
         known.add(`${b.callId} (${b.no})`);
         if (Math.abs(given - c2(b.given)) > 0.009) out.push(`${b.no}: ${R(c2(b.given))} given, its gifts add up to ${R(given)}`);
         const r = r2.get(b.no);
         if (r && !b.callStopped && Math.abs(c2((r.boost || {}).given) - c2(b.given)) > 0.009) out.push(`${b.no}: the request says ${R(c2((r.boost || {}).given))} given, help to finish says ${R(c2(b.given))}`);
         for (const [bp, g] of gifts) {
-          const got = -sum(lines(m2.get(bp), giftRe));
+          const got = -sum(giftLines(m2.get(bp)));
           if (Math.abs(got - c2(g && g.amount)) > 0.009) out.push(`${bp} ${b.no}: gave ${R(c2(g && g.amount))}, the credit history shows ${R(got)}`);
         }
         for (const m of d.members) {
           const back = c2(sum(lines(m, backRe)) + sum(lines(m, `${backRe}, contribution stopped`))), want = c2((b.back || {})[m.bp]);
           if (Math.abs(back - want) > 0.009) out.push(`${m.bp} ${b.no}: ${R(want)} given back, the credit history shows ${R(back)}`);
           // 2.62.0: a gift taken back when its payment was undone has its line the other way: only what is left over counts.
-          if (!(b.gifts || {})[m.bp] && Math.abs(sum(lines(m, giftRe))) > 0.009) out.push(`${m.bp} ${b.no}: a gift in the credit history that help to finish does not have`);
+          if (!(b.gifts || {})[m.bp] && Math.abs(sum(giftLines(m))) > 0.009) out.push(`${m.bp} ${b.no}: a gift in the credit history that help to finish does not have`);
         }
         const back = c2(Object.values(b.back || {}).reduce((t, a) => t + c2(a), 0));
         if (back > given + 0.009) out.push(`${b.no}: ${R(back)} given back, more than the ${R(given)} given`);
       }
+      // 2.118.0: what was moved away from one family is what came to another, for each member and each approved move.
+      const moved = {}, move = (bp, x, a) => { const k = `${bp} ${x.fix || ''}`; moved[k] = c2((moved[k] || 0) + a); };
+      for (const b of d.boosts || []) for (const [bp, g] of Object.entries(b.gifts || {})) {
+        for (const x of (g && g.out) || []) move(bp, x, -c2(x.amount));
+        for (const x of ((g && g.extra) || []).filter((y) => y && y.from)) move(bp, x, c2(x.amount));
+      }
+      for (const [k, a] of Object.entries(moved)) if (Math.abs(a) > 0.009) out.push(`${k}: help moved from one family is not the same as what came to the other (${R(Math.abs(a))})`);
       for (const m of d.members) {
         for (const e of m.creditLog || []) {
-          const x = /^(?:Given back: help|Help) to finish (L-\d+ \(C-\d+\))(?:, contribution stopped)?$/i.exec(String(e.reason || ''));
+          const x = /^(?:Given back: help|Help) to finish (L-\d+ \(C-\d+\))(?:, contribution stopped|, moved (?:to|from) L-\d+ \(C-\d+\))?$/i.exec(String(e.reason || ''));
           if (x && !known.has(x[1])) out.push(`${m.bp}: a help to finish line for ${x[1]}, which has no help to finish`);
         }
       }

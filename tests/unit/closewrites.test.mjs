@@ -45,7 +45,7 @@ const OTHERS = {
   'admindoubles.js': ['closeRun'], 'adminextra.js': ['adminSetExtraTime'], 'adminfamily.js': ['decideMove'], 'adminflags.js': ['syncFlags'], 'adminmembers.js': ['createMember'],
   'adminsuper.js': ['adminSetSuperAlone', 'adminSetConfirmBy', 'adminSetCashFees', 'adminSetLoader', 'setWaitFrom', 'setWait3From', 'adminSetRulesVersion', 'adminCreditHistory'],
   'bankgap.js': ['bankGap'], 'boost.js': ['adminBoost'], 'callline.js': ['writeCall'], 'callstop.js': ['stopTx', 'giftBack', 'saveFigures'], 'errlog.js': ['trimIssues'], 'guard.js': ['propose', 'apply', 'adminStopChange'],
-  'kin.js': ['closeSignIn'], 'leftundo.js': ['run'], 'linkclaim.js': ['claimLink', 'useLink', 'releaseLink', 'markUsed', 'trimLinks'], 'member.js': ['fileDeathRequest'], 'messages.js': ['adminSetNotice', 'adminSetHelpCell', 'adminSetLook'],
+  'kin.js': ['closeSignIn'], 'leftundo.js': ['run'], 'linkclaim.js': ['claimLink', 'useLink', 'releaseLink', 'markUsed', 'trimLinks'], 'member.js': ['fileDeathRequest'], 'messages.js': ['adminSetNotice', 'adminSetHelpCell', 'adminSetLook'], 'movehelp.js': ['moveInTx'],
   'payout.js': ['adminSetPayoutApprovers'], 'pot.js': ['adminPot'], 'refunds.js': ['adminSetCertMonths'], 'roster.js': ['put', 'rebuild'], 'throttle.js': ['takeTry', 'giveBack', 'dailyIpTry'],
 };
 const flat = (o) => Object.entries(o).flatMap(([f, l]) => l.map((n) => `${f} ${n}`));
@@ -93,7 +93,7 @@ test('the list of what writes these records is whole: a new way of writing them 
 
 test('every fix that waits for a second admin is refused for a closed month, or is one that touches no bank line and no payment on one', () => {
   // Members, families, holds, credit, contributions and the close itself. fixProof changes a payment's picture only.
-  const FREE = ['takeCredit', 'closeRemove', 'stopCall', 'memberLeft', 'fixProof', 'waitFrom', 'wait3From', 'askedDay', 'kinTakeover', 'kinUndo', 'leftUndo', 'earlyHelp', 'earlyBack', 'earlyMore', 'usedLine', 'holdChain', 'overBanked', 'closeMonth', 'reopenMonth'];
+  const FREE = ['takeCredit', 'closeRemove', 'stopCall', 'memberLeft', 'fixProof', 'waitFrom', 'wait3From', 'askedDay', 'kinTakeover', 'kinUndo', 'leftUndo', 'earlyHelp', 'earlyBack', 'earlyMore', 'moveHelp', 'usedLine', 'holdChain', 'overBanked', 'closeMonth', 'reopenMonth'];
   assert.deepStrictEqual(fixKinds().filter((k) => !LINE_FIXES.includes(k)).sort(), [...FREE].sort());
   for (const k of LINE_FIXES) assert.ok(fixKinds().includes(k), k);
 });

@@ -15,7 +15,7 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, notOwnBp, withMember } from './adminauth.js';
 import { askFix, registerFix, fixReason, fixOnce } from './fixes.js';
 import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
-import { boostOn, boostState, giftBlock, applyEarly } from './boost.js';
+import { boostOn, boostState, gaveAsk, giftBlock, applyEarly } from './boost.js';
 import { EARLY_AMOUNT, EARLY_MOST, EARLY_DAYS, markBlock, spareOf, keepInTx, releaseInTx, earlyLeft, marksFor, famList, suggestions, dueBack } from './earlyrules.js';
 import { rand } from './fmt.js'; // 2.56.1: amounts in a fix's summary as on every page ("R2,500")
 
@@ -66,7 +66,7 @@ const suggestFacts = (society, calls, requests) => ({ levy: Number(society.levy 
   callOf: Object.fromEntries((requests || []).filter((r) => r && r.callId).map((r) => [r.no, r.callId])) });
 /** 2.103.0: the families early help could still go to, with who gave to each already (suggestions: open). */
 const stillOpen = (society, { requests, calls, members, boosts }) => openFamilies({ requests, calls, members, boosts, limit: Number(society.payout || 15000), on: boostOn(society) })
-  .map((f) => ({ no: f.no, gifts: ((boosts || []).find((b) => b.no === f.no) || {}).gifts || {} }));
+  .map((f) => { const b = (boosts || []).find((x) => x.no === f.no) || {}; return { no: f.no, gifts: Object.fromEntries(Object.entries(b.gifts || {}).filter(([bp]) => gaveAsk(b, bp))) }; }); // 2.118.0: gaveAsk
 const allCalls = async (sid) => (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
 
 /** Everything a check needs about one payment and its member, read now. */
@@ -245,7 +245,7 @@ export async function earlyNightly(sid, now = Date.now()) {
   };
   let n = 0, total = 0;
   for (const m0 of members) {
-    const asking = (id) => boosts.some((b) => (!id || b.callId === id) && live(b) && !(b.gifts || {})[m0.bp] && b.bp !== m0.bp);
+    const asking = (id) => boosts.some((b) => (!id || b.callId === id) && live(b) && !gaveAsk(b, m0.bp) && b.bp !== m0.bp);
     const due = ((m0.early || {}).marks || []).map((x) => [x.pay, dueBack(x, { m: m0, now, onAt, asking, done })]).filter(([, why]) => why);
     if (!due.length) continue;
     try {

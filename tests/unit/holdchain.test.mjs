@@ -197,6 +197,13 @@ test('the rule: short times, paid late with no other hold keeps the 72-hour gap,
   assert.deepStrictEqual(chain.chainPlan(m, { payments: pays, calls: cs, society: SOC }), { changes: [], keep: [] });
 });
 
+test('2.118.0: help moved to another family was given before: it is not money out again', () => {
+  const at = t('2026-12-09T11:00:00Z'), log = [{ amount: 20, reason: 'Paid R20 in advance (made up)', at }, { amount: -20, reason: 'Help to finish L-0002 (C-0002)', at }];
+  const both = [{ amount: 5, reason: 'Help to finish L-0002 (C-0002), moved to L-0001 (C-0001)', at }, { amount: -5, reason: 'Help to finish L-0001 (C-0001), moved from L-0002 (C-0002)', at }];
+  const sum = (creditLog) => chain.moneyIn({ bp: 'BP-0001', creditLog, calls: {} }, [], SOC, []).reduce((n, x) => n + x.amount, 0);
+  assert.strictEqual(sum([...log, ...both]), sum(log));
+});
+
 test('the repair, rules: for members restored before, a hold voided while she was short is put back and the later one is void', () => {
   use(worldR());
   assert.deepStrictEqual(restoredMembers(pick('payments')).map((r) => [r.bp, r.from, r.after]), [['BP-0071', 'P-0312', ms(T2)], ['BP-0072', 'P-0330', ms(t('2026-11-27T09:00:00Z'))]]);
