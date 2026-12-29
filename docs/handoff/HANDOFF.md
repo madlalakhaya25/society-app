@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **29 Dec 2026**. Live: **2.119.0** since 29 December 2026 (api function version 348; 2.118.0 was 347); 2.120.0 is in its pull request.
+Last updated: **29 Dec 2026**. Live: **2.120.0** since 29 December 2026 (api function version 349).
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -43,10 +43,12 @@ Money added by hand counts as seen in the bank once its line is tied (`banked.ti
 2.120.0 (**the owner's decision of 29 Dec 2026**): "Final early payment" (`finalearly.js` on both sides, fix kind `finalEarly`): a family that chose to take its early payment as the last one is closed as paid at what it
 received. A super admin asks, a different full admin approves, **never alone** (`alone.js` `ALONE_NOT`: a family's money stays with two people; the owner can decide otherwise). No money moves. Paid on the day of the last part:
 what had reached the app by then and was not paid out is the fund's, what comes after goes to the helpers first (`boost.backFigures`, one plan for the dry run and the pay back). It cannot be put back in the app.
-To do when it is live: move the help first (2.118.0), tell the family, then a super admin looks at the figures and asks. A mother-tongue reader for the new sentence.
+To do, in this order, from 30 Dec 2026 18:00 (the helpers may say no until then): the two moves of help (2.118.0: the full gift of the few who agreed, then R5 of as few others as needed; leave out helpers
+whose own family has a death report waiting), pay the family that waits for R15,000 in one payment (phone them first to confirm the account; the bank check may stop the last R100 or so: "Pay more than banked", two
+people), then "Final early payment" for the other family (always two people; the family was told by voice note). After that, approve the waiting death reports one at a time. A mother-tongue reader for the new sentence.
 Bank check, 29 Dec 2026: the bank side passes (R5); the app side is R365 and waits for an admin's slip search.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
-Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. What is left: cash deposits with no name (park them with a note), a few old joining fees with no
+Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. Checked again after it: every line of it is recorded or explained, but one cash deposit with no name. What is left: cash deposits with no name (park them with a note), a few old joining fees with no
 bank line (ask for the slip, else reverse them), and the joining fees group, which has three fees more than its deposits cover. Do not close the month while deposits are parked.
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
