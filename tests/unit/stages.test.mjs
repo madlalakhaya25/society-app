@@ -20,7 +20,7 @@ const T0 = Date.parse('2026-12-05T08:00Z'), msOf = (v) => (v ? Date.parse(v) : 0
 /** The page's own functions, with made-up helpers. */
 function page(lang = 'en') {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
-  const names = ['payThread', 'trackCard', 'quietStepsHtml', 'reqTop', 'requestCard', 'heldCard'];
+  const names = ['payThread', 'trackCard', 'quietStepsHtml', 'reqTop', 'requestCard', 'finalWords', 'heldCard'];
   const env = { t, esc: (x) => String(x ?? ''), rand: (n) => `R${n}`, num: (n) => String(n), forHtml: () => 'for the late Example', shortDay: (v) => (v ? `day ${String(v).slice(8, 10)}` : ''), getLang: () => lang, msOf, nameCase: (x) => x,
     beadIcon: (n) => `<svg data-icon="${n}"></svg>`, stageLine, stageList, quietState: (r) => quietState(r, T0, msOf), quietSteps, notCounted: () => 'NOT COUNTED', sentHtml: () => '', letterHtml: () => '', nameMismatchHtml: () => 'NAMES DIFFER', holdStopHtml: () => 'HOLD', Date: { now: () => T0 } };
   return new Function(...Object.keys(env), `${names.map(cut).join('\n')}\nreturn { trackCard, requestCard, quietStepsHtml, payThread };`)(...Object.values(env));
@@ -154,4 +154,12 @@ test('the words are a list in HTML, the drawing is hidden from screen readers, a
   assert.strictEqual(stageAt([{ state: 'done' }, { state: 'done' }, { state: '' }]), 1);
   assert.match(css, /:root\[data-look="clear"\] \.bst>\.beadsvg\{display:none\}/);
   assert.strictEqual(css, read('admin/theme.css')); assert.strictEqual(read('member/beads.js'), read('admin/beads.js'));
+});
+
+test('2.120.0: a family that took an earlier payment as its last one reads that it was the final payment', () => {
+  const r = { no: 'C-9001', status: 'paid', amount: 9000, received: '2026-11-20', checked: '2026-11-21', paid: '2026-12-03' }, last = /This was the final payment, as agreed with your family\. We are keeping you in our thoughts\./;
+  assert.doesNotMatch(page().requestCard(r), last);
+  const h = page().requestCard({ ...r, final: true });
+  assert.match(h, last); assert.match(h, /9000/); assert.doesNotMatch(h, /so far/);
+  assert.doesNotMatch(page().requestCard({ ...r, status: 'approved', final: true }), last);
 });

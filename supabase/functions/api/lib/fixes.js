@@ -18,6 +18,7 @@
 //   earlyHelp, earlyBack (early.js, 2.55.8: part of a payment kept for Help to finish, and given back to money paid ahead)
 //   earlyMore (earlymore.js, 2.110.0: what is left over of early help added to the help members gave a family; a super admin asks)
 //   moveHelp (movehelp.js, 2.118.0: a small part of the help members gave one family moved to another; a super admin asks)
+//   finalEarly (finalearly.js, 2.120.0: a request closed as paid at what the family already received; a super admin asks; never alone)
 //   tieLines (adminbankgap, 2.56.0: likely bank line ties asked at once in Bank vs app; a tie is a note, no money moves)
 //   kinTakeover, kinUndo (kin.js: the next of kin becomes the main member after a death, and putting that back)
 //   leftUndo (leftundo.js: a member marked as left by mistake, undone as if they never left)
@@ -89,6 +90,7 @@ export function fixOnce(tx, sid, admin) {
  * 2.109.0: and joining a bank line to money added by hand (joinHand, adminhandjoin.js: the line is then never recorded as new money).
  * 2.110.0: and adding left-over early help to what members gave a family (earlyMore, earlymore.js: members' money, as earlyHelp).
  * 2.118.0: and moving help members gave one family to another (moveHelp, movehelp.js: members' money, as earlyMore).
+ * 2.120.0: and closing a request at a family's final early payment (finalEarly, finalearly.js), always by two people (alone.js ALONE_NOT).
  * 2.91.1: and undoing confirmed other money (undoOther, adminotherundo.js: the fund's money changes).
  * 2.101.0: and a joining fees group (joinFees, adminjoinfees.js: deposits and joining fees kept together, records only, like a tie).
  * 2.104.0: and reversing a payment (reversePayment, adminreverse.js: money and what it paid, as undoPayment).
@@ -96,7 +98,7 @@ export function fixOnce(tx, sid, admin) {
  * With a cellphone change (admincells.js, its own list) these are the only things that still
  * need a second admin. The admin site keeps the same list (web/admin/adminnav.js); a unit test checks.
  */
-export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'wait3From', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'earlyMore', 'moveHelp', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'joinHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
+export const TWO_ADMIN_FIXES = Object.freeze(['undoPayment', 'undoClosedPayment', 'reversePayment', 'overBanked', 'moveLine', 'askedDay', 'waitFrom', 'wait3From', 'restorePayment', 'usedLine', 'holdChain', 'bankRepair', 'bookOut', 'takeCredit', 'earlyHelp', 'earlyBack', 'earlyMore', 'moveHelp', 'finalEarly', 'tieLines', 'kinTakeover', 'kinUndo', 'leftUndo', 'otherCorrect', 'tieBatch', 'stopCall', 'untieHand', 'joinHand', 'undoOther', 'joinFees', 'closeMonth', 'reopenMonth']);
 export const needsSecond = (kind) => TWO_ADMIN_FIXES.includes(kind);
 const clean = (v, n) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, n);
 

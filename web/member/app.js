@@ -738,6 +738,10 @@ function quietStepsHtml(r, state, cls = 'qsteps', marks = quietSteps(state)) {
   const days = [shortDay(r.received), shortDay(r.checked), state === 'paying' ? t('until {date}', { date: shortDay(r.due) }) : '', shortDay(r.paid)];
   return stageList(marks.map((state, i) => ({ label: esc(labels[i]), state, day: esc(days[i]) })), { cls });
 }
+/** 2.120.0: the family took this payment as its last one (the server's final): said kindly, with nothing about any other amount. */
+function finalWords(r) {
+  return r.status === 'paid' && r.final ? t('This was the final payment, as agreed with your family. We are keeping you in our thoughts.') : '';
+}
 /** One request on the quiet Home, in calm words for where it is (quiet.js quietState). The rules and the money words are as before. */
 function quietCard(r, ownPaid, many) {
   const state = quietState(r, Date.now(), msOf), rest = ownPaid && quietCalled(state, r) ? t('You do not need to do anything.') : '';
@@ -749,7 +753,7 @@ function quietCard(r, ownPaid, many) {
     paying: () => [t('Members are paying now'), sent, rest],
     approved: () => [t('Your request is approved'), sent, rest],
     part: () => [t('Part of the money has been sent')],
-    paid: () => [t('The family has been paid.'), r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: shortDay(r.paid) }) : ''],
+    paid: () => [t('The family has been paid.'), r.amount > 0 && msOf(r.paid) ? t('The family received R{amount} on {date}.', { amount: num(r.amount), date: shortDay(r.paid) }) : '', finalWords(r)],
     again: () => ['', t('We are checking this request again. We are sorry for the wait. An admin will phone you.')],
     held: () => ['', t('We are checking this request. An admin will contact you.')],
     rejected: () => ['', t('Not approved. An admin will contact you to explain.')],
@@ -2307,7 +2311,8 @@ function requestCard(r, candle) {
   if (r.why === 'name-hold') return heldCard(r, who, candle);
   if (r.status === 'rejected' && r.why === 'name') return head + nameMismatchHtml(r);
   if (quietState(r, Date.now(), msOf) === 'hold-stop') return head + holdStopHtml(r);
-  return head + (hint ? `<p class="hint">${esc(hint)}</p>` : '') + sentHtml(r) + letterHtml(r);
+  const last = finalWords(r);
+  return head + (hint ? `<p class="hint">${esc(hint)}</p>` : '') + (last ? `<p class="hint">${esc(last)}</p>` : '') + sentHtml(r) + letterHtml(r);
 }
 /**
  * Paid in parts (2.20.0): what was sent so far, when, and the last 4 digits of the account. Never what is still to come: it

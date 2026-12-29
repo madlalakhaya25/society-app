@@ -32,7 +32,7 @@ export const person = (h, extra) => `<div class="urow"><button class="item" type
  * the live figure above, not in it. Labelled so, so the two are never read as one number that changed. null when none was kept.
  */
 export const snapRow = (c) => (c && Number(c.collected) > 0
-  ? ['Collected when the family was paid', `${R(c.collected)}${Number(c.contributors) > 0 ? ` from ${c.contributors} members` : ''}`] : null);
+  ? [c.finalEarly ? 'Collected when it was closed' : 'Collected when the family was paid', `${R(c.collected)}${Number(c.contributors) > 0 ? ` from ${c.contributors} members` : ''}`] : null);
 /**
  * Paid in parts (2.20.0), before the final part: what the family has received so far. The thank-you note and picture wait for the
  * final part (thanksReady), and the progress always counts everything collected: a part is never taken off it.
@@ -53,6 +53,8 @@ function heldLine(c) {
   if (h.released) return Number(h.released.amount) > 0 ? `<p class="muted">Includes ${R(h.released.amount)} held back at the end and released on ${fmtDate(h.released.at)}.</p>` : '';
   return `<p class="muted">${R(h.amount)} is held back for ${HOLD_DAYS} days after collection ended, in case a payment is undone. It is then released to the family (the request, under To do).</p>`;
 }
+/** 2.120.0: the family took an earlier payment as its last one (finalearly.js). */
+export const finalLine = () => '<p class="muted">This was the final payment, as agreed with the family. What was not paid out stays with the society fund. What members pay after it goes to the members who helped first, then to the fund.</p>';
 /** 2.79.0: the bead cloth of an open contribution: one bead for each contribution collected, full at the limit (beads.js). */
 function clothBlock(c, collected) {
   const limit = Number(S.soc.payout || 15000), b = beadCount(collected, limit, c.amount);
@@ -100,7 +102,7 @@ function callCard(c, x, owe, liableN, beads) {
           ${still.length ? `<h3>Still owing ${esc(c.id)} (${still.length})</h3>${still.slice(0, 400).map((e) => `<div class="urow"><span>${esc(e.bp)} · ${esc(nameCase(`${e.n} ${e.s}`))}${e.hold ? ' · on hold' : ''}</span></div>`).join('')}` : `<p class="msg ok">Everyone kept owing has paid it.</p>`}`;
       })() : ''}
       ${c.paidAmount ? `${kv([[c.paidVia ? 'Paid for the family' : 'Family received', `${R(c.paidAmount)} on ${fmtDate(c.paidAt)}${c.paidVia ? ` (through ${c.paidVia.name})` : ''}`], snapRow(c)].filter(Boolean))}
-        ${heldLine(c)}
+        ${heldLine(c)}${c.finalEarly ? finalLine() : ''}
         ${c.payoutProof ? `<p class="msg ok">Proof the family was paid · added by ${esc(c.payoutProof.by)}, ${esc(fmtDate(c.payoutProof.at))} <button class="lnk" type="button" data-file="${esc(c.payoutProof.file)}">View</button></p>` : `<p class="msg warn">${c.paidVia ? `Waiting for ${esc(c.paidVia.name)}'s proof that the family was paid.` : 'Add the bank\'s proof that the family was paid.'}</p>`}
         ${full() && c.requestNo && !(S.me.bp && c.bp === S.me.bp) ? `<details class="fold"><summary>${c.payoutProof ? 'Replace the proof' : 'Add the proof the family was paid'}</summary><label for="ppf-${esc(c.id)}">Proof of payment (photo or PDF)</label><input id="ppf-${esc(c.id)}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-pproof="${esc(c.requestNo)}" data-pcall="${esc(c.id)}">Save the proof</button></details>` : ''}<a class="btn wa" href="${esc(shareWa(afterMsg(c)))}" target="_blank" rel="noopener">Send the thank-you note to the group</a><button class="btn alt" type="button" data-thanks="${esc(c.id)}">Make a thank-you picture</button>` : partsLine(c)}
       <details><summary>More about ${esc(c.id)}</summary>${kv([['Amount', R(c.amount)], ['Opened', fmtWhen(c.openedAt)], ['Due', fmtWhen(c.due)], ['Request', c.requestNo]])}</details>

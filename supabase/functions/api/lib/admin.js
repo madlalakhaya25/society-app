@@ -37,6 +37,7 @@ export { adminBoost, memberBoost } from './boost.js';
 export { adminEarly, adminEarlySuggest } from './early.js'; // 2.55.8, early help for Help to finish
 export { adminEarlyMore } from './earlymore.js'; // 2.110.0, the left-over of it
 export { adminMoveHelp } from './movehelp.js'; // 2.118.0, move help from one family to another
+export { adminFinalEarly } from './finalearly.js'; // 2.120.0, a family's part was its last payment
 export * from './adminrestore.js';
 export * from './adminusedline.js';
 export * from './adminholdchain.js';

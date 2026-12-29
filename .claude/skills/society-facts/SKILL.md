@@ -211,6 +211,10 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   Every part goes through the same steps (filled in, 2 of the approvers approve, a different full admin pays, the bank's proof). The
   family sees "R… has been sent to you so far. Members are still contributing.", the date and the last 4 digits of the account,
   never an amount still to come (after collection ends, without "Members are still contributing").
+  **Final early payment** (2.120.0, **the owner's decision of 29 Dec 2026**): a family that was paid a part early may choose to take it as its last payment. A super admin asks (how
+  the family was told, and why), a different full admin approves; always two people. No money moves. What was here by the day of that part and was not paid out stays with the society fund;
+  what comes in after it goes to the members who gave help to finish first, up to what each gave, then to the fund. Members who still owe the contribution keep owing it. The family reads
+  that this was the final payment. Never say or post that such a family received more than it did, or why. It must be the family's own choice.
   Paying everything at once after collection ends stays the normal way. The thank-you post and picture come only after the final
   part, with the total paid by then. Progress posts always show everything collected, never
   less a part.

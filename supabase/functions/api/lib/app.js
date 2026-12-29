@@ -50,6 +50,7 @@ const ACTIONS = {
   adminEarly: admin.adminEarly, adminEarlySuggest: admin.adminEarlySuggest, // 2.55.8, early help for Help to finish (early.js)
   adminEarlyMore: admin.adminEarlyMore, // 2.110.0, add the left-over early help (earlymore.js)
   adminMoveHelp: admin.adminMoveHelp, // 2.118.0, move help from one family to another (movehelp.js)
+  adminFinalEarly: admin.adminFinalEarly, // 2.120.0, close a request at what was paid in parts (finalearly.js)
   memberBuddy: buddy.memberBuddy, buddyInfo: buddy.buddyInfo, buddyPay: buddy.buddyPay, // 2.52.0 (buddy.js)
   adminPayLink: paylink.adminPayLink, payLinkInfo: paylink.payLinkInfo, payLinkPay: paylink.payLinkPay, // 2.81.0, each member's own pay link (paylink.js)
   acceptPopia: member.acceptPopia, submitPayment: member.submitPayment, submitRequest: member.submitRequest,

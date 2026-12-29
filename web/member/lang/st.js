@@ -1109,4 +1109,6 @@ export default {
   // 2.118.0: help moved to another family. DRAFT for first-language review.
   "R{amount} of your help for the late {from} now helps the family of the late {to}.": "R{amount} ya thuso ya hao ka lebaka la lefu la {from} joale e thusa lelapa la mofu {to}.",
   "R{n} of your help now helps another family.": "R{n} ya thuso ya hao joale e thusa lelapa le leng.",
+  // 2.120.0: the final early payment. DRAFT for first-language review.
+  "This was the final payment, as agreed with your family. We are keeping you in our thoughts.": "Ena e ne e le tefo ya ho qetela, jwalo ka ha ho dumellanwe le lelapa la hao. Re dula re le hopola.",
 };
