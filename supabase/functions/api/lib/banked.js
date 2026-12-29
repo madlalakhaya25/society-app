@@ -111,23 +111,27 @@ const UNDONE_LINE = /^(?:Undone: |Correction: (?=P-\d+ proof shows\b))(P-\d+)\b/
  *                      the gift written with it takes exactly that money
  *   a removal          credit an admin took off by hand, given back with "Correction: the R75 taken off on 30 Nov …": the money of one such
  *                      removal, of that amount, on that South African day, once only
+ *   never there        "Correction: the R80 added as credit on 28 Nov is not on the bank statement": an undo of one such entry added by hand, of
+ *                      that amount, on that day, once only: what is left of it, then what of it is in use (owed again, paid by other money)
  */
 const PUT_BACK = /^(?:Correction:\s*)?L-\d+ put back to unpaid\b/i;
 const REMOVED_BACK = /^Correction: the R([\d,]+(?:\.\d\d)?) taken off on (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b/;
+const NOT_THERE = /^Correction: the R([\d,]+(?:\.\d\d)?) added as credit on (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*(?: \d{4})? is not on the bank statement\b/;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], YEAR = 366 * 864e5;
 /** Credit an admin took off by hand: no payment, use, gift, refund, undo or correction in its words, and not the app's own line. */
 const byHandOff = (e) => c2(e.amount) < 0 && !payOf(e) && String(e.by || '') !== 'The app' && !/^(?:Used for|Help to finish|Kept for|Early help|Given back|Undone|Refund|Correct(?:ed|ion))\b/i.test(String(e.reason || ''));
-/** The removal this line gives back, among those not given back yet (off: [{ key, amount, at, done }]), or null. */
-function removalOf(e, off) {
-  const m = REMOVED_BACK.exec(String(e.reason || '')), a = c2(e.amount), at = rules.whenMs(e.at) || 0;
+/** The entry a correction in these words (re) is about, among those not corrected yet (list: [{ key, amount, at, done }]), or null. */
+function entryOf(re, e, list) {
+  const m = re.exec(String(e.reason || '')), a = Math.abs(c2(e.amount)), at = rules.whenMs(e.at) || 0;
   if (!m || c2(m[1].replace(/,/g, '')) !== a) return null;
   const same = (t) => { const d = new Date(t + 2 * 36e5); return d.getUTCDate() === Number(m[2]) && MONTHS[d.getUTCMonth()] === m[3]; };
-  return off.find((x) => !x.done && x.amount === a && x.at <= at && at - x.at < YEAR && same(x.at)) || null;
+  const fits = list.filter((x) => !x.done && x.amount === a && x.at <= at && at - x.at < YEAR && same(x.at));
+  return fits.find((x) => !x.sure) || fits[0] || null; // sure: a bank line proves it, so another one of that day is meant first
 }
 /** What came in one moment, in the order it happened (lower first): see creditUse. fed: the payments a gift or early help took from then. */
 function rankOf(e, fed) {
   const why = String((e && e.reason) || '');
-  if (UNDONE_LINE.test(why) || /^Corrected: P-\d+\b/.test(why)) return 2;
+  if (UNDONE_LINE.test(why) || NOT_THERE.test(why) || /^Corrected: P-\d+\b/.test(why)) return 2;
   if ((MOVED_LINE.exec(why) || [])[3] === 'from') return 1;
   if (EARLY_USED.test(why) || EARLY_BACK.test(why)) return -1;
   if (KEPT_LINE.test(why)) return -2;
@@ -165,7 +169,7 @@ export function seenIn(payments, lineNos) {
  * help that took it (rankOf), and an undo after what it gave back.
  */
 export function creditUse(history, seen, hand = new Set(), tied = new Map(), again = {}) {
-  const pot = [], owed = [], out = {}, off = [], when = (e) => rules.whenMs(e && e.at) || 0;
+  const pot = [], owed = [], out = {}, off = [], added = [], when = (e) => rules.whenMs(e && e.at) || 0;
   const fed = new Set((history || []).filter((e) => c2(e && e.amount) < 0 && (HELP_LINE.test(String(e.reason || '')) || KEPT_LINE.test(String(e.reason || '')))).map((e) => `${when(e)} ${payOf(e)}`));
   const lines = [...(history || [])].sort((a, b) => when(a) - when(b) || rankOf(a, fed) - rankOf(b, fed));
   const offBack = lines.some((e) => REMOVED_BACK.test(String(e.reason || ''))); // else what was taken off by hand is not followed
@@ -213,7 +217,9 @@ export function creditUse(history, seen, hand = new Set(), tied = new Map(), aga
   for (const e of lines) {
     const a = c2(e.amount);
     if (!a) continue;
-    const why = String(e.reason || ''), undone = a < 0 ? (UNDONE_LINE.exec(why) || [])[1] || '' : '', ref = undone || payOf(e), help = HELP_LINE.exec(why);
+    const why = String(e.reason || ''), gone = a < 0 ? entryOf(NOT_THERE, e, added) : null;
+    if (gone) gone.done = true;
+    const undone = gone ? gone.key : a < 0 ? (UNDONE_LINE.exec(why) || [])[1] || '' : '', ref = undone || payOf(e), help = HELP_LINE.exec(why);
     // The gift written in the same moment as "Early help used" takes that money (as the two lines of moved help do).
     const used = EARLY_USED.exec(why), tag = moveTag(why) || (used || (a < 0 && help) ? `early ${when(e)}` : '');
     if (a > 0) {
@@ -235,12 +241,15 @@ export function creditUse(history, seen, hand = new Set(), tied = new Map(), aga
         rest = giveBack(call, a);
         if (PUT_BACK.test(why)) out[call].used = c2(out[call].used - (a - rest)); else again[call] = c2((again[call] || 0) + a - rest);
       } else if (help && !stopped && out[helpKey(help[1])]) rest = giveBack(helpKey(help[1]), a); // a gift taken back, before an undo
-      else if (!hand.has(e) && !tied.has(e)) { const r = removalOf(e, off); if (r) { r.done = true; rest = giveBack(r.key, a); } }
+      else if (!hand.has(e) && !tied.has(e)) { const r = entryOf(REMOVED_BACK, e, off); if (r) { r.done = true; rest = giveBack(r.key, a); } }
       if (!(rest > 0.004)) continue;
+      // Added by hand: its money has a name of its own, so a correction can take back exactly that (NOT_THERE).
+      let own = ref;
+      if (rest === a && !ref && !stopped && !call && !help && !BACK_LINE.test(why) && byHand(e)) { own = `hand:${added.length}`; added.push({ key: own, amount: a, at: when(e), done: false, sure: hand.has(e) || tied.has(e) }); }
       // 2.119.0: tied to its own bank line, up to the tied amount. Proven by lineRest too: it is still one entry, counted once.
       const sure = ref || stopped || hand.has(e) || BACK_LINE.test(why) ? 0 : Math.min(rest, c2(tied.get(e)));
-      if (sure > 0) comeIn({ left: sure, ref, banked: true });
-      if (rest - sure > 0.004) comeIn({ left: c2(rest - sure), ref, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(why)) });
+      if (sure > 0) comeIn({ left: sure, ref: own, banked: true });
+      if (rest - sure > 0.004) comeIn({ left: c2(rest - sure), ref: own, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(why)) });
       continue;
     }
     const kept = KEPT_LINE.exec(why);
