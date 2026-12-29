@@ -7,6 +7,7 @@
 // The checks are the ones of tieHandMoney (banktools.handTiePlan, person: true), when it is asked and again in the save that makes it:
 // everything but "the line names this member alone". A line with another member's BP number is still refused. No money moves: the ledger,
 // money paid ahead and holds stay as they are. It is undone with "Untie from money added by hand" (adminUntieHand).
+// 2.117.0: the same for other money in recorded by hand (entry oth-M-…): adminothermatch.js, called from here. Any full admin asks for that one.
 //   adminHandJoinList  for one line or one entry: what fits it, each checked, with why not (only reads)
 //   adminHandJoin      a super admin asks; the fix kind joinHand makes it
 import { onCall, fail, db } from './core.js';
@@ -18,6 +19,8 @@ import * as B from './banktools.js';
 import { applyTieHand, bankFacts, freeIn, handFacts, joinWhy } from './adminbanktools.js';
 import { closedLocks, holdsAny } from './closemonth.js';
 import { bankRecords } from './topup.js';
+import { OTHER_ENTRY } from './othermatch.js'; // 2.117.0
+import { applyMatch, matchable, matchAsk, matchList } from './adminothermatch.js';
 import { handBp } from './pairwords.js';
 import { rand } from './fmt.js';
 
@@ -38,12 +41,12 @@ const tiesNow = async (sid) => ((await db().doc(`${S(sid)}/private/handTies`).ge
 
 /**
  * Which rows of Bank and app may offer it: { keys, entries } (sets), from the records the page has read already (adminbankgap.gapData). Only
- * the amount, the days and what is free: the list checks the rest.
+ * the amount, the days and what is free: the list checks the rest. 2.117.0: others, the other money in a free line fits (its ledger entry ids).
  */
 export async function joinable(sid, d) {
   const bf = { deposits: d.deposits, lines: d.ties.map((t) => ({ ...t, id: t.key })), bank: { lines: d.lines, depKey: d.depKey } };
-  const fits = B.joinFits({ entries: handsIn(d.entries), lines: freeIn(bf), handTies: heldBy(await tiesNow(sid), d.lines) });
-  return { keys: new Set(fits.map((x) => x.key)), entries: new Set(fits.map((x) => x.entry)) };
+  const free = freeIn(bf), held = heldBy(await tiesNow(sid), d.lines), fits = B.joinFits({ entries: handsIn(d.entries), lines: free, handTies: held });
+  return { keys: new Set(fits.map((x) => x.key)), entries: new Set(fits.map((x) => x.entry)), others: matchable(d, free, held) };
 }
 
 /** Everything that fits a line (key) or an entry, nearest day first: { fits: [{ key, entry }], lineBy, entryBy }. */
@@ -78,6 +81,7 @@ export const adminHandJoinList = onCall(async (req) => {
   const { sid, key, entry } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
   const k = String(key || ''), e = String(entry || '');
+  if (OTHER_ENTRY.test(e) && !key) return matchList(sid, e); // 2.117.0
   if (!(LINE_KEY.test(k) && !entry) && !(B.ENTRY.test(e) && !key)) fail('Choose a bank line or money added by hand.');
   const { bf, fits, lineBy, entryBy } = await fitsOf(sid, LINE_KEY.test(k) ? { key: k } : { entry: e });
   const rows = [], locks = await closedLocks(sid);
@@ -93,6 +97,7 @@ export const adminHandJoinList = onCall(async (req) => {
 export const adminHandJoin = onCall(async (req) => {
   const { sid, key, entry, reason } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
+  if (OTHER_ENTRY.test(String(entry || '')) && LINE_KEY.test(String(key || ''))) return matchAsk(sid, admin, JOIN_KIND, { key: String(key), entry: String(entry), reason }); // 2.117.0
   if (!admin.super) fail('Only a super admin can do this.');
   const k = String(key || ''), e = String(entry || ''), bp = handBp(e);
   if (!LINE_KEY.test(k)) fail('That bank line was not found.');
@@ -114,6 +119,7 @@ export const adminHandJoin = onCall(async (req) => {
 /** Approved by a different full admin (fixes.js): everything checked again, and made in one save, once. */
 registerFix(JOIN_KIND, { label: 'Join a bank line to money added by hand', run: (sid, admin, society, d) => {
   const k = String((d && d.key) || ''), e = String((d && d.entry) || '');
+  if (LINE_KEY.test(k) && OTHER_ENTRY.test(e)) return applyMatch(sid, admin, { key: k, entry: e }); // 2.117.0
   if (!LINE_KEY.test(k) || !handBp(e)) fail('That bank line was not found.');
   return applyTieHand(sid, admin, society, asked(k, e, admin.fix || ''));
 } });

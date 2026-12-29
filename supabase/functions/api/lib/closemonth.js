@@ -106,7 +106,7 @@ async function locksOf(sid, closed, read) {
 const moved = (a, b) => { const A = new Set(a), B = new Set(b); return { gone: a.filter((x) => !B.has(x)), come: b.filter((x) => !A.has(x)) }; };
 const tieNos = (t) => (t ? [...list(t.payNos), t.pendingTopUp, t.joinGroup, t.other].filter(Boolean) : []);
 const depNos = (d) => (d && d.status === 'assigned' ? [d.payNo, ...list(d.alsoPays)].filter(Boolean) : []);
-const handOf = (l) => [l && l.handTie && l.handTie.entry].filter(Boolean);
+const handOf = (l) => [l && l.handTie && l.handTie.entry].filter(Boolean).map((e) => String(e).replace(/^oth-(?=M-)/, '')); // 2.117.0: other money in by its M- number, as everywhere here
 /** What a correction is paired with (paircorrection.js): payments, and since 2.108.0 the ledger entries of money added by hand. */
 const pairOf = (o) => { const c = (o && o.corrects) || {}; return [...list(c.payNos), ...list(c.entries)]; };
 const sumOf = (day, amount) => `${day}|${Math.round(Number(amount || 0) * 100)}`;

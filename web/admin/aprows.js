@@ -33,7 +33,8 @@ const FIX = { undoPayment: 'Undo a payment', undoClosedPayment: 'Undo a payment'
   untieHand: 'Take a bank line off', joinHand: 'Join to money added by hand', overBanked: 'Pay more than the bank shows', paidDate: 'Wrong paid date', fixProof: 'Proof to add', memberLeft: 'Mark a member as left', closeRemove: 'Close a contribution',
   closeMonth: 'Close a month', reopenMonth: 'Re-open a month', // 2.107.0: records, no money moves
   undoOther: 'Undo other money' }; // 2.91.1: under Moves money (not a RECORD_FIX)
-export const fixTitle = (f) => FIX[(f || {}).kind] || String((f || {}).label || 'A fix');
+/** 2.117.0: joinHand is also other money in matched to its bank line (the server's line says so). */
+export const fixTitle = (f) => ((f || {}).kind === 'joinHand' && /^(F-\d+ )?Match /.test(String(f.summary || '')) ? 'Match other money to its bank line' : '') || FIX[(f || {}).kind] || String((f || {}).label || 'A fix');
 /** "R100 to R75" out of the server's one line about a proposal, or ''. */
 const fromTo = (what) => { const m = /(R[\d ,.]*\d) to (R[\d ,.]*\d)/.exec(String(what || '')); return m ? `${m[1]} to ${m[2]}` : ''; };
 /** A row of the inbox, in a few words. A kind this page does not know yet shows the server's own line. */
@@ -44,7 +45,7 @@ export function rowTitle(r) {
     return t ? (ft ? `${t}: ${ft}` : t) : String(x.what || '');
   }
   if (x.group === 'rep') return /^Undo/.test(String(x.what)) ? 'Recorded twice: undo one' : 'On the wrong bank line';
-  if (x.group === 'fix') return x.fixKind ? fixTitle({ kind: x.fixKind }) : String(x.what || '');
+  if (x.group === 'fix') return x.fixKind ? fixTitle({ kind: x.fixKind, summary: x.what }) : String(x.what || '');
   if (x.group === 'flag') return String(x.what || '').replace(/^F-\d+\s*/, '').replace(/\s*\b(?:BP|P)-\d+\b/g, '').trim() || 'Look at this';
   if (x.group === 'ask') return 'Claude could not fix this';
   return GROUP[x.group] || String(x.what || '');

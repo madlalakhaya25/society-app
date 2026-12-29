@@ -2,6 +2,7 @@
 // 2.109.0, Bank and app, "Join to money added by hand" (on a free bank line) and "Join to a bank line" (on money paid ahead that an admin added
 // by hand): the same money recorded twice becomes one. The server lists what fits (the same amount, near each other) and checks each
 // (lib/adminhandjoin.js); a super admin picks one and says why, and a different full admin approves it. No money moves.
+// 2.117.0: "Match it to its bank line" on other money in (M-…) an admin recorded by hand: the same box, and any full admin asks.
 import { esc, R, fmtDate } from './format.js';
 import { $ } from './state.js';
 import { run, toast, sentToSecond } from './shell.js';
@@ -15,7 +16,7 @@ const choice = (r, i, byLine, on) => {
 /** The list to pick from (pure). d: the server's answer (adminHandJoinList). One that fits is ticked; with more, the admin must choose. */
 export function handJoinHtml(d, byLine) {
   const ok = d.rows.filter((r) => r.ok).length, l = byLine && d.rows[0] && d.rows[0].line;
-  return `${l ? `<p>${R(d.rows[0].amount)} · ${esc(fmtDate(l.d))}<br><span class="muted">${esc(l.desc)}${l.desc ? ' · ' : ''}balance after it ${R(l.bal)}</span></p>` : d.rows[0] ? `<p><b>${esc(d.rows[0].bp)}</b> · ${R(d.rows[0].amount)} added by hand on ${esc(fmtDate(d.rows[0].day))}</p>` : ''}
+  return `${l ? `<p>${R(d.rows[0].amount)} · ${esc(fmtDate(l.d))}<br><span class="muted">${esc(l.desc)}${l.desc ? ' · ' : ''}balance after it ${R(l.bal)}</span></p>` : d.rows[0] ? `<p><b>${esc(d.rows[0].no || d.rows[0].bp)}</b> · ${R(d.rows[0].amount)} ${d.rows[0].no ? 'other money in' : 'added by hand'} on ${esc(fmtDate(d.rows[0].day))}</p>` : ''}
     ${ok > 1 ? `<p class="msg warn">${ok} ${byLine ? 'entries added by hand' : 'bank lines'} fit. Look at the slip before you choose, and say why it is this one.</p>` : ''}
     ${d.rows.map((r, i) => choice(r, i, byLine, r.ok && ok === 1)).join('')}${d.more ? `<p class="muted">${d.more} more not shown.</p>` : ''}
     ${ok ? '' : '<p class="msg warn">None of them can be joined.</p>'}`;
@@ -25,13 +26,13 @@ export const joinAsk = (x) => { const l = x && x.kind === 'joinHand' && (x.data 
 
 /** id: a bank line's key or an entry added by hand; again: draw the page again. */
 export async function handJoinAsk(id, again) {
-  const byLine = /^L[0-9a-f]{16}$/.test(id);
+  const byLine = /^L[0-9a-f]{16}$/.test(id), other = /^oth-/.test(id);
   let d; try { d = await run('adminHandJoinList', byLine ? { key: id } : { entry: id }, 'Checking…'); } catch (e) { return toast(e); }
   if (!d.rows.length) return toast('Nothing fits any more\nThe page may be out of date. Open it again.', 'hint');
   const got = await new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const some = d.rows.some((r) => r.ok), box = document.createElement('div'); box.id = 'ask';
-    box.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${byLine ? 'Join to money added by hand' : 'Join to a bank line'}</h2>${handJoinHtml(d, byLine)}
+    box.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${byLine ? 'Join to money added by hand' : other ? 'Match it to its bank line' : 'Join to a bank line'}</h2>${handJoinHtml(d, byLine)}
       ${some ? `<p class="muted">It says that the bank line is this money, so it is not recorded again. No money moves. A different full admin approves it.</p>${reasonHtml('hj-r', 'handJoin', { label: 'Why is it this money? (kept in the log)' })}<p class="msg err hide" id="hj-e" role="alert"></p><button type="button" class="btn" id="ask-ok">Send for approval</button>` : ''}<button type="button" class="btn alt" id="ask-no">${some ? 'Cancel' : 'Close'}</button></div>`;
     document.body.appendChild(box);
     const done = (v) => { box.remove(); resolve(v); }, err = (m) => { const e = box.querySelector('#hj-e'); e.textContent = m; e.classList.remove('hide'); };

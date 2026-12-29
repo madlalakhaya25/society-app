@@ -412,6 +412,7 @@ async function markRows(sid, gap, bank, robot) {
     if (!can) continue;
     const hands = g.id === 'notSeen' ? (x.ids || []).filter((id) => HAND_ID.test(String(id))) : [];
     if (hands.length === 1 && can.entries.has(hands[0])) x.handJoin = { entry: hands[0] };
+    else if (g.id === 'notSeen' && (x.ids || []).length === 1 && can.others.has(x.ids[0])) x.handJoin = { entry: x.ids[0], other: true }; // 2.117.0: other money in (othermatch.js)
     else if (['unknown', 'unrecorded'].includes(g.id) && x.keys.length === 1 && can.keys.has(x.keys[0])) x.handJoin = { key: x.keys[0] };
   }
 }
