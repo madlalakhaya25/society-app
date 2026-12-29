@@ -21,6 +21,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   - early help that was kept and then given counts as the money it came from, in whatever order the lines are read;
   - credit put back by an admin ("put back to unpaid") or by an undo ("owed again") is the money that was used, as proven as it was. A payment corrected to a smaller amount proves only that amount;
   - credit an admin took off by hand and gave back ("Correction: the R75 taken off on 30 Nov …") is that same money, once;
+  - credit added by hand that an admin found "is not on the bank statement" is taken back as an undo: that entry's own money goes, and the member's real money pays what it had paid;
   - a part a payment paid before credit paid the rest still counts when an earlier use of credit came back.
 - The same rand is never counted twice, and a payment that was undone or not seen is never proof.
 

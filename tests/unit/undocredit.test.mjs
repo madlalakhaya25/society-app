@@ -202,16 +202,43 @@ test('a part paid first, and a use that came back: the part still counts', () =>
   }
 });
 
+test('credit added by hand that is not on the statement: that money goes, also where it is in use, and never the proven money', () => {
+  const at = (x) => new Date(`2026-${x}+02:00`), l = (when, amount, reason, ref) => ({ amount, reason, ...(ref ? { ref } : {}), at: at(when) });
+  const gone = (when = '12-01T09:22:21') => l(when, -80, 'Correction: the R80 added as credit on 28 Nov is not on the bank statement');
+  const h = [l('11-28T14:05:00', 80, 'Advance payments'), l('11-29T09:03:12', 75, `Paid 1 contribution in advance (${B})`, B), l('11-29T09:03:13', -75, 'Used for L-0001'), gone(),
+    l('12-01T09:23:48', 75, `Correction: L-0001 put back to unpaid; it had been paid from credit that came from ${B}`), l('12-01T09:23:48', -45, `Correction: ${B} proof shows R30, not the R75 recorded`),
+    l('12-16T10:00:00', 75, `Paid 1 contribution in advance (${C})`, C), l('12-24T10:00:00', -20, 'Help to finish L-0004 (C-0004)'), l('12-24T11:00:00', -15, 'Help to finish L-0003 (C-0003)'), l('12-29T10:00:00', -65, 'Used for L-0001'),
+    l('12-29T12:00:00', 20, 'Help to finish L-0004 (C-0004), moved to L-0003 (C-0003)'), l('12-29T12:00:00', -20, 'Help to finish L-0003 (C-0003), moved from L-0004 (C-0004)')];
+  const left = l('12-30T10:00:00', -75, 'Used for L-0005'), want = { 'L-0001': { used: 65, banked: 65 }, 'help:L-0004': { used: 0, banked: 0 }, 'help:L-0003': { used: 35, banked: 35 } };
+  for (const x of [h, [...h].reverse()]) {
+    assert.deepStrictEqual(creditUse(x, only(B, C)), want);
+    assert.strictEqual(banked([...x, left], only(B, C))['L-0005'], 5, 'R5 is left: R105 in all, R30 and R75');
+  }
+  // A bank line that proves the entry does not save it: the correction still takes that entry's money.
+  assert.deepStrictEqual(creditUse(h, only(B, C), undefined, new Map([[h[0], 80]])), want);
+  assert.deepStrictEqual(creditUse(h, only(B, C), new Set([h[0]])), want);
+  // Another day or another amount, or a second time: as any money taken off, the oldest first.
+  const start = [h[0], h[1], h[2]], b1 = (list) => banked(list, only(B))['L-0001'];
+  assert.strictEqual(b1([...start, gone()]), 75, 'the contribution is paid by the payment now');
+  assert.strictEqual(b1([...start, { ...gone(), reason: 'Correction: the R80 added as credit on 27 Nov is not on the bank statement' }]), 0);
+  assert.strictEqual(b1([...start, { ...gone(), amount: -70 }]), 0);
+  assert.strictEqual(banked([...start, gone(), l('12-02T10:00:00', 75, `Paid 1 contribution in advance (${C})`, C), gone('12-03T10:00:00'), left], only(B, C))['L-0005'], 0, 'once');
+});
+
 test('4,000 invented histories with corrections made by hand: never more banked than the seen money, in whatever order one moment is read', () => {
   for (let seed = 1; seed <= 4000; seed++) {
-    const rnd = dice(seed * 7919), pick = (list) => list[Math.floor(rnd() * list.length)], list = [], live = [], real = new Set(), held = {}, keptOf = {}, off = [], ties = new Map();
+    const rnd = dice(seed * 7919), pick = (list) => list[Math.floor(rnd() * list.length)], list = [], live = [], real = new Set(), held = {}, keptOf = {}, off = [], hands = [], ties = new Map();
     let proven = 0, n = 300;
     for (let i = 0, end = 4 + Math.floor(rnd() * 16); i < end; i++) {
       const k = rnd(), call = `L-000${1 + Math.floor(rnd() * 4)}`, now = (amount, reason, ref) => list.push({ amount, reason, ...(ref ? { ref } : {}), at: new Date(T0 + i * 6 * 36e5) }), p = live.length ? pick(live) : null;
       if (k < 0.25) { const no = `P-0${n++}`, amount = pick([30, 40, 75, 150]); if (rnd() < 0.5) { real.add(no); proven += amount; } live.push({ no, amount }); now(amount, `Paid R${amount} in advance (${no})`, no); if (rnd() < 0.3) { now(-5, `Kept for Help to finish (${no})`, no); keptOf[no] = 5; } }
-      else if (k < 0.32) { const amount = pick([75, 150]); now(amount, 'Advance payments'); if (rnd() < 0.5) { ties.set(list[list.length - 1], amount); proven += amount; } }
+      else if (k < 0.32) { const amount = pick([75, 80, 150]), tied = rnd() < 0.5; now(amount, 'Advance payments'); hands.push({ amount, tied, at: list[list.length - 1].at }); if (tied) { ties.set(list[list.length - 1], amount); proven += amount; } }
+      else if (k < 0.38 && hands.length) { // not on the statement: of two on one day, the one no bank line proves
+        const day = (x) => new Date(+x.at + 2 * 36e5).getUTCDate(), a = pick(hands), same = hands.filter((x) => x.amount === a.amount && day(x) === day(a)), x = same.find((y) => !y.tied) || same[0];
+        hands.splice(hands.indexOf(x), 1); now(-x.amount, `Correction: the R${x.amount} added as credit on ${day(x)} Dec is not on the bank statement`); if (x.tied) proven -= x.amount;
+      }
       else if (k < 0.52) { const amount = pick([60, 75]); now(-amount, `Used for ${call}`); held[call] = amount; }
-      else if (k < 0.6) { const no = pick(Object.keys(keptOf)); if (no) { now(5, `Early help used (${no})`, no); if (rnd() < 0.8) now(-5, `Help to finish ${call} (C-0001)`, no); delete keptOf[no]; } }
+      else if (k < 0.6) { const no = pick(Object.keys(keptOf)); if (no) { now(5, `Early help used (${no})`, no); if (rnd() < 0.8) now(-5, `Help to finish ${call} (C-0001)`, no); else list[list.length - 1].reason = `Early help back to money paid ahead (${no})`; delete keptOf[no]; } }
       else if (k < 0.68) { const amount = pick([30, 75]); now(-amount, 'To pay for current support'); off.push({ amount, at: list[list.length - 1].at }); }
       else if (k < 0.76 && off.length) { const x = pick(off), d = new Date(+x.at + 2 * 36e5); now(x.amount, `Correction: the R${x.amount} taken off on ${d.getUTCDate()} Dec was a mistake`); }
       else if (k < 0.84 && held[call]) { now(held[call], `Correction: ${call} put back to unpaid; it had been paid from credit that came from ${p ? p.no : 'P-0001'}`); delete held[call]; if (p && p.amount > 45 && rnd() < 0.5) { now(-45, `Correction: ${p.no} proof shows R${p.amount - 45}, not the R${p.amount} recorded`); p.amount -= 45; if (real.has(p.no)) proven -= 45; } }
