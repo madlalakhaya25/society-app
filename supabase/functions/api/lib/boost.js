@@ -47,6 +47,8 @@
 // a member gave what a family asks is then gaveAsk, never only "is there a gift": moved money is not their answer to the ask.
 // 2.120.0: a family that took an earlier payment as its last one (finalearly.js, request.finalEarly) had its last payment when that part was
 // paid. What members paid after that goes back to the helpers, as above; what was there already and was not paid out stays with the fund.
+// 2.121.0 (the owner's decision of 29 December 2026): when all the help for such a family was given only after that last payment, none of it can have
+// reached the family (helpUnused). Then all of it goes back at once, and everything else that was not paid out stays with the fund.
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
 import * as parts from './parts.js';
@@ -123,10 +125,11 @@ export function startBlock({ r, call, collected, limit, on, now = Date.now() }) 
 
 /**
  * Where a boost stands now: { open, why }. why: 'stopped' (a full admin stopped it), 'off' (switched off), 'full' (the family can
- * receive R15,000), 'waits' (it opens with the contribution waiting in line), 'days' (its days are over), '' (open).
+ * receive R15,000), 'final' (closed at a final early payment), 'waits' (it opens with the contribution waiting in line), 'days' (its days are over), '' (open).
  */
 export function boostState(b, now = Date.now(), on = true) {
   if (!b) return { open: false, why: 'none' };
+  if (b.finalEarly) return { open: false, why: 'final' }; // 2.121.0: the family took an earlier payment as its last one (finalearly.js)
   if (b.stopped) return { open: false, why: 'stopped' };
   if (b.full) return { open: false, why: 'full' };
   if (!on) return { open: false, why: 'off' };
@@ -266,6 +269,15 @@ export function paidWhen(m, callId, payments, history, reached = false) {
   const how = ((m && m.calls) || {})[callId];
   if (how === 'credit') return Math.max(0, ...(history || []).filter((e) => String(e.reason || '') === `Used for ${callId}` && Number(e.amount) < 0).map((e) => ms(e.at) || 0));
   return Math.max(0, ...(payments || []).filter((p) => p && p.bp === m.bp && p.status === 'confirmed' && (((p.applied || {}).paid) || p.items || []).includes(callId)).map((p) => (reached && ms(p.receivedAt)) || ms(p.decidedAt) || 0));
+}
+/**
+ * 2.121.0: was none of this family's help used? Only for a final early payment (finalearly.js), and only when every gift the family still has
+ * was given after its last payment: the gift itself, what was added to it and what was moved here (extra). One given before, at that
+ * very moment or at a time not known: no, and the usual rule holds for all of them. b: its help to finish; r: the request.
+ */
+export function helpUnused(b, r) {
+  const at = lastPaidAt(r), gifts = Object.values((b && b.gifts) || {}).filter((g) => c2(g && g.amount) > 0);
+  return !!(r && r.finalEarly && at && gifts.length) && gifts.every((g) => [g, ...(g.extra || [])].every((x) => ms(x && x.at) > at));
 }
 /** 2.55.13: money seen in the bank for the contributions marked paid after the family's last payment (at), or null before it. */
 export function lateSeen(ev, { callId, amount, counted, at, reached = false }) {
@@ -437,7 +449,7 @@ export const adminBoost = onCall(async (req) => {
 
 /**
  * What goes back to the helpers now, worked out from the records as they are (reads only): { members, call, counted, collected, paid, late:
- * the late money seen in the bank, lateMembers, plan: backPlan }. r: the request; b: its help to finish, or null (nobody helped). 2.120.0:
+ * the late money seen in the bank, lateMembers, unused: helpUnused, plan: backPlan }. r: the request; b: its help to finish, or null (nobody helped). 2.120.0:
  * settleBoost pays exactly this back, and a final early payment shows it first, with the request as it would be (finalearly.js).
  */
 export async function backFigures(sid, { callId, b, r, limit }) {
@@ -445,8 +457,9 @@ export async function backFigures(sid, { callId, b, r, limit }) {
   const { call, counted, collected } = await collectedOf(sid, callId, members), amount = Number((call || {}).amount || 0);
   const cb = call ? bankedWith(ev, { callId, amount, members: counted }).banked : 0, helpers = b ? members.filter((m) => (b.gifts || {})[m.bp]) : [];
   const paid = familyPaid(r), when = { callId, amount, counted, at: lastPaidAt(r), reached: !!(r && r.finalEarly) }, late = paid != null && call ? lateSeen(ev, when) : null;
-  const plan = backPlan({ gifts: (b || {}).gifts, back: (b || {}).back, seen: c2(cb + (b ? giftsSeen(ev, helpers, b) : 0)), limit, paid, late });
-  return { members, call, counted, collected, paid, late, lateMembers: paid != null && when.at ? lateOf(ev, when) : [], plan };
+  // 2.121.0: help that was never used is not limited to what late members paid, only to the money seen in the bank that the family did not get.
+  const unused = helpUnused(b, r), plan = backPlan({ gifts: (b || {}).gifts, back: (b || {}).back, seen: c2(cb + (b ? giftsSeen(ev, helpers, b) : 0)), limit, paid, late: unused ? null : late });
+  return { members, call, counted, collected, paid, late, lateMembers: paid != null && when.at ? lateOf(ev, when) : [], unused, plan };
 }
 
 /**

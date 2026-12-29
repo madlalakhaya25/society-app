@@ -10,14 +10,17 @@ import { reasonHtml } from './reasons.js';
 const members = (n) => `${n} ${n === 1 ? 'member' : 'members'}`;
 /** How the family was told: the same keys as the server's TOLD. */
 export const TOLD = Object.freeze({ voice: 'WhatsApp voice note', whatsapp: 'WhatsApp message', phone: 'Phone call', person: 'In person', written: 'In writing' });
+/** What goes back to the helpers. d.unused (2.121.0, the server's answer): all the help came after the last payment, so all of it goes back. */
+const backRows = (d) => (d.unused ? [['Goes back to them now', d.back > 0 ? `${d.more > 0 ? '' : 'All of it: '}${R(d.back)} to ${members(d.backN)}, as money paid ahead` : 'Nothing yet: the money for this death is not seen in the bank'],
+  ...(d.more > 0 ? [['Goes back to them later', `${R(d.more)}, once it is seen in the bank`]] : [])]
+  : [['Goes back to them now', d.back > 0 ? `${R(d.back)} to ${members(d.backN)}, as money paid ahead` : 'Nothing: only what came in after that day, and is seen in the bank, goes back'],
+    ...(d.more > 0 ? [['May still go back to them', `Up to ${R(d.more)}, when more late payments come in`]] : [])]);
 /** Every figure of the dry run, as [label, words] (pure). d: the server's answer (adminFinalEarly see). */
 export function finalRows(d) {
   return [['Paid to the family', `${R(d.paid)} in ${d.parts} ${d.parts === 1 ? 'part' : 'parts'}, the last on ${fmtDate(d.paidOn)}`],
     ['Here by that day, not paid out', `${R(d.notPaid)}: stays with the society fund`],
     ['Came in after that day', d.late > 0 ? `${R(d.late)} from ${members(d.lateN)}${d.lateWaits > 0 ? `; ${R(d.lateWaits)} of it is not seen in the bank yet` : ''}` : 'Nothing yet'],
-    ...(d.help > 0 ? [['Help members gave', `${R(d.help)} from ${members(d.givers)}`], ...(d.had > 0 ? [['Given back to them already', R(d.had)]] : []),
-      ['Goes back to them now', d.back > 0 ? `${R(d.back)} to ${members(d.backN)}, as money paid ahead` : 'Nothing: only what came in after that day, and is seen in the bank, goes back'],
-      ...(d.more > 0 ? [['May still go back to them', `Up to ${R(d.more)}, when more late payments come in`]] : [])] : []),
+    ...(d.help > 0 ? [['Help members gave', `${R(d.help)} from ${members(d.givers)}${d.unused ? ', given after the last payment, so it was not used' : ''}`], ...(d.had > 0 ? [['Given back to them already', R(d.had)]] : []), ...backRows(d)] : []),
     ['Left for the society fund', R(d.fund)]];
 }
 /** On the card in Needs your approval: the figures as the asker saw them, and how the family was told. */
@@ -26,7 +29,7 @@ export function finalAsk(x) {
   return [['The family was told', TOLD[d.how] || ''], ...finalRows(d.was)];
 }
 /** What the approved fix did, in a line (todoitems.js fixDoneNote). */
-export const finalDone = (r) => `${r.no} is closed: the family received ${R(r.paid)}, its final payment. ${r.backLater ? 'What late members paid goes back to the helpers tonight.' : r.back > 0 ? `${R(r.back)} went back to ${members(r.backN)} who helped.` : 'Nothing goes back to helpers now.'} ${R(r.fund)} stays with the society fund.`;
+export const finalDone = (r) => `${r.no} is closed: the family received ${R(r.paid)}, its final payment. ${r.backLater ? 'What goes back to the helpers goes back tonight.' : r.back > 0 ? `${R(r.back)} went back to ${members(r.backN)} who helped.` : 'Nothing goes back to helpers now.'}${!r.backLater && r.more > 0 ? ` ${R(r.more)} more goes back to them once it is seen in the bank.` : ''} ${R(r.fund)} stays with the society fund.`;
 
 /** no: the family's request; again: draw the page again. */
 export async function finalEarlyAsk(no, again) {
@@ -46,7 +49,7 @@ export async function finalEarlyAsk(no, again) {
       const how = $('fe-h').value, why = $('fe-r').value.trim();
       if (!how) return err('Choose how the family was told.');
       if (why.length < 3) return err('Say why (it is kept in the log).');
-      done({ how, why, paid: d.paid });
+      done({ how, why, paid: d.paid, help: d.help });
     };
     box.querySelector('#ask-no').onclick = () => done(null);
     box.onclick = (e) => { if (e.target === box) done(null); };

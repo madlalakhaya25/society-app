@@ -20,6 +20,7 @@ import * as rules from './rules.js';
 import { db } from './core.js';
 import { readCredits, withFullCredit } from './credits.js';
 import { useBackOf } from './advance.js';
+import { KEPT_LINE, USED_LINE as EARLY_USED, BACK_LINE as EARLY_BACK } from './earlyrules.js';
 import { lineRest } from './bankexplain.js';
 import { byHand } from './payhistory.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
@@ -98,8 +99,40 @@ const stopKey = (why) => (/^(L-\d+) was stopped\b/.exec(why) || [])[1] || ((MOVE
 /**
  * 2.112.0: the line of an undone payment ("Undone: P-0012 (why)", the words of every undo: admindoubles.js, adminclosedundo.js,
  * adminreverse.js). Not a refund, early help kept, or a payment set to its real amount ("Corrected: P-…"): those keep the payment.
+ * 2.121.0: and an admin's own words for a payment recorded for too much, "Correction: P-0012 proof shows R30, not the R75 recorded": that
+ * part of its money was never there either.
  */
-const UNDONE_LINE = /^Undone: (P-\d+)\b/;
+const UNDONE_LINE = /^(?:Undone: |Correction: (?=P-\d+ proof shows\b))(P-\d+)\b/;
+/**
+ * 2.121.0, corrections made by hand, so the app still knows whose money it is. Each is a narrow rule; other words change nothing.
+ *   a use given back   "L-0004 owed again: …", and an admin's "Correction: L-0001 put back to unpaid; it had been paid from credit …"
+ *                      (advance.useBackOf): the same money comes back, as proven as it was, as after a stop
+ *   early help         "Kept for Help to finish (P-…)" sets money apart; "Early help used (P-…)" or "back" is that same money again, and
+ *                      the gift written with it takes exactly that money
+ *   a removal          credit an admin took off by hand, given back with "Correction: the R75 taken off on 30 Nov …": the money of one such
+ *                      removal, of that amount, on that South African day, once only
+ */
+const PUT_BACK = /^(?:Correction:\s*)?L-\d+ put back to unpaid\b/i;
+const REMOVED_BACK = /^Correction: the R([\d,]+(?:\.\d\d)?) taken off on (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\b/;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], YEAR = 366 * 864e5;
+/** Credit an admin took off by hand: no payment, use, gift, refund, undo or correction in its words, and not the app's own line. */
+const byHandOff = (e) => c2(e.amount) < 0 && !payOf(e) && String(e.by || '') !== 'The app' && !/^(?:Used for|Help to finish|Kept for|Early help|Given back|Undone|Refund|Correct(?:ed|ion))\b/i.test(String(e.reason || ''));
+/** The removal this line gives back, among those not given back yet (off: [{ key, amount, at, done }]), or null. */
+function removalOf(e, off) {
+  const m = REMOVED_BACK.exec(String(e.reason || '')), a = c2(e.amount), at = rules.whenMs(e.at) || 0;
+  if (!m || c2(m[1].replace(/,/g, '')) !== a) return null;
+  const same = (t) => { const d = new Date(t + 2 * 36e5); return d.getUTCDate() === Number(m[2]) && MONTHS[d.getUTCMonth()] === m[3]; };
+  return off.find((x) => !x.done && x.amount === a && x.at <= at && at - x.at < YEAR && same(x.at)) || null;
+}
+/** What came in one moment, in the order it happened (lower first): see creditUse. fed: the payments a gift or early help took from then. */
+function rankOf(e, fed) {
+  const why = String((e && e.reason) || '');
+  if (UNDONE_LINE.test(why) || /^Corrected: P-\d+\b/.test(why)) return 2;
+  if ((MOVED_LINE.exec(why) || [])[3] === 'from') return 1;
+  if (EARLY_USED.test(why) || EARLY_BACK.test(why)) return -1;
+  if (KEPT_LINE.test(why)) return -2;
+  return c2(e && e.amount) > 0 && /^Paid .* in advance\b/.test(why) && fed.has(`${rules.whenMs(e.at) || 0} ${payOf(e)}`) ? -3 : 0;
+}
 
 /**
  * Which confirmed payments have money seen in the bank. payments: every payment (any status); lineNos: payment numbers a bank line
@@ -125,18 +158,23 @@ export function seenIn(payments, lineNos) {
  * 2.112.0: an undone payment's money was never there. Its undo takes what is left of that money, then what was used of it: each use is
  * owed again, and the member's other money pays it, oldest first, then the next money in. Before, a contribution first paid by a copy
  * stayed "not seen in the bank" for good, also when the real payment was seen. The same money is still counted once only.
+ * 2.121.0: money given back is the money that was taken, as proven as it was, also through corrections made by hand (PUT_BACK and the rest
+ * above). used counts every use, less what a stop or an admin put back. An undo that makes a contribution owed again leaves it as it is, and what
+ * came back is added to again { [callId]: rands }, so bankedFor knows how much credit the contribution has now.
+ * Lines written in one moment can be read in any order, so they are put in the order they happened: a payment's money before the gift or early
+ * help that took it (rankOf), and an undo after what it gave back.
  */
-export function creditUse(history, seen, hand = new Set(), tied = new Map()) {
-  const pot = [], owed = [], out = {};
-  // An undo and what it gives back ("L-… owed again") have the same time, and are read in any order: the undo counts last.
-  // 2.118.0: and of the two lines of moved help, the one that takes the money for the other family.
-  const undoLast = (e) => { const why = String((e && e.reason) || ''); return UNDONE_LINE.test(why) ? 2 : (MOVED_LINE.exec(why) || [])[3] === 'from' ? 1 : 0; };
-  const lines = [...(history || [])].sort((a, b) => (rules.whenMs(a && a.at) || 0) - (rules.whenMs(b && b.at) || 0) || undoLast(a) - undoLast(b));
-  const add = (call, banked) => { if (call && banked) out[call].banked = c2(out[call].banked + banked); };
-  const spent = {}, uses = []; // the money each use took, for a stop that gives it back; and all of them in the order they were used, for an undo
+export function creditUse(history, seen, hand = new Set(), tied = new Map(), again = {}) {
+  const pot = [], owed = [], out = {}, off = [], when = (e) => rules.whenMs(e && e.at) || 0;
+  const fed = new Set((history || []).filter((e) => c2(e && e.amount) < 0 && (HELP_LINE.test(String(e.reason || '')) || KEPT_LINE.test(String(e.reason || '')))).map((e) => `${when(e)} ${payOf(e)}`));
+  const lines = [...(history || [])].sort((a, b) => when(a) - when(b) || rankOf(a, fed) - rankOf(b, fed));
+  const offBack = lines.some((e) => REMOVED_BACK.test(String(e.reason || ''))); // else what was taken off by hand is not followed
+  // call: a contribution, a gift (helpKey), or money set apart or taken off by hand (kept:…, off:…), which is followed but not in the answer.
+  const add = (call, banked) => { if (out[call] && banked) out[call].banked = c2(out[call].banked + banked); };
+  const spent = {}, uses = []; // the money each use took, for what gives it back; and all of them in the order they were used, for an undo
   const took = (call, s, amount) => {
     if (!call || !(amount > 0)) return;
-    const u = { call, left: amount, ref: s.ref, banked: s.banked, gone: 0 }; // gone: given back since ("L-… owed again"), so no longer in use
+    const u = { call, left: amount, ref: s.ref, banked: s.banked };
     (spent[call] = spent[call] || []).push(u); uses.push(u);
   };
   /** Pay need for call from this money, in this order. Returns what is still short. */
@@ -159,55 +197,71 @@ export function creditUse(history, seen, hand = new Set(), tied = new Map()) {
     }
     if (s.left > 0.004) pot.push(s);
   };
+  /** Up to a rands that call took come back: the same money, as proven as it was. Returns what it did not take (rands). */
+  const giveBack = (call, a, tag, list = (spent[call] || []).slice().reverse()) => {
+    let back = a;
+    for (const o of owed) if (o.call === call && back > 0.004) { const t = Math.min(o.need, back); o.need = c2(o.need - t); back = c2(back - t); } // used before any money was there
+    for (const s of list) {
+      const t = Math.min(s.left, back);
+      if (!(t > 0.004)) continue;
+      s.left = c2(s.left - t); back = c2(back - t);
+      if (s.banked) add(call, -t);
+      comeIn({ left: t, ref: s.ref, banked: s.banked, tag });
+    }
+    return back;
+  };
   for (const e of lines) {
     const a = c2(e.amount);
     if (!a) continue;
-    const why = String(e.reason || ''), undone = a < 0 ? (UNDONE_LINE.exec(why) || [])[1] || '' : '', ref = undone || payOf(e), help = HELP_LINE.exec(why), tag = moveTag(why);
+    const why = String(e.reason || ''), undone = a < 0 ? (UNDONE_LINE.exec(why) || [])[1] || '' : '', ref = undone || payOf(e), help = HELP_LINE.exec(why);
+    // The gift written in the same moment as "Early help used" takes that money (as the two lines of moved help do).
+    const used = EARLY_USED.exec(why), tag = moveTag(why) || (used || (a < 0 && help) ? `early ${when(e)}` : '');
     if (a > 0) {
       const stopped = stopKey(why), u = out[stopped];
       if (stopped && u) {
-        let back = a;
         u.used = c2(u.used - a);
-        for (const o of owed) if (o.call === stopped && back > 0.004) { const t = Math.min(o.need, back); o.need = c2(o.need - t); back = c2(back - t); } // used before any money was there
-        for (const s of (spent[stopped] || []).slice().reverse()) {
-          const t = Math.min(s.left, back);
-          if (!(t > 0.004)) continue;
-          s.left = c2(s.left - t); back = c2(back - t);
-          if (s.banked) u.banked = c2(u.banked - t);
-          comeIn({ left: t, ref: s.ref, banked: s.banked, tag });
-        }
+        const back = giveBack(stopped, a, tag);
         if (back > 0.004) comeIn({ left: back, ref: '', banked: false });
         continue;
       }
-      // 2.119.0: tied to its own bank line, up to the tied amount. Proven by lineRest too: it is still one entry, counted once.
-      const sure = ref || stopped || hand.has(e) || BACK_LINE.test(why) ? 0 : Math.min(a, c2(tied.get(e)));
-      if (sure > 0) comeIn({ left: sure, ref, banked: true });
-      if (a - sure > 0.004) comeIn({ left: c2(a - sure), ref, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(why)) });
-      // A use given back (owed again, or a gift taken back, before an undo): the undo does not take it a second time.
-      let gone = a;
-      for (const s of (spent[useBackOf(why) || (help ? helpKey(help[1]) : '')] || []).slice().reverse()) {
-        const t = Math.min(c2(s.left - s.gone), gone);
-        if (t > 0.004) { s.gone = c2(s.gone + t); gone = c2(gone - t); }
+      const early = used || EARLY_BACK.exec(why), call = stopped ? '' : useBackOf(why);
+      if (early) { // set apart before: that same money, and nothing is proven that was not then
+        const back = giveBack(`kept:${early[1]}`, a, tag, spent[`kept:${early[1]}`] || []);
+        if (back > 0.004) comeIn({ left: back, ref: early[1], banked: false, tag });
+        continue;
       }
+      let rest = a;
+      if (call && out[call]) {
+        rest = giveBack(call, a);
+        if (PUT_BACK.test(why)) out[call].used = c2(out[call].used - (a - rest)); else again[call] = c2((again[call] || 0) + a - rest);
+      } else if (help && !stopped && out[helpKey(help[1])]) rest = giveBack(helpKey(help[1]), a); // a gift taken back, before an undo
+      else if (!hand.has(e) && !tied.has(e)) { const r = removalOf(e, off); if (r) { r.done = true; rest = giveBack(r.key, a); } }
+      if (!(rest > 0.004)) continue;
+      // 2.119.0: tied to its own bank line, up to the tied amount. Proven by lineRest too: it is still one entry, counted once.
+      const sure = ref || stopped || hand.has(e) || BACK_LINE.test(why) ? 0 : Math.min(rest, c2(tied.get(e)));
+      if (sure > 0) comeIn({ left: sure, ref, banked: true });
+      if (rest - sure > 0.004) comeIn({ left: c2(rest - sure), ref, banked: ref ? seen(ref) : !stopped && (hand.has(e) || BACK_LINE.test(why)) });
       continue;
     }
-    const call = (/^Used for (L-\d+)$/.exec(why) || [])[1] || (help ? helpKey(help[1]) : null);
+    const kept = KEPT_LINE.exec(why);
+    let call = (/^Used for (L-\d+)$/.exec(why) || [])[1] || (help ? helpKey(help[1]) : null);
     if (call) { const u = out[call] || (out[call] = { used: 0, banked: 0 }); u.used = c2(u.used - a); }
+    else if (kept) call = `kept:${kept[1]}`;
+    else if (offBack && byHandOff(e)) { call = `off:${off.length}`; off.push({ key: call, amount: -a, at: when(e), done: false }); }
     // An undo (or a refund naming a payment) takes back that payment's own credit first; anything else, the oldest money first.
     let need = tag ? payFrom(pot.filter((s) => s.tag === tag), call, -a) : -a; // 2.118.0: moved help takes the money that was moved
     need = payFrom(ref ? pot.filter((s) => s.ref === ref) : [], call, need);
-    const again = [];
-    // Its money still in use first (those are owed again); then a use given back already, which nobody owes any more.
-    for (const back of undone ? [false, true] : []) for (const s of uses) {
-      const t = s.ref === ref ? Math.min(back ? Math.min(s.gone, s.left) : c2(s.left - s.gone), need) : 0;
+    const short = [];
+    for (const s of undone ? [...uses] : []) { // its money still in use: those are owed again
+      const t = s.ref === ref ? Math.min(s.left, need) : 0;
       if (!(t > 0.004)) continue;
       s.left = c2(s.left - t); need = c2(need - t);
       if (s.banked) add(s.call, -t);
-      if (back) s.gone = c2(s.gone - t); else again.push({ call: s.call, need: t });
+      short.push({ call: s.call, need: t });
     }
     need = payFrom(ref ? pot.filter((s) => s.ref !== ref) : pot, call, need);
     if (need > 0.004) owed.push({ call, need });
-    for (const o of again) { const short = payFrom(pot, o.call, o.need); if (short > 0.004) owed.push({ call: o.call, need: short }); }
+    for (const o of short) { const left = payFrom(pot, o.call, o.need); if (left > 0.004) owed.push({ call: o.call, need: left }); }
   }
   return out;
 }
@@ -247,11 +301,12 @@ export function bankedFor({ callId, amount, members, payments, lineNos, lines = 
     const how = m.calls[callId];
     let got = 0;
     if (how === 'credit') {
-      const u = creditUse(m.creditLog, seen, hand, tiedOf(m, handTies))[callId] || { used: 0, banked: 0 };
-      const before = Math.max(0, c2(amt - u.used)); // a part paid by a payment before credit finished it (partBeforeCredit)
+      const again = {}, u = creditUse(m.creditLog, seen, hand, tiedOf(m, handTies), again)[callId] || { used: 0, banked: 0 };
+      // A part paid by a payment before credit finished it (partBeforeCredit). 2.121.0: a use that came back since is not credit it has now, so the part counts.
+      const now = c2(Math.max(0, u.used - (again[callId] || 0))), before = Math.max(0, c2(amt - now));
       const partSeen = towards.length > 0 && towards.every((p) => seen(p.no));
       got = c2(Math.min(amt, u.banked + (partSeen ? before : 0)));
-      if (u.banked < u.used) for (const e of m.creditLog || []) { const r = payOf(e); if (r && c2(e.amount) > 0 && !seen(r)) unseen.add(r); }
+      if (u.banked < now) for (const e of m.creditLog || []) { const r = payOf(e); if (r && c2(e.amount) > 0 && !seen(r)) unseen.add(r); }
     } else if (towards.length) {
       if (towards.every((p) => seen(p.no))) got = amt;
       else towards.filter((p) => !seen(p.no)).forEach((p) => { unseen.add(p.no); if (isCash(p)) cash = c2(cash + amt); });

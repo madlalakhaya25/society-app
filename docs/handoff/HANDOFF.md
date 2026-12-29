@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **29 Dec 2026**. Live: **2.120.0** since 29 December 2026 (api function version 349).
+Last updated: **29 Dec 2026**. Live: **2.120.1** since 29 December 2026 (api function version 350). **2.121.0 is a pull request, not merged:** it must be live before the other family's "Final early payment" is recorded.
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -22,8 +22,7 @@ To do: a mother-tongue reader for the two new sentences.
 2.114.0 (#413, live): buttons are soft squares (`--r-btn` 14px), with a fine thread of gold beads on the big filled one (`theme.css` `--btn-bead`; `.nobead` turns it off). It fills while
 sending (`ui.js` `pressWait`, called by `busy()`); after 4 seconds the usual loader shows.
 2.115.0 (**the owner's decision of 28 Dec 2026**): three calendar months' waiting instead of 30 days, for waits that count from `society.wait3From` (`waiting.js waitEnd`, the one place; the words:
-`waitwords.js`). Unset: nothing changes. **To do by the owner, before 1 January 2027:** a super admin saves 1 January 2027 (More, Society settings, Waiting period; it is filled in) and a different full admin
-approves it, best by 31 December; approve the family additions waiting in To do first (they count from approval). Then, if wanted, ask members to accept the rules of 2026-12-28 (More, Privacy and rules).
+`waitwords.js`). **On since 29 December 2026:** the owner saved that day, so a person added from then on waits three months; everyone added before keeps their date.
 Not done: the how-to videos and `tests/demos/record.cjs` still say 30 days, and a mother-tongue reader for the new texts.
 The owner said yes (28 Dec 2026) to asking members to accept the new rules, after the date is saved: a super admin taps it.
 2.116.0 (**the owner's choice from drawings, 28 Dec 2026**): stages as beads (`beads.js` `stageLine`, `stageList`; `theme.css` `.bst`, `.bsl`, `.calm`): a member's payments, the family's request (calm blue),
@@ -35,19 +34,22 @@ Also in 2.117.0, "Match it to its bank line" (`othermatch.js`, `adminothermatch.
 live: a full admin asks for the one old R65 entry in Bank and app, and a different full admin approves.
 2.118.0 (**the owner's decision of 29 Dec 2026**): "Move help from another family" on a family's Help to finish card (`movehelp.js` on both sides, fix kind `moveHelp`; a super admin asks, a different full admin
 approves). A small equal part of what each helper gave one family (R5 at first) goes to the other, which is short of R15,000. **The helpers are told first and can say no.** Nothing else about the first family changes.
-`gift.out` and `gift.extra` with `from` keep each move; whether a member gave the ask is now `boost.gaveAsk`, never "is there a gift". It is live. To do: two moves, first the whole gift of the few helpers
-who offered it, then R5 of the rest (one waits at a time for a family). A mother-tongue reader for the two new sentences.
+`gift.out` and `gift.extra` with `from` keep each move; whether a member gave the ask is now `boost.gaveAsk`, never "is there a gift". **Done on 29 Dec 2026:** the help was moved,
+and the first family reached R15,000. A mother-tongue reader for the two new sentences.
 2.119.0 (**the owner's decision of 29 Dec 2026: "let's not hold"**): no R500 is held back from a family's last payment any more (`parts.KEEP_BACK` is 0; an amount held before is still released). A last payment for
 less than what can be paid is saved as a part, and the rest can be paid at once (`payout.js`, `rest`). It waits while Help to finish is open and not full (`boost.boostBusy`); stop the help to pay sooner.
 Money added by hand counts as seen in the bank once its line is tied (`banked.tiedOf`, `handTiesOf`): tie the free lines first, then pay.
 2.120.0 (**the owner's decision of 29 Dec 2026**): "Final early payment" (`finalearly.js` on both sides, fix kind `finalEarly`): a family that chose to take its early payment as the last one is closed as paid at what it
 received. A super admin asks, a different full admin approves, **never alone** (`alone.js` `ALONE_NOT`: a family's money stays with two people; the owner can decide otherwise). No money moves. Paid on the day of the last part:
 what had reached the app by then and was not paid out is the fund's, what comes after goes to the helpers first (`boost.backFigures`, one plan for the dry run and the pay back). It cannot be put back in the app.
-To do, in this order, from 30 Dec 2026 18:00 (the helpers may say no until then): the two moves of help (2.118.0: the full gift of the few who agreed, then R5 of as few others as needed; leave out helpers
-whose own family has a death report waiting), pay the family that waits for R15,000 in one payment (phone them first to confirm the account; the bank check may stop the last R100 or so: "Pay more than banked", two
-people), then "Final early payment" for the other family (always two people; the family was told by voice note). After that, approve the waiting death reports one at a time. A mother-tongue reader for the new sentence.
-2.120.1 (pull request open, not merged): "view as member" hid parts of the member's page (helper beads, help to finish lines, Your requests, the quiet Home, the choices on hold), because the page's own list of calls
-was shorter than the server's. Fixed: both lists are `VIEW_CALLS` (`backend.js`, `lib/app.js`), and a unit test keeps them the same. Reads only; members were never affected.
+A mother-tongue reader for the new sentence.
+2.121.0 (**the owner's decision of 29 Dec 2026**): when all the help for such a family was given only after its last payment (`boost.helpUnused`), all of it goes back to the helpers at once as money paid ahead, and
+the rest stays with the society fund, also what late members pay. One gift before that payment: the rule above, for all of it. It is refused when the help changed after it was asked.
+Also 2.121.0 (asked for by the owner): `banked.creditUse` follows the same money through corrections made by hand (early help, a use put back, credit taken off and given back, a part paid first), so money that is on the
+statement counts for a family's payment.
+**To do now, in this order:** (1) the first family's payment is filled in and waits for its approvals and for "Pay more than banked" (phone them first to confirm the account; look again after 2.121.0 is live: it may not be needed); (2) 2.121.0 live; (3) "Final early
+payment" for the other family (always two people; the family was told by voice note); (4) approve the waiting death reports, one at a time.
+2.120.1 (live): "view as member" shows all of the member's page. The page's list of calls and the server's are both `VIEW_CALLS` (`backend.js`, `lib/app.js`); a unit test keeps them the same.
 Bank check, 29 Dec 2026: the bank side passes (R5); the app side is R365 and waits for an admin's slip search.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. Checked again after it: every line of it is recorded or explained, but one cash deposit with no name. What is left: cash deposits with no name (park them with a note), a few old joining fees with no
@@ -140,7 +142,7 @@ Every version with what changed, why and the security reviews: `CHANGELOG.md` (n
 ## 2. Help to finish (the voluntary boost): ON since 23 Dec 2026
 - CHANGELOG 2.55.0 (the start), 2.55.8 and 2.103.0 (early help), 2.62.0 (several families), 2.104.0 and 2.105.0 (what the member and the admins see).
   Rules: `lib/boost.js`, `earlyrules.js`. Members voted yes on 21 Dec 2026; only a super admin switches it on or off in the app, never code.
-- It is open for two families, to about 30 Dec 2026 20:25. Late money goes to the family first, then back to the helpers; giving back stops 90 days after.
+- One family has all it needs; the other's stays open to about 30 Dec 2026 20:25, or until its final early payment is approved. Late money goes to the family first, then back to the helpers; giving back stops 90 days after.
 - Left to do: measure for 3 months (how many helped, days to R15,000, how much was given back, whether on-time paying dropped). The
   boost pot (`pot.js`) is separate and off.
 

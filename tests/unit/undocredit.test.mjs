@@ -3,7 +3,7 @@
 // money once the copy is undone, and the same money is never counted twice. Invented payments only.
 import test from 'node:test';
 import assert from 'node:assert';
-import { creditUse } from '../../supabase/functions/api/lib/banked.js';
+import { bankedFor, creditUse } from '../../supabase/functions/api/lib/banked.js';
 
 const T0 = Date.parse('2026-12-01T08:00:00Z');
 /** Credit lines, one a minute in this order: [amount, reason, ref?, minute?]. */
@@ -130,5 +130,97 @@ test('4,000 invented histories: never more banked than the seen money less the s
     assert.ok(sum <= Math.max(0, inBank) + 0.005, `${sum} banked of ${inBank} seen, ${say}`);
     for (const [key, u] of Object.entries(out)) assert.ok(u.banked >= -0.005 && u.banked <= u.used + 0.005, `${key} ${JSON.stringify(u)}, ${say}`);
     assert.deepStrictEqual(Object.fromEntries(Object.entries(out).map(([key, u]) => [key, u.used])), used, say);
+  }
+});
+
+/* ---------- 2.121.0: the same money through corrections made by hand ---------- */
+
+const D = 'P-0104', E = 'P-0105', F = 'P-0106', G = 'P-0107';
+const add = (amount, reason, ref, minute) => [amount, reason, ref, minute];
+/** What bankedFor counts for one contribution of R75 of one member. pays: confirmed payments; seen: the ones with a bank line. */
+const forCall = (callId, creditLog, pays, seen, more = {}) => bankedFor({ callId, amount: 75, members: [{ bp: 'BP-0001', calls: { [callId]: 'credit' }, creditLog, ...more }],
+  payments: pays.map((p) => ({ bp: 'BP-0001', status: 'confirmed', ...p })), lineNos: new Set(seen) }).banked;
+
+test('early help kept, used and given in one moment: the gift takes that money, in whatever order the lines are read', () => {
+  const kept = (no, amount, min) => add(-amount, `Kept for Help to finish (${no})`, no, min), used = (no, amount, min) => add(amount, `Early help used (${no})`, no, min), gift = (amount, no, min) => add(-amount, 'Help to finish L-0007 (C-0006)', no, min);
+  const h = lines(add(20, 'Advance payment', '', 0), add(40, `Paid R40 in advance (${A})`, A, 1), kept(A, 40, 1), used(A, 5, 3), gift(5, A, 3), add(-20, 'Used for L-0001', '', 4));
+  for (const x of [h, [...h].reverse()]) assert.deepStrictEqual(creditUse(x, only(A)), { 'help:L-0007': { used: 5, banked: 5 }, 'L-0001': { used: 20, banked: 0 } });
+  for (const x of [h, [...h].reverse()]) assert.strictEqual(banked(x, only())['help:L-0007'], 0, 'the payment was not seen');
+  // From two payments: the gift names only the first one.
+  const two = lines(add(20, 'Advance payment', '', 0), paid(A, 3), kept(A, 3), paid(B, 2), kept(B, 2), used(A, 3, 9), used(B, 2, 9), gift(5, A, 9));
+  for (const x of [two, [...two].reverse()]) assert.strictEqual(banked(x, only(A, B))['help:L-0007'], 5);
+  // What is not used goes back to money paid ahead, once and as proven as it was.
+  assert.deepStrictEqual(banked(lines(paid(A, 40), kept(A, 40), used(A, 5, 3), gift(5, A, 3), add(35, `Early help back to money paid ahead (${A})`, A, 4), use('L-0001', 40)), only(A)), { 'help:L-0007': 5, 'L-0001': 35 });
+  // The payment's money paid a contribution before; what was kept was other money, which was not seen: never the same money twice.
+  assert.deepStrictEqual(banked(lines(paid(A, 75), use('L-0001'), add(75, 'Advance payment'), kept(A, 5), used(A, 5, 6), gift(5, A, 6)), only(A)), { 'L-0001': 75, 'help:L-0007': 0 });
+});
+
+test('a use an admin put back to unpaid: the same money comes back, and what the payment was too much comes off it', () => {
+  const back = (call, no, min) => add(75, `Correction: ${call} put back to unpaid; it had been paid from credit that came from ${no}`, '', min), shows = (no, min) => add(-45, `Correction: ${no} proof shows R30, not the R75 recorded`, '', min);
+  const h = lines(add(75, `Paid 1 contribution in advance (${B})`, B), use('L-0001'), back('L-0001', B, 3), shows(B, 3), add(-75, 'Used for L-0002', '', 5));
+  for (const x of [h, [...h].reverse()]) {
+    assert.deepStrictEqual(creditUse(x, only(B)), { 'L-0001': { used: 0, banked: 0 }, 'L-0002': { used: 75, banked: 30 } });
+    assert.deepStrictEqual(banked(x, only()), { 'L-0001': 0, 'L-0002': 0 });
+  }
+  // Other money that was there is left alone, and is not proven by it.
+  const other = lines(paid(C, 75), use('L-0003'), add(75, `Paid 1 contribution in advance (${B})`, B), use('L-0001'), add(75, 'Advance payment'), back('L-0001', B, 7), shows(B, 7), use('L-0002'));
+  for (const x of [other, [...other].reverse()]) {
+    assert.deepStrictEqual(banked(x, only(B)), { 'L-0003': 0, 'L-0001': 0, 'L-0002': 0 }, 'the older money, not seen, is used first');
+    assert.deepStrictEqual(banked([...x, ...lines(add(-75, 'Used for L-0004', '', 9))], only(B, C)), { 'L-0003': 75, 'L-0001': 0, 'L-0002': 0, 'L-0004': 30 }, 'R30 of the payment is left');
+  }
+  // Still in use when its amount was corrected: that part is not proven any more.
+  assert.deepStrictEqual(banked(lines(paid(B, 75), use('L-0001'), shows(B, 3)), only(B)), { 'L-0001': 30 });
+  // Put back with no use to give back: money nobody can place, as before.
+  assert.deepStrictEqual(banked(lines(back('L-0001', B), use('L-0002')), only(B)), { 'L-0002': 0 });
+});
+
+test('credit an admin took off by hand and gave back: that same money, once, only for the words, the amount and the day', () => {
+  const day = 24 * 60, off = add(-75, 'To pay for current support', '', 1), back = (words = 'Correction: the R75 taken off on 1 Dec (by hand) was a mistake; it was meant to pay L-0001', amount = 75, min = day) => add(amount, words, '', min);
+  const u = (list, seen = only()) => { const h = lines(...list), tied = new Map([[h[0], 150]]); return Object.fromEntries(Object.entries(creditUse(h, seen, undefined, tied)).map(([k, x]) => [k, x.banked])); };
+  const start = [add(150, 'Advance payments', '', 0), off, add(-75, 'Used for L-0001', '', 2)];
+  assert.deepStrictEqual(u([...start, back(), add(-75, 'Used for L-0002', '', day + 1)]), { 'L-0001': 75, 'L-0002': 75 });
+  for (const [why, x] of Object.entries({ 'another day': back('Correction: the R75 taken off on 30 Nov was a mistake'), 'another amount in the words': back('Correction: the R70 taken off on 1 Dec was a mistake'), 'another amount': back(undefined, 70), 'other words': back('Correction: R75 given back') })) {
+    assert.deepStrictEqual(u([...start, x, add(-75, 'Used for L-0002', '', day + 1)]), { 'L-0001': 75, 'L-0002': 0 }, why);
+  }
+  assert.deepStrictEqual(u([...start, back(), back(undefined, 75, day + 1), add(-75, 'Used for L-0002', '', day + 2), add(-75, 'Used for L-0003', '', day + 3)]), { 'L-0001': 75, 'L-0002': 75, 'L-0003': 0 }, 'given back once');
+  for (const no of ['Used for L-0004', 'Given back after leaving (R-0001)', `Undone: ${A} (counted twice)`, 'Correction: the R75 added on 1 Dec is not on the statement']) {
+    assert.strictEqual(u([start[0], add(-75, no, '', 1), start[2], back(), add(-75, 'Used for L-0002', '', day + 1)])['L-0002'], 0, `${no} is not credit taken off by hand`);
+  }
+  // Then a copy that paid a contribution is undone, and the newest use is owed again: the real money pays all three.
+  const h = [...start, back(), add(75, `Paid 1 contribution in advance (${C})`, C, day + 1), add(-75, 'Used for L-0002', '', day + 2), add(-75, 'Used for L-0003', '', day + 3), add(75, `Paid 1 contribution in advance (${D})`, D, day + 4),
+    add(-75, 'Used for L-0004', '', day + 5), add(-75, `Undone: ${C} (counted twice)`, C, day + 6), add(75, `L-0004 owed again: it was paid from ${C}, now undone`, C, day + 6)];
+  assert.deepStrictEqual(u(h, only(D)), { 'L-0001': 75, 'L-0002': 75, 'L-0003': 75, 'L-0004': 0 });
+});
+
+test('a part paid first, and a use that came back: the part still counts', () => {
+  const pays = [{ no: E, amount: 90, items: ['L-0002', 'L-0003'], applied: { paid: ['L-0002'] } }, { no: G, amount: 60, items: ['ADV1'], applied: { paid: [] } }];
+  const h = lines(paid(F, 75), use('L-0003'), add(75, `L-0003 owed again: it was paid from ${F}, now undone`, F, 3), add(-75, `Undone: ${F} (counted twice)`, F, 3), paid(G, 60), add(-60, 'Used for L-0003', '', 6));
+  for (const x of [h, [...h].reverse()]) {
+    assert.strictEqual(forCall('L-0003', x, pays, [E, G]), 75);
+    assert.strictEqual(forCall('L-0003', x, pays, [G]), 60, 'the part was not seen');
+    assert.strictEqual(forCall('L-0003', x, pays, [E]), 15, 'the credit was not seen');
+  }
+});
+
+test('4,000 invented histories with corrections made by hand: never more banked than the seen money, in whatever order one moment is read', () => {
+  for (let seed = 1; seed <= 4000; seed++) {
+    const rnd = dice(seed * 7919), pick = (list) => list[Math.floor(rnd() * list.length)], list = [], live = [], real = new Set(), held = {}, keptOf = {}, off = [], ties = new Map();
+    let proven = 0, n = 300;
+    for (let i = 0, end = 4 + Math.floor(rnd() * 16); i < end; i++) {
+      const k = rnd(), call = `L-000${1 + Math.floor(rnd() * 4)}`, now = (amount, reason, ref) => list.push({ amount, reason, ...(ref ? { ref } : {}), at: new Date(T0 + i * 6 * 36e5) }), p = live.length ? pick(live) : null;
+      if (k < 0.25) { const no = `P-0${n++}`, amount = pick([30, 40, 75, 150]); if (rnd() < 0.5) { real.add(no); proven += amount; } live.push({ no, amount }); now(amount, `Paid R${amount} in advance (${no})`, no); if (rnd() < 0.3) { now(-5, `Kept for Help to finish (${no})`, no); keptOf[no] = 5; } }
+      else if (k < 0.32) { const amount = pick([75, 150]); now(amount, 'Advance payments'); if (rnd() < 0.5) { ties.set(list[list.length - 1], amount); proven += amount; } }
+      else if (k < 0.52) { const amount = pick([60, 75]); now(-amount, `Used for ${call}`); held[call] = amount; }
+      else if (k < 0.6) { const no = pick(Object.keys(keptOf)); if (no) { now(5, `Early help used (${no})`, no); if (rnd() < 0.8) now(-5, `Help to finish ${call} (C-0001)`, no); delete keptOf[no]; } }
+      else if (k < 0.68) { const amount = pick([30, 75]); now(-amount, 'To pay for current support'); off.push({ amount, at: list[list.length - 1].at }); }
+      else if (k < 0.76 && off.length) { const x = pick(off), d = new Date(+x.at + 2 * 36e5); now(x.amount, `Correction: the R${x.amount} taken off on ${d.getUTCDate()} Dec was a mistake`); }
+      else if (k < 0.84 && held[call]) { now(held[call], `Correction: ${call} put back to unpaid; it had been paid from credit that came from ${p ? p.no : 'P-0001'}`); delete held[call]; if (p && p.amount > 45 && rnd() < 0.5) { now(-45, `Correction: ${p.no} proof shows R${p.amount - 45}, not the R${p.amount} recorded`); p.amount -= 45; if (real.has(p.no)) proven -= 45; } }
+      else if (k < 0.92 && p) { live.splice(live.indexOf(p), 1); if (held[call]) { now(held[call], `${call} owed again: it was paid from ${p.no}, now undone`, p.no); delete held[call]; } now(-p.amount, `Undone: ${p.no} (counted twice)`, p.no); if (real.has(p.no)) { proven -= p.amount; real.delete(p.no); } }
+      else if (held[call]) { now(held[call], `${call} was stopped: paid ahead again`); delete held[call]; }
+    }
+    const of = (h) => creditUse(h, (no) => real.has(no), undefined, ties), out = of(list), sum = Object.values(out).reduce((t, u) => t + u.banked, 0), say = `seed ${seed}: ${list.map((x) => `${+x.at - T0}: ${x.amount} ${x.reason}`).join('; ')}`;
+    assert.ok(sum <= proven + 0.005, `${sum} banked of ${proven} seen, ${say}`);
+    for (const [key, u] of Object.entries(out)) assert.ok(u.banked >= -0.005 && u.banked <= u.used + 0.005, `${key} ${JSON.stringify(u)}, ${say}`);
+    assert.deepStrictEqual(of([...list].reverse()), Object.keys(out).length ? out : {}, say);
   }
 });
