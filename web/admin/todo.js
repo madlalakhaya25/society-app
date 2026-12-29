@@ -26,7 +26,7 @@ import { loadMoneyCheck, moneyLineHtml } from './nightcheck.js';
 import { backupLineHtml } from './storage.js'; // 2.66.0: the owner's nightly backup is late (super admins)
 import { goneWords } from './sheet.js';
 import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, isFamilyFix } from './adminux.js';
-import { approvers, moneyNow } from './payouts.js';
+import { approvers, canFillNow } from './payouts.js';
 import { pageCounts } from './aprows.js'; // the quick wins: one Approvals number
 import { inWaves } from './todowaves.js';
 import { undoPop, dropPop, sayOnly, TWO_ADMIN } from './popup.js';
@@ -452,7 +452,7 @@ function groupHtml(g, n, nDone = 0) {
 function stagePill(x) {
   if (!full()) return '';
   let st = null;
-  try { st = payoutStage(x, approvers(), { email: String(S.me.email || '').toLowerCase() }, { line: waitsInLine(x), canFill: !x.payout && moneyNow(x).room.can }); } catch (e) { return ''; }
+  try { st = payoutStage(x, approvers(), { email: String(S.me.email || '').toLowerCase() }, { line: waitsInLine(x), canFill: !x.payout && canFillNow(x) }); } catch (e) { return ''; }
   return st ? `<span class="chip ${st.me ? 'warn' : 'info'}">${esc(st.text)}</span>` : '';
 }
 /** Remember each fold the admin opens or closes. */

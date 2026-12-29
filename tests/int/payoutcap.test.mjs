@@ -67,7 +67,7 @@ test('an early part is never stopped by the bank: R2,500 while only R2,000 has b
 
 test('the final part is refused while the family would get more than the money seen in the bank, with what to do', async () => {
   await seed({ [`${S}/calls/L-0001`]: { open: false, closedAt: ago(1) } }, true);
-  await fillAndApprove(1000); // R4,000 − R2,500 paid − R500 held back
+  await fillAndApprove(1000); // of the R1,500 left (R4,000 − R2,500 paid)
   const seen = await C.call('adminPayoutBanked', PAY);
   assert.deepStrictEqual([seen.capped, seen.waiting, seen.paidSoFar, seen.over, seen.most, seen.bypass], [true, 1000, 2500, true, 0, null]);
   assert.strictEqual(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP FINAL' })),
@@ -113,16 +113,15 @@ test('paying more than banked needs a second full admin and a reason; the approv
   assert.deepStrictEqual([ok.banked, ok.collected, ok.askedBy, ok.approvedBy, ok.reason], [3000, 4000, 'Admin A', 'Admin B', 'The cash is in the safe; banked on Monday']);
   assert.ok((await C.call('adminPayoutBanked', PAY)).bypass);
   const paid = await C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP FINAL' });
-  assert.deepStrictEqual([paid.part, paid.final, paid.paidSoFar], [2, true, 3500]);
+  assert.deepStrictEqual([paid.part, paid.final, paid.rest, paid.paidSoFar], [2, false, 500, 3500], '2.119.0: R500 is still to pay, so the request stays open');
   const p2 = (await req()).parts[1];
   assert.deepStrictEqual(p2.banked, { banked: 3000, collected: 4000, over: true, approvedBy: 'Admin B', askedBy: 'Admin A', reason: 'The cash is in the safe; banked on Monday' });
   await B.call('adminPayoutProof', { ...PAY, file: freshPdf(), part: 2 });
 });
 
 test('cash handed to an admin counts as banked only once its bank deposit is linked to the payment', async () => {
-  await seed({ [`${S}/requests/C-0001`]: { heldBack: { from: ago(8) } } }, true);
-  await fillAndApprove(500); // the release: R4,000 in all; the bypass was for the final part's version only
-  assert.match(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP RELEASE' })), /R4,000 in all, but only R3,000 .* of which R1,000 is cash handed to an admin/);
+  await fillAndApprove(500); // the rest: R4,000 in all; the bypass was for the version before it only
+  assert.match(await errOf(C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP LAST' })), /R4,000 in all, but only R3,000 .* of which R1,000 is cash handed to an admin/);
   // Marked "seen" on a statement is not enough for cash: the admin paid it in later.
   await seed({ [`${S}/payments/P-0004`]: { seenOnStatement: { by: 'Admin B', at: new Date() } } }, true);
   assert.strictEqual((await C.call('adminPayoutBanked', PAY)).banked, 3000);
@@ -130,8 +129,8 @@ test('cash handed to an admin counts as banked only once its bank deposit is lin
   await seed({ [`${S}/deposits/D-made-up-1`]: { id: 'D-made-up-1', date: '2026-12-05', amount: 1000, status: 'assigned', payNo: 'P-0004' } });
   const seen = await C.call('adminPayoutBanked', PAY);
   assert.deepStrictEqual([seen.banked, seen.notSeen, seen.cash, seen.unseen, seen.over], [4000, 0, 0, [], false]);
-  const paid = await C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP RELEASE' });
-  assert.deepStrictEqual([paid.release, paid.paidSoFar], [true, 4000]);
+  const paid = await C.call('adminPayoutPaid', { ...PAY, bankRef: 'CAP LAST' });
+  assert.deepStrictEqual([paid.final, paid.release, paid.paidSoFar], [true, false, 4000]);
   assert.deepStrictEqual((await req()).parts[2].banked, { banked: 4000, collected: 4000 });
   assert.strictEqual((await req()).status, 'paid');
 });

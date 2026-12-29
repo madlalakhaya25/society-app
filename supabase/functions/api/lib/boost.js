@@ -21,7 +21,8 @@
 //           sees it: the payment's money first becomes credit, then the gift takes it. Never more than is still missing: the rest of
 //           a payment stays the member's credit. Members on hold, the family's own member and members who already helped never see it.
 //   Family  what was collected plus what members gave, never above R15,000 (parts.familyMoney), only as far as it was seen in the
-//           bank (payout.js withBoost). The release of the held amount waits until it closes, so the gifts go in that payment.
+//           bank (payout.js withBoost). The family's last payment waits until it closes, so the gifts go in that payment (2.119.0: the
+//           final part, as nothing is held back any more; for a family with an amount held before that, its release).
 //           2.55.1: it never starts while a payment to the family is filled in, and a gift is taken only while the family can still
 //           be paid (giftBlock: approved, not stopped, the held amount not released), so a gift always has a payment to reach them.
 //   Back    late contributions for that death go first to the family, until they have R15,000, while the family can still be paid;
@@ -51,7 +52,7 @@ import { onCall, fail, db, HttpsError } from './core.js';
 import { asAdmin, log, notOwnBp, withMember } from './adminauth.js';
 import { lineNow } from './callline.js';
 import { payOpenFromCredit, openCallsOldestFirst, waitingOf } from './admincalls.js';
-import { bankEvidence, bankedWith, creditUse, seenIn, helpKey } from './banked.js';
+import { bankEvidence, bankedWith, creditUse, seenIn, helpKey, tiedOf } from './banked.js';
 import { withFullCredit } from './credits.js';
 import { earlyLeft, earlyFor, takeEarly, releaseInTx } from './earlyrules.js';
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
@@ -105,9 +106,10 @@ export function startBlock({ r, call, collected, limit, on, now = Date.now() }) 
   if (r.potTop) return 'This family has help from the boost pot. A family gets one or the other, never both.';
   if (r.partsStop && r.partsStop.stopped) return 'Further payments to this family are stopped (two full admins).';
   if (r.heldBack && r.heldBack.released) return 'The family\'s last payment was already made.';
-  // 2.55.1 (as the pot): never while a payment to the family is filled in. The release of the held amount is the family's last
-  // payment: filled in before help to finish, what members give would have no payment left to reach the family.
+  // 2.55.1 (as the pot): never while a payment to the family is filled in. The release of the held amount, and (2.119.0) the final part,
+  // is the family's last payment: filled in before help to finish, what members give would have no payment left to reach the family.
   if (r.payout && r.payout.release) return 'The release of the held amount is already filled in, so help to finish cannot start: what members give would have no payment left to reach the family. If nobody has approved it yet, take it back, then start help to finish.';
+  if (r.payout && (r.payout.final || !r.payout.part)) return 'The family\'s last payment is already filled in, so help to finish cannot start: what members give would have no payment left to reach the family. If nobody has approved it yet, take it back, then start help to finish.';
   if (r.payout) return 'A payment to this family is filled in and waiting. Pay it first (or take it back, if nobody has approved it yet), then start help to finish.';
   if (!call) return 'This request has no contribution yet.';
   if (!parts.collectionEnded({ collected, limit, open: call.open !== false, openedAt: call.openedAt, now }).ended) return 'Members are still contributing. Help to finish can start once collection has ended (7 days after the contribution opened).';
@@ -268,10 +270,10 @@ export function lateSeen(ev, { callId, amount, counted, at }) {
   return late.size ? bankedWith(ev, { callId, amount, members: counted.filter((m) => late.has(m.bp)) }).banked : 0;
 }
 
-/** Rands of gifts seen in the bank: each helper's gift line and the money it took (banked.creditUse, under helpKey). */
+/** Rands of gifts seen in the bank: each helper's gift line and the money it took (banked.creditUse, under helpKey). 2.119.0: also money added by hand tied to its bank line. */
 export function giftsSeen(ev, helpers, b) {
   const seen = seenIn(ev.payments, ev.lineNos);
-  return c2(withFullCredit(helpers, ev.credits).reduce((t, m) => t + Math.min(c2(((b.gifts || {})[m.bp] || {}).amount), (creditUse(m.creditLog, seen)[helpKey(b.callId)] || {}).banked || 0), 0));
+  return c2(withFullCredit(helpers, ev.credits).reduce((t, m) => t + Math.min(c2(((b.gifts || {})[m.bp] || {}).amount), (creditUse(m.creditLog, seen, undefined, tiedOf(m, ev.handTies))[helpKey(b.callId)] || {}).banked || 0), 0));
 }
 
 /* ---------- reads ---------- */
@@ -762,15 +764,15 @@ export function ungiveAll(tx, sid, ctxs, reads, { member, pay, by, at }) {
 /** Is a payment with help for this family still waiting for a check? 2.62.0: either shape (a payment can help several families). */
 const giftWaits = async (sid, no) => (await db().collection(`societies/${sid}/payments`).where('status', '==', 'to-check').limit(ledger.LEDGER_MAX).get()).docs.some((d) => rules.helpsOf(d.data()).some((h) => h.no === no));
 /**
- * For the payout (payout.js): is the boost still asking, or a payment for it still waiting for a check? Then the release waits, and so
- * does finishing the family with no payment (finish: true; tx: the boost is read in that transaction).
+ * For the payout (payout.js): is the boost still asking, or a payment for it still waiting for a check? Then the family's last payment
+ * waits (the final part, 2.119.0, or the release of an amount held before that), and so does finishing the family with no payment (finish: true; tx: the boost is read in that transaction).
  */
 export async function boostBusy(sid, r, now = Date.now(), { tx = null, finish = false } = {}) {
   if (!r || !r.boost) return '';
   const b = (await (tx ? tx.get(boostRef(sid, r.no)) : boostRef(sid, r.no).get())).data();
-  const st = boostState(b, now);
-  if (st.open || st.why === 'waits') return `Help to finish is still open for this family, until ${saDay(ms(b.closesAt))}. ${finish ? 'Finishing waits until it closes, so what members give can still reach the family.' : 'The release of the held amount waits until it closes, so it can include what members gave.'}`;
-  return await giftWaits(sid, r.no) ? `A payment with help to finish for this family is still waiting for a check. Confirm or reject it first, then ${finish ? 'finish' : 'fill in the release'}.` : '';
+  const st = boostState(b, now), release = !!(r.heldBack && !r.heldBack.released);
+  if (st.open || st.why === 'waits') return `Help to finish is still open for this family, until ${saDay(ms(b.closesAt))}. ${finish ? 'Finishing waits until it closes, so what members give can still reach the family.' : `${release ? 'The release of the held amount' : 'The final part'} waits until it closes, so it can include what members gave.`}`;
+  return await giftWaits(sid, r.no) ? `A payment with help to finish for this family is still waiting for a check. Confirm or reject it first, then ${finish ? 'finish' : release ? 'fill in the release' : 'fill in the final part'}.` : '';
 }
 
 /** For the bank check of a payout: how much of what members gave this family was seen in the bank. */

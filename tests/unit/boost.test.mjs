@@ -133,7 +133,7 @@ test('the R15,000 limit: what members gave is added to what was collected, never
   assert.deepStrictEqual([familyMoney({ collected: 13500, limit, boost: 600 }), familyMoney({ collected: 14700, limit, boost: 600 }), familyMoney({ collected: 16000, limit, boost: 600 })], [14100, 15000, 15000]);
   assert.strictEqual(familyMoney({ collected: 13500, limit, top: { amount: 1000, collected: 13500 }, boost: 1000 }), 15000, 'pot and help together: never above R15,000');
   assert.strictEqual(familyMoney({ collected: 16000, limit }), 16000, 'no help: as before');
-  assert.strictEqual(partRoom({ collected: familyMoney({ collected: 13500, limit, boost: 600 }), limit, ended: true }).room, 13600, 'R500 is still held back');
+  assert.strictEqual(partRoom({ collected: familyMoney({ collected: 13500, limit, boost: 600 }), limit, ended: true }).room, 14100, '2.119.0: nothing is held back');
 });
 
 /* ---------- the server, with a made-up store ---------- */
@@ -264,11 +264,12 @@ test('a payment without the room: what is owed comes first, and only what is sti
   assert.deepStrictEqual([member('BP-0004').credit, boost().gifts['BP-0004']], [30, undefined]);
 });
 
-test('the release of the held amount waits while it is open', async () => {
+test('the last payment to the family waits while it is open: the final part (2.119.0), and the release of an amount held before that', async () => {
   setup();
   await startIt();
   const r = docs[`${S}/requests/C-0001`];
-  assert.match(await boostBusy('demo', r), /still open for this family/);
+  assert.match(await boostBusy('demo', r), /still open for this family.* The final part waits until it closes/);
+  assert.match(await boostBusy('demo', { ...r, heldBack: { amount: 500 } }), /The release of the held amount waits until it closes/);
   boost().closesAt = ago(0.01);
   assert.strictEqual(await boostBusy('demo', r), '');
 });
@@ -359,7 +360,8 @@ test('a stop keeps what was given with the family; the nightly check finds a gif
 test('2.55.1: never starts while a payment to the family is filled in (the release above all: gifts would reach nobody)', async () => {
   const call = { open: false, openedAt: ago(20) }, r = { status: 'approved' }, ok = { r, call, collected: 13500, limit, on: true };
   assert.match(startBlock({ ...ok, r: { ...r, payout: { part: 2, release: true, amount: 500 } } }), /release of the held amount is already filled in/);
-  assert.match(startBlock({ ...ok, r: { ...r, payout: { part: 1, final: true, amount: 13000 } } }), /filled in and waiting\. Pay it first/);
+  assert.match(startBlock({ ...ok, r: { ...r, payout: { part: 1, final: true, amount: 13000 } } }), /last payment is already filled in, so help to finish cannot start/);
+  assert.match(startBlock({ ...ok, r: { ...r, payout: { part: 1, final: false, amount: 13000 } } }), /filled in and waiting\. Pay it first/);
   setup();
   Object.assign(docs[`${S}/requests/C-0001`], { parts: [{ n: 1, final: true, amount: 13000 }], heldBack: { amount: 500, from: ago(10), at: ago(9) },
     payout: { version: 1, part: 2, release: true, held: 500, amount: 500, approvals: [], preparedBy: 'Admin one', preparedByEmail: 'one@test.local', preparedAt: ago(1) } });
@@ -378,7 +380,7 @@ test('2.55.1: the release is checked again when it is paid: not while help to fi
     payout: { version: 1, part: 2, release: true, held: 500, amount: 500, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111', approvals: appr, preparedBy: 'Admin one', preparedByEmail: 'one@test.local', preparedAt: ago(1) } });
   await assert.rejects(adminPayoutPaid(admin({ no: 'C-0001', bankRef: 'REL-0001' }, 'two@test.local')), /still open for this family/);
   boost().closesAt = ago(0.01); // closed now, but it started after the release was filled in: its amount leaves out the gifts
-  await assert.rejects(adminPayoutPaid(admin({ no: 'C-0001', bankRef: 'REL-0001' }, 'two@test.local')), /started after this release was filled in\. Fill it in again/);
+  await assert.rejects(adminPayoutPaid(admin({ no: 'C-0001', bankRef: 'REL-0001' }, 'two@test.local')), /started after this payment was filled in\. Fill it in again/);
   assert.strictEqual(docs[`${S}/requests/C-0001`].status, 'approved', 'not paid');
 });
 
@@ -453,14 +455,17 @@ test('2.55.1: a family that already had an early part paid can start help to fin
   assert.deepStrictEqual([r.ok, r.short, r.each], [true, 1500, 30]);
   for (const n of [1, 2]) await memberBoost(me(bpOf(n), { op: 'give', no: 'C-0001' }));
   assert.strictEqual(boost().given, 60);
-  // The final part includes what members gave: R13,500 collected + R60 given − R9,150 paid − R500 held back = R3,910.
+  // The final part includes what members gave: R13,500 collected + R60 given − R9,150 paid = R4,410 (2.119.0: nothing is held back). It is
+  // the family's last payment, so it waits until help to finish has closed.
   const fill = (amount) => adminPayoutPrepare(admin({ no: 'C-0001', amount, paidTo: 'Sipho Test', account: 'FNB 62 0000 1111' }));
-  await assert.rejects(fill(3911), /at most R3,910/);
-  const p = await fill(3910);
-  assert.deepStrictEqual([p.ok, p.final, docs[`${S}/requests/C-0001`].payout.amount], [true, true, 3910]);
+  await assert.rejects(fill(4410), /still open for this family/);
+  boost().closesAt = ago(0.01);
+  await assert.rejects(fill(4411), /at most R4,410/);
+  const p = await fill(4410);
+  assert.deepStrictEqual([p.ok, p.final, docs[`${S}/requests/C-0001`].payout.amount], [true, true, 4410]);
   // Only a payment filled in and not yet paid stops a start (here shown without the boost already on the request).
   const { boost: _b, ...waiting } = docs[`${S}/requests/C-0001`];
-  assert.match(startBlock({ r: waiting, call: docs[`${S}/calls/L-0001`], collected: 13500, limit, on: true }), /filled in and waiting\. Pay it first/);
+  assert.match(startBlock({ r: waiting, call: docs[`${S}/calls/L-0001`], collected: 13500, limit, on: true }), /last payment is already filled in/);
 });
 
 /* ---------- 2.55.2: any amount short of R15,000 (the owner, 22 December 2026, for now) ---------- */

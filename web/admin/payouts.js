@@ -5,8 +5,9 @@
 // approve that exact version (2.42.0; before, every approver), a different full admin pays it at the bank and types the reference,
 // and the bank's proof is added.
 // Progress is never shown less a part; the thank-you is on the contribution card only after the final part (calls.js).
-// 2.20.1: nothing is kept back on the early parts; R500 is held back from the final part and released as one last payment once no
-// payment for the contribution was undone or rejected for 7 days after collection ended (S.held: those dates, from the server).
+// 2.119.0: nothing is held back any more: the final part is everything collected (up to R15,000) less what was already paid, and it closes
+// the request, so it waits while help to finish is open. A family with an amount held back before that (2.20.1) still gets it as one last
+// payment, once no payment for the contribution was undone or rejected for 7 days after collection ended (S.held: those dates, from the server).
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { S, $, full, superAdmin } from './state.js';
 import { run, toast, kv, collectedNow, twoStep, sentToSecond, pageCheck } from './shell.js';
@@ -110,7 +111,14 @@ function stopHtml(x, i) {
     ${reasonHtml('psr' + i, s.stopped ? 'restartParts' : 'stopParts', { attrs: 'maxlength="200"' })}<button class="btn ${s.stopped ? '' : 'bad'}" type="button" data-pstop="${i}" data-op="${s.stopped ? 'restart' : 'stop'}">${s.stopped ? 'Ask to restart' : 'Ask to stop'}</button></details>`;
 }
 
-/** Before the family's last step (the release, or finishing), when help to finish could still start (S.boost.can, the server's answer). */
+/** 2.119.0: help to finish is still open (or waits to open) for this family: its last payment waits for it (the server checks it again, boostBusy). */
+const helpOpen = (x) => ((S.boost || {}).list || []).find((y) => y.no === x.no && (y.state === 'open' || y.state === 'waits')) || null;
+const helpWaits = (x, b, what) => `Help to finish is still open for this family, until ${fmtDate(b.closesAt)}. ${what} waits until it closes, so what members give can still reach the family.`;
+/** Can the next payment be filled in now? The last one only once help to finish has closed. */
+export const canFillNow = (x) => { const r = moneyNow(x).room; return r.can && !((r.final || r.release) && helpOpen(x)); };
+/** The payment that ends the family's payments: the final part, or the release of an amount held back before 2.119.0. */
+const lastWords = (r) => (r.release ? 'The release of the held amount' : 'The final part');
+/** Before the family's last step (the final part, the release, or finishing), when help to finish could still start (S.boost.can, the server's answer). */
 const helpFirst = (x) => (((S.boost || {}).can || {})[x.no] ? '<p class="msg warn pphelp"><b>Start help to finish first, if members should be asked.</b> Once this family has had its last payment, it can no longer start.</p>' : '');
 /** The fill-in form: the next part, or the final part once collection has ended. v: a waiting payment's values when changing it. line: its stages (2.116.0). */
 function form(x, i, m, v = {}, line = '') {
@@ -121,8 +129,8 @@ function form(x, i, m, v = {}, line = '') {
     <label for="paf${i}">Screenshot or photo of the ask</label><input id="paf${i}" type="file" accept="image/*,application/pdf">
     <label class="check"><input type="checkbox" id="pac${i}"><span>It came from ${esc([x.claimantCell, x.loginCell].filter(Boolean).filter((c, k, a) => a.indexOf(c) === k).join(' or '))} (the cellphone on file)</span></label></fieldset>`;
   const head = r.release ? `<b>Release of the held amount</b> · not one of the ${parts.MAX_PAYMENTS} payments, no minimum`
-    : r.final ? `<b>Final part</b> · no minimum, ${esc(R(r.keep))} held back for ${parts.HOLD_DAYS} days` : `<b>Part ${r.next} of up to ${parts.MAX_PAYMENTS}</b>`;
-  return `<p class="pph">${head}</p>${line}${r.release && !v.version ? helpFirst(x) : ''}
+    : r.final ? `<b>Final part</b> · no minimum, ${r.keep > 0 ? `${esc(R(r.keep))} held back for ${parts.HOLD_DAYS} days` : 'nothing is held back'}` : `<b>Part ${r.next} of up to ${parts.MAX_PAYMENTS}</b>`;
+  return `<p class="pph">${head}</p>${line}${(r.release || r.final) && !v.version ? helpFirst(x) : ''}
     <label for="pa${i}">Amount for the family (${R(r.final || r.release ? 1 : parts.PART_MIN)} to ${R(r.room)})</label><input id="pa${i}" inputmode="numeric" value="${esc(v.amount || r.room || '')}">
     ${ask}
     <label for="pt${i}">Paid to (name)</label><input id="pt${i}" value="${esc(v.paidTo || x.claimant || '')}">
@@ -131,7 +139,8 @@ function form(x, i, m, v = {}, line = '') {
     <label for="pv${i}">How is the family paid?</label><select id="pv${i}" data-pvsel="${i}"><option value="">Straight from the society's account</option>${list.map((a) => `<option value="${esc(a.email)}" ${v.via && v.via.email === a.email ? 'selected' : ''}>Through ${esc(a.name)}</option>`).join('')}</select>
     <div id="pfw${i}" ${v.via ? '' : 'hidden'}><label for="pf${i}">Bank fees for that admin (R)</label><input id="pf${i}" inputmode="numeric" value="${esc(v.fee ?? 50)}"><p class="muted">The society pays that admin the amount plus their bank fees, and the admin pays the family and sends proof. Only the admins are on the society's bank profile, so members never see its balance.</p></div>
     ${r.release ? `<p class="muted">${esc(R(r.held))} was held back when collection ended${r.undone ? `; ${esc(R(r.undone))} less because payments were undone since then` : ''}${r.more ? `; ${esc(R(r.more))} more came in after that` : ''}. This is the last payment to the family.</p>`
-      : r.final ? `<p class="muted">${esc(R(r.keep))} is held back in case a payment is undone. It is released to the family as one last payment once no payment is undone or rejected for ${parts.HOLD_DAYS} days after collection ended.</p>`
+      : r.final ? `<p class="muted">${r.keep > 0 ? `${esc(R(r.keep))} is held back in case a payment is undone. It is released to the family as one last payment once no payment is undone or rejected for ${parts.HOLD_DAYS} days after collection ended.`
+        : 'This is everything collected, less what was already paid. Nothing is held back: once it is paid, the family is fully paid. If you type less, the rest stays to be paid in a next payment.'}</p>`
       : `<p class="muted">What is not paid now is paid in a later part, or in the final part when collection ends${m.end.endsMs ? ` (by ${esc(fmtDate(m.end.endsMs))})` : ''}.</p>`}
     <button class="btn" type="button" data-pp="${i}">${v.version ? 'Save: approvals start again' : r.release ? 'Send the release for approval' : r.final ? 'Send the final part for approval' : `Send part ${r.next} for approval`}</button>`;
 }
@@ -203,15 +212,20 @@ function waitingHtml(x, i, m, p) {
   const flagHtml = flags.length ? `<div class="msg warn">${flags.map((f) => esc(f)).join('<br>')}<br><span class="muted">Phone the family and check before you approve.</span></div>` : '';
   const ask = p.ask && p.ask.file ? `The family asked ${p.ask.how === 'written' ? 'in writing' : 'on WhatsApp'} · <button class="lnk" type="button" data-file="${esc(p.ask.file)}">View</button>` : '';
   const bk = bankedFor(x);
-  const pay = agreed && bk && bk.stop ? `<p class="muted">${esc(okLine)} The step to pay it comes here once it may be paid.</p>`
+  // 2.119.0: more was confirmed after the final part was filled in: said before it is paid, so it can be filled in again with all of it.
+  const more = p.final && m.room.final ? Math.max(0, m.room.room - p.amount) : 0;
+  const moreHtml = more > 0 ? `<p class="msg warn ppmore">${esc(R(more))} more can be paid to the family than this payment. Paid as it is, the request stays open and ${esc(R(more))} is paid in a next payment. To pay it all at once, fill it in again (Change the payout): the approvals then start again.</p>` : '';
+  const hb = p.final || p.release || !p.part ? helpOpen(x) : null; // the server refuses the last payment while help to finish is open
+  const pay = agreed && hb ? `<p class="muted">${esc(okLine)} ${esc(helpWaits(x, hb, p.release ? 'The release of the held amount' : 'The final part'))}</p>`
+    : agreed && bk && bk.stop ? `<p class="muted">${esc(okLine)} The step to pay it comes here once it may be paid.</p>`
     : agreed && iFilled ? `<p class="msg ok">${esc(okLine)}</p><p class="muted">You filled in this payout, so a different full admin pays it at the bank and records the reference.</p>`
     : agreed ? (p.via ? `<p class="msg ok">${esc(okLine)} Pay ${esc(R(p.amount + Number(p.fee || 0)))} to ${esc(p.via.name)} at the bank (${esc(R(p.amount))} for the family + ${esc(R(p.fee || 0))} bank fees), then type the reference here. ${esc(p.via.name)} then pays the family and sends the proof.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}"><button class="btn" type="button" data-ppd="${i}">The society has paid ${esc(p.via.name)}</button>`
       : `<p class="msg ok">${esc(okLine)} Pay ${esc(R(p.amount))} at the bank, then type the reference here.</p>
       <label for="br${i}">Bank payment reference</label><input id="br${i}" placeholder="e.g. BP ${esc(x.callId || x.no)} P${p.part || 1}"><button class="btn" type="button" data-ppd="${i}">I paid it at the bank</button>`)
       : `<p class="muted">Money is sent only after ${esc(who)} have approved (${got} so far).</p>`;
-  return `<div class="card"><p class="pph"><b>${esc(kindOf(p))}</b> · ${esc(x.no)}</p>${payLine(x, { list, stop: !!(bk && bk.stop) || !!(x.partsStop || {}).stopped })}${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
-    ${ask ? `<p class="muted">${ask}</p>` : ''}${bankedHtml(x, i)}${accountHtml(x, i, p)}${flagHtml}
+  return `<div class="card"><p class="pph"><b>${esc(kindOf(p))}</b> · ${esc(x.no)}</p>${payLine(x, { list, stop: !!(bk && bk.stop) || !!hb || !!(x.partsStop || {}).stopped })}${kv([['Amount', R(p.amount)], ['Paid to', p.paidTo], ['Account', p.account], ['Paid through', viaTxt], ['Filled in by', `${p.preparedBy}, ${fmtWhen(p.preparedAt)}`]])}
+    ${ask ? `<p class="muted">${ask}</p>` : ''}${moreHtml}${bankedHtml(x, i)}${accountHtml(x, i, p)}${flagHtml}
     ${changed ? '<p class="msg err">The family\'s bank letter changed after this was filled in. Fill it in again so the approvers see it.</p>' : ''}
     <p class="muted ppneed">${esc(`${Who()} must approve this exact payment.`)}</p>
     ${list.map((a) => { const y = has(a), skip = !y && agreed; return `<div class="urow"><span class="iline ${y ? 'yes' : 'open'}"><b>${esc(a.name)}</b><span class="sr-only">${y ? ' (approved)' : skip ? ' (not needed)' : ' (not yet)'}</span></span><span class="${y ? 'chip ok' : skip ? 'chip info' : 'chip warn'}">${y ? 'Approved ' + esc(fmtDate(y.at)) : skip ? 'Not needed' : 'Waiting'}</span></div>`; }).join('')}</div>
@@ -287,7 +301,7 @@ function boostHtml(x, i) {
       ...(b.early && b.early.n ? [['From early help', `${R(b.early.amount)} by ${b.early.n} ${b.early.n === 1 ? 'member' : 'members'}`]] : [])]);
     const open = b.state === 'open' || b.state === 'waits';
     return `<div class="card infocard ppboost"><h3>Help to finish</h3>${boostBar(x, b, i)}${rows}
-      <p class="muted">Started by ${esc(b.by)}, ${esc(fmtWhen(b.at))}.${b.stopped ? ` Stopped by ${esc(b.stopped.by)}: ${esc(b.stopped.why)}.` : ''} What members gave is paid to the family with the next payment, only as far as it is seen in the bank.${open ? ' The release of the held amount waits until it closes.' : ''}</p>
+      <p class="muted">Started by ${esc(b.by)}, ${esc(fmtWhen(b.at))}.${b.stopped ? ` Stopped by ${esc(b.stopped.by)}: ${esc(b.stopped.why)}.` : ''} What members gave is paid to the family with the next payment, only as far as it is seen in the bank.${open ? ` ${esc(lastWords(m.room))} waits until it closes.` : ''}</p>
       ${open && !b.stopped ? `${reasonHtml('pbsr' + i, 'stopHelp', { label: 'Why stop asking?', attrs: 'maxlength="200"' })}<button class="btn alt" type="button" data-pboost="${i}" data-op="stop">Stop help to finish</button>` : ''}
       ${b.done ? '' : `<button class="btn alt" type="button" data-pboost="${i}" data-op="back">Give back what late members paid now</button>`}
       ${b.state === 'open' && !b.stopped && x.bp !== S.me.bp ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="early">Use early help money now</button><p class="muted">Members who paid early help give their ask from it by themselves when this starts and every night. This does it now.</p>${superAdmin() ? `<button class="btn alt" type="button" data-pboost="${i}" data-op="more">Add the left-over early help</button><p class="muted">Members who gave their ask and still have a little early help left. Tell them first; a different full admin approves it.</p>` : ''}` : ''}
@@ -311,11 +325,11 @@ export function payoutPanel(x, i) {
   const m = moneyNow(x), r = m.room, list = approvers(), p = x.payout;
   const paid = parts.paidSoFar(x), n = parts.partsOf(x).length;
   const box = kv([['Collected and confirmed', `${R(m.got.amount)} from ${m.got.n} members`], ['Paid to the family so far', `${R(paid)}${n ? ` (${n} ${n === 1 ? 'part' : 'parts'})` : ''}`],
-    ...(r.release ? [['Held back (in case a payment is undone)', R(r.held)], ['Release', R(r.amount)]] : r.final ? [['Held back (in case a payment is undone)', R(r.keep)]] : []),
+    ...(r.release ? [['Held back (in case a payment is undone)', R(r.held)], ['Release', R(r.amount)]] : r.final && r.keep > 0 ? [['Held back (in case a payment is undone)', R(r.keep)]] : []),
     ['Can pay now', R(r.room)]]);
   const when = r.release ? `<p class="msg ${r.ready && !r.finish ? 'ok' : 'warn'} ppheld">${r.finish ? `Nothing is left to release: payments were undone after collection ended.` : r.ready ? `The ${parts.HOLD_DAYS} days are up: the held amount can be released.` : esc(heldLine(r))}</p>`
-    : m.end.ended ? `<p class="msg ok">Collection ended (${esc(ENDED[m.end.why] || 'closed')}): ${r.keep <= 0 ? 'the final part is due.' : `${r.why === 'held' ? `what is left (${esc(R(r.keep))}) is all held back` : `the final part is due, and ${esc(R(r.keep))} is held back`} for ${parts.HOLD_DAYS} days in case a payment is undone.`}</p>`
-    : `<p class="muted">The family may ask for what has come in so far. Up to ${parts.MAX_PAYMENTS} payments; each part at least ${R(parts.PART_MIN)}. Collection ends when ${R(m.limit)} is reached${m.end.endsMs ? `, or on ${esc(fmtDate(m.end.endsMs))}` : ''}. Then ${R(parts.KEEP_BACK)} is held back from the final part for ${parts.HOLD_DAYS} days, in case a payment is undone.</p>`;
+    : m.end.ended ? `<p class="msg ok">Collection ended (${esc(ENDED[m.end.why] || 'closed')}): ${r.keep <= 0 ? `${r.finish ? 'everything was paid.' : 'the final part is due.'}` : `${r.why === 'held' ? `what is left (${esc(R(r.keep))}) is all held back` : `the final part is due, and ${esc(R(r.keep))} is held back`} for ${parts.HOLD_DAYS} days in case a payment is undone.`}</p>`
+    : `<p class="muted">The family may ask for what has come in so far. Up to ${parts.MAX_PAYMENTS} payments; each part at least ${R(parts.PART_MIN)}. Collection ends when ${R(m.limit)} is reached${m.end.endsMs ? `, or on ${esc(fmtDate(m.end.endsMs))}` : ''}. Then the final part pays the family what is left${parts.KEEP_BACK > 0 ? `, less ${R(parts.KEEP_BACK)} held back for ${parts.HOLD_DAYS} days in case a payment is undone` : ': nothing is held back'}.</p>`;
   const head = `<h2 class="sec">Pay the family</h2><div class="card infocard ppbox">${box}${when}</div>${ownFamily(x) ? '' : potHtml(x, i, m)}${boostHtml(x, i)}${overNote(m)}${letterBox(x, i, { form: true })}${partsList(x, i)}`;
   if (ownFamily(x)) return head + `<p class="muted ppquiet">This is your own family, so other full admins do the payments.${p ? ` ${esc(kindOf(p))} of ${esc(R(p.amount))} is filled in.` : ''}</p>`;
   if (list.length < 2) return head + `<p class="msg err">${S.me.owner ? 'First choose who approves payouts, under Admins and PINs.' : 'The owner must first choose who approves payouts.'}</p>`;
@@ -326,11 +340,13 @@ export function payoutPanel(x, i) {
   if (stopped) return head + lastLine(x) + stop;
   const last = parts.lastPart(x);
   if (last && !(last.proof && last.proof.file)) return head + `${lastLine(x)}<p class="muted ppquiet">${esc(quietLine(x, m))}</p>` + stop;
+  // The family's last payment waits while help to finish is open (the server refuses it too).
+  const hb = helpOpen(x);
+  if (r.can && !canFillNow(x)) return head + `${lastLine(x)}<p class="muted ppquiet">${esc(helpWaits(x, hb, lastWords(r)))}</p>` + stop;
   if (r.can) return head + `<div class="card">${form(x, i, m, {}, payLine(x, { list, canFill: true }))}</div>` + stop;
   if (r.finish) {
     // Nothing held: finishing is the family's end, so it waits while help to finish is open (the server refuses it too).
-    const hb = r.why === 'held' ? null : ((S.boost || {}).list || []).find((y) => y.no === x.no && (y.state === 'open' || y.state === 'waits'));
-    if (hb) return head + `<p class="muted ppquiet">Help to finish is still open for this family, until ${esc(fmtDate(hb.closesAt))}. Finishing waits until it closes, so what members give can still reach the family.</p>` + stop;
+    if (hb && r.why !== 'held') return head + `<p class="muted ppquiet">${esc(helpWaits(x, hb, 'Finishing'))}</p>` + stop;
     const ask = x.finishAsk, word = r.why === 'held' ? 'the final part has nothing to pay' : r.release ? 'nothing is left to release' : 'the family has received everything';
     return head + `${lastLine(x)}<p class="muted ppquiet">${esc(quietLine(x, m))}</p>${r.why === 'held' ? '' : helpFirst(x)}${ask ? `<p class="muted">${esc(ask.by)} asked to finish, ${esc(fmtWhen(ask.at))}.</p>` : ''}
       ${ask && ask.byEmail === S.me.email ? '<p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-pfinish="${i}">${ask ? `Confirm: ${word}` : `Finish: ${word}`}</button>`}` + stop;
@@ -381,7 +397,7 @@ export async function payoutAct(d, t) {
   if (!t.dataset.armed && !pageCheck([['br' + i, 'reason', "Type the bank's payment reference first."]])) return;
   return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then((r) => {
     toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.release ? 'Paid: the held amount was released. It is in the money ledger. Add the bank\'s proof under Money.'
-      : r.final ? `Paid. It is in the money ledger. Add the bank's proof under Money.${r.held > 0 ? ` ${R(r.held)} is held back for ${parts.HOLD_DAYS} days.` : ''}` : `Part ${r.part} paid. Add the bank's proof here before the next part.`, 'done');
+      : r.final ? `Paid. It is in the money ledger. Add the bank's proof under Money.${r.held > 0 ? ` ${R(r.held)} is held back for ${parts.HOLD_DAYS} days.` : ''}` : r.rest > 0 ? `Paid. ${R(r.rest)} is still to be paid to the family. Add the bank's proof here, then fill in the next payment.` : `Part ${r.part} paid. Add the bank's proof here before the next part.`, 'done');
     return r.final || r.release ? doneTo('calls') : reopenRequests();
   }, err));
 }
