@@ -17,7 +17,7 @@ import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix, waitingFix } from './fixes.js';
 import * as credits from './credits.js';
 import * as chain from './holdchain.js';
-import { recheckRequests } from './adminrestore.js';
+import { recheckRequests } from './holdrecheck.js';
 
 /** The most members one approval changes (fixes.js keeps at most 100 BP numbers on a fix); run it again for the rest. */
 export const MAX_FIX = 100;

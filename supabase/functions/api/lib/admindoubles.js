@@ -434,6 +434,24 @@ export async function callsInTx(tx, sid, calls) {
   return list.map((c) => (now.has(c.id) ? now.get(c.id) : c)).filter(Boolean);
 }
 
+/**
+ * 2.117.0: a hold that was put together with an older one after a mistaken undo is right again once that payment counts again (rules.holdSplit):
+ * put it right on m, with one log line. payments: the member's, read in the caller's transaction (paysInTx). Returns whether it changed; the
+ * caller then checks the member's open support requests again (holdrecheck.js), after the save.
+ */
+export function putHoldRight(tx, sid, admin, m, { payments, calls, society, now = Date.now() }) {
+  const s = rules.holdSplit(m, { payments, calls, society, now });
+  if (!s) return false;
+  Object.assign(m, { onHold: s.onHold, holds: s.holds });
+  log(sid, admin, 'Support hold date put right', rules.holdSplitText(m.bp, s), tx);
+  return true;
+}
+/** 2.117.0: every payment of a member as it is in the caller's transaction (each one remembered, so one undone at the same moment makes the save run again). */
+export async function paysInTx(tx, sid, bp) {
+  const col = db().collection(`societies/${sid}/payments`), nos = (await col.where('bp', '==', bp).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data().no).filter(Boolean);
+  return nos.length ? (await tx.getAll(...nos.map((no) => db().doc(`societies/${sid}/payments/${no}`)))).map((d) => d.data()).filter(Boolean) : [];
+}
+
 /** " · R55 paid before still counts towards L-0004" for the log (2.22.4), or nothing. */
 const keptWords = (kept) => Object.entries(kept || {}).map(([id, v]) => ` · ${rand(v)} paid before still counts towards ${id}`).join('');
 
