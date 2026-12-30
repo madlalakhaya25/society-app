@@ -1509,9 +1509,11 @@ $('b-fr').onclick = async () => {
 
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
 // [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
-const HOW = [['m-join', 'Join the society', 49, 641], ['m-signin', 'Sign in', 54, 631], ['m-pay', 'Pay and send proof', 74, 859], ['m-one', 'One contribution at a time', 39, 438], ['m-family', 'Add your family', 85, 944], ['m-report', 'Report a death', 80, 949],
-  ['m-hold', 'Your support is on hold: choose one', 86, 1189], ['m-buddy', 'Ask someone you trust to help', 59, 674], ['m-boost', 'Help to finish', 78, 1012],
-  ['m-pot', 'The boost pot', 66, 762]];
+/** Change this when videos are recorded again: phones keep a played video for a week, and a new address is fetched at once (2.122.0). */
+const HOW_R = 2122;
+const HOW = [['m-join', 'Join the society', 49, 636], ['m-signin', 'Sign in', 55, 692], ['m-pay', 'Pay and send proof', 74, 860], ['m-one', 'One contribution at a time', 39, 448], ['m-family', 'Add your family', 86, 955], ['m-report', 'Report a death', 81, 950],
+  ['m-hold', 'Your support is on hold: choose one', 87, 1295], ['m-buddy', 'Ask someone you trust to help', 59, 725], ['m-boost', 'Help to finish', 80, 1078],
+  ['m-pot', 'The boost pot', 68, 828]];
 /** Help to finish (2.55.4) and the boost pot are listed only while a super admin has them switched on (society.boost.on, society.pot.on): nobody sees them before that. */
 const howShown = (soc) => HOW.filter(([f]) => { const k = { 'm-boost': 'boost', 'm-pot': 'pot' }[f]; return !k || !!(soc && soc[k] && soc[k].on === true); });
 function paintHow() {
@@ -1519,7 +1521,7 @@ function paintHow() {
   if ($('how-list').dataset.key === key) return; // drawn again only when the list changes (Help opened before signing in)
   $('how-list').dataset.key = key;
   $('how-list').innerHTML = list.map(([f, title, sec, kb]) => `<details class="how"><summary><svg class="i" aria-hidden="true"><use href="#i-play"/></svg><span><b>${esc(t(title))}</b><small>${esc(t('{s} seconds · about {kb} KB', { s: sec, kb }))}</small></span></summary>
-    <video controls playsinline preload="none" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('');
+    <video controls playsinline preload="none" width="360" height="720"><source src="how/${f}.mp4?r=${HOW_R}" type="video/mp4"></video></details>`).join('');
   // Only one video plays at a time; closing a video stops it.
   // 2.55.14: an opened video is brought into view from its title (it opened partly below the screen).
   $('how-list').querySelectorAll('details').forEach((d) => { d.ontoggle = () => { const v = d.querySelector('video'); if (d.open) { $('how-list').querySelectorAll('details[open]').forEach((o) => { if (o !== d) o.open = false; }); d.scrollIntoView({ block: 'start', behavior: 'smooth' }); v.play().catch(() => {}); } else v.pause(); }; });

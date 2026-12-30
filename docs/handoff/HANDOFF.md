@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **29 Dec 2026**, evening. Live: **2.121.0** since 29 December 2026 (api function version 351). No release is in progress.
+Last updated: **31 Dec 2026**. Live: **2.121.0** since 29 December 2026 (api function version 351). In progress: **2.122.0** (below), waits for the owner's yes; and #424 (faster admin pages).
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -23,7 +23,10 @@ To do: a mother-tongue reader for the two new sentences.
 sending (`ui.js` `pressWait`, called by `busy()`); after 4 seconds the usual loader shows.
 2.115.0 (**the owner's decision of 28 Dec 2026**): three calendar months' waiting instead of 30 days, for waits that count from `society.wait3From` (`waiting.js waitEnd`, the one place; the words:
 `waitwords.js`). **On since 29 December 2026:** the owner saved that day, so a person added from then on waits three months; everyone added before keeps their date.
-Not done: the how-to videos and `tests/demos/record.cjs` still say 30 days, and a mother-tongue reader for the new texts.
+The how-to videos say three months since 2.122.0. Not done: a mother-tongue reader for the new texts.
+2.122.0 (**asked for by the owner, 30 Dec 2026**): the join link `/join` (firebase.json rewrite; `?go=join` on a plain server), the link picture `web/member/share.jpg` (source `tools/posts/share.html`; R65 and R75 are
+typed into it and into the tags in `index.html`: change them with the amounts), "Know before you join" (`app.js paintKnow`, `waitwords.js joinFrom`), and all 35 how-to videos again. After it is live: open `/join` on a
+phone and share it in a WhatsApp chat to see the picture. Marketing pictures and two TikTok videos were made for the owner (not in git); the ones about joining wait for this release.
 The owner said yes (28 Dec 2026) to asking members to accept the new rules, after the date is saved: a super admin taps it.
 2.116.0 (**the owner's choice from drawings, 28 Dec 2026**): stages as beads (`beads.js` `stageLine`, `stageList`; `theme.css` `.bst`, `.bsl`, `.calm`): a member's payments, the family's request (calm blue),
 and paying a family (`web/admin/paystages.js`, a bead that fills half with the first of two approvals). Look only, no rule changed.
@@ -258,8 +261,8 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
   `tools/posts/out/` (not in git). Run: `(cd web && python3 -m http.server <port> --bind 127.0.0.1) &` then
   `BASE=http://127.0.0.1:<port> VOICE=1 ONLY=<name> NODE_PATH=$(npm root -g) node tests/demos/record.cjs` (names like
   `m-boost`, `s-boost`, `a-bankgap`); stop only the server you started. If a second pass times out, record that video alone.
-- Since 2.67.0 phones keep a video they played for up to a week: a re-recorded video under the same name can take a week to reach
-  them. Give it a new file name (and update `HOW` / `more.js`) when it must show at once.
+- Phones keep a video they played for up to a week. After recording again, change `HOW_R` in `web/member/app.js` and `web/admin/more.js` (since 2.122.0): the new address is fetched at once.
+- Recording: 3 at a time is fine; `a-bankgap` needs about 8 minutes on its own. Look at the pictures (`SHOTS=<folder>`): a video that finishes can still say something its screen does not show.
 - Encoding that plays on the owner's phone (since 2.55.11): 360×720, H.264 Main level 3.1, crf 30, yuv420p, faststart;
   AAC 44.1 kHz stereo 64k. Check with `ffprobe` and `ffmpeg -v error -i f -f null -`.
 - `m-hold` (member, 86 s, 2.59.1) is the `hold` entry in record.cjs (`TWICE`; `s-hold` is its share twin): Home on hold, the three
@@ -267,10 +270,7 @@ before the language picker goes on (`config.js LANGUAGE_PICKER`).
   on a video starts its own browser with that LANG, so date boxes read 30/12/2026. Share copy:
   `tools/posts/out/new-feature-videos/members/0-on-hold-choose-one-promise-a-day.mp4`. `a-left` (96 s) and `a-buddy` (90 s) say
   "once everything late is paid and checked" since 2.59.2. Since 2.59.3 the app's texts say it too (Home, Pay, the FAQ, the reminder,
-  `society-facts`; `tests/unit/holdwords.test.mjs` checks). Still showing the older on-screen words (re-record only if the owner asks):
-  `m-hold` films the "I am staying" lines of 2.59.1; `a-holds`' last caption says "stays on hold until everything late is paid"
-  (admin list text in `admin/holdtalk.js` too). The buddy page says "Support is back only when all of it is paid" (true, left).
-  The bank videos (`a-` ones about the statement) still say "Bank and fixes" on screen; the scripts in `tests/demos/record.cjs` are right.
+  `society-facts`; `tests/unit/holdwords.test.mjs` checks).
 - Pictures: `letterhead-post` skill and `tools/posts/render.mjs`. Always run `fact-checker` before anything is posted.
 
 ## 6. Suggested next steps (ask the owner which first)

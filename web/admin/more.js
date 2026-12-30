@@ -276,12 +276,14 @@ export function noticeView() {
   if ($('nt-rm')) $('nt-rm').onclick = (ev) => twoStep(ev.target, () => save('', 'Notice removed.'));
 }
 /** How-to videos for admins (made from made-up data: tests/demos/record.cjs). The member videos are on the member site. */
-const HOW = [['a-payment', 'Check a payment', 47], ['a-line', 'One contribution at a time', 49], ['a-holds', 'Members on hold: talk to them', 83], ['a-extra', 'Give a member extra time', 64],
-  ['a-cash', 'Record a payment', 60], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Choose the bank statement', 61], ['a-bankgap', 'Bank and app: fix the gap', 160],
-  ['a-fix', 'Lines on the wrong payment', 81], ['a-doubles', 'Undo a payment recorded twice', 74], ['a-restore', 'Restore a payment undone by mistake', 74], ['a-find', 'Find a member, or add one', 71],
-  ['a-family', 'Approve a family change', 37], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 90], ['a-boost', 'Help to finish a family', 79],
-  ['a-death', 'Approve a death report', 90], ['a-names', 'Names that do not match', 92], ['a-left', 'A member leaves or comes back', 96], ['a-kin', 'When the main member dies', 90],
-  ['a-pot', 'The boost pot', 91], ['a-remind', 'Remind members who still owe', 90], ['a-early', 'Mark a payment as early help', 94], ['a-buddy', 'When a buddy pays for a member', 90]];
+/** Change this when videos are recorded again: phones keep a played video for a week, and a new address is fetched at once (2.122.0). */
+const HOW_R = 2122;
+const HOW = [['a-payment', 'Check a payment', 48], ['a-line', 'One contribution at a time', 50], ['a-holds', 'Members on hold: talk to them', 84], ['a-extra', 'Give a member extra time', 67],
+  ['a-cash', 'Record a payment', 61], ['a-slip', 'Record a proof from WhatsApp', 69], ['a-slip-save', 'Record a proof on Samsung or Huawei', 76], ['a-bank', 'Choose the bank statement', 74], ['a-bankgap', 'Bank and app: fix the gap', 176],
+  ['a-fix', 'Lines on the wrong payment', 87], ['a-doubles', 'Undo a payment recorded twice', 80], ['a-restore', 'Restore a payment undone by mistake', 78], ['a-find', 'Find a member, or add one', 72],
+  ['a-family', 'Approve a family change', 38], ['a-code', 'Send a member a sign-in link', 32], ['a-payout', 'Pay a family', 90], ['a-boost', 'Help to finish a family', 82],
+  ['a-death', 'Approve a death report', 92], ['a-names', 'Names that do not match', 93], ['a-left', 'A member leaves or comes back', 101], ['a-kin', 'When the main member dies', 95],
+  ['a-pot', 'The boost pot', 92], ['a-remind', 'Remind members who still owe', 92], ['a-early', 'Mark a payment as early help', 97], ['a-buddy', 'When a buddy pays for a member', 91]];
 export function howView() {
   // 2.56.1 (item 20 of the admin review): a video fits the screen (style.css) and opens in view, shows the logo until it plays, and
   // Help to finish and the boost pot say when they are not switched on yet for this society.
@@ -289,7 +291,7 @@ export function howView() {
   const site = S.soc.memberUrl || '', on = (k) => (S.soc[k] || {}).on === true, off = (f) => (f === 'a-boost' && !on('boost')) || (f === 'a-pot' && !on('pot'));
   view(`<section>${backMore()}<h1>How-to videos</h1><p class="muted">Short videos of the main tasks, with a voice and captions. Tap one to watch. The people and amounts are made up.</p>
     <div class="howlist">${HOW.map(([f, title, sec]) => `<details class="how"><summary><b>${esc(title)}${off(f) ? '<small class="muted"> · not switched on yet</small>' : ''}</b><span class="muted">${sec} s</span></summary>
-      <video controls playsinline preload="none" poster="logo.jpg" width="360" height="720"><source src="how/${f}.mp4" type="video/mp4"></video></details>`).join('')}</div>
+      <video controls playsinline preload="none" poster="logo.jpg" width="360" height="720"><source src="how/${f}.mp4?r=${HOW_R}" type="video/mp4"></video></details>`).join('')}</div>
     ${full() ? `<div class="card"><h2>Approvals: everything from Claude in one place</h2><p>To do &gt; Approvals lists what Claude left for a person: its proposals, top-ups, bank line ties and repairs, payments recorded twice, flags, and its answers when you asked it to fix something. One line each: what, the BP and P numbers, the rands and why.</p>
     <p>Accept is the first admin (A). Confirm is a different full admin (B): tap Open on each line first, so its slip and bank line show there, then tick and tap Confirm ticked (at most 10 that change money in one tap, 25 in all). Turn down ticked takes one reason for all of them. The app checks every rule again for each line and says which went through and why the others did not.</p>
     <p>The admin Claude works for is never B, unless they are a super admin who confirms one of its proposals with a reason and the tick, and is held responsible (the owner's decision of 25 Dec 2026). Never A, or who recorded what it corrects, as B.</p>
