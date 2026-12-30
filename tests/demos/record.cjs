@@ -6,7 +6,7 @@
 //   (cd web && python3 -m http.server 8770 --bind 127.0.0.1) &
 //   NODE_PATH=$(npm root -g) node tests/demos/record.cjs            (all)
 //   NODE_PATH=$(npm root -g) ONLY=m-pay node tests/demos/record.cjs (one; several of these can run at the same time)
-//   SHOTS=<folder> also saves a picture at every caption, to look at a script without watching the video.
+//   SHOTS=<folder> also saves a picture at every caption (and where a script stopped), to look at a script without watching the video.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -14,6 +14,8 @@ const handle = require('../screens/mock.cjs');
 const { docs, P, actions } = require('../screens/fixture.cjs');
 const ADMINS = { 'owner@example.com': 'Owner', 'two@example.com': 'Admin Two' };
 let me = 'owner@example.com'; // the made-up admin signed in now (d.as changes it)
+docs[P] = { ...docs[P], waitFrom: docs[P].waitFrom || '2026-11-30', wait3From: '2026-12-29' }; // 2.115.0: three months' waiting, as in the real society
+actions.joinInfo = { ...actions.joinInfo, three: '2026-12-29' }; // the Join and Help pages read the same day before signing in
 const SENT = `${P}/payments/P-0455`; // the payment the Pay video sends (made up), so Your payments shows it
 
 const BASE = process.env.BASE || 'http://127.0.0.1:8770';
@@ -85,7 +87,9 @@ function demo(pg, clock, clips, name) {
     /** Two-step buttons: the first tap asks, the second one does it. */
     async twice(sel) { await this.tap(sel); await this.tap(sel); },
     /** Another admin signs in (made up), so a video can show both sides of a two-admin step. */
-    async as(email) { me = email; await pg.evaluate((e) => localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: e })), email); await pg.goto(`${BASE}/admin/index.html`); await pg.waitForTimeout(1500); },
+    async as(email) { me = email; await pg.evaluate((e) => localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email: e })), email);
+      // Someone else's phone: it starts on To do, not on the page this one had open (keepplace.js).
+      await pg.goto('about:blank'); await pg.goto(`${BASE}/admin/index.html`); await pg.waitForTimeout(1500); },
     async file(sel, name) { await pg.setInputFiles(sel, { name, mimeType: name.endsWith('.pdf') ? 'application/pdf' : 'image/png', buffer: name.endsWith('.pdf') ? Buffer.from('%PDF-1.4 demo') : PNG }); await pg.waitForTimeout(800); },
     async go(v) { await pg.evaluate((v) => { const b = document.createElement('button'); b.dataset.go = v; b.style.display = 'none'; document.body.appendChild(b); b.click(); b.remove(); }, v); await pg.waitForTimeout(800); },
     async end(text) { await voiced('', text, 2600); await pg.waitForTimeout(VOICE ? 600 : 0); },
@@ -179,7 +183,7 @@ const MEMBER = {
     await d.say('You get your BP number and your secret code straight away.', 3200);
     await d.say('Save the code on your own WhatsApp now. It is shown only once.'); await d.point('#jn-wa');
     await d.see('#jn-next'); await d.say('Then open your account to pay the joining fee and add your family.');
-    await d.end('Support starts 30 days after you join, once an admin confirms your joining fee.');
+    await d.end('Support starts three months after you join, once an admin confirms your joining fee.');
   } },
   'm-signin': { title: 'Sign in', start: 'home', signinAs: 'BP-0108', run: async (d) => {
     await d.say('Tap Sign in on the home page.'); await d.tap('#signbtn');
@@ -220,9 +224,9 @@ const MEMBER = {
     await d.type('#fam-1-name', 'Lwazi'); await d.tap('#fam-rows [data-sn="fam-1-surname"]'); await d.pick('#fam-1-rel', 'Son');
     await d.scroll('#b-fam'); await d.say('Tick that it is true, then tap Save my family list.', 2400); await d.tap('#fam-ok'); await d.tap('#b-fam');
     await d.scroll('#b-fam'); await d.say('Check how many people you are saving. Then tap again.', 2800); await d.tap('#b-fam'); await d.top();
-    await d.say('Saved. Each person is supported 30 days after they are added.', 2800);
+    await d.say('Saved. Most people are supported three months after they are added.', 2800);
     await d.scroll('#fam-locked'); await d.say('To add someone later, WhatsApp an admin. A different admin approves it.', 3000); await d.point('#fam-wa');
-    await d.end('After your first list, at most 2 new people in any 12 months.');
+    await d.end('After your first list, usually at most 2 new people in any 12 months.');
   } },
   'm-report': { title: 'Report a death', member: 'BP-0101', start: 'home', run: async (d) => {
     await d.say('We are sorry for your loss. Tap Report a death.'); await d.tap('#tile-report');
@@ -347,7 +351,7 @@ const TWICE = {
     await d.see('#holdpick .pick'); await d.say('Under what you owe, choose one. Only our admins see your answer.', 2800);
     await d.see('#holdpick .pk-tabs'); await d.tap('[data-pick="stay"]'); await d.say('I am staying: choose a day to pay what is late, at most 14 days away.', 3000); // the way back: each choice opens when tapped
     await d.point('#pk-date'); await d.pg.fill('#pk-date', inDays(5)); await d.wait(400); await d.tap('#pk-go'); await d.wait(300);
-    await d.see('#holdpick .pick'); await d.say('Home shows your day. The hold stays until everything late is paid.', 3000);
+    await d.see('#holdpick .pick'); await d.say('Home shows your day. The hold stays until everything late is paid and checked.', 3000);
     await d.say('If the day passes, there is no fine, and you are not removed for missing it. Please pay, or talk to us.', 4000);
     await d.tap('#pk-other'); await d.see('#holdpick .pk-tabs');
     await d.say('I need help: an admin contacts you privately, and can agree a later day. Or ask someone you trust to pay, once in 6 months.', 4400);
@@ -506,6 +510,8 @@ const REQ = (no) => `#todolist [data-fold="r:${no}"]`;
 const openReq = async (d, no, home) => { if (home) await d.tap('#todorows [data-tab="requests"]'); if (!(await d.pg.$(`${REQ(no)}[open]`))) await d.tap(`${REQ(no)} > summary`); };
 /** The steps happen while Leah says them, so the video stays short. */
 const during = (d, text, hold, steps) => Promise.all([d.say(text, hold), d.wait(500).then(steps)]);
+/** 2.92.0: what needs a second admin is on To do > Approvals. Opens it, and the change this video asked for. */
+const inApprovals = async (d) => { await d.tap('#app [data-go="inbox"]'); await d.wait(600); await d.tap('#ap [data-apopen^="fix:"]'); await d.see('#ap .apline:has(.apev .card)'); };
 /** Open a member's page from Find. */
 const openMember = async (d, bp) => { await d.tap('#botnav [data-nav="find"]'); await d.type('#fq', bp.slice(-3)); await d.wait(700); await d.tap(`#app [data-bp="${bp}"], #app button:has-text("${bp}")`); await d.wait(700); };
 const FOUR = {
@@ -521,8 +527,8 @@ const FOUR = {
     await during(d, 'A passport number, or no ID number? Two different full admins always approve it.', 3200, async () => { await d.pick(`${c} [data-idkind]`, 'other'); await d.see(`${c} label[for^="ik"]`); });
     await d.pick(`${c} [data-idkind]`, 'id'); await d.see(`${c} label[for^="ik"]`); await during(d, 'This one has an ID number. Type all 13 digits.', 2200, async () => { await d.wait(1500); await d.type(`${c} [data-idcheck]`, DEMO_ID); });
     await d.see(`${c} .robotid`); await d.say('Check what Claude filled in too.', 2000);
-    await d.scroll('[data-reqgo][data-to="approved"]'); await d.say('All right? Tap Approve this request, twice.', 2000); await d.twice('[data-reqgo][data-to="approved"]'); await d.wait(900);
-    await during(d, 'Members have 5 days to pay R75, or it waits its turn. Once it is open, share it from Money.', 4000, async () => { await d.wait(3500); await d.tap('.ccmore > summary'); await d.scroll('.ccmore a.btn.wa'); });
+    await d.scroll(`${c} [data-reqgo][data-to="approved"]`); await d.say('All right? Tap Approve this request, twice.', 2000); await d.twice(`${c} [data-reqgo][data-to="approved"]`); await d.wait(900);
+    await during(d, 'Members have 5 days to pay R75, or it waits its turn. Once it is open, share it from Money.', 4000, async () => { await d.wait(3500); await d.tap('.mcall > summary'); await d.tap('.mcall .ccmore > summary'); await d.scroll('.ccmore a.btn.wa'); });
     await d.end('Never approve a request for your own family.');
   } },
   'a-names': { title: 'Names on the certificate do not match', docs: NAME_DOCS, actions: NAME_ACTIONS, run: async (d) => {
@@ -550,12 +556,12 @@ const FOUR = {
     await d.see('h2:text-is("Give back credit")'); await d.say('Money paid ahead? Give it back on their page.', 2400);
     docs[LEFT_A] = { ...docs[LEFT_A], credit: 0, leftAt: at(-25) };
     await during(d, 'Later they ask to come back? On their page: More for this member, then Bring back.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Bring back'); });
-    await d.say('They owe what they missed. Once everything late is paid and checked, support is back the day after the 72 hours end.', 5000);
-    await d.say('The whole family also waits 30 days again. A death while they had left is never supported.', 3400);
+    await d.say('They owe what they missed. Once it is all paid and checked, their hold ends after the 72 hours.', 4400);
+    await d.say('The whole family also waits three months again. A death while they had left is never supported.', 3400);
     await d.pick('#bk-r-w', 'Asked to come back and will pay what was missed'); await d.twice('#bk-go'); await d.wait(900); await d.see('#famrows'); await d.wait(700);
     await during(d, 'Was it our mistake? Use Marked as left by mistake, also when Bring back was already used.', 3600, async () => { await openMember(d, 'BP-0109'); await fold('Marked as left by mistake?'); });
     await during(d, 'Say what went wrong, and ask.', 2000, async () => { await d.pick('#lu-r-w', 'The wrong member was marked'); await d.scroll('#lu-go'); }); await d.tap('#lu-go'); await d.wait(700);
-    await d.as('two@example.com'); await d.tap('#app [data-tab="second"]'); await d.see('#todolist .card'); await d.say('A different full admin approves it in To do, Needs your approval.', 2800);
+    await d.as('two@example.com'); await inApprovals(d); await d.say('A different full admin opens it in To do, Approvals. Then they tap Approve twice.', 3200);
     await d.twice('[data-fix][data-ok="1"]'); await d.wait(700);
     await d.end('It counts as if they never left. What they owed stays owed, with 5 days for what the mistake stopped them paying.');
   } },
@@ -564,7 +570,7 @@ const FOUR = {
     await d.tap('#todopost [data-bp="BP-0107"]'); await d.wait(900); await d.see('#app .card'); await d.say('The next of kin can take over once the contribution for the death has opened. First speak to the family, and say you are sorry.', 4600);
     await d.scroll('#kin-ok'); await during(d, 'Do they agree, and are they 18 or older? Tick the box, and say why.', 2800, async () => { await d.wait(1800); await d.tap('#kin-ok'); await d.pick('#kin-r-w', 'The family agreed on this person'); });
     await d.scroll('#kin-go'); await d.say('The BP number, the dates and the money stay the same. There is no new R65. The new main member\'s name leaves the family list.', 4600); await d.tap('#kin-go'); await d.wait(700);
-    await d.as('two@example.com'); await d.tap('#app [data-tab="second"]'); await d.see('#todolist .card'); await d.say('A different full admin approves it in To do, Needs your approval.', 2800);
+    await d.as('two@example.com'); await inApprovals(d); await d.say('A different full admin opens it in To do, Approvals. Then they tap Approve twice.', 3200);
     await d.twice('[data-fix][data-ok="1"]'); await d.wait(900); await d.as('owner@example.com');
     await d.tap('#todorows [data-tab="requests"]'); await d.scroll('#todopost [data-bp="BP-0107"]'); await during(d, 'Now open the page of the new main member.', 2000, async () => { await d.wait(1200); await d.tap('#todopost [data-bp="BP-0107"]'); });
     await d.scroll('#kin-link'); await d.say('Tap Send sign-in link, twice. They choose their own secret code.', 2800); await d.twice('#kin-link'); await d.wait(600); await d.scroll('#kin-out .btn');
@@ -574,7 +580,7 @@ const FOUR = {
 };
 const ADMIN = {
   'a-holds': { title: 'Members on hold: talk to them', docs: () => { agreed = []; return {}; }, actions: HOLDS, run: async (d) => {
-    await d.scroll('#todorows [data-tab="holds"]'); await d.say('To do: tap On hold. Members on hold show here from the first day, unless a payment is waiting to be checked or there was a recent death.', 5600); await d.tap('#todorows [data-tab="holds"]');
+    await d.scroll('#todorows [data-tab="talk"]'); await d.say('To do: tap Talk to them today. Members on hold show here from the first day, unless a payment is waiting to be checked or there was a recent death.', 5600); await d.tap('#todorows [data-tab="talk"]');
     await d.see('[data-fold="h:leave"]'); await d.say('Want to leave: phone them once. They have 7 days to change their mind.', 2800);
     await d.see('[data-fold="h:help"]'); await d.say('Asked for help: tap WhatsApp them. The message is ready.', 2600);
     await d.see('[data-fold="h:passed"]'); await d.say('Their day has passed: send one kind reminder. There is no fine.', 2800);
@@ -585,7 +591,7 @@ const ADMIN = {
     await d.pg.fill('#hold-q', ''); await d.tap('[data-hagree="BP-0220"]'); await d.wait(600);
     await d.see('[data-fold="h:stay"]'); await d.tap('[data-fold="h:stay"] > summary'); await d.see('[data-fold="h:stay"]');
     await d.say('A wrong day? Tap Change the day, under Promised a day.', 2600);
-    await d.end('Their support stays on hold until everything late is paid. Never post this list in a group.');
+    await d.end('Their support stays on hold until everything late is paid and checked. Never post this list in a group.');
   } },
   'a-line': { title: 'One contribution at a time', docs: LINE_DOCS, actions: LINE_ACTIONS, run: async (d) => {
     await d.say('Approve each death as before. The app now asks members for one new contribution at a time.', 3400); await d.tap('#botnav [data-nav="calls"]');
@@ -608,7 +614,7 @@ const ADMIN = {
     await d.tap('[data-pboost][data-op="start"]'); await d.tap('[data-pboost][data-op="start"]'); await d.wait(600);
     await d.scroll('.ppboost');
     await d.say('Members see it on Home and Pay for 7 days, or until the family can receive R15,000.', 4000);
-    await d.say('Then pay the family as usual, with two approvers.', 2800);
+    await d.say('The family\'s last payment waits until help closes. Then two approvers, as usual.', 2800);
     await d.end('Late contributions go to the family first, until it has R15,000 or its last payment. After that they go back to the helpers, up to what they gave.');
   } },
   'a-payment': { title: 'Check a payment', run: async (d) => {
@@ -675,11 +681,11 @@ const ADMIN = {
     await d.see('.bghead'); await d.say('Every line is kept. Do next shows what to do, the largest first.', 5000);
     await d.tap('#mc-fold > summary'); await d.scroll('#mc-out >> text=/Everything received/'); await d.say('Under the list, Totals and Excel: joining fees and contributions, the bank against the app.', 4600);
     await d.scroll('#mc-csv'); await d.say('Download the work list: every line of the statement, for Excel.', 3400);
-    await d.top(); await d.tap('.bxtabs [data-go="fixmoney"]'); await d.scroll('#dep .dep summary'); await d.say('Under Checks on all records: money in the bank that is not linked to a member.', 3000);
-    await d.tap('#dep .dep summary'); await d.tap('[data-link]'); await d.say('Tap Link to member, type the BP number, then Show.', 2800);
-    await d.type('.rec input', '104'); await d.tap('.rec .row .mini');
-    await d.scroll('.rec .plan'); await d.say('The app shows what they owe and where the money goes.', 3000);
-    await d.scroll('.rec .btn'); await d.end('Link to this member files a payment to check. A different admin confirms it.');
+    const who = 'details.bxnext:has(summary:has-text("Find who paid"))';
+    await d.scroll(who); await d.say('Not clear who paid? Do next says Find who paid. Tap the line.', 3000); await d.tap(`${who} > summary`); await d.see(who);
+    await d.say('Look at the reference and the slips, or ask. When you know who it is, tap Record.', 3400);
+    await d.tap(`${who} [data-bgrec]`); await d.wait(600);
+    await d.end('Choose the member and save. A different admin confirms it. Not known yet? Park it with a note.');
   } },
   // 2.56.0: Bank vs app, on a made-up statement worked out by the server's own code (fixture.cjs adminBankGap).
   'a-bankgap': { title: 'Bank and app: fix the gap', run: async (d) => {
@@ -694,7 +700,7 @@ const ADMIN = {
     // 2.59.0 (R3): where the likely ties come from.
     await d.tap('.bgtiebox:has([data-bgforget]) summary'); await d.scroll('[data-bgforget]');
     await d.say('Likely ties can come from a member\'s cellphone number, a payer the app learned from your ties, or Claude. Wrong payer? Forget it.', 5200);
-    await d.scroll('#bg-tieall'); await d.say('Check each tick against the statement. Then tap Tie the ticked ones.', 3600);
+    await d.scroll('#bg-tieall'); await d.say('Check each tick against the statement. Then tap the Tie button.', 3600);
     await d.tap('#bg-tieall'); await d.pg.waitForSelector('#ask-ok'); await d.say('A different full admin approves them all in one tap.', 2800); await d.tap('#ask-ok'); await d.wait(900);
     await d.tap('[data-bxsec="who"] > summary'); await d.tap('[data-bggrp="unrecorded"] .bxd > summary'); await d.scroll('[data-bggrp="unrecorded"] [data-bgrec]'); await d.say('Money a member paid that is not in the app: tap Record. A different admin confirms it.', 4200);
     // 2.58.0 (R2): the fixes inside the groups.
@@ -705,7 +711,7 @@ const ADMIN = {
     await d.tap('[data-bxsec="out"] > summary'); await d.tap('[data-bggrp="outApp"] .bxd > summary'); await d.scroll('[data-bggrp="outApp"] [data-bgcorrect]'); await d.say('The wrong amount: Correct it to the bank line. Typed twice: Undo it in the ledger. A different full admin approves.', 5200);
     await d.tap('[data-bggrp="outBank"] .bxd > summary'); await d.scroll('[data-bggrp="outBank"] [data-go="fixmoney"]'); await d.say('Money out not in the ledger: tap Write it down.', 3000);
     await d.tap('#bg-exp > summary'); await d.tap('[data-bggrp="app"] .bxd > summary'); await d.scroll('[data-bgback]'); await d.say('Tied by the app, but wrong? Tap Put back. The app then leaves that line to you.', 4000);
-    await d.tap('#bg-sum > summary'); await d.scroll('#bg-sum .bgbar'); await d.end('The bar fills up as each group is explained. Then the top turns green: Bank and app agree.');
+    await d.tap('#bg-sum > summary'); await d.scroll('#bg-sum .bgbar'); await d.end('The bar fills up as each group is explained. At R0 apart, the top turns green: Bank and app agree.');
   } },
   'a-find': { title: 'Find a member, or add one', run: async (d) => {
     await d.say('Tap Find on the bottom bar.'); await d.tap('#botnav [data-nav="find"]');
@@ -734,14 +740,14 @@ const ADMIN = {
     await d.scroll('#ask-w'); await d.say('Choose why. The member reads this sentence.', 3200); await d.low(false);
     await d.type('#ask-i', 'Same slip as P-0431, one R75 on the statement');
     await d.say('Your note is only for the admins. Then tap Undo it.', 3400);
-    await d.tap('#ask-ok'); await d.wait(600); await d.tap('#botnav [data-nav="todo"]'); await d.tap('#app .othert[data-tab="second"]');
-    await d.say('Nothing changes yet. It waits in To do for a different full admin.', 3200);
-    await d.end('You cannot approve what you asked for.');
+    await d.tap('#ask-ok'); await d.wait(600); await d.tap('#botnav [data-nav="todo"]'); await d.tap('#app [data-go="inbox"]'); await d.wait(600); await d.tap('#app button:has-text("With others")');
+    await d.say('Nothing changes yet. It waits in Approvals to be approved.', 3200);
+    await d.end('A different full admin approves it. Only a super admin can sometimes do both.');
   } },
   'a-family': { title: 'Approve a family change', docs: () => { const m = `${P}/members/BP-0102`; return { [P]: { ...docs[P], waitFrom: '2026-11-30' }, [m]: { ...docs[m], family: docs[m].family.slice(0, 5) }, [`${P}/stats/roster`]: { ...docs[`${P}/stats/roster`], list: docs[`${P}/stats/roster`].list.map((e) => (['BP-0102', 'BP-0106'].includes(e.bp) ? { ...e, fam: 5 } : e)) }, [`${P}/approvals/a1b`]: undefined }; }, run: async (d) => {
     await d.scroll('#todorows [data-tab="approvals"]'); await d.say('To do: tap Family changes. These are changes that members or admins sent in.'); await d.tap('#todorows [data-tab="approvals"]');
     await d.see('#todolist .card'); await d.say('Check the person against what the member asked for.', 2800);
-    await d.say('A new person is supported 30 days after you approve them. The card shows it.', 3400);
+    await d.say('A new person waits three months, but not a parent\'s new baby. The card shows the date.', 3400);
     await d.scroll('#todolist .swipe'); await d.say('Right: slide to approve. Wrong: tap Reject, and choose why.', 3000);
     await d.end('You cannot approve your own change. A different admin checks it.');
   } },
@@ -762,21 +768,22 @@ const ADMIN = {
     await d.as('owner@example.com'); await open(); await d.scroll('[data-pap]'); await d.say('The second approver checks it, then taps I approve this payout.', 3000);
     await d.twice('[data-pap]'); await d.wait(500); await d.scroll('[data-ppd]'); await d.type('[id^="br"]', 'BP L-0007 P1');
     await d.say('A different full admin than the one who filled it in pays at the bank, and types the reference.', 4000);
-    await d.twice('[data-ppd]'); await d.wait(800); await open(); await d.see('.pparts');
-    await d.say('Last, add the bank\'s proof. The family is fully paid now.', 5200);
+    await d.twice('[data-ppd]'); await d.wait(800); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="topay"]');
+    await d.tap('#app summary:has-text("Paid")'); if (!(await d.pg.$('[data-fold="r:C-0006"][open]'))) await d.tap('#app summary:has-text("C-0006")'); await d.scroll('.donereq');
+    await d.say('The family is fully paid now. Last, add the bank\'s proof: tap Money, open this contribution, then More.', 5200);
     await d.end('Never fill in, approve or pay for your own family.');
   } },
   'a-fix': { title: 'Lines on the wrong payment', me: 'two@example.com', docs: () => { sentFix = false; return { ...NO_FIXES, [`${P}/fixes/F-0015`]: undefined }; }, actions: FIX_ACTIONS, run: async (d) => {
     await d.say('Tap Money, Bank and app, then Checks on all records. It shows money problems the app found.', 3000); await d.tap('#botnav [data-nav="calls"]'); await d.tap('#app [data-go="bankgap"]'); await d.tap('.bxtabs [data-go="fixmoney"]');
-    await d.tap('[data-fmrow="t-bankLines"] > summary, .fmrow > summary'); await d.see('.fmrow'); await d.say('Here, bank lines sit on the wrong payment. Claude only suggests the fix.', 3000);
-    await d.scroll('[data-fmcheck]'); await d.say('A super admin taps Check. Nothing is saved yet.', 2400); await d.tap('[data-fmcheck]');
+    await d.scroll('[data-fmrow="t-bankLines"]'); await d.say('Here, bank lines sit on the wrong payment. Claude only suggests the fix.', 3000);
+    await d.tap('[data-fmrow="t-bankLines"] > summary'); await d.see('[data-fmrow="t-bankLines"]'); await d.say('A super admin taps the row, and sees what the fix would do. Nothing is saved yet.', 3200);
     await d.see('.fmres'); await d.say('Compare each row with the slip and the bank statement.', 2600);
     await d.scroll('[data-fmdrop]'); await d.say('Not sure about a row? Tap Drop, and say why.', 2400);
     await d.pick('#fmw-bankLines-w', 'Checked on the bank statement'); await d.scroll('#fms-bankLines'); await d.say('Say why, then send it for approval.', 2200);
     await d.twice('#fms-bankLines'); await d.wait(600);
-    await d.as('owner@example.com'); await d.say('Now a different full admin opens To do, Needs your approval.', 2800); await d.tap('#app [data-tab="second"]');
-    await d.see('#todolist .card'); await d.say('Check it against the records. Then tap Approve twice.', 2800);
-    await d.twice('[data-fix][data-ok="1"]'); await d.wait(600); await d.scroll('#todolist .card'); await d.say('Done. The bank lines are on the right payments.', 2600);
+    await d.as('owner@example.com'); await d.say('Now a different full admin opens To do, Approvals.', 2600); await inApprovals(d);
+    await d.say('Check it against the records. Then tap Approve twice.', 2800);
+    await d.twice('[data-fix][data-ok="1"]'); await d.wait(600); await d.top(); await d.say('Done. The bank lines are on the right payments.', 2600);
     await d.end('If an undone payment had paid a contribution, that contribution is owed again.');
   } },
   'a-extra': { title: 'Give a member extra time', docs: () => { const m = `${P}/members/BP-0103`; return { ...LINE_DOCS(), [m]: { ...docs[m], calls: {}, onHold: null } }; }, actions: { adminExtraTime: (x) => (x.op === 'list' ? { settings: { on: true, maxDays: 3 }, asks: [] } : { until: Date.now() + 5 * 864e5 }), adminPayers: { payers: [], items: [] }, adminFlags: { flags: [] } }, run: async (d) => {
@@ -794,12 +801,12 @@ const ADMIN = {
     await d.tap('#botnav [data-nav="find"]'); await d.type('#fq', '103'); await d.wait(900); await d.say('Find the member, and open their page.', 2200); await d.tap('#app [data-bp="BP-0103"], #app button:has-text("BP-0103")'); await d.wait(900);
     await d.tap('#su-fold > summary'); await d.see('#su-fold'); await d.say('At the end of the page, open Super admin.', 2400);
     await d.see('label[for="su-p"]'); await d.pg.selectOption('#su-p', 'P-0461'); await d.pick('#su-case', 'back'); await d.type('#su-r', 'Bank shows R75 twice'); await d.say('Choose the undone payment, what is wrong, and say why.', 2400);
-    await d.scroll('#su-restore'); await d.say('The bank line or the slip must show both amounts.', 2600);
-    await d.tap('#su-restore'); await d.pg.waitForSelector('#ask-ok'); await d.say('Check what it pays. Then tap Send for approval.', 2600);
+    await d.scroll('#su-back'); await d.say('The bank line or the slip must show both amounts.', 2600);
+    await d.tap('#su-back'); await d.pg.waitForSelector('#ask-ok'); await d.say('Check what it pays. Then tap Send for approval.', 2600);
     await d.tap('#ask-ok'); await d.wait(700);
-    await d.as('owner@example.com'); await d.say('Now a different full admin opens To do, Needs your approval.', 2800); await d.tap('#app [data-tab="second"]');
-    await d.see('#todolist .card'); await d.say('Check it against the records. Then tap Approve twice.', 2800);
-    await d.twice('[data-fix][data-ok="1"]'); await d.wait(600); await d.scroll('#todolist .card'); await d.end('Done. The payment is confirmed again. A payment can be restored only once.');
+    await d.as('owner@example.com'); await d.say('Now a different full admin opens To do, Approvals.', 2600); await inApprovals(d);
+    await d.say('Check it against the records. Then tap Approve twice.', 2800);
+    await d.twice('[data-fix][data-ok="1"]'); await d.wait(600); await d.top(); await d.end('Done. The payment is confirmed again. A payment can be restored only once.');
   } },
   ...FOUR,
 };
@@ -905,9 +912,9 @@ Object.assign(ADMIN, {
     await d.end('Then pay the family as usual. Never promise a family the full R15,000.');
   } },
   'a-remind': { title: 'Remind members who still owe', docs: () => { reminded = []; return { ...LINE_DOCS(), [`${P}/calls/L-0007`]: { ...docs[`${P}/calls/L-0007`], openedAt: at(-3), due: at(2) } }; }, actions: REMIND_ACTIONS, init: waLook, run: async (d) => {
-    await d.scroll('#todorows [data-tab="remind"]'); await d.say('On day 3 and day 4 after a contribution opens, full admins see Remind today in To do.', 3800);
-    await d.tap('#todorows [data-tab="remind"]'); await d.top(); await d.room(110); await d.say('These members still owe. On day 5 their family\'s support goes on hold.', 3400);
-    await d.say('Not here: anyone on hold already, with extra time, or whose payment for it waits for a check.', 3800);
+    await d.scroll('#todorows [data-tab="talk"]'); await d.say('On day 3 and day 4 after a contribution opens, full admins see Talk to them today in To do.', 3800);
+    await d.tap('#todorows [data-tab="talk"]'); await d.top(); await d.room(110); await d.say('These members still owe. On day 5 their family\'s support goes on hold.', 3400);
+    await d.say('Not here: anyone whose payment waits for a check. New holds also show, on day 1 and day 3.', 3800);
     await d.say('Tap Remind next to a name. WhatsApp opens with the message ready.', 2800);
     await d.tap('[data-remind$="BP-0103"]'); await d.say('Read it first. It says what they owe, the day to pay by, their reference and where to pay. Then tap Send.', 4400); await d.tap('#wa-send');
     await d.say('Tapping Remind marks them Reminded, even if you do not press Send.', 2800);
@@ -924,14 +931,14 @@ Object.assign(ADMIN, {
     await d.tap('[data-early="P-0460"]'); await d.see('label[for="ea-p"]'); await d.say('Tap Mark. Check the amount, at most R50, and the family.', 2400);
     await d.pick('#ea-r-w', 'The member said it is for the families'); await d.tap('#ea-check'); await d.see('#ea-dry'); await d.say('Say why, tap Check, then Send for approval.', 2200);
     await d.tap('#ea-ask'); await d.wait(900);
-    await d.as('two@example.com'); await d.tap('#app [data-tab="second"]'); await d.see('#todolist .card'); await d.say('A different full admin opens Needs your approval, checks it, and taps Approve twice.', 3400); await d.twice('[data-fix][data-ok="1"]'); await d.wait(500);
+    await d.as('two@example.com'); await inApprovals(d); await d.say('A different full admin opens Approvals, checks it, and taps Approve twice.', 3400); await d.twice('[data-fix][data-ok="1"]'); await d.wait(500);
     await d.as('owner@example.com'); await d.tap('#botnav [data-nav="more"]'); await d.tap('#app [data-go="society"]'); await d.wait(400); await d.tap('#ss-early > summary'); await d.see('#ss-early .urow:has([data-eback])');
     await d.say('Now it is kept apart. When Help to finish starts for that family, what the member is asked comes from it.', 4000);
     await d.say('Not used? With Help to finish on, it is paid ahead again once its families had help, or after 30 days if none is asking.', 4800);
     await d.end('Sooner: the member can take it back on Home, or a super admin asks and a different full admin approves.');
   } },
   'a-buddy': { title: 'When a buddy pays for a member', startUrl: '/member/index.html?buddy=abcdefghjkmnpqrstuvw', docs: BUDDY_DOCS, actions: BUDDY_ACTIONS, run: async (d) => {
-    await d.top(); await d.room(110); await d.say('A member on hold can send a private link to one person they trust. This is what that person sees.', 4200);
+    await d.top(); await d.room(110); await d.say('A member who owes can send a private link to one person they trust. This is what that person sees.', 4200);
     await d.type('#bud-from', 'Zanele Sample'); await d.file('#bud-file', 'proof.png'); await d.scroll('#bud-go'); await d.say('They pay, type their name and add the proof. They do not sign in.', 3200);
     await d.tap('#bud-go'); await d.wait(500); await d.top(); await d.say('The link works once, and for 14 days. A member can have one buddy payment in 6 months.', 4000);
     await d.as('owner@example.com'); await d.tap('#todorows [data-tab="payments"]'); await d.wait(700); await d.see('.card.pay'); await d.say('It is in Payments to check. The name on the slip can be the buddy\'s. That is fine.', 3800);
@@ -952,7 +959,8 @@ Object.assign(ADMIN, {
   const only = process.env.ONLY || '';
   fs.mkdirSync(TMP, { recursive: true });
   const issues = [];
-  const record = async (side, name, v) => {
+  const record = async (side, name, video) => {
+    const v = { locale: 'en-ZA', ...video }; // dates as they show on a South African phone, in every video
     delete docs[SENT]; me = v.me || 'owner@example.com';
     const extra = v.docs ? v.docs() : {}, was = Object.fromEntries(Object.keys(extra).map((k) => [k, docs[k]])); Object.assign(docs, extra);
     for (const k of Object.keys(extra)) if (!extra[k]) delete docs[k]; // undefined: not there in this video (or only made during it)
@@ -962,6 +970,7 @@ Object.assign(ADMIN, {
       const body = JSON.parse(r.request().postData() || '{}') || {}, fn = body.fn;
       const fakes = { submitPayment: { payNo: 'P-0455', amount: 140 }, adminAddMember: { bp: 'BP-0111', status: 'active', code: '5307', invite: 'https://wa.me/?text=Welcome' },
         adminMember: { ok: true, invite: 'https://wa.me/?text=Your%20new%20code' },
+        adminApprovals: { ok: true, rows: [], groups: [], counts: { n: 0, mine: 0, toAccept: 0, toConfirm: 0 }, super: true, chips: {}, limits: { money: 10, records: 25, step: 25, openHours: 12 } }, // only what the video itself asked for
         adminActivate: { societies: [{ ...actions.adminActivate.societies[0], adminName: ADMINS[me] }] }, ...(v.actions || {}) };
       // 2.55.0: an action can answer from what the page sent (help to finish: see, check, start), as in the screens check's mock.
       const ans = async (f) => { const x = fakes[f]; if (x !== undefined) return typeof x === 'function' ? x(body.data || {}) : x; const y = await handle.answer(f, body.data); return y === undefined ? { ok: true } : y; };
@@ -979,7 +988,7 @@ Object.assign(ADMIN, {
       return fs.existsSync(file) ? r.fulfill({ path: file }) : r.fulfill({ status: 404, body: '' }); });
     await ctx.addInitScript(overlay);
     if (v.init) await ctx.addInitScript(v.init);
-    if (side === 'admin') await ctx.addInitScript((email) => { if (!localStorage.getItem('adminSession')) localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email })); }, me);
+    if (side === 'admin') await ctx.addInitScript((email) => { if (location.protocol === 'about:') return; if (!localStorage.getItem('adminSession')) localStorage.setItem('adminSession', JSON.stringify({ access: 'x', refresh: 'y', exp: Date.now() + 864e5, email })); }, me);
     if (v.member) await ctx.addInitScript((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); try { localStorage.setItem('bp-welcome-seen', '1'); } catch (e) { /* ignore */ } }, memberTok(v.member));
     const opened = Date.now();
     const pg = await ctx.newPage();
@@ -989,7 +998,10 @@ Object.assign(ADMIN, {
     await pg.evaluate(() => ['welcome-x', 'inst-x'].forEach((id) => { const b = document.getElementById(id); if (b && b.offsetParent) b.click(); }));
     const t0 = (Date.now() - opened) / 1000;
     const clips = [], clock = () => (Date.now() - opened) / 1000 - Math.max(0, t0 - 0.3);
-    try { await v.run(demo(pg, clock, clips, name)); } catch (e) { issues.push(`${name}: ${e.message.split('\n')[0]}`); }
+    try { await v.run(demo(pg, clock, clips, name)); } catch (e) {
+      issues.push(`${name}: ${e.message.split('\n')[0]} ${(e.message.match(/waiting for .*/) || [''])[0]}`);
+      if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, `${name}-stopped.png`) }).catch(() => {}); // what the page showed
+    }
     const endAt = clock() + 0.8; // stop the video just after the last step (closing the browser adds dead seconds)
     const vid = pg.video(); await ctx.close();
     for (const [k, d] of Object.entries(was)) { if (d) docs[k] = d; else delete docs[k]; }

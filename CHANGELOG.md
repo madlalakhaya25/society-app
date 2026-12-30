@@ -2,6 +2,20 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.122.0] - 2026-12-31
+
+**A link that opens Join, and what to know before joining** (the owner, 30 December 2026). All how-to videos are recorded again.
+
+### Added
+- **Join link:** society-app-a8c32.web.app/join opens the Join form at once (also `?go=join`). Someone already signed in goes to their own Home.
+- **A picture with the link:** WhatsApp shows the logo, the name and what joining costs when a link to the member site is shared. The same picture shows for every link to the site, so it says nothing about a person.
+- **Know before you join**, at the top of the Join page: "Join today: supported from {date}", the joining fee, the contribution, the wait for family, and that it is not insurance. When joining is closed, the page says so before the form is
+  filled in.
+
+### Changed
+- **All 35 how-to videos** (10 for members, 25 for admins) are recorded again: three months' waiting, today's screens and buttons, dates as in South Africa. Phones fetch the new videos at once.
+- Wording made right in some videos: a hold ends after everything late is paid **and checked**; the family's last payment waits until Help to finish closes; approvals are under To do, Approvals.
+
 ## [2.121.0] - 2026-12-29
 
 **Help that was never used goes back to the helpers** (the owner's decision of 29 December 2026), and money that is in the bank is followed through corrections made by hand. For admins; nothing new to read for members.
