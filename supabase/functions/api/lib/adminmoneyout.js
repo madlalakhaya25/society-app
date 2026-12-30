@@ -39,9 +39,10 @@ const ROW_ID = /^(cost|chg-20\d\d-\d\d|fee-C-\d{4,6}(-p\d)?|in)-[0-9a-f]{8}$/; /
 /**
  * Other money, and credit given back to members who left (moneyout.refundsOf): the money out already in the ledger. 2.58.0: other
  * money as it is after a correction in Bank vs app (the amount now, and the bank line it was matched to; one taken back in full is gone).
+ * read (2.122.1): ledger.wholeKept for Fix the money's lines only.
  */
-export async function otherOut(sid) { // 2.91.1: also read by adminotherundo.js (the bank lines an undo would leave unexplained)
-  const [others, refunds, fixes] = await Promise.all([ledger.allData(col(sid, 'others'), 'no', 'other money'), ledger.allData(col(sid, 'ledger').where('kind', '==', 'refund'), 'id', 'refunds'),
+export async function otherOut(sid, read = ledger.wholeNow) { // 2.91.1: also read by adminotherundo.js (the bank lines an undo would leave unexplained)
+  const [others, refunds, fixes] = await Promise.all([ledger.rowsOf(read(sid, 'others', 'no', 'other money')), ledger.allData(col(sid, 'ledger').where('kind', '==', 'refund'), 'id', 'refunds'),
     ledger.allData(col(sid, 'ledger').where('kind', '==', 'otherFix'), 'id', 'other money corrections')]);
   return mo.othersAfterFixes(others, ledger.otherFixes(fixes)).concat(mo.refundsOf(refunds));
 }
@@ -162,13 +163,13 @@ export const adminBookOutDrop = onCall(async (req) => {
   return { ok: true, id };
 });
 
-/** Everything a check needs: open bookings (suggested at or before `before`), every saved line, request and other money record. */
-async function readFacts(sid, { before = 0 } = {}) {
+/** Everything a check needs: open bookings (suggested at or before `before`), every saved line, request and other money record. read: as otherOut. */
+async function readFacts(sid, { before = 0, read = ledger.wholeNow } = {}) {
   const [rows, lines, requests, others] = await Promise.all([
     ledger.allData(col(sid, 'outBookings').where('status', '==', 'open'), 'id', 'money out bookings'),
-    ledger.allData(col(sid, 'bankOut'), 'key', 'money-out bank lines'),
-    ledger.allData(col(sid, 'requests'), 'no', 'requests'),
-    otherOut(sid),
+    ledger.rowsOf(read(sid, 'bankOut', 'key', 'money-out bank lines')),
+    ledger.rowsOf(read(sid, 'requests', 'no')),
+    otherOut(sid, read),
   ]);
   const open = rows.filter((r) => r && r.id && (!before || (rules.whenMs(r.at) || 0) <= before));
   const ids = [...new Set(open.map(mo.entryId))];
@@ -214,9 +215,9 @@ async function recentlyDropped(sid) {
  * The check (a dry run, for adminBookOut and Fix the money's overview): { okRows, hand, gone, wait, later, summary, waiting, open
  * (hints), counts: { open parts not booked, their total } }. Nothing is saved.
  */
-export async function bookOutDry(sid, admin) {
+export async function bookOutDry(sid, admin, read) {
   const before = Date.now();
-  const d = await readFacts(sid);
+  const d = await readFacts(sid, { read });
   const plan = await planAll(sid, d, admin);
   const take = plan.ok.slice(0, mo.MAX_ROWS), later = plan.ok.slice(take.length);
   const hints = [...hintsOf(d), ...await inHintsFor(sid, d.open)]; // 2.93.0: and money-in lines with the bank's interest wording

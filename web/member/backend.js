@@ -16,7 +16,7 @@ const KEY = LOCAL ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH' : SUPABASE_
 const API = `${URL_}/functions/v1/api${LOCAL ? '' : '?forceFunctionRegion=eu-west-1'}`;
 export const isLocal = LOCAL;
 /** The app's version (Semantic Versioning); a test keeps it in step with CHANGELOG.md. */
-export const VERSION = '2.122.0';
+export const VERSION = '2.122.1';
 
 /* ---------- dates: stored as { $date }, used as Timestamp-like objects ---------- */
 class Stamp {
@@ -221,16 +221,28 @@ async function callHeaders() {
 }
 
 /* ---------- calling the server ---------- */
+/**
+ * 2.122.1: the admin site's calls take turns (web/admin/callgate.js, set in its shell.js): a few reads at a time, and a call that may save
+ * always at once. The member site sets none: its calls go at once, as before.
+ */
+let gate = null;
+export const useGate = (g) => { gate = g; };
 /** Run a server action. Throws an Error with a message meant for the person using the page. */
 export async function call(fn, data = {}) {
   if (member.viewing && !mayView(fn, data)) { const e = new Error(VIEW_ONLY); e.code = 'permission-denied'; throw e; }
   if (data && data.sid) lastSid = data.sid;
+  const screen = screenNow(), go = () => send(fn, data, screen);
+  // revive makes a new copy each time, so two parts of a page that share one answer can never change each other's.
+  return revive(await (gate ? gate(fn, data, go, member.token || admin.pinToken || (get('local', 'adminSession') || {}).access || '') : go()));
+}
+/** The call itself: sent now, its answer as it came. screen: the one it was asked on. */
+async function send(fn, data, screen) {
   const headers = await callHeaders();
   let r;
   const t0 = Date.now();
   // ctx (2.64.0): the screen, this page load's id and the version, so a server error says where it came from (body, not headers:
   // an older server ignores it).
-  try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data, ctx: { s: screenNow(), p: PID, v: VERSION } }) }); }
+  try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data, ctx: { s: screen, p: PID, v: VERSION } }) }); }
   catch {
     const ms = Date.now() - t0, type = netKind(typeof navigator === 'undefined' ? null : navigator.onLine, ms);
     reportIssue({ action: fn, data, type, ms, what: whatOf(fn, data) }); // 2.64.0: offline at send, a timeout or a dropped connection
@@ -245,7 +257,7 @@ export async function call(fn, data = {}) {
     if (msg === SORRY) reportIssue({ action: fn, data, type: 'server', status: r.status, code: b.error.code, rid: b.error.rid, what: whatOf(fn, data), ms: Date.now() - t0 });
     const e = new Error(msg); e.code = b.error.code; e.read = fn === 'read'; if (b.error.rid) e.rid = b.error.rid; throw e;
   }
-  return revive(b.result);
+  return b.result;
 }
 
 /* ---------- which screens are opened (anonymous counts) ---------- */

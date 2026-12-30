@@ -12,16 +12,16 @@ import * as ledger from './ledger.js';
 export function todoReads(sid) {
   const memo = new Map();
   const once = (key, read) => { if (!memo.has(key)) memo.set(key, read()); return memo.get(key); };
-  const all = (c) => db().collection(`societies/${sid}/${c}`).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data()));
+  const all = (c, key) => ledger.rowsOf(ledger.wholeKept(sid, c, key)); // 2.122.1: kept while nothing in it changes
   const where = (c, f, v) => db().collection(`societies/${sid}/${c}`).where(f, '==', v).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data()));
   return {
     /** Every member (left ones too). */
-    members: () => once('members', () => all('members')),
+    members: () => once('members', () => all('members', 'bp')),
     /** Members whose status is one of these words. */
-    membersIn: async (...st) => (await once('members', () => all('members'))).filter((m) => m && st.includes(m.status)),
+    membersIn: async (...st) => (await once('members', () => all('members', 'bp'))).filter((m) => m && st.includes(m.status)),
     /** Every support request. */
-    requests: () => once('requests', () => all('requests')),
-    requestsIn: async (...st) => (await once('requests', () => all('requests'))).filter((r) => r && st.includes(r.status)),
+    requests: () => once('requests', () => all('requests', 'no')),
+    requestsIn: async (...st) => (await once('requests', () => all('requests', 'no'))).filter((r) => r && st.includes(r.status)),
     /** The payments waiting for an admin's check. */
     toCheck: () => once('toCheck', () => where('payments', 'status', 'to-check')),
     /** The contributions open now. */

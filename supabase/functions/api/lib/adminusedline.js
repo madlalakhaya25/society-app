@@ -23,12 +23,12 @@ const KEY = 'all';
 const S = (sid) => `societies/${sid}`;
 const R = (n) => rand(ledger.cents(n)); // 2.58.0: as on every page
 
-/** Every member with its whole credit history, every contribution, and the plan (pure, usedline.js). Reads every row or fails. */
-async function readPlan(sid, society, own) {
+/** Every member with its whole credit history, every contribution, and the plan (pure, usedline.js). Reads every row or fails. read (2.122.1): ledger.wholeKept for Fix the money's lines only. */
+async function readPlan(sid, society, own, read = ledger.wholeNow) {
   const [members, docs, calls] = await Promise.all([
-    ledger.allData(db().collection(`${S(sid)}/members`), 'bp', 'members'),
-    credits.readCredits(sid),
-    ledger.readAll(db().collection(`${S(sid)}/calls`), 'id', 'contributions').then((ds) => ds.map((d) => ({ ...d.data(), id: d.id }))),
+    ledger.rowsOf(read(sid, 'members', 'bp')),
+    ledger.rowsOf(read(sid, 'credits', 'id', 'credit lines')),
+    read(sid, 'calls', 'id', 'contributions').then((ds) => ds.map((d) => ({ ...d.data(), id: d.id }))),
   ]);
   return { plan: used.usedLinePlan(credits.withFullCredit(members, docs), calls, Number(society.levy || 0), { own }), calls };
 }
@@ -39,8 +39,8 @@ const DATED = { credit: 'when the credit ended the hold for it', source: 'just a
   before: 'a minute before the correction that gave it back; the real time was not kept' };
 
 /** The check (a dry run): for adminUsedLineRepair and Fix the money's overview (2.41.0). Nothing is saved. */
-export async function usedLineDry(sid, admin, society) {
-  const { plan } = await readPlan(sid, society, ownBps(admin));
+export async function usedLineDry(sid, admin, society, read) {
+  const { plan } = await readPlan(sid, society, ownBps(admin), read);
   const fix = plan.fix.slice(0, MAX_FIX);
   const later = plan.fix.length - fix.length;
   const asked = { fix, refuse: plan.refuse };

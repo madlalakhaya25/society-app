@@ -63,13 +63,13 @@ function memberPlan(m, payments, calls, society, r) {
   return chain.chainPlan(m, { payments: (payments || []).filter((p) => p && p.bp === m.bp), calls, society, after: r.after, from: r.from });
 }
 
-/** Every member (with the whole credit history), payment and contribution. Reads every row or fails. */
-async function readAll(sid) {
+/** Every member (with the whole credit history), payment and contribution. Reads every row or fails. read (2.122.1): ledger.wholeKept for Fix the money's lines only. */
+async function readAll(sid, read = ledger.wholeNow) {
   const [members, docs, payments, calls] = await Promise.all([
-    ledger.allData(db().collection(`${S(sid)}/members`), 'bp', 'members'),
-    credits.readCredits(sid),
-    ledger.allData(db().collection(`${S(sid)}/payments`), 'no', 'payments'),
-    ledger.readAll(db().collection(`${S(sid)}/calls`), 'id', 'contributions').then((ds) => ds.map((d) => ({ ...d.data(), id: d.id }))),
+    ledger.rowsOf(read(sid, 'members', 'bp')),
+    ledger.rowsOf(read(sid, 'credits', 'id', 'credit lines')),
+    ledger.rowsOf(read(sid, 'payments', 'no')),
+    read(sid, 'calls', 'id', 'contributions').then((ds) => ds.map((d) => ({ ...d.data(), id: d.id }))),
   ]);
   return { members: credits.withFullCredit(members, docs), payments, calls };
 }
@@ -87,8 +87,8 @@ export function summaryOf(plan) {
 }
 
 /** The check (a dry run): for adminHoldChainRepair and Fix the money's overview (2.41.0). Nothing is saved. */
-export async function holdChainDry(sid, admin, society) {
-  const d = await readAll(sid);
+export async function holdChainDry(sid, admin, society, read) {
+  const d = await readAll(sid, read);
   const plan = holdChainPlan(d.members, d.payments, d.calls, society, { own: ownBps(admin) });
   const fix = plan.fix.slice(0, MAX_FIX);
   const asked = { fix, keep: plan.keep, refuse: plan.refuse };

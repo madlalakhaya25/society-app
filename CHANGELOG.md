@@ -2,6 +2,20 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.122.1] - 2026-12-31
+
+**The admin pages ask the database for less at once.** On 29 December 2026 one page sent many calls together, each read the same records, and the small database stopped some of them after 8 seconds. For admins; no
+rule, permission or amount changed, and nothing changed for members.
+
+### Changed
+- **Reads take turns** on the admin site (`web/admin/callgate.js`): at most four calls on their way before a read waits, and two heavy ones for each page. The page that is open now goes first. Anything that may save
+  is sent at once, as before: it never waits, and is never joined or sent again. The same read asked twice at the same moment is sent once, but never across a save.
+- **The same records are read once.** To do, Money, Fix the money, a member's page, Bank and app and the money ledger use the records kept in the server's memory while nothing in them changed (2.88.2), and calls that need
+  the same records at the same moment share one read. The database is asked first whether anything changed, so the answer is the same as a fresh read. Every check that decides a save still reads for itself.
+
+### Fixed
+- A plain read that the database stopped at its time limit is asked once more after a short wait (`store.js`). A save never is.
+
 ## [2.122.0] - 2026-12-31
 
 **A link that opens Join, and what to know before joining** (the owner, 30 December 2026). All how-to videos are recorded again.

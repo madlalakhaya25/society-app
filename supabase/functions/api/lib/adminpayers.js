@@ -113,8 +113,9 @@ export const adminPayers = onCall(async (req) => {
   const [payers, links, pays, members] = await Promise.all([
     loadPayers(sid),
     SID_COL(sid, 'payerLinks').where('status', '==', 'suggested').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
-    ledger.allData(SID_COL(sid, 'payments').where('status', '==', 'confirmed'), 'no', 'payments'), // page by page (2.30.0)
-    memberNames(sid),
+    // 2.122.1: only the fields shown, and kept while no payment changed (the member's page asks this together with the flags).
+    ledger.keptData(`societies/${sid}/payments`, 'payers', ledger.only(SID_COL(sid, 'payments').where('status', '==', 'confirmed'), ['no', 'bp', 'amount', 'paidOn']), 'no', 'payments'),
+    ledger.rowsOf(ledger.wholeKept(sid, 'members', 'bp')).then((list) => memberNames(sid, list)),
   ]);
   const paysByBp = {};
   for (const p of pays) (paysByBp[p.bp] = paysByBp[p.bp] || []).push({ no: p.no, amount: Number(p.amount || 0), paidOn: p.paidOn || '' });

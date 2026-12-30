@@ -42,7 +42,8 @@ test('what a failure was: offline, a timeout, a dropped connection, or a page fi
 test('backend.js sends the screen, page load and version with every call, and catches script errors, files that did not load and offline sends', () => {
   for (const side of ['member', 'admin']) {
     const b = file(`${side}/backend.js`);
-    assert.match(b, /JSON\.stringify\(\{ fn, data, ctx: \{ s: screenNow\(\), p: PID, v: VERSION \} \}\)/, side);
+    assert.match(b, /JSON\.stringify\(\{ fn, data, ctx: \{ s: screen, p: PID, v: VERSION \} \}\)/, side);
+    assert.match(b, /const screen = screenNow\(\), go = \(\) => send\(fn, data, screen\);/, 'the screen it was asked on, also when it waited its turn (2.122.1)');
     assert.match(b, /addEventListener\('error', /, 'window.onerror');
     assert.match(b, /type: isChunkError\(r\) \? 'chunk' : 'promise'/);
     assert.match(b, /netKind\(/, 'offline at send and timeouts');

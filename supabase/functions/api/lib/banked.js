@@ -18,7 +18,7 @@ import { isOwnBp } from './alone.js'; // 2.92.6: never your own membership (2.92
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { db } from './core.js';
-import { readCredits, withFullCredit } from './credits.js';
+import { withFullCredit } from './credits.js';
 import { useBackOf } from './advance.js';
 import { KEPT_LINE, USED_LINE as EARLY_USED, BACK_LINE as EARLY_BACK } from './earlyrules.js';
 import { lineRest } from './bankexplain.js';
@@ -352,10 +352,13 @@ async function handTiesOf(sid) {
   return out;
 }
 
-/** What bankedFor needs that does not change in a transaction: payments, bank lines and the credit history (read whole). */
-export async function bankEvidence(sid) {
-  const all = (c, key) => ledger.allData(db().collection(`societies/${sid}/${c}`), key, c);
-  const [payments, deposits, lines, credits, handTies] = await Promise.all([all('payments', 'no'), all('deposits', 'id'), all('statementLines', 'key'), readCredits(sid), handTiesOf(sid)]);
+/**
+ * What bankedFor needs that does not change in a transaction: payments, bank lines and the credit history (read whole). read (2.122.1):
+ * ledger.wholeKept only for the figures a page shows; every payout, approval and give-back reads them now, as before.
+ */
+export async function bankEvidence(sid, read = ledger.wholeNow) {
+  const all = (c, key) => ledger.rowsOf(read(sid, c, key));
+  const [payments, deposits, lines, credits, handTies] = await Promise.all([all('payments', 'no'), all('deposits', 'id'), all('statementLines', 'key'), all('credits', 'id'), handTiesOf(sid)]);
   return { payments, lineNos: bankLineNos(deposits, lines), lines, credits, handTies };
 }
 
