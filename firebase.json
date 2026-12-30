@@ -44,6 +44,15 @@
           ]
         },
         {
+          "source": "/@(join|Join|JOIN)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
           "source": "/lang/*.js",
           "headers": [
             {
@@ -78,6 +87,12 @@
               "value": "public, max-age=604800"
             }
           ]
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/@(join|Join|JOIN)",
+          "destination": "/index.html"
         }
       ],
       "cleanUrls": true,

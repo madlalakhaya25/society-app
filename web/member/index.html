@@ -6,6 +6,21 @@
 <meta name="referrer" content="no-referrer"><!-- 2.81.0: a pay link in the address is never sent to another page -->
 <!-- Copyright (c) 2026. All rights reserved. Used under licence. -->
 <title>Member services</title>
+<!-- 2.122.0: the picture and words WhatsApp and others show with a link to this site. They do not run scripts, so they stand here; every
+     address of the site gives this page (a private pay link too), so they say only what the society is. There is no og:url on purpose:
+     it would name one address for all of them, and an app that opens that one instead would lose the pay link or /join it was sent with.
+     The picture: tools/posts/share.html. The amounts are written here and in it: change both when the fee or the contribution changes. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Busizwe Phuthuma">
+<meta property="og:locale" content="en_ZA">
+<meta property="og:title" content="Busizwe Phuthuma Burial Society">
+<meta property="og:description" content="Members help each other when a family loses someone. R65 once to join, then R75 only when a death happens. Not insurance.">
+<meta property="og:image" content="https://society-app-a8c32.web.app/share.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Busizwe Phuthuma Burial Society: when a family loses someone, we all give a hand.">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -542,10 +557,15 @@
 <section class="card hide" id="v-join">
   <h1 tabindex="-1">Join the society</h1>
   <div id="jn-form">
-  <p class="lead">Fill this in once. You get your BP number and your secret code straight away, so you can sign in at once.</p>
   <div class="msg note hide" id="jn-full" role="status"></div>
-  <p class="chip info hide" id="jn-cost"></p>
-  <ul class="rules"><li>Pay the joining fee once.</li><li>When a death is approved, every member pays the contribution within 5 days.</li><li>Unpaid contributions put your family's support on hold.</li><li>Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.</li><li>You can pay ahead. It pays your next contributions by itself.</li></ul>
+  <!-- 2.122.0: what joining costs and when support starts, before the form. As it stands here it is what the page says when the
+       society's figures could not be read (no amount, no date); app.js paintJoin puts the amounts and the day in. -->
+  <div class="know" id="jn-know">
+    <h2>Know before you join</h2>
+    <div class="kfrom hide" id="jn-from"><span id="jn-cal" aria-hidden="true"></span><p><b id="jn-day"></b><small>Once your fee is confirmed.</small></p></div>
+    <ul class="rules"><li id="jn-cost">Pay the joining fee once.</li><li id="jn-levy">When a death is approved, every member pays the contribution within 5 days.</li><li id="jn-wait">There is a waiting period before support starts, also for people you add to your family list. You pay contributions while you wait.</li><li>Unpaid contributions put your family's support on hold.</li><li>This is not insurance: what a family receives depends on members paying.</li></ul>
+  </div>
+  <p class="lead">You get your BP number and your secret code straight away.</p>
   <div class="field"><label for="jn-n">Name (first names)</label><input id="jn-n" type="text" autocomplete="given-name"></div>
   <div class="field"><label for="jn-s">Surname</label><input id="jn-s" type="text" autocomplete="family-name"></div>
   <div class="field"><label for="jn-c">Cellphone number</label><p class="hint">Use a number that is on WhatsApp.</p><input id="jn-c" type="tel" inputmode="tel" autocomplete="tel" placeholder="082 123 4567"></div>

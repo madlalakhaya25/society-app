@@ -409,7 +409,7 @@ export default {
   "Money paid ahead pays your next contributions by itself.": "Madi a a duetsweng pele a duela dithwaelo tsa gago tse di latelang ka bonosi.",
   "Who": "Mang",
   "Name": "Leina",
-  "Fill this in once. You get your BP number and your secret code straight away, so you can sign in at once.": "Tlatsa se gangwe. O bona nomoro ya gago ya BP le khoutu ya gago ya sephiri ka bonako, gore o tsene ka yone nako eo.",
+  "You get your BP number and your secret code straight away.": "O bona nomoro ya gago ya BP le khoutu ya gago ya sephiri ka bonako.",
   "Your secret code": "Khoutu ya gago ya sephiri",
   "Save your code now: it is shown only once. Keep it private. You sign in with your BP number, cellphone number and this code.": "Boloka khoutu ya gago jaanong: e bontshiwa gangwe fela. E boloke e le sephiri. O tsena ka nomoro ya gago ya BP, nomoro ya selefouno le khoutu e.",
   "Save it on my WhatsApp": "E boloke mo WhatsApp ya me",
@@ -1111,4 +1111,12 @@ export default {
   "R{n} of your help now helps another family.": "R{n} ya thuso ya gago jaanong e thusa lelapa le lengwe.",
   // 2.120.0: the final early payment. DRAFT for first-language review.
   "This was the final payment, as agreed with your family. We are keeping you in our thoughts.": "Eno e ne e le tuelo ya bofelo, jaaka go dumalanwe le lelapa la gago. Re nna re lo gopola.",
+  // 2.122.0: "Know before you join" on the Join page. DRAFT for first-language review.
+  "Know before you join": "Itse se pele o tsena",
+  "Join today: supported from {date}": "Tsena gompieno: o tshegediwa go simolola ka {date}",
+  "Once your fee is confirmed.": "Fa tuelo ya gago e netefaditswe.",
+  "R{n} each time a death is approved, due within 5 days. You pay while you wait too.": "R{n} nako nngwe le nngwe fa loso lo amogetswe, mo malatsing a le 5. O duela le fa o ntse o letile.",
+  "Family you add wait three months, from the day added.": "Ba lelapa ba o ba tsenyang ba leta dikgwedi di le tharo, go tloga ka letsatsi le ba tsentsweng ka lone.",
+  "There is a waiting period before support starts, also for people you add to your family list. You pay contributions while you wait.": "Go na le nako ya go leta pele tshegetso e simolola, le mo bathong ba o ba tsenyang mo lenaaneng la lelapa la gago. O duela dikabelo fa o ntse o letile.",
+  "This is not insurance: what a family receives depends on members paying.": "Se ga se inshorense: se lelapa le se amogelang se ikaegile ka gore maloko a duele.",
 };

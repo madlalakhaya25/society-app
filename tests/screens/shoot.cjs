@@ -38,6 +38,9 @@ const handle = require('./mock.cjs');
   fx.actions.adminPot = { on: true, balance: 1130, into: 1500, gave: 130, gifts: 26, out: 500, lines: [{ id: 'L-0006', no: 'C-0005', in: 1500, out: 0 }, { id: 'L-0007', no: 'C-0006', in: 0, out: 500 }], can: {}, vote: 'WhatsApp poll, 5 to 12 January: 140 yes, 9 no', by: 'Owner', at: new Date('2026-11-20T09:00Z'), everOn: true };
 }
 
+// 2.122.0: the three months are on, so Join shows the day support starts ("Join today: supported from …"), its longest form.
+require('./fixture.cjs').actions.joinInfo.three = '2026-12-29';
+
 let famBad = false, payBad = false;
 const W = Number(process.env.W || 360);
 const LANG_CODE = process.env.LANG_CODE || '';

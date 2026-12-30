@@ -409,7 +409,7 @@ export default {
   "Money paid ahead pays your next contributions by itself.": "Imali ehlawulwe kwangaphambili ihlawula iminikelo yakho elandelayo ngokwayo.",
   "Who": "Ngubani",
   "Name": "Igama",
-  "Fill this in once. You get your BP number and your secret code straight away, so you can sign in at once.": "Gcwalisa oku kanye. Ufumana inombolo yakho ye-BP nekhowudi yakho eyimfihlo kwangoko, ukuze ungene ngoko nangoko.",
+  "You get your BP number and your secret code straight away.": "Ufumana inombolo yakho ye-BP nekhowudi yakho eyimfihlo kwangoko.",
   "Your secret code": "Ikhowudi yakho eyimfihlo",
   "Save your code now: it is shown only once. Keep it private. You sign in with your BP number, cellphone number and this code.": "Gcina ikhowudi yakho ngoku: iboniswa kanye kuphela. Yigcine iyimfihlo. Ungena ngenombolo yakho ye-BP, inombolo yeselula nale khowudi.",
   "Save it on my WhatsApp": "Yigcine kwi-WhatsApp yam",
@@ -1111,4 +1111,12 @@ export default {
   "R{n} of your help now helps another family.": "I-R{n} yoncedo lwakho ngoku inceda olunye usapho.",
   // 2.120.0: the final early payment. DRAFT for first-language review.
   "This was the final payment, as agreed with your family. We are keeping you in our thoughts.": "Le ibiyintlawulo yokugqibela, njengoko kuvunyelwene nosapho lwakho. Sihlala sinicinga.",
+  // 2.122.0: "Know before you join" on the Join page. DRAFT for first-language review.
+  "Know before you join": "Yazi oku phambi kokuba ujoyine",
+  "Join today: supported from {date}": "Joyina namhlanje: uxhaswa ukusukela ngomhla we-{date}",
+  "Once your fee is confirmed.": "Xa imali yakho iqinisekisiwe.",
+  "R{n} each time a death is approved, due within 5 days. You pay while you wait too.": "I-R{n} ngalo lonke ixesha ukufa kuvunyiwe, kwiintsuku ezi-5. Uhlawula nangelixa ulindile.",
+  "Family you add wait three months, from the day added.": "Usapho olongezayo lulinda iinyanga ezintathu, ukusukela ngomhla olongezwe ngawo.",
+  "There is a waiting period before support starts, also for people you add to your family list. You pay contributions while you wait.": "Kukho ixesha lokulinda phambi kokuba inkxaso iqale, nakubantu obongeza kuluhlu losapho lwakho. Uhlawula iminikelo ngelixa ulindile.",
+  "This is not insurance: what a family receives depends on members paying.": "Oku ayiyo-inshorensi: oko kufunyanwa lusapho kuxhomekeke ekubeni amalungu ahlawule.",
 };

@@ -121,7 +121,8 @@ test('every other address in the pages is a link a person taps, or a name, never
   for (const site of SITES) {
     for (const [f, text] of ownFiles(site)) {
       for (const [, o] of text.matchAll(/(https?:\/\/[a-zA-Z0-9][a-zA-Z0-9.-]*[a-zA-Z0-9])/g)) {
-        const known = LINKS.includes(o) || o === API(site) || (site === 'admin' && f === 'moneycheck.js' && o === 'https://cdnjs.cloudflare.com');
+        const known = LINKS.includes(o) || o === API(site) || (site === 'admin' && f === 'moneycheck.js' && o === 'https://cdnjs.cloudflare.com')
+          || (site === 'member' && f === 'index.html' && o === 'https://society-app-a8c32.web.app'); // 2.122.0: the preview picture's full address (og:image): WhatsApp fetches it, the page never does
         assert.ok(known, `${site}/${f} has a new address, ${o}: a link goes in LINKS here; something the page loads goes in firebase.json too`);
       }
     }

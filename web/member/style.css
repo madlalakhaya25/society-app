@@ -496,6 +496,17 @@ small.code{font-weight:400;white-space:nowrap}
 /* 2.53.0: the place of the Home card while it loads. */
 .acct-wait{height:236px}
 
+/* 2.122.0: "Know before you join", above the form: the day support starts, then the costs */
+.know{background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow);padding:var(--s4);margin:0 0 var(--s3)}
+.know h2{margin:0 0 var(--s2)}
+.know ul.rules{margin:var(--s2) 0 0}.know ul.rules li{margin:6px 0}.know ul.rules li:last-child{margin-bottom:0}
+.kfrom{display:flex;align-items:center;gap:var(--s3);background:var(--info-bg);border:1px solid var(--info-line);border-radius:var(--r-s);padding:var(--s3)}
+.kfrom p{margin:0;min-width:0}.kfrom b{display:block;color:var(--navy);line-height:1.3}
+.kfrom small{display:block;font-size:var(--fs-small);line-height:1.35;color:var(--muted)}
+.kfrom .beadsvg.bico{width:36px;height:36px}
+@media (max-width:339px){#jn-cal{display:none}}
+#jn-full{margin-bottom:var(--s3)}
+
 /* 2.79.0: the joining steps, a bead mark for each (filled once done) */
 .jsteps{list-style:none;margin:16px 0;padding:0;display:grid;gap:var(--s3)}
 .jsteps li{display:flex;align-items:center;gap:var(--s4);background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);padding:var(--s3) var(--s4)}

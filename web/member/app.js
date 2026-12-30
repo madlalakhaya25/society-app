@@ -9,7 +9,7 @@ import { LANGS, startLang, setLang, watch, getLang, toEnglish, t } from './i18n.
 import { planFor, keepsRound, defaultItems, quickSteps, stillOwed, helpCounts, topUpWords } from './money.js';
 import { listNameParts, nameCase } from './names.js';
 import { waitFor, waitStop, mainEntry, entryOn, awayOn, firstListOf, listsLocked, threeOn, rulesWant, RULES_THREE, WAIT_DAYS } from './waiting.js';
-import { SWAPS, NEXT_STEP, LEAVING, RULES_NEW_LINE, waitPhase, wordsFor } from './waitwords.js';
+import { SWAPS, NEXT_STEP, LEAVING, RULES_NEW_LINE, JOIN_WAIT, joinFrom, waitPhase, wordsFor } from './waitwords.js';
 import { meTrouble, linkPlan, outReason, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, savedHelpLost } from './saved.js';
 import { holdState, backAgain, paymentNews } from './holdtext.js';
 import { holdLine as holdDays, holdLineHtml } from './holdline.js';
@@ -1137,7 +1137,9 @@ function rulesShown() { return $('rules-box').dataset.version || ''; }
 /** The day the wait becomes three months, or '' (2.115.0): from the society once signed in, else from what the Join page reads. */
 const threeDay = () => (SOC ? threeOn(SOC) : (JINFO && JINFO.three) || '');
 /** "1 Jan 2027": that day in the member's language, always with the year. */
-const threeDate = () => inLang(fmtDay(threeDay(), 'en-ZA', new Date(0))).split(', ').pop();
+const threeDate = () => yearDay(threeDay());
+/** "30 Mar 2027": any day that way. */
+const yearDay = (v) => inLang(fmtDay(v, 'en-ZA', new Date(0))).split(', ').pop();
 const PAGE_RULES = { version: $('rules-box').dataset.version, line: $('rules-new').textContent, for: $('rules-new').dataset.for };
 /**
  * 2.115.0: the rules box, Help and Join say the waiting period that is in force (waitwords.js). No date set: the page stays as it is.
@@ -1150,7 +1152,7 @@ function paintWait() {
   $('rules-new').dataset.for = three ? RULES_THREE : PAGE_RULES.for;
   $('rules-new').textContent = three ? t(RULES_NEW_LINE, { date }) : t(PAGE_RULES.line);
   document.querySelectorAll('[data-w3more]').forEach((e) => e.remove());
-  document.querySelectorAll('#rules-box li, #v-help .faq p, #v-join .rules li, #jn-steps b').forEach((e) => {
+  document.querySelectorAll('#rules-box li, #v-help .faq p, #jn-steps b').forEach((e) => {
     const n = e.firstChild, was = e.dataset.w3 || (n && n.__en) || e.textContent.replace(/\s+/g, ' ').trim(), x = SWAPS.find((s) => s.was === was);
     if (!x) return;
     const words = wordsFor(x, phase);
@@ -1525,6 +1527,8 @@ function paintHow() {
 
 /* ---------- Join ---------- */
 let JINFO = null;
+/** The join link's own address (sw.js DOOR and firebase.json know it too). */
+const JOIN_PATH = /\/join$/i;
 /** The facts people ask first, from the society's own settings. */
 async function joinFacts() {
   if (!JINFO) { try { JINFO = await call('joinInfo', { sid: SID }); } catch { return {}; } } // not kept: asked again when the page is opened again
@@ -1543,12 +1547,26 @@ async function joinBeads() {
   const j = await joinFacts();
   $('jn-feeline').textContent = j.regFee ? t('R{n}, once. This is next.', { n: j.regFee }) : '';
 }
+/**
+ * 2.122.0, "Know before you join": the society's own amounts, and the day someone who joins today is supported from. No day while joining is
+ * closed or the list is full (their wait counts from a day nobody knows yet): then the line says how long the wait is.
+ */
+function paintKnow(j) {
+  const day = j.open !== false && !j.full ? joinFrom(threeDay(), today()) : '';
+  $('jn-from').classList.toggle('hide', !day);
+  if (day) { $('jn-cal').innerHTML = beadIcon('calendar'); $('jn-day').textContent = t('Join today: supported from {date}', { date: yearDay(day).replace(/ /g, '\u00a0') }); }
+  $('jn-cost').classList.toggle('hide', !j.regFee); if (j.regFee) $('jn-cost').textContent = t('Joining fee: R{n}, paid once', { n: j.regFee });
+  if (j.levy) $('jn-levy').textContent = t('R{n} each time a death is approved, due within 5 days. You pay while you wait too.', { n: j.levy });
+  $('jn-wait').textContent = t(JOIN_WAIT[day ? 'day' : joinPhase() || 'none'], { date: threeDay() ? threeDate() : '' });
+}
 async function paintJoin() {
   const j = await joinFacts(); paintWait();
-  $('jn-cost').classList.toggle('hide', !j.regFee); if (j.regFee) $('jn-cost').textContent = t('Joining fee: R{n}, paid once', { n: j.regFee });
+  if (j.max) paintKnow(j); // not read: the card stays as index.html has it, without an amount or a day
   // The main list is full: joining puts the person on the waiting list, so say so before they fill anything in.
   $('jn-full').classList.toggle('hide', !j.full);
-  if (j.full) $('jn-full').innerHTML = `<b>${esc(t('All {max} places are taken.', { max: j.max }))}</b> ${esc(t('Add your name to the waiting list. You would be number {n}. We will tell you when a place opens.', { n: (j.waiting || 0) + 1 }))}`;
+  // 2.122.0: joining is closed, said at the top too (before, only after the form was filled in and sent).
+  if (j.open === false) { $('jn-full').textContent = t('Joining is closed at the moment. Please speak to an admin.'); $('jn-full').classList.remove('hide'); }
+  else if (j.full) $('jn-full').innerHTML = `<b>${esc(t('All {max} places are taken.', { max: j.max }))}</b> ${esc(t('Add your name to the waiting list. You would be number {n}. We will tell you when a place opens.', { n: (j.waiting || 0) + 1 }))}`;
   $('b-join').textContent = j.full ? t('Add me to the waiting list') : t('Join');
 }
 // While Join is greyed out, the line under it says why.
@@ -2915,6 +2933,23 @@ async function infoOf(fn, data, boxId, bad) {
       $('pl-ok').textContent = t('Thank you, {name}. We have your proof ({no}). An admin will check it.', { name: o.name, no: r.payNo });
     } catch (e) { bad(e); }
   };
+})();
+
+/*
+ * 2.122.0, the join link: /join (short enough to type from a video; firebase.json opens this page there) or /?go=join opens the Join
+ * form straight away. Someone signed in on this phone stays on their own Home. The address is cleaned as for the other links.
+ */
+(async () => {
+  try {
+    const params = new URLSearchParams(location.search), path = location.pathname.replace(JOIN_PATH, '/');
+    if (params.get('go') !== 'join' && path === location.pathname) return;
+    params.delete('go'); const rest = params.toString();
+    history.replaceState(history.state, '', path + (rest ? '?' + rest : '') + location.hash);
+    if (member.token || member.viewing) return;
+    const mine = ASKED;
+    await LANG_READY;
+    if (mine === ASKED && !$('v-home').classList.contains('hide')) show('join'); // not over a page opened meanwhile
+  } catch { /* stay on the start page */ }
 })();
 
 /*

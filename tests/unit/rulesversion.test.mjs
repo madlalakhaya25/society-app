@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { JOIN_WAIT } from '../../web/member/waitwords.js';
 import * as r from '../../supabase/functions/api/lib/rules.js';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
@@ -94,7 +95,8 @@ test('other member text agrees with the box: no removal or final notice; support
   assert.doesNotMatch(html + app, /final notice|then removal|24 months/i);
   assert.strictEqual(html.split(FAQ).length - 1, 1, 'Help says it, once');
   assert.ok(html.includes('<b>Support starts after 30 days</b>'), 'the join steps (beads that fill, 2.79.0)');
-  assert.ok(html.includes('<li>Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.</li>'), 'the rules on the Join screen');
+  // 2.122.0: Join's line comes from waitwords.js once the society's figures are read (joinlink.test.mjs).
+  assert.strictEqual(JOIN_WAIT.none, 'Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.', 'the rules on the Join screen');
   assert.ok(html.includes('<details class="small"><summary>What if I miss a contribution?</summary><p>Your family\'s support is on hold until everything late is paid and checked. Support is back the day after the 72 hours end, counted from when your payment reaches us. If it reaches us on a Monday, support is back from Friday. An admin may send you a reminder first, but please do not wait for it.</p></details>'));
   // 2.33.0: the family receives up to R15,000 (it said "up to the most shown above", which Help never showed).
   assert.ok(html.includes('<p>What the members contribute for that death, up to R15,000. After every death you are told how much was collected and how much the family received.</p>'));

@@ -59,6 +59,8 @@ async function library(r) {
   }
   return res;
 }
+/** Addresses that open the start page, on the member site the join link (firebase.json rewrites): never saved as a page of their own. */
+const DOOR = /\/join$/i;
 self.addEventListener('fetch', (e) => {
   const r = e.request;
   // "Share" from WhatsApp (Android, app on the home screen): keep the shared proof on this phone and open "Record proofs".
@@ -76,13 +78,13 @@ self.addEventListener('fetch', (e) => {
   if (new URL(r.url).pathname.includes('/how/')) return; // the how-to videos load in parts and are not kept on the phone
   if (new URL(r.url).pathname.includes('/vendor/')) { e.respondWith(library(r)); return; } // 2.67.0
   e.respondWith((async () => {
-    const c = await caches.open(V), page = r.mode === 'navigate';
-    const kept = () => c.match(r, { ignoreSearch: page });
+    const c = await caches.open(V), page = r.mode === 'navigate', door = page && DOOR.test(new URL(r.url).pathname);
+    const kept = () => c.match(door ? './' : r, { ignoreSearch: page });
     if (V !== 'dev') { const m = await kept(); if (m) return m; }
     try {
       const res = await fetch(r);
       // 2.81.0: a page opened with something in its address (a pay link, a sign-in link) is never kept: the start page is.
-      if (res.ok && !res.redirected && !(page && new URL(r.url).search)) c.put(r, res.clone()).catch(() => {});
+      if (res.ok && !res.redirected && !door && !(page && new URL(r.url).search)) c.put(r, res.clone()).catch(() => {});
       return res;
     } catch (err) {
       const m = await kept() || (page && await c.match('./'));
