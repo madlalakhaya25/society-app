@@ -8,7 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import * as w from '../../supabase/functions/api/lib/waiting.js';
 import * as r from '../../supabase/functions/api/lib/rules.js';
-import { SWAPS, ALL_WAIT_WORDS, waitPhase, wordsFor, rulesTexts } from '../../web/member/waitwords.js';
+import { SWAPS, JOIN_WAIT, ALL_WAIT_WORDS, waitPhase, wordsFor, rulesTexts } from '../../web/member/waitwords.js';
 import { waitBar } from '../../web/member/memberux.js';
 import { alsoRows, changeCard } from '../../web/admin/famchange.js';
 
@@ -131,7 +131,10 @@ test('every text that is swapped is on the page once, and no other text on it sa
     assert.match(wordsFor(x, 'on'), /three months/i);
     if (wordsFor(x, 'soon')) assert.match(wordsFor(x, 'soon'), /30 days[\s\S]*\{date\}[\s\S]*three months/, 'before the date: both');
   }
-  assert.ok(SWAPS.find((x) => x.was.startsWith('Support starts 30 days')).more.some((m) => /You pay contributions while you wait/.test(m)), 'Join says a new member pays during the wait');
+  // 2.122.0: Join has its own line (joinlink.test.mjs); without the society's figures it says only that there is a wait, never how long.
+  assert.match(html, /id="jn-wait">There is a waiting period[^<]*You pay contributions while you wait\.</);
+  assert.match(JOIN_WAIT.none, /30 days/); assert.match(JOIN_WAIT.soon, /30 days[\s\S]*\{date\}: three months/);
+  for (const k of ['on', 'day']) { assert.match(JOIN_WAIT[k], /three months/); assert.doesNotMatch(JOIN_WAIT[k], /30 days/); }
   for (const t of ALL_WAIT_WORDS) assert.doesNotMatch(t, /\b(cover|covered|claim|insurance|insured|policy|premium|payout|guaranteed)\b/i);
   assert.match(read('web/member/sw.js'), /'waitwords\.js'/);
 });

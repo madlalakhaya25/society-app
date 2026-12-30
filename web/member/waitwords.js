@@ -5,6 +5,8 @@
 // from before that day keep their 30 days. Plain texts and functions, no page access: app.js puts them on the page (paintWait) and the
 // unit tests check the translations (tests/unit/wait3.test.mjs). A change to a rules text needs a new rules version (RULES_THREE_HASH).
 
+import { waitEnd } from './waiting.js';
+
 /** The page's own text, word for word as in index.html (was), what stands there before (soon) and from (on) the date, and lines added after it. */
 export const SWAPS = [
   // The rules box: the same text before and from the date.
@@ -19,13 +21,19 @@ export const SWAPS = [
   { was: '30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. Your own baby, added within 60 days of birth with the birth certificate, does not wait.',
     soon: '30 days after you join, once an admin has confirmed your joining fee. People on your family list are supported 30 days after they are added. From {date}: three months, for everyone who joins or is added from that day. You pay contributions while you wait. Your own baby, added within 60 days of birth with the birth certificate, does not wait.',
     on: 'Three months after you join, once an admin has confirmed your joining fee. People on your family list are supported three months after they are added. Before {date} it was 30 days. You pay contributions while you wait. Your own baby, added within 60 days of birth with the birth certificate, does not wait.' },
-  // Join
-  { was: 'Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.',
-    soon: 'Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added. From {date}: three months, for everyone who joins or is added from that day.',
-    on: 'Support starts three months after you join. People you add to your family list are supported three months after they are added.',
-    more: ['You pay contributions while you wait, like every other member.'] },
+  // After joining
   { was: 'Support starts after 30 days', on: 'Support starts after three months' },
 ];
+/**
+ * 2.122.0, "Know before you join": the line about the wait. The page itself says only that there is one (joinInfo could not be read, so
+ * its length is not known). none: no date for the three months. day: from that date, when the day support starts is said above it.
+ */
+export const JOIN_WAIT = {
+  none: 'Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added.',
+  soon: 'Support starts 30 days after you join. People you add to your family list are supported 30 days after they are added. From {date}: three months, for everyone who joins or is added from that day.',
+  on: 'Support starts three months after you join. People you add to your family list are supported three months after they are added.',
+  day: 'Family you add wait three months, from the day added.',
+};
 /** After joining: what comes next. */
 export const NEXT_STEP = {
   soon: 'Support starts {days} days after you join, once an admin confirms your joining fee. People you add to your family list are supported {days} days after they are added. From {date}: three months, for everyone added from that day. You pay contributions while you wait. Open your account to pay the fee and add your family.',
@@ -41,9 +49,14 @@ export const RULES_NEW_LINE = 'New: from {date}, the waiting period is three mon
 
 /** Which text to use today: '' (no date set: the page as it is), 'soon' (the date is ahead) or 'on' (from that day). */
 export const waitPhase = (three, day) => (!three ? '' : day < three ? 'soon' : 'on');
+/**
+ * The day someone who joins on this day is supported from (yyyy-mm-dd), worked out by waiting.js, the server's own rule. '' before the three
+ * months: the Join page reads only that date (joinInfo.three), never whether the 30 days are on.
+ */
+export const joinFrom = (three, day) => (waitPhase(three, day) === 'on' ? waitEnd(day, { waitFrom: three, wait3From: three }) : '');
 /** The text for a phase, or '' to leave the page's own. */
 export const wordsFor = (x, phase) => (!phase ? '' : x.rule || x[phase] || '');
 /** Every text here, for the translations test. */
-export const ALL_WAIT_WORDS = [...SWAPS.flatMap((x) => [x.rule, x.soon, x.on, ...(x.more || [])]), NEXT_STEP.soon, NEXT_STEP.on, LEAVING.soon, LEAVING.on, RULES_NEW_LINE].filter(Boolean);
+export const ALL_WAIT_WORDS = [...SWAPS.flatMap((x) => [x.rule, x.soon, x.on, ...(x.more || [])]), ...Object.values(JOIN_WAIT), NEXT_STEP.soon, NEXT_STEP.on, LEAVING.soon, LEAVING.on, RULES_NEW_LINE].filter(Boolean);
 /** The rules box as it reads with the three months, from its texts without them (for its hash, rules.RULES_THREE_HASH). */
 export const rulesTexts = (texts) => texts.flatMap((t) => { const x = SWAPS.find((s) => s.rule && s.was === t); return x ? [x.rule, ...(x.more || [])] : [t]; });

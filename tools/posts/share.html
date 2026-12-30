@@ -1,0 +1,50 @@
+<!doctype html><html><head><meta charset="utf-8">
+<!-- 2.122.0: the picture WhatsApp shows with a link to the member site (web/member/share.jpg, 1200 x 630, under 250 KB: WhatsApp skips large
+     ones). It shows with every address of the site, a private pay link too, so it says only what the society is. A small preview cuts it
+     to the square in the middle: the logo and the name stay inside that. To change it: edit, then
+       node tools/posts/render.mjs tools/posts/share.html && cp tools/posts/out/share-1.jpg web/member/share.jpg
+     Fonts: Fraunces and Inter (npm @fontsource/fraunces and @fontsource/inter, their files/*.woff2) in tools/posts/fonts, not kept in git. -->
+<style>
+@font-face{font-family:Fr;font-weight:600;src:url(fonts/fraunces-latin-600-normal.woff2)}
+@font-face{font-family:Fr;font-weight:700;src:url(fonts/fraunces-latin-700-normal.woff2)}
+@font-face{font-family:In;font-weight:600;src:url(fonts/inter-latin-600-normal.woff2)}
+@font-face{font-family:In;font-weight:700;src:url(fonts/inter-latin-700-normal.woff2)}
+*{box-sizing:border-box;margin:0;padding:0}body{font-family:In,system-ui,sans-serif;font-variant-numeric:lining-nums}
+.p{width:1200px;height:630px;position:relative;overflow:hidden}
+.bd{position:absolute;inset:0;overflow:hidden;text-align:center;color:#F8F1E2;background:radial-gradient(800px 560px at 50% 0%,#1F5A93 0%,#0B2A55 52%,#071D3D 100%)}
+.bd>*{position:absolute;left:0;right:0}
+img{width:150px;height:150px;border-radius:50%;border:4px solid #EBB963;background:#fff;top:38px;left:525px!important;right:auto!important}
+.n{top:212px;font:700 62px/1.1 Fr,Georgia,serif}
+.k{top:286px;font-weight:700;font-size:25px;letter-spacing:7px;color:#EBB963}
+.h{top:348px;font:600 46px/1.2 Fr,Georgia,serif}
+.c{top:438px;display:flex;justify-content:center;gap:28px}
+.c div{display:flex;align-items:center;gap:18px;border:2px solid rgba(235,185,99,.55);background:rgba(248,241,226,.08);border-radius:20px;padding:10px 28px;font-weight:600;font-size:30px;line-height:1.2;text-align:left}
+.c b{font:700 66px/1 Fr,Georgia,serif;color:#EBB963}
+.f{bottom:0;height:70px;background:#F8F1E2;color:#0B2A55;font-weight:700;font-size:29px;line-height:70px}
+</style></head><body>
+<div class="p" data-jpg="88"><div class="bd" id="bd">
+<img src="../../web/member/icon-512.png" alt="">
+<div class="n">Busizwe Phuthuma</div><div class="k">BURIAL SOCIETY</div>
+<div class="h">When a family loses someone, we all give a hand.</div>
+<div class="c"><div><b>R65</b><span>once,<br>to join</span></div><div><b>R75</b><span>only when a<br>death happens</span></div></div>
+<div class="f">A burial society, not insurance</div>
+</div></div>
+<script>
+// Small light beads on a fine thread: a garland in each top corner, and a ring round the logo.
+const NS = 'http://www.w3.org/2000/svg', PAL = ['#EBB963', '#F8DFB4', '#EBB963', '#A7D0ED', '#EBB963', '#F8DFB4', '#CC842C', '#EBB963', '#D5E4F1', '#F8DA98'];
+const el = (n, a, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const svg = el('svg', { width: 1200, height: 630, viewBox: '0 0 1200 630' }, document.getElementById('bd'));
+function thread(d, r, shift = 0) {
+  const p = el('path', { d, fill: 'none', stroke: 'rgba(235,185,99,.55)', 'stroke-width': 1.6 }, svg), L = p.getTotalLength(), n = Math.floor(L / (r * 2.25));
+  for (let i = 0; i <= n; i++) {
+    const q = p.getPointAtLength(i * L / n);
+    el('circle', { cx: q.x, cy: q.y, r, fill: PAL[(i + shift) % PAL.length] }, svg);
+    el('circle', { cx: q.x - r * .3, cy: q.y - r * .34, r: r * .3, fill: '#fff', opacity: .65 }, svg);
+  }
+}
+for (const x of [(v) => v, (v) => 1200 - v]) {
+  thread(`M ${x(-10)} 190 C ${x(110)} 230 ${x(330)} 150 ${x(390)} -10`, 7);
+  thread(`M ${x(-10)} 120 C ${x(90)} 150 ${x(250)} 100 ${x(300)} -10`, 5, 3);
+}
+thread('M 600 24 A 89 89 0 1 1 599.99 24', 4.5, 2);
+</script></body></html>
