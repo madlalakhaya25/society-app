@@ -53,6 +53,22 @@ export class StoreError extends Error {}
 /** The Postgres error code in a database reply ("code":"57014"), or ''. */
 export const pgCodeOf = (text) => (String(text || '').match(/"code"\s*:\s*"([0-9A-Z]{5})"/) || [])[1] || '';
 
+/**
+ * 2.122.1: the database functions that only read. One of these stopped at the database's time limit (57014: the server was busy, 29 Dec
+ * 2026) is asked once more after a short random wait, so that calls stopped together do not all come back together. Nothing else is ever
+ * asked twice: a save (doc_commit) never is, whatever happened to it.
+ */
+const PLAIN_READS = new Set(['doc_query', 'doc_get', 'doc_stamp']);
+export const AGAIN_MIN_MS = 150, AGAIN_MAX_MS = 600;
+/**
+ * Only when there is time left: the platform ends a request after 150 s. The store does not know when the request began, so each read is
+ * held to its own share: a first try that took longer than this (the database stops at 8 s) is not repeated, so one read never takes more
+ * than about 21 s.
+ */
+export const AGAIN_WITHIN_MS = 12000;
+/** At most this many second tries at the same moment on one server: they never pile up on a database that is already too busy. */
+export const AGAIN_MOST = 4;
+
 /** The most rows the database returns for one read (doc_query caps max_rows at 5000). */
 export const READ_CAP = 5000;
 /**
@@ -80,8 +96,8 @@ export const pickFields = (data, fields) => {
  * 2.107.0: guard ({ touches(writes), check(writes, read) }, closemonth.js): asked about every save before it is sent, inside the same
  * transaction, so no way of writing goes past it: a transaction, one document on its own, or a batch. It throws to refuse.
  */
-export function createStore({ url, key, fetchImpl = fetch, guard = null }) {
-  const rpc = async (fn, body) => {
+export function createStore({ url, key, fetchImpl = fetch, guard = null, wait = (ms) => new Promise((r) => setTimeout(r, ms)), clock = Date.now }) {
+  const ask = async (fn, body) => {
     const res = await fetchImpl(`${url}/rest/v1/rpc/${fn}`, {
       method: 'POST',
       headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
@@ -96,6 +112,20 @@ export function createStore({ url, key, fetchImpl = fetch, guard = null }) {
       throw e;
     }
     return text ? JSON.parse(text) : null;
+  };
+  let again = 0; // second tries under way (AGAIN_MOST)
+  const rpc = async (fn, body) => {
+    const t0 = clock();
+    try { return await ask(fn, body); }
+    catch (e) {
+      if (!PLAIN_READS.has(fn) || e.pg !== '57014' || clock() - t0 > AGAIN_WITHIN_MS || again >= AGAIN_MOST) throw e;
+    }
+    again += 1;
+    try {
+      await wait(AGAIN_MIN_MS + Math.random() * (AGAIN_MAX_MS - AGAIN_MIN_MS));
+      console.error(`store: ${fn} was stopped at the database's time limit; asked once more`);
+      return await ask(fn, body);
+    } finally { again -= 1; }
   };
 
   const autoId = () => {

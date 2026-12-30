@@ -14,16 +14,22 @@ import { allFlags, withReview } from './flags.js';
 /** A flag's record id: its key with ':' made '_' (late:BP-0001 -> late_BP-0001). */
 export const flagId = (key) => String(key).replace(':', '_');
 
+/** 2.122.1: the fields of a payment the flags use (flags.linkedPairs: the same slip file on two members' payments). */
+export const FLAG_FIELDS = ['no', 'bp', 'fileHash', 'status'];
+
 /**
  * Work out every flag now, keep a record for each new one (firstSeen, so "This week" can count them), and return them with what
  * admins said: [withReview(...)]. Reads the members, the payer register, the payments and the open support requests.
+ * 2.122.1: kept (the member's page): the members and the payments may come from a read kept while nothing in them changed (ledger.js), and
+ * of a payment only what the flags use. The nightly run reads them itself.
  */
-export async function syncFlags(sid, now = Date.now()) {
+export async function syncFlags(sid, now = Date.now(), { kept: keep = false } = {}) {
   const col = (c) => db().collection(`societies/${sid}/${c}`);
+  const pays = ledger.only(col('payments').where('status', 'in', ['to-check', 'confirmed']), FLAG_FIELDS);
   const [members, payers, payments, requests, kept] = await Promise.all([
-    col('members').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
+    ledger.rowsOf((keep ? ledger.wholeKept : ledger.wholeNow)(sid, 'members', 'bp')),
     loadPayers(sid),
-    ledger.allData(col('payments').where('status', 'in', ['to-check', 'confirmed']), 'no', 'payments'), // page by page (2.30.0)
+    keep ? ledger.keptData(`societies/${sid}/payments`, 'flags', pays, 'no', 'payments') : ledger.allData(pays, 'no', 'payments'), // page by page (2.30.0)
     col('requests').where('status', 'in', ['pending', 'disputed']).limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
     col('flags').limit(ledger.LEDGER_MAX).get().then((s) => s.docs.map((d) => d.data())),
   ]);
@@ -49,7 +55,7 @@ export async function syncFlags(sid, now = Date.now()) {
 export const adminFlags = onCall(async (req) => {
   const { sid, bp } = req.data || {};
   await asAdmin(req, sid, { full: true });
-  const flags = await syncFlags(sid);
+  const flags = await syncFlags(sid, Date.now(), { kept: true });
   const B = bp ? codes.normBp(bp) : '';
   return { flags: B ? flags.filter((f) => f.bps.includes(B)) : flags };
 });

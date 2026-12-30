@@ -553,11 +553,13 @@ export const adminCreditHistory = onCall(async (req) => {
   const { sid, dryRun } = req.data || {};
   const { admin, society } = await asSuper(req, sid);
   const S = `societies/${sid}`;
+  // 2.122.1: the check only counts, so it uses the reads kept while nothing changed (Fix the money has just made them); saving reads now.
+  const read = dryRun ? ledger.wholeKept : ledger.wholeNow;
   const [members, docs, pays, calls, changes] = await Promise.all([
-    ledger.allData(db().collection(`${S}/members`), 'bp', 'members'),
-    credits.readCredits(sid),
-    ledger.allData(db().collection(`${S}/payments`).where('status', '==', 'confirmed'), 'no', 'confirmed payments'),
-    ledger.allData(db().collection(`${S}/calls`), 'id', 'contributions'),
+    ledger.rowsOf(read(sid, 'members', 'bp')),
+    ledger.rowsOf(read(sid, 'credits', 'id', 'credit lines')),
+    ledger.rowsOf(read(sid, 'payments', 'no')).then((list) => list.filter((p) => p.status === 'confirmed')),
+    ledger.rowsOf(read(sid, 'calls', 'id', 'contributions')),
     ledger.allData(db().collection(`${S}/creditChanges`).where('status', '==', 'confirmed'), 'no', 'credit changes'),
   ]);
   const group = (list) => { const o = {}; for (const x of list) if (x && x.bp) (o[x.bp] = o[x.bp] || []).push(x); return o; };

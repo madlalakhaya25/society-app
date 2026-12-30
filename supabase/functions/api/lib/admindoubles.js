@@ -62,7 +62,7 @@ const dblRow = (x) => ({ no: x.no, bp: x.bp, amount: Number(x.amount), paidOn: x
 export const adminDoubles = onCall(async (req) => {
   const { sid } = req.data || {};
   const { admin } = await asAdmin(req, sid, { full: true });
-  const { open, done, pays, kept } = await openDoubles(sid);
+  const { open, done, pays, kept } = await openDoubles(sid, { keep: true });
   // 2.22.0: Claude's suggestions to undo a confirmed copy, for To do > Undo the robot's copies (full admins only, as this call).
   // 2.89.0: with what this admin's press does (step: 'accept' or 'undo'), why it is blocked for them (notYou) and who accepted it.
   const rows = copyRows(pays, kept), boss = rows.length ? bossEmailOf(await robotFor(sid)) : '';
@@ -99,10 +99,12 @@ async function slipPairs(sid, byBp) {
 /**
  * The open pairs (with Claude's note, if any) and the last 60 decided ones, worked out from all payments. Also used by the
  * robot's queue (adminrobot.js). pays: every payment, with the DOUBLE_FIELDS only (2.68.0); kept: the pairs decided "Both are real".
+ * 2.122.1: keep (the list on the page): the payments may come from a read kept while no payment changed (ledger.keptData).
  */
-export async function openDoubles(sid) {
+export async function openDoubles(sid, { keep = false } = {}) {
   // All of them, page by page (2.30.0); since 2.68.0 only the fields used here and by copyRows (DOUBLE_FIELDS).
-  const pays = await ledger.allData(ledger.only(db().collection(`societies/${sid}/payments`), DOUBLE_FIELDS), 'no', 'payments');
+  const q = ledger.only(db().collection(`societies/${sid}/payments`), DOUBLE_FIELDS);
+  const pays = await (keep ? ledger.keptData(`societies/${sid}/payments`, 'doubles', q, 'no', 'payments') : ledger.allData(q, 'no', 'payments'));
   const all = (await db().collection(`societies/${sid}/doubleChecks`).limit(ledger.LEDGER_MAX).get()).docs.map((d) => d.data());
   // Only a decision takes a pair off the list; a record with only Claude's note does not.
   const checks = all.filter((c) => c.decision);

@@ -23,6 +23,8 @@ import { undoOtherBlock } from './otherundo.js'; // 2.91.1: which confirmed othe
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
 // never worked out from part of the rows. Credit history is read whole (credits.js), not only the 20 lines kept on each member.
 const all = (sid, c, key, q = (x) => x) => ledger.allData(q(db().collection(`societies/${sid}/${c}`)), key, c);
+// 2.122.1: the same, for the money ledger and the money paid ahead (they only show): kept while nothing in the collection changes.
+const kept = (sid, c, key) => ledger.rowsOf(ledger.wholeKept(sid, c, key));
 
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
 const payRow = (p) => ({ no: p.no, bp: p.bp, amount: Number(p.amount || 0), paidOn: String(p.paidOn || ''), decidedOn: day(p.decidedAt), method: p.method || '', k: kindOf(p.items), seen: seenCounts(p.seenOnStatement), // 2.72.3: Claude's mark only once a person confirmed it
@@ -69,9 +71,9 @@ export async function moneyFigures(sid, society) {
 export const adminAdvanceFigures = onCall(async (req) => {
   const { sid } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true });
-  const pays = (await all(sid, 'payments', 'no', (q) => q.where('status', '==', 'confirmed'))).map(payRow);
-  const members = withFullCredit(await all(sid, 'members', 'bp'), await readCredits(sid));
-  const calls = await all(sid, 'calls', 'id');
+  const pays = (await kept(sid, 'payments', 'no')).filter((p) => p.status === 'confirmed').map(payRow);
+  const members = withFullCredit(await kept(sid, 'members', 'bp'), await kept(sid, 'credits', 'id'));
+  const calls = await kept(sid, 'calls', 'id');
   return { ...advanceFigures({ members, calls, payments: pays, levy: society.levy, today: saToday(), society }), boost: boostPlan({ members, calls, society }) };
 });
 
@@ -394,9 +396,9 @@ export const adminLedger = onCall(async (req) => {
   const { admin } = await asAdmin(req, sid, { full: true });
   const [pays, reqs, members, others, entries, bookings] = await Promise.all([
     // Every payment, not only confirmed ones: an undone payment keeps its entries, and so do the earlier rounds of a re-opened one.
-    all(sid, 'payments', 'no'), all(sid, 'requests', 'no'), all(sid, 'members', 'bp'), all(sid, 'others', 'no'),
-    all(sid, 'ledger', 'id'), // 2.30.0: every entry, page by page (before, the first 5,000 only, and the page did not say so)
-    all(sid, 'outBookings', 'id'), // 2.41.0: money out booked from the bank statement
+    kept(sid, 'payments', 'no'), kept(sid, 'requests', 'no'), kept(sid, 'members', 'bp'), kept(sid, 'others', 'no'),
+    kept(sid, 'ledger', 'id'), // 2.30.0: every entry, page by page (before, the first 5,000 only, and the page did not say so)
+    kept(sid, 'outBookings', 'id'), // 2.41.0: money out booked from the bank statement
   ]);
   const held = ledger.cents(members.reduce((t, m) => t + Math.max(0, Number(m.credit || 0)), 0));
   // 2.55.8: members' money kept for Help to finish (earlyrules.js) is held for them too, apart from money paid ahead.

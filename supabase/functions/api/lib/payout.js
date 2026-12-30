@@ -55,12 +55,13 @@ const usedRef = (sid, kind, key) => db().doc(`societies/${sid}/private/partrefs/
 /**
  * What a contribution brought in so far: members who have paid it, times the amount; with the contribution itself. everyone (2.55.2,
  * with tx): every member is read again in the transaction, not only those who had paid, so one who pays meanwhile is counted too.
+ * read (2.122.1): only the figures on a payout card pass ledger.wholeKept (bankedNow); filling in, approving and paying read the members now.
  */
-export async function collectedFor(sid, callId, tx = null, everyone = false) {
+export async function collectedFor(sid, callId, tx = null, everyone = false, read = ledger.wholeNow) {
   if (!callId) return { members: 0, collected: 0, call: null };
   const cRef = db().doc(`societies/${sid}/calls/${callId}`);
   const c = (tx ? await tx.get(cRef) : await cRef.get()).data() || {};
-  const ms = await ledger.allData(db().collection(`societies/${sid}/members`), 'bp', 'members');
+  const ms = await ledger.rowsOf(read(sid, 'members', 'bp'));
   let paid = tx && everyone ? ms : ms.filter((m) => (m.calls || {})[callId]);
   // 2.30.0: inside a transaction (the paid step's last check), every member counted is read again in it, so a payment undone
   // between this read and the save makes the transaction run again with the lower total, instead of paying on the old one.
@@ -681,7 +682,7 @@ export const adminPayoutBanked = onCall(async (req) => {
   if (!/^C-\d{4,6}$/.test(String(no || ''))) fail('Request not found.');
   const r = (await db().doc(`societies/${sid}/requests/${no}`).get()).data();
   if (!r) fail('Request not found.');
-  return bankedNow(sid, r);
+  return bankedNow(sid, r, ledger.wholeKept); // 2.122.1: only shown, so from the reads kept while nothing changed
 });
 
 /** 2.54.0: the bank figures with the help from the boost pot in them (seen: how much of it was seen in the bank, pot.potSeen). */
@@ -703,10 +704,10 @@ function withBoost(b, r, t, limit, seen) {
   return { ...b, collected, banked, notSeen: ledger.cents(collected - banked), help };
 }
 
-/** The banked figures for a request as it is now (see adminPayoutBanked). */
-async function bankedNow(sid, r) {
-  const t = await collectedFor(sid, r.callId);
-  const ev = await bankEvidence(sid), soc = (await db().doc(`societies/${sid}`).get()).data() || {};
+/** The banked figures for a request as it is now (see adminPayoutBanked). read: ledger.wholeNow for the check that allows a payment (overCheck). */
+async function bankedNow(sid, r, read = ledger.wholeNow) {
+  const t = await collectedFor(sid, r.callId, null, false, read);
+  const ev = await bankEvidence(sid, read), soc = (await db().doc(`societies/${sid}`).get()).data() || {};
   const lim = Number(soc.payout || 15000);
   const b = withBoost(withPot(bankedWith(ev, { callId: r.callId, amount: Number((t.call || {}).amount || 0), members: t.list || [] }), r, t, lim, await potSeen(sid, soc, r, ev)), r, t, lim, await boostSeen(sid, r, ev));
   const p = r.payout || null, paidSoFar = parts.paidSoFar(r), waiting = p ? Number(p.amount || 0) : 0;

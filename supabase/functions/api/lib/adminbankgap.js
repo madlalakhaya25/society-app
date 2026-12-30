@@ -35,7 +35,7 @@ import { cleanStatement, depositIds, depositId, depositKeys, depositKeyPlan, ran
 import { bankGap, headline } from './bankgap.js';
 import { bankLineNos } from './banked.js';
 import { overLines } from './linetotals.js';
-import { readCredits, withFullCredit } from './credits.js';
+import { withFullCredit } from './credits.js';
 import { tieMatch, payRow, cellsIn, RULE_VERSION, RULES } from './tiematch.js';
 import { batchMatch, codesIn } from './cashbatch.js';
 import { tiesToLook } from './tielook.js';
@@ -43,7 +43,7 @@ import { loadMemory, memoryLearnTies, memoryUnlearnTie } from './adminpayers.js'
 import { cleanEvidence } from './bankrepair.js';
 import { withHints } from './stmthints.js';
 import { withFits } from './rowfit.js';
-import { KEEP_MS } from './kept.js';
+import { KEEP_MS, shareRead } from './kept.js';
 import { keepSides, keptSides, sidesOf } from './banksides.js';
 import { same } from './same.js';
 import { cashFeeSync } from './admincashfee.js';
@@ -300,15 +300,16 @@ export const adminSaveBankLines = onCall(async (req) => {
 /* ---------------- the gap ---------------- */
 
 /** The saved statements that can be compared (newest first), and the ones whose lines were kept (bankStatements). */
-export async function statementList(sid) {
-  const [stats, recs] = await Promise.all([db().doc(`${S(sid)}/stats/statements`).get().then((d) => (d.data() || {}).list || []), all(sid, 'bankStatements', 'id')]);
+export async function statementList(sid, read = ledger.wholeNow) {
+  const [stats, recs] = await Promise.all([db().doc(`${S(sid)}/stats/statements`).get().then((d) => (d.data() || {}).list || []), ledger.rowsOf(read(sid, 'bankStatements', 'id'))]);
   return { list: stats.filter((s) => s && s.from && s.to && s.opening != null && s.closing != null).sort((a, b) => (a.to < b.to ? 1 : -1)), recs };
 }
 /** Every record bankGap reads (the same as the nightly check, nightcheck.js statementGap). 2.105.0: apart, so the effect of a proposal is worked out on them too. */
-export async function gapData(sid, auto) {
+export async function gapData(sid, auto, read = ledger.wholeNow) {
+  const whole = (c, key) => ledger.rowsOf(read(sid, c, key));
   const [lines, ties, deposits, payments, entries, requests, others, outLines, members, credits, ppl] = await Promise.all([
-    all(sid, 'bankLines', 'key'), all(sid, 'statementLines', 'key'), all(sid, 'deposits', 'id'), all(sid, 'payments', 'no'), all(sid, 'ledger', 'id'),
-    all(sid, 'requests', 'no'), all(sid, 'others', 'no'), all(sid, 'bankOut', 'key'), all(sid, 'members', 'bp'), readCredits(sid), people(sid)]);
+    whole('bankLines', 'key'), whole('statementLines', 'key'), whole('deposits', 'id'), whole('payments', 'no'), whole('ledger', 'id'),
+    whole('requests', 'no'), whole('others', 'no'), whole('bankOut', 'key'), whole('members', 'bp'), whole('credits', 'id'), people(sid)]);
   return { lines, ties, deposits, payments, entries, requests, others, outLines, members, credits, ppl, auto, depKey: depositKeys(deposits, lines, await depositIds(lines)) };
 }
 /** Bank vs app for one statement (s, of statementList; rec: its lines) from these records. */
@@ -327,22 +328,34 @@ const keptNow = new WeakMap();
  * the effect of a proposal. Bank vs app reads about ten whole collections, so what was read is used again while the database's stamp of
  * them is the same (doc_stamp, as kept.js). A stamp the store cannot give means a fresh read each time. Never change what it returns.
  * 2.106.0: the page itself and "If you do this" read it too (bankeffect.js), so opening a row does not read everything again.
+ * 2.122.1: show, for a call that only shows the sides (Bank and app, the Money tab's row): it shares a read of the records already under way
+ * with the same stamp (kept.js shareRead), and after a change it reads only the collections that changed (ledger.wholeKept). Closing a month
+ * and accepting a proposal do not say show: they read as before.
  */
-export async function bankNow(sid, society) {
+export async function bankNow(sid, society, { show = false } = {}) {
   const d = db(), auto = autoOn(society);
   let stamp = null;
   if (typeof d.rpc === 'function') { try { stamp = await d.rpc('doc_stamp', { parents: READS.map((c) => `${S(sid)}/${c}`), paths: PATHS.map((p) => `${S(sid)}/${p}`) }); } catch { stamp = null; } }
   const k = keptNow.get(d);
   if (stamp && k && k.sid === sid && k.auto === auto && Date.now() - k.at < KEEP_MS && same(k.stamp, stamp)) return k.now;
-  const [{ list, recs }, data] = await Promise.all([statementList(sid), gapData(sid, auto)]);
-  const now = { list, recs, data, before: new Map() };
+  const read = show ? ledger.wholeKept : ledger.wholeNow;
+  const work = async () => {
+    const [{ list, recs }, data] = await Promise.all([statementList(sid, read), gapData(sid, auto, read)]);
+    return { list, recs, data, before: new Map() };
+  };
+  if (show && stamp) {
+    const { value, last } = await shareRead(d, `bankNow|${sid}|${auto}`, stamp, work);
+    if (last) keptNow.set(d, { sid, auto, stamp, at: Date.now(), now: value });
+    return value;
+  }
+  const now = await work();
   if (stamp) keptNow.set(d, { sid, auto, stamp, at: Date.now(), now }); else keptNow.delete(d);
   return now;
 }
 /** Bank vs app for one statement, as the page shows it. */
-export async function gapFor(sid, id, society = null) {
+export async function gapFor(sid, id, society = null, how = {}) {
   const soc = society || await societyOf(sid), auto = autoOn(soc);
-  const bank = await bankNow(sid, soc), { list, recs } = bank;
+  const bank = await bankNow(sid, soc, how), { list, recs } = bank;
   const s = id ? list.find((x) => `${x.from}_${x.to}` === id) : list[0];
   const statements = list.slice(0, 24).map((x) => ({ id: `${x.from}_${x.to}`, from: x.from, to: x.to, lines: (recs.find((r) => r.id === `${x.from}_${x.to}`) || {}).count || 0 }));
   if (!s) return { statements, gap: null };
@@ -421,7 +434,7 @@ export const adminBankGap = onCall(async (req) => {
   const { sid, id } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true, robot: true });
   if (id && !STATEMENT_ID.test(String(id))) fail('Unknown statement.');
-  const r = await gapFor(sid, id ? String(id) : '', society);
+  const r = await gapFor(sid, id ? String(id) : '', society, { show: true });
   const gap = forScreen(r.gap, admin.robot, r.byKey, r.noAuto, r.auto);
   // 2.92.4 (one statement, one list): "Paid twice?" and "Odd amount" on Say who paid rows (stmthints.js; words only, no money moves).
   if (gap) gap.groups = withHints(gap.groups, r.members, society || {});
@@ -446,7 +459,7 @@ export const adminBankSides = onCall(async (req) => {
   const { society } = await asAdmin(req, sid, { full: true });
   const had = fresh === true ? null : await keptSides(sid); // fresh: after Run it now
   if (had) return { sides: had };
-  const bank = await bankNow(sid, society), s = bank.list[0];
+  const bank = await bankNow(sid, society, { show: true }), s = bank.list[0];
   const now = s ? sidesOf(gapOn(bank.data, s, bank.recs.find((x) => x.id === `${s.from}_${s.to}`))) : null;
   await keepSides(sid, now);
   return { sides: now && { ...now, age: 0 } };

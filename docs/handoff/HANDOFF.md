@@ -6,7 +6,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **31 Dec 2026**. Live: **2.121.0** since 29 December 2026 (api function version 351). In progress: **2.122.0** (below), waits for the owner's yes; and #424 (faster admin pages).
+Last updated: **31 Dec 2026**. Live: **2.122.1** (faster admin pages) from 31 December 2026, a few hours after 2.122.0 (below); before them 2.121.0. No release is in progress.
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -55,7 +55,10 @@ members who have not paid still owe them (where that money goes: section 2). A t
 **To do now:** approve the waiting death reports, one at a time, in the order they came in: one new contribution, then wait for its 5 days. Look for stops (hold, 72 hours, waiting period, names) just before each one.
 2.120.1 (live): "view as member" shows all of the member's page. The page's list of calls and the server's are both `VIEW_CALLS` (`backend.js`, `lib/app.js`); a unit test keeps them the same.
 Bank check, 29 Dec 2026, evening: the bank side passes (R5); the app side is R300 and waits for members' slips. Left: two old joining fees with no bank line, the joining fees group (three fees more than its
-deposits cover) and a few small differences. To fix later: "Bank sides" and "payment seen in the bank" hit the database time limit three times on 29 Dec (`adminBankSides`, `adminPayoutBanked`).
+deposits cover) and a few small differences.
+The database timeouts of 29 Dec (many calls at once, each reading the same collections) are handled in 2.122.1: the admin site's reads take turns (`web/admin/callgate.js`; a new call that saves nothing may be added to its
+`PLAIN` list, a unit test runs each one and counts the saves), pages that only show use `ledger.wholeKept` (a check that decides a save must keep `wholeNow`), and a plain read stopped with 57014 is asked once more. After it
+is live, look at Errors and slow calls again after a few days.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
 Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. Checked again after it: every line of it is recorded or explained, but one cash deposit with no name. What is left: cash deposits with no name (park them with a note), a few old joining fees with no
 bank line (ask for the slip, else reverse them), and the joining fees group, which has three fees more than its deposits cover. Do not close the month while deposits are parked.

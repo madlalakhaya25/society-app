@@ -113,16 +113,16 @@ export const adminBankRepairDrop = onCall(async (req) => {
  * Every open row (suggested at or before `before`, when given), checked again with the records as they are now (bankrepair.js
  * planRows): a move with moveCheck; an undo with undoFirst, then the normal undo's dry run (undoDry, one after the other for the
  * same member, as the real undos will leave her), then undoCheck. A payment with an undo or a bank line move already waiting for a
- * second admin is left for a person. Reads every row it needs or fails.
+ * second admin is left for a person. Reads every row it needs or fails. read (2.122.1): ledger.wholeKept for Fix the money's lines only.
  */
-async function readPlan(sid, society, own, { before = 0 } = {}) {
+async function readPlan(sid, society, own, { before = 0, read = ledger.wholeNow } = {}) {
   const col = (c) => db().collection(`${S(sid)}/${c}`);
   const [rows, payments, lines, deposits, calls, waiting] = await Promise.all([
     ledger.allData(col('bankRepairs').where('status', '==', 'open'), 'id', 'bank line repairs'),
-    ledger.allData(col('payments'), 'no', 'payments'),
-    ledger.allData(col('statementLines'), 'key', 'statement lines'),
-    ledger.allData(col('deposits'), 'id', 'deposits'),
-    ledger.readAll(col('calls'), 'id', 'contributions').then((ds) => ds.map((d) => ({ ...d.data(), id: d.id }))),
+    ledger.rowsOf(read(sid, 'payments', 'no')),
+    ledger.rowsOf(read(sid, 'statementLines', 'key', 'statement lines')),
+    ledger.rowsOf(read(sid, 'deposits', 'id')),
+    read(sid, 'calls', 'id', 'contributions').then((ds) => ds.map((d) => ({ ...d.data(), id: d.id }))),
     col('fixes').where('status', 'in', ['to-check', 'running']).limit(500).get().then((s) => s.docs.map((d) => d.data())),
   ]);
   const open = rows.filter((r) => r && r.id && (!before || (rules.whenMs(r.at) || 0) <= before));
@@ -194,9 +194,9 @@ async function recentlyDropped(sid) {
 }
 
 /** The check (a dry run): for adminBankRepair and Fix the money's overview (2.41.0). Nothing is saved. */
-export async function bankRepairDry(sid, admin, society) {
+export async function bankRepairDry(sid, admin, society, read) {
   const before = Date.now();
-  const { plan, bpsOf } = await readPlan(sid, society, ownBps(admin));
+  const { plan, bpsOf } = await readPlan(sid, society, ownBps(admin), { read });
   const { take, bps } = fit(plan.ok, bpsOf);
   const later = plan.ok.slice(take.length);
   const asked = { ok: take, hand: plan.hand, gone: plan.gone };

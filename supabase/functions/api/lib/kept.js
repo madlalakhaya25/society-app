@@ -8,6 +8,9 @@
 // database for the stamp only (about 8 ms) and uses the kept read when nothing in the collection changed; anything changed, it reads
 // again. So the answer is always the same as a fresh read. The stamp is read before the records, so a change made while reading is seen
 // as a change next time. Only reads outside a save are kept: every check inside a save still reads its records itself.
+// 2.122.1: two calls that need the same collection at the same moment share one read (on 29 Dec 2026 one page asked several calls together
+// and each read the same collections). The second call still asks for its own stamp first, and uses the read under way only when that stamp
+// is the one the read began with: then nothing changed up to the second call's own stamp, so the read can never be older than it.
 // Each record comes back as a fresh copy (the store's data() decodes again each time), so a caller can never change what is kept.
 import { db } from './core.js';
 import { same } from './same.js';
@@ -19,8 +22,29 @@ export const KEEP_MAX = 40;
 /** The kept reads, for each store (env.db): id -> { stamp, docs, at }. */
 const kept = new WeakMap();
 
+/** 2.122.1: the reads under way, for each store: key -> { stamp, p }. */
+const coming = new WeakMap();
+
 /** Forget every kept read (the tests; a new store is a new map anyway). */
-export function forgetKept() { const d = db(); if (d) kept.delete(d); }
+export function forgetKept() { const d = db(); if (d) { kept.delete(d); coming.delete(d); } }
+
+/**
+ * 2.122.1: read(), or the same read already under way when it began with the same stamp as this caller's (read from the database just
+ * now). Returns { value, last }: last is true for the caller that made the read, while no newer one of the same key was begun: only that
+ * one is worth keeping. A read that fails, fails for everyone who waited for it, and is not kept.
+ */
+export async function shareRead(d, key, stamp, read) {
+  const mine = coming.get(d) || new Map();
+  coming.set(d, mine);
+  const c = mine.get(key);
+  if (c && same(c.stamp, stamp)) return { value: await c.p, last: false };
+  const it = { stamp, p: Promise.resolve().then(read) };
+  mine.set(key, it);
+  try {
+    const value = await it.p;
+    return { value, last: mine.get(key) === it };
+  } finally { if (mine.get(key) === it) mine.delete(key); }
+}
 
 /** The stamp of one collection (parent path), or null when the store cannot give one (then nothing is kept). */
 async function stampOf(d, parent) {
@@ -46,7 +70,8 @@ export async function keptRead(parent, id, read, now = Date.now()) {
   kept.set(d, mine);
   const key = `${parent}|${id}`, k = mine.get(key);
   if (k && now - k.at < KEEP_MS && same(k.stamp, stamp)) return k.docs.slice(); // a new list each time (a caller may sort it)
-  const docs = await read();
+  const { value: docs, last } = await shareRead(d, key, stamp, read);
+  if (!last) return docs.slice();
   mine.delete(key);
   mine.set(key, { stamp, docs, at: now });
   while (mine.size > KEEP_MAX) mine.delete(mine.keys().next().value);

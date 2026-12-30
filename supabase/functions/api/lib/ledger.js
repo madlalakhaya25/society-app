@@ -78,6 +78,15 @@ export const allData = async (query, key, what, o) => (await readAll(query, key,
 export const keptAll = (path, id, query, key, what) => keptRead(path, id, () => readAll(query, key, what));
 /** keptAll, the data only. */
 export const keptData = async (path, id, query, key, what) => (await keptAll(path, id, query, key, what)).map((d) => d.data());
+/**
+ * 2.122.1: a whole collection, read now (wholeNow) or kept while it does not change (wholeKept). What several pages read whole goes through
+ * here, so they share one kept read. A function that a page and a save both use takes one of the two as read: wholeNow unless it is told
+ * otherwise, and only a call that shows something and saves nothing on it says wholeKept. Both return the document snapshots, in path order.
+ */
+export const wholeNow = (sid, c, key, what = c) => readAll(db().collection(`societies/${sid}/${c}`), key, what);
+export const wholeKept = (sid, c, key, what = c) => keptAll(`societies/${sid}/${c}`, 'all', db().collection(`societies/${sid}/${c}`), key, what);
+/** The data of what one of the two gives. */
+export const rowsOf = async (docs) => (await docs).map((d) => d.data());
 const day = (v) => { const t = rules.toMs(v); return t ? new Date(t + 2 * 36e5).toISOString().slice(0, 10) : ''; }; // South African date (UTC+2)
 
 export const ledgerRef = (sid, id) => db().doc(`societies/${sid}/ledger/${id}`);
