@@ -99,7 +99,7 @@ test('the right words for every state, and steps only where they are true', () =
 test('the page: asked before Home is drawn; nothing cheerful or asking on the quiet Home; no green tick after a death is reported', () => {
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
   const render = app.slice(app.indexOf('async function drawAcct()'), app.indexOf('function owedNow'));
-  assert.ok(render.indexOf('QUIET = await findQuiet();') > 0 && render.indexOf('QUIET = await findQuiet();') < render.indexOf('box.innerHTML = late'), 'before it is drawn');
+  assert.ok(render.indexOf('quiet = await findQuiet();') > 0 && render.indexOf('quiet = await findQuiet();') < render.indexOf('box.innerHTML = late'), 'before it is drawn');
   assert.ok(render.indexOf('if (QUIET) return paintQuiet(') < render.indexOf('paintBoost();'), 'no help to finish, tip or choices after it');
   const from = app.indexOf('function quietCard('), paint = app.indexOf('function paintQuiet('), to = app.indexOf('\n}\n', paint);
   assert.ok(from > 0 && paint > from && to > paint, 'the quiet Home’s own code');
@@ -116,5 +116,5 @@ test('the page: asked before Home is drawn; nothing cheerful or asking on the qu
   assert.match(quietPart, /held: \(\) => \['', t\('We are checking this request\. An admin will contact you\.'\)\]/);
   assert.match(quietPart, /Lala ngoxolo</, 'as it is, in every language');
   assert.match(app, /t\('Our admins will check a few details and phone you\. Please keep your request number\.'\), 'calm'\);/, 'the death report');
-  assert.match(app, /await grieving\(\) \? 'calm' : 'joy'/, 'a grieving family’s payment too');
+  assert.match(app, /const quiet = await grieving\(\);[\s\S]*, quiet \? 'calm' : 'joy'\)/, 'a grieving family’s payment too');
 });

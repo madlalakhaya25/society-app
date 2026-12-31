@@ -37,8 +37,8 @@ test('Help: WhatsApp an admin first, then each question folded, then the videos 
 
 test('the hold: the whole explanation on Home only; Pay and My family say it in one short line', () => {
   assert.match(fn('homeCard'), /statusNotes\(st, hold, w, paused, holdLine\(s\.payments\)\)/);
-  assert.match(fn('renderPay'), /holdLine\(ACCT\.payments, true\)/);
-  assert.match(fn('famHouse'), /holdLine\(\(ACCT && ACCT\.payments\) \|\| \[\], true\)/);
+  assert.match(fn('renderPay'), /holdLine\(myAcct\(\)\.payments, true\)/);
+  assert.match(fn('famHouse'), /holdLine\(\(myAcct\(\) \|\| \{\}\)\.payments \|\| \[\], true\)/);
   const line = fn('holdLine');
   // Accurate: on hold until everything late is paid and checked (2.59.3), the 72-hour gap, and back from the day after (Monday, Friday).
   assert.ok(line.includes("t('Your family’s support is on hold until everything late is paid and checked. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.')"));

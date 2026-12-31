@@ -86,15 +86,16 @@ test('names being checked: Checked is held with "!"; rejected and disputed cards
 test('2.125.0: no bead picture on Report a Death, whatever the request says; every one has a WhatsApp button, filled when something is asked', () => {
   const p = page(), r = { no: 'C-9001', person: 'Example', status: 'pending', received: '2026-12-01' };
   for (const more of [{}, { why: 'name-hold', listName: 'A B', certName: 'C D' }, { status: 'approved' }, { status: 'approved', sent: 100 }, { status: 'paid', amount: 9000, paid: '2026-12-03' }, { status: 'disputed' }, { status: 'rejected' }, { status: 'rejected', why: 'name' }, { status: 'rejected', why: 'hold', hold: {} }]) {
-    const h = p.requestCard({ ...r, ...more }), asks = more.why === 'name-hold';
+    const h = p.requestCard({ ...r, ...more }), asks = more.why === 'name-hold' || more.why === 'name';
     assert.doesNotMatch(h, /<svg|candle/, JSON.stringify(more)); assert.doesNotMatch(h, CHEER);
     assert.ok(h.includes(`<a class="btn${asks ? '' : ' btn2'} hide" id="rqwa-C-9001"`), JSON.stringify(more)); assert.strictEqual(count(h, /Request C-9001/g), 1);
   }
   // Not accepted for the names: reporting again is the filled button, WhatsApp the second one. When it cannot be reported again, WhatsApp is the filled one.
   const no = 'C-9001', bad = { ...r, status: 'rejected', why: 'name' }, card = (me, blocked) => page('en', me, blocked).requestCard(bad), wa = '<a class="btn hide" id="rqwa-C-9001"';
-  for (const me of [{}, { family: [{ nameRejectedNo: no }] }, { family: [{ requestNo: no }] }, { mainNameRejectedNo: no }]) { const h = card(me); assert.match(h, /<button class="btn" type="button" data-again>Report a Death<\/button>/, JSON.stringify(me)); assert.ok(!h.includes(wa)); }
-  assert.ok(!card({}, true).includes('data-again') && card({}, true).includes(wa), 'reporting is blocked');
-  for (const me of [{ family: [{ nameRejectedNo: no, requestNo: 'C-9002' }] }, { family: [{ nameRejectedNo: no, deceasedAt: '2026-11-30' }] }, { mainNameRejectedNo: no, mainRequestNo: 'C-9002' }]) assert.ok(!card(me).includes('data-again') && card(me).includes(wa), JSON.stringify(me));
+  for (const me of [{ family: [{ nameRejectedNo: no }] }, { family: [{ requestNo: no }] }, { mainNameRejectedNo: no }]) { const h = card(me); assert.match(h, /<button class="btn" type="button" data-again>Report a Death<\/button>/, JSON.stringify(me)); assert.ok(!h.includes(wa)); }
+  const again = { family: [{ nameRejectedNo: no }] }; assert.ok(!card(again, true).includes('data-again') && card(again, true).includes(wa), 'reporting is blocked');
+  // Nobody found: that person is no longer on the list, or this is an older request (the server keeps only the newest refused number).
+  for (const me of [{}, { family: [{ nameRejectedNo: 'C-9002' }] }, { family: [{ nameRejectedNo: no, requestNo: 'C-9002' }] }, { family: [{ nameRejectedNo: no, deceasedAt: '2026-11-30' }] }, { mainNameRejectedNo: no, mainRequestNo: 'C-9002' }]) assert.ok(!card(me).includes('data-again') && card(me).includes(wa), JSON.stringify(me));
   assert.doesNotMatch(p.requestCard({ ...r, status: 'rejected' }), /data-again/);
   const q = p.quietStepsHtml({ ...r, received: '2026-12-01' }, 'checking');
   assert.match(q, /<ol class="qsteps bsl down calm">/); assert.doesNotMatch(q, /svg/); assert.doesNotMatch(q, CHEER);

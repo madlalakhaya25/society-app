@@ -83,7 +83,7 @@ test('the strings: it hangs from the last one with room beside it (two beads on 
 });
 
 test('the page: only in "Your own beads" on My details (2.123.0), from the answer Home asks for already; never another member’s; the newest first', () => {
-  assert.match(app, /HELPER = \{ bp, months: BOOST\.beads \|\| \[\] \}/);
+  assert.match(app, /if \(stillFor\(bp\)\) \{ BOOST = b; HELPER = \{ bp, months: b\.beads \|\| \[\] \};/);
   assert.match(app, /const helperMonths = \(\) => \(ME && HELPER\.bp === ME\.bp \? HELPER\.months : \[\]\);/);
   assert.match(app, /months = \[\.\.\.helperMonths\(\)\]\.sort\(\)\.reverse\(\);/);
   assert.strictEqual((app.match(/helperSvg\(/g) || []).length, 1, 'drawn in one place only');

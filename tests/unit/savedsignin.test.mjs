@@ -192,7 +192,7 @@ test('Home, My details and every signed-in tile load the member through meState,
   const me = fnBody('meState');
   assert.match(me, /meTrouble\(err\)/);
   assert.match(me, /st === 'out' && !member\.viewing\) \{ dropSignIn\(\); endedLine\(outReason\(tok, err\)\)/, 'signs out (never a super admin viewing) and says why');
-  assert.match(fnBody('dropSignIn'), /member\.signOut\(\); ME = null; ACCT = null; MYREQ = null/);
+  assert.match(fnBody('dropSignIn'), /member\.signOut\(\); NEXT = 'home'; forgetMember\(\);/);
   const home = fnBody('drawAcct');
   assert.match(home, /await meState\(\)/);
   assert.match(home, /st === 'out' && !member\.viewing\)\) return renderAcct\(\)/, 'Home is drawn again, signed out');

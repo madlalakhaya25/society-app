@@ -17,7 +17,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **One person**: a tap opens a card with the name, the relation, whether they are supported or from when and why, and **Something Is Wrong Here** (WhatsApp to an admin with the BP number). Back, Escape, Close and a tap beside it close it.
 - Somebody whose death was reported but not approved is grey with the request's number: neither supported nor passed away is said. After the next of kin took over, everybody is in one group, **Family List**: the relations on the list are to the member who died.
 - My Family opened first (signing in straight to it) reads the account itself. While it loads nobody is called supported; when it cannot be read, one line says so with **Try Again**.
-- A request not accepted because of the names has a **Report a Death** button, unless that person was reported again already.
+- A request not accepted because of the names has a **Report a Death** button, while that person is still on the list and was not reported again already.
 - **Add Someone** at the top goes to the form when the list can be added to. A locked list has **Change My List**, as before to an admin on WhatsApp.
 - Headings and buttons on these two pages use capitals in English ("Your Requests"); sentences stay as they were.
 
@@ -26,6 +26,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   The new sentences in isiZulu, isiXhosa, Sesotho and Setswana are drafts for a first-language reader.
 
 ### Fixed
+- A shared phone: when a sign-in ends or a member signs out, everything the page kept for them goes, and an answer that comes late is not shown to, kept for or sent for the member who signs in next.
 - Short month names: Sesotho June was "Jan" (read as January) and is "Phupj", July "Phupu", November "Pud"; isiZulu April "Eph". Setswana says "tlhokafetseng", not "suleng", for a person who passed away.
 
 ## [2.124.0] - 2026-12-31

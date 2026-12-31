@@ -126,13 +126,13 @@ const cut = (name) => {
   for (; j < lines.length; j++) { try { new Function(lines.slice(0, j).join('\n')); if (!/^\s+[.?:+|&]/.test(lines[j])) break; } catch { /* not the whole of it yet */ } }
   return lines.slice(0, j).join('\n');
 };
-const NAMES = ['num', 'msOf', 'dueMsOf', 'ms', 'owedNow', 'isLate', 'stillLate', 'homeWay', 'partWords', 'homeState', 'aheadLine', 'holdLine', 'dueWords', 'soonLine', 'wayString', 'wayWords', 'peopleHere', 'firstDay', 'holdKind', 'paysNow', 'ownDue', 'lateNow', 'sentLate',
+const NAMES = ['myAcct', 'num', 'msOf', 'dueMsOf', 'ms', 'owedNow', 'isLate', 'stillLate', 'homeWay', 'partWords', 'homeState', 'aheadLine', 'holdLine', 'dueWords', 'soonLine', 'wayString', 'wayWords', 'peopleHere', 'firstDay', 'holdKind', 'paysNow', 'ownDue', 'lateNow', 'sentLate',
   'oneLine', 'oweWords', 'supportWords', 'supportRow', 'lastRow', 'statusNotes', 'statusHead', 'standing', 'homeCard', 'isMain', 'waitDay', 'whyTxt', 'topUpTxt', 'payStatLine', 'drawHoldPick'];
 const parts = Object.assign({}, ...await Promise.all(['status', 'wayback', 'holdtext', 'streak', 'money', 'waiting', 'fmt', 'payreasons'].map((f) => import(`../../web/member/${f}.js`))));
 /** Home's card as { head, rows: { label: words }, small, text, buttons, pick } for a member (more: their record), contributions and payments. */
 function home(more, calls = [], payments = []) {
   const ME = { bp: 'BP-0001', status: 'active', name: 'Test', surname: 'Person', joinedAt: iso(-300), regFee: { status: 'paid' }, family: [{ id: 'a', name: 'Kid Person', addedAt: iso(-200) }], calls: {}, ...more };
-  const day = (v) => (v ? parts.fmtDay(v, 'en-ZA') : ''), env = { ...parts, ME, SOC: { regFee: 65, levy: 75, ...(more.soc || {}) }, ACCT: { calls, allCalls: calls, closedOk: true, payments }, t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
+  const day = (v) => (v ? parts.fmtDay(v, 'en-ZA') : ''), env = { ...parts, ME, SOC: { regFee: 65, levy: 75, ...(more.soc || {}) }, ACCT: { bp: ME.bp, calls, allCalls: calls, closedOk: true, payments }, t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     esc: String, mask: (x) => x || '', callWho: () => '', icon: () => '', beadSign: () => '', newsOn: () => false, shortDay: day, whenDay: (v) => (v ? parts.fmtWhen(v, 'en-ZA') : '') };
   const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null };
   Object.assign(env, { $: (id) => (id === 'holdpick' ? box : id === 'pk-other' ? {} : null), askBuddy: () => {}, choosePick: () => {} });

@@ -48,7 +48,7 @@ test('Report a death: each step is a history entry, so Back (top and phone) goes
   assert.match(render, /if \(REP_FOR !== ME\.bp\) \{\s*repForget\(\); REP_FOR = ME\.bp;/);
   assert.ok(!/^\s*clearPick\('rep'\); clearPick\('bank'\);/m.test(render.split('if (REP_FOR')[0]), 'the files are not dropped on each visit');
   assert.match(app, /repForget\(\); \/\/ the next report starts empty/);
-  assert.match(fn('dropSignIn'), /ownPhoneAsk\(null\); repForget\(\); clearPick\('pay'\);/);
+  assert.match(fn('dropSignIn'), /forgetMember\(\);/); assert.match(fn('forgetMember'), /ownPhoneAsk\(null\); repForget\(\); clearPick\('pay'\);/);
   // The step is at the top: Your requests are hidden while the form is open.
   assert.match(fn('repFormShown'), /\$\('rep-mine'\)\.classList\.toggle\('hide', !REP_LIST \|\| open \|\| one\);/);
 });
