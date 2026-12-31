@@ -6,6 +6,7 @@ import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { stageAt, stageLine, stageList } from '../../web/member/beads.js';
 import { quietState, quietSteps } from '../../web/member/quiet.js';
+import { sentences } from '../../web/member/status.js';
 import { payLine, payStages } from '../../web/admin/paystages.js';
 
 const read = (p) => readFileSync(new URL(`../../web/${p}`, import.meta.url), 'utf8');
@@ -20,9 +21,9 @@ const T0 = Date.parse('2026-12-05T08:00Z'), msOf = (v) => (v ? Date.parse(v) : 0
 /** The page's own functions, with made-up helpers. */
 function page(lang = 'en') {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
-  const names = ['payThread', 'trackCard', 'quietStepsHtml', 'reqTop', 'requestCard', 'finalWords', 'heldCard'];
+  const names = ['payThread', 'trackCard', 'quietStepsHtml', 'twoNames', 'requestCard', 'finalWords', 'heldCard'];
   const env = { t, esc: (x) => String(x ?? ''), rand: (n) => `R${n}`, num: (n) => String(n), forHtml: () => 'for the late Example', shortDay: (v) => (v ? `day ${String(v).slice(8, 10)}` : ''), getLang: () => lang, msOf, nameCase: (x) => x,
-    beadIcon: (n) => `<svg data-icon="${n}"></svg>`, stageLine, stageList, quietState: (r) => quietState(r, T0, msOf), quietSteps, notCounted: () => 'NOT COUNTED', sentHtml: () => '', letterHtml: () => '', nameMismatchHtml: () => 'NAMES DIFFER', holdStopHtml: () => 'HOLD', Date: { now: () => T0 } };
+    beadIcon: (n) => `<svg data-icon="${n}"></svg>`, stageLine, stageList, quietState: (r) => quietState(r, T0, msOf), quietSteps, sentences, notCounted: () => 'NOT COUNTED', sentHtml: () => '', letterHtml: () => '', nameMismatchHtml: () => 'NAMES DIFFER', holdStopHtml: () => 'HOLD', Date: { now: () => T0 } };
   return new Function(...Object.keys(env), `${names.map(cut).join('\n')}\nreturn { trackCard, requestCard, quietStepsHtml, payThread };`)(...Object.values(env));
 }
 const pay = (status) => ({ no: 'P-9001', amount: 75, status });
@@ -66,7 +67,7 @@ test('a grieving family: their payment is calm too', () => {
 
 test('a family\'s request: the steps and words as before, the day beside each, nothing cheerful', () => {
   const base = { no: 'C-9001', person: 'Example Person', received: '2026-12-01', checked: '2026-12-02' };
-  const at = (r) => page().requestCard({ ...base, ...r }, false);
+  const at = (r) => page().requestCard({ ...base, ...r });
   const pending = at({ status: 'pending', checked: '' }), paying = at({ status: 'approved', due: '2026-12-07' }), waits = at({ status: 'approved', opens: '2026-12-09' }), paid = at({ status: 'paid', paid: '2026-12-10' });
   assert.deepStrictEqual(items(pending), [['done', 'Received', 'day 01', false], ['now', 'Checked', '', true], ['', 'Members paying', '', false], ['', 'Family receives', '', false]]);
   assert.deepStrictEqual(items(paying), [['done', 'Received', 'day 01', false], ['done', 'Checked', 'day 02', false], ['now', 'Members paying', 'until day 07', true], ['', 'Family receives', '', false]]);
@@ -76,18 +77,19 @@ test('a family\'s request: the steps and words as before, the day beside each, n
 });
 
 test('names being checked: Checked is held with "!"; rejected and disputed cards have no steps', () => {
-  const p = page(), held = p.requestCard({ no: 'C-9002', person: 'Example', status: 'pending', why: 'name-hold', received: '2026-12-01', listName: 'A B', certName: 'C D' }, false);
+  const p = page(), held = p.requestCard({ no: 'C-9002', person: 'Example', status: 'pending', why: 'name-hold', received: '2026-12-01', listName: 'A B', certName: 'C D' });
   assert.deepStrictEqual(items(held).map((x) => [x[0], x[1], x[3]]), [['done', 'Received', false], ['held', '!Checked', true], ['', 'Members paying', false], ['', 'Family receives', false]]);
   assert.ok(held.includes('Names being checked') && held.includes('The names do not match yet')); assert.doesNotMatch(held, CHEER);
-  for (const r of [{ status: 'rejected' }, { status: 'disputed' }, { status: 'disputed', again: true }, { status: 'rejected', why: 'name' }, { status: 'rejected', why: 'hold', hold: {} }]) assert.strictEqual(items(p.requestCard({ no: 'C-9003', ...r }, false)).length, 0, JSON.stringify(r));
+  for (const r of [{ status: 'rejected' }, { status: 'disputed' }, { status: 'disputed', again: true }, { status: 'rejected', why: 'name' }, { status: 'rejected', why: 'hold', hold: {} }]) assert.strictEqual(items(p.requestCard({ no: 'C-9003', ...r })).length, 0, JSON.stringify(r));
 });
 
-test('one muted candle on Report a death, on the first request with steps; none added on the quiet Home', () => {
-  const p = page(), r = { no: 'C-9001', status: 'pending', received: '2026-12-01' };
-  assert.strictEqual(count(p.requestCard(r, true), /candle-muted/g), 1); assert.strictEqual(count(p.requestCard(r, false), /candle-muted/g), 0);
-  assert.match(cut('requestCard'), /function requestCard\(r, candle\)/);
-  assert.match(app, /const lit = list\.find\(\(x\) => !\['rejected', 'disputed'\]\.includes\(x\.status\)\);/);
-  assert.ok(app.includes('requestCard(r, r === lit)'));
+test('2.125.0: no bead picture on Report a Death, whatever the request says; every one has a WhatsApp button, filled when something is asked', () => {
+  const p = page(), r = { no: 'C-9001', person: 'Example', status: 'pending', received: '2026-12-01' };
+  for (const more of [{}, { why: 'name-hold', listName: 'A B', certName: 'C D' }, { status: 'approved' }, { status: 'approved', sent: 100 }, { status: 'paid', amount: 9000, paid: '2026-12-03' }, { status: 'disputed' }, { status: 'rejected' }, { status: 'rejected', why: 'name' }, { status: 'rejected', why: 'hold', hold: {} }]) {
+    const h = p.requestCard({ ...r, ...more }), asks = more.why === 'name-hold' || more.why === 'name';
+    assert.doesNotMatch(h, /<svg|candle/, JSON.stringify(more)); assert.doesNotMatch(h, CHEER);
+    assert.ok(h.includes(`<a class="btn${asks ? '' : ' btn2'} hide" id="rqwa-C-9001"`), JSON.stringify(more)); assert.strictEqual(count(h, /Request C-9001/g), 1);
+  }
   const q = p.quietStepsHtml({ ...r, received: '2026-12-01' }, 'checking');
   assert.match(q, /<ol class="qsteps bsl down calm">/); assert.doesNotMatch(q, /svg/); assert.doesNotMatch(q, CHEER);
   assert.strictEqual(p.quietStepsHtml(r, 'rejected'), '');

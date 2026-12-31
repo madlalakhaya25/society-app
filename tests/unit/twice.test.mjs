@@ -4,10 +4,11 @@
 //   - names.js personKey: the same name and surname, whatever the order, capitals, accents, hyphens or initials.
 //   - twice.js: refusing a person already on the list or waiting; the pairs listed twice; when a merge is refused; what a merge
 //     keeps (the next of kin's id, cellphone and the earlier date added) and that support never starts later.
-//   - the member page's "Next of kin · supported" label is translated, relationship and all.
+//   - the member page's words for a relation and for "Next of kin" are translated (2.125.0: each on its own, no longer joined in one label).
 // Made-up names and data only.
 import test from 'node:test';
 import assert from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { personKey } from '../../supabase/functions/api/lib/names.js';
 import { sameOnList, firstTwice, refuseMember, adminTwiceText, listedTwice, mergeBlock, applyMerge } from '../../supabase/functions/api/lib/twice.js';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
@@ -124,14 +125,14 @@ test('applyMerge: the latest name change of either entry is kept, and the chosen
   assert.match(renamedShortlyBefore(k, '2026-12-05'), /Name changed on the family list 4 days before the death \(was Zanele Testmoya\)/, 'the ✗ is not lost');
 });
 
-test('the member page: "Next of kin · supported" is translated with the relationship, before the shorter "Next of kin · {rel}"', async () => {
+test('the member page: "Next of kin", "Supported" and every relation on the list are translated, each on its own', async () => {
   globalThis.document = { documentElement: {} };
   const i18n = await import('../../web/member/i18n.js');
   for (const code of ['zu', 'xh', 'st', 'tn']) {
     await i18n.setLang(code, { remember: false });
     const d = (await import(`../../web/member/lang/${code}.js`)).default;
-    assert.strictEqual(i18n.lookup('Next of kin · supported'), d['Next of kin · supported']);
-    assert.strictEqual(i18n.lookup('Next of kin · supported · Son'), d['Next of kin · supported · {rel}'].replace('{rel}', d.Son || 'Son'), code);
+    const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8'), list = (n) => JSON.parse(app.match(new RegExp(`const ${n} = (\\[[^\\]]*\\]);`))[1].replace(/'/g, '"'));
+    for (const w of ['Next of kin', 'Supported', 'Main member', 'Dependant', ...list('RELS'), ...list('OLD_RELS')]) { assert.ok(d[w], `${code}: ${w}`); assert.strictEqual(i18n.lookup(w), d[w]); }
   }
   delete globalThis.document;
 });

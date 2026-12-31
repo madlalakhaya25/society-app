@@ -204,8 +204,6 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .trk{margin:12px 0 4px;padding:12px 16px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);box-shadow:var(--shadow)}
 #v-pay .trk{margin:8px 0}
 #pay-mine{margin-top:24px}
-#rep-mine .hint{margin:8px 2px 16px}
-#rep-newh{margin-top:24px}
 /* Report a death: a bar that fills as the steps go by */
 .stepper{display:flex;gap:8px;margin:16px 0 8px}
 .stepper i{flex:1;height:6px;border-radius:3px;background:var(--line)}
@@ -238,10 +236,9 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .hsteps .ok i{background:var(--ok)}.hsteps .no i{background:var(--warn)}
 /* The zu, xh, st and tn words are too long for three beside each other on a phone ("Ayamukelwanga"): there the steps go under each other. */
 @media (max-width:479px){:root:not([lang="en"]) .hsteps{flex-direction:column;gap:var(--s2)}:root:not([lang="en"]) .hline .hsteps li{flex-direction:row;gap:var(--s3);text-align:left}}
-/* 2.97.0: the wait before support, under the person's name in My family */
-.hwait{margin-top:var(--s2)}.wsay{margin:var(--s2) 0 0;font-size:var(--fs-body)}
+/* 2.97.0: the wait before support, in the sheet of the person who waits (My Family) */
+.hwait{margin-top:0}.wsay{margin:var(--s2) 0 0;font-size:var(--fs-body)}
 #kept .btn,#ok-kept .btn{margin-top:var(--s2)}.kept-say{margin:var(--s2) 0 0}
-.msg.heldmsg{margin:8px 0}
 .namecmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}
 .namecmp p{margin:0;padding:8px 12px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);overflow-wrap:anywhere}
 .namecmp small{display:block;font-size:var(--fs-small);color:var(--muted)}
@@ -298,12 +295,79 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .list{list-style:none;margin:8px 0 0;padding:0}
 .list li{padding:12px 0;border-bottom:1px solid var(--line)}
 .list li:last-child{border-bottom:0}
-.people{list-style:none;margin:8px 0 0;padding:0}
-.people li{display:flex;flex-direction:column;padding:var(--s3) var(--s4);margin:var(--s2) 0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-s)}
-.people .n{font-weight:700;font-size:var(--fs-big)}
-.people .r{font-size:var(--fs-body);color:var(--muted)}
-.famcount{font-weight:700;margin:0 0 12px;padding:8px 12px;border-radius:var(--r-s);background:var(--tic-bg);color:var(--navy);border:1px solid var(--card-line)}
-.famcount.full{background:var(--warn-bg);color:var(--warn)}
+/* 2.125.0, My Family: everybody as a beaded circle, in groups. A sign in the corner of the circle and the words under the name say what the
+   colour says. As many beside each other as there is room for: three on most phones, two on a small one or with big writing. */
+.famh{margin:var(--s5) 0 var(--s2);font-size:var(--fs-big);line-height:1.3;color:var(--navy)}
+.famcount{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 var(--s3);margin:0 0 var(--s3);color:var(--muted)}
+.famcount b{color:var(--navy)}
+.famcount.full span{color:var(--goldtext);font-weight:700}
+.fpg{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:var(--s3) var(--s1);list-style:none;margin:0;padding:var(--s3) var(--s2);background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.fpg li{min-width:0;display:flex}
+.fpg+p,#fam-locked{margin-top:var(--s3)}
+.fp{display:flex;flex-direction:column;align-items:center;width:100%;min-width:0;padding:var(--s1) 0;border:0;border-radius:var(--r-s);background:none;color:var(--text);font:inherit;font-size:var(--fs-body);line-height:1.25;text-align:center;overflow-wrap:anywhere;cursor:pointer}
+.fp:active{background:var(--soft)}
+.fp .av{position:relative;display:grid;place-items:center;width:62px;height:62px;margin-bottom:var(--s2);padding:3px;box-sizing:border-box;border:2.5px dotted currentColor;border-radius:50%;background-clip:content-box;font-weight:700;letter-spacing:.02em}
+.fp .av i{position:absolute;right:-6px;bottom:-4px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--card)}
+.fp .av .i{width:19px;height:19px;stroke-width:2.4}
+.fp b{max-width:100%;color:var(--navy)}
+.fp b.ln{font-size:var(--fs-small);line-height:1.4}
+.fp small{max-width:100%;margin-top:2px;font-size:var(--fs-small);color:var(--muted)}
+.fp small.fs{font-weight:700}.fp .nw{white-space:nowrap}
+.fp.on .av{color:var(--ok);background-color:var(--ok-bg)}
+.fp.wait .av{color:var(--warn);background-color:var(--warn-bg)}.fp.wait .fs{color:var(--goldtext)}
+.fp.asked .av{color:var(--info);background-color:var(--info-bg)}.fp.asked .fs{color:var(--info)}
+.fp:is(.off,.died) .av{color:var(--muted);background-color:var(--soft)}
+.fp.died .av{border-style:solid;border-width:1.5px}
+/* One person: a sheet from the bottom on a phone, in the middle of a computer's screen (wide.css). The page behind is dimmed by its shadow:
+   on older phones the colours of the page do not reach ::backdrop. */
+.onesheet{position:fixed;inset:auto 0 0;width:100%;max-width:100%;max-height:88vh;margin:0;padding:0;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:var(--r-l) var(--r-l) 0 0;background:var(--sheet);color:var(--text);box-shadow:0 0 0 200vmax var(--scrim)}
+.onesheet::backdrop{background:transparent}
+.os{padding:var(--s5) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom))}
+.os h2{margin:0;font-size:var(--fs-h1);line-height:1.25;color:var(--navy);overflow-wrap:anywhere}
+.os h2:focus{outline:0}
+.os p{margin:var(--s2) 0 0;line-height:1.45}
+.os .osr{margin-top:2px;color:var(--muted)}
+.osx{display:flex;gap:var(--s3);margin:var(--s4) 0 var(--s3);padding:var(--s3) var(--s4);border-radius:var(--r-s);background:var(--soft)}
+.osx>div{flex:1;min-width:0}
+.osx>div>p:first-child{margin-top:0}
+.osx.on{background:var(--ok-bg);color:var(--ok)}
+.osx.wait{background:var(--warn-bg)}.osx.wait>.i,.osx.wait b{color:var(--warn)}
+.osx .hl-t{color:var(--text)}
+.os .btn{margin-top:var(--s4)}
+.os .link{margin-top:var(--s1)}
+
+/* 2.125.0, Report a Death for a member with earlier requests: the card that opens the form, one line for each request, and one request on its
+   own. Nothing cheerful: no bead line, no movement. The card is --deep in every look (--navy is a light colour at night). */
+.reptop{margin:var(--s2) 0 0;padding:var(--s4);border-radius:var(--r-m);background:var(--deep);color:var(--on-dark);box-shadow:var(--shadow)}
+.reptop h2{margin:0;font-size:var(--fs-h2);line-height:1.3;color:var(--on-dark)}
+.reptop p{margin:var(--s1) 0 0;line-height:1.45}
+.reptop h2.hide~p{margin-top:0}
+.reptop .btn{margin-top:var(--s4);background:var(--gold2);color:var(--deep)}
+.reptop button:focus-visible{outline-color:var(--on-dark)}
+.rql{list-style:none;margin:0;padding:0;overflow:hidden;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.rql li+li{border-top:1px solid var(--line)}
+.rql button{display:flex;align-items:center;gap:var(--s3);width:100%;min-height:64px;padding:var(--s3) var(--s4);border:0;background:none;color:var(--text);font:inherit;font-size:var(--fs-body);line-height:1.35;text-align:left;cursor:pointer}
+.rql button:active{background:var(--soft)}
+.rql button:focus-visible{outline-offset:-3px}
+.rql .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.rql .t b{display:block;font-size:var(--fs-big);color:var(--navy)}
+.rql .t small{display:block;margin-top:2px;font-size:inherit;color:var(--muted)}
+.rql .t .act{color:var(--goldtext);font-weight:700}
+.rql>li>button>.i{width:20px;height:20px;color:var(--muted)}
+.dot{flex:none;display:grid;place-items:center;width:40px;height:40px;box-sizing:border-box;border:2px dotted currentColor;border-radius:50%}
+.dot .i{width:20px;height:20px}
+.dot.gold{color:var(--goldtext)}.dot.info{color:var(--info)}.dot.ok{color:var(--ok)}.dot.mut{color:var(--muted)}
+a.link{display:flex;align-items:center;justify-content:center;text-align:center}
+.rqno{margin:0 0 var(--s3);color:var(--muted)}
+.rqnow{padding:var(--s4);background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.rqnow.plain{padding:0;border:0;background:none;box-shadow:none}
+.rqnow h2{margin:0 0 var(--s2);font-size:var(--fs-h2);line-height:1.3;color:var(--navy)}
+.rqnow h3{margin:var(--s4) 0 0;font-size:var(--fs-big);color:var(--navy)}
+.rqnow>p{margin:var(--s2) 0 0;line-height:1.5;color:var(--text)}
+.rqnow>:first-child{margin-top:0}
+.rqnow p:not(.hint){font-size:inherit}
+.rqnow .namecmp{margin:var(--s3) 0}
+.rqnow .btn{margin-top:var(--s4)}
 
 /* Loader (ring and colours in theme.css) */
 #loader{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:50}
@@ -390,7 +454,6 @@ ul.plan li.yes::before{background:var(--ok)}ul.plan li.wait::before{background:v
 #pay-s2>.step:first-child,#pay-s3>.step:first-child{margin-top:8px}
 .bankwarn{margin-top:12px}
 #pay-next1,#pay-next2,#b-pay{margin-top:16px}
-#rep-another{margin-top:16px}
 /* Bigger writing (My details): the rule is shared, in theme.css. */
 
 /* 2.49.0: short rows that open with a tap (My details, the videos on Help) or go to another page (Your payments on Pay). */
@@ -533,7 +596,6 @@ small.code{font-weight:400;white-space:nowrap}
 .qcard .btn{margin-top:var(--s2)}
 .qcard .bsl.qsteps{max-width:none;margin:var(--s3) 0 var(--s2);padding:var(--s2) 0 0;border-top:1px solid var(--line)}
 /* 2.116.0: the muted candle beside the first request on Report a death */
-.trk .th.cdl{display:flex;align-items:center;gap:var(--s3)}.trk .th.cdl .beadsvg{flex:none;width:44px;height:44px}
 .qown{margin:0 0 var(--s4)}
 .qown p{margin:0 0 var(--s2)}
 .qown .st{font-size:var(--fs-body);font-weight:600;box-shadow:none}

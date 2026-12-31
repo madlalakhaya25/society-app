@@ -172,6 +172,17 @@ async function laptopBack(make) {
   await go(s, 'home');
   // 2.55.14: Report a death is one step per screen too. Back (the phone's, and the Back button at the top) goes to the step before
   // with the person still chosen, then to Your requests, then Home; there is no second Back link at the bottom.
+  // 2.125.0: one request, and one person in My Family, each have a place of their own: Back (the phone's and the page's) closes only that.
+  const focus = () => s.evaluate(() => (document.activeElement && (document.activeElement.dataset.rq || document.activeElement.dataset.fp)) || '');
+  await go(s, 'report'); await seen(s, '#rep-mine:not(.hide)'); const rq = await s.getAttribute('#rep-mine [data-rq] >> nth=0', 'data-rq'); await s.click('#rep-mine [data-rq] >> nth=0');
+  ok(await seen(s, '#rep-req:not(.hide)') && !(await s.isVisible('#rep-mine')), 'member: a tap on a request opens it');
+  await s.goBack(); ok(await seen(s, '#rep-mine:not(.hide)') && await focus() === rq, "member: the phone's Back button goes to the list, on the same request");
+  await s.click('#rep-mine [data-rq] >> nth=0'); await seen(s, '#rep-req:not(.hide)'); await s.click('#v-report .backtop'); ok(await seen(s, '#rep-mine:not(.hide)'), 'member: the Back button at the top of a request goes to the list');
+  await go(s, 'home'); await go(s, 'family'); await seen(s, '#v-family:not(.hide)'); await s.click('#fam-list [data-fp] >> nth=0');
+  ok(await seen(s, '#fam-one[open]'), 'member: a tap on a person opens their card'); await s.keyboard.press('Escape');
+  await s.waitForTimeout(300); ok(!(await s.isVisible('#fam-one')) && await s.isVisible('#v-family') && await focus() === 'main', 'member: Escape closes it and the focus is on the circle again');
+  await s.click('#fam-list [data-fp] >> nth=0'); await seen(s, '#fam-one[open]'); await s.goBack(); await s.waitForTimeout(300); ok(!(await s.isVisible('#fam-one')) && await s.isVisible('#v-family'), "member: the phone's Back button closes only the card");
+  await go(s, 'home');
   await go(s, 'report'); await seen(s, '#v-report:not(.hide)');
   if (await s.isVisible('#rep-another')) { await s.click('#rep-another'); ok(!(await s.isVisible('#rep-mine')), 'member: Your requests are hidden while the form is open'); }
   await seen(s, '#rep-s1:not(.hide)');

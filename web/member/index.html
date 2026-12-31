@@ -194,27 +194,29 @@
 
 <!-- My family -->
 <section class="card hide" id="v-family">
-  <h1 tabindex="-1">Your family</h1>
+  <!-- 2.125.0: beaded circles in groups (app.js paintFamily, familymap.js); a tap on somebody opens #fam-one -->
+  <h1 tabindex="-1">My Family</h1>
   <p class="famcount hide" id="fam-count"></p>
   <div class="st paused hide" id="fam-hold"></div>
-  <ul class="people" id="fam-list"></ul>
+  <button class="btn btn2 hide" type="button" id="fam-jump">Add Someone</button>
+  <div id="fam-list"></div>
   <div class="hide" id="fam-open">
-    <h2 class="sech">Add your family</h2>
+    <h2 class="famh" id="fam-add" tabindex="-1">Add Your Family</h2>
     <p class="hint" id="fam-open-h">Add your next of kin and the people you want supported (14 people at most). People already on your list stay on it.</p>
     <div class="msg warn hide" id="fam-once">You can save your family list only once, so add everyone now. After that, only an admin can add or change people.</div>
     <p class="hint">Type the names exactly as on their ID or birth certificate: all first names and the surname. Support later needs these names to match.</p>
     <datalist id="rels"><option>Spouse</option><option>Son</option><option>Daughter</option><option>Mother</option><option>Father</option><option>Brother</option><option>Sister</option><option>Grandchild</option><option>Grandmother</option><option>Grandfather</option><option>Aunt</option><option>Uncle</option><option>Niece</option><option>Nephew</option><option>Cousin</option><option>Mother-in-law</option><option>Father-in-law</option></datalist>
     <div id="fam-rows"></div>
-    <button class="link" type="button" id="fam-more">+ Add another person</button>
+    <button class="link" type="button" id="fam-more">+ Add Another Person</button>
     <label class="check"><input type="checkbox" id="fam-ok"><span>I confirm that this information is true, and that I told these people I am giving their details to the society.</span></label>
     <div class="msg err" id="e-fam" role="alert"></div>
     <div class="msg warn" id="fam-sure" role="status"></div>
-    <button class="btn" type="button" id="b-fam">Save my family list</button>
+    <button class="btn" type="button" id="b-fam">Save My Family List</button>
   </div>
   <p class="hint hide" id="fam-locknote"></p>
-  <div class="hide" id="fam-locked"><h2 class="sech" id="fam-locked-h">Your family list is saved</h2><p class="hint">To add or change someone, please speak to an admin. They will do it for you.</p><a class="btn btn2 hide" id="fam-wa" href="#" target="_blank" rel="noopener">WhatsApp an admin</a></div>
+  <div class="hide" id="fam-locked"><h2 class="famh hide" id="fam-locked-h">Family Lists Are Closed</h2><p class="hint">To add or change someone, please speak to an admin. They will do it for you.</p><a class="btn btn2 hide" id="fam-wa" href="#" target="_blank" rel="noopener">Change My List</a></div>
   <div class="hide" id="fam-closed">
-    <h2 class="sech">Add someone</h2>
+    <h2 class="famh" id="fam-ask" tabindex="-1">Add Someone</h2>
     <p class="hint">Your list is saved. To add a person now, send them to the admins; a different admin checks and adds them. A spelling can be fixed only while the person is alive: speak to an admin.</p>
     <p class="hint">Type the names exactly as on their ID or birth certificate: all first names and the surname. Support later needs these names to match.</p>
     <div class="field"><label for="fr-n">Name (first names)</label><input id="fr-n" type="text"></div>
@@ -222,10 +224,12 @@
     <div class="field"><label for="fr-r">Relationship to you</label><input id="fr-r" type="text" list="rels"></div>
     <div class="msg err" id="e-fr" role="alert"></div>
     <div class="msg ok hide" id="fr-out" role="status"></div>
-    <button class="btn btn2" type="button" id="b-fr">Send to the admins</button>
+    <button class="btn btn2" type="button" id="b-fr">Send to the Admins</button>
   </div>
   <!-- 2.33.0: a text link, not a second big button: saving the list is this screen's one main action -->
-  <button class="link" type="button" data-go="report">Report a death</button>
+  <button class="link" type="button" data-go="report">Report a Death</button>
+  <!-- 2.125.0: one person, opened with a tap (app.js famOne): the phone's Back button, Escape, Close or a tap beside it closes it -->
+  <dialog class="onesheet" id="fam-one" aria-labelledby="fam-one-h"><div class="os" id="fam-one-in"></div></dialog>
 </section>
 
 <!-- Pay -->
@@ -370,13 +374,14 @@
 
 <!-- Report a death, in three steps -->
 <section class="card hide" id="v-report">
-  <h1 tabindex="-1">Report a death</h1>
+  <h1 tabindex="-1" id="rep-h">Report a Death</h1>
+  <!-- 2.125.0: a member with earlier requests sees this card first (its button opens the form), then one line for each request, and a tap
+       opens that request (#rep-req). While support is closed for them the reason stands in the card, with no button. -->
+  <div class="reptop hide" id="rep-top"><h2 id="rep-kind">We are here to help</h2><p id="rep-say">Tell us who passed away. An admin will phone you.</p><p class="hide" id="rep-block"></p><button class="btn" type="button" id="rep-another">Report a Death</button></div>
   <div class="hide" id="rep-mine" aria-live="polite"></div>
-  <div class="msg note hide" id="rep-block"></div>
-  <!-- 2.33.0: a member who already has requests sees them first, then this button opens the form -->
-  <button class="btn btn2 hide" type="button" id="rep-another">Report another death</button>
+  <div class="hide" id="rep-req"></div>
+  <div class="hide" id="rep-help"><a class="link hide" id="rep-wa" href="#" target="_blank" rel="noopener">WhatsApp an Admin</a></div>
   <div id="rep-form">
-    <h2 class="sech hide" id="rep-newh">Report a new death</h2>
     <div class="stepper" id="rep-bar" aria-hidden="true"><i></i><i></i><i></i></div>
     <p class="prog" id="rep-step" aria-live="polite"></p>
     <div id="rep-s1">
@@ -387,7 +392,7 @@
       <button class="btn" type="button" id="rep-next1">Next</button>
     </div>
     <div id="rep-s2" class="hide">
-      <h2 class="step">Date and death certificate</h2>
+      <h2 class="step">Date and Death Certificate</h2>
       <fieldset class="field" style="border:0;padding:0;margin-inline:0">
         <legend class="lbl">Date of death</legend>
         <div class="row">
@@ -422,7 +427,7 @@
       <button class="btn" type="button" id="rep-next2">Next</button>
     </div>
     <div id="rep-s3" class="hide">
-      <h2 class="step">Check and send</h2>
+      <h2 class="step">Check and Send</h2>
       <dl class="kv" id="rep-sum"></dl>
       <div class="field"><label for="rep-name">Your full name</label><input id="rep-name" type="text" autocomplete="name"></div>
       <div class="field"><label for="rep-cell">Your cellphone number</label><p class="hint" id="rep-cell-h">An admin will phone you on this number.</p><input id="rep-cell" type="tel" inputmode="tel" autocomplete="tel-national" aria-describedby="rep-cell-h"></div>
@@ -442,7 +447,7 @@
       </details>
       <label class="check"><input type="checkbox" id="rep-ok"><span>I confirm that this information is true.</span></label>
       <div class="msg err" id="e-report" role="alert"></div>
-      <button class="btn" type="button" id="b-report">Send request</button>
+      <button class="btn" type="button" id="b-report">Send Request</button>
     </div>
   </div>
 </section>

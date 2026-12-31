@@ -626,7 +626,7 @@ function audit() {
   if (ps1.step !== stepSaid(1) || ps1.side !== wide || ps1.s2 || ps1.s3 || !ps1.warn || ps2.step !== stepSaid(2) || ps2.s1 !== wide || !ps2.s2 || ps2.s3 || ps3.step !== stepSaid(3) || !ps3.s3 || !ps3.send) { famBad = true; console.log('PAY STEPS (2.35.0; 2.99.0 side by side from 1100px): expected step 1 with the bank warning, then 2, then 3 with Send, never a later step before Next; got ' + JSON.stringify({ ps1, ps2, ps3 })); }
   await go(s, 'home');
   // Report a death, steps 2 and 3 (a person, a date and a certificate filled in). 2.33.0: BP-0101 has requests, so the form opens
-  // with "Report another death" under Your requests.
+  // with the button in the card above Your Requests.
   await go(s, 'report'); await s.waitForTimeout(700);
   await s.click('#rep-another'); await s.waitForTimeout(300); await shot(s, 'm-report-another');
   await s.click('#rep-people .choice:not(:has(input[disabled]))'); await s.click('#rep-next1'); await s.click('#v-report .choice:has(input[value="yesterday"])');
@@ -640,16 +640,23 @@ function audit() {
   await s.evaluate(() => { const d = document.getElementById('bank-fold'); if (d) d.open = true; }); await shot(s, 'm-report-3-letter'); await go(s, 'home');
   // Report a death shows the member's own requests with their steps (2.11.0); Pay shows "Your payments" under the steps.
   await go(s, 'report'); await s.waitForTimeout(700);
-  const reqs = await s.evaluate(() => ({ cards: document.querySelectorAll('#rep-mine .trk').length, steps: document.querySelectorAll('#rep-mine .trk .steps li').length, newh: !document.getElementById('rep-newh').classList.contains('hide'),
-    another: !document.getElementById('rep-another').classList.contains('hide'), form: !document.getElementById('rep-form').classList.contains('hide') }));
-  if (reqs.cards !== 4 || reqs.steps !== 12 || !reqs.newh || !reqs.another || reqs.form) { famBad = true; console.log('YOUR REQUESTS: expected 4 requests, 3 with 4 steps (none on the one not approved), "Report another death" and the form closed, got ' + JSON.stringify(reqs)); }
-  // 2.18.0: the request on a name hold: a gold label, Checked held, the gold box, both names, and the WhatsApp button.
-  const hq = await s.evaluate(() => ({ chip: !!document.querySelector('#rep-mine .trk .chip.warn'), held: document.querySelectorAll('#rep-mine .steps li.held').length, box: !!document.querySelector('#rep-mine .msg.warn.heldmsg'),
-    names: document.querySelectorAll('#rep-mine .namecmp p').length, wa: !!document.getElementById('rqwa-C-0010') }));
-  if (!hq.chip || hq.held !== 1 || !hq.box || hq.names !== 2 || !hq.wa) { famBad = true; console.log('NAME HOLD (member): expected the gold label, Checked held, the gold box, both names and WhatsApp, got ' + JSON.stringify(hq)); }
+  // 2.125.0: a card with one button, one line for each request (the one that asks something first, by a sign and by words), no form.
+  const reqs = await s.evaluate(() => ({ rows: [...document.querySelectorAll('#rep-mine .rql [data-rq]')].map((e) => e.dataset.rq).join(), act: [...document.querySelectorAll('#rep-mine .act')].map((e) => e.textContent).join('|'), signs: document.querySelectorAll('#rep-mine .rql .dot svg').length,
+    another: !document.getElementById('rep-another').classList.contains('hide') && !document.getElementById('rep-top').classList.contains('hide'), form: !document.getElementById('rep-form').classList.contains('hide') }));
+  if (reqs.rows !== 'C-0010,C-0008,C-0011,C-0004' || !/^Names being checked\. See what to do\.$/.test(reqs.act) || reqs.signs !== 4 || !reqs.another || reqs.form) { famBad = true; console.log('YOUR REQUESTS (2.125.0): expected the card with its button, 4 lines with a sign (the names being checked first, with "See what to do.") and the form closed, got ' + JSON.stringify(reqs)); }
+  // Each request on its own: 4 steps for the three with steps, none for the one not approved; the heading says who it is for.
+  const openReq = async (no) => { await s.click(`#rep-mine [data-rq="${no}"]`); await s.waitForTimeout(300); return s.evaluate((n) => ({ h: document.getElementById('rep-h').textContent, list: !document.getElementById('rep-mine').classList.contains('hide'), steps: document.querySelectorAll('#rep-req .steps li').length, held: document.querySelectorAll('#rep-req .steps li.held').length,
+    head: (document.querySelector('#rep-req .rqnow h2') || {}).textContent || '', names: document.querySelectorAll('#rep-req .namecmp p').length, wa: !!document.getElementById('rqwa-' + n) }), no); };
+  const toList = async () => { await s.click('#v-report .backtop'); await s.waitForTimeout(300); };
+  // 2.18.0: the request on a name hold: what is wrong, Checked held, both names, and the WhatsApp button.
+  const hq = await openReq('C-0010'); await shot(s, 'm-report-names');
+  if (hq.head !== 'The names do not match yet' || hq.held !== 1 || hq.steps !== 4 || hq.names !== 2 || !hq.wa || hq.list || !/Zodwa/.test(hq.h)) { famBad = true; console.log('NAME HOLD (member): expected what is wrong first, Checked held, both names and WhatsApp, got ' + JSON.stringify(hq)); }
+  await toList(); const app4 = await openReq('C-0008'); await toList(); const paid4 = await openReq('C-0004'); await shot(s, 'm-report-received'); await toList();
+  if (app4.steps !== 4 || paid4.steps !== 4 || !app4.wa || !paid4.wa) { famBad = true; console.log('YOUR REQUESTS: expected 4 steps and WhatsApp for the approved and the paid one, got ' + JSON.stringify({ app4, paid4 })); }
   // 2.94.0: not approved because of a hold: the navy bar, the timeline with its dates inside the box, and the WhatsApp button.
-  const hs = await s.evaluate(() => { const b = document.querySelector('#rep-mine .hbox'); return { bar: b ? b.querySelector('h3').textContent.trim() : '', red: !!b && b.classList.contains('bad'), wa: !!document.getElementById('rqwa-C-0011') }; });
-  if (hs.bar !== 'We could not approve this request' || hs.red || !hs.wa || (await lineBad(s, '#rep-mine'))) { famBad = true; console.log('HOLD (member, 2.94.0): expected the navy bar, one timeline that fits and WhatsApp, got ' + JSON.stringify(hs)); }
+  const rj = await openReq('C-0011');
+  const hs = await s.evaluate(() => { const b = document.querySelector('#rep-req .hbox'); return { bar: b ? b.querySelector('h3').textContent.trim() : '', red: !!b && b.classList.contains('bad'), wa: !!document.getElementById('rqwa-C-0011') }; });
+  if (hs.bar !== 'We could not approve this request' || hs.red || !hs.wa || rj.steps || (await lineBad(s, '#rep-req'))) { famBad = true; console.log('HOLD (member, 2.94.0): expected the navy bar, one timeline that fits and WhatsApp, got ' + JSON.stringify(hs)); }
   await shot(s, 'm-report-held');
   await go(s, 'pay'); await s.waitForTimeout(700);
   // 2.80.0: the newest payment (being checked here) is the bead screen with the hourglass.
@@ -747,7 +754,7 @@ function audit() {
   if (bud.sum !== 'Ask someone you trust to help' || !/what you owe/.test(bud.text) || /late/.test(bud.text) || !bud.btn || !bud.after) { famBad = true; console.log('BUDDY BEFORE A HOLD (2.74.0): expected the fold under the money card with "what you owe" and Make my link, got ' + JSON.stringify(bud)); }
   await oc.waitForTimeout(200); await shot(oc, 'm-home-owes-buddy');
   // 2.97.0: what is wrong, why and what to do (made up; a page of its own, and the fixture is put back after). Your payments: a slip we
-  // could not read, with the steps and one button. My family: the bar of a wait. Then no signal: the calm card with Try again, never a
+  // could not read, with the steps and one button. My Family: the bar of a wait, on the person's own card. Then no signal: the calm card with Try again, never a
   // red box, and on Home the payment kept on this phone with Try now.
   { const fxs = require('./fixture.cjs'), D = (ms) => ({ $date: new Date(ms).toISOString() }), pn = `${fxs.P}/payments/P-0498`, mk = `${fxs.P}/members/BP-0102`, wasM = fxs.docs[mk], wasS = fxs.docs[fxs.P];
     fxs.docs[pn] = { no: 'P-0498', bp: 'BP-0102', member: 'Sipho Dlamini', items: ['L-0007'], amount: 75, paidOn: '2026-11-28', method: 'EFT / app', from: 'Sipho Dlamini', recordedBy: '', file: 'slips/x.jpg', checks: '', status: 'rejected', memberWhy: 'slip', receivedAt: D(Date.now() - 36e5) };
@@ -757,8 +764,15 @@ function audit() {
     await cs.goto(`${BASE}/member/index.html`); await cs.waitForTimeout(1200);
     await go(cs, 'history'); await cs.waitForTimeout(600); await shot(cs, 'm-pay-notaccepted');
     const na = await cs.evaluate(() => ({ stop: !!document.querySelector('#hist-new .hbox.warn'), steps: document.querySelectorAll('#hist-new .hsteps li').length, go: !!document.querySelector('#hist-new button[data-go="pay"]') }));
-    await go(cs, 'family'); await cs.waitForTimeout(600); await shot(cs, 'm-family-wait');
-    const wt = await cs.evaluate(() => ({ bars: document.querySelectorAll('#fam-list .hwait [role="img"]').length, said: document.querySelectorAll('#fam-list .hwait .hl-t span').length }));
+    // 2.125.0: something late keeps every circle grey, never "Supported"; all paid, the one who waits says from when, and a tap shows the bar.
+    await go(cs, 'family'); await cs.waitForTimeout(600); await shot(cs, 'm-family-off');
+    const off = await cs.evaluate(() => ({ on: document.querySelectorAll('#fam-list .fp.on').length, off: document.querySelectorAll('#fam-list .fp.off svg').length, why: document.getElementById('fam-hold').textContent }));
+    const lateM = fxs.docs[mk]; fxs.docs[mk] = { ...lateM, calls: { 'L-0007': 'paid' }, holds: [], onHold: null };
+    await cs.reload(); await cs.waitForTimeout(1200); await go(cs, 'family'); await cs.waitForTimeout(600); await shot(cs, 'm-family-wait');
+    const from = await cs.evaluate(() => (document.querySelector('#fam-list .fp.wait') || {}).innerText || ''); await cs.click('#fam-list .fp.wait'); await cs.waitForTimeout(300); await shot(cs, 'm-family-person');
+    const wt = await cs.evaluate(() => ({ bars: document.querySelectorAll('#fam-one[open] .hwait [role="img"]').length, said: document.querySelectorAll('#fam-one[open] .hwait .hl-t span').length }));
+    if (off.on || off.off < 3 || !off.why || !/From \d/.test(from)) { famBad = true; console.log('MY FAMILY (2.125.0): expected no green circle and a reason while something is late, and "From <day>" under who waits, got ' + JSON.stringify({ off, from })); }
+    await cs.keyboard.press('Escape'); await cs.waitForTimeout(200); fxs.docs[mk] = lateM; await cs.reload(); await cs.waitForTimeout(1200);
     await cs.route('http://127.0.0.1:54321/**', (r) => r.abort());
     await go(cs, 'history'); await cs.waitForTimeout(800); await shot(cs, 'm-nosignal');
     const ns = await cs.evaluate(() => ({ card: document.querySelectorAll('#hist-list .failc').length, btn: !!document.querySelector('#hist-list [data-fail="again"]'), red: document.querySelectorAll('#hist-list .msg.err').length }));

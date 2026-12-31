@@ -23,7 +23,7 @@ test('Report a death: each step is a history entry, so Back (top and phone) goes
   assert.match(go, /if \(push && !POPPING\) stepPush\(\{ v: 'report', rs: n \}\);/);
   // popstate: while Report a death is on screen, a Report entry only changes the step (nothing typed is lost).
   const pop = app.slice(app.indexOf("window.addEventListener('popstate'"), app.indexOf('function fail('));
-  assert.match(pop, /if \(st\.v === 'report' && !\$\('v-report'\)\.classList\.contains\('hide'\)\) \{ repBack\(repStepOf\(st\)\); return; \}/);
+  assert.match(pop, /if \(st\.v === 'report' && !\$\('v-report'\)\.classList\.contains\('hide'\)\) \{ repBack\(repStepOf\(st\), st\.rq\); return; \}/);
   assert.ok(pop.indexOf('repBack(') < pop.indexOf('POPPING = true'));
   // Step 0 is the screen as it opened: Your requests when there are some, else step 1.
   assert.strictEqual(repStepOf({ v: 'report', rs: 2, d: 4 }), 2);
@@ -31,12 +31,17 @@ test('Report a death: each step is a history entry, so Back (top and phone) goes
   assert.strictEqual(repStepOf({ v: 'pay', ps: 2 }), 0);
   assert.strictEqual(repStepOf({ v: 'report', rs: 7 }), 0);
   assert.strictEqual(repStepOf(null), 0);
-  // A fresh Report draws step 1 without a history entry of its own; "Report another death" adds one.
+  // A fresh Report draws step 1 without a history entry of its own; the button in the card adds one.
   assert.match(fn('renderReport'), /repGo\(1, false\);/);
   assert.match(fn('renderReport'), /history\.state\.rs\) history\.replaceState/);
-  assert.match(app, /\$\('rep-another'\)\.onclick = \(\) => \{ REP_OPEN = true; repFormShown\(true\); repGo\(1\); \};/);
+  assert.match(app, /\$\('rep-another'\)\.onclick = \(\) => \{ REP_OPEN = true; REP_NO = ''; repFormShown\(true\); repGo\(1\); \};/);
   // One Back per page: the "Back" link at the bottom of the form is gone.
   assert.ok(!html.includes('id="rep-back"') && !app.includes("$('rep-back')"));
+  // 2.125.0: one request, and one person in My Family, have a history entry of their own; Back closes them and nothing else.
+  assert.match(fn('repReq'), /if \(push && !POPPING\) stepPush\(\{ v: 'report', rq: no \}\);/);
+  assert.match(fn('famOne'), /if \(push && !POPPING\) stepPush\(\{ v: 'family', fp \}\);/);
+  assert.match(pop, /famOne\(st\.fp, false\)/); assert.ok(pop.indexOf('famOne(') < pop.indexOf('POPPING = true'));
+  assert.match(app, /addEventListener\('cancel', \(ev\) => \{ ev\.preventDefault\(\); famBack\(\); \}\)/);
   // What was typed stays while the member moves between screens; a new member, a sent request or signing out starts it empty.
   const render = fn('renderReport');
   assert.match(render, /if \(REP_FOR !== ME\.bp\) \{\s*repForget\(\); REP_FOR = ME\.bp;/);
@@ -44,7 +49,7 @@ test('Report a death: each step is a history entry, so Back (top and phone) goes
   assert.match(app, /repForget\(\); \/\/ the next report starts empty/);
   assert.match(fn('dropSignIn'), /ownPhoneAsk\(null\); repForget\(\); clearPick\('pay'\);/);
   // The step is at the top: Your requests are hidden while the form is open.
-  assert.match(fn('repFormShown'), /\$\('rep-mine'\)\.classList\.toggle\('hide', !REP_LIST \|\| open\);/);
+  assert.match(fn('repFormShown'), /\$\('rep-mine'\)\.classList\.toggle\('hide', !REP_LIST \|\| open \|\| one\);/);
 });
 
 test('after "Payment received" or "Request received", Back goes to where the member was before (Home), not to the steps sent', () => {

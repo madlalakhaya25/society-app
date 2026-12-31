@@ -38,7 +38,7 @@ test('Help: WhatsApp an admin first, then each question folded, then the videos 
 test('the hold: the whole explanation on Home only; Pay and My family say it in one short line', () => {
   assert.match(fn('homeCard'), /statusNotes\(st, hold, w, paused, holdLine\(s\.payments\)\)/);
   assert.match(fn('renderPay'), /holdLine\(ACCT\.payments, true\)/);
-  assert.match(fn('renderFamily'), /holdLine\(\(ACCT && ACCT\.payments\) \|\| \[\], true\)/);
+  assert.match(fn('famHouse'), /holdLine\(\(ACCT && ACCT\.payments\) \|\| \[\], true\)/);
   const line = fn('holdLine');
   // Accurate: on hold until everything late is paid and checked (2.59.3), the 72-hour gap, and back from the day after (Monday, Friday).
   assert.ok(line.includes("t('Your family’s support is on hold until everything late is paid and checked. There is a 72-hour gap: if your payment reaches us on a Monday, support is back from Friday.')"));
@@ -94,12 +94,12 @@ test('Pay: no "who" line or extra notes; the date folded; the reference, the ban
 test('My family: no "who" line, no 30-day footer (each person keeps "Supported from"), Report a death is a text link', () => {
   const fam = section('v-family');
   assert.ok(!fam.includes('fam-who'));
-  assert.match(fam, /<button class="link" type="button" data-go="report">Report a death<\/button>/);
+  assert.match(fam, /<button class="link" type="button" data-go="report">Report a Death<\/button>/);
   assert.ok(!app.includes('New people are supported {days} days after they are added.'));
   assert.ok(app.includes("t('Supported from {date}'"));
 });
 
-test('Report a death: every step and check stays; the bank letter is folded; with requests, "Report another death" opens the form', () => {
+test('Report a death: every step and check stays; the bank letter is folded; with requests, the button in the card above them opens the form', () => {
   const rep = section('v-report');
   // The name check before the certificate (2.18.0), word for word, and its tick.
   assert.ok(rep.includes('<p class="nct">Check the certificate before you upload</p>'));
@@ -108,11 +108,14 @@ test('Report a death: every step and check stays; the bank letter is folded; wit
   for (const id of ['rep-s1', 'rep-s2', 'rep-s3', 'rep-namechk', 'rep-namesok', 'rep-ok', 'b-report', 'rep-wait']) assert.ok(rep.includes(`id="${id}"`), id);
   assert.match(rep, /<details class="small" id="bank-fold"><summary>Add a bank confirmation letter \(optional\)<\/summary>/);
   assert.ok(rep.indexOf('id="rep-cell"') < rep.indexOf('id="bank-fold"') && rep.indexOf('id="bank-fold"') < rep.indexOf('id="rep-ok"'));
-  assert.ok(rep.indexOf('id="rep-mine"') < rep.indexOf('id="rep-another"') && rep.indexOf('id="rep-another"') < rep.indexOf('id="rep-form"'));
-  assert.match(fn('paintMyRequests'), /repFormShown\(REP_OPEN \|\| !list\.length\);/);
-  assert.match(fn('repFormShown'), /const open = form && !REP_BLOCKED;/);
+  assert.ok(rep.indexOf('id="rep-another"') < rep.indexOf('id="rep-mine"') && rep.indexOf('id="rep-mine"') < rep.indexOf('id="rep-form"')); // 2.125.0: the button first
+  // The form is never there while support is closed or the joining fee is not paid: the card says why, with no button.
+  assert.match(fn('renderReport'), /\$\('rep-another'\)\.classList\.toggle\('hide', REP_BLOCKED\);/);
+  assert.match(fn('repFormShown'), /\$\('rep-top'\)\.classList\.toggle\('hide', open \|\| one \|\| !\(REP_LIST \|\| REP_BLOCKED\)\);/);
+  assert.match(fn('drawRequests'), /repFormShown\(REP_OPEN \|\| !list\.length\);/);
+  assert.match(fn('repFormShown'), /const open = form && !REP_BLOCKED, one = !open && !!REP_NO;/);
   // 2.55.14: Your requests are hidden while the form is open, so the step is at the top.
-  assert.match(fn('repFormShown'), /\$\('rep-mine'\)\.classList\.toggle\('hide', !REP_LIST \|\| open\);/);
+  assert.match(fn('repFormShown'), /\$\('rep-mine'\)\.classList\.toggle\('hide', !REP_LIST \|\| open \|\| one\);/);
 });
 
 test('2.49.0: My details is five short rows (the own beads since 2.123.0); Pay has one row for past payments; one Back per page and no repeated titles', () => {

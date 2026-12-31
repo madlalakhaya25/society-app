@@ -91,6 +91,6 @@ test('the member page uses the same rule, and its words outside t() are translat
   assert.strictEqual(firstListOf({ family: [] }), true);
   for (const code of ['zu', 'xh', 'st', 'tn']) {
     const d = (await import(`../../web/member/lang/${code}.js`)).default;
-    for (const s of [LISTS_CLOSED, 'Family lists are closed', 'Add your next of kin and the people you want supported (14 people at most).']) assert.ok(d[s], `${code}: ${s}`);
+    for (const s of [LISTS_CLOSED, 'Family Lists Are Closed', 'Add your next of kin and the people you want supported (14 people at most).']) assert.ok(d[s], `${code}: ${s}`);
   }
 });

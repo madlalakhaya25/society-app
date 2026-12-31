@@ -15,6 +15,8 @@ To do: these admin videos show the old pages, so record them again (the scripts 
 Money, dates and waiting come from the same functions as before. "Your own beads" is a row on My details. The quiet Home is unchanged.
 On hold, the payment that ends the hold ("Pay R75 first") is the first, filled button (**the owner's choice, 31 Dec 2026**). While everybody still waits, the day support is back is the later of the hold's and the wait's (`wayback.js notBefore`). To do: a first-language reader for the 15 new sentences, and these member
 videos show the old Home, so record them again: `m-signin`, `m-pay`, `m-family`, `m-report`, `m-buddy`, `m-hold`, `m-boost`, `m-one` (and their `s-` share copies).
+2.125.0 (**the owner's choice from drawings, 31 Dec 2026**; in progress, branch `memberpages`, not merged): Report a Death (a card, one line per request, each request on its own) and My Family (circles in groups, a tap opens the person).
+`familymap.js` groups, `reqlist.js` orders, `app.js famHouse` and Home's card share `standing`, so the two pages say the same. Pictures looked at. Still to do: a first-language reader for the new texts, and record `m-family`, `m-report` (and `s-family`, `s-report`) again: they show the old pages.
 2.122.2 (**asked for by the owner, 31 Dec 2026**): thank-yous on the member's Home (help given, early help back; a payment confirmed is in "Last payment" since 2.123.0) are told once and go when the member opens another page or leaves the app (`memberux.js newsShown`, `app.js newsOn`,
 kept on the phone as `bp-news`).
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the

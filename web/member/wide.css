@@ -148,9 +148,9 @@ body.in.quiet #v-home .tiles .tile,body.in.quiet #v-home #tile-pay{min-height:56
 #v-pay.side .wait .btn{background:var(--soft);color:var(--muted);border-color:var(--card-line)}
 #v-pay.side:not([data-at="1"]) #pay-next1,#v-pay.side[data-at="3"] #pay-next2{display:none}
 
-/* ---------- My family ---------- */
-@media (min-width:1100px){
-  #v-family{max-width:960px}
-  .people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-  .people li{margin:0}
-}
+/* ---------- My Family and Report a Death ---------- */
+/* 2.125.0: as many circles beside each other as there is room for; the person's own card in the middle of the screen */
+.fpg{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));padding:16px}
+.onesheet{inset:0;width:460px;height:fit-content;margin:auto;border-radius:var(--r-l)}
+.os{padding:24px}
+#rep-help .link{justify-content:flex-start}
