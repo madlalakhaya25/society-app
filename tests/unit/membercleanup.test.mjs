@@ -36,7 +36,7 @@ test('Help: WhatsApp an admin first, then each question folded, then the videos 
 });
 
 test('the hold: the whole explanation on Home only; Pay and My family say it in one short line', () => {
-  assert.match(fn('homeCard'), /const holdTxt = holdLine\(s\.payments\);/);
+  assert.match(fn('homeCard'), /statusNotes\(st, hold, w, paused, holdLine\(s\.payments\)\)/);
   assert.match(fn('renderPay'), /holdLine\(ACCT\.payments, true\)/);
   assert.match(fn('renderFamily'), /holdLine\(\(ACCT && ACCT\.payments\) \|\| \[\], true\)/);
   const line = fn('holdLine');
@@ -46,19 +46,19 @@ test('the hold: the whole explanation on Home only; Pay and My family say it in 
   for (const w of ['claim', 'payout', 'cover', 'covered', 'insurance', 'premium', 'fraud']) assert.doesNotMatch(line, new RegExp(`\\b${w}\\b`, 'i'), w);
 });
 
-test('Home: each amount once; one thing owed is one line with its date; no vague "Pay by the date" line; no fee row twice', () => {
-  const card = fn('homeCard');
+test('Home: each thing owed is one line with its amount and its date (2.123.0, the status list); no vague "Pay by the date" line; no fee row twice', () => {
+  const card = fn('homeCard'), line = fn('oweWords');
   assert.ok(!app.includes('Pay by the date so your family'), 'the line with no date is gone');
   assert.ok(!app.includes("t('R{amount} for the late {name} is due"), 'the countdown does not say the amount again');
-  // 2.35.0: one thing owed is still one line with its date (no amount: the big "You owe" says it); the date may go under it.
-  assert.match(card, /if \(one\) return `<div class="ln one"><span>\$\{esc\(what\)\}\$\{when \? `<span class="when">/);
-  assert.match(card, /`<div class="ln"><b>\$\{esc\(rand\(o\.amount\)\)\}<\/b>/);
-  assert.match(card, /const dated = cd \? cd\.id : s\.owed\[0\]\.no;/);
+  assert.match(card, /s\.owed\.map\(oweWords\)/, 'every one of them, none left out');
+  assert.match(line, /t\('R\{amount\} to pay by \{when\}', \{ amount, when \}\)/);
+  assert.match(line, /t\('R\{amount\} is late', \{ amount \}\), who, due && due < Date\.now\(\) \? oneLine\(dueWords\(due\)\) : ''/);
+  assert.match(line, /t\('You have until \{when\} for the late \{name\}\.'/, 'extra time (2.27.2)');
   // A contribution's due time comes in ms (streak.js dueFor), which msOf alone reads as no date: the date would go missing.
   assert.match(fn('dueWords'), /const d = typeof due === 'number' \? due : msOf\(due\);/);
   // 2.30.0 stays: "R70 already paid" and "R70 from your money paid ahead", once, with the line.
   // 2.55.6: the words are in partWords, shared with Pay, with what was sent and waits for a check.
-  assert.match(card, /partWords\(o\)/);
+  assert.match(line, /partWords\(o\)/);
   for (const x of ["t('R{n} already paid'", "t('R{n} sent, being checked'", "t('R{n} from your money paid ahead'"]) assert.ok(app.includes(x), x);
   assert.doesNotMatch(fn('checklist'), /fee/i, 'the joining fee is in the money card, not in the checklist too');
 });
@@ -115,9 +115,9 @@ test('Report a death: every step and check stays; the bank letter is folded; wit
   assert.match(fn('repFormShown'), /\$\('rep-mine'\)\.classList\.toggle\('hide', !REP_LIST \|\| open\);/);
 });
 
-test('2.49.0: My details is four short rows; Pay has one row for past payments; one Back per page and no repeated titles', () => {
+test('2.49.0: My details is five short rows (the own beads since 2.123.0); Pay has one row for past payments; one Back per page and no repeated titles', () => {
   const me = section('v-me');
-  assert.deepStrictEqual([...me.matchAll(/<(?:details|button) class="merow"/g)].length, 4);
+  assert.deepStrictEqual([...me.matchAll(/<(?:details|button) class="merow(?: hide)?"/g)].length, 5);
   for (const id of ['me-oldcode', 'me-newcode2', 'b-me-code', 'me-id', 'b-me-id', 'me-big', 'lookpick', 'signout']) assert.ok(me.includes(`id="${id}"`), id);
   assert.ok(!/<details[^>]*open/.test(me), 'the rows start closed');
   assert.match(fn('paymentsBox'), /data-go="history"/);

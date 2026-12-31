@@ -555,24 +555,27 @@ function audit() {
   const s = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok);
   await s.goto(`${BASE}/member/index.html`); await s.waitForTimeout(1200); await shot(s, 'm-home-in');
   // 2.11.0: "Sawubona, Thandi", one calm card when nothing is owed (BP-0101 has paid; a payment is being checked), and five tiles.
+  // 2.123.0: the card is the status list: a header and three rows, and nothing of the own beads on Home (they are on My details).
   const home = await s.evaluate(() => ({ h: document.getElementById('home-h').textContent, ok: !!document.querySelector('#acct #okcard'), owe: !!document.querySelector('#acct #owecard'),
-    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), big: ((document.querySelector('#okcard .big') || {}).textContent || '').trim(),
+    tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()), big: ((document.querySelector('#okcard .sc-h h2') || {}).textContent || '').trim(), rows: [...document.querySelectorAll('#okcard .sc-r .lb')].map((e) => e.textContent).join('|'), own: !!document.querySelector('#v-home #ownbeads'),
     beads: [...document.querySelectorAll('#v-home .tile .tic .bico')].filter((e) => e.getBoundingClientRect().width >= 30).length })); // 2.80.0: each tile's bead icon
-  if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || !/^All paid\./.test(home.big) || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details' || home.beads !== 5) { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the calm "All paid." card and five tiles, got ' + JSON.stringify(home)); }
+  if (home.h !== 'Sawubona, Thandi' || !home.ok || home.owe || !home.big || home.own || (!LANG_CODE && home.rows !== 'Contributions|Family support|Last payment') || home.tiles.join('|') !== 'Pay|My family|Report a death|Help|My details' || home.beads !== 5) { famBad = true; console.log('HOME: expected "Sawubona, Thandi", the calm status list with three rows, no own beads, and five tiles, got ' + JSON.stringify(home)); }
   // 2.112.0: the helper beads: the newest hangs from the string, older ones under it; no bead over another or outside the card.
+  await go(s, 'me'); await s.waitForTimeout(300); await s.evaluate(() => { document.getElementById('me-r-beads').open = true; }); await s.waitForTimeout(200);
   const hb = await s.evaluate(() => {
-    const card = document.querySelector('#acct #ownbeads'); if (!card) return null;
+    const card = document.querySelector('#me-r-beads:not(.hide) #ownbeads'); if (!card) return null;
     const c = card.getBoundingClientRect(), r = [...card.querySelectorAll('.ob')].map((e) => e.getBoundingClientRect());
     return { said: [...card.querySelectorAll('[data-edition]')].map((e) => e.getAttribute('aria-label').replace(/\u00a0/g, ' ')).join('|'), big: card.querySelectorAll('.obh').length, note: card.querySelector('.obnote').textContent.replace(/\u00a0/g, ' '),
       bad: r.some((x, i) => x.left < c.left || x.right > c.right || r.some((y, j) => j > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1)) };
   });
   if (!hb || hb.bad || hb.big !== 1 || (!LANG_CODE && (hb.said !== 'Helper bead, December 2026|Helper bead, November 2026|Helper bead, October 2026' || hb.note !== 'Helper bead, December 2026For the extra help you gave.'))) { famBad = true; console.log('HELPER BEADS (2.112.0): got ' + JSON.stringify(hb)); }
+  await go(s, 'home'); await s.waitForTimeout(300);
   // 2.120.1: a super admin viewing this member (read only) sees the same helper beads; giving from money paid ahead is refused in the page.
   const tokV = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0101', role: 'member', viewAs: 'owner@example.com', exp: Date.now() + 36e5 })).toString('base64url') + '.s';
   const va = await make(() => {});
   await va.goto(`${BASE}/member/index.html#viewas=${encodeURIComponent(tokV)}`); await va.waitForTimeout(1200); await shot(va, 'm-home-viewas');
   const use = await va.$('[data-boostuse]'); if (use) { await use.click(); await use.click(); await va.waitForTimeout(200); }
-  const vw = await va.evaluate(() => ({ bar: !document.getElementById('viewas').classList.contains('hide'), beads: document.querySelectorAll('#acct #ownbeads [data-edition]').length, err: (document.querySelector('#homeboost [role="alert"]:not(.hide)') || {}).textContent || '' }));
+  const vw = await va.evaluate(() => ({ bar: !document.getElementById('viewas').classList.contains('hide'), beads: document.querySelectorAll('#me-r-beads:not(.hide) [data-edition]').length, err: (document.querySelector('#homeboost [role="alert"]:not(.hide)') || {}).textContent || '' }));
   if (!vw.bar || vw.beads !== 3 || !/read only/.test(vw.err)) { famBad = true; console.log('VIEW AS A MEMBER (2.120.1): expected the bar, three helper beads and "read only" on giving, got ' + JSON.stringify(vw)); }
   // 2.70.0: the BP number as the bank reference: the card says it once, with a big Copy button and Got it (which hides it).
   const rt = await s.evaluate(() => ({ text: ((document.querySelector('#homeref .reftip p') || {}).textContent || '').trim(), copy: ((document.querySelector('#homeref .reftip .btn') || {}).textContent || '').trim(), ok: !!document.getElementById('reftip-ok') }));
@@ -708,7 +711,7 @@ function audit() {
   const tokH = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0105', role: 'member' })).toString('base64url') + '.s';
   const hm = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokH);
   await hm.goto(`${BASE}/member/index.html`); await hm.waitForTimeout(1200); await shot(hm, 'm-home-hold');
-  const holdLine = await hm.evaluate(() => (document.querySelector('#acct .st, #acct .owecard, #acct .okcard') || {}).textContent || '');
+  const holdLine = await hm.evaluate(() => (document.querySelector('#acct .scard') || {}).textContent || '');
   if (!/on hold/i.test(holdLine) || /fully active/i.test(holdLine)) { famBad = true; console.log('ON HOLD: the status line should say support is on hold, got ' + JSON.stringify(holdLine)); }
   // 2.74.0: on hold, the buddy link stays inside the three choices (I need help), not under the money card.
   if (await hm.$('#homebud details')) { famBad = true; console.log('BUDDY ON HOLD (2.74.0): the fold under the money card is only for a member not on hold'); }
@@ -718,7 +721,7 @@ function audit() {
   await qh.goto(`${BASE}/member/index.html`); await qh.waitForTimeout(1200); await shot(qh, 'm-home-quiet');
   const quiet = await qh.evaluate(() => ({ h: document.getElementById('home-h').textContent, rest: /Lala ngoxolo/.test(document.getElementById('acct').textContent),
     words: [...document.querySelectorAll('#acct .qcard h2')].map((e) => e.textContent), see: !!document.querySelector('#acct .qcard [data-go="report"]'),
-    cheer: !!document.querySelector('#acct #okcard, #acct #ownbeads, #acct #homeboost .card, #homeref .reftip'),
+    cheer: !!document.querySelector('#acct .scard, #me-r-beads:not(.hide), #acct #homeboost .card, #homeref .reftip'),
     beads: [...document.querySelectorAll('#v-home .beadsvg')].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getAttribute('class')).join(','), // 2.80.0: one candle only
     tiles: [...document.querySelectorAll('#v-home .tile')].filter((e) => e.offsetParent).map((e) => e.querySelector('.ti').innerText.trim()) }));
   if (!/^We are sorry for your loss, /.test(quiet.h) || !quiet.rest || !quiet.words.includes('Names being checked') || !quiet.see || quiet.cheer || quiet.beads !== 'beadsvg bico bi-candle-muted candle' || quiet.tiles.join('|') !== 'Pay|My family|Report another death|Help|My details') { famBad = true; console.log('QUIET HOME (2.79.0): expected the sorry greeting, "Lala ngoxolo", "Names being checked" with "See my request", nothing cheerful and "Report another death", got ' + JSON.stringify(quiet)); }
@@ -726,9 +729,9 @@ function audit() {
   const tok5 = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0108', role: 'member' })).toString('base64url') + '.s';
   const o = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tok5);
   await o.goto(`${BASE}/member/index.html`); await o.waitForTimeout(1200); await shot(o, 'm-home-owes');
-  if (await o.evaluate(() => !!document.querySelector('#acct #ownbeads'))) { famBad = true; console.log('HELPER BEADS (2.112.0): shown to a member who owes'); }
+  if (await o.evaluate(() => !!document.querySelector('#acct #ownbeads'))) { famBad = true; console.log('OWN BEADS (2.123.0): still on Home'); }
   // The one card says the total and each item (registration fee R65 and L-0007 R75), and the membership is paused; Pay stands out.
-  const owes = await o.evaluate(() => ({ big: (document.querySelector('#owecard .big') || {}).textContent, lines: document.querySelectorAll('#owecard .ln').length, btn: (document.querySelector('#owecard .btn') || {}).textContent, paused: /paused/.test((document.getElementById('owecard') || {}).textContent || ''), tile: !document.getElementById('tile-pay').classList.contains('hide') }));
+  const owes = await o.evaluate(() => ({ big: (document.querySelector('#owecard .sc-h h2') || {}).textContent, lines: document.querySelectorAll('#owecard .sc-r li:first-child .ln').length, btn: (document.querySelector('#owecard .btn') || {}).textContent, paused: /paused/.test((document.getElementById('owecard') || {}).textContent || ''), tile: !document.getElementById('tile-pay').classList.contains('hide') }));
   // 2.35.0: the big button is the way to Pay: no Pay tile as well while something is owed.
   if (owes.big !== 'You owe R140' || owes.lines !== 2 || owes.btn !== 'Pay R140 now' || !owes.paused || owes.tile) { famBad = true; console.log('OWE CARD: expected "You owe R140", 2 lines, "Pay R140 now", paused and no Pay tile, got ' + JSON.stringify(owes)); }
   // A member who only owes a contribution (BP-0102): 2.33.0: one line with its date and no amount (the amount is the big line and
@@ -736,8 +739,8 @@ function audit() {
   const tokC = 'e30.' + Buffer.from(JSON.stringify({ bp: 'BP-0102', role: 'member' })).toString('base64url') + '.s';
   const oc = await make((t) => { sessionStorage.setItem('memberToken', JSON.stringify(t)); }, tokC);
   await oc.goto(`${BASE}/member/index.html`); await oc.waitForTimeout(1200); await shot(oc, 'm-home-owes-call');
-  const one = await oc.evaluate(() => ({ lines: document.querySelectorAll('#owecard .ln').length, one: (document.querySelector('#owecard .ln.one') || {}).textContent || '', vague: /Pay by the date/.test((document.getElementById('owecard') || {}).textContent || '') }));
-  if (one.lines !== 1 || !/^For the late .+ · (was due|due) /.test(one.one) || /R\d/.test(one.one) || one.vague) { famBad = true; console.log('ONE THING OWED (2.33.0): expected one line "For the late … · due …" with no amount and no "Pay by the date", got ' + JSON.stringify(one)); }
+  const one = await oc.evaluate(() => ({ lines: document.querySelectorAll('#owecard .sc-r li:first-child .ln').length, one: ((document.querySelector('#owecard .sc-r .ln') || {}).innerText || '').replace(/\s+/g, ' ').trim(), vague: /Pay by the date/.test((document.getElementById('owecard') || {}).textContent || '') }));
+  if (one.lines !== 1 || !/^R75 (is late For the late .+ · was due |to pay by .+ For the late )/.test(one.one) || one.vague) { famBad = true; console.log('ONE THING OWED (2.33.0): expected one line "R75 is late" or "R75 to pay by …" with who it is for, and no "Pay by the date", got ' + JSON.stringify(one)); }
   // 2.74.0: owing but not on hold: "Ask someone you trust to help", folded right under the money card, with "what you owe" (never "late").
   const bud = await oc.evaluate(() => { const d = document.querySelector('#homebud details'); if (d) d.open = true; return { sum: d ? d.querySelector('summary').textContent : '', text: d ? d.textContent : '', btn: !!document.getElementById('pk-budgo'), after: !!document.querySelector('#owecard + #homebud') }; });
   if (bud.sum !== 'Ask someone you trust to help' || !/what you owe/.test(bud.text) || /late/.test(bud.text) || !bud.btn || !bud.after) { famBad = true; console.log('BUDDY BEFORE A HOLD (2.74.0): expected the fold under the money card with "what you owe" and Make my link, got ' + JSON.stringify(bud)); }

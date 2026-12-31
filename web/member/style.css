@@ -175,7 +175,6 @@ a.btn{text-decoration:none}
 /* Home: where you stand */
 .st{border-radius:var(--r-m);padding:16px;font-size:var(--fs-big);line-height:1.4;box-shadow:var(--shadow);margin:4px 0 8px;font-weight:700}
 .st b:first-child{display:block;font-size:var(--fs-h2);margin-bottom:2px}
-.st-pay{display:block;margin-top:var(--s3);padding-top:var(--s3);border-top:1px solid var(--card-line);font-weight:600;font-size:16px;color:var(--text)}
 .st.ok{background:linear-gradient(160deg,var(--ok-bg),var(--card));border:1px solid var(--ok);color:var(--ok)}
 .st.todo{background:linear-gradient(160deg,var(--goldtint),var(--card));border:1px solid var(--gold);color:var(--warn)}
 .st.wait{background:linear-gradient(160deg,var(--info-bg),var(--card));border:1px solid var(--blue);color:var(--navy)}
@@ -183,26 +182,28 @@ a.btn{text-decoration:none}
 .acct{margin:12px 0 8px}
 /* Signed in or not (2.11.0): renderAcct sets body.in. */
 body.in .only-out,body:not(.in) .only-in{display:none!important}
-/* The one status card on Home (2.11.0): what is owed, each item, one button; or a calm "all paid" card. */
-/* 2.14.0: "You owe" is a calm white card with a light-gold line (a muted blue line in Night sky), not an orange glow. */
-.owecard,.okcard{border-radius:var(--r-m);padding:16px;box-shadow:var(--shadow);margin:4px 0 16px}
-/* 2.35.0, Home layout A: when money is owed, one big card: "You owe", the amount big, who it is for, the date, and a big Pay button */
-.owecard{border:2px solid var(--owe-line);background:var(--card);padding:20px}
-.owecard .big,.okcard .big{margin:0 0 8px;font-weight:800;line-height:1.2;color:var(--navy)}
-.owecard .big{font-size:var(--fs-big);font-weight:700}
-.owecard .big .amt{display:block;margin-top:2px;font-size:calc(var(--fs-num) * 1.6);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
-.owecard .ln{display:flex;gap:12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--card-line);font-size:var(--fs-big);line-height:1.4;color:var(--text)}
-.owecard .ln b{flex:0 0 auto;min-width:48px;color:var(--navy)}
-.owecard .ln span{min-width:0;overflow-wrap:anywhere}
-.owecard .btn{width:100%;min-height:60px;margin:16px 0 0;font-size:var(--fs-h2)}
-.owecard .sm{margin:12px 0 0;font-size:var(--fs-body);line-height:1.4;color:var(--muted)}
-.owecard .st-pay{border-top:0;padding-top:0}
-.okcard{border:2px solid var(--ok);background:linear-gradient(160deg,var(--ok-bg),var(--card));color:var(--ok)}
-/* 2.35.0: nothing owed: the calm status of layout B, in big words ("All paid." on its own line) */
-.okcard .big{display:flex;gap:12px;align-items:flex-start;font-size:var(--fs-h1);line-height:1.25;color:var(--ok)}
-.okcard .big .i{width:32px;height:32px;margin-top:2px;flex-shrink:0}
-.okcard p{margin:8px 0 0;font-size:var(--fs-body);line-height:1.4;color:var(--text)}
-.okcard .st-pay{margin-top:var(--s2)}
+/* 2.123.0, the status list at the top of Home (app.js homeCard): a navy header with the most important thing, the bead line, three rows that
+   say how things stand now, and the Pay button inside the card. The header is --deep in every look (--navy is a light colour at night). */
+.scard{margin:4px 0 16px;overflow:hidden;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.sc-h{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--deep);color:var(--on-dark)}
+.sc-h h2{flex:1;min-width:0;margin:0;font-size:var(--fs-h2);font-weight:800;line-height:1.25;color:var(--on-dark);overflow-wrap:anywhere}
+.sc-h .bsign{flex:none;width:38px;height:38px;color:var(--gold2)}
+.scard .beadline{height:var(--bead-h);background:var(--bead)}
+.sc-r{list-style:none;margin:0;padding:0}
+.sc-r li{display:flex;gap:12px;align-items:flex-start;padding:12px 16px}
+.sc-r li+li{border-top:1px solid var(--line)}
+.sc-r .bsign{flex:none;width:30px;height:30px;margin-top:6px}
+.sc-r li>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.sc-r .lb{display:block;font-size:var(--fs-small);line-height:1.3;color:var(--muted)}
+.sc-r .ln{margin:0;line-height:1.3}
+.sc-r .ln+.ln{margin-top:8px}
+.sc-r .ln b{display:block;font-size:var(--fs-big);color:var(--text)}
+.sc-r .ln small{display:block;margin-top:2px;font-size:var(--fs-small);line-height:1.4;color:var(--muted)}
+.sc-r .ok .bsign{color:var(--ok)}.sc-r .wait .bsign{color:var(--info)}.sc-r .owe .bsign{color:var(--warn)}.sc-r .bad .bsign{color:var(--bad)}
+.sc-r .ln.red b{color:var(--bad-ink)}
+.scard>.sm{margin:0;padding:0 16px 12px;font-size:var(--fs-body);line-height:1.4;color:var(--text)}
+.beadline+.sm,.sc-r+.sm{border-top:1px solid var(--line);padding-top:12px}
+.sc-b{padding:4px 16px 16px}.sc-b .btn{width:100%;min-height:56px;margin:0;font-size:var(--fs-h2)}.sc-b .btn+.btn{margin-top:8px}
 .ar{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;padding:12px;margin:8px 0;font-size:var(--fs-big);background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-s)}
 .ar .ai{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%}
 .ar .ai .i{width:18px;height:18px;stroke-width:2.6}
@@ -395,11 +396,6 @@ ul.plan li.yes::before{background:var(--ok)}ul.plan li.wait::before{background:v
 .linkrow{display:flex;flex-wrap:wrap;gap:0 20px;margin:8px 0 4px}
 /* 2.33.0: Add to home screen sits under the tiles */
 #inst{margin:16px 0 0}
-/* 2.33.0: one thing owed is one line with its date and no amount (the amount is the big line) */
-.owecard .ln.one{display:block;border-top:0;padding:4px 0 0}
-.owecard .ln.one .when{display:block;color:var(--muted)}
-.owecard .ln.one .when::first-letter{text-transform:uppercase}
-.owecard .ln.one .sep{display:none}
 /* 2.33.0: the date on Pay is folded under "Paid today. Change"; the bank letter on Report a death too */
 #pay-datebox,#bank-fold{margin-top:8px}
 /* 2.35.0, Pay layout B: one step per screen with the progress bar of Report a death. Step 1: the amount big (said once), what it is
@@ -470,11 +466,11 @@ small.code{font-weight:400;white-space:nowrap}
 .pk-tabs button .i{flex:none;width:20px;height:20px;color:var(--muted);transition:transform .2s}
 .pk-tabs button[aria-expanded=true]{border:2px solid var(--fill)}.pk-tabs button[aria-expanded=true] .i{transform:rotate(90deg)}
 .pk-body{padding:8px 4px 16px}
-/* The way back (24 Dec 2026), Home while on hold: a string of beads from what is late to the day support is back (app.js wayCard) */
-.way{padding:20px 16px 16px}
-.way h2{margin:0;font-size:var(--fs-h1);line-height:1.25;color:var(--navy);text-wrap:balance}
-.way .lead{margin:4px 0 16px;font-size:var(--fs-big);line-height:1.4;color:var(--text)}
-.way .sm{margin:0 0 16px}
+/* The way back (24 Dec 2026), Home while on hold: a string of beads from what is late to the day support is back (app.js wayString), folded
+   under the status card since 2.123.0 */
+.way{margin:0;padding:0 16px;border-top:1px solid var(--line)}
+.way[open]{padding-bottom:16px}
+.way .string{margin-top:4px}
 .string{list-style:none;margin:0;padding:0}
 .string li{position:relative;display:flex;gap:12px;padding:0 0 16px}
 .string li::before{content:'';position:absolute;left:25px;top:0;bottom:0;width:3px;border-radius:2px;background:repeating-linear-gradient(var(--navy) 0 3px,var(--blue) 3px 6px)}
@@ -488,8 +484,6 @@ small.code{font-weight:400;white-space:nowrap}
 .string .tx{flex:1;min-width:0;padding-top:4px;overflow-wrap:anywhere}.string li.s .tx{padding-top:0;align-self:center}
 .string b{display:block;font-size:var(--fs-big);line-height:1.3;color:var(--navy)}
 .string .d{display:block;font-size:var(--fs-body);line-height:1.4;color:var(--muted)}.string .d::first-letter{text-transform:uppercase}
-.string .btns{position:relative;z-index:1;flex:1}
-.way .btns .btn{margin:0;min-height:52px}.way .btns .btn+.btn{margin-top:8px}
 /* four late or more: smaller beads, so the day is still near the top */
 .string.many li{padding-bottom:8px}.string.many .bd.open{width:44px;height:44px;margin:0 4px;font-size:var(--fs-small);border-width:3px}
 @media (prefers-reduced-motion:no-preference){.pk-body,.pick.said{animation:pkin .22s ease-out}@keyframes pkin{from{opacity:0;transform:translateY(6px)}}}
@@ -516,9 +510,8 @@ small.code{font-weight:400;white-space:nowrap}
 .jsteps b{color:var(--navy);font-size:var(--fs-big);line-height:1.25}
 .jsteps small{font-size:var(--fs-small);color:var(--muted)}
 
-/* 2.79.0: "Your own beads" under "All paid": one bead for each family helped, on a string that hangs in a curve */
-.ownbeads{background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow);padding:var(--s4) var(--s2);margin:0 0 var(--s4);text-align:center}
-.ownbeads h2{margin:0;font-size:var(--fs-h2)}
+/* 2.79.0: "Your own beads", on My details since 2.123.0: one bead for each family helped, on a string that hangs in a curve */
+.ownbeads{text-align:center}
 .ownbeads .muted{margin:2px 0 var(--s2);font-size:var(--fs-small)}
 .obrow{position:relative;display:flex;justify-content:space-around;align-items:flex-start;min-height:60px}
 .obrow>svg{position:absolute;left:0;top:14px;width:100%;height:40px;overflow:visible}
@@ -577,7 +570,7 @@ body.in.quiet #v-home .tiles .tile .ti{font-size:var(--fs-body);color:var(--navy
 .welcome .beadsvg.mark{width:64px;height:64px;margin:0 auto var(--s3)}
 .welcome h2{margin:0 0 var(--s2);color:var(--navy)}
 .welcome p{margin:var(--s2) 0 0}
-.okcard.backcard .big{display:block}
+
 #help-band{margin:0 0 var(--s4)}
 /* ---- warm look: start (2.91.6, "Warm hands"; the owner's decision of 26 Dec 2026: the warm look on both sites) ----
    The colours come from theme.css (warm paper, softer words, a gentler Night sky, the Evening look); the shared pieces (lighter
@@ -587,5 +580,5 @@ body.in.quiet #v-home .tiles .tile .ti{font-size:var(--fs-body);color:var(--navy
 :where(:root:not([data-look="clear"])) .btn2{border-color:var(--alt-line)}
 :where(:root:not([data-look="clear"])) .back{background:var(--soft);border-color:transparent}
 :where(:root:not([data-look="clear"])) .tile .ti{font-weight:750}
-:where(:root:not([data-look="clear"])) :is(.owecard .big,.okcard .big,.amt,.receipt){font-weight:750}
+:where(:root:not([data-look="clear"])) :is(.sc-h h2,.amt,.receipt){font-weight:750}
 /* ---- warm look: end ---- */

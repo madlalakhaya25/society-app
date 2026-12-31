@@ -93,16 +93,16 @@ test('the new Home lines are said with t() so they are translated', () => {
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
   // 2.33.0: the days left are said after the name of the one item that carries a date ("due Mon, 21 Dec (2 days left)"), no
   // longer in a sentence of their own with the amount again.
-  for (const s of ['due {date} ({n} days left)', 'due {date} (1 day left)', 'due today at {time}', 'You have until {when} for the late {name}.', 'Your own beads', 'You helped {n} families. Siyabonga.'])
+  for (const s of ['due {date} ({n} days left)', 'due {date} (1 day left)', 'due today at {time}', 'You have until {when} for the late {name}.', 'You helped {n} families. Siyabonga.'])
     assert.ok(app.includes(`t('${s}'`), s);
   assert.ok(!app.includes("t('R{amount} for the late {name} is due"), 'the old countdown sentence, with the amount a second time, is gone');
-  // 2.27.2: the extra time is said with its time of day ("Thu, 24 Dec, 15:00"); 2.33.0: only one item has a date, and never a
-  // "due" date for the one with extra time.
+  // 2.27.2: the extra time is said with its time of day ("Thu, 24 Dec, 15:00"); 2.123.0: every item has its date, and never a
+  // "to pay by" or "due" date for one with extra time.
   // 2.55.14: whenDay writes it with the day and month names in the member's language.
-  assert.match(app, /t\('You have until \{when\} for the late \{name\}\.', \{ when: whenDay\(cd\.until\), name: mask\(cd\.person\) \|\| cd\.id \}\)/);
-  assert.match(app, /const dated = cd \? cd\.id : s\.owed\[0\]\.no;/);
-  // 2.55.14: a row already late says "was due …" too (memberux.js rowDated).
-  assert.match(app, /const when = o\.no === dated \? \(extra \? '' : dueWords\(o\.due\)\) : rowDated\(\{ no: o\.no, dueMs: due \}, dated, Date\.now\(\)\) \? dueWords\(o\.due\) : '';/);
+  assert.match(app, /when = oneLine\(whenDay\(due\)\)/);
+  assert.match(app, /extra \? \[rand\(o\.amount\), t\('You have until \{when\} for the late \{name\}\.', \{ when, name \}\)/);
+  // 2.55.14: a row already late says "was due …" too.
+  assert.match(app, /late \? \[t\('R\{amount\} is late', \{ amount \}\), who, due && due < Date\.now\(\) \? oneLine\(dueWords\(due\)\) : ''\]/);
 });
 
 test('2.27.2: ticking a reminder again keeps the earlier one (before), so This week counts each reminder; 2.77.0: not twice on one day', async () => {

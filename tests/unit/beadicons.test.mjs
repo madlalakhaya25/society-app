@@ -107,7 +107,7 @@ test('"supported again" gives way to a payment being checked or held, or one not
   assert.strictEqual(paymentNews([], msOf, now), false);
   assert.strictEqual(paymentNews([{ status: 'confirmed', decidedAt: at }, { status: 'rejected', decidedAt: old }, { status: 'undone', undoneAt: old, decidedAt: at }], msOf, now), false);
   for (const p of [{ status: 'to-check' }, { status: 'to-check', held: true }, { status: 'rejected', decidedAt: at }, { status: 'undone', undoneAt: at, decidedAt: old }]) assert.strictEqual(paymentNews([p], msOf, now), true, JSON.stringify(p));
-  assert.match(read('member/app.js'), /!paymentNews\(s\.payments, msOf\) && backAgain\(ME, msOf\)/);
+  assert.match(read('member/app.js'), /!paymentNews\(s\.payments, msOf\) && !!backAgain\(ME, msOf\)/);
 });
 
 test('Bank vs app says "agree" only when nothing apart and nothing to fix', () => {

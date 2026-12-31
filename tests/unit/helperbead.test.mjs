@@ -82,13 +82,13 @@ test('the strings: it hangs from the last one with room beside it (two beads on 
   assert.ok(big + 4 * one <= 270 && most === 6 * one && most <= 270, `${big} ${one} ${most}`);
 });
 
-test('the page: only under "All paid", from the answer Home asks for already; never another member’s; the newest first', () => {
+test('the page: only in "Your own beads" on My details (2.123.0), from the answer Home asks for already; never another member’s; the newest first', () => {
   assert.match(app, /HELPER = \{ bp, months: BOOST\.beads \|\| \[\] \}/);
   assert.match(app, /const helperMonths = \(\) => \(ME && HELPER\.bp === ME\.bp \? HELPER\.months : \[\]\);/);
   assert.match(app, /months = \[\.\.\.helperMonths\(\)\]\.sort\(\)\.reverse\(\);/);
-  assert.match(app, /const ok = box\.querySelector\('#okcard:not\(\.backcard\)'\)/);
   assert.strictEqual((app.match(/helperSvg\(/g) || []).length, 1, 'drawn in one place only');
-  assert.strictEqual((app.match(/paintHelperBeads\(/g) || []).length, 2, 'its own definition, and Home');
+  const boost = app.slice(app.indexOf('function paintBoost('), app.indexOf('\n}\n', app.indexOf('function paintBoost(')));
+  assert.match(boost, /paintOwnBeads\(\);/, 'drawn again when that answer is there');
   assert.doesNotMatch(css.slice(css.indexOf('2.112.0: the helper bead'), css.indexOf('.ownbeads .obsum{')), /animation|transition/, 'no movement');
 });
 
