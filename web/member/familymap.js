@@ -26,12 +26,14 @@ export function groupOf(relationship) {
 /**
  * Everybody on the page, in groups: [{ group, people }], only groups with somebody in them. people: the main member first ({ id: 'main' }), then
  * the list as it is stored. In a group: the main member, then those still living, then those who passed away, each in the list's own order.
+ * one: everybody in one group, 'all'. After the next of kin took over, the list still says how people are related to the member who died.
  */
-export function familyGroups(people) {
+export function familyGroups(people, one = false) {
   const by = new Map(GROUPS.map((g) => [g, []]));
-  for (const p of people) by.get(p.id === 'main' ? 'you' : groupOf(p.relationship)).push(p);
+  if (one) by.set('all', []);
+  for (const p of people) by.get(one ? 'all' : p.id === 'main' ? 'you' : groupOf(p.relationship)).push(p);
   const place = (p) => (p.id === 'main' ? 0 : p.deceasedAt ? 2 : 1);
-  return GROUPS.map((group) => ({ group, people: by.get(group).map((p, i) => [p, i]).sort((a, b) => place(a[0]) - place(b[0]) || a[1] - b[1]).map(([p]) => p) })).filter((g) => g.people.length);
+  return [...by.keys()].map((group) => ({ group, people: by.get(group).map((p, i) => [p, i]).sort((a, b) => place(a[0]) - place(b[0]) || a[1] - b[1]).map(([p]) => p) })).filter((g) => g.people.length);
 }
 /** Is there a husband or wife in the first group, beside the main member? (The heading says it only then.) */
 export const withSpouse = (people) => people.some((p) => p.id !== 'main');
@@ -51,8 +53,12 @@ export function shortNames(people) {
   const shared = (f, w) => all.filter((x) => f(x).toLowerCase() === f(w).toLowerCase()).length > 1;
   return all.map((w) => (!shared(one, w) ? one(w) : !shared(two, w) ? two(w) : three(w)));
 }
+/** The number of the last death request for this person that was not approved ('' when there is none): the server keeps it when it clears requestNo. */
+export const toldNo = (p) => [p.rejectedNo, p.nameRejectedNo].filter(Boolean).map(String).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).pop() || '';
 /**
  * What one circle says, never "supported" for somebody who is not supported today: 'died'; 'asked' (a death request was made for them);
+ * 'told' (a death was reported for them and the request was not approved: neither supported nor passed away is said, because the page cannot
+ * know which is true); 'load' (house.known false: the account is not here yet, so only their own wait is known);
  * 'off' (nobody on this membership is supported today: a hold, a pause, the joining fee, something late); 'wait' (their own wait, or the 72 hours after a hold, is not over)
  * or 'on'. house: { off: that, from: the day support is back after a hold or '' }; from: the day this person's own wait ends, or ''.
  * Returns { say, from }: with 'wait', the day they are supported from: the later of the two.
@@ -60,6 +66,8 @@ export function shortNames(people) {
 export function personSays(p, house, from) {
   if (p.deceasedAt) return { say: 'died', from: '' };
   if (p.requestNo) return { say: 'asked', from: '' };
+  if (toldNo(p)) return { say: 'told', from: '' };
+  if (house.known === false) return { say: 'load', from: from || '' };
   if (house.off) return { say: 'off', from: from || '' };
   const day = [from, house.from].filter(Boolean).sort().pop() || '';
   return day ? { say: 'wait', from: day } : { say: 'on', from: '' };

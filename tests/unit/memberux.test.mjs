@@ -34,7 +34,8 @@ test('Report a death: each step is a history entry, so Back (top and phone) goes
   // A fresh Report draws step 1 without a history entry of its own; the button in the card adds one.
   assert.match(fn('renderReport'), /repGo\(1, false\);/);
   assert.match(fn('renderReport'), /history\.state\.rs\) history\.replaceState/);
-  assert.match(app, /\$\('rep-another'\)\.onclick = \(\) => \{ REP_OPEN = true; REP_NO = ''; repFormShown\(true\); repGo\(1\); \};/);
+  assert.match(app, /const repForm = \(\) => \{ REP_OPEN = true; REP_NO = ''; repFormShown\(true\); repGo\(1\); \};\n\$\('rep-another'\)\.onclick = repForm;/);
+  assert.match(app, /closest\('\[data-again\]'\)\) repForm\(\);/); // and from a request not accepted for the names
   // One Back per page: the "Back" link at the bottom of the form is gone.
   assert.ok(!html.includes('id="rep-back"') && !app.includes("$('rep-back')"));
   // 2.125.0: one request, and one person in My Family, have a history entry of their own; Back closes them and nothing else.
@@ -90,7 +91,7 @@ test('Pay\'s big line: "You owe R75", "Pay R100" with the parts, "Help R20" when
   assert.strictEqual(helpButton(false), 'give');
   assert.strictEqual(helpButton(true), 'add');
   assert.match(fn('paintBoost'), /helpButton\(HOME_OWES\) === 'give' \? t\('Give R\{amount\}', \{ amount: num\(a\.amount\) \}\) : t\('Add it to a payment'\)/);
-  assert.match(fn('renderAcct'), /HOME_OWES = s\.owed\.length > 0;/);
+  assert.match(fn('drawAcct'), /HOME_OWES = s\.owed\.length > 0;/);
   const top = fn('payTop');
   assert.match(top, /boostTicked\(\)\.map\(\(a\) => row\(a\.amount, t\('Help to finish for the late \{name\}', \{ name: lateName\(a\.person\) \}\)\)\)/); // 2.62.0: a row for each family
   assert.match(top, /t\('The boost pot'\)/);
@@ -201,7 +202,7 @@ test('dates in the member\'s language, Home drawn once the language is loaded, M
   assert.strictEqual(dateWords('Sun, 27 Dec', () => ''), 'Sun, 27 Dec', 'a missing name stays English');
   assert.match(app, /const shortDay = \(v\) => \(v \? inLang\(fmtDay\(v, 'en-ZA'\)\) : ''\);/);
   assert.ok(!app.includes('locale()'), 'no date is written with the phone\'s own language list');
-  assert.match(fn('renderAcct'), /await LANG_READY;/);
+  assert.match(fn('drawAcct'), /await LANG_READY;/);
   assert.match(fn('needMember'), /await LANG_READY;/);
   assert.strictEqual((app.match(/LANGS\.map\(\(\[c, n\]\) =>/g) || []).length, 1, 'the language is set up once');
   assert.match(fn('mePill'), /icon\('user'\)/);

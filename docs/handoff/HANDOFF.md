@@ -6,8 +6,8 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **31 Dec 2026**. Live: **2.123.0** (the status list) from 31 December 2026; the same day 2.122.2 (thank-yous told once), 2.122.1 (faster admin pages) and 2.122.0 (below). In progress: 2.124.0 (next line).
-2.124.0 (**the owner's choice from drawings, 31 Dec 2026**; PR 428 open, not merged): the admin site's Find and member page. `members.js` draws them, `memberstate.js` chooses every word and row (pure, tested), `adminroster.js partOf`
+Last updated: **31 Dec 2026**. Live: **2.124.0** (the new Find) from 31 December 2026; the same day 2.123.0 (the status list), 2.122.2 (thank-yous told once), 2.122.1 (faster admin pages) and 2.122.0 (below). In progress: 2.125.0 (below).
+2.124.0 (**the owner's choice from drawings, 31 Dec 2026**; PR 428): the admin site's Find and member page. `members.js` draws them, `memberstate.js` chooses every word and row (pure, tested), `adminroster.js partOf`
 groups a search before it is cut at 60 (keep the two the same; a test checks it). The status card's look (`.scard`, `.sc-*`) is now in `theme.css`, shared by both sites. What was in "More for this member" is in the More tab.
 After a review: Family Support says "On" only when `adminOwed` has answered (its new `holdNext` is the hold check's own rule, `rules.holdNext`), and late answers stay in their own member's page (`lateanswers.test.mjs`).
 To do: these admin videos show the old pages, so record them again (the scripts are already changed): `a-find`, `a-left`, `a-extra`, `a-restore`, `a-kin`.
@@ -15,7 +15,7 @@ To do: these admin videos show the old pages, so record them again (the scripts 
 Money, dates and waiting come from the same functions as before. "Your own beads" is a row on My details. The quiet Home is unchanged.
 On hold, the payment that ends the hold ("Pay R75 first") is the first, filled button (**the owner's choice, 31 Dec 2026**). While everybody still waits, the day support is back is the later of the hold's and the wait's (`wayback.js notBefore`). To do: a first-language reader for the 15 new sentences, and these member
 videos show the old Home, so record them again: `m-signin`, `m-pay`, `m-family`, `m-report`, `m-buddy`, `m-hold`, `m-boost`, `m-one` (and their `s-` share copies).
-2.125.0 (**the owner's choice from drawings, 31 Dec 2026**; in progress, branch `memberpages`, not merged): Report a Death (a card, one line per request, each request on its own) and My Family (circles in groups, a tap opens the person).
+2.125.0 (**the owner's choice from drawings, 31 Dec 2026**; built and reviewed, goes live after 2.124.0): Report a Death (a card, one line per request, each request on its own) and My Family (circles in groups, a tap opens the person).
 `familymap.js` groups, `reqlist.js` orders, `app.js famHouse` and Home's card share `standing`, so the two pages say the same. Pictures looked at. Still to do: a first-language reader for the new texts, and record `m-family`, `m-report` (and `s-family`, `s-report`) again: they show the old pages.
 2.122.2 (**asked for by the owner, 31 Dec 2026**): thank-yous on the member's Home (help given, early help back; a payment confirmed is in "Last payment" since 2.123.0) are told once and go when the member opens another page or leaves the app (`memberux.js newsShown`, `app.js newsOn`,
 kept on the phone as `bp-news`).

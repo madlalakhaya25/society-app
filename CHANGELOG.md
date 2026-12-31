@@ -15,12 +15,18 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **My Family**: everybody is a beaded circle with their initials, first name and relation, in groups (You and Your Husband or Wife, Children, Parents, Brothers and Sisters, Grandchildren, Grandparents, Other Family). Somebody still waiting
   has a small clock and "From 2 Jan". While the family's support is off (a hold, a late contribution, the joining fee, the waiting list) no circle is green, and one line at the top says why.
 - **One person**: a tap opens a card with the name, the relation, whether they are supported or from when and why, and **Something Is Wrong Here** (WhatsApp to an admin with the BP number). Back, Escape, Close and a tap beside it close it.
+- Somebody whose death was reported but not approved is grey with the request's number: neither supported nor passed away is said. After the next of kin took over, everybody is in one group, **Family List**: the relations on the list are to the member who died.
+- My Family opened first (signing in straight to it) reads the account itself. While it loads nobody is called supported; when it cannot be read, one line says so with **Try Again**.
+- A request not accepted because of the names has a **Report a Death** button, unless that person was reported again already.
 - **Add Someone** at the top goes to the form when the list can be added to. A locked list has **Change My List**, as before to an admin on WhatsApp.
 - Headings and buttons on these two pages use capitals in English ("Your Requests"); sentences stay as they were.
 
 ### Added
 - `web/member/familymap.js` (who stands in which group; an unknown or empty relation goes to Other Family, so nobody can drop off the page) and `web/member/reqlist.js` (the order and sign of each request), with unit tests.
   The new sentences in isiZulu, isiXhosa, Sesotho and Setswana are drafts for a first-language reader.
+
+### Fixed
+- Short month names: Sesotho June was "Jan" (read as January) and is "Phupj", July "Phupu", November "Pud"; isiZulu April "Eph". Setswana says "tlhokafetseng", not "suleng", for a person who passed away.
 
 ## [2.124.0] - 2026-12-31
 

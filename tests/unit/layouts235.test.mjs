@@ -71,7 +71,7 @@ test('Home: something owed is said in the header, with one big button and no Pay
   assert.match(card, /btn\(!ends, '', t\('Pay R\{amount\} now', \{ amount: num\(s\.total\) \}\)\)/); // which one is first, and filled: status.test.mjs
   assert.ok(app.includes("t('All paid. Your family is supported.')"));
   // The Pay tile is hidden only while the card's own Pay button is there, so Pay can always be reached.
-  const acct = fn('renderAcct');
+  const acct = fn('drawAcct');
   assert.match(acct, /payTile\(!box\.querySelector\('#owecard \[data-go="pay"\]'\)\);/);
   // Signed out, and when the card cannot be drawn (no signal, a refused sign-in), the tile is shown; it is never hidden early.
   assert.strictEqual((acct.match(/payTile\(true\)/g) || []).length, 3);
