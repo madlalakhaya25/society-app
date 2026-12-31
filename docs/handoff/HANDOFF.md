@@ -6,7 +6,9 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **31 Dec 2026**. Live: **2.122.1** (faster admin pages) from 31 December 2026, a few hours after 2.122.0 (below); before them 2.121.0. No release is in progress.
+Last updated: **31 Dec 2026**. Live: **2.122.1** (faster admin pages) from 31 December 2026, a few hours after 2.122.0 (below); before them 2.121.0. In progress: 2.122.2 (next line).
+2.122.2 (**asked for by the owner, 31 Dec 2026**): thank-yous on the member's Home (payment confirmed, help given, early help back) go a day after the phone first showed them (`memberux.js newsShown`, `app.js newsOn`,
+kept on the phone as `bp-news`).
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.
 2.110.0: "Add the left-over early help" on an open Help to finish (`earlymore.js`, fix kind `earlyMore`: a super admin asks, a different full admin approves; `boost.giveMoreInTx` makes the same gift
@@ -25,8 +27,8 @@ sending (`ui.js` `pressWait`, called by `busy()`); after 4 seconds the usual loa
 `waitwords.js`). **On since 29 December 2026:** the owner saved that day, so a person added from then on waits three months; everyone added before keeps their date.
 The how-to videos say three months since 2.122.0. Not done: a mother-tongue reader for the new texts.
 2.122.0 (**asked for by the owner, 30 Dec 2026**): the join link `/join` (firebase.json rewrite; `?go=join` on a plain server), the link picture `web/member/share.jpg` (source `tools/posts/share.html`; R65 and R75 are
-typed into it and into the tags in `index.html`: change them with the amounts), "Know before you join" (`app.js paintKnow`, `waitwords.js joinFrom`), and all 35 how-to videos again. After it is live: open `/join` on a
-phone and share it in a WhatsApp chat to see the picture. Marketing pictures and two TikTok videos were made for the owner (not in git); the ones about joining wait for this release.
+typed into it and into the tags in `index.html`: change them with the amounts), "Know before you join" (`app.js paintKnow`, `waitwords.js joinFrom`), and all 35 how-to videos again. Live, and `/join` checked on the live site
+on 31 Dec; the owner still looks at the picture in a WhatsApp chat. Marketing pictures and two TikTok videos were made for the owner (not in git); all can be posted now.
 The owner said yes (28 Dec 2026) to asking members to accept the new rules, after the date is saved: a super admin taps it.
 2.116.0 (**the owner's choice from drawings, 28 Dec 2026**): stages as beads (`beads.js` `stageLine`, `stageList`; `theme.css` `.bst`, `.bsl`, `.calm`): a member's payments, the family's request (calm blue),
 and paying a family (`web/admin/paystages.js`, a bead that fills half with the first of two approvals). Look only, no rule changed.

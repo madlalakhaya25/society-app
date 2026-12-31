@@ -24,7 +24,7 @@ import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as re
 import { markMenu, sideBySide, onWidth, payParts, keepInView, dropFile } from './wide.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
 import { recordedFor } from './slipmatch.js';
-import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, cameraPhoto, depositAsk, stopNews, waitBar, giftRows, payHelps, helpMoves, lessMoved, earlyGifts, earlyKept } from './memberux.js';
+import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, newsShown, cameraPhoto, depositAsk, stopNews, waitBar, giftRows, payHelps, helpMoves, lessMoved, earlyGifts, earlyKept } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -863,7 +863,7 @@ async function paintBoost() {
   // ticked); each family keeps its own line and button above.
   const sum = Math.round(BOOST.asks.reduce((t, a) => t + Number(a.amount), 0) * 100) / 100, n = BOOST.asks.length;
   const all = n > 1 && helpButton(HOME_OWES) === 'give' ? `<div class="row boostall"><button class="btn" type="button" data-boostpay="${ALL}">${esc(n === 2 ? t('Give R{amount} to both families', { amount: num(sum) }) : t('Give R{amount} to all {n} families', { amount: num(sum), n }))}</button></div>` : '';
-  box.innerHTML = BOOST.asks.map(ask).join('') + all + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.map(mine).join(''); BOOST_GAVE = '';
+  box.innerHTML = BOOST.asks.map(ask).join('') + all + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.filter((m) => newsOn(`help ${m.no} ${m.gave} ${m.back} ${m.state}`, Number(m.at) || 0)).map(mine).join(''); BOOST_GAVE = '';
   box.querySelectorAll('[data-boostpay]').forEach((b) => { b.onclick = () => { BOOST_PICK = b.dataset.boostpay; needMember('pay').catch((e) => alertBox(e)); }; });
   box.querySelectorAll('[data-boostuse]').forEach((b) => {
     b.onclick = async () => {
@@ -887,7 +887,7 @@ async function paintBoost() {
  */
 function paintEarly() {
   const box = $('homeearly'); if (!box || !ME) return;
-  const e = ME.early || {}, left = Number(e.left || 0), told = e.told && Number(e.told.amount) > 0 ? e.told : null;
+  const e = ME.early || {}, left = Number(e.left || 0), told = e.told && Number(e.told.amount) > 0 && newsOn(`early ${e.told.amount} ${msOf(e.told.at)}`, msOf(e.told.at)) ? e.told : null;
   box.innerHTML = (left > 0 ? `<div class="boost early"><h3>${esc(t('R{amount} kept for Help to finish', { amount: num(left) }))}</h3>
     <p>${esc(t('You paid this early to help families. When Help to finish starts for a family, what you are asked for that family is taken from it.'))}</p>
     <p class="muted">${esc(t('It does not pay your contributions. What is not needed becomes money paid ahead again.'))}</p>
@@ -1049,6 +1049,15 @@ function topUpTxt(p) {
   if (/, and the rest/.test(w.key)) return t('R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).', v);
   return /paid what you owed/.test(w.key) ? t('R{amount} paid what you owed (your R{paid} payment on {date}).', v) : t('R{amount} added to your money paid ahead (your R{paid} payment on {date}).', v);
 }
+/** 2.122.2: is this good news still told? A day from when this phone first showed it (memberux.js newsShown). What: 'pay P-…', 'help C-… …'. */
+const NEWS_KEY = 'bp-news', newsHere = {}; // newsHere: where the phone keeps nothing (a private window), told while the page is open
+function newsOn(what, at) {
+  const key = `${ME ? ME.bp : ''} ${what}`;
+  let raw = newsHere.raw || ''; try { raw = localStorage.getItem(NEWS_KEY) || raw; } catch { /* ignore */ }
+  const r = newsShown(raw, key, at);
+  if (r.raw !== raw) { newsHere.raw = r.raw; try { localStorage.setItem(NEWS_KEY, r.raw); } catch { /* ignore */ } }
+  return r.show;
+}
 /** The latest payment's state, so members can see it arrived (and do not send it again). Plain text with a class, inside the card. */
 function payStatLine(all) {
   const wait = all.find((p) => p.status === 'to-check' && !p.topUp); // 2.83.0: a top-up waiting is the admins' check, not money the member sent
@@ -1057,6 +1066,7 @@ function payStatLine(all) {
   const done = all.filter((p) => ['confirmed', 'rejected', 'undone'].includes(p.status) && Date.now() - when(p) < 7 * 864e5).sort((a, b) => when(b) - when(a))[0];
   const p = wait || done;
   if (!p) return '';
+  if (!wait && p.status === 'confirmed' && !newsOn(`pay ${p.no}`, when(p))) return ''; // 2.122.2: Your payments keeps it
   if (!wait && p.topUp && p.status === 'confirmed') return esc(topUpTxt(p)); // 2.83.0
   if (!wait && p.status !== 'confirmed') return esc(`${p.status === 'rejected' ? t('Payment {no} (R{amount}) was not accepted.', { no: p.no, amount: num(p.amount) }) : t('Payment {no} (R{amount}) was undone. It no longer counts.', { no: p.no, amount: num(p.amount) })} ${whyTxt(p)}`);
   // Held (2.6.0): it may be the same money as another payment of theirs, so an admin checks both before confirming it.
@@ -2608,10 +2618,10 @@ function creditHtml(c) {
   return /^Help to finish: /.test(c.reason) ? esc(t('Help to finish for the late {name}', { name })) + codeTag(id)
     : /^Used for/.test(c.reason) ? esc(t('For the late {name}', { name })) + codeTag(id) : `${esc(creditTxt(c.reason))}<br><span class="muted">${esc(t('For the late {name}', { name }))}</span>`;
 }
-/** Being checked, or confirmed in the last 7 days. */
-const freshNews = (p) => p.status === 'to-check' || (p.status === 'confirmed' && Date.now() - msOf(p.decidedAt) < 7 * 864e5);
+/** Being checked, or confirmed and still told as news (2.122.2: a day from when it was first shown; it was 7 days). */
+const freshNews = (p) => p.status === 'to-check' || (p.status === 'confirmed' && newsOn(`pay ${p.no}`, msOf(p.decidedAt)));
 /**
- * 2.80.0: the newest payment as a bead screen: the green tick once it is confirmed (for 7 days), the hourglass while it is being
+ * 2.80.0: the newest payment as a bead screen: the green tick once it is confirmed (for a day, freshNews), the hourglass while it is being
  * checked. A payment not accepted or undone, an older one, and a grieving family's keep the card with its steps (trackCard).
  * 2.116.0: under the words, where it is as beads on a thread.
  */

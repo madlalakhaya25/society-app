@@ -209,7 +209,7 @@ test('giving from money paid ahead: one tap, a credit line, never a hold and nev
   assert.deepStrictEqual([r.amount, r.credit, m.credit, m.calls, m.onHold, m.creditLog.at(-1).amount, m.creditLog.at(-1).reason], [30, 20, 20, before.calls, undefined, -30, 'Help to finish L-0001 (C-0001)']);
   assert.deepStrictEqual([boost().given, boost().givers, boost().gifts['BP-0001'].via, docs[`${S}/requests/C-0001`].boost.given], [30, 1, 'credit', 30]);
   assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).asks, [], 'helped: not asked again');
-  assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 0, state: 'giving' }]);
+  assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 0, state: 'giving', at: new Date(boost().gifts['BP-0001'].at).getTime() }]);
   // 2.112.0: the helper bead of the month this one opened in: only the member who gave is told, and only the month.
   assert.deepStrictEqual((await memberBoost(me('BP-0001', { op: 'see' }))).beads, [boost().month]);
   for (const bp of ['BP-0002', 'BP-0019', 'BP-0021']) assert.deepStrictEqual((await memberBoost(me(bp, { op: 'see' }))).beads, [], bp);
@@ -294,7 +294,7 @@ test('giving back: late contributions go back to the helpers in proportion, as c
   assert.strictEqual(await settleBoost('demo', 'C-0001'), null, 'run again: it ended, nothing twice');
   assert.deepStrictEqual(await checksFail(), [], 'the ledger, credit, contributions and help to finish add up');
   assert.deepStrictEqual(await settleBoosts('demo'), [], 'the nightly run leaves an ended one alone');
-  assert.deepStrictEqual((await memberBoost(me('BP-0002', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 30, state: 'back' }]);
+  assert.deepStrictEqual((await memberBoost(me('BP-0002', { op: 'see' }))).mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 30, state: 'back', at: new Date(boost().done.at).getTime() }]);
   // 2.112.0: the helper bead stays: when it all came back, when help to finish is switched off, and long after it ended.
   boost().done.at = ago(400); docs[S].boost = { ...docs[S].boost, on: false };
   const later = await memberBoost(me('BP-0002', { op: 'see' }));
@@ -337,7 +337,7 @@ test('after 90 days what late members did not pay is written off, and each helpe
   assert.deepStrictEqual([out.total, out.end, boost().done.kind, boost().done.off], [0, 'off', 'off', 60]);
   assert.match(Object.values(docs).find((x) => x.action === 'Help to finish: given back').details, /written off after 90 days/);
   const mine = (await memberBoost(me('BP-0001', { op: 'see' }))).mine;
-  assert.deepStrictEqual(mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 0, state: 'off' }]);
+  assert.deepStrictEqual(mine, [{ no: 'C-0001', person: 'Gogo T.', gave: 30, back: 0, state: 'off', at: new Date(boost().done.at).getTime() }]);
 });
 
 test('a stop keeps what was given with the family; the nightly check finds a gift with no credit line', async () => {
