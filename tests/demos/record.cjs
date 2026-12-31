@@ -196,7 +196,7 @@ const MEMBER = {
     await d.end('Forgot your code? On the sign-in page, tap "Forgot your secret code?" An admin sends you a sign-in link on WhatsApp.');
   } },
   'm-pay': { title: 'Pay and send proof', member: 'BP-0108', start: 'home', docs: () => LINE_DOCS(), run: async (d) => {
-    await d.say('Home shows what you owe. You have 5 days to pay a contribution. Tap the Pay button.'); await d.tap('#owecard [data-go="pay"]');
+    await d.say('Home shows what you owe. You have 5 days to pay a contribution. Tap the Pay button.'); await d.tap('#owecard [data-go="pay"]:not([data-first])');
     // 2.35.0: one step per screen (Step 1 of 3, 2 of 3, 3 of 3).
     await d.say('Step 1 shows what you owe, big, and our bank account. Pay it at the bank or with your banking app.', 3400);
     await d.scroll('#v-pay [data-copy]'); await d.say('Use your BP number as the reference. Copy buttons help.');
@@ -208,7 +208,7 @@ const MEMBER = {
     await d.say('Step 3: add the proof, a photo or the PDF from your bank.'); await d.file('#pay-file', 'proof.png');
     await d.tap('#b-pay');
     await d.say('Sent. An admin checks it against the bank statement.', 3000);
-    await d.tap('#v-done [data-go="home"]'); await d.tap('#owecard [data-go="pay"]:visible, #tile-pay:visible');
+    await d.tap('#v-done [data-go="home"]'); await d.tap('#owecard [data-go="pay"]:not([data-first]):visible, #tile-pay:visible');
     await d.scroll('#pay-mine'); await d.end('Then open Pay again. Your payments, at the end, shows where each payment is.');
   } },
   // 2.55.5: family lists are locked (society.familyLockAt), so a new member saves their first list once; after that an admin adds people.
@@ -357,7 +357,7 @@ const TWICE = {
     await d.say('I need help: an admin contacts you privately, and can agree a later day. Or ask someone you trust to pay, once in 6 months.', 4400);
     await d.tap('[data-pick="leave"]');
     await d.say('I want to leave: you have 7 days to change your mind.', 2600);
-    await d.top(); await d.tap('#owecard [data-go="pay"]'); await d.see('#pay-bank .refbig');
+    await d.top(); await d.tap('#owecard [data-go="pay"]:not([data-first])'); await d.see('#pay-bank .refbig');
     await d.say('To pay, use your BP number as the reference, as always.', 2400);
     await d.end('Siyabonga. Izandla Ziyagezana.');
   } },
@@ -383,7 +383,7 @@ const TWICE = {
     await d.say(first, 4200);
     await d.say('Home shows what you owe, for whom, and the day it is due.', 3000);
     await d.say('You have 5 days to pay R75. The next new contribution opens only after that.', 3600);
-    await d.tap('#owecard [data-go="pay"]');
+    await d.tap('#owecard [data-go="pay"]:not([data-first])');
     await d.say('Tap Pay now, and use your BP number as the reference.', 2800);
     await d.end('If you still owe an older contribution, please pay that one first. Siyabonga. Izandla Ziyagezana.');
   } },
@@ -888,7 +888,7 @@ async function slide(d) {
 MEMBER['m-pot'] = { title: 'The boost pot', member: 'BP-0104', start: 'home', docs: () => ({ ...LINE_DOCS(), ...PAID_UP(), [P]: { ...docs[P], notice: null, pot: { on: true } } }),
   actions: { submitPayment: { payNo: 'P-0455', amount: 80, items: ['L-0007'], boost: 0 } }, sent: { items: ['L-0007'], amount: 80, pot: 5, plan: { pot: 5, paid: ['L-0007'], took: { 'L-0007': 75 }, credit: 0, roundup: 5, short: {} } }, run: async (d) => {
     await d.say('Members voted yes to a boost pot. It can add a little when less than R15,000 comes in for a family.', 4200);
-    await d.tap('#owecard [data-go="pay"]'); await d.scroll('#pay-potbox'); await d.say('When you pay, you can add R5. It is your choice, and never ticked for you.', 3400);
+    await d.tap('#owecard [data-go="pay"]:not([data-first])'); await d.scroll('#pay-potbox'); await d.say('When you pay, you can add R5. It is your choice, and never ticked for you.', 3400);
     await d.tap('#pay-potbox'); await d.top(); await d.room(110, 300); await d.say('Tick it, and the total changes. Pay the total you see here.', 2800);
     await d.tap('#pay-next1'); await d.see('#pay-s2'); await d.say('What you owe is paid first. The R5 goes to the pot only when all of that is paid.', 3400);
     await d.tap('#v-pay .choice:has(input[value="EFT"])'); await d.tap('#pay-next2'); await d.see('#pay-s3'); await d.file('#pay-file', 'proof.png'); await d.say('Send the proof of payment, as always. An admin checks it.', 2600);

@@ -14,6 +14,10 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   reached us after the due time and still waits for a check), or before the joining fee is confirmed.
 - **Last payment** is always there and always current: confirmed with its date, being checked, not accepted, or undone (with why, for 7 days as before). So "Thank you! Payment … is confirmed" is gone from Home; Your payments keeps its tick.
 - **On hold**, the day support can be back, what it needs, and that a death before it cannot be supported are on the card without a tap. The string of beads of the way back is folded under them.
+- **Pay on hold** (the owner's choice, 31 December 2026): when more is owed than what ends the hold, the payment that ends it ("Pay R75 first") is the first, filled button, right under "If you pay R75 today, support is back from …";
+  "Pay R150 now" is under it. Same words and amounts as before.
+- **On hold inside their own waiting period**, Home, Pay and My family say one day, the later one (the server stops a death for both). Before, they gave the day the hold ends, which was too early for a new member.
+- **The three choices** ("We would love you to stay") are not shown when there is nothing to pay now. An answer already given still shows.
 - **Your own beads** moved from Home to a row on My details. They work the same, and only the member sees them. They are there while something is owed or support is on hold too.
 - A family dealing with a death keeps the calm Home as it was.
 

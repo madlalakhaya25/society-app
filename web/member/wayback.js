@@ -34,9 +34,12 @@ export function firstPay(owed) {
  *   rows   [{ no, state: 'paid' | 'sent' | 'open', … }], in the order money pays them; paid: during this hold
  * Given: me, payments (theirs), calls (every contribution), owedOf(payments): what is owed once the waiting ones among them are
  * counted (app.js owedNow), isLate(item), dueOf(item) in ms, feeOpen: the joining fee is not paid, msOf: reads a stored time, now: ms.
+ * notBefore (2.123.0): the first day anybody on the membership is supported while everybody still waits (their own waiting period), else ''.
+ * The server stops a death for the hold and for the wait (rules.holdStops, waiting.waitStop), so support is back on the later of the two
+ * days: then `from` is that day (later: true), and need and soon count what falls due before it.
  * callsOk: false when the closed contributions could not be read: then no day is said (review of 24 Dec, B1).
  */
-export function wayBack({ me, payments = [], calls = [], callsOk = true, owedOf, isLate, dueOf, feeOpen = false, msOf, now = Date.now() }) {
+export function wayBack({ me, payments = [], calls = [], callsOk = true, owedOf, isLate, dueOf, feeOpen = false, msOf, now = Date.now(), notBefore = '' }) {
   if (!me || me.status !== 'active') return null;
   // A contribution the page does not have (closed since the visit began, or not read) counts as late: a payment for it may then make
   // the day later than the server's, never earlier (review of 24 Dec, B1).
@@ -46,14 +49,17 @@ export function wayBack({ me, payments = [], calls = [], callsOk = true, owedOf,
   const waiting = payments.filter((p) => p.status === 'to-check'), owed = owedOf(payments), all = owedOf([]), total = sum(owed);
   const rows = paidRows(me, payments, msOf).filter((r) => !all.some((o) => o.no === r.no))
     .concat(all.map((o) => { const left = owed.find((x) => x.no === o.no); return left ? { ...left, state: 'open' } : { ...o, state: 'sent' }; }));
-  const out = { kind: h.kind === 'unpaid' ? 'pay' : h.kind, from: h.from || '', need: 0, soon: null, credit: false, total, checking: waiting.length > 0, rows };
+  const out = { kind: h.kind === 'unpaid' ? 'pay' : h.kind, from: h.from || '', later: false, need: 0, soon: null, credit: false, total, checking: waiting.length > 0, rows };
+  const wait = () => { if (notBefore > out.from) { out.from = notBefore; out.later = true; } };
   const before = (from) => owed.filter((o) => dueOf(o) < dayStart(from));
   if (out.kind !== 'pay') {
+    wait();
     const list = before(out.from).filter((o) => dueOf(o) > 0);
     if (list.length) out.soon = { amount: sum(list), due: Math.min(...list.map(dueOf)) };
   } else {
     // Paid at any time today, the money is in today: the day is the same from now until midnight.
     out.from = backFrom(Math.max(now, msOf(me.onHold.since)));
+    wait();
     const last = owed.reduce((n, o, i) => (isLate(o) || dueOf(o) < dayStart(out.from) ? i : n), -1);
     out.need = sum(owed.slice(0, last + 1));
   }
@@ -63,7 +69,7 @@ export function wayBack({ me, payments = [], calls = [], callsOk = true, owedOf,
   // Not certain: the closed contributions could not be read, the joining fee is owed too (contributions count only once it is paid), an admin is asking whether two payments are
   // the same money, a payment does not say what it pays, money paid ahead is about to pay some of it, or nothing is left to pay.
   if (!callsOk || all.some((o) => o.no === 'REG') || waiting.some((p) => p.held || !p.plan) || (one && own >= cents(one.amount + Number(one.credit || 0))) || (out.kind === 'pay' && !(out.need > 0))) {
-    return { ...out, kind: 'unclear', from: '', need: 0, soon: null };
+    return { ...out, kind: 'unclear', from: '', later: false, need: 0, soon: null };
   }
   return out;
 }

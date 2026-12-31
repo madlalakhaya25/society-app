@@ -52,7 +52,7 @@ test('Home: each thing owed is one line with its amount and its date (2.123.0, t
   assert.ok(!app.includes("t('R{amount} for the late {name} is due"), 'the countdown does not say the amount again');
   assert.match(card, /s\.owed\.map\(oweWords\)/, 'every one of them, none left out');
   assert.match(line, /t\('R\{amount\} to pay by \{when\}', \{ amount, when \}\)/);
-  assert.match(line, /t\('R\{amount\} is late', \{ amount \}\), who, due && due < Date\.now\(\) \? oneLine\(dueWords\(due\)\) : ''/);
+  assert.match(line, /t\('R\{amount\} is late', \{ amount \}\), who, due && due < Date\.now\(\) \? dueWords\(due\)\.replace\(shortDay\(due\), oneLine\) : ''/);
   assert.match(line, /t\('You have until \{when\} for the late \{name\}\.'/, 'extra time (2.27.2)');
   // A contribution's due time comes in ms (streak.js dueFor), which msOf alone reads as no date: the date would go missing.
   assert.match(fn('dueWords'), /const d = typeof due === 'number' \? due : msOf\(due\);/);

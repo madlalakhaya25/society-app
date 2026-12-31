@@ -6,7 +6,7 @@ import { serve, launchOptions } from './serve.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const SID = 'busizwe-phuthuma';
 // 2.35.0: while something is owed, Pay opens from the big "Pay R… now" button (no Pay tile as well); with nothing owed, the tile.
-const PAY = '#owecard [data-go="pay"]:visible, #tile-pay:visible';
+const PAY = '#owecard [data-go="pay"]:not([data-first]):visible, #tile-pay:visible';
 (async () => {
   await wipe(SID);
   await seed({

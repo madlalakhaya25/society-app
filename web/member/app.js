@@ -460,7 +460,7 @@ const isLate = (o) => {
 };
 const stillLate = (list) => owedNow(list).some(isLate);
 /** Where this member stands on the way back from a hold (wayback.js): the one place Home, Pay and My family take the day from. */
-const homeWay = (payments) => wayBack({ me: ME, payments, calls: ACCT.allCalls || [], callsOk: ACCT.closedOk !== false, msOf, isLate, owedOf: owedNow,
+const homeWay = (payments) => wayBack({ me: ME, payments, calls: ACCT.allCalls || [], callsOk: ACCT.closedOk !== false, msOf, isLate, owedOf: owedNow, notBefore: firstDay(),
   dueOf: (o) => msOf(((ME.arrears || {})[o.no] || {}).extraUntil) || dueMsOf(o.due),
   feeOpen: Number(SOC.regFee) > 0 && SOC.regFeeLive !== false && (ME.regFee || {}).status !== 'paid' });
 /** What is already in for an owed item, each in a few words: paid, sent and being checked (2.55.6), and from money paid ahead. */
@@ -577,11 +577,16 @@ function welcomeCard() {
   return `<div class="bhero welcome" id="welcome">${markSvg()}<h2>${esc(t('Welcome to {name}', { name: SOC.name || SOCIETY_NAME }))}</h2>`
     + ((ME.family || []).length ? '' : `<p>${esc(t('Add your family list while you are here.'))}</p>`) + '</div>';
 }
-/** Everybody living on this membership with where their wait is (waiting.js, the rule My family shows), counted by status.js peopleNow. */
+/** Everybody living on this membership with where their wait is (waiting.js, the rule My family shows). */
 function peopleHere() {
   const asked = (p) => !!(p.requestNo || p.rejectedNo || p.nameRejectedNo), main = mainEntry(ME);
-  return peopleNow([...(ME.mainDeceasedAt ? [] : [{ p: main, asked: !!(ME.mainRequestNo || ME.mainRejectedNo || ME.mainNameRejectedNo) }]),
-    ...(ME.family || []).filter((p) => !p.deceasedAt).map((p) => ({ p, asked: asked(p) }))].map((x) => { const w = waitFor(x.p, SOC); return { waiting: w.waiting, listed: w.listed, asked: x.asked }; }));
+  return [...(ME.mainDeceasedAt ? [] : [{ p: main, asked: !!(ME.mainRequestNo || ME.mainRejectedNo || ME.mainNameRejectedNo) }]),
+    ...(ME.family || []).filter((p) => !p.deceasedAt).map((p) => ({ p, asked: asked(p) }))].map((x) => { const w = waitFor(x.p, SOC); return { waiting: w.waiting, from: w.from, listed: w.listed, asked: x.asked }; });
+}
+/** The first day anybody here is supported, while everybody still waits; '' when somebody does not wait: support is back for them after a hold. */
+function firstDay() {
+  const list = peopleHere();
+  return list.length && list.every((p) => p.waiting) ? list.map((p) => p.from).sort()[0] : '';
 }
 /** When this member must pay one owed thing: its own due time, or the end of extra time that was kept when the contribution closed. */
 const ownDue = (o) => Math.max(msOf(((ME.arrears || {})[o.no] || {}).extraUntil), dueMsOf(o.due));
@@ -600,18 +605,18 @@ const sentLate = (payments) => owedNow([]).some((o) => {
 /** A date that is never split over two lines (its time may go to the next one: 320 px with big writing). */
 const oneLine = (s) => String(s).replace(/ (?!\d\d:)/g, '\u00a0');
 /**
- * One thing owed: "R75 to pay by Mon, 4 Jan, 09:08" or "R75 is late", and under it who it is for, how long is left (or when it was due), and
- * what is already in. With extra time an admin gave (2.27.2), the sentence that says so.
+ * One thing owed: "R75 to pay by Mon, 4 Jan, 09:08" or "R75 is late", and under it, each on a line of its own, who it is for, how long is left
+ * (or when it was due), and what is already in. With extra time an admin gave (2.27.2), the sentence that says so.
  */
 function oweWords(o) {
   const kept = msOf(((ME.arrears || {})[o.no] || {}).extraUntil), due = ownDue(o), late = lateNow(o), amount = num(o.amount), when = oneLine(whenDay(due));
   const call = ACCT.calls.find((c) => c.id === o.no), extra = !late && (kept > 0 || (!!call && msOf(((ME.extra || {})[o.no] || {}).until) > callDue(call, msOf)));
   const name = callWho(o.no) || mask(o.person) || o.no, left = daysLeft(due), who = o.no === 'REG' ? t('Joining fee') : t('For the late {name}', { name });
   const [say, ...more] = extra ? [rand(o.amount), t('You have until {when} for the late {name}.', { when, name }).replace('..', '.')]
-    : late ? [t('R{amount} is late', { amount }), who, due && due < Date.now() ? oneLine(dueWords(due)) : '']
-      : !due ? [rand(o.amount), who] : left === 0 ? [`${rand(o.amount)} · ${dueWords(due)}`, who]
-        : [t('R{amount} to pay by {when}', { amount, when }), who, oneLine(left === 1 ? t('1 day to go') : t('{n} days to go', { n: left }))];
-  return [say, more.concat(partWords(o)).filter(Boolean).join(' · ')];
+    : late ? [t('R{amount} is late', { amount }), who, due && due < Date.now() ? dueWords(due).replace(shortDay(due), oneLine) : ''] // only the date is kept whole: the line itself may be too long for 320 px
+      : !due ? [rand(o.amount), who]
+        : [t('R{amount} to pay by {when}', { amount, when }), who, left === 0 ? dueWords(due) : left === 1 ? t('1 day to go') : t('{n} days to go', { n: left })];
+  return [say, ...more, ...partWords(o)];
 }
 /**
  * Who is supported and from when, as the sentences members already know ("All paid. You are supported from {date}. New members are supported three
@@ -634,11 +639,11 @@ function supportRow(say, s, w, sup, people, paused, waitLater) {
   const waits = !people.wait ? '' : people.wait === 1 ? t('1 person is still waiting') : t('{n} people are still waiting', { n: people.wait });
   return {
     hold: () => [t('On hold'), waitLater ? sup.who : ''],
-    paused: () => [paused],
-    gap: () => [t('Supported from {date}', { date: oneLine(shortDay(w.from)) }), t('The 72-hour gap')],
+    paused: () => [sentences(t('Your membership is paused.'))[0], paused],
+    gap: () => [t('Supported from {date}', { date: oneLine(shortDay(w.from)) }), w.later ? waits : t('The 72-hour gap'), waitLater ? sup.who : ''],
     fee: () => [sup.from ? t('Support starts once an admin confirms your joining fee, and not before {date}.', { date: oneLine(shortDay(sup.from)) }) : t('Support starts when an admin confirms your joining fee.')],
     late: () => [t("Unpaid contributions put your family's support on hold."), sup.from ? sup.who : ''],
-    from: () => [t('Supported from {date}', { date: oneLine(shortDay(sup.from)) }), sup.why, listed],
+    from: () => [t('Supported from {date}', { date: oneLine(shortDay(w && w.later ? w.from : sup.from)) }), sup.why, listed],
     wait: () => [waits],
     yes: () => [sup.who, waits, listed],
     on: () => [people.on === 1 ? t('On, for 1 person') : t('On, for {n} people', { n: people.on }), sup.from ? sup.who : waits, listed],
@@ -647,10 +652,14 @@ function supportRow(say, s, w, sup, people, paused, waitLater) {
 /** "Last payment" on the status card, always as it is now. about: the whole sentence about it, for 7 days (payStatLine); after that the reason alone. Ready HTML. */
 function lastRow(p, about) {
   const amount = num(p.amount), on = oneLine(shortDay(p.decidedAt).split(', ').pop()); // "31 Dec", with the year when it is not this year
-  return p.status === 'to-check' ? [esc(t('R{amount}, an admin is checking it', { amount })), about || esc(`${p.no} · ${t('You do not need to send it again.')}`)]
-    : p.status === 'confirmed' ? [esc(on ? t('R{amount}, confirmed {date}', { amount, date: on }) : `${rand(p.amount)} · ${t('Confirmed')}`)]
+  return p.status === 'to-check' ? [esc(t('R{amount}, an admin is checking it', { amount })), ...(about ? [about] : [esc(p.no), esc(t('You do not need to send it again.'))])]
+    : p.status === 'confirmed' ? [esc(on ? t('R{amount}, confirmed {date}', { amount, date: on }) : rand(p.amount)), on ? '' : esc(t('Confirmed'))]
       : [esc(p.status === 'rejected' ? t('R{amount}, not accepted', { amount }) : t('R{amount}, undone', { amount })), about || esc(whyTxt(p))];
 }
+/** What the card calls a hold: '' none, 'credit' when their money paid ahead covers what is late, else where they are on the way back (wayback.js). */
+const holdKind = (w) => (!w ? '' : w.credit ? 'credit' : w.kind);
+/** Is there something to pay on the card now? Not when all of it is sent, or when their money paid ahead pays it. */
+const paysNow = (s, hold) => s.owed.length > 0 && hold !== 'credit';
 /** What stands under the rows, never behind a tap: above all the way back from a hold, and what is not supported before that day. */
 function statusNotes(st, hold, w, paused, holdTxt) {
   if (hold === 'credit') {
@@ -692,24 +701,27 @@ function statusHead(head, s, w, sup) {
  * support on hold and when support starts, and says a sent payment arrived (so it is not sent again).
  */
 function homeCard(s) {
-  const w = homeWay(s.payments), hold = !w ? '' : w.credit ? 'credit' : w.kind, sup = supportWords(), people = peopleHere(), p = lastPayment(s.payments, msOf);
-  const waitLater = !!sup.from && (!w || sup.from > w.from); // a new member's own wait can end after the day support is back from a hold: that day is said too
+  const w = homeWay(s.payments), hold = holdKind(w), sup = supportWords(), people = peopleNow(peopleHere()), p = lastPayment(s.payments, msOf);
+  const waitLater = !!sup.from && (!w || w.later || sup.from > w.from); // a new member's own wait can end after the hold and its 72 hours: that day is said too
   const st = statusCard({ list: ME.status === 'waiting', hold, paused: !s.paused ? '' : s.feeSent ? 'sent' : 'owe', fee: s.fee && !s.paid, owed: s.owed.length, late: s.owed.filter(lateNow).length, sentLate: sentLate(s.payments),
-    covered: owedNow([]).length > 0, checking: !!p && p.status === 'to-check', listed: s.live > 0, mainWait: !!sup.from, waitLater, people, last: p ? p.status : '',
+    covered: owedNow([]).length > 0, checking: !!p && p.status === 'to-check', listed: s.live > 0, mainWait: !!sup.from, waitLater: !!sup.from && !!w && w.later, people, last: p ? p.status : '',
     back: !paymentNews(s.payments, msOf) && !!backAgain(ME, msOf) }); // 2.80.0: the first week after a hold is over
   const paused = !s.paused ? '' : s.feeSent ? t('Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.')
     : t('Your membership is paused until your joining fee is paid and checked.');
   const news = payStatLine(s.payments), about = p && news.includes(`${esc(p.no)} (`) ? news : ''; // about this very payment: in its row, else under the rows
   // Money paid ahead is said when nothing is owed (while something is, partWords says what it pays); not while it may still pay what is late.
   const paid = () => [[st.contrib.say === 'covered' ? t('Nothing more to pay now') : t('All paid'), hold === 'sent' ? '' : aheadLine(s)]];
-  const row = (r, label, lines, red = () => r.tone === 'bad') => (!r ? '' : `<li class="${r.tone}">${beadSign(r.sign)}<div><span class="lb">${esc(label)}</span>${lines().map(([b, ...small], i) => `<p class="ln${red(i) ? ' red' : ''}"><b>${b}</b>${small.filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</p>`).join('')}</div></li>`);
+  const row = (r, label, lines, red = () => r.tone === 'bad') => (!r ? '' : `<li class="${r.tone}">${beadSign(r.sign)}<div><span class="lb">${esc(label)}</span>${lines().map(([b, ...small], i) => `<p class="ln${red(i) ? ' red' : ''}${r.say === 'fee' ? ' txt' : ''}"><b>${b}</b>${small.filter(Boolean).map((x) => `<small>${x}</small>`).join('')}</p>`).join('')}</div></li>`);
   const rows = row(st.contrib, t('Contributions'), () => (s.owed.length ? s.owed.map(oweWords) : paid()).map((l) => l.map(esc)), (i) => s.owed.length > 0 && lateNow(s.owed[i]))
     + row(st.support, t('Family support'), () => [supportRow(st.support.say, s, w, sup, people, paused, waitLater).map(esc)]) + row(st.last, t('Last payment'), () => [lastRow(p, about)]);
   const small = (x) => `<p class="sm">${x}</p>`;
   const notes = statusNotes(st, hold, w, paused, holdLine(s.payments)).filter(Boolean).map(esc).concat(news && !about ? news : []);
   const first = ['pay', 'sent'].includes(hold) ? firstPay(s.owed) : 0, top = hold === 'pay' ? 1 : notes.length; // on hold: the day support is back, Pay, then what it needs
-  const pay = !s.owed.length || hold === 'credit' ? '' : `<div class="sc-b"><button class="btn" type="button" data-go="pay">${esc(t('Pay R{amount} now', { amount: num(s.total) }))}</button>`
-    + (first ? `<button class="btn btn2" type="button" data-go="pay" data-first="1">${esc(t('Pay R{amount} first', { amount: num(first) }))}</button>` : '') + '</div>';
+  // The owner's choice, 31 Dec 2026: the payment that ends the hold (the amount in the sentence above it) is the first, filled button. Not when
+  // that sentence asks for more than one contribution: then everything stays first.
+  const ends = hold === 'pay' && first > 0 && Math.abs(first - w.need) < 0.005, btn = (main, more, text) => `<button class="btn${main ? '' : ' btn2'}" type="button" data-go="pay"${more}>${esc(text)}</button>`;
+  const buttons = [btn(!ends, '', t('Pay R{amount} now', { amount: num(s.total) })), first ? btn(ends, ' data-first="1"', t('Pay R{amount} first', { amount: num(first) })) : ''];
+  const pay = !paysNow(s, hold) ? '' : `<div class="sc-b">${(ends ? buttons.reverse() : buttons).join('')}</div>`;
   return `<div class="scard"${st.id ? ` id="${st.id}"` : ''} data-head="${st.head}"><div class="sc-h">${beadSign(st.sign)}<h2>${esc(statusHead(st.head, s, w, sup))}</h2></div><div class="beadline" aria-hidden="true"></div>${rows ? `<ul class="sc-r" role="list">${rows}</ul>` : ''}`
     + notes.slice(0, top).map(small).join('') + pay + notes.slice(top).map(small).join('') + (!s.paused && (['pay', 'sent'].includes(hold) || (st.support || {}).say === 'gap') ? wayString(w) : '') + '</div>';
 }
@@ -995,6 +1007,8 @@ function drawHoldPick(c, tab = '') {
   if (!c) { box.innerHTML = ''; return; }
   const shut = tab === '-'; if (shut) tab = ''; // the open row was tapped again: all three closed
   const R = { amount: num(c.amount) }, day = (d) => shortDay(d + 'T12:00:00+02:00');
+  // 2.123.0: not asked "Cannot pay it all today?" when there is nothing to pay now; an answer already given still shows. Help has an admin's WhatsApp.
+  if (c.state === 'none' && ACCT) { const s = homeState(); if (!paysNow(s, holdKind(homeWay(s.payments)))) { box.innerHTML = ''; return; } }
   const said = c.state === 'stay' ? t('Siyabonga. You promised to pay R{amount} by {date}.', { ...R, date: day(c.until) })
     : c.state === 'passed' ? t('Your date has passed. You still owe R{amount}. Please pay, or talk to us.', R)
       : c.state === 'help' ? t('Thank you for telling us. An admin will contact you privately.')

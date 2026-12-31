@@ -126,18 +126,23 @@ const cut = (name) => {
   for (; j < lines.length; j++) { try { new Function(lines.slice(0, j).join('\n')); if (!/^\s+[.?:+|&]/.test(lines[j])) break; } catch { /* not the whole of it yet */ } }
   return lines.slice(0, j).join('\n');
 };
-const NAMES = ['num', 'msOf', 'dueMsOf', 'ms', 'owedNow', 'isLate', 'stillLate', 'homeWay', 'partWords', 'homeState', 'aheadLine', 'holdLine', 'dueWords', 'soonLine', 'wayString', 'wayWords', 'peopleHere', 'ownDue', 'lateNow', 'sentLate',
-  'oneLine', 'oweWords', 'supportWords', 'supportRow', 'lastRow', 'statusNotes', 'statusHead', 'homeCard', 'isMain', 'waitDay', 'whyTxt', 'topUpTxt', 'payStatLine'];
+const NAMES = ['num', 'msOf', 'dueMsOf', 'ms', 'owedNow', 'isLate', 'stillLate', 'homeWay', 'partWords', 'homeState', 'aheadLine', 'holdLine', 'dueWords', 'soonLine', 'wayString', 'wayWords', 'peopleHere', 'firstDay', 'holdKind', 'paysNow', 'ownDue', 'lateNow', 'sentLate',
+  'oneLine', 'oweWords', 'supportWords', 'supportRow', 'lastRow', 'statusNotes', 'statusHead', 'homeCard', 'isMain', 'waitDay', 'whyTxt', 'topUpTxt', 'payStatLine', 'drawHoldPick'];
 const parts = Object.assign({}, ...await Promise.all(['status', 'wayback', 'holdtext', 'streak', 'money', 'waiting', 'fmt', 'payreasons'].map((f) => import(`../../web/member/${f}.js`))));
-/** Home's card as { head, rows: { label: words }, text } for a member (more: their record), contributions and payments. */
+/** Home's card as { head, rows: { label: words }, small, text, buttons, pick } for a member (more: their record), contributions and payments. */
 function home(more, calls = [], payments = []) {
   const ME = { bp: 'BP-0001', status: 'active', name: 'Test', surname: 'Person', joinedAt: iso(-300), regFee: { status: 'paid' }, family: [{ id: 'a', name: 'Kid Person', addedAt: iso(-200) }], calls: {}, ...more };
   const day = (v) => (v ? parts.fmtDay(v, 'en-ZA') : ''), env = { ...parts, ME, SOC: { regFee: 65, levy: 75, ...(more.soc || {}) }, ACCT: { calls, allCalls: calls, closedOk: true, payments }, t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
     esc: String, mask: (x) => x || '', callWho: () => '', icon: () => '', beadSign: () => '', newsOn: () => false, shortDay: day, whenDay: (v) => (v ? parts.fmtWhen(v, 'en-ZA') : '') };
-  const page = new Function(...Object.keys(env), `${NAMES.map(cut).join('\n')}\nreturn { homeCard, homeState };`)(...Object.values(env));
+  const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null };
+  Object.assign(env, { $: (id) => (id === 'holdpick' ? box : id === 'pk-other' ? {} : null), askBuddy: () => {}, choosePick: () => {} });
+  const page = new Function(...Object.keys(env), `${NAMES.map(cut).join('\n')}\nreturn { homeCard, homeState, drawHoldPick };`)(...Object.values(env));
   const html = page.homeCard(page.homeState()), words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-  return { head: words(html.match(/<h2>(.*?)<\/h2>/)[1]), text: words(html),
-    rows: Object.fromEntries([...html.matchAll(/<li class="[^"]*"><div><span class="lb">(.*?)<\/span>(.*?)<\/div><\/li>/g)].map((m) => [m[1], words(m[2])])) };
+  const lis = [...html.matchAll(/<li class="[^"]*"><div><span class="lb">(.*?)<\/span>(.*?)<\/div><\/li>/g)];
+  return { html, buttons: [...html.matchAll(/<button class="(btn[^"]*)" type="button" data-go="pay"([^>]*)>(.*?)<\/button>/g)].map((m) => [words(m[3]), m[1], m[2].trim()]), pick: (c) => { page.drawHoldPick(c); return words(box.innerHTML); },
+    small: Object.fromEntries(lis.map((m) => [m[1], [...m[2].matchAll(/<small>(.*?)<\/small>/g)].map((x) => words(x[1]))])), bold: Object.fromEntries(lis.map((m) => [m[1], [...m[2].matchAll(/<p class="([^"]*)"><b>(.*?)<\/b>/g)].map((x) => [x[1], words(x[2])])])),
+    head: words(html.match(/<h2>(.*?)<\/h2>/)[1]), text: words(html),
+    rows: Object.fromEntries(lis.map((m) => [m[1], words(m[2])])) };
 }
 const call = (more) => ({ id: 'L-9001', person: 'Old Person', amount: 75, open: true, openedAt: ts(-6), due: ts(-1), ...more });
 const paying = (no, at, more = {}) => ({ no, status: 'to-check', amount: 75, items: ['L-9001'], plan: { paid: ['L-9001'], took: {} }, receivedAt: ts(at), ...more });
@@ -160,7 +165,7 @@ test('in the 72 hours after a hold with something late again: never a day suppor
 test('a contribution that closed before its due time and is kept owing is late only after that time', () => {
   const kept = (due, more = {}) => ({ arrears: { 'L-9001': { amount: 75, person: 'Old Person', openedAt: iso(-2), due: iso(due), ...more } } }), list = (due) => [call({ open: false, kept: true, openedAt: ts(-6), due: ts(due) })];
   const c = home(kept(3), list(3));
-  assert.match(c.rows.Contributions, /^R75 to pay by .* For the late Old Person · 3 days to go$/);
+  assert.match(c.rows.Contributions, /^R75 to pay by .* For the late Old Person 3 days to go$/);
   assert.strictEqual(c.rows['Family support'], 'On, for 2 people');
   assert.match(home(kept(-1), list(-1)).rows.Contributions, /^R75 is late .*was due/);
   assert.match(home(kept(-1, { extraUntil: iso(2) }), list(-1)).rows.Contributions, /You have until/, 'extra time kept when it closed');
@@ -208,4 +213,69 @@ test('nobody supported today and someone still waiting: the header only says tha
   assert.strictEqual(home({ soc, ...kid }).head, 'Your family is supported', 'the main member is supported');
   assert.strictEqual(full({ people: { on: 0, wait: 2, sure: true }, back: true }).head, 'paid', 'not "supported again" either');
   assert.strictEqual(full({ people: { on: 0, wait: 2, sure: true } }).id, 'okcard');
+});
+
+/* ---------- the design review and the owner's choice of 31 Dec 2026 ---------- */
+const SOC3 = { waitFrom: iso(-31).slice(0, 10), wait3From: iso(-11).slice(0, 10) }, day = (n) => parts.fmtDay(n, 'en-ZA').replace(/\u00a0/g, ' ');
+/** Joined 9 days ago with the family: everybody waits three months. */
+const NEWM = { soc: SOC3, joinedAt: iso(-9), family: [{ id: 'a', name: 'Kid Person', addedAt: iso(-9) }] }, HELD = { onHold: { callId: 'L-9001', since: iso(-1) } };
+const theirDay = day(parts.waitEnd(parts.saDay(NOW - 9 * DAY), SOC3));
+const L2 = call({ id: 'L-9002', person: 'Second Person', openedAt: ts(-1), due: ts(4) });
+
+test('on hold, or in the 72 hours after it, inside their own waiting period: one day everywhere, the later one', () => {
+  const days = (c) => [...new Set(c.text.match(/[A-Z][a-z]{2}, \d+ [A-Z][a-z]+(?: \d{4})?(?!, \d\d:)/g) || [])].filter((d) => !c.rows.Contributions.includes(d));
+  for (const [name, c] of Object.entries({ pay: home({ ...NEWM, ...HELD }, [call()]), more: home({ ...NEWM, ...HELD }, [call(), L2]), sent: home({ ...NEWM, ...HELD }, [call()], [paying('P-9001', -0.1)]),
+    gap: home({ ...NEWM, calls: { 'L-9000': 'paid' }, holds: [{ callId: 'L-9000', since: iso(-3), until: iso(-0.5), endedBy: 'payment' }] }) })) {
+    assert.deepStrictEqual(days(c), [theirDay], `${name}: ${c.text}`);
+    assert.match(c.text, name === 'gap' ? /^You are supported from/ : /(If you pay R\d+ today|Once it is checked), support is back from/, name);
+  }
+  // What falls due before that day must be paid too, or support goes on hold again.
+  assert.match(home({ ...NEWM, ...HELD }, [call(), L2]).text, /If you pay R150 today, support is back from/);
+  // Somebody on the list who does not wait is supported as soon as the hold is over: that day stays, and the member's own day is said by itself.
+  const mixed = home({ ...NEWM, ...HELD, family: [{ id: 'a', name: 'Kid Person', addedAt: iso(-200) }] }, [call()]), soon = day(parts.backFrom(NOW));
+  assert.ok(mixed.text.includes(`support is back from ${soon}`), mixed.text);
+  assert.strictEqual(mixed.rows['Family support'], `On hold You are supported from ${theirDay}`);
+  assert.ok(home(HELD, [call()]).text.includes(`support is back from ${soon}`), 'nobody waits: as before');
+});
+
+test('the three choices are not asked for when there is nothing to pay now; an answer already given stays', () => {
+  const none = { state: 'none', amount: 75, mayStay: true, today: iso(0).slice(0, 10), last: iso(14).slice(0, 10) };
+  assert.match(home(HELD, [call()]).pick(none), /Cannot pay it all today\?.*I need help/);
+  const credit = home({ ...HELD, credit: 150 }, [call()]), sent = home(HELD, [call()], [paying('P-9001', -0.1)]);
+  for (const c of [credit, sent]) {
+    assert.deepStrictEqual(c.buttons, []);
+    assert.strictEqual(c.pick(none), '');
+    assert.match(c.pick({ ...none, state: 'help' }), /^Thank you for telling us/);
+  }
+});
+
+test('paused and the joining fee: a short value, and everything the member was told in the small line', () => {
+  const p = (status, payments) => home({ regFee: { status, due: iso(-1) } }, [], payments), fee = (due) => home({ regFee: { status: 'unpaid', due: iso(due) } });
+  const owes = p('unpaid', []), sent = p('unpaid', [paying('P-9001', -0.1, { amount: 65, items: ['REG'], plan: undefined })]);
+  assert.deepStrictEqual(owes.bold['Family support'], [['ln red', 'Your membership is paused']]);
+  assert.deepStrictEqual(owes.small['Family support'], ['Your membership is paused until your joining fee is paid and checked.']);
+  assert.deepStrictEqual(sent.bold['Family support'], [['ln red', 'Your membership is paused']]);
+  assert.deepStrictEqual(sent.small['Family support'], ['Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.']);
+  assert.deepStrictEqual(fee(4).bold['Family support'], [['ln txt', 'Support starts when an admin confirms your joining fee.']]);
+  assert.match(css, /\.sc-r \.ln\.txt b\{font-size:var\(--fs-body\);font-weight:400/);
+});
+
+test('each thing said about what is owed, and the payment number, is on a line of its own: no loose dot', () => {
+  const c = home({ part: { 'L-9002': 30 } }, [call(), L2], [paying('P-9009', -0.1, { items: ['L-9002'], amount: 10, plan: { paid: [], took: { 'L-9002': 10 } } })]);
+  assert.doesNotMatch(c.html.replace(/<details[\s\S]*<\/details>/, ''), / · /);
+  assert.deepStrictEqual(c.small.Contributions, ['For the late Old Person', `was due ${day(NOW - DAY)}`, 'For the late Second Person', '4 days to go', 'R30 already paid', 'R10 sent, being checked']);
+  assert.deepStrictEqual(c.small['Last payment'], ['P-9009', 'You do not need to send it again.']);
+});
+
+test('on hold, the payment that ends the hold is the first and filled button; everywhere else everything is', () => {
+  const NOWB = 'Pay R150 now', FIRST = 'Pay R75 first', first = 'data-first="1"', old = [[NOWB, 'btn', ''], [FIRST, 'btn btn2', first]];
+  const hold = home(HELD, [call(), L2]);
+  assert.deepStrictEqual(hold.buttons, [[FIRST, 'btn', first], [NOWB, 'btn btn2', '']]);
+  assert.match(hold.text, /If you pay R75 today, support is back from [^P]* Pay R75 first Pay R150 now/, 'right under the sentence with the same amount');
+  // Two are late: R75 does not end the hold, so all of it stays first, as the sentence says.
+  const two = home({ onHold: { callId: 'L-9001', also: ['L-9002'], since: iso(-1) } }, [call(), call({ id: 'L-9002', openedAt: ts(-5.5), due: ts(-0.4) })]);
+  assert.match(two.text, /If you pay R150 today/);
+  assert.deepStrictEqual(two.buttons, old);
+  assert.deepStrictEqual(home(HELD, [call()]).buttons, [['Pay R75 now', 'btn', '']], 'one contribution: one button');
+  assert.deepStrictEqual(home({}, [call({ due: ts(2) }), L2]).buttons, [[NOWB, 'btn', '']], 'not on hold');
 });
