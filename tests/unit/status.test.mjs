@@ -136,13 +136,13 @@ function home(more, calls = [], payments = []) {
     esc: String, mask: (x) => x || '', callWho: () => '', icon: () => '', beadSign: () => '', newsOn: () => false, shortDay: day, whenDay: (v) => (v ? parts.fmtWhen(v, 'en-ZA') : '') };
   const box = { innerHTML: '', querySelectorAll: () => [], querySelector: () => null };
   Object.assign(env, { $: (id) => (id === 'holdpick' ? box : id === 'pk-other' ? {} : null), askBuddy: () => {}, choosePick: () => {} });
-  const page = new Function(...Object.keys(env), `${NAMES.map(cut).join('\n')}\nreturn { homeCard, homeState, drawHoldPick };`)(...Object.values(env));
+  const page = new Function(...Object.keys(env), `${NAMES.map(cut).join('\n')}\nreturn { homeCard, homeState, drawHoldPick, early: () => { ACCT = null; return holdLine([], true); } };`)(...Object.values(env));
   const html = page.homeCard(page.homeState()), words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
   const lis = [...html.matchAll(/<li class="[^"]*"><div><span class="lb">(.*?)<\/span>(.*?)<\/div><\/li>/g)];
   return { html, buttons: [...html.matchAll(/<button class="(btn[^"]*)" type="button" data-go="pay"([^>]*)>(.*?)<\/button>/g)].map((m) => [words(m[3]), m[1], m[2].trim()]), pick: (c) => { page.drawHoldPick(c); return words(box.innerHTML); },
     small: Object.fromEntries(lis.map((m) => [m[1], [...m[2].matchAll(/<small>(.*?)<\/small>/g)].map((x) => words(x[1]))])), bold: Object.fromEntries(lis.map((m) => [m[1], [...m[2].matchAll(/<p class="([^"]*)"><b>(.*?)<\/b>/g)].map((x) => [x[1], words(x[2])])])),
     head: words(html.match(/<h2>(.*?)<\/h2>/)[1]), text: words(html),
-    rows: Object.fromEntries(lis.map((m) => [m[1], words(m[2])])) };
+    rows: Object.fromEntries(lis.map((m) => [m[1], words(m[2])])), early: page.early };
 }
 const call = (more) => ({ id: 'L-9001', person: 'Old Person', amount: 75, open: true, openedAt: ts(-6), due: ts(-1), ...more });
 const paying = (no, at, more = {}) => ({ no, status: 'to-check', amount: 75, items: ['L-9001'], plan: { paid: ['L-9001'], took: {} }, receivedAt: ts(at), ...more });
@@ -185,6 +185,13 @@ test('the last payment is the one with the newest decision; an undo for 7 days, 
   assert.strictEqual(no(undone(-30)), 'P-9001', 'the only one: it stays');
   assert.strictEqual(no(p('P-9003', 'undone', -20, -19, { undoneAt: ts(-10) }), p('P-9001', 'confirmed', -60, -59)), 'P-9003', 'it was the last one: it stays, never an older one as if nothing happened');
   assert.strictEqual(no(p('P-9004', 'confirmed', -1, -0.5), undone(-2)), 'P-9004', 'confirmed after the undo');
+  // A copy (or a bank test) not accepted after the real one was confirmed: told for 7 days. Any other reason stays: that money did not count.
+  const real = p('P-9001', 'confirmed', -30, -29), refused = (at, memberWhy) => p('P-9002', 'rejected', -29, at, { memberWhy });
+  assert.strictEqual(no(refused(-6.9, 'double'), real), 'P-9002');
+  assert.strictEqual(no(refused(-7.1, 'double'), real), 'P-9001');
+  assert.strictEqual(no(refused(-7.1, 'test'), real), 'P-9001');
+  assert.strictEqual(no(refused(-7.1, 'unclear'), real), 'P-9002');
+  assert.strictEqual(no(refused(-7.1, 'double')), 'P-9002', 'nothing confirmed: it stays');
   // No date: the day it reached us; no dates at all: newest first, as given.
   assert.strictEqual(no(p('P-9002', 'confirmed', -2, null), p('P-9001', 'rejected', -5, -4)), 'P-9002');
   assert.strictEqual(no(p('P-9002', 'undone', -2, null), p('P-9001', 'confirmed', -5, -1)), 'P-9001');
@@ -278,4 +285,12 @@ test('on hold, the payment that ends the hold is the first and filled button; ev
   assert.deepStrictEqual(two.buttons, old);
   assert.deepStrictEqual(home(HELD, [call()]).buttons, [['Pay R75 now', 'btn', '']], 'one contribution: one button');
   assert.deepStrictEqual(home({}, [call({ due: ts(2) }), L2]).buttons, [[NOWB, 'btn', '']], 'not on hold');
+});
+
+test('My family opened before the account is here: in the 72 hours of a family that still waits, the day is the later one', () => {
+  const holds = [{ callId: 'L-9000', since: iso(-3), until: iso(-0.5), endedBy: 'payment' }], calls = { 'L-9000': 'paid' };
+  const day = (html) => html.replace(/\u00a0/g, ' ').match(/back from (.*?)\./)[1];
+  const waits = home({ ...NEWM, calls, holds }), older = home({ calls, holds });
+  assert.strictEqual(day(waits.early()), waits.head.replace(/^.* from /, ''), 'the same day as the card on Home');
+  assert.notStrictEqual(day(waits.early()), day(older.early()), 'nobody waits: the day after the 72 hours');
 });

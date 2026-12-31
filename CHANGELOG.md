@@ -12,7 +12,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **Contributions** lists everything still owed, each with its amount, who it is for and its date; a late one says "R75 is late".
 - **Family support** says for how many people it is on today, how many are still waiting, or from when it starts. It never says "On" on hold, in the 72 hours after it, with a late contribution (also when its payment
   reached us after the due time and still waits for a check), or before the joining fee is confirmed.
-- **Last payment** is always there and always current: confirmed with its date, being checked, not accepted, or undone (with why, for 7 days as before). So "Thank you! Payment … is confirmed" is gone from Home; Your payments keeps its tick.
+- **Last payment** is always there and always current: confirmed with its date, being checked, not accepted, or undone (with why, for 7 days as before). So "Thank you! Payment … is confirmed" is gone from Home; Your payments keeps its tick. A second copy that was not accepted, when the money itself was confirmed, is told for 7 days too.
 - **On hold**, the day support can be back, what it needs, and that a death before it cannot be supported are on the card without a tap. The string of beads of the way back is folded under them.
 - **Pay on hold** (the owner's choice, 31 December 2026): when more is owed than what ends the hold, the payment that ends it ("Pay R75 first") is the first, filled button, right under "If you pay R75 today, support is back from …";
   "Pay R150 now" is under it. Same words and amounts as before.

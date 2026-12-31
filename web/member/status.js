@@ -65,9 +65,11 @@ export function peopleNow(list) {
  */
 export function lastPayment(payments, msOf = () => 0, now = Date.now()) {
   const own = (payments || []).filter((p) => p && !p.topUp && !p.credit);
+  // A second copy, or a bank test, is told for 7 days too: the money itself counted, so "not accepted" must not stay as if some were missing.
+  const told = (p) => p.status === 'rejected' && ['double', 'test'].includes(p.memberWhy) && now - msOf(p.decidedAt) >= 7 * 864e5 && own.some((x) => x.status === 'confirmed');
   const at = (p) => { const u = p.status === 'undone' ? msOf(p.undoneAt) : 0; return (u && now - u < 7 * 864e5 ? u : 0) || msOf(p.decidedAt) || msOf(p.receivedAt); };
   return own.find((p) => p.status === 'to-check')
-    || own.filter((p) => ['confirmed', 'rejected', 'undone'].includes(p.status)).reduce((best, p) => (!best || at(p) > at(best) ? p : best), null);
+    || own.filter((p) => ['confirmed', 'rejected', 'undone'].includes(p.status) && !told(p)).reduce((best, p) => (!best || at(p) > at(best) ? p : best), null);
 }
 
 /** The sentences of a translated text, without their full stops: "All paid. Your family is supported." is said in two places on the card. */

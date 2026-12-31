@@ -503,7 +503,9 @@ function holdLine(payments, short, quiet) {
   const h = ACCT ? homeWay(payments) : holdState(ME, payments, msOf, Date.now(), stillLate);
   if (!h) return '';
   if (h.kind === 'unclear' && h.checking && !h.total) return t('Your family’s support is on hold. We have your payment. Once an admin has checked it, we show the day support is back.');
-  const date = h.from ? shortDay(h.from) : '', open = ['unpaid', 'pay', 'unclear'].includes(h.kind);
+  // Opened before the account is here: the day is never before the family's own waiting period either (homeWay knows it already).
+  const from = !ACCT && h.from && firstDay() > h.from ? firstDay() : h.from;
+  const date = from ? shortDay(from) : '', open = ['unpaid', 'pay', 'unclear'].includes(h.kind);
   if (short) {
     // 2.79.0: the quiet Home is the start page, so it never says to look there.
     if (open) return quiet ? t('Your family’s support is on hold until everything late is paid and checked.')
