@@ -73,7 +73,7 @@ test('My Family never uses the sentences about a death that cannot be supported 
 test('signing in straight to My Family reads the account once, then draws; a failed read says so and can be tried again', async () => {
   const src = (name) => { const s = app.slice(app.indexOf(name)); return s.slice(0, s.indexOf('\n}\n') + 3); };
   assert.match(app, /^function renderFamily\(\) \{ famAcct\(\); paintFamily\(\);/m);
-  const make = new Function('loadAcct', 'home', `let ACCT = null, ME = { bp: 'BP-1' }, HOME_RUN = null, FAM_RUN = 0, FAM_ERR = null, hidden = false; const said = [];
+  const make = new Function('loadAcct', 'home', `let ACCT = null; const myAcct = () => ACCT; let ME = { bp: 'BP-1' }, HOME_RUN = null, FAM_RUN = 0, FAM_ERR = null, hidden = false; const said = [];
     const document = { activeElement: null }, $ = () => ({ classList: { contains: () => hidden } }), paintFamily = () => said.push(ACCT ? 'drawn' : FAM_ERR ? 'failed' : 'loading');
     const read = async () => { await loadAcct(); ACCT = {}; };
     ${src('async function famAcct()').replace('await loadAcct()', 'await read()')}

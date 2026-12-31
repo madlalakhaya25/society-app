@@ -40,7 +40,7 @@ function phone(saved, answer) {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
   const call = async (fn, d) => { calls.push(d.rid); return answer(d, p); };
   const make = new Function('localStorage', '$', 't', 'call', 'p', 'member', 'navigator', 'savedPays', 'savedPayAdd', 'savedPayDrop', 'savedPayTrouble', 'renderAcct', 'endedLine', 'quietHere',
-    `let ME = p.me; const dropSignIn = () => { ME = null; };\n${src}\nreturn { outboxSave, outboxSend };`);
+    `let ME = p.me; const stillFor = (bp) => !!ME && ME.bp === bp, dropSignIn = () => { ME = null; };\n${src}\nreturn { outboxSave, outboxSend };`);
   return Object.assign(p, make(localStorage, $, t, call, p, p.member, { onLine: true }, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, () => { p.drawn += 1; }, () => {}, () => p.quiet));
 }
 const left = (p) => savedPays(p.kept['bp-outbox']).map((x) => x.data.rid);
@@ -97,7 +97,7 @@ test('a saved payment whose help no longer counts says where the money went', ()
   assert.strictEqual(savedHelpLost({ ...o, data: { rid: 'a', amount: 95 } }, { boost: 0, items: ['L-0009'] }), null);
   assert.strictEqual(savedHelpLost(o, { items: ['L-0009'] }), null);
   // The page keeps the help amount with the saved payment and says it after "Your saved payment was sent".
-  assert.match(APP, /outboxSave\(data, help\.length \? helpGive\(\) : 0\)/);
+  assert.match(APP, /const meant = help\.length \? helpGive\(\) : 0;[\s\S]*outboxSave\(data, meant, bp\)/);
   assert.match(APP, /const x = savedHelpLost\(o, r\); if \(x\) lost\.push\(helpLostWords\(x\)\)/);
   assert.match(APP, /t\('Your saved payment was sent: \{no\}\.', \{ no: sent\[0\] \}\), \.\.\.lost\)/);
 });

@@ -240,7 +240,7 @@ test('the way back\'s words: no banned word, "within the hour" only with an open
   assert.ok(keys.length >= 29, `${keys.length} sentences`);
   for (const k of keys) assert.doesNotMatch(k, /\b(cover|covers|covered|claim|payout|premium|insurance|guarantee\w*|fines?|forfeit)\b/i, k);
   assert.ok(keys.includes('The proof must reach us today too, and an admin must check it before that day.'));
-  assert.match(app, /const anyOpen = \(ACCT\.allCalls \|\| \[\]\)\.some\(\(c\) => c\.open === true\);\n\s*return \[anyOpen \? t\('[^']*the app uses it within the hour\.'\)\n\s*: t\('[^']*it pays what is late when the next contribution opens\.'\)\];/);
+  assert.match(app, /const anyOpen = \(myAcct\(\)\.allCalls \|\| \[\]\)\.some\(\(c\) => c\.open === true\);\n\s*return \[anyOpen \? t\('[^']*the app uses it within the hour\.'\)\n\s*: t\('[^']*it pays what is late when the next contribution opens\.'\)\];/);
   assert.match(app, /return \[back, soonLine\(h\)\]\.filter\(Boolean\)\.join\(' '\);/);
 });
 

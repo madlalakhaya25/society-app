@@ -16,13 +16,13 @@ import { memDb } from './memdb.mjs';
 const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
 /** One top-level function or const of the page, as it is written there. */
 const cut = (name) => { const i = app.search(new RegExp(`^(?:const ${name} =|function ${name}\\()`, 'm')); assert.ok(i >= 0, name); const s = app.slice(i); return s.slice(0, s.startsWith('function') ? s.indexOf('\n}\n') + 2 : s.search(/;(?: \/\/.*)?\n/) + 1); };
-const NAMES = ['num', 'esc', 'ms', 'historyList', 'callWho', 'codeTag', 'helpsNow', 'movedTxt', 'movedOf', 'helpsHtml', 'forHtml', 'appliedTxt', 'PAY_LABEL', 'statusTxt', 'payRow', 'creditTxt', 'creditHtml', 'newestPayment', 'paymentsBox', 'receiptCard', 'payThread', 'trackCard'];
+const NAMES = ['myAcct', 'num', 'esc', 'ms', 'historyList', 'callWho', 'codeTag', 'helpsNow', 'movedTxt', 'movedOf', 'helpsHtml', 'forHtml', 'appliedTxt', 'PAY_LABEL', 'statusTxt', 'payRow', 'creditTxt', 'creditHtml', 'newestPayment', 'paymentsBox', 'receiptCard', 'payThread', 'trackCard'];
 const T = (d) => ({ toMillis: () => Date.parse(d) });
 /** The page for this member: { list, row (as words), credit, newest, box }. names: { 'L-…': who }, or none read. */
 function page(me, payments = [], names = {}, helped = []) {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
   const f = new Function('ME', 'SOC', 'ACCT', 'OWED', 't', 'rand', 'mask', 'shortDay', 'sc', 'topUpTxt', 'whyTxt', 'callPerson', 'giftRows', 'earlyGifts', 'earlyKept', 'payHelps', 'helpMoves', 'lessMoved', 'HELPED', 'beadIcon', 'msOf', 'stageLine', 'stageList', 'getLang',
-    `${NAMES.map(cut).join('\n')}\nreturn { historyList, payRow, creditHtml, newestPayment, paymentsBox, receiptCard, trackCard };`)(me, { levy: 75 }, { payments, calls: [], allCalls: Object.entries(names).map(([id, person]) => ({ id, person })) }, [], t, (n) => `R${n}`, (x) => x, (d) => String(d), (x) => x, () => '', () => '', callPerson, giftRows, earlyGifts, earlyKept, payHelps, helpMoves, lessMoved, helped, () => '', (x) => x, stageLine, stageList, () => 'en');
+    `${NAMES.map(cut).join('\n')}\nreturn { historyList, payRow, creditHtml, newestPayment, paymentsBox, receiptCard, trackCard };`)(me, { levy: 75 }, { bp: me.bp, payments, calls: [], allCalls: Object.entries(names).map(([id, person]) => ({ id, person })) }, [], t, (n) => `R${n}`, (x) => x, (d) => String(d), (x) => x, () => '', () => '', callPerson, giftRows, earlyGifts, earlyKept, payHelps, helpMoves, lessMoved, helped, () => '', (x) => x, stageLine, stageList, () => 'en');
   const words = (h) => h.replace(/<br>/g, ' ').replace(/<[^>]+>/g, '|').replace(/\|[|\s]*/g, ' | ').replace(/ +/g, ' ').trim(), list = f.historyList();
   return { list, rows: list.map((p) => words(f.payRow(p))), credit: (me.creditLog || []).map((c) => words(f.creditHtml(c))), newest: f.newestPayment(list), box: words(f.paymentsBox(list)), html: list.map((p) => f.payRow(p)), receipt: (i) => words(f.receiptCard(list[i])), track: (i) => words(f.trackCard(list[i])) };
 }

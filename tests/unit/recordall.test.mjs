@@ -73,7 +73,7 @@ test('the BP reference card is under the tiles, outside the account card; the re
   const tiles = html.indexOf('<div class="tiles">'), ref = html.indexOf('id="homeref"'), notice = html.indexOf('id="notice"');
   assert.ok(tiles > 0 && ref > tiles && notice < tiles, 'the card comes after the notice and the tiles');
   assert.strictEqual(/'[^']*<div id="homeref"><\/div>[^']*'/.test(app), false, 'not drawn inside the account card any more');
-  assert.match(app, /if \(!ME \|\| !ACCT \|\| member\.viewing\) \{ box\.innerHTML = ''; return; \}/);
+  assert.match(app, /if \(!ME \|\| !myAcct\(\) \|\| member\.viewing\) \{ box\.innerHTML = ''; return; \}/);
   assert.match(app, /\$\('homeref'\)\.innerHTML = '';/, 'cleared when signed out');
   const adm = file('admin/app.js');
   assert.match(adm, /function navTo\(name, tabIn\) \{\s*endQueue\(\);/);
