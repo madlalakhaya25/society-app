@@ -63,12 +63,12 @@ async function readWaiting() {
   S.waitMine = waitingMine(snap.docs.map((d) => d.data()), S.me.email, aloneNow());
 }
 /** The card: how many of this admin's payments wait, and one button that writes the WhatsApp text. '' when none wait. */
-export function waitCard(w) {
+export function waitCard(w, ask = 'Ask an admin on WhatsApp') {
   if (!w || !w.n) return '';
   const link = todoLink({ origin: location.origin, path: location.pathname, sid: S.sid, many: (S.societies || []).length > 1 });
   const who = superOnly(S.soc) && !superAdmin() ? 'super' : 'different'; // 2.103.0
   return `<div class="card waitc"><p><b>${w.n} ${w.n === 1 ? 'payment' : 'payments'} (${esc(R(w.cents / 100))})</b> you recorded or changed ${w.n === 1 ? 'waits' : 'wait'} for a ${who} admin to check.</p>
-    <a class="btn wa" href="${esc(shareWa(waitText(w, link, (c) => R(c / 100), who)))}" target="_blank" rel="noopener">Ask an admin on WhatsApp</a></div>`;
+    <a class="btn wa" href="${esc(shareWa(waitText(w, link, (c) => R(c / 100), who)))}" target="_blank" rel="noopener">${ask}</a></div>`;
 }
 /** Where a screen shows the card after this admin recorded payments on this visit (filled in again when the count is read). */
 export const waitSlot = () => `<div data-waitbox>${S.recorded ? waitCard(S.waitMine) : ''}</div>`;
@@ -108,6 +108,14 @@ window.__sid = () => S.sid;
 export function view(html) {
   dropLoads(); // 2.96.0: "It did not load" about a page they have left
   flushUndo(); S.cur = ''; S.keep = null; S.drawn = S.navN; $('app').innerHTML = html; nameBack(); $('app').focus(); window.scrollTo(0, 0); paintNav(); setTimeout(claimCheck, 0);
+  if (S.was) giveBack(); else stopPutBack();
+}
+/**
+ * 2.126.0: another part of the page that is open, drawn from what is read already (a payment in Payments to Check, todo.js payShow): as view(),
+ * but the page and its 5 seconds to undo stay.
+ */
+export function viewHere() {
+  dropLoads(); S.drawn = S.navN; nameBack(); window.scrollTo(0, 0); setTimeout(claimCheck, 0);
   if (S.was) giveBack(); else stopPutBack();
 }
 let given = null; // the kept place that is being given back now
@@ -257,6 +265,8 @@ export async function loadTodo({ poll = false } = {}) {
   const need = needsOf(S.tab);
   const [lists, dbl] = await Promise.all([readLists(), loadDoubles(poll), S.tab ? null : loadRejected()]);
   S.todo = { ...lists, ...withDoubles(dbl) };
+  // 2.126.0: what this phone read from a slip (or that it could not) stays with the payment when the list is read again.
+  for (const x of S.todo.payments || []) { const r = (S.slipReads || {})[x.no]; if (r && r.file === x.file) { x.read = r.read; x.autoTried = true; } }
   S.dblDone = dbl ? dbl.done : [];
   // "List after: N of 14" on family changes, and the money collected for an approved support request (payout figures).
   const bps = need.brief ? [...new Set(S.todo.approvals.map((x) => x.bp))] : [], ids = need.money ? [...new Set(S.todo.requests.filter((x) => x.status === 'approved' && x.callId).map((x) => x.callId))] : [];

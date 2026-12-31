@@ -339,18 +339,25 @@ function audit() {
     if (!asked.includes('adminChecking')) { payBad = true; console.log('SHOWN IS NOT OPENED (2.98.0): opening the payment did not claim it'); }
   }
   a.off('request', note);
-  // A payment card (thumbnail, details, Reject, Slide to confirm) must fit on one screen, and the proof picture must load.
+  // 2.126.0: on a phone the list comes first (every payment once, none opened, so no slip is read); a tap opens one.
+  if (W < 900) {
+    const li = await a.evaluate(() => ({ rows: [...document.querySelectorAll('.payrow')].map((r) => r.dataset.payno), groups: document.querySelectorAll('.paygrp').length, card: document.querySelectorAll('.card.pay,.pthumb').length }));
+    await shot(a, 'a-payments');
+    if (li.rows.length < 5 || new Set(li.rows).size !== li.rows.length || li.groups < 2 || li.card || asked.includes('adminFileLink')) { payBad = true; console.log('PAYMENTS TO CHECK (2.126.0): expected every payment once in its part, and nothing opened; got ' + JSON.stringify(li)); }
+    await a.click('[data-payno="P-0452"]').catch(() => {}); await a.waitForTimeout(500);
+  }
+  // What an admin sees before deciding (the slip, the comparison, every warning) and the slide must fit on one screen, and the picture must load.
   // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.
   await a.waitForSelector('.pthumb img', { timeout: 8000 }).catch(() => {});
   // The made-up payment is of 2026. From 2027 on its days carry their year, which wraps the slip's line; the limit is for a payment of this
   // year, as one waiting for its check nearly always is, so the year is taken out before measuring (the picture shows the page as it is).
   await a.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.card.pay') || document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) w.currentNode.data = w.currentNode.data.replace(/( Nov| Dec) 2026\b/g, '$1'); });
-  const payCard = await a.evaluate(() => { const c = (document.querySelector('.pthumb') || document.querySelector('.card.pay') || {}).closest ? (document.querySelector('.pthumb') || document.querySelector('.card.pay')).closest('.card.pay') : null; return c ? { h: Math.round(c.getBoundingClientRect().height), img: !!c.querySelector('.pthumb img'), swipe: !!c.querySelector('.swipe'), reject: !!c.querySelector('[data-pay]') } : null; });
+  const payCard = await a.evaluate(() => { const c = (document.querySelector('.pthumb') || document.querySelector('.card.pay') || {}).closest ? (document.querySelector('.pthumb') || document.querySelector('.card.pay')).closest('.card.pay') : null; return c ? { h: Math.round(c.querySelector('.pseen').getBoundingClientRect().height + c.querySelector('.pact').getBoundingClientRect().height), img: !!c.querySelector('.pthumb img'), swipe: !!c.querySelector('.swipe'), reject: !!c.querySelector('.prows [data-pay]') && !c.querySelector('.pact [data-pay]') } : null; });
   console.log(`payment card: ${payCard ? payCard.h : '?'}px (at most 700)`);
-  if (!payCard || payCard.h > 700 || !payCard.img || !payCard.swipe || !payCard.reject) { payBad = true; console.log('PAYMENT CARD: expected a card under 700px with proof picture, Reject and Slide; got ' + JSON.stringify(payCard)); }
+  if (!payCard || payCard.h > 700 || !payCard.img || !payCard.swipe || !payCard.reject) { payBad = true; console.log('PAYMENT CARD: expected at most 700px to the slide, the proof picture, the slide, and Reject away from it; got ' + JSON.stringify(payCard)); }
   // On a laptop, payments show as a list and the chosen one; arrow keys move, R rejects (with the 5-second undo).
   if (W >= 900) {
-    const k = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, on: (document.querySelector('.srow.on') || {}).dataset?.sel }));
+    const k = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, order: [...document.querySelectorAll('.srow')].map((r) => r.dataset.sel), on: (document.querySelector('.srow.on') || {}).dataset?.sel }));
     await a.keyboard.press('ArrowDown'); await a.waitForTimeout(150);
     const moved = await a.evaluate(() => (document.querySelector('.srow.on') || {}).dataset?.sel);
     await a.keyboard.press('r'); await a.waitForSelector('#ask-w', { timeout: 3000 }).catch(() => {}); // 2.55.6: the reason the member reads, first
@@ -358,7 +365,7 @@ function audit() {
     const after = await a.evaluate(() => ({ rows: document.querySelectorAll('.srow').length, undo: !!document.querySelector('#pops .pop.undo') }));
     await a.click('[data-undo]').catch(() => {}); await a.waitForTimeout(200);
     const back = await a.evaluate(() => document.querySelectorAll('.srow').length);
-    if (!(k.rows >= 2 && k.on === '0' && moved === '1' && after.rows === k.rows - 1 && after.undo && back === k.rows)) { payBad = true; console.log('LAPTOP KEYS: expected rows, arrow to move, R to reject with Undo; got ' + JSON.stringify({ k, moved, after, back })); }
+    if (!(k.rows >= 2 && k.on === k.order[0] && moved === k.order[1] && after.rows === k.rows - 1 && after.undo && back === k.rows)) { payBad = true; console.log('LAPTOP KEYS: expected rows, arrow to move, R to reject with Undo; got ' + JSON.stringify({ k, moved, after, back })); }
     else console.log('ok: laptop payments: list and chosen payment, arrow keys, R with undo');
     // 2.104.0: a saved statement covers the paid date: C asks for the bank line first (lineask.js). Cancel: nothing is confirmed.
     await a.evaluate(() => { const r = [...document.querySelectorAll('.srow')].find((x) => /P-0454/.test(x.textContent)); if (r) r.click(); }); await a.waitForTimeout(150);
@@ -371,11 +378,17 @@ function audit() {
   }
   // 2.75.0: a cash deposit's card says "Cash deposit" and what its slip says (time, place, depositor); an EFT whose slip reads as a cash
   // deposit slip asks "This looks like a cash deposit slip. Is it?".
-  if (W < 900) { // on a phone every payment is its own fold-out (on a laptop only the chosen one shows)
-    await a.evaluate(() => document.querySelectorAll('details.payf').forEach((d) => { d.open = true; })); await a.waitForTimeout(300);
-    await shot(a, 'a-pay-deposit');
-    const cd = await a.evaluate(() => ({ chip: document.querySelectorAll('.card.pay .cdchip').length, line: [...document.querySelectorAll('.card.pay .cdline')].map((x) => x.textContent), ask: document.querySelectorAll('.card.pay .kindask [data-paykind]').length }));
-    if (cd.chip < 1 || !cd.line.some((x) => /^Deposit slip: paid at 14:32 · ATM S1234 · ref "BP0107" · depositor "A Ndlovu"$/.test(x)) || cd.ask !== 2) { payBad = true; console.log('CASH DEPOSIT CARD (2.75.0): expected the Cash deposit label, the slip line and the question with two answers; got ' + JSON.stringify(cd)); }
+  if (W < 900) {
+    const cards = [], card = () => a.evaluate(() => ({ chip: document.querySelectorAll('.card.pay .cdchip').length, line: [...document.querySelectorAll('.card.pay .cdline')].map((x) => x.textContent), ask: document.querySelectorAll('.card.pay .kindask [data-paykind]').length }));
+    // 2.126.0: the slide is at the bottom of the screen only while every warning is on the screen above it; it never covers one.
+    const where = () => a.evaluate(() => { const act = document.querySelector('.pact'), box = act.getBoundingClientRect(), seen = document.querySelector('.pseen').getBoundingClientRect(), nav = document.querySelector('#botnav').getBoundingClientRect(); return { no: document.querySelector('.ptop .muted').textContent, pin: act.classList.contains('pin'), fits: seen.bottom + scrollY + box.height <= nav.top + 1, over: seen.bottom > box.top + 1, nav: box.bottom > nav.top + 1 }; });
+    for (const no of ['P-0452', 'P-0454', 'P-0457', 'P-0458']) {
+      if (no !== 'P-0452') { await a.click('#app .back'); await a.waitForSelector(`[data-payno="${no}"]`, { timeout: 4000 }).catch(() => {}); await a.click(`[data-payno="${no}"]`).catch(() => {}); await a.waitForTimeout(500); }
+      const w = await where(); if (w.no !== no || w.over || (w.pin && (!w.fits || w.nav))) { payBad = true; console.log('SLIDE (2.126.0): expected it under every warning, above the menu; got ' + JSON.stringify(w)); }
+      if (no === 'P-0457') { await shot(a, 'a-pay-deposit'); cards.push(await card()); } else if (no === 'P-0458') cards.push(await card());
+    }
+    const cd = cards.reduce((t, c) => ({ chip: t.chip + c.chip, line: t.line.concat(c.line), ask: t.ask + c.ask }));
+    if (cd.chip < 1 || !cd.line.some((x) => /^Deposit slip: paid at 14:32, ATM S1234, ref "BP0107", depositor "A Ndlovu"$/.test(x)) || cd.ask !== 2) { payBad = true; console.log('CASH DEPOSIT CARD (2.75.0): expected the Cash deposit label, the slip line and the question with two answers; got ' + JSON.stringify(cd)); }
   }
   // The contribution tools sit under each card's folds ("See who still owes" since 2.10.0): open them before clicking.
   const openFolds = (pg) => pg.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; }));

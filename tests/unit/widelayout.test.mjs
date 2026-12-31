@@ -64,7 +64,7 @@ test('a payment that is only shown: its words and one button; no slip, no confir
   const h = shownPayHtml(pay, 0);
   assert.match(h, /Themba Sample/); assert.match(h, /R150/); assert.match(h, /id="pay-open"/);
   assert.ok(!/<img|data-file|swipe|data-pay|slips\//.test(h), h);
-  assert.equal((h.match(/<button/g) || []).length, 1);
+  assert.equal((h.match(/<button/g) || []).length, 1); assert.match(h, /BP-0900/); assert.match(h, /Open This Payment/);
   const n = nextPayHtml(pay, { n: 3, top: '' });
   assert.ok(!/<img/.test(n), 'To do shows no slip by itself'); assert.match(n, /<button[^>]*data-file="slips\/made-up\.jpg"/); assert.match(n, /data-openpay="P-0001"/); assert.match(n, /id="nx-skip"/);
   assert.ok(!/nx-skip/.test(nextPayHtml(pay, { n: 1, top: '' })), 'nothing to skip to');

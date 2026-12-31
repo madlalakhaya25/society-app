@@ -10,12 +10,12 @@ const shortDay = (d) => (/^\d{4}-\d\d-\d\d$/.test(String(d || '')) ? fmtDay(d) :
 /** A BP number in any form (BP0042, bp 42, BP-0042) as BP-0042, or ''. */
 const bpOf = (s) => { const m = /\bBP[\s-]*0*(\d{1,6})\b/i.exec(String(s || '')); return m ? 'BP-' + m[1].padStart(4, '0') : ''; };
 
-/** "Claude read: R150 · Thu, 3 Dec · ref BP123 (high)". */
-export function robotPayLine(rr) {
+/** "Claude read: R150 · Thu, 3 Dec · ref BP123 (high)". sep: what is between the parts (2.126.0: a comma on Payments to Check). */
+export function robotPayLine(rr, sep = ' · ') {
   if (!rr) return '';
   // 2.75.0: a cash deposit slip's time and place too ("Claude read: R75 · Thu, 3 Dec · 14:32 · ATM S1234 · cash deposit (high)").
   const bits = [rr.amount != null ? rand(rr.amount) : 'no amount', shortDay(rr.date), rr.time || '', rr.where || '', rr.reference ? 'ref ' + rr.reference : '', rr.payer ? 'from ' + rr.payer : '', rr.kind === 'deposit' ? 'cash deposit' : ''].filter(Boolean);
-  return `Claude read: ${bits.join(' · ')} (${rr.confidence || 'low'})`;
+  return `Claude read: ${bits.join(sep)} (${rr.confidence || 'low'})`;
 }
 
 /**

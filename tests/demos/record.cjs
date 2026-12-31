@@ -620,9 +620,10 @@ const ADMIN = {
   'a-payment': { title: 'Check a payment', run: async (d) => {
     await d.say('To do is the first screen. Next thing to do: tap the big button.', 2600); await d.tap('#todorows [data-tab="payments"]');
     await d.say('Payments seen on the bank statement say so. Confirm them in one go here.', 3400);
-    await d.scroll('.card.pay .pthumb, .card.pay'); await d.say('Open the proof. Check the amount, date and reference against the bank statement.', 3600);
-    await d.scroll('.card.pay .swipe'); await d.say('A yellow box is a warning. Read it before you decide.', 2600);
-    await d.say('Right: slide to confirm. Wrong: tap Reject.', 2600);
+    await d.say('Look Carefully is first: these have a warning. Tap a payment to open it.', 3200); await d.tap('.payrow'); await d.wait(700);
+    await d.say('Look at the slip, and at what the app and the slip say. Tap the slip to see it large.', 3600);
+    await d.say('A yellow box is a warning. Read it before you decide.', 2600);
+    await d.scroll('.card.pay .pact'); await d.say('Right: slide to confirm. Wrong: tap Reject This Payment, lower down.', 2800); await d.tap('#app .back'); await d.wait(500);
     await d.scroll('#todonext'); await d.say('At the end, this button opens the next list.');
     await d.end('Confirmed payments go into the money ledger by themselves.');
   } },
@@ -881,7 +882,7 @@ const BUDDY_ACTIONS = {
 };
 /** Drag "Slide to confirm" to the end, as a thumb does. */
 async function slide(d) {
-  await d.scroll('.swipe'); const k = await d.pg.locator('.swipe .swk').first().boundingBox(), w = await d.pg.locator('.swipe').first().boundingBox();
+  await d.top(); await d.scroll('.swipe'); const k = await d.pg.locator('.swipe .swk').first().boundingBox(), w = await d.pg.locator('.swipe').first().boundingBox();
   await d.point('.swipe .swk'); await d.pg.mouse.move(k.x + 20, k.y + 20); await d.pg.mouse.down(); await d.pg.mouse.move(w.x + w.width - 6, k.y + 20, { steps: 25 }); await d.pg.mouse.up(); await d.wait(500);
 }
 // 2.54.0: shown to members only while the pot is on (app.js howShown), so "Members voted yes" is always true when it is seen.
@@ -941,8 +942,8 @@ Object.assign(ADMIN, {
     await d.top(); await d.room(110); await d.say('A member who owes can send a private link to one person they trust. This is what that person sees.', 4200);
     await d.type('#bud-from', 'Zanele Sample'); await d.file('#bud-file', 'proof.png'); await d.scroll('#bud-go'); await d.say('They pay, type their name and add the proof. They do not sign in.', 3200);
     await d.tap('#bud-go'); await d.wait(500); await d.top(); await d.say('The link works once, and for 14 days. A member can have one buddy payment in 6 months.', 4000);
-    await d.as('owner@example.com'); await d.tap('#todorows [data-tab="payments"]'); await d.wait(700); await d.see('.card.pay'); await d.say('It is in Payments to check. The name on the slip can be the buddy\'s. That is fine.', 3800);
-    await d.tap('.card.pay .pdet > summary'); await d.see('.card.pay .pdet .msg.warn'); await d.say('Open Details. It says: Paid by a buddy, Zanele Sample, with the member\'s own link.', 4000);
+    await d.as('owner@example.com'); await d.tap('#todorows [data-tab="payments"]'); await d.wait(700); await d.tap('.payrow'); await d.see('.card.pay'); await d.say('It is in Payments to Check. The name on the slip can be the buddy\'s. That is fine.', 3800);
+    await d.see('.card.pay .pwall'); await d.say('It says: Paid by a buddy, Zanele Sample, with the member\'s own link.', 4000);
     await d.see('.card.pay'); await d.say('Check the money as usual: the amount, the date and the bank statement. Then slide to confirm.', 3800); await slide(d);
     await d.say('Once everything late is paid and checked, support is back the day after the 72 hours end, counted from when the last proof reached the app.', 5800);
     await d.say('The society cannot give this money back. The buddy and the member settle it between themselves.', 4000);

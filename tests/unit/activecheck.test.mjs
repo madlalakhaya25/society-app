@@ -260,7 +260,8 @@ test('2.27.2: a payment this admin cannot confirm (confirmBlock) is not held by 
   const todo = read('web/admin/todo.js'), items = read('web/admin/todoitems.js');
   assert.match(todo, /releaseClaim\(claimPay\.last\); claimPay\.last = x\.no;\n  if \(!confirmBlocked\(x\)\) claimFor\(x\);/, 'a laptop: shown, not claimed');
   assert.match(todo, /if \(!reject && confirmBlocked\(x\)\) return;/, 'a phone: touched, not claimed');
+  assert.match(todo, /wide\(\) \|\| \(S\.payOpen \|\| \[\]\)\[0\] !== x\.no\) return;/, '2.126.0: only the payment that is open, never one of the list');
   assert.match(todo, /phoneClaim\(x, d === 'rejected'\);/, 'a phone: Reject claims it');
   assert.match(todo, /if \(wide\(\) && d === 'rejected' && confirmBlocked\(x\) && !mineNow\(x\)\) claimFor\(x\);/, 'a laptop: Reject claims it');
-  assert.match(items, /const blocked = confirmBlocked\(x\);\n  if \(blocked\) return reject \+/, 'the card says why instead of the slide');
+  assert.match(items, /const blocked = confirmBlocked\(x\);\n  if \(blocked\) return `<p class=\"msg infonote\">\$\{esc\(blocked\)\}<\/p>`/, 'the card says why instead of the slide');
 });

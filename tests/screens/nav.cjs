@@ -221,7 +221,14 @@ async function laptopBack(make) {
   }
   // A row on To do opens its list; Back on the list returns to the rows.
   await go(a, 'todo'); await seen(a, '#todorows .today, #todorows .nextup, #todorows .alldone');
-  await a.click('#todorows [data-tab="payments"]'); ok(await seen(a, '#todolist .card.pay'), 'admin: a To do row opens its list');
+  await a.click('#todorows [data-tab="payments"]'); ok(await seen(a, '#todolist .payrow'), 'admin: a To do row opens its list');
+  // 2.126.0: list, one payment, its history: Back goes the same way, one step each; the arrows add no step.
+  const nth = () => a.evaluate(() => (document.querySelector('#payhead h1') || {}).textContent), rowNo = await a.evaluate(() => document.querySelectorAll('.payrow')[1].dataset.payno);
+  await a.click('.payrow >> nth=1'); ok(await seen(a, '#todolist .card.payone') && /^Payment 2 of \d+$/.test(await nth()), 'admin: a row of Payments to Check opens that payment');
+  await a.click('[data-payhist]'); ok(await seen(a, '#todolist .phist') && await nth() === 'Payment History', 'admin: Payment History opens as its own page');
+  await a.goBack(); ok(await seen(a, '#todolist .card.payone') && /^Payment 2 of /.test(await nth()), 'admin: Back from the history returns to the same payment');
+  await a.click('#payhead [aria-label="Next payment"]'); await a.waitForTimeout(300); await a.click('#payhead [aria-label="Previous payment"]'); await a.waitForTimeout(300); ok(/^Payment 2 of /.test(await nth()), 'admin: next and previous stay in the order of the list');
+  await a.click('#app .back'); ok(await seen(a, '#todolist .payrow') && await a.evaluate((no) => document.activeElement.dataset.payno === no, rowNo), 'admin: Back from a payment returns to the list, on its row');
   await a.click('#app .back'); ok(await seen(a, '#todorows .today, #todorows .nextup, #todorows .alldone'), 'admin: Back on a To do list returns to the rows');
   // A new secret code: its card with the WhatsApp button stays after the last request is answered (2.10.0 hid it as "All done").
   await a.click('#todorows [data-tab="codes"]'); await seen(a, '[data-codesend]');

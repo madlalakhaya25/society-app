@@ -38,14 +38,18 @@ const SID = 'busizwe-phuthuma';
   await p.click('#lpingo'); await p.waitForSelector('#pok'); await shot('2-popia'); await p.check('#pchk'); await p.click('#pok');
   // 2.10.0: signing in lands on To do (a row per list with what is waiting); there is no Home.
   await p.waitForSelector('#todorows .today, #todorows .nextup, #todorows .alldone', { timeout: 20000 }); await p.waitForTimeout(800); await shot('3-todo'); log('to do rows: ' + await p.textContent('#todowait'));
-  await p.click('[data-tab="payments"][data-go="todo"]'); await p.waitForSelector('[data-pay]'); await shot('4-todo');
+  // 2.126.0: Payments to Check is a sorted list; a tap on a row opens that payment, with the one before and after it.
+  await p.click('[data-tab="payments"][data-go="todo"]'); await p.waitForSelector('.payrow'); await shot('4-todo');
+  const rows = (await p.$$('.payrow')).length; if (rows !== 2) throw new Error(`the list shows ${rows} payments, not 2`);
+  await p.click('.payrow'); await p.waitForSelector('.card.pay [data-pay]'); await shot('4a-one');
+  if (!/Payment 1 of 2/.test(await p.textContent('#payhead h1'))) throw new Error('the open payment does not say its place');
+  for (let i = 0; i < 2 && !(await p.$('a.btn[href^="https://drive.google.com/"]')); i += 1) await p.click('#payhead .icob:not([disabled])');
   if (!(await p.$('a.btn[href^="https://drive.google.com/"]'))) throw new Error('old-app slip has no View proof of payment button');
   // swipe to confirm (real mouse drag), then Undo, then swipe again and let the 5 seconds run out
-  // 2.39.0: the payment is a fold-out, so its row is over the card and Slide to confirm can be under the bottom of the screen:
-  // scroll to it first, as an admin does (the mouse only reaches what is on screen).
+  // Slide to Confirm is at the bottom of the screen, or after the warnings when they do not all fit: scroll to it first then.
   const drag = async () => { await (await p.$('.swipe')).scrollIntoViewIfNeeded(); const k = await (await p.$('.swipe .swk')).boundingBox(), w = await (await p.$('.swipe')).boundingBox(); await p.mouse.move(k.x + 20, k.y + 20); await p.mouse.down(); await p.mouse.move(k.x + w.width / 2, k.y + 20, { steps: 5 }); await shot('4b-dragging'); await p.mouse.move(k.x + w.width, k.y + 20, { steps: 5 }); await p.mouse.up(); };
   await drag(); await p.waitForSelector('#pops .pop.undo'); await shot('4c-undo');
-  await p.click('[data-undo]'); await p.waitForSelector('.swipe'); if ((await p.$$('[data-pay][data-d="rejected"]')).length !== 2) throw new Error('undo did not bring the payment back');
+  await p.click('[data-undo]'); await p.waitForFunction(() => /of 2$/.test(document.querySelector('#payhead h1').textContent)); await p.waitForSelector('.swipe'); if ((await p.$$('[data-pay][data-d="rejected"]')).length !== 1) throw new Error('undo did not bring the payment back');
   log('undo works');
   await drag(); await p.waitForSelector('#pops .pop.undo'); await p.waitForSelector('.thanks', { timeout: 20000 }); await shot('5-confirmed'); log('swiped, confirmed after undo window, thanks card shown');
   if (await p.title().then((t) => !/Admin/.test(t))) throw new Error('tab title');

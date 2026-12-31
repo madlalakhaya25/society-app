@@ -261,7 +261,7 @@ export function sayOnly(text) {
 }
 
 /* ---------- where it goes ---------- */
-const BLOCKS = '#botnav, #ap-bar, #newver, #rq, #kbhelp, .errnote, #ask .askbox, #lb .lbbar';
+const BLOCKS = '#botnav, #ap-bar, .pact.pin:not(.away), #newver, #rq, #kbhelp, .errnote, #ask .askbox, #lb .lbbar';
 let frame = 0, room = 0; // room: the extra height at the end of the page now, in pixels on the screen
 const soon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; place(); }); };
 /** With bigger text (theme.css html.big) the page is zoomed: how many pixels on the screen one CSS pixel of the cards' box is. */
