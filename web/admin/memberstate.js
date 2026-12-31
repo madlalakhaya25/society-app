@@ -12,7 +12,7 @@ import { mainEntry, waitFor } from './waiting.js';
 
 /** A day as "4 Jan"; the year is said only when it is more than half a year away, so late December does not read "4 Jan 2027". */
 export const shortDate = (ms, now = Date.now()) => holdDay(ms, false, Math.abs(ms - now) < 180 * 864e5 ? ms : now);
-/** A cellphone as it is said: "072 123 4563". Anything else as it was typed. */
+/** A cellphone as it is said: three digits, three, then four. Anything else as it was typed. */
 export const cellWords = (c) => { const d = String(c || '').replace(/\D/g, ''); return d.length === 10 ? `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6)}` : String(c || ''); };
 
 /* ---------- in a list (one entry of the roster, as adminRoster find sends it) ---------- */
@@ -53,8 +53,11 @@ const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${
 const feeMs = (m) => msOf((m.regFee || {}).due);
 const feePaid = (m) => (m.regFee || {}).status === 'paid';
 const feeUsed = (soc) => Number((soc || {}).regFee || 0) > 0 && (soc || {}).regFeeLive !== false;
-/** A payment of the joining fee that waits for a check (only a full admin's page has the payments). */
-const feeSent = (pays) => (pays || []).some((p) => p.status === 'to-check' && (p.items || []).includes('REG'));
+const known = (info) => !!info && Array.isArray(info.owed);
+/** What is still to pay of the joining fee once what was sent is counted (the server's owed list), or null when nothing is, or it is not known. */
+const feeRest = (info) => (known(info) && info.owed.find((o) => o && o.no === 'REG' && Number(o.amount) > 0)) || null;
+/** Money for the joining fee waits for a check (only a full admin's page knows): a payment for it, or the server left the fee out of what is owed. */
+const feeSent = (pays, info) => (known(info) && Number(info.regFee) > 0 && !info.owed.some((o) => o && o.no === 'REG')) || (pays || []).some((p) => p.status === 'to-check' && (p.items || []).includes('REG'));
 
 /**
  * The first day support is back after the member's last hold (yyyy-mm-dd), while the 72 hours after it are not over; else ''. The same
@@ -76,59 +79,78 @@ export function supported(m, soc, now = Date.now()) {
   return { on: list.length - waits.length, wait: waits.length, sure: list.every((x) => x.w.listed && !x.asked), from: waits.map((x) => x.w.from).sort()[0] || '' };
 }
 
-/** Family Support. owedLate: a contribution is past its time and the hold check has not run yet (from adminOwed, full admins). */
-export function supportRow(m, soc, { now = Date.now(), pays = [], owedLate = false } = {}) {
+/**
+ * Family Support. What is on the record is said at once: left, waiting list, a hold, a pause, the 72 hours, the waiting period. Anything that
+ * says support is on also needs to know that no contribution is late: info, the server's answer about what they owe (contribRow). On its way:
+ * "Checking…"; not read: "Not Known". sees: this admin may see it (full admins). Without it only "No Hold" is said, and what that leaves open.
+ */
+export function supportRow(m, soc, { now = Date.now(), pays = [], sees = false, info } = {}) {
   const say = (...a) => row('Family Support', ...a), day = (d) => shortDate(Date.parse(d + 'T12:00:00+02:00'), now);
   if (m.status === 'left') return say('Stopped', 'bad', 'stop', 'A death while they are away is not supported.');
   if (m.status === 'waiting') return say('Not On Yet', 'wait', 'clock', 'It starts after they are on the main list.');
   if (m.onHold) return say('On Hold', 'bad', 'stop', `${msOf(m.onHold.since) ? `Since ${shortDate(msOf(m.onHold.since), now)}. ` : ''}${and(ids(m.onHold)) || 'A contribution'} not paid.`);
   if (feeUsed(soc) && !feePaid(m)) {
-    if (feeMs(m) && feeMs(m) < now) return say('Paused', 'bad', 'stop', feeSent(pays) ? 'Until the joining fee they sent is checked.' : 'Until the joining fee is paid and an admin confirms it.');
+    if (feeMs(m) && feeMs(m) < now) return say('Paused', 'bad', 'stop', feeSent(pays, info) && known(info) && !feeRest(info) ? 'Until the joining fee they sent is checked.' : 'Until the joining fee is paid and an admin confirms it.');
     return say('Not On Yet', 'wait', 'clock', 'It starts when an admin confirms the joining fee.');
   }
-  if (owedLate) return say('At Risk', 'owe', 'warn', 'A contribution is late. The next check puts support on hold.');
+  const c = sees ? contribRow(m, info, now) : null;
+  if (c && c.late) return say('At Risk', 'owe', 'warn', 'A contribution was not paid in time. The next check puts support on hold.');
   const s = supported(m, soc, now), gap = gapBack(m, now);
   if (gap) return say('Not Back Yet', 'wait', 'clock', `Back from ${day(!s.on && s.from > gap ? s.from : gap)}, ${GAP_HOURS} hours after the hold ended.`);
   const fam = (m.family || []).filter((p) => !p.deceasedAt).length;
   if (!s.on) return s.wait ? say('Not On Yet', 'wait', 'clock', `Waiting period: supported from ${day(s.from)}.`) : say('No One Left', 'wait', 'info', 'Nobody is on this membership now.');
-  if (m.mainDeceasedAt) return say('For the Family', 'wait', 'info', `The main member passed away.${s.wait ? ` ${people(s.wait)} still ${s.wait === 1 ? 'waits' : 'wait'}, the first until ${day(s.from)}.` : ''}`);
-  if (s.wait) return s.sure ? say(`On for ${s.on} of ${s.on + s.wait}`, 'wait', 'clock', `The waiting period of ${s.wait === 1 ? 'one person' : `${s.wait} people`} ends ${s.wait === 1 ? '' : 'from '}${day(s.from)}.`)
-    : say('Not for Everyone', 'wait', 'clock', `Someone on the list is in the waiting period until ${day(s.from)}.`);
-  if (!fam) return say('Main Member Only', 'wait', 'info', 'No one is on the family list yet.');
-  return say('On', 'ok', 'check', `The main member and ${people(fam)}.`);
+  // fact: what is known all the same, said in front of it.
+  const on = (r, fact = '') => (!c ? say('No Hold', 'mut', 'info', `${fact}Only a full admin sees whether a contribution is late.`)
+    : c.busy ? say('Checking…', 'mut', 'clock', fact.trim()) : c.failed ? say('Not Known', 'mut', 'warn', `${fact}What they owe could not load.`) : r);
+  const waits = !s.wait ? '' : s.sure ? `The waiting period of ${s.wait === 1 ? 'one person' : `${s.wait} people`} ends ${s.wait === 1 ? '' : 'from '}${day(s.from)}.` : `Someone on the list is in the waiting period until ${day(s.from)}.`;
+  if (m.mainDeceasedAt) return on(say('For the Family', 'wait', 'info', `The main member passed away.${s.wait ? ` ${people(s.wait)} still ${s.wait === 1 ? 'waits' : 'wait'}, the first until ${day(s.from)}.` : ''}`), `The main member passed away. ${waits && waits + ' '}`);
+  if (s.wait) return on(say(s.sure ? `On for ${s.on} of ${s.on + s.wait}` : 'Not for Everyone', 'wait', 'clock', waits), waits + ' ');
+  if (!fam) return on(say('Main Member Only', 'wait', 'info', 'No one is on the family list yet.'), 'No one is on the family list yet. ');
+  return on(say('On', 'ok', 'check', `The main member and ${people(fam)}.`));
 }
 
-/** Joining Fee. A payment sent and not checked yet is never "Paid". */
-export function feeRow(m, soc, { now = Date.now(), pays = [] } = {}) {
+/**
+ * Joining Fee. A payment sent and not checked yet is never "Paid", and when it is less than the fee the rest is said: "Owes R20". info: the
+ * server's answer about what they owe (contribRow), when it is here.
+ */
+export function feeRow(m, soc, { now = Date.now(), pays = [], info } = {}) {
   const say = (...a) => row('Joining Fee', ...a), due = feeMs(m), over = m.status === 'active' && due > 0 && due < now;
   if (feePaid(m)) return say('Paid', 'ok', 'check');
   const paused = over ? 'The membership is paused until an admin confirms it.' : '';
-  if (feeSent(pays)) return say('Waiting for a Check', over ? 'bad' : 'wait', 'clock', paused || 'They sent it. An admin still has to confirm it.');
-  return say('Not Paid', over ? 'bad' : 'owe', over ? 'warn' : 'clock', `${m.status === 'active' && due ? `${over ? 'Was due' : 'Due'} ${shortDate(due, now)}. ` : ''}${paused}`.trim());
+  const when = m.status === 'active' && due ? `${over ? 'Was due' : 'Due'} ${shortDate(due, now)}.` : '', rest = feeRest(info), sent = feeSent(pays, info);
+  if (rest && (sent || Number(rest.part) > 0)) {
+    const wait = Number(rest.sent || 0), had = Number(rest.part || 0) - wait;
+    return say(`Owes ${rand(rest.amount)}`, over ? 'bad' : 'owe', over ? 'warn' : 'clock', [had > 0.004 && `${rand(had)} already paid.`, wait > 0 ? `${rand(wait)} sent, waiting for a check.` : sent && 'A payment waits for a check.', when, over && 'The membership is paused until it is all paid and confirmed.'].filter(Boolean).join(' '));
+  }
+  if (sent) return say('Waiting for a Check', over ? 'bad' : 'wait', 'clock', paused || 'An admin still has to confirm what they sent.');
+  return say('Not Paid', over ? 'bad' : 'owe', over ? 'warn' : 'clock', [when, paused].filter(Boolean).join(' '));
 }
 
 /**
  * Contributions, from the server's answer (adminOwed, the same one Record a payment uses): undefined while it is on its way (quiet, never
  * "paid"), null when it could not be read. What a payment waiting for a check covers is left out of what is owed there, so it is said here:
- * "All Paid" is only for money an admin has confirmed. { …row, late }: late, something is past its time.
+ * "All Paid" is only for money an admin has confirmed. { …row, late }: late, something was not paid in time: past its time and owed, or paid for
+ * only by money sent after that and not checked yet, for which the next hold check still puts them on hold (info.holdNext, the server's rule).
  */
 export function contribRow(m, info, now = Date.now()) {
   const say = (...a) => row('Contributions', ...a), none = { late: false };
   if (info === undefined) return { ...say('Checking…', 'mut', 'clock'), ...none, busy: true };
-  if (!info || !Array.isArray(info.owed)) return { ...say('Could Not Load', 'mut', 'warn', 'What they owe is not known now.'), ...none, failed: true };
+  if (!known(info)) return { ...say('Could Not Load', 'mut', 'warn', 'What they owe is not known now.'), ...none, failed: true };
   const owed = info.owed.filter((o) => o && o.no !== 'REG' && Number(o.amount) > 0), held = m.onHold ? ids(m.onHold) : [];
   const endOf = (o) => Math.max(msOf(o.due), msOf(((m.extra || {})[o.no] || {}).until), msOf(((m.arrears || {})[o.no] || {}).extraUntil));
   // Kept owing from a closed contribution is late too, unless it still has extra time (the server's rules.arrearsLate).
   const isLate = (o) => held.includes(o.no) || (endOf(o) ? endOf(o) < now : !!(m.arrears || {})[o.no]);
   const sent = (Array.isArray(info.waiting) ? info.waiting : []).filter((w) => w && Number(w.amount) > 0 && (w.items || []).some((i) => i !== 'REG'));
-  const waits = !sent.length ? '' : `${rand(sent.reduce((t, w) => t + Number(w.amount), 0))} sent, waiting for a check.`;
+  const waits = !sent.length ? '' : `${rand(sent.reduce((t, w) => t + Number(w.amount), 0))} sent, waiting for a check.`, next = m.onHold ? '' : String(info.holdNext || '');
   if (owed.length) {
     const old = owed.filter(isLate), first = (old.length ? old : owed).map(endOf).filter(Boolean).sort((a, b) => a - b)[0];
     const when = !first ? '' : old.length ? `, late since ${shortDate(first, now)}` : `, due ${fmtDay(new Date(first), 'en-ZA', new Date(now))}`;
-    return { ...say(`Owes ${rand(owed.reduce((t, o) => t + Number(o.amount), 0))}`, old.length ? 'bad' : 'owe', old.length ? 'warn' : 'clock', `${and(owed.map((o) => String(o.no)))}${when}${waits ? `. ${waits}` : ''}`), late: old.length > 0 };
+    return { ...say(`Owes ${rand(owed.reduce((t, o) => t + Number(o.amount), 0))}`, old.length ? 'bad' : 'owe', old.length ? 'warn' : 'clock', `${and(owed.map((o) => String(o.no)))}${when}${waits ? `. ${waits}` : ''}`), late: old.length > 0 || !!next };
   }
   // Money sent for a contribution (not only paid ahead) is what covers it, and nobody has checked it yet.
-  if (sent.some((w) => (w.items || []).some((i) => i !== 'REG' && !/^ADV/.test(i)))) return { ...say('Waiting for a Check', 'wait', 'clock', waits.replace(', waiting for a check', ' and not confirmed yet')), ...none };
+  const said = waits.replace(', waiting for a check', ' and not confirmed yet');
+  if (next) return { ...say('Waiting for a Check', 'owe', 'warn', `${said} ${next} was not paid in time.`.trim()), late: true };
+  if (sent.some((w) => (w.items || []).some((i) => i !== 'REG' && !/^ADV/.test(i)))) return { ...say('Waiting for a Check', 'wait', 'clock', said), ...none };
   const ahead = Number(info.credit || 0) > 0 ? `${rand(info.credit)} paid ahead.` : '';
   return { ...say('All Paid', 'ok', 'check', [ahead, waits].filter(Boolean).join(' ')), ...none };
 }

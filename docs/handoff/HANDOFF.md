@@ -7,8 +7,9 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
 Last updated: **31 Dec 2026**. Live: **2.123.0** (the status list) from 31 December 2026; the same day 2.122.2 (thank-yous told once), 2.122.1 (faster admin pages) and 2.122.0 (below). In progress: 2.124.0 (next line).
-2.124.0 (**the owner's choice from drawings, 31 Dec 2026**; ready, not merged): the admin site's Find and member page. `members.js` draws them, `memberstate.js` chooses every word and row (pure, tested), `adminroster.js partOf`
+2.124.0 (**the owner's choice from drawings, 31 Dec 2026**; PR 428 open, not merged): the admin site's Find and member page. `members.js` draws them, `memberstate.js` chooses every word and row (pure, tested), `adminroster.js partOf`
 groups a search before it is cut at 60 (keep the two the same; a test checks it). The status card's look (`.scard`, `.sc-*`) is now in `theme.css`, shared by both sites. What was in "More for this member" is in the More tab.
+After a review: Family Support says "On" only when `adminOwed` has answered (its new `holdNext` is the hold check's own rule, `rules.holdNext`), and late answers stay in their own member's page (`lateanswers.test.mjs`).
 To do: these admin videos show the old pages, so record them again (the scripts are already changed): `a-find`, `a-left`, `a-extra`, `a-restore`, `a-kin`.
 2.123.0 (**the owner's choice from pictures, 31 Dec 2026**; merged and live the same day): the status list, one card at the top of the member's Home (`status.js` chooses what each part says, `app.js homeCard` has the words).
 Money, dates and waiting come from the same functions as before. "Your own beads" is a row on My details. The quiet Home is unchanged.

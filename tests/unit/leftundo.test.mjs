@@ -157,6 +157,6 @@ test('the member never sees who made the mistake or why', async () => {
 test('the card is offered only for a mark that can be undone, and a second admin sees who it is about', () => {
   const page = (f) => fs.readFileSync(new URL(`../../web/admin/${f}`, import.meta.url), 'utf8');
   assert.match(page('members.js'), /\$\{leftCard\(m, own\)\}/);
-  assert.match(page('members.js'), /leftWire\(m, \(\) => memberView\(bp\)\)/);
+  assert.match(page('members.js'), /leftWire\(m, again\)/);
   assert.match(page('todoitems.js'), /\.\.\.leftAsk\(x\)/);
 });

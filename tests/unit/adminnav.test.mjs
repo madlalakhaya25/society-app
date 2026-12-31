@@ -430,7 +430,7 @@ test('2.91.2: This week keeps four numbers at the top; the owner\'s numbers are 
 });
 
 test('2.124.0: the member page: the name card, what needs attention, three buttons, then four tabs; every part has its place', () => {
-  const m = read('members.js'), page = m.slice(m.indexOf('export async function memberView'), m.indexOf('const again = () => memberView(bp);'));
+  const m = read('members.js'), page = m.slice(m.indexOf('export async function memberView'), m.indexOf('again = () => { if (page.isConnected) memberView(bp); };'));
   const at = (t) => { const i = page.indexOf(t); assert.ok(i > 0, t); return i; };
   const tabs = at('role="tablist"'), pay = at("panel('pay'"), fam = at("panel('fam'"), req = at("panel('req'"), more = at("panel('more'");
   assert.ok(at('class="scard idc"') < at('clueSlot(bp)') && at('clueSlot(bp)') < at('id="act-go"') && at('id="act-go"') < at('class="act3"') && at('class="act3"') < at('id="rec-fold"') && at('id="rec-fold"') < tabs && tabs < pay && pay < fam && fam < req && req < more);
@@ -444,7 +444,7 @@ test('2.124.0: the member page: the name card, what needs attention, three butto
   assert.ok(page.indexOf('refundHtml(m)', more) < page.indexOf('rulesHtml(m, pOk, rOk)', more) && page.indexOf('id="m-warn"') < page.indexOf('>Details</h2>'));
   assert.match(page, /\['more', 'More', 0, full\(\) && \(refundOpen \|\| !pOk \|\| !rOk\)\]/); assert.match(page, /\$\('md-more'\)|id="md-\$\{k\}"/);
   assert.match(page, /refundOpen \? 'more' : tabs\[0\]\[0\]/, 'and it opens by itself for credit to give back');
-  assert.match(read('todomore.js'), /const xb = \$\('m-extra'\);/);
+  assert.match(read('todomore.js'), /const xb = at\('m-extra'\);/);
   // Two taps at most: no fold is inside another fold (the tab, then the fold).
   assert.doesNotMatch(page, /id="m-fold"/);
 });

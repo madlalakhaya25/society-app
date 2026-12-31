@@ -291,26 +291,28 @@ async function owedNow(sid, society, bp, skipNo = '') {
   const m = await db().doc(`societies/${sid}/members/${codes.normBp(bp)}`).get();
   if (!m.exists) fail('Member not found.');
   const member = m.data();
-  const calls = await db().collection(`societies/${sid}/calls`).where('open', '==', true).get();
+  const open = (await db().collection(`societies/${sid}/calls`).where('open', '==', true).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   const pend = (await db().collection(`societies/${sid}/payments`).where('bp', '==', member.bp).where('status', '==', 'to-check').get()).docs.map((d) => d.data()).filter((x) => !skipNo || x.no !== skipNo);
-  const owed = rules.owedItems(society, member, calls.docs.map((d) => ({ id: d.id, ...d.data() })), pend);
-  return { member, pend, owed };
+  const owed = rules.owedItems(society, member, open, pend);
+  return { member, pend, owed, open };
 }
 
 /**
  * Full admins: what a member owes right now, so the record form never works it out itself. Items already waiting for a check
  * are left out; part payments are taken off. room: rand of credit the member can still take on within the usual limit of 6
  * contributions (more is kept as credit all the same, with a note for the confirming admin).
+ * holdNext (2.124.0): the contribution the next hold check would put them on hold for, or '' (rules.holdNext): also when a payment sent
+ * after the due time covers it and waits for a check, so their page never says support is on. Read only.
  */
 export const adminOwed = onCall(async (req) => {
   const { sid, bp } = req.data || {};
   const { society } = await asAdmin(req, sid, { full: true, robot: true });
-  const { member, pend, owed } = await owedNow(sid, society, bp);
+  const { member, pend, owed, open } = await owedNow(sid, society, bp);
   return {
     bp: member.bp, name: `${member.name || ''} ${member.surname || ''}`.trim(), status: member.status, owed,
     credit: Number(member.credit || 0), room: rules.creditRoom(society, member, pend), advanceRoom: rules.advanceRoom(society, member, pend),
     levy: Number(society.levy || 0), regFee: rules.feeInUse(society) ? Number(society.regFee || 0) : 0,
-    waiting: pend.map((p) => ({ no: p.no, amount: p.amount, items: p.items || [] })),
+    waiting: pend.map((p) => ({ no: p.no, amount: p.amount, items: p.items || [] })), holdNext: rules.holdNext(member, open, Date.now(), { society, waiting: pend }),
   };
 });
 

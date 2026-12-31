@@ -1429,6 +1429,15 @@ function arrearsLate(member, now, { waiting = [], openCalls = [], society = {} }
     return !!a.undone && !mine.some((p) => p.no === a.undone) && owedItems(society, member, openCalls, mine).some((o) => o.no === k);
   }) || '';
 }
+/**
+ * 2.124.0: the contribution the next hold check would put this member on hold for now, or '' (also when on hold already). The check's own
+ * two rules in its order (adminmembers applyHolds): what they were kept owing, then the open contributions. waiting: their payments that wait
+ * for a check: one sent after the due time does not keep them off hold. For the member page (adminOwed); it changes nothing.
+ */
+function holdNext(member, openCalls, now, { society = {}, waiting = [] } = {}) {
+  if (!member || member.onHold) return '';
+  return arrearsLate(member, now, { waiting, openCalls, society }) || holdsDue([member], openCalls || [], now, society, waiting)[member.bp] || '';
+}
 /** Members to put on hold for one now: { bp: callId } (arrearsLate). */
 function extraArrearsDue(members, now, ctx = {}) {
   return Object.fromEntries((members || []).map((m) => [m && m.bp, arrearsLate(m, now, ctx)]).filter(([, id]) => id));
@@ -1882,7 +1891,7 @@ function thanksLink(societyName, member, payment) {
 
 /** The looks a society can choose as its default (the app's colours and pattern). Sunrise went in 2.14.0: a society or phone
  *  that still has 'sunrise' saved gets Shweshwe navy (ui.js), and it can no longer be chosen. */
-export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdMerged, holdSplit, holdSplitText, holdWindow, holdStops, holdDates, rejectedForHold, REJECTED_HOLD, HOLD_REASON, holdsShown, saShort };
+export { owedCalls, stillOwed, SOON_DAYS, deathSoonAfterHold, memberDue, paidInTime, holdNext, holdStart, extraArrearsDue, arrearsHold, holdEndAt, HOLD_GAP_HOURS, HOLD_GAP_MS, holdFrom, HOLD_ENDS, VOID_ENDS, holdIds, holdPaid, holdAgain, holdAgainText, endHold, holdBack, holdMerged, holdSplit, holdSplitText, holdWindow, holdStops, holdDates, rejectedForHold, REJECTED_HOLD, HOLD_REASON, holdsShown, saShort };
 /*  2.63.0: Shweshwe indigo, Night ember and Big and clear added beside the first three (ui.js LOOKS on both sites). */
 /*  2.91.6: Evening (warm, dim paper for after sunset), chosen by a person, never by itself. */
 export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'evening', 'ember', 'clear'];

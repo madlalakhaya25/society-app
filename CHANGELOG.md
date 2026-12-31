@@ -12,13 +12,17 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   "No Family List"); otherwise how many people are on the family list. The order is Needs Something, All in Order, Left. With more than 60 found the server groups them before it cuts the list, so nobody who needs something is left out.
 - **A chosen list** says which one it is, with "Show All" to go back. The due date, Remind on each member, reminding everyone and extending the deadline are as before. "Download for Excel" is one button with an arrow.
 - **The member page** starts with a name card like the one on the member's Home: Contributions, Family Support and Joining Fee, each with what is wrong or missing in a small line. Family Support never says "On" on hold, while paused, in the
-  72 hours after a hold, with a late contribution, or while somebody still waits. Contributions says "Checking…" until the server has answered, never "All Paid" before.
+  72 hours after a hold, while somebody still waits, or with a contribution that was not paid in time, also when the money was sent after its due time and waits for a check (the next hold check still puts support on hold).
+  Until the server has said what they owe, Contributions and Family Support say "Checking…" ("Could Not Load" and "Not Known" when it fails); a hold, a pause or a waiting period is said at once. A limited admin, who does not see what
+  members owe, reads "No Hold" and that only a full admin sees whether a contribution is late. A joining fee paid in part says what is still to pay ("Owes R20").
+- An answer that comes after another member or page was opened is never drawn in it, on a phone or beside the list on a laptop. Closing Record a Payment and tapping Try Again keep the keyboard's place.
 - Under it three buttons, **Record Payment**, **WhatsApp** and **Phone**, then four tabs: **Payments**, **Family**, **Requests** and **More**. More has everything that was in "More for this member", and details, sign-in help, next of kin and support holds.
-  A dot marks a tab with something that needs attention; credit to give back opens More by itself. The card of a main member who died, clues and what waits to be checked are above the tabs. Back returns to the same tab.
+  A dot marks a tab with something that needs attention (on More it goes when the last warning is dismissed); credit to give back opens More by itself. The card of a main member who died, clues and what waits to be checked are above the tabs. Back returns to the same tab.
 - Labels, buttons and statuses on these two pages have capitals ("On Hold", "Record Payment"); sentences do not. Facts are on lines of their own, without dots between them.
 
 ### Added
 - `web/admin/memberstate.js`: the word on a row, its part of the list and the rows of the name card, as plain rules with a unit test for every state.
+- `adminOwed` (full admins, read only) also answers `holdNext`: the contribution the next hold check would put the member on hold for, by the check's own rule (`rules.holdNext`).
 
 ## [2.123.0] - 2026-12-31
 

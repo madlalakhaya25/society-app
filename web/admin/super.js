@@ -88,9 +88,10 @@ function askedWire(m, again) {
     const p = sel(), note = $('sa-n').value.trim();
     if (!$('sa-d').value) return toast('Choose the day the member asked.', 'hint');
     if (note.length < 10) { toast('Write the proof (at least 10 letters).', 'hint'); return $('sa-n').focus(); }
+    const d = { bp: m.bp, personId: p.id, askedOn: $('sa-d').value, askedHow: $('sa-h').value, note }; // as it is now, before the picture is made ready
     let file = null;
     if ($('sa-f').files[0]) { try { file = await fileForUpload($('sa-f').files[0]); } catch (e) { return toast(e); } }
-    run('adminFixAsked', { bp: m.bp, personId: p.id, askedOn: $('sa-d').value, askedHow: $('sa-h').value, note, ...(file ? { file } : {}) }, 'Saving…')
+    run('adminFixAsked', { ...d, ...(file ? { file } : {}) }, 'Saving…')
       .then((r) => { if (sentToSecond(r)) return again(); toast(`${r.name}: the waiting period counts from ${fmtDate(r.counted)}.${r.marked ? ` ${r.marked} open support ${r.marked === 1 ? 'request is' : 'requests are'} in the waiting period.` : ''}`, 'done'); again(); }, (e) => toast(e));
   };
 }
@@ -112,6 +113,7 @@ export function superWire(bp, pays, again, m = null) {
   $('su-view').onclick = () => viewAs(bp);
   if (m) askedWire(m, again);
   if (!$('su-p')) return;
+  const fold = $('su-fold');
   const sel = () => pays.find((p) => p.no === $('su-p').value) || {};
   const why = () => $('su-r').value.trim();
   const need = () => { if (why().length >= 3) return true; toast('Say why (it is kept in the log).', 'hint'); reasonEl('su-r').focus(); return false; };
@@ -129,8 +131,9 @@ export function superWire(bp, pays, again, m = null) {
   $('su-proof').onclick = async () => {
     const f = $('su-f').files[0]; if (!f) return toast('Choose the proof first.', 'hint');
     if (!need()) return;
+    const no = sel().no, reason = why(); // as it is now, before the picture is made ready
     let file; try { file = await fileForUpload(f); } catch (e) { return toast(e); }
-    const no = sel().no, send = (allowDup) => run('adminFixProof', { no, file, reason: why(), ...(allowDup ? { allowDup: true } : {}) }, 'Saving…');
+    const send = (allowDup) => run('adminFixProof', { no, file, reason, ...(allowDup ? { allowDup: true } : {}) }, 'Saving…');
     let r; try { r = await send(false); } catch (e) {
       if (!/Possible duplicate/.test(e.message)) return toast(e);
       if (!(await askSure(`${e.message} Save it anyway?`, 'Save it anyway'))) return;
@@ -160,7 +163,7 @@ export function superWire(bp, pays, again, m = null) {
   // 2.104.0: the usual undo leaves it to be done by hand: what a full reverse would do (nothing is saved).
   const showReverse = async (no) => {
     let d; try { d = await run('adminReversePreview', { no }, 'Checking…'); } catch (e) { return toast(e); }
-    if (sel().no !== no) return;
+    if (!fold.isConnected || sel().no !== no) return; // another member, or another payment, meanwhile
     const box = $('su-rev'); box.innerHTML = reverseHtml(d, whyPick());
     if (!$('su-rev-go')) return;
     const memberWhy = wireWhy(box);
@@ -172,9 +175,9 @@ export function superWire(bp, pays, again, m = null) {
   };
   $('su-undo').onclick = async () => {
     if (!need()) return;
-    const no = sel().no;
+    const no = sel().no, reason = why();
     $('su-rev').innerHTML = ''; let r; try { r = await run('adminUndoPayment', { no, dryRun: true }, 'Checking…'); } catch (e) { return byHand(e.message) ? showReverse(no) : toast(e); }
-    const got = await askUndo(no, r, { reason: why() }); if (!got) return;
+    const got = await askUndo(no, r, { reason }); if (!got) return;
     let file = null;
     if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e); } }
     run('adminUndoPayment', { no, reason: got.reason, file, ...(got.again ? { again: true } : { memberWhy: got.memberWhy }) }, 'Undoing…')
