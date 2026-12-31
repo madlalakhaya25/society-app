@@ -74,9 +74,8 @@ body.in #v-home #tile-pay{grid-column:1/-1;flex-direction:row;align-items:center
 #v-home :is(#kept .hbox,.failc){margin:0 0 16px}
 #acct{margin:0}
 #acct>.ar:last-child{margin-bottom:16px}
-#v-home .owecard,#v-home .okcard{margin-top:0}
-:is(.owecard,.okcard){padding:28px}
-.owecard .ln b{min-width:64px}
+#v-home .scard{margin-top:0}
+.scard :is(.sc-h,.sc-r li),.scard>:is(.sm,.sc-b,.way){padding-left:28px;padding-right:28px}
 .reftip .linkbtn{align-self:flex-start}
 .bsl.qsteps li span{flex:0 1 auto}
 .bsl.qsteps li small{margin-left:4px}

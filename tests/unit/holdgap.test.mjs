@@ -265,7 +265,7 @@ test('member page: unpaid, paid and waiting for a check (back from the day after
   assert.doesNotMatch(app, /switches back on when an admin confirms/);
   for (const l of ['zu', 'xh', 'st', 'tn']) assert.doesNotMatch(readFileSync(new URL(`../../web/member/lang/${l}.js`, import.meta.url), 'utf8'), /It switches back on when an admin confirms/);
   const said = [...app.matchAll(/t\('((?:[^'\\]|\\.)*72-hour gap(?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
-  assert.strictEqual(said.length, 7, '2.77.0: and "The 72-hour gap", a step of the way back on Home; 2.94.0: three on a request rejected for a hold');
+  assert.strictEqual(said.length, 8, '2.123.0: and under Family support in the 72 hours; 2.77.0: and "The 72-hour gap", a step of the way back on Home; 2.94.0: three on a request rejected for a hold');
   assert.ok(said.some((s) => s.includes('if your payment reaches us on a Monday, support is back from Friday.')), 'the weekday example fits 72 hours');
   assert.doesNotMatch(app, /48-hour gap|back from Thursday/, 'no 48-hour line left');
   // The translations: 72 and Friday, in the weekday names the files already use (2.24.0).

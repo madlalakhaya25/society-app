@@ -36,7 +36,8 @@ test('a damaged note on the phone starts again, and old ones are dropped', () =>
 
 test('Home and Your payments ask it for good news only: a payment waiting, not accepted or undone is told as before', () => {
   const line = app.slice(app.indexOf('function payStatLine('), app.indexOf('\n}\n', app.indexOf('function payStatLine(')));
-  assert.match(line, /if \(!wait && p\.status === 'confirmed' && !newsOn\(/);
+  assert.match(line, /if \(p\.status === 'confirmed'\) return p\.topUp && newsOn\(/); // 2.123.0: "Last payment" always says it is confirmed
+  assert.ok(!app.includes("t('Thank you! Payment {no} (R{amount}) is confirmed.'"), 'no such line on Home any more');
   assert.match(line, /was not accepted/);
   assert.match(app, /const freshNews = \(p\) => p\.status === 'to-check' \|\| \(p\.status === 'confirmed' && newsOn\(/);
   assert.match(app, /BOOST\.checking \|\| \[\]\)\.map\(checking\)/, 'help being checked is always said');

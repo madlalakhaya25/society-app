@@ -299,7 +299,8 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
 - Members get a short report **after every death**. Do not promise a money report every 3 months (not in place).
 - Members **cannot see money totals** in the app. Do not say "every rand is visible in the app".
 - Members can change their own secret code (My details); admins can give a new code or a one-time sign-in link.
-- The member page (2.11.0): signed in, Home is one card with what the member owes and one "Pay R… now" button (or "All paid"),
+- The member page (2.11.0): signed in, Home is one card, the status list (2.123.0): the most important thing in its header, then
+  Contributions, Family support and Last payment as they are now, and one "Pay R… now" button when something is owed;
   then five tiles: Pay, My family, Report a death, Help, My details. Pay lists **Your payments** (and money paid ahead); Report a
   death lists **Your requests** with their steps (the member's own only). Help keeps "Check a request with its number".
 - Every payment, proof and contribution due is recorded and checked against the bank by a second admin.
@@ -325,7 +326,7 @@ Check the source when it matters: the app's code (`supabase/functions/api/lib/`)
   2026**). Never on a grieving family's screens or the admins' support requests and Families to pay.
 - Stages are beads on a thread (2.116.0, **the owner, 28 Dec 2026**): a member's payment (Sent, Being checked, Confirmed) in green and gold; a family's request is a calm blue thread with
   the days, never gold, a tick or movement; admins see Fill in, Approve, Pay, Proof when paying a family, with a bead that is half full after the first of two approvals.
-- **Helper bead** (2.112.0, **the owner, 28 Dec 2026**): a gold bead with two hands in "Your own beads" for each month a member gave help to finish in. Only they see it, under "All paid".
+- **Helper bead** (2.112.0, **the owner, 28 Dec 2026**): a gold bead with two hands in "Your own beads" for each month a member gave help to finish in. Only they see it, on My details (since 2.123.0; before, on Home).
   They keep it when the money comes back. Never say an amount, how many helpers there are, or who has one.
 - **Never on** money rows, forms, warnings, deaths, families, name holds, on hold or rejections.
 

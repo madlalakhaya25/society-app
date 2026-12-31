@@ -64,9 +64,9 @@ test('Pay: step 2 checks what Send checks; Send still checks everything itself',
   assert.strictEqual(SHORT_OK, 0);
 });
 
-test('Home: something owed is one big card with one big button and no Pay tile as well; nothing owed is the calm "All paid."', () => {
+test('Home: something owed is said in the header, with one big button and no Pay tile as well; nothing owed is the calm "Your family is supported"', () => {
   const card = fn('homeCard');
-  assert.match(card, /<div class="owecard" id="owecard"><p class="big">\$\{oweBig\(s\.total\)\}<\/p>/);
+  assert.match(fn('statusHead'), /owe: \(\) => t\('You owe R\{amount\}', \{ amount: num\(s\.total\) \}\)/);
   assert.match(card, /data-go="pay">\$\{esc\(t\('Pay R\{amount\} now', \{ amount: num\(s\.total\) \}\)\)\}<\/button>/);
   assert.ok(app.includes("t('All paid. Your family is supported.')"));
   // The Pay tile is hidden only while the card's own Pay button is there, so Pay can always be reached.
@@ -75,12 +75,10 @@ test('Home: something owed is one big card with one big button and no Pay tile a
   // Signed out, and when the card cannot be drawn (no signal, a refused sign-in), the tile is shown; it is never hidden early.
   assert.strictEqual((acct.match(/payTile\(true\)/g) || []).length, 3);
   assert.ok(!acct.includes("$('tile-pay').classList.remove('hide')"), 'no show-then-hide flicker while the card loads');
-  // The big amount keeps its translation: the template is split only to make the amount bigger.
-  const big = fn('oweBig');
-  assert.match(big, /bigAmt\(t\('You owe R\{amount\}'\), total\)/);
+  // The big amount (on Pay) keeps its translation: the template is split only to make the amount bigger.
   assert.match(fn('bigAmt'), /<span class="amt">/);
   // The hold is still explained in full on Home (2.33.0).
-  assert.match(card, /const holdTxt = holdLine\(s\.payments\);/);
+  assert.match(card, /holdLine\(s\.payments\)/);
 });
 
 test('2.35.0 member words are translated in every language', () => {

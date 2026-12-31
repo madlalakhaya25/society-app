@@ -30,7 +30,7 @@ const PAY = '#owecard [data-go="pay"]:visible, #tile-pay:visible';
   await p.click('[data-go="family"]:visible'); await p.fill('#in-bp', 'bp1'); await p.fill('#in-cell', '082 123 4567'); await p.fill('#in-code', '1234'); await p.check('#in-keep'); await shot('2-signin');
   await p.click('#b-signin'); await p.waitForSelector('#v-popia:not(.hide)'); log('signed in'); await shot('3-popia');
   await p.check('#popia-ok'); await p.click('#b-popia'); await p.waitForSelector('#v-family:not(.hide)'); log('family'); await shot('4-family');
-  await goTo('home'); await p.waitForSelector('#acct:not(.hide) #owecard, #acct:not(.hide) #okcard, #acct:not(.hide) .st'); await p.click(PAY); await p.waitForSelector('#v-pay:not(.hide)'); await p.waitForTimeout(800); log('pay'); await shot('5-pay');
+  await goTo('home'); await p.waitForSelector('#acct:not(.hide) .scard'); await p.click(PAY); await p.waitForSelector('#v-pay:not(.hide)'); await p.waitForTimeout(800); log('pay'); await shot('5-pay');
   fs.writeFileSync('/tmp/slip.pdf', '%PDF-1.4 test slip');
   // 2.35.0: Pay is one step per screen: the bank details and "I have paid. Next", then how much and how, then the proof and Send.
   await p.click('#pay-next1'); await p.waitForSelector('#pay-s2:not(.hide)');
@@ -38,11 +38,11 @@ const PAY = '#owecard [data-go="pay"]:visible, #tile-pay:visible';
   await p.setInputFiles('#pay-file', '/tmp/slip.pdf'); await p.click('#b-pay');
   await p.waitForSelector('#v-done:not(.hide)', { timeout: 30000 }); log('paid: ' + await p.textContent('#ok-box')); await shot('6-paid');
   if (!(await p.getAttribute('#ok-wa', 'href')).startsWith('https://wa.me/?text=')) throw new Error('no WhatsApp share link');
-  await p.click('#v-done [data-go="home"]'); await p.waitForFunction(() => /being checked/i.test(document.getElementById('acct').textContent), null, { timeout: 15000 }); if (!(await p.isVisible('#notice'))) throw new Error('notice missing'); if (await p.$('#socard')) throw new Error('the society card is for admins only');
+  await p.click('#v-done [data-go="home"]'); await p.waitForFunction(() => /an admin is checking it/i.test(document.getElementById('acct').textContent), null, { timeout: 15000 }); if (!(await p.isVisible('#notice'))) throw new Error('notice missing'); if (await p.$('#socard')) throw new Error('the society card is for admins only');
   // 2.11.0: one card at the top of Home ("Sawubona, Thandi"); the payments are on Pay under "Your payments".
-  if (!(await p.$('#acct .st, #acct .owecard, #acct .okcard'))) throw new Error('the status card is missing');
+  if (!(await p.$('#acct .scard'))) throw new Error('the status card is missing');
   if (!/Sawubona, Thandi/.test(await p.textContent('#home-h'))) throw new Error('the title should greet the member');
-  if (!/arrived and is being checked/.test(await p.textContent('#acct'))) throw new Error('the card should say the payment arrived');
+  if (!/an admin is checking it.*You do not need to send it again/s.test(await p.textContent('#acct'))) throw new Error('the card should say the payment arrived');
   log('account summary: ' + (await p.textContent('#acct')).replace(/\s+/g, ' ').slice(0, 90)); await shot('6b-home-signed-in'); await p.click(PAY); await p.waitForTimeout(1200); await p.waitForSelector('#pay-mine [data-go="history"]'); await shot('7-pay-again'); if (!(await p.$('[data-copy]'))) throw new Error('no copy button'); log('pay again: ' + (await p.textContent('#pay-mine')).replace(/\s+/g, ' ').slice(0, 60));
   await goTo('history'); // the old "My payments" screen name still opens every payment
   await p.waitForSelector('#v-history:not(.hide) .receipt-bead .bi-hourglass'); await p.waitForSelector('#v-history .prow'); // 2.80.0: being checked is the hourglass await shot('7b-history'); log('history: ' + (await p.textContent('#hist-list')).replace(/\s+/g, ' ').slice(0, 60));

@@ -94,11 +94,12 @@ test('the progress picture: the words, the amount as the app writes it, and no n
   assert.doesNotMatch(JSON.stringify([t, full]), /16,275|members|BP-\d|guarantee|payout|claim|cover|insurance|premium/i);
 });
 
-test('one bead detail on a screen: the mark gives way to the own beads; every open contribution has its own cloth (2.81.1)', () => {
+test('one bead detail on a screen: the own beads are on My details (2.123.0); every open contribution has its own cloth (2.81.1)', () => {
   const app = read('member/app.js');
-  assert.match(app, /const own = ownBeadsCard\(\);/);
+  // 2.123.0: the own beads are on My details, nothing of them on Home
+  assert.match(app, /const row = \$\('me-r-beads'\), html = ME && ACCT && HOME_SEEN === ME\.bp && !QUIET \? ownBeadsCard\(\) : '';/);
+  assert.strictEqual((app.match(/ownBeadsCard\(/g) || []).length, 2, 'its own definition, and My details');
   assert.match(app, /const ids = ACCT && ACCT\.closedOk !== false \? helpedCalls\(ME, ACCT\.allCalls\) : \[\];/);
-  assert.match(app, /\$\{own \? icon\('check'\) : markSvg\(\)\}/);
   const calls = read('admin/calls.js');
   assert.doesNotMatch(calls, /beaded/);
   assert.match(calls, /\(fig\[c\.id\] \|\| \{\}\)\.liable \|\| 0, c\.open && !c\.stopped\)/);

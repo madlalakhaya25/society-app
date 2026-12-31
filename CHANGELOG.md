@@ -2,6 +2,23 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.123.0] - 2026-12-31
+
+**The status list: one card at the top of the member's Home says how everything stands now** (the owner's choice from pictures, 31 December 2026). Words and layout only; no rule, amount or permission changed.
+
+### Changed
+- **One card, three rows.** The header says the one most important thing ("Your family is supported", "You owe R75", "Your payment arrived", "Your family's support is on hold"). Under it, always: **Contributions**, **Family support** and
+  **Last payment**, and the Pay button inside the card when something is owed.
+- **Contributions** lists everything still owed, each with its amount, who it is for and its date; a late one says "R75 is late".
+- **Family support** says for how many people it is on today, how many are still waiting, or from when it starts. It never says "On" on hold, in the 72 hours after it, with a late contribution, or before the joining fee is confirmed.
+- **Last payment** is always there and always current: confirmed with its date, being checked, not accepted, or undone (with why, for 7 days as before). So "Thank you! Payment … is confirmed" is gone from Home; Your payments keeps its tick.
+- **On hold**, the day support can be back, what it needs, and that a death before it cannot be supported are on the card without a tap. The string of beads of the way back is folded under them.
+- **Your own beads** moved from Home to a row on My details. They work the same, and only the member sees them. They are there while something is owed or support is on hold too.
+- A family dealing with a death keeps the calm Home as it was.
+
+### Added
+- `web/member/status.js`: which thing the header and each row say, as plain rules with a unit test for every state. 15 new sentences in isiZulu, isiXhosa, Sesotho and Setswana (drafts for a first-language reader).
+
 ## [2.122.2] - 2026-12-31
 
 **Thank-you messages go once they are seen on the member site** (the owner, 31 December 2026: they stayed far too long and confused members).
