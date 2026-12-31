@@ -86,6 +86,7 @@ function show(v) {
   if (!POPPING) leaving();
   const read = v === 'privacy'; // the privacy notice, opened from the start page just to read
   trackView(SID, 'm', v);
+  if ($('v-' + v) && $('v-' + v).classList.contains('hide')) NEWS.here.clear(); // 2.122.2: another page: the good news on the last one is seen
   if (v !== 'home' && $('tilefail')) $('tilefail').innerHTML = ''; // 2.97.0: why another page could not open goes once a page opens
   if (read) v = 'popia';
   $('popia-accept').classList.toggle('hide', read);
@@ -1049,15 +1050,27 @@ function topUpTxt(p) {
   if (/, and the rest/.test(w.key)) return t('R{amount} paid what you owed, and the rest was added to your money paid ahead (your R{paid} payment on {date}).', v);
   return /paid what you owed/.test(w.key) ? t('R{amount} paid what you owed (your R{paid} payment on {date}).', v) : t('R{amount} added to your money paid ahead (your R{paid} payment on {date}).', v);
 }
-/** 2.122.2: is this good news still told? A day from when this phone first showed it (memberux.js newsShown). What: 'pay P-…', 'help C-… …'. */
-const NEWS_KEY = 'bp-news', newsHere = {}; // newsHere: where the phone keeps nothing (a private window), told while the page is open
-function newsOn(what, at) {
+/**
+ * 2.122.2: is this good news still to be told (memberux.js newsShown)? Once: it goes when the member leaves the page it is on, or the app.
+ * what: 'pay P-…', 'help C-… …'; page: where it is drawn. Drawn while that page or the app is not in front, it does not count as seen.
+ */
+const NEWS_KEY = 'bp-news', NEWS = { raw: '', here: new Set() }; // raw: for a phone that keeps nothing (a private window), while the page is open
+function newsOn(what, at, page = 'home') {
   const key = `${ME ? ME.bp : ''} ${what}`;
-  let raw = newsHere.raw || ''; try { raw = localStorage.getItem(NEWS_KEY) || raw; } catch { /* ignore */ }
-  const r = newsShown(raw, key, at);
-  if (r.raw !== raw) { newsHere.raw = r.raw; try { localStorage.setItem(NEWS_KEY, r.raw); } catch { /* ignore */ } }
+  let raw = NEWS.raw; try { raw = localStorage.getItem(NEWS_KEY) || raw; } catch { /* ignore */ }
+  const r = newsShown(raw, key, at, NEWS.here);
+  if (r.show && !document.hidden && !$('v-' + page).classList.contains('hide')) {
+    NEWS.here.add(key); NEWS.raw = r.raw;
+    try { localStorage.setItem(NEWS_KEY, r.raw); } catch { /* ignore */ }
+  }
   return r.show;
 }
+/** The app went behind another one: what was on the page is seen. Back on Home, Home is drawn without it. */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { NEWS.gone = NEWS.here.size > 0; NEWS.here.clear(); return; }
+  if (NEWS.gone && ME && ACCT && !$('v-home').classList.contains('hide')) renderAcct();
+  NEWS.gone = false;
+});
 /** The latest payment's state, so members can see it arrived (and do not send it again). Plain text with a class, inside the card. */
 function payStatLine(all) {
   const wait = all.find((p) => p.status === 'to-check' && !p.topUp); // 2.83.0: a top-up waiting is the admins' check, not money the member sent
@@ -2618,10 +2631,10 @@ function creditHtml(c) {
   return /^Help to finish: /.test(c.reason) ? esc(t('Help to finish for the late {name}', { name })) + codeTag(id)
     : /^Used for/.test(c.reason) ? esc(t('For the late {name}', { name })) + codeTag(id) : `${esc(creditTxt(c.reason))}<br><span class="muted">${esc(t('For the late {name}', { name }))}</span>`;
 }
-/** Being checked, or confirmed and still told as news (2.122.2: a day from when it was first shown; it was 7 days). */
-const freshNews = (p) => p.status === 'to-check' || (p.status === 'confirmed' && newsOn(`pay ${p.no}`, msOf(p.decidedAt)));
+/** Being checked, or confirmed and not seen yet (2.122.2: once; it was 7 days). */
+const freshNews = (p) => p.status === 'to-check' || (p.status === 'confirmed' && newsOn(`pay ${p.no}`, msOf(p.decidedAt), 'history'));
 /**
- * 2.80.0: the newest payment as a bead screen: the green tick once it is confirmed (for a day, freshNews), the hourglass while it is being
+ * 2.80.0: the newest payment as a bead screen: the green tick once it is confirmed (the first time it is seen, freshNews), the hourglass while it is being
  * checked. A payment not accepted or undone, an older one, and a grieving family's keep the card with its steps (trackCard).
  * 2.116.0: under the words, where it is as beads on a thread.
  */
