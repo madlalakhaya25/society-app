@@ -78,7 +78,7 @@ export function pickWire($, root) {
     // The case's words go in the box when it is empty or still holds words the page put there; what the admin typed stays.
     if (!box.value.trim() || box.value === auto) { box.value = s.words; auto = s.words; }
     $('su-chips').innerHTML = chipsHtml(s.chips, box.value.trim());
-    $('su-all').textContent = all ? 'Show only the tool for this case' : 'Show all tools';
+    $('su-all').textContent = all ? 'Show Only the Tool for This Case' : 'Show All Tools';
   };
   $('su-case').onchange = () => { if ($('su-case').value) all = false; show(); };
   $('su-all').onclick = () => { all = !all; show(); };

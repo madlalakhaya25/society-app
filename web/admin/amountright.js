@@ -10,7 +10,7 @@ import { run, toast } from './shell.js';
 import { askText } from './todoitems.js';
 import { topUpAsk } from './topup.js';
 
-export const LABEL = 'Put the amount right';
+export const LABEL = 'Put the Amount Right';
 const c2 = (n) => Math.round(Number(n || 0) * 100) / 100;
 
 /** Which way (pure): 'less' when the payment's one bank line shows less than it counts, else 'more' (a top-up decides the rest). */

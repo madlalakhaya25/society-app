@@ -13,14 +13,14 @@ const last = (m) => (m.pastMain || []).slice(-1)[0];
 
 /** The card at the top of the member page, '' for every other member. */
 export function kinCard(m) {
-  if (m.mainDeceasedAt) return `<div class="card"><h2>Main member passed away</h2><p>${esc(nm(m))} passed away on ${esc(day(m.mainDeceasedAt))}${m.mainRequestNo ? ` (${esc(m.mainRequestNo)})` : ''}. Speak to the family. The next of kin can take over: the BP number, the family list, the dates and the money stay the same, and there is no new joining fee.</p>
+  if (m.mainDeceasedAt) return `<div class="card"><h2>Main Member Passed Away</h2><p>${esc(nm(m))} passed away on ${esc(day(m.mainDeceasedAt))}${m.mainRequestNo ? ` (${esc(m.mainRequestNo)})` : ''}. Speak to the family. The next of kin can take over: the BP number, the family list, the dates and the money stay the same, and there is no new joining fee.</p>
     ${full() ? '<div id="kin-box"><p class="muted">Loading…</p></div>' : '<p class="muted">A full admin does this with the family.</p>'}</div>`;
   const p = last(m);
   if (!p) return '';
-  return `<details class="card fold"${m.popia ? '' : ' open'}><summary><h2>${esc(first(m.name))} took over this membership</h2></summary><p>${esc(nm(p))} passed away on ${esc(day(p.mainDeceasedAt))} (${esc(p.mainRequestNo || '')}). ${esc(nm(m))} is the main member since ${esc(fmtDate(p.at))}. Done by ${esc(p.by || '')}.</p>
+  return `<details class="card fold"${m.popia ? '' : ' open'}><summary><h2>${esc(first(m.name))} Took Over This Membership</h2></summary><p>${esc(nm(p))} passed away on ${esc(day(p.mainDeceasedAt))} (${esc(p.mainRequestNo || '')}). ${esc(nm(m))} is the main member since ${esc(fmtDate(p.at))}. Done by ${esc(p.by || '')}.</p>
     <p class="muted">The family list still says how each person was related to ${esc(nm(p))}. Ask the family, correct it, and choose a new next of kin.</p>
-    ${m.popia || !full() ? '' : `<p>${esc(first(m.name))} has not signed in yet. With the link they choose their own secret code, and accept the rules and the privacy notice.</p><button class="btn" type="button" id="kin-link">Send sign-in link</button><div id="kin-out"></div>`}
-    ${full() ? `<details><summary>The wrong person took over?</summary><p class="muted">${esc(nm(m))} goes back on the family list with their own date. The support request and the money do not change. A different full admin approves it.</p>${reasonHtml('kin-u', 'kinUndo', { label: 'Why' })}<button class="btn bad" type="button" id="kin-undo">Ask to put it back</button></details>` : ''}</details>`;
+    ${m.popia || !full() ? '' : `<p>${esc(first(m.name))} has not signed in yet. With the link they choose their own secret code, and accept the rules and the privacy notice.</p><button class="btn" type="button" id="kin-link">Send Sign-in Link</button><div id="kin-out"></div>`}
+    ${full() ? `<details><summary>The wrong person took over?</summary><p class="muted">${esc(nm(m))} goes back on the family list with their own date. The support request and the money do not change. A different full admin approves it.</p>${reasonHtml('kin-u', 'kinUndo', { label: 'Why' })}<button class="btn bad" type="button" id="kin-undo">Ask to Put It Back</button></details>` : ''}</details>`;
 }
 
 /** Wire the card. again: draw the member page again. */
@@ -37,9 +37,9 @@ function paint(box, m, r, again) {
   const k = r.kin, admin = r.wasAdmin ? '<p class="msg warn">The main member was also an admin. The owner must end that admin sign-in (Admins and PINs).</p>' : '';
   if (r.asked) { box.innerHTML = `${admin}<p class="msg">Waiting for a different full admin (Approvals, ${esc(r.asked)}).</p>`; return; }
   const who = k ? `${kv([['Next of kin', nameCase(k.name)], ['Related', k.relationship], ['Cellphone', k.cell]])}${wa(k.cell, '') ? `<a class="btn wa" href="${esc(wa(k.cell, `Sawubona ${first(k.name)}. `))}" target="_blank" rel="noopener">WhatsApp ${esc(first(k.name))}</a>` : ''}` : '';
-  if (r.blocks.length) { box.innerHTML = `${admin}${who}<h3>Before someone can take over</h3>${r.blocks.map((b) => `<p class="msg warn">${esc(b)}</p>`).join('')}`; return; }
+  if (r.blocks.length) { box.innerHTML = `${admin}${who}<h3>Before Someone Can Take Over</h3>${r.blocks.map((b) => `<p class="msg warn">${esc(b)}</p>`).join('')}`; return; }
   box.innerHTML = `${admin}${who}<label class="check"><input type="checkbox" id="kin-ok"><span>I spoke to ${esc(nameCase(k.name))}. They agree to take over, and they are 18 or older.</span></label>
-    ${reasonHtml('kin-r', 'kinTake', { label: 'Why' })}<button class="btn" type="button" id="kin-go">Ask to make ${esc(first(k.name))} the main member</button>
+    ${reasonHtml('kin-r', 'kinTake', { label: 'Why' })}<button class="btn" type="button" id="kin-go">Ask to Make ${esc(first(k.name))} the Main Member</button>
     <p class="muted">A different full admin approves it. Then the old secret code stops working, and you send ${esc(first(k.name))} a sign-in link.</p>`;
   $('kin-go').onclick = () => {
     if (!$('kin-ok').checked) return toast('Speak to them first, then tick the box.', 'hint');

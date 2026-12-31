@@ -183,26 +183,8 @@ a.btn{text-decoration:none}
 .acct{margin:12px 0 8px}
 /* Signed in or not (2.11.0): renderAcct sets body.in. */
 body.in .only-out,body:not(.in) .only-in{display:none!important}
-/* 2.123.0, the status list at the top of Home (app.js homeCard): a navy header with the most important thing, the bead line, three rows that
-   say how things stand now, and the Pay button inside the card. The header is --deep in every look (--navy is a light colour at night). */
-.scard{margin:4px 0 16px;overflow:hidden;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
-.sc-h{display:flex;align-items:center;gap:12px;padding:14px 16px;background:var(--deep);color:var(--on-dark)}
-.sc-h h2{flex:1;min-width:0;margin:0;font-size:var(--fs-h2);font-weight:800;line-height:1.25;color:var(--on-dark);overflow-wrap:anywhere}
-.sc-h .bsign{flex:none;width:38px;height:38px;color:var(--gold2)}
-.scard .beadline{height:var(--bead-h);background:var(--bead)}
-.sc-r{list-style:none;margin:0;padding:0}
-.sc-r li{display:flex;gap:12px;align-items:flex-start;padding:12px 16px}
-.sc-r li+li{border-top:1px solid var(--line)}
-.sc-r .bsign{flex:none;width:30px;height:30px;margin:6px 4px 0}
-.sc-r li>div{flex:1;min-width:0;overflow-wrap:anywhere}
-.sc-r .lb{display:block;font-size:var(--fs-small);line-height:1.3;color:var(--muted)}
-.sc-r .ln{margin:0;line-height:1.3}
-.sc-r .ln+.ln{margin-top:8px}
-.sc-r .ln b{display:block;font-size:var(--fs-big);color:var(--text)}
-.sc-r .ln.txt b{font-size:var(--fs-body);font-weight:400;line-height:1.4}
-.sc-r .ln small{display:block;margin-top:2px;font-size:var(--fs-small);line-height:1.4;color:var(--muted)}
-.sc-r .ok .bsign{color:var(--ok)}.sc-r .wait .bsign{color:var(--info)}.sc-r .owe .bsign{color:var(--warn)}.sc-r .bad .bsign{color:var(--bad)}
-.sc-r .ln.red b{color:var(--bad-ink)}
+/* 2.123.0, the status list at the top of Home (app.js homeCard): the card, its header and its rows are in theme.css since 2.124.0; here only
+   what Home adds: the small lines and the Pay button inside the card. */
 .scard>.sm{margin:0;padding:0 16px 12px;font-size:var(--fs-body);line-height:1.4;color:var(--text)}
 .beadline+.sm,.sc-r+.sm{border-top:1px solid var(--line);padding-top:12px}
 .sc-b{padding:4px 16px 16px}.sc-b .btn{width:100%;min-height:56px;margin:0;font-size:var(--fs-h2)}.sc-b .btn+.btn{margin-top:8px}

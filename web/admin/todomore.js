@@ -134,8 +134,11 @@ async function dismiss(id, box) {
 
 /* ---------- the member page (full admins): Paid by, Claude's warnings, extra time ---------- */
 
-/** The member page's new parts: "Paid by" (the payer register), Claude's warnings about the member and extra time on an open contribution. */
-export async function memberMore(bp, m, box) {
+/**
+ * The member page's new parts: "Paid by" (the payer register), Claude's warnings about the member and extra time on an open contribution.
+ * 2.124.0: the warnings are at the top of More (#m-warn). warned(n): how many there are, so the tab can be marked.
+ */
+export async function memberMore(bp, m, box, warned = () => {}) {
   if (!full() || !box) return;
   const [payers, flags, asks, calls] = await Promise.all([
     run('adminPayers', { bp }, false).catch(() => null), run('adminFlags', { bp }, false).catch(() => null), run('adminExtraTime', { op: 'list', bp }, false).catch(() => null),
@@ -146,23 +149,24 @@ export async function memberMore(bp, m, box) {
   const owe = calls.filter((c) => m.status === 'active' && !(m.calls || {})[c.id]).sort((a, b) => (a.id < b.id ? -1 : 1));
   const set = (asks && asks.settings) || { on: true, maxDays: 3 }, mine = (asks && asks.asks) || [];
   const given = Object.entries(m.extra || {});
-  box.innerHTML = `<h2 class="sec">Paid by</h2><div class="card">${paidBy.length ? paidBy.map((p) => `<div class="urow"><span><b>${esc(p.id)}</b> · ${esc(p.label)}<br><span class="muted">Pays for ${esc(p.pays.join(', '))}${p.recent.length ? ` · last: ${esc(p.recent.map((x) => `${x.no} ${R(x.amount)}`).join(', '))}` : ''}</span></span></div>`).join('') : '<p class="muted">No payer in the register yet.</p>'}
-      ${waitingLinks.length ? `<p class="muted">${waitingLinks.length} ${waitingLinks.length === 1 ? 'payer waits' : 'payers wait'} to be checked in Approvals, Confirm with one tap (Who pays for whom).</p>` : ''}<button class="btn alt" type="button" data-go="payers">Payers</button></div>
-    ${fl.length ? `<h2 class="sec">Warnings from Claude (${fl.length})</h2><div class="card">${fl.map((f) => `<p>${esc(flagLine(f, bp))}${flagSaidRead(f) ? `<br><span class="muted">${esc(flagSaidRead(f))}</span>` : ''}</p>`).join('')}<p class="muted">For admins only, to read. A warning stops nothing and decides nothing.</p></div>` : ''}`;
-  const extra = `<details class="card fold"><summary><h2>Extra time${given.length ? ` <span class="muted">· ${given.length}</span>` : ''}</h2></summary>
+  box.innerHTML = `<h2 class="fsec">Paid By</h2><div class="card">${paidBy.length ? paidBy.map((p) => `<div class="urow"><span><b>${esc(p.label)}</b> (${esc(p.id)})<br><span class="muted">Pays for ${esc(p.pays.join(', '))}${p.recent.length ? `. Last: ${esc(p.recent.map((x) => `${x.no} ${R(x.amount)}`).join(', '))}` : ''}</span></span></div>`).join('') : '<p class="muted">No payer in the register yet.</p>'}
+      ${waitingLinks.length ? `<p class="muted">${waitingLinks.length} ${waitingLinks.length === 1 ? 'payer waits' : 'payers wait'} to be checked in Approvals, Confirm with one tap (Who pays for whom).</p>` : ''}<button class="btn alt" type="button" data-go="payers">Payers</button></div>`;
+  const wb = $('m-warn') || box, warns = `${fl.length ? `<h2 class="fsec">Warnings from Claude (${fl.length})</h2><div class="card">${fl.map((f) => `<p>${esc(flagLine(f, bp))}${flagSaidRead(f) ? `<br><span class="muted">${esc(flagSaidRead(f))}</span>` : ''}</p>`).join('')}<p class="muted">For admins only, to read. A warning stops nothing and decides nothing.</p></div>` : ''}`;
+  if (wb === box) wb.insertAdjacentHTML('beforeend', warns); else wb.innerHTML = warns;
+  const extra = `<details class="card fold"><summary><h2>Extra Time${given.length ? ` <span class="muted">(${given.length})</span>` : ''}</h2></summary>
       ${given.map(([id, x]) => `<p class="msg ok">${esc(id)}: no hold until ${esc(fmtWhen(x.until))} (${x.days} ${x.days === 1 ? 'day' : 'days'}, ${esc(x.reason || '')}; asked by ${esc(x.askedBy || '')}, given by ${esc(x.givenBy || '')}).</p>`).join('')}
       ${mine.filter((a) => a.status === 'asked').map((a) => `<p class="msg warn">${esc(a.callId)}: ${a.days} extra ${a.days === 1 ? 'day' : 'days'} asked by ${esc(a.askedBy)} before this update, waiting in Approvals, Confirm with one tap.</p>`).join('')}
       ${!set.on ? '<p class="muted">Extra time is switched off (a super admin can switch it on in More, Society settings).</p>'
         : owe.length && !m.onHold ? `<p class="muted">Give extra days to pay one open contribution, before its due time, once per contribution. At most ${set.maxDays} ${set.maxDays === 1 ? 'day' : 'days'}. It is given at once and kept in the activity log with your reason. No hold for it until the new time; after that the normal hold applies.</p>
           <label for="xt-c">Contribution</label><select id="xt-c">${owe.map((c) => `<option value="${esc(c.id)}">${esc(c.id)} · due ${esc(fmtWhen(c.due))}</option>`).join('')}</select>
           <label for="xt-d">Extra days</label><select id="xt-d">${Array.from({ length: set.maxDays }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select>
-          ${reasonHtml('xt-r', 'extra', { attrs: 'maxlength="160" placeholder="e.g. Paid on Friday when she gets paid"' })}<button class="btn" type="button" id="xt-go">Give extra time</button>`
+          ${reasonHtml('xt-r', 'extra', { attrs: 'maxlength="160" placeholder="e.g. Paid on Friday when she gets paid"' })}<button class="btn" type="button" id="xt-go">Give Extra Time</button>`
           : `<p class="muted">${m.onHold ? 'On hold: extra time is only before the due time.' : 'Nothing open to pay.'}</p>`}
     </details>`;
-  // 2.91.2: extra time is in "More for this member" (members.js #m-extra); without that box it stays here, as before.
+  // 2.91.2: extra time is in the More tab (members.js #m-extra); without that box it stays here, as before.
   const xb = $('m-extra');
   if (xb) xb.innerHTML = extra; else box.insertAdjacentHTML('beforeend', extra);
-  flagsInto(box, { bp }); // 2.84.2: every open flag Claude left about this member, with Dismiss
+  flagsInto(wb, { bp }).then(() => warned(fl.length + wb.querySelectorAll('.cfbox').length), () => warned(fl.length)); // 2.84.2: every open flag Claude left about this member, with Dismiss
   const go = $('xt-go');
   // 2.56.1: the reason is checked here first (the server asks for a few words), with the words under the box.
   if (go) go.onclick = () => pageCheck([['xt-r', 'letters:5', 'Choose why, or type it in a few words.']]) && run('adminExtraTime', { op: 'ask', bp, callId: $('xt-c').value, days: Number($('xt-d').value), reason: $('xt-r').value }, 'Saving…')

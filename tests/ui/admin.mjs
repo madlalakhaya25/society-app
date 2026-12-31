@@ -56,14 +56,15 @@ const SID = 'busizwe-phuthuma';
   await p.click('#botnav [data-go="todo"]'); await p.waitForSelector('#todorows'); await p.evaluate(() => document.activeElement && document.activeElement.blur());
   await p.keyboard.press('/'); await p.waitForSelector('#fq'); await p.waitForTimeout(100); if ((await p.evaluate(() => document.activeElement.id)) !== 'fq') throw new Error('/ shortcut');
   await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press('?'); await p.waitForSelector('#kbhelp'); await shot('3c-keys'); await p.keyboard.press('Escape');
-  // Find: the Fee not paid chip (was the Registration fees list on Home) with its count, Download for Excel and Remind all.
-  await p.click('#botnav [data-go="find"]'); await p.click('[data-filter="fee"]'); await p.waitForSelector('[data-bp]'); await p.waitForSelector('#f-all'); await shot('3d-filter');
-  log('filter: ' + (await p.$$('[data-bp]')).length + ' with fee not paid (chip says ' + await p.textContent('#fc-fee') + ')');
+  // Find: the row Joining Fee Not Paid (was the Registration fees list on Home) with its count, Download for Excel and Remind all.
+  await p.click('#botnav [data-go="find"]'); await p.waitForFunction(() => /\d/.test((document.getElementById('fc-fee') || {}).textContent || '')); const feeSays = await p.textContent('#fc-fee');
+  await p.click('[data-filter="fee"]'); await p.waitForSelector('[data-bp]'); await p.waitForSelector('#f-all'); await shot('3d-filter');
+  log('filter: ' + (await p.$$('[data-bp]')).length + ' with fee not paid (the row says ' + feeSays + ')');
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#f-csv')]); const csv = fs.readFileSync(await dl.path(), 'utf8'); if (!/BP number,Name/.test(csv)) throw new Error('csv');
   await p.click('#f-all'); await p.waitForSelector('#rq #rq-go'); await shot('7b-remind'); await p.click('#rq-stop'); log('fee not paid: Excel download (' + (csv.split('\n').length - 1) + ' rows) and remind-all');
   await p.click('[data-filter="fee"]'); await p.fill('#fq', 'testtwo'); await p.waitForSelector('[data-bp]'); await p.click('[data-bp]');
   await p.waitForSelector('#ap-go', { state: 'attached' }); await p.waitForTimeout(500); await shot('6-member'); log('member page: ' + await p.textContent('h1'));
-  // Add a member is at the end of Find (2.10.0).
+  // Add a member is at the top of Find (2.124.0; was at the end of it).
   await p.click('#botnav [data-go="find"]'); await p.waitForSelector('#fq'); await p.click('#app [data-go="add"]'); await p.fill('#nm-n', 'Peter'); await p.fill('#nm-s', 'Testfive'); await p.fill('#nm-c', '0830000099'); await p.click('#nm-go'); await p.waitForSelector('#nm-ask:not(.hide)'); await p.click('#nm-go'); await p.waitForSelector('#nm-out .ok', { timeout: 20000 }); await shot('8-added'); log('added: ' + await p.textContent('#nm-out .ok'));
   await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="log"]'); await p.waitForTimeout(800); await shot('9-log'); log('log');
   // This week (2.91.2): four numbers, then the summary with its Share on WhatsApp button. The owner's numbers (the weekly sign-in
@@ -83,7 +84,7 @@ const SID = 'busizwe-phuthuma';
   await p.click('#app [data-go="ledger"]'); await p.waitForSelector('[data-lv="month"]'); await p.click('[data-lv="month"]'); await p.waitForSelector('#lg-month .t, #lg-month .empty'); await shot('14-report'); log('ledger by month ok');
   // 2.91.2: Member notice is a part of Society settings.
   await p.click('#botnav [data-go="more"]'); await p.click('#app [data-go="society"]'); await p.click('#fm-notice summary'); await p.fill('#nt-t', 'Members meeting on Sunday at 14:00.'); await p.click('#nt-go'); await p.waitForSelector('#fm-notice .ntc'); await shot('15-notice'); log('notice saved');
-  await p.click('#botnav [data-go="find"]'); await p.waitForSelector('#fgrp'); await p.selectOption('#fgrp', 'gA'); await p.waitForSelector('[data-bp]'); log('group A: ' + (await p.$$('[data-bp]')).length);
+  await p.click('#botnav [data-go="find"]'); await p.click('[data-filter="gA"]'); await p.waitForSelector('[data-bp]'); log('group A: ' + (await p.$$('[data-bp]')).length);
   console.log('ERRORS', JSON.stringify(errs.filter((e) => !/favicon/.test(e))));
   await b.close(); site.close();
 })().catch(async (e) => { console.error('FAILED', e.message); try { await global.P.screenshot({ path: 'shots/afail.png', fullPage: true }); console.error('PAGE', (await global.P.textContent('main')).slice(0, 400)); } catch (x) {} process.exit(1); });

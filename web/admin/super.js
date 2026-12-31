@@ -29,28 +29,28 @@ import { forMembersHtml, forMembersWire, claudeFold, claudeWire } from './formem
 export function superHtml(m, pays) {
   const list = pays.slice().sort((a, b) => (a.no < b.no ? 1 : -1));
   const opts = list.map((p) => `<option value="${esc(p.no)}">${esc(p.no)} · ${R(p.amount)} · ${esc(sc(p.status))}${p.paidOn ? ' · paid ' + esc(fmtDate(p.paidOn)) : ''}</option>`).join('');
-  return `<details class="card fold fin" id="su-fold"><summary><h2>Super admin</h2></summary>
+  return `<details class="card fold fin" id="su-fold"><summary><h2>Super Admin</h2></summary>
     <p class="muted">Only a super admin sees this. Viewing is read only. Every fix needs a reason and goes in the log.</p>
-    <button class="btn alt" type="button" id="su-view">View as ${esc(m.bp)} (read only)</button>
+    <button class="btn alt" type="button" id="su-view">View as ${esc(m.bp)} (Read Only)</button>
     ${askedHtml(m)}
-    ${list.length ? `<h3 class="ch">Fix a payment</h3>
+    ${list.length ? `<h3 class="ch">Fix a Payment</h3>
     <label for="su-p">Payment</label><select id="su-p">${opts}</select>
     ${pickHtml(list[0].no)}
-    <div data-fx="claude" hidden><button class="btn alt" type="button" id="su-ask" data-askclaude="payment" data-ref="${esc(list[0].no)}">Ask Claude to fix this</button>
+    <div data-fx="claude" hidden><button class="btn alt" type="button" id="su-ask" data-askclaude="payment" data-ref="${esc(list[0].no)}">Ask Claude to Fix This</button>
     <p class="muted">Claude reads it at its next run and answers in Approvals: a proposal two admins approve, or why it cannot.</p></div>
-    <div data-fx="date" hidden><label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the paid date</button></div>
-    <div data-fx="proof" hidden><label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or replace the proof</button></div>
-    <div data-fx="move" hidden><label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the bank line</button>
-    <p class="muted">Not another payment's line? Put it back: the tie is taken off, and the line can be tied again in Bank and app. No money moves.</p><button class="btn alt" type="button" id="su-lineback">Put the bank line back</button></div>
-    <div data-fx="undo" hidden><button class="btn bad" type="button" id="su-undo">Undo this confirmed payment</button><p class="muted offwhy" id="su-undo-why"></p><div id="su-rev" aria-live="polite"></div></div>
+    <div data-fx="date" hidden><label for="su-d">Paid date</label><input id="su-d" type="date"><button class="btn alt" type="button" id="su-date">Save the Paid Date</button></div>
+    <div data-fx="proof" hidden><label for="su-f">Proof (photo or PDF)</label><input id="su-f" type="file" accept="image/*,application/pdf"><button class="btn alt" type="button" id="su-proof">Add or Replace the Proof</button></div>
+    <div data-fx="move" hidden><label for="su-to">Move its bank statement line to payment</label><input id="su-to" autocomplete="off" placeholder="e.g. P-0123"><button class="btn alt" type="button" id="su-move">Move the Bank Line</button>
+    <p class="muted">Not another payment's line? Put it back: the tie is taken off, and the line can be tied again in Bank and app. No money moves.</p><button class="btn alt" type="button" id="su-lineback">Put the Bank Line Back</button></div>
+    <div data-fx="undo" hidden><button class="btn bad" type="button" id="su-undo">Undo This Confirmed Payment</button><p class="muted offwhy" id="su-undo-why"></p><div id="su-rev" aria-live="polite"></div></div>
     <div data-fx="reopenClosed" hidden><p class="muted">Only when the payment paid a contribution that is closed now. It goes back to Payments to check: you set the right amount there, and the admin who approves this confirms it.</p>
-    <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; re-open for correction</button><p class="muted offwhy" id="su-reopen-closed-why"></p></div>
+    <button class="btn alt" type="button" id="su-reopen-closed">Undo &amp; Re-open for Correction</button><p class="muted offwhy" id="su-reopen-closed-why"></p></div>
     <div data-fx="topup" hidden><p class="muted">Its bank line shows another amount? More in the bank: a top-up of the difference. Less: the payment is set to what the bank shows. A different full admin confirms it.</p>
-    <button class="btn alt" type="button" id="su-topup">Put the amount right</button><p class="muted offwhy" id="su-topup-why"></p></div>
+    <button class="btn alt" type="button" id="su-topup">Put the Amount Right</button><p class="muted offwhy" id="su-topup-why"></p></div>
     <div data-fx="back" hidden><p class="muted">Bring it back: a rejected or undone payment goes back to Payments to check (Re-open); one undone as the same money as another is restored, and a different full admin approves it. To restore, the bank line or the slip must show both amounts. If the app cannot see that, tick the box and write the slip's amount in the reason.</p>
     <label class="check"><input type="checkbox" id="su-full"><span>The slip shows the full amount</span></label>
-    <button class="btn alt" type="button" id="su-back">Bring it back</button><p class="muted offwhy" id="su-back-why"></p></div>
-    <button class="link inl" type="button" id="su-all">Show all tools</button>` : '<p class="muted">No payments to fix.</p>'}
+    <button class="btn alt" type="button" id="su-back">Bring It Back</button><p class="muted offwhy" id="su-back-why"></p></div>
+    <button class="link inl" type="button" id="su-all">Show All Tools</button>` : '<p class="muted">No payments to fix.</p>'}
   </details>`;
 }
 
@@ -62,7 +62,7 @@ function askedHtml(m) {
   const fam = (m.family || []).filter((p) => dayOf(p.addedAt));
   if (!fam.length) return '';
   const opts = fam.map((p) => `<option value="${esc(p.id)}">${esc(p.name)} · added ${esc(fmtDate(dayOf(p.addedAt)))}${p.askedOn ? ` · asked ${esc(fmtDate(p.askedOn))}${p.askedVerified ? ' (verified)' : ' (not verified)'}` : ''}</option>`).join('');
-  return `<h3 class="ch">Fix the date a person was asked for</h3>
+  return `<h3 class="ch">Fix the Date a Person Was Asked For</h3>
     <p class="muted">When the member asked before the day the person was added, and you have seen the proof. The waiting period then counts from that day (a day before the start of the waiting period: no wait). Never after the day added, never before ${esc(m.bp)} joined. Kept in the log with the old values.</p>
     <label for="sa-p">Person</label><select id="sa-p">${opts}</select>
     <p class="muted" id="sa-now"></p>
@@ -70,7 +70,7 @@ function askedHtml(m) {
     <label for="sa-h">How</label><select id="sa-h">${ASKED_HOW.map((h) => `<option value="${esc(h)}">${esc(h)}</option>`).join('')}</select>
     <label for="sa-n">Proof (at least 10 letters)</label><input id="sa-n" autocomplete="off" maxlength="300" placeholder="e.g. WhatsApp to Admin A on 25 Nov at 09:14">
     <label for="sa-f">Picture of the proof (optional)</label><input id="sa-f" type="file" accept="image/*,application/pdf">
-    <button class="btn alt" type="button" id="sa-go">Save as verified</button>`;
+    <button class="btn alt" type="button" id="sa-go">Save as Verified</button>`;
 }
 /** The buttons of "Fix the date a person was asked for". */
 function askedWire(m, again) {
@@ -118,7 +118,7 @@ export function superWire(bp, pays, again, m = null) {
   const done = (msg) => (r) => { if (!sentToSecond(r)) toast(msg, 'done'); again(); };
   const named = pickWire($, $('su-fold')); // tidier screens part 2: the list shows only the chosen case's tool (fixpick.js)
   const topBtn = () => document.querySelector(`[data-topup="${sel().no}"]`); // members.js's own Top up button, with its own rules
-  const paint = () => { const p = sel(); named(p.no); $('su-rev').innerHTML = ''; $('su-topup').disabled = !!topUpWhy(p, !!topBtn()); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to fix this'; } $('su-d').value = p.paidOn || ''; $('su-back').disabled = !backWay(p); $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
+  const paint = () => { const p = sel(); named(p.no); $('su-rev').innerHTML = ''; $('su-topup').disabled = !!topUpWhy(p, !!topBtn()); if ($('su-ask')) { $('su-ask').dataset.ref = p.no; $('su-ask').disabled = false; $('su-ask').textContent = 'Ask Claude to Fix This'; } $('su-d').value = p.paidOn || ''; $('su-back').disabled = !backWay(p); $('su-undo').disabled = p.status !== 'confirmed'; $('su-reopen-closed').disabled = p.status !== 'confirmed';
     $('su-full').disabled = backWay(p) !== 'restore';
     // The quick wins (26 Dec 2026): a greyed button says why, in one line under it (superwhy.js). 2.93.0: one Bring it back (bringback.js).
     const off = offWhy(p); [['su-back', backOff(p, { isSuper: true })], ['su-undo', off.undo], ['su-reopen-closed', off.reopenClosed], ['su-topup', topUpWhy(p, !!topBtn())]].forEach(([id, t]) => { const w = $(`${id}-why`); if (w) { w.textContent = $(id).disabled ? t : ''; w.hidden = !$(id).disabled; } }); };

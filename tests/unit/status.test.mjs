@@ -113,7 +113,7 @@ test('Home draws it: a heading, a list, signs that say nothing to a screen reade
   assert.match(card, /<ul class="sc-r" role="list">/);
   assert.match(card, /<div class="beadline" aria-hidden="true">/);
   assert.doesNotMatch(card, /[oO]wnBeads|welcomeCard/);
-  assert.match(css, /\.sc-h\{[^}]*background:var\(--deep\);color:var\(--on-dark\)/, 'dark in every look (--navy is light at night)');
+  assert.match(read('theme.css'), /\.sc-h\{[^}]*background:var\(--deep\);color:var\(--on-dark\)/, 'dark in every look (--navy is light at night)');
   assert.match(read('sw.js'), /'status\.js'/);
 });
 
@@ -264,7 +264,7 @@ test('paused and the joining fee: a short value, and everything the member was t
   assert.deepStrictEqual(sent.bold['Family support'], [['ln red', 'Your membership is paused']]);
   assert.deepStrictEqual(sent.small['Family support'], ['Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.']);
   assert.deepStrictEqual(fee(4).bold['Family support'], [['ln txt', 'Support starts when an admin confirms your joining fee.']]);
-  assert.match(css, /\.sc-r \.ln\.txt b\{font-size:var\(--fs-body\);font-weight:400/);
+  assert.match(read('theme.css'), /\.sc-r \.ln\.txt b\{font-size:var\(--fs-body\);font-weight:400/);
 });
 
 test('each thing said about what is owed, and the payment number, is on a line of its own: no loose dot', () => {

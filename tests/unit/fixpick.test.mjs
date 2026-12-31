@@ -27,7 +27,7 @@ test('the cases from the owner, in the order asked', () => {
   assert.deepStrictEqual(CASES.map(([k, , tools]) => [k, tools]), [
     ['date', ['date']], ['proof', ['proof']], ['line', ['move']], ['notyet', ['undo', 'reopenClosed']], ['counted', ['undo', 'reopenClosed']],
     ['back', ['back']], ['amount', ['topup']], ['claude', ['claude']]]);
-  assert.match(sup, /id="su-topup">Put the amount right</, '2.93.0: one button for a wrong amount, less or more');
+  assert.match(sup, /id="su-topup">Put the Amount Right</, '2.93.0: one button for a wrong amount, less or more');
 });
 
 test('nothing chosen shows no tool; a case shows its tool, its words and its chips; Ask Claude needs no reason', () => {

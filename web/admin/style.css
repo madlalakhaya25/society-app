@@ -984,3 +984,94 @@ html.ic [data-qtopen][data-done]::after{content:'';flex:none;width:20px;height:2
 .fxchips{margin:4px 0 8px}.fxchips .chip2{border-radius:var(--r-m);padding:8px 14px;line-height:1.3;text-align:left}
 /* 2.106.0: Check first, on a member on hold (holdclue.js): a line each, then the link */
 .clnote:empty{display:none}.clnote,.clnote .msg>span{display:block}.clnote .msg{margin:var(--s2) 0;font-weight:400}.clnote .msg>span+span{margin-top:var(--s2)}.clnote .link{margin-top:var(--s1)}
+/* 2.124.0, Find a Member and the member page (members.js), the owner's choice from drawings. The search is in a navy band that joins the
+   header's bead line; --deep because --navy is a light colour at night. */
+.fband{margin:-16px -16px 0;padding:14px 16px 18px;background:var(--deep);color:var(--on-dark)}
+.fbt{display:flex;align-items:center;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.fbt h1{margin:0;color:var(--on-dark)}
+.fadd{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;border:0;background:none;color:var(--gold2);font:inherit;font-weight:700;cursor:pointer}
+.fband .hsearch{margin-top:8px;border-color:transparent}
+.fband .hsearch:focus-within{border-color:var(--gold2)}
+.fband :is(button,a):focus-visible{outline-color:var(--gold2)}
+.fsec{margin:18px 0 8px;font-size:var(--fs-body);line-height:1.3}
+/* A list in one card: a thin line between its rows. */
+.flist{overflow:hidden;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.flist>:not(:first-child){border-top:1px solid var(--line)}
+.flist :is(button,a,summary):focus-visible{outline-offset:-3px}
+.fdoor{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:10px 14px;border:0;background:none;color:var(--navy);font:inherit;text-align:left;cursor:pointer}
+.fdoor .t{flex:1;min-width:0;font-weight:700;line-height:1.3;overflow-wrap:anywhere}
+.fdoor .t small{display:block;font-size:var(--fs-small);font-weight:400;color:var(--muted)}
+.fdoor .c{min-width:28px;font-weight:700;font-size:var(--fs-h2);text-align:right;font-variant-numeric:tabular-nums}
+.fdoor.zero :is(.t,.c){font-weight:400;color:var(--muted)}
+.fdoor .ich,.mbr .ich{width:20px;height:20px;color:var(--muted)}
+/* A sign in a ring of small beads; its colour is the row's own. */
+.bdot{flex:none;display:grid;place-items:center;width:36px;height:36px;border:2.5px dotted currentColor;border-radius:50%;color:var(--muted)}
+.bdot .i{width:18px;height:18px}
+.warn>.bdot{color:var(--warn)}.bad>.bdot{color:var(--bad)}.info>.bdot{color:var(--info)}.zero>.bdot{color:var(--muted)}
+.fgroups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:8px}
+.fgroups button{min-height:48px;border:2px solid var(--border);border-radius:var(--r-s);background:var(--card);color:var(--navy);font:inherit;font-weight:700;cursor:pointer}
+.fnow,.fmeta{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap}
+.fnow{margin-top:14px}.fnow h2{margin:0;font-size:var(--fs-h2)}.fnow+p{margin:4px 0 0}
+.fnow .chip2{display:inline-flex;align-items:center;gap:6px;padding:0 12px}.fnow .chip2 .i{width:18px;height:18px}
+.fmeta{margin:12px 0 8px}.fmeta p{flex:1 1 180px;margin:0}.fmeta+.fsec{margin-top:4px}#fres>.fsec:first-child{margin-top:4px}
+.icob[hidden]{display:none}
+.icob{flex:none;display:grid;place-items:center;width:48px;height:44px;border:0;border-radius:var(--r-s);background:var(--soft);color:var(--navy);cursor:pointer}
+.icob:active,.fgroups button:active{transform:scale(.97)}
+/* A member in the list: initials in a ring of beads, the name, the BP number, and a word on the right. */
+.mbr{display:flex;align-items:center;gap:6px 14px;width:100%;min-height:72px;padding:12px 14px;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.av{flex:none;display:grid;place-items:center;width:44px;height:44px;margin:2px;border-radius:50%;outline:2.5px dotted currentColor;outline-offset:2px;background:var(--soft);color:var(--muted);font-weight:700}
+.av.ok{background:var(--ok-bg);color:var(--ok)}.av.bad{background:var(--bad-bg);color:var(--bad)}.av.warn{background:var(--warn-bg);color:var(--warn)}.av.info{background:var(--info-bg);color:var(--info)}
+.mbr .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.mbr .nm b{display:block;font-size:var(--fs-big);line-height:1.25;color:var(--navy)}
+.mbr .nm small{display:block;font-size:var(--fs-small);color:var(--muted)}
+.mbr .wd{max-width:38%;font-size:var(--fs-small);font-weight:700;line-height:1.3;text-align:right}
+.mbr .ws{display:block;font-size:var(--fs-small);font-weight:700;line-height:1.35}
+.mbr :is(.wd,.ws).bad{color:var(--bad)}.mbr :is(.wd,.ws).warn{color:var(--warn)}.mbr :is(.wd,.ws).info{color:var(--info)}.mbr :is(.wd,.ws).mut{color:var(--muted)}
+.mbr .wd.ok{font-weight:400;color:var(--muted)}
+.mbrow{display:flex;align-items:center;padding-right:14px}.mbrow .mbr{flex:1;min-width:0}
+/* The member page: the name card (.scard, theme.css), three buttons and the tabs. */
+.idc h1{margin:0;color:var(--on-dark);line-height:1.2;overflow-wrap:anywhere}
+.idc .sc-h{display:block}
+.idn{display:flex;flex-wrap:wrap;gap:2px 18px;margin:4px 0 0;font-weight:700;color:var(--gold2)}
+.idc .sc-r li{align-items:center}.idc .sc-r .bsign{margin-top:0;margin-bottom:0}
+.sc-r .mut .bsign{color:var(--muted)}
+.act3{display:flex;gap:10px;margin:14px 0}
+.act3>*{flex:1 1 0;min-width:min-content;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:72px;padding:10px 6px;border:var(--bw-btn) solid var(--alt-line);border-radius:var(--r-btn);background:var(--card);color:var(--navy);font:inherit;font-size:var(--fs-small);font-weight:700;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}
+.act3 .p{border-color:transparent;background:var(--btn);color:var(--btn-ink)}
+.mtabs{display:flex;flex-wrap:wrap;gap:2px;margin:14px 0 10px;padding:4px;border-radius:var(--r-btn);background:var(--soft)}
+.mtabs button{position:relative;flex:1 1 auto;min-height:44px;padding:4px 8px;border:0;border-radius:11px;background:none;color:var(--navy);font:inherit;font-size:var(--fs-small);font-weight:700;cursor:pointer}
+.mtabs [aria-selected="true"]{background:var(--card);box-shadow:var(--shadow)}
+.mtabs [aria-selected="true"]::after{content:'';position:absolute;left:50%;bottom:3px;width:26px;height:3px;margin-left:-13px;border-radius:2px;background:var(--accent)}
+.tdot{display:inline-block;width:9px;height:9px;margin-left:6px;border-radius:50%;background:var(--warn);vertical-align:1px}
+.tdot[hidden]{display:none}
+[role=tabpanel]>.fsec:first-child,#m-warn>.fsec:first-child{margin-top:4px}
+/* A line of money, or of a support request: what it is on the left, how it stands and the day on the right; tapped, it opens. */
+.prow{display:flex;flex-wrap:wrap;gap:2px 12px;padding:12px 14px}
+details.prow{display:block;margin:0;padding:0}
+details.prow>summary{display:flex;align-items:center;gap:12px;min-height:60px;padding:12px 14px;list-style:none;font-weight:400;color:var(--text)}
+details.prow>summary::-webkit-details-marker{display:none}
+.flist:has(>details.prow)>div.prow{padding-right:42px} /* in line with the rows that have the arrow */
+.prow .l{flex:1;min-width:0;overflow-wrap:anywhere}.prow .r{flex:none;max-width:46%;text-align:right}
+.prow small{display:block;font-size:var(--fs-small);color:var(--muted)}
+.prow .r b{font-size:var(--fs-small)}
+.prow .r .ok{color:var(--ok)}.prow .r .warn{color:var(--warn)}.prow .r .bad{color:var(--bad)}.prow .r .info{color:var(--info)}.prow .r .mut{color:var(--muted)}
+.pmore{flex:1 1 100%}details.prow>.pmore{padding:0 14px 12px}
+.pmore p{margin:4px 0}
+#famrows .frow{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:0}
+#famrows .frow.hide{display:none}
+#famrows .nm{flex:1;min-width:0;overflow-wrap:anywhere}#famrows small{display:block;font-size:var(--fs-small);color:var(--muted)}#famrows .bad-t{color:var(--bad-ink)}
+#famrows .ich{width:20px;height:20px;color:var(--muted)}
+.pmore .lnk{padding-left:0}
+/* What is less used is folded away in one card, a line each (More). */
+.folds{overflow:hidden;margin-bottom:var(--s3);background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.folds .card{margin:0;padding:6px 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none}
+.folds>:last-child,.folds>:last-child>.card{border-bottom:0}
+.folds .card[open]{padding-bottom:16px}
+.mpage .card>:is(p,h2):first-child{margin-top:0}
+section .fnow .chip2.on{border-color:transparent;background:var(--soft);color:var(--navy)}
+.findp .card.fold,.mpage>.card.fold,[role=tabpanel]>.card.fold{padding-top:8px;padding-bottom:8px}
+.findp .card.fold[open],.mpage>.card.fold[open],[role=tabpanel]>.card.fold[open]{padding-bottom:var(--pad-card)}
+/* The smallest phones, or big letters: the word and Remind go under the name, so no name is cut in two. */
+@media (max-width:359px){.fbt h1{font-size:var(--fs-big)}.fband .hsearch{gap:2px;padding:4px 0 4px 10px}.act3{gap:6px}
+  .mbr{display:grid;grid-template-columns:auto minmax(0,1fr)}.mbr .wd{grid-column:2;max-width:none;text-align:left}
+  .mbrow{flex-wrap:wrap;padding-right:0}.mbrow .mbr{flex:1 1 100%;padding-bottom:4px}.mbrow .mini{margin:0 14px 12px 76px}}
