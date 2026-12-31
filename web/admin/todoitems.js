@@ -28,7 +28,7 @@ import { payerCheckLine } from './flags.js';
 import { fixTwo, asksOther, tapTwice } from './adminnav.js';
 import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
 import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond, notLoaded, stillHere } from './shell.js';
-import { renderTodo, swipe, updateTitle, todoView } from './todo.js';
+import { renderTodo, swipe, updateTitle, todoView, countsShown } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
 import { waitsInLine } from './adminnav.js';
@@ -44,7 +44,9 @@ import { joinAsk } from './handjoin.js'; // 2.109.0
 import { moreAsk, moreDone } from './earlymore.js'; // 2.110.0
 import { moveAsk, moveDone } from './movehelp.js'; // 2.118.0
 import { finalAsk, finalDone } from './finalearly.js'; // 2.120.0
-import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, warnChip } from './payhist.js';
+import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, owesLine, dot } from './payhist.js';
+import { compareHtml } from './payone.js'; // 2.126.0: Payments to Check
+import { compareSlip, whenShort } from './paycheck.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
 // The pair's card is built in doubles.js (no page access, so the unit tests check it); the actions on it are here.
@@ -239,13 +241,23 @@ function askReasonLine(title) {
   });
 }
 /**
- * What an admin should check before confirming: the amount on the slip is not the payment's, or the same member has another
- * payment of the same amount within 2 days (the same money entered twice?), with a button to open that other proof.
+ * What an admin must look at before confirming, in one box that is on the screen above the slide (2.126.0: all of it, nothing under Details
+ * or in the history alone): the slip shows another amount or BP number, what Claude read that differs, the same member has another payment
+ * of the same amount within 2 days (the same money entered twice?) with a button to open that other proof, the notes the server kept on the
+ * payment, and the warnings of its payment history (their number while the words are on the way).
  */
 function payWarn(x) {
-  const slip = x.read && !x.read.error ? slipNote(x.read, x) : '';
-  const lines = (slip ? [esc(slip)] : []).concat((x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open its proof</button>` : ''}`));
-  return lines.length ? `<div class="msg warn dbl">${lines.join('<br>')}</div>` : ''; // one box: the card must stay under 700px
+  const slip = x.read && !x.read.error ? slipNote(x.read, x) : '', rr = x.robotRead, ref = (compareSlip(x) || []).find((r) => r.key === 'ref');
+  // Claude read the same other amount as the phone: said once. A different BP number is said in the same words, whoever read it.
+  const diffs = robotPayDiffs(rr, x).filter((d) => !/read ref /.test(d) && !(slip && (x.read.amounts || []).some((v) => Math.abs(Number(v) - Number(rr.amount)) < 0.01))).map((d) => d.replace(/ — check$/, '.'));
+  const h = ((S.hist || {})[x.no] || {}).data, i = ((S.todo || {}).payments || []).indexOf(x), n = histCount(x);
+  const hist = h && !h.error ? (h.warnings || []).map((w) => esc(w.text)) : n > 0 ? [`${histPointer(n, i)} in its payment history.`]
+    : h && h.error ? [`Its payment history could not be read, so any warning in it is not here. <button class="link inl" type="button" data-histload="${i}">Try Again</button>`] : [];
+  const lines = (slip ? [esc(slip)] : []).concat(diffs.map(esc), ref ? [`The slip is for ${esc(ref.slip)}, this payment is for ${esc(x.bp)}.`] : [],
+    (x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open Its Proof</button>` : ''}`),
+    x.checks ? [esc(x.checks)] : [], hist);
+  const amount = (compareSlip(x) || []).some((r) => r.key === 'amount' && r.state === 'differs');
+  return lines.length ? `<div class="msg warn pwall"><p><b>${amount ? 'The amounts are not the same' : 'Look before you confirm'}</b></p>${lines.map((l) => `<p>${l.endsWith('</button>') ? l : dot(l)}</p>`).join('')}</div>` : '';
 }
 /** "How much is the slip?": the amount the member typed is not what the slip shows. A full admin sets it right (adminFixAmount). */
 function fixAmount(x, i) {
@@ -254,10 +266,10 @@ function fixAmount(x, i) {
   return `<div class="fixamt" id="fx${i}" hidden><p class="muted">Typed: ${R(x.amount)}. Enter what the slip really shows. The app works out again what it pays.</p>
     ${seen.length ? `<div class="mcact">${seen.map((a) => `<button class="mini" type="button" data-fixamt="${i}" data-amt="${a}">Slip says ${R(a)}</button>`).join('')}</div>` : ''}
     <label for="fa${i}">Amount on the slip (rand)</label><input id="fa${i}" type="number" inputmode="decimal" min="1" step="1" value="${esc(x.amount)}">
-    <button class="btn alt" type="button" data-fixamt="${i}">Change the amount</button></div>`;
+    <button class="btn alt" type="button" data-fixamt="${i}">Change the Amount</button></div>`;
 }
-/** "Slip shows a different amount?": opens fixAmount. Its spoken label names the payment, as a screen reader reads it out of the card. */
-const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt sm fixbtn" type="button" data-fixopen="${i}" aria-controls="fx${i}" aria-expanded="false" aria-label="Slip shows a different amount? Change the amount of ${esc(x.no)}">${icon('pen')}Slip shows a different amount?</button>` : '');
+/** "Slip Shows a Different Amount?": opens fixAmount. Its spoken label names the payment, as a screen reader reads it out of the card. */
+const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt sm fixbtn" type="button" data-fixopen="${i}" aria-controls="fx${i}" aria-expanded="false" aria-label="Slip Shows a Different Amount? Change the amount of ${esc(x.no)}">${icon('pen')}Slip Shows a Different Amount?</button>` : '');
 /**
  * Why this admin cannot confirm this payment (claim.js confirmBlock, the server's two-admin rule), or '': for example the owner on a
  * payment Claude recorded for them, or the admin who changed the amount. The card says so instead of offering the slide, and since
@@ -267,7 +279,8 @@ const fixOpen = (x, i) => (full() && !checkingNow(x) ? `<button class="btn alt s
  */
 export const confirmBlocked = (x) => (S.me && S.me.email ? confirmOff() || cardBlock(S.me.email, x, aloneNow()) : '');
 /** 2.103.0: while only super admins confirm payments and none of them may confirm this one now (S.admins: shell.js), its card says so. */
-const nobodyNote = (x) => (S.admins && nobodyFor(S.soc, S.admins, x) ? `<p class="msg warn">${esc(NOBODY)}</p>` : '');
+export const nobodyNow = (x) => !!(S.admins && nobodyFor(S.soc, S.admins, x));
+const nobodyNote = (x) => (nobodyNow(x) ? `<p class="msg warn">${esc(NOBODY)}</p>` : '');
 /** 2.89.0: the note over the slide when only the setting lets this admin confirm it: why it would wait otherwise. */
 const aloneNote = (x) => (aloneNow() && cardBlock(S.me.email, x) ? '<p class="msg infonote">You confirm this one alone: normally a different admin would. It is kept in the log as confirmed alone by a super admin.</p>' : '');
 /**
@@ -280,50 +293,54 @@ export function robotSeenText(x) {
   if (m.ok && m.ok.by) return `. Matched by Claude, seen in the bank by ${esc(m.ok.by)}`;
   return `. Matched by Claude: it does not count until a full admin finds it on the statement. Open the proof and check it yourself before confirming.${full() ? ` <button class="link inl" type="button" data-seenyes="${esc(x.no)}">Yes, seen in the bank</button> <button class="link inl" type="button" data-seenno="${esc(x.no)}">Not seen</button>` : ''}`;
 }
+/** Under the name: the BP number, when it was sent (or recorded, by an admin) and how it was paid. */
+const whoLine = (x) => `<span>${esc(x.bp)}</span> <span>${x.recordedBy ? 'Recorded' : 'Sent'} ${esc(whenShort(x.receivedAt) || '?')}</span> ${x.method && !isDeposit(x.method) ? `<span>${esc(methodLabel(x.method))}</span>` : depositChip(x.method)}`;
 /**
- * One payment to check. 2.32.0, phone first: the member and amount, the proof, one line about the slip (what Claude read, or else
- * what this page read: slipLineHtml), the warnings (only when there are any), then Reject and Slide to confirm. Everything else is
- * in a "Details" fold: the number and BP, when it was sent and from whom, how and when it was paid, what it pays, the payer, the
- * full slip reading (#ro, with Read the proof), the amount fix and Add proof. The ids (#pw, #ro, #fx) and the buttons are as before.
+ * One payment to check. 2.126.0 (the owner's choice from drawings, 31 December 2026), .pseen: everything to see before deciding, in this
+ * order: the amount and who, the slip beside what the app and the slip say (compareHtml), then every warning and note. Under it the slide,
+ * or what is in its place (payActions; payone.js pinSlide puts the slide at the bottom of a phone's screen only while all of .pseen fits
+ * above it). Then a line each: Payment History (a page of its own on a phone; under the card on a laptop, aside: true), Details (what it
+ * pays, how it was sent, the full slip reading, the amount fix, Add Proof, Ask Claude) and Reject This Payment, never beside the slide.
+ * The ids (#pw, #ro, #fx, #pl, #pk) and the buttons are as before.
  */
-export function payCard(x, i) {
+export function payCard(x, i, { aside = false } = {}) {
   // What a slip says is kept on the payment once read (here, or in Record a payment): show it without reading again.
   if (!x.read && x.proofRead && Array.isArray(x.proofRead.amounts)) x.read = { refs: [], dates: [], times: [], ...x.proofRead };
   const isImg = x.file && !/\.pdf(\?|$)/i.test(x.file);
   // No proof yet (recorded from the statement, or sent without one): a full admin can add it, for example a picture of the bank line.
-  const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the proof</button></details>` : '';
-  const slip = isImg ? `<button type="button" class="pthumb" data-file="${esc(x.file)}" data-thumb="${esc(x.file)}" aria-label="Open the proof of payment"><span class="pth">Loading proof…</span></button>` : slipBtn(x, 'View proof of payment');
-  const proof = slip + (x.proofAddedBy ? `<p class="muted pgrey">${x.slipLink ? 'Slip linked' : 'Proof added'} by ${esc(x.proofAddedBy)}${x.bankPicture && x.bankPicture.file ? ` · <button class="link inl" type="button" data-file="${esc(x.bankPicture.file)}">Picture of the bank line</button>` : ''}</p>` : '');
-  // Sent the same day it was paid: the day is on the line above, so only the time (keeps the card short on a phone).
-  const sentWhen = (p) => (fmtDate(p.receivedAt) && fmtDate(p.receivedAt) === fmtDate(p.paidOn) ? fmtWhen(p.receivedAt).slice(-5) : fmtWhen(p.receivedAt));
-  const payerWarn = !!(x.payerCheck && x.payerCheck.warn);
-  // 2.35.0 (layout A, the owner's choice of 19 Dec 2026): on a phone the slip comes first and fills the space (.pmain is about one
-  // screen tall), Claude's reading or the page's reading of the slip is under it, and Reject and Slide to confirm sit at the bottom
-  // of the screen for one thumb (.pact). The actions and every two-admin step in Details are the same as before.
-  return `<div class="card pay" data-i="${i}"><div class="pmain"><h2 style="margin-top:0">${esc(x.member)} · ${R(x.amount)}</h2>
-    <p class="muted pwho">${esc(x.bp)}${x.method && !isDeposit(x.method) ? ' · ' + esc(methodLabel(x.method)) : ''} ${depositChip(x.method)}<span id="pwh${i}">${histPointer(histCount(x), i)}</span></p>
-    ${proof}
-    <div id="pl${i}">${slipLineHtml(x)}</div>
+  const addProof = !x.file && !x.driveUrl && full() ? `<details class="fold addproof"><summary>Add Proof</summary><label for="apf${i}">Photo or PDF (for example the bank statement line)</label><input id="apf${i}" type="file" accept="image/*,application/pdf"><button class="btn" type="button" data-addproof="${i}">Save the Proof</button></details>` : '';
+  const slip = isImg ? `<button type="button" class="pslip" data-file="${esc(x.file)}" aria-label="See Slip of ${esc(x.no)}"><span class="pthumb" data-thumb="${esc(x.file)}"><span class="pth">Loading…</span></span><b>See Slip</b></button>`
+    : x.file ? `<button type="button" class="pslip" data-file="${esc(x.file)}" aria-label="See Slip of ${esc(x.no)}, a PDF"><span class="pthumb pdf">${icon('file')}<span class="pth">PDF</span></span><b>See Slip</b></button>` : '';
+  const old = x.file ? '' : slipBtn(x, 'View Proof of Payment');
+  const payerWarn = !!(x.payerCheck && x.payerCheck.warn), checking = checkingNow(x);
+  const reject = checking ? '' : `<button type="button" class="fdoor preject" data-pay="${i}" data-d="rejected"><span class="t">Reject This Payment</span>${icon('chev', 'i ich')}</button>`;
+  return `<div class="card pay payone" data-i="${i}"><div class="pseen">
+    <div class="p1c"><p class="ptop"><b class="pamt">${R(x.amount)}</b><span class="muted">${esc(x.no)}</span></p><h2>${esc(nameCase(x.member || '') || x.bp)}</h2><p class="muted pwho">${whoLine(x)}</p></div>
+    <div class="p1c"><div class="${slip ? 'pcmp' : ''}">${slip}<div class="pcmpr" id="pl${i}">${slipLineHtml(x)}</div></div>${old}
+      ${x.proofAddedBy ? `<p class="muted pgrey">${x.slipLink ? 'Slip linked' : 'Proof added'} by ${esc(x.proofAddedBy)}.${x.bankPicture && x.bankPicture.file ? ` <button class="link inl" type="button" data-file="${esc(x.bankPicture.file)}">Picture of the Bank Line</button>` : ''}</p>` : ''}</div>
     <div id="pk${i}">${kindAskHtml(x, i)}</div>
     ${heldNow(x) ? `<p class="msg warn stop">Held: it may be the same money as ${esc(heldNow(x).join(', '))}. Decide on the Doubles page first.</p>` : ''}
     ${x.seenOnStatement ? `<p class="onbank iline yes">In the bank: seen on the statement ${esc(fmtDate(x.seenOnStatement.from))} to ${esc(fmtDate(x.seenOnStatement.to))}${x.seenOnStatement.by ? ` (checked by ${esc(x.seenOnStatement.by)})` : ''}${robotSeenText(x)}</p>` : ''}
-    ${checkingNow(x) ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
+    ${checking ? `<p class="msg chk" data-chk="${esc(x.no)}">${esc(claimNow(x).line)}</p>` : ''}
     <div id="pw${i}">${payWarn(x)}</div>${topUpCardHtml(x)}
-    ${!x.plan && x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}
-    ${payerWarn ? payerCheckLine(x.payerCheck) : ''}
-    <div class="pact">${payActions(x, i)}</div></div>
+    ${payerWarn ? payerCheckLine(x.payerCheck) : ''}${mayConfirm(x) ? aloneNote(x) : ''}</div>
+    <div class="pact">${payActions(x, i)}</div>
+    <div class="flist prows">${aside ? '' : `<button type="button" class="fdoor" data-payhist="${esc(x.no)}"><span class="t">Payment History<small id="phs${i}">${esc(owesLine(((S.hist || {})[x.no] || {}).data))}</small></span>${icon('chev', 'i ich')}</button>`}
     <details class="fold pdet"><summary>Details</summary>
-    <p class="pfor">${x.plan ? '' : `<b>${esc((x.items || []).map(itemText).join(', '))}</b><br>`}Paid ${esc(fmtDate(x.paidOn))}${x.method ? ' · ' + esc(methodLabel(x.method)) : ''}</p>
-    <p class="muted pgrey">${esc(x.no)} · ${esc(x.bp)}${!x.plan && x.from && x.from !== x.member ? ' · From ' + esc(x.from) : ''} · Sent ${esc(sentWhen(x))}</p>
-    ${x.plan ? `${planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id))}${x.recordedBy ? `<p class="psrc">${esc(sourceText(x))}${x.bankRef ? ` · Name on the bank: ${esc(x.bankRef)}` : ''}</p>` : ''}${x.checks ? `<div class="msg warn">${esc(x.checks)}</div>` : ''}` : ''}
+    ${x.plan ? planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id)) : ''}
+    ${kv([['For', x.plan ? '' : (x.items || []).map(itemText).join(', ')], ['Paid', fmtDate(x.paidOn)], ['How', methodLabel(x.method)], [x.recordedBy ? 'Recorded' : 'Sent', fmtWhen(x.receivedAt)], ['From', x.from && x.from !== x.member ? x.from : ''],
+      ['By', x.recordedBy ? sourceText(x) : ''], ['Name on the bank', x.bankRef || '']])}
     ${payerWarn ? '' : payerCheckLine(x.payerCheck)}
-    ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the proof</button>`}</div>` : ''}
-    ${fixOpen(x, i)}${fixAmount(x, i)}${addProof}</details></div>`;
+    <div id="pr${i}">${robotPayHtml(x)}</div>
+    ${x.file ? `<div class="readout" id="ro${i}">${x.read ? readoutHtml(x) : `<button class="btn alt" type="button" data-readproof="${i}">Read the Proof</button>`}</div>` : ''}
+    ${fixOpen(x, i)}${fixAmount(x, i)}${addProof}${askClaudeBtn('payment', x.no)}</details>${reject}</div></div>`;
 }
-/** The one line about the slip on the payment card (2.32.0): what Claude read, or else what this page read from the slip. */
+/** What the app and the slip say, beside the slip (2.126.0, payone.js), with what a cash deposit slip says and Claude's own note about the slip. */
 function slipLineHtml(x) {
-  if (x.robotRead) return robotPayHtml(x) + depositLineHtml(x, false); // Claude's line already has its time and place
-  return (x.read && !x.read.error ? `<p class="muted robotread">${readLine(x)}</p>` : '') + depositLineHtml(x);
+  const words = !x.file ? (x.driveUrl ? 'Nobody has read this slip here. Open it and compare it yourself.' : `${x.recordedBy ? 'Recorded without a slip.' : 'No slip was sent.'}${full() ? ' You can add one under Details.' : ''}`)
+    : x.read && x.read.error ? x.read.error : x.autoTried ? 'Look at it yourself.' : 'Reading the slip…';
+  const note = x.robotRead && x.robotRead.notes;
+  return compareHtml(x, words, x.file && !words.endsWith('…') ? 'Slip Not Read' : '') + depositLineHtml(x) + (note ? `<p class="muted robotread">Claude's note: ${esc(note)}</p>` : '');
 }
 /**
  * 2.75.0: what a cash deposit slip says that helps find its bank line: the time (the order of the day's lines), the reference or the
@@ -334,7 +351,7 @@ export function depositLine(x, robot = true) {
   if (!isDeposit(x && x.method) && f.kind !== 'deposit' && rr.kind !== 'deposit') return '';
   const time = f.time || (f.times || [])[0] || rr.time || '', ref = f.ref || rr.reference || '', who = f.depositor || rr.payer || '', where = f.where || rr.where || '';
   const bits = [time ? `paid at ${time}` : '', where, ref ? `ref "${ref}"` : '', who && who !== ref ? `depositor "${who}"` : ''].filter(Boolean);
-  return bits.length ? `Deposit slip: ${bits.join(' · ')}` : '';
+  return bits.length ? `Deposit slip: ${bits.join(', ')}` : '';
 }
 const depositLineHtml = (x, robot) => { const t = depositLine(x, robot); return t ? `<p class="muted robotread cdline">${esc(t)}</p>` : ''; };
 /**
@@ -346,7 +363,7 @@ export const kindAsk = (x) => !!(x && x.method === 'EFT' && !x.methodChecked && 
 function kindAskHtml(x, i) {
   if (!full() || !kindAsk(x)) return '';
   return `<div class="msg warn kindask" role="group" aria-label="Cash deposit or EFT"><p><b>This looks like a cash deposit slip. Is it?</b> The member chose EFT.</p>
-    <div class="mcact"><button class="mini" type="button" data-paykind="${i}" data-m="Cash deposit">Yes, cash deposit</button><button class="mini alt" type="button" data-paykind="${i}" data-m="EFT">No, EFT</button></div></div>`;
+    <div class="mcact"><button class="mini" type="button" data-paykind="${i}" data-m="Cash deposit">Yes, Cash Deposit</button><button class="mini alt" type="button" data-paykind="${i}" data-m="EFT">No, EFT</button></div></div>`;
 }
 /** The answer to kindAskHtml: the payment's method is set (or kept) and the question goes. */
 export async function payKind(i, method, btn) {
@@ -359,16 +376,15 @@ export async function payKind(i, method, btn) {
   } catch (e) { toast(e); if (btn) btn.disabled = false; return; }
   const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i);
   const l = $('pl' + i); if (l) l.innerHTML = slipLineHtml(x);
-  const w = document.querySelector(`.card.pay[data-i="${i}"] .pwho`); if (w) w.innerHTML = `${esc(x.bp)}${!isDeposit(x.method) ? ' · ' + esc(methodLabel(x.method)) : ''} ${depositChip(x.method)}<span id="pwh${i}">${histPointer(histCount(x), i)}</span>`;
+  const w = document.querySelector(`.card.pay[data-i="${i}"] .pwho`); if (w) w.innerHTML = whoLine(x);
 }
 /**
- * What Claude read from the proof (robotRead): one short line, and in red where its amount or reference is not what was
- * captured. The payment card has no boxes to fill: the admin confirms or rejects the payment as it was captured.
+ * What Claude read from the proof (robotRead), in one line under Details; where it differs from what was captured is in the comparison and
+ * the warnings at the top (2.126.0). The admin confirms or rejects the payment as it was captured.
  */
 function robotPayHtml(x) {
   const rr = x.robotRead; if (!rr) return '';
-  const diffs = robotPayDiffs(rr, x);
-  return `<p class="muted robotread">${esc(robotPayLine(rr))}${rr.notes ? '. ' + esc(rr.notes) : ''}</p>${diffs.map((d) => `<p class="msg err robotdiff">${esc(d)}</p>`).join('')}${robotMatchHtml(rr, diffs)}${rr.asked ? `<p class="muted pgrey">Asked by ${esc(rr.asked.by || 'an admin')} with Robot, read this.</p>` : ''}`;
+  return `<p class="muted robotread">${esc(robotPayLine(rr, ', '))}</p>${robotMatchHtml(rr, robotPayDiffs(rr, x))}${rr.asked ? `<p class="muted pgrey">Asked by ${esc(rr.asked.by || 'an admin')} with Robot, read this.</p>` : ''}`;
 }
 /* ---------- 2.39.0: the payment's history and "Robot, read this" (payhist.js draws them; the server works them out) ---------- */
 /** How many warnings this payment has: from its history once read, else from the count for the closed fold-outs, else unknown. */
@@ -378,12 +394,12 @@ export function histCount(x) {
   return x ? (S.payWarn || {})[x.no] : undefined;
 }
 /**
- * The Payment history section, under the payment card in its fold-out (and under the card on a laptop): what was read already
- * (kept while To do is open), or a line until it is read. Outside the card, so the card itself stays one screen (2.35.0).
+ * The Payment History: a page of its own on a phone (page: true, its heading is the page's), and under the card on a laptop: what was read
+ * already (kept while To do is open), or a line until it is read.
  */
-export function histSection(x, i) {
+export function histSection(x, i, { page = false } = {}) {
   const h = (S.hist || {})[x.no];
-  return `<section class="phist" id="ph${i}" aria-label="Payment history of ${esc(x.no)}"><h3>Payment history</h3><div class="phrobot" id="rb${i}">${robotAskHtml(x, i, full())}</div><div id="phb${i}" aria-live="polite">${h ? historyHtml(h.data, i) : '<p class="muted">Loading the history…</p>'}</div></section>`;
+  return `<section class="phist" id="ph${i}" aria-label="Payment History of ${esc(x.no)}">${page ? '' : '<h2 class="fsec">Payment History</h2>'}<div id="phb${i}" aria-live="polite">${h && h.data ? historyHtml(h.data, i) : '<p class="muted">Loading the history…</p>'}</div><div class="phrobot" id="rb${i}">${robotAskHtml(x, i, full())}</div></section>`;
 }
 const HIST_MS = 2 * 60e3;
 /**
@@ -403,24 +419,17 @@ export async function loadHist(i, { all = false, force = false } = {}) {
   if (!data.error) (S.payWarn = S.payWarn || {})[x.no] = (data.warnings || []).length;
   paintHist(x);
 }
-/** Draw a payment's history, its warning line and its badge on the closed fold-out again (the list may have moved meanwhile). */
+/** Draw a payment's history, its warnings on the payment and its line under Payment History again (the list may have moved meanwhile). */
 export function paintHist(x) {
   const i = (S.todo.payments || []).indexOf(x); if (i < 0) return;
   const h = (S.hist || {})[x.no];
   const box = $('phb' + i); if (box && h && h.data) box.innerHTML = historyHtml(h.data, i);
-  paintPointer(x, i);
-  paintWarnChips();
-}
-/** The warning badges on the closed fold-outs (and the laptop list), from what is known now. */
-export function paintWarnChips() {
-  document.querySelectorAll('[data-wno]').forEach((el) => {
-    const x = (S.todo.payments || []).find((p) => p.no === el.dataset.wno);
-    const html = warnChip(histCount(x)); if (el.innerHTML !== html) el.innerHTML = html;
-  });
+  const w = $('pw' + i), l = $('phs' + i); if (w) w.innerHTML = payWarn(x); if (l && h) l.textContent = owesLine(h.data);
+  countsShown();
 }
 /**
- * The warning counts of the payments to check, for their closed fold-outs (adminPayHistory with nos), once per list read: one call
- * for all of them. A failed call only leaves the badges out until a fold-out is opened.
+ * The warning counts of the payments to check, which put a payment under Look Carefully (adminPayHistory with nos), once per list read: one
+ * call for all of them. After a failed call the list says that the histories are not checked yet; opening a payment reads its own.
  */
 let countsAt = 0;
 export async function loadPayWarns() {
@@ -433,11 +442,9 @@ export async function loadPayWarns() {
     S.payWarn = { ...(S.payWarn || {}), ...((r && r.counts) || {}) };
     for (const x of list) { const h = (S.hist || {})[x.no]; if (h && h.data && !h.data.error) S.payWarn[x.no] = (h.data.warnings || []).length; }
   } catch (e) { countsAt = 0; return; }
-  paintWarnChips();
-  list.forEach((x, i) => paintPointer(x, i));
+  (S.todo.payments || []).forEach((x, i) => { const w = $('pw' + i); if (w) w.innerHTML = payWarn(x); });
+  countsShown();
 }
-/** "⚠ 2 warnings" on the card, after the BP number (goes to Payment history): on that line, so the card stays one screen. */
-function paintPointer(x, i) { const el = $('pwh' + i); if (el) el.innerHTML = histPointer(histCount(x), i); }
 /**
  * "Robot, read this": the slip goes first in Claude's list for the next robot run (adminRobotAsk). One press per payment: the
  * button becomes "Waiting for the robot (asked by …, at …)". Nothing is read here and no AI service is called.
@@ -449,27 +456,28 @@ export async function robotAsk(i, btn) {
     const r = await run('adminRobotAsk', { no: x.no }, false);
     x.robotAsk = r.robotAsk;
     toast(`${x.no} is first in the robot's list. Claude reads it at the next robot run.`, 'done');
-  } catch (e) { toast(e); if (btn) { btn.disabled = false; btn.textContent = 'Robot, read this'; } return; }
+  } catch (e) { toast(e); if (btn) { btn.disabled = false; btn.textContent = 'Robot, Read This'; } return; }
   const box = $('rb' + i); if (box) box.innerHTML = robotAskHtml(x, i, full());
-  const f = document.querySelector(`details.payf[data-fold="p:${x.no}"] .robotasked`); if (f) f.hidden = false;
 }
+/** Is the slide there for this admin on this payment? (payActions in one word: nobody else has it open, no pair holds it, no rule stops them.) */
+const mayConfirm = (x) => !checkingNow(x) && !heldNow(x) && !(S.todo.doubles || []).some((d) => d.link && d.link.from === x.no) && !confirmBlocked(x) && !nobodyNow(x);
 /**
- * Reject and Slide to confirm, or what stops them: another admin holds the payment (the owner may take it over with a reason),
- * or it waits for a decision on the Doubles page (Reject stays: rejecting the double is one way to decide).
+ * Slide to Confirm, or what stops it: another admin holds the payment (the owner may take it over with a reason), or it waits for a
+ * decision on the Doubles page. 2.126.0: Reject is a line of its own under Details (payCard), so it is never beside the slide; it is there
+ * whenever nobody else holds the payment (rejecting the double is one way to decide).
  */
 function payActions(x, i) {
-  if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take it over (super admin)</button>` : '';
-  const reject = `<button class="btn bad" type="button" data-pay="${i}" data-d="rejected">Reject</button>`;
+  if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take It Over (Super Admin)</button>` : '';
   // 2.102.0: held because its money was recorded from the bank already: one button links the slip there.
   const l = (S.todo.doubles || []).filter((d) => d.link && d.link.from === x.no);
-  if (l.length === 1) return linkBtn(l[0].link) + reject.replace('btn bad', 'btn alt') + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
-  if (heldNow(x)) return reject + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
+  if (l.length === 1) return linkBtn(l[0].link) + '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
+  if (heldNow(x)) return '<button class="btn alt" type="button" data-go="todo" data-tab="doubles">Open Doubles</button>';
   const blocked = confirmBlocked(x);
-  if (blocked) return reject + `<p class="msg infonote">${esc(blocked)}</p>` + nobodyNote(x)
-    + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as super admin</button>` : '')
-    + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as super admin (you are responsible)</button>` : ''); // 2.85.2
-  const none = nobodyNote(x); // 2.103.0: about this super admin's own membership, and no other super admin: no slide that fails
-  return none ? reject + none : reject + aloneNote(x) + swipe('pay', i, 'confirmed', 'Slide to confirm');
+  if (blocked) return `<p class="msg infonote">${esc(blocked)}</p>` + nobodyNote(x)
+    + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as Super Admin</button>` : '')
+    + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as Super Admin (You Are Responsible)</button>` : ''); // 2.85.2
+  // 2.103.0, nobodyNote: about this super admin's own membership, and no other super admin: no slide that fails
+  return nobodyNote(x) || swipe('pay', i, 'confirmed', `Slide to Confirm ${R(x.amount)}`);
 }
 /**
  * 2.82.0: "Withdraw my recording" on a payment this admin recorded (or Claude recorded for them) that still waits for its first check
@@ -481,7 +489,7 @@ export const canWithdraw = (x) => full() && !!(S.me && S.me.email) && !withdrawB
  * 2.87.0: "Ask Claude to fix this" on a payment or a bank line (full admins): kept for Claude's next run (lib/adminapprovals.js
  * adminClaudeAsk). Claude answers with a proposal in Approvals, or says there why it cannot. what: 'payment' (ref P-…) or 'line' (L…).
  */
-export const askClaudeBtn = (what, ref) => (full() && ref ? `<button class="btn alt sm" type="button" data-askclaude="${esc(what)}" data-ref="${esc(ref)}">Ask Claude to fix this</button>` : '');
+export const askClaudeBtn = (what, ref) => (full() && ref ? `<button class="btn alt sm" type="button" data-askclaude="${esc(what)}" data-ref="${esc(ref)}">${what === 'payment' ? 'Ask Claude to Fix This' : 'Ask Claude to fix this'}</button>` : '');
 export async function askClaude(t) {
   const what = t.dataset.askclaude, ref = t.dataset.ref;
   const note = await askText(`Ask Claude to fix ${what === 'line' ? 'this bank line' : ref}? Claude reads it at its next run and answers in Approvals: a proposal two admins approve, or why it cannot.`,
@@ -542,7 +550,7 @@ export async function bossConfirm(i) {
  */
 export async function askAmount(x, said = '') {
   const wrong = said || amountStop(x); if (!wrong) return '';
-  const why = await askText(`Check the amount of ${x.no}`, { label: `${wrong} If the slip is right, cancel and use "Slip shows a different amount?" on the payment. If ${R(x.amount)} is right, say why, in at least 10 letters (it goes in the log)`, ok: `${R(x.amount)} is right`, danger: true });
+  const why = await askText(`Check the amount of ${x.no}`, { label: `${wrong} If the slip is right, cancel and use "Slip Shows a Different Amount?" under Details on the payment. If ${R(x.amount)} is right, say why, in at least 10 letters (it goes in the log)`, ok: `${R(x.amount)} is right`, danger: true });
   if (why == null) return null;
   if (why.trim().length < 10) { toast('Say why, in at least 10 letters. Nothing was confirmed.', 'hint'); return null; }
   return why.trim();
@@ -670,7 +678,7 @@ function readLine(x) {
   const f = x.read, c = compare({ refs: [], ...f }, x);
   const bit = (v, t) => (v === 'none' ? '' : `<span class="rb ro-${v}">${esc(t)}<span class="sr-only">${v === 'ok' ? ' (same)' : ' (different)'}</span></span>`);
   const bits = [bit(c.amount, (f.amounts || []).map(R).join(', ')), bit(c.date, (f.dates || []).length ? slipDay(f.dates[0]) : ''), bit(c.ref, (f.refs || []).length ? f.refs[0] : '')].filter(Boolean);
-  return bits.length ? `Slip: ${bits.join(' · ')}` : 'Slip not read yet';
+  return bits.length ? `Slip: ${bits.join(' ')}` : 'Nothing found on the slip';
 }
 function readoutHtml(x) {
   if (x.read.error) return `<p class="muted">${esc(x.read.error)}</p>`;
@@ -698,16 +706,15 @@ export async function readProofFor(i, btn) {
       x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m, 'problem'); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
     });
   } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
+  (S.slipReads = S.slipReads || {})[x.no] = { file: x.file, read: x.read };
   const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
   const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
-  const ln = $('pl' + i); if (ln) ln.innerHTML = slipLineHtml(x); // 2.32.0: the one line at the top of the card
+  const ln = $('pl' + i); if (ln) ln.innerHTML = slipLineHtml(x); // 2.126.0: beside the slip
   const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i); // 2.75.0: "This looks like a cash deposit slip. Is it?"
 }
 /** What is kept on the payment from a read (adminSaveProofFacts); 2.75.0: a cash deposit slip's kind, time, place and depositor. */
 export const proofFacts = (f) => ({ amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref, accounts: f.accounts, edited: f.edited,
   ...(f.time ? { time: f.time } : {}), ...(f.kind === 'deposit' ? { kind: 'deposit', where: f.where || '', depositor: f.depositor || '' } : {}) });
-/** 2.39.0: an element of a payment card that is not inside a closed fold-out (To do > Payments to check on a phone). */
-const shownNow = (el) => !!el && !el.closest('details.payf:not([open])');
 /** Read the proofs on the payment cards by themselves, one at a time, while the cards are showing (no tap needed). */
 let autoReading = false;
 export async function autoReadProofs() {
@@ -715,7 +722,7 @@ export async function autoReadProofs() {
   try {
     for (;;) {
       const list = (S.todo && S.todo.payments) || [];
-      const i = list.findIndex((x, k) => x.file && !x.read && !x.autoTried && $('ro' + k) && shownNow($('ro' + k)));
+      const i = list.findIndex((x, k) => x.file && !x.read && !x.autoTried && $('ro' + k));
       if (i < 0) break;
       list[i].autoTried = true;
       const btn = document.querySelector(`[data-readproof="${i}"]`);
@@ -725,20 +732,20 @@ export async function autoReadProofs() {
 }
 /** Proof-of-payment pictures on the payment cards: fetched a few at a time, tapping one opens the large view. */
 export async function loadThumbs() {
-  // 2.39.0: only the pictures of open fold-outs (and the laptop's card): a closed payment uses no data until it is opened.
-  const todo = [...document.querySelectorAll('[data-thumb]:not([data-done])')].filter(shownNow);
+  // Only the open payment has one: a payment on the list uses no data until it is opened.
+  const todo = [...document.querySelectorAll('[data-thumb]:not([data-done])')];
   let n = 0;
   const worker = async () => {
     while (n < todo.length) {
       const b = todo[n++]; b.dataset.done = '1';
       try {
         const src = await slips.picture(b.dataset.thumb); // 2.78.0: downloaded once, read from the same bytes (slipkeep.js)
-        if (!src || !document.body.contains(b)) { if (!src) { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); } continue; }
+        if (!src || !document.body.contains(b)) { if (!src) { b.textContent = 'No picture'; b.classList.add('nothumb'); } continue; }
         const img = new Image(); img.alt = 'Proof of payment';
         img.onload = () => { b.textContent = ''; b.appendChild(img); };
-        img.onerror = () => { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); };
+        img.onerror = () => { b.textContent = 'No picture'; b.classList.add('nothumb'); };
         img.src = src;
-      } catch { b.textContent = 'View proof of payment'; b.classList.add('nothumb'); }
+      } catch { b.textContent = 'No picture'; b.classList.add('nothumb'); }
     }
   };
   await Promise.all([worker(), worker(), worker()]);

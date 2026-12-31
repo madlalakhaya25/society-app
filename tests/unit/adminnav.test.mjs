@@ -329,16 +329,16 @@ test('2.47.0: the admin site draws Needs your approval above the next card, what
   assert.doesNotMatch(read('week.js'), /Open contributions|Boost planning/, 'contributions are only on Money');
 });
 
-test('2.35.0: the payment card keeps every action: Reject, Slide to confirm, and the Details with the two-admin fixes', () => {
+test('2.35.0, 2.126.0: the payment keeps every action: Slide to Confirm, Payment History, Reject, and the Details with the two-admin fixes', () => {
   const items = readFileSync(new URL('../../web/admin/todoitems.js', import.meta.url), 'utf8');
-  const card = items.slice(items.indexOf('export function payCard('), items.indexOf('function slipLineHtml('));
-  // The slip first, Claude's reading under it, the buttons at the bottom of the first part; Details (undo, fix the amount, proof) after.
+  const card = items.slice(items.indexOf('export function payCard('), items.indexOf('/** What the app and the slip say'));
+  // The slip first, what the app and the slip say beside it, every warning, then the slide; its history, Details (fix the amount, proof) and Reject after.
   const at = (t) => { const i = card.indexOf(t); assert.ok(i >= 0, t); return i; };
-  assert.ok(at('${proof}') < at('${slipLineHtml(x)}') && at('${slipLineHtml(x)}') < at('<div class="pact">${payActions(x, i)}</div></div>'));
-  assert.ok(at('<div class="pact">') < at('<details class="fold pdet">') && at('<details class="fold pdet">') < at('${fixOpen(x, i)}${fixAmount(x, i)}${addProof}'));
+  assert.ok(at('>${slip}<') < at('${slipLineHtml(x)}') && at('${slipLineHtml(x)}') < at('${payWarn(x)}') && at('${payWarn(x)}') < at('<div class="pact">${payActions(x, i)}</div>'));
+  assert.ok(at('<div class="pact">') < at('<details class="fold pdet">') && at('<details class="fold pdet">') < at('${fixOpen(x, i)}${fixAmount(x, i)}${addProof}') && at('${addProof}') < at('</details>${reject}'));
   const acts = items.slice(items.indexOf('function payActions('), items.indexOf('export function heldNow('));
-  assert.match(acts, /data-pay="\$\{i\}" data-d="rejected">Reject<\/button>/);
-  assert.match(acts, /swipe\('pay', i, 'confirmed', 'Slide to confirm'\)/);
+  assert.match(card, /const reject = checking \? '' : `<button type="button" class="fdoor preject" data-pay="\$\{i\}" data-d="rejected"><span class="t">Reject This Payment</);
+  assert.match(acts, /swipe\('pay', i, 'confirmed', `Slide to Confirm \$\{R\(x\.amount\)\}`\)/);
   assert.doesNotMatch(items, /Not received|Ask a question/, 'the mockup\'s placeholder buttons are not added');
 });
 

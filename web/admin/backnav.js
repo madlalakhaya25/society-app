@@ -27,6 +27,8 @@ export function pageName(st, who = {}) {
   if (st.v === 'close') return (st.a || [])[0] ? `Close ${st.a[0]}` : '';
   const to = moved(st.v || 'todo', who, st.tab || '');
   if (to.v !== 'todo' || !to.tab) return PAGE_NAMES[to.v] || '';
+  // 2.126.0: Payments to Check, and one payment of it.
+  if (to.tab === 'payments') return (st.a || [])[0] ? `Payment ${st.a[0]}` : 'Payments to Check';
   return ['second', 'confirm'].includes(to.tab) ? PAGE_NAMES.inbox : (TODO_ROWS.find((r) => r[0] === to.tab) || [])[1] || '';
 }
 

@@ -19,7 +19,8 @@ test('every screen the admin site opens has a name for Back', () => {
 test('the name is the page Back goes to, old screen names too; a page with no known name is just Back', () => {
   assert.strictEqual(pageName({ v: 'find' }, OWNER), 'Find');
   assert.strictEqual(pageName({ v: 'calls' }, OWNER), 'Money');
-  assert.strictEqual(pageName({ v: 'todo', tab: 'payments' }, OWNER), 'Payments to check');
+  assert.strictEqual(pageName({ v: 'todo', tab: 'payments' }, OWNER), 'Payments to Check');
+  assert.strictEqual(pageName({ v: 'todo', tab: 'payments', a: ['P-0001'] }, OWNER), 'Payment P-0001', '2.126.0: one payment, before its history');
   assert.strictEqual(pageName({ v: 'todo', tab: 'second' }, OWNER), 'Approvals');
   assert.strictEqual(pageName({ v: 'othertasks' }, OWNER), 'Approvals');
   assert.strictEqual(pageName({ v: 'home' }, OWNER), 'To do');

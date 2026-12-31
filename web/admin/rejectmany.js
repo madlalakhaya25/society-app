@@ -16,6 +16,7 @@ import { BULK_MAX, payTicks, doubleTicks, tickProblem, rejectSummary } from './r
 const rowsOf = (kind) => (kind === 'dbl' ? doubleTicks(S.todo.doubles, { checking: checkingNow }) : payTicks(S.todo.payments, { checking: checkingNow }));
 const ticked = { pay: new Set(), dbl: new Set() }, opened = { pay: false, dbl: false }; // kept while the list is drawn again
 
+const goWord = (kind) => (kind === 'pay' ? 'Reject Ticked' : 'Reject ticked');
 /** The fold, or '' (not a full admin, or fewer than two payments to tick). kind: 'pay' (Payments to check) or 'dbl' (Possible doubles). */
 export function rejectBar(kind) {
   const rows = rowsOf(kind);
@@ -24,15 +25,15 @@ export function rejectBar(kind) {
   for (const k of [...keep]) if (!rows.some((r) => r.key === k)) keep.delete(k);
   // 2.91.1: the rows look like Approvals' (aprows.js, approvals.js rowHtml): the tick box, the payment and its amount, then the rest small.
   const line = (r) => `<div class="mrow apline"><label class="bgtick"><input type="checkbox" data-rjk="${esc(r.key)}" aria-label="Tick ${esc(r.no)}"${keep.has(r.key) ? ' checked' : ''}></label>
-    <div class="mbody"><p class="mhead"><span>${esc(r.no)} · ${esc(r.bp)}</span><b class="amt">${esc(R(r.amount))}</b></p>${r.paidOn || r.pair ? `<p class="muted mdesc">${esc([r.paidOn ? `paid ${fmtDate(r.paidOn)}` : '', r.pair ? `same money as ${r.pair}` : ''].filter(Boolean).join(' · '))}</p>` : ''}</div></div>`;
-  const first = kind === 'dbl' ? 'double' : '';
-  return `<details class="card fold rjm" data-rjm="${kind}"${opened[kind] ? ' open' : ''}><summary><h2>Reject several</h2></summary>
+    <div class="mbody"><p class="mhead"><span>${esc(r.no)}${cap ? ',' : ' ·'} ${esc(r.bp)}</span><b class="amt">${esc(R(r.amount))}</b></p>${r.paidOn || r.pair ? `<p class="muted mdesc">${esc([r.paidOn ? `paid ${fmtDate(r.paidOn)}` : '', r.pair ? `same money as ${r.pair}` : ''].filter(Boolean).join(cap ? ', ' : ' · '))}</p>` : ''}</div></div>`;
+  const first = kind === 'dbl' ? 'double' : '', cap = kind === 'pay'; // 2.126.0: the short labels of Payments to Check have capitals
+  return `<details class="card fold rjm" data-rjm="${kind}"${opened[kind] ? ' open' : ''}><summary><h2>${cap ? 'Reject Several' : 'Reject several'}</h2></summary>
     <p class="muted">${kind === 'dbl' ? 'The waiting copy of each pair whose other payment is confirmed. ' : ''}Each one is rejected on its own, as with its own Reject: the member reads the reason you choose, and holds and money paid ahead are worked out the same way. At most ${BULK_MAX} a tap.</p>
-    <div class="aplist rjrows"><div class="aptools"><div class="mlinks"><button class="link inl" type="button" data-rjall>Tick ${rows.length > BULK_MAX ? `the first ${BULK_MAX}` : 'all'}</button></div></div>${rows.map(line).join('')}</div>
-    <label for="rjw-${kind}">Why? (the member reads this)</label><select id="rjw-${kind}"><option value="">Choose one</option>${PAY_REASONS.map(([k, label]) => `<option value="${k}"${k === first ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>
+    <div class="aplist rjrows"><div class="aptools"><div class="mlinks"><button class="link inl" type="button" data-rjall>Tick ${rows.length > BULK_MAX ? `${cap ? 'the First' : 'the first'} ${BULK_MAX}` : cap ? 'All' : 'all'}</button></div></div>${rows.map(line).join('')}</div>
+    <label for="rjw-${kind}">Why? (the member reads this)</label><select id="rjw-${kind}"><option value="">${cap ? 'Choose One' : 'Choose one'}</option>${PAY_REASONS.map(([k, label]) => `<option value="${k}"${k === first ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select>
     <p class="muted" id="rjws-${kind}"></p>
     <label for="rjn-${kind}">Note for the admins (optional, no phone, ID or account numbers)</label><input id="rjn-${kind}" maxlength="120" autocomplete="off">
-    <button class="btn bad" type="button" data-rjgo>Reject ticked (${keep.size})</button></details>`;
+    <button class="btn bad" type="button" data-rjgo>${goWord(kind)} (${keep.size})</button></details>`;
 }
 
 /** Wires the fold drawn by rejectBar inside box. */
@@ -41,7 +42,7 @@ export function wireRejectBar(box, kind) {
   if (!f) return;
   const keep = ticked[kind], go = f.querySelector('[data-rjgo]'), why = f.querySelector(`#rjw-${kind}`), said = f.querySelector(`#rjws-${kind}`);
   f.ontoggle = () => { opened[kind] = f.open; };
-  const count = () => { go.textContent = `Reject ticked (${keep.size})`; };
+  const count = () => { go.textContent = `${goWord(kind)} (${keep.size})`; };
   const show = () => { said.textContent = why.value ? `The member reads: "${payReasonText(why.value)}"` : 'The member reads one short sentence, in their language.'; };
   why.onchange = show; show();
   f.querySelectorAll('[data-rjk]').forEach((c) => { c.onchange = () => { if (c.checked) keep.add(c.dataset.rjk); else keep.delete(c.dataset.rjk); count(); }; });

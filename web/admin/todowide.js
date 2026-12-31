@@ -30,10 +30,10 @@ export function openCallHtml(c, limit) {
 export const twoCols = ({ above = '', left, side, calls = '' }) => `${above}<div class="wcols"><div class="wleft">${left}</div><div class="wright">${side ? `<div class="card wside"><h2 class="sec">Approvals and checks</h2><div class="today tdtop">${side}</div></div>` : ''}${calls}</div></div>`;
 
 /**
- * Payments to check, the payment beside the list that is only shown (it came first by itself): who and how much, and one button. Its slip
+ * Payments to Check, the payment beside the list that is only shown (it came first by itself): who and how much, and one button. Its slip
  * is not read and it is not claimed for this admin until they open it, so another admin can still take it.
  */
 export function shownPayHtml(x, i, chip = '') {
-  return `<div class="card pshown"><h2>${esc(nameCase(x.member || ''))} · ${esc(R(x.amount))}</h2>${chip}${table(facts(x).filter(([k]) => k !== 'Amount').concat([['Payment', x.no]]))}
-    <button class="btn" type="button" id="pay-open" data-sel="${i}">Open this payment</button><p class="muted">Opening it shows the slip and keeps it for you while you check it.</p></div>`;
+  return `<div class="card pshown"><h2>${esc(nameCase(x.member || '') || x.bp)}, ${esc(R(x.amount))}</h2>${chip}${table(facts(x).filter(([k]) => k !== 'Amount' && k !== 'Member').concat([['BP Number', x.bp], ['Payment', x.no]]))}
+    <button class="btn" type="button" id="pay-open" data-sel="${i}">Open This Payment</button><p class="muted">Opening it shows the slip and keeps it for you while you check it.</p></div>`;
 }

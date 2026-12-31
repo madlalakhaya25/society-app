@@ -76,7 +76,7 @@ test('the BP reference card is under the tiles, outside the account card; the re
   assert.match(app, /if \(!ME \|\| !myAcct\(\) \|\| member\.viewing\) \{ box\.innerHTML = ''; return; \}/);
   assert.match(app, /\$\('homeref'\)\.innerHTML = '';/, 'cleared when signed out');
   const adm = file('admin/app.js');
-  assert.match(adm, /function navTo\(name, tabIn\) \{\s*endQueue\(\);/);
+  assert.match(adm, /function navTo\(name, tabIn, open = \[\]\) \{\s*endQueue\(\);/);
   assert.match(file('admin/members.js'), /export function endQueue\(\) \{ const q = \$\('rq'\); if \(q\) q\.remove\(\); \}/);
 });
 

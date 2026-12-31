@@ -309,12 +309,11 @@ textarea{font:14px/1.4 ui-monospace,Menlo,monospace}
 .imp-tip .mini{flex:none;min-width:84px;min-height:44px}
 #fam-all{margin-top:8px}
 .card.pay h2{font-size:var(--fs-big);margin-bottom:4px}
-/* 2.35.0: the picture fills its box and is shown whole (contain), so the whole slip can be read */
-.pthumb{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:72px;padding:0;margin:4px 0;border:2px solid var(--line);border-radius:var(--r-s);background:var(--page);overflow:hidden;cursor:zoom-in;font:inherit;color:var(--navy);font-weight:700}
+.pthumb{position:relative;display:block;width:104px;height:132px;border:2px solid var(--line);border-radius:var(--r-s);background:var(--page);overflow:hidden}
 .pthumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:var(--page)}
 :root[data-look="night"] .pthumb img,:root[data-look="night"] .qk-pic,:root[data-look="ember"] .pthumb img,:root[data-look="ember"] .qk-pic{filter:brightness(.9)}
-.pthumb .pth{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:var(--fs-body)}
-.pthumb.nothumb{display:flex;align-items:center;justify-content:center;height:100%;color:var(--navy);font-size:var(--fs-body);text-decoration:underline}
+.pthumb .pth{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:var(--fs-small)}
+.pthumb.nothumb{display:grid;place-items:center;padding:4px;color:var(--muted);font-size:var(--fs-small);text-align:center}
 .pfor{margin:4px 0;line-height:1.35}
 .pgrey{margin:0 0 4px;font-size:var(--fs-small)}
 #botnav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:3px solid var(--gold);padding-bottom:env(safe-area-inset-bottom);box-shadow:var(--shadow)}
@@ -397,7 +396,7 @@ html.ic .msg.warn.pchk::before{-webkit-mask-image:var(--ic-mark);mask-image:var(
   .srow .chip{margin-top:4px}
   .sdetail{position:sticky;top:12px}
   .sdetail .card.pay{margin-top:0}
-  .sdetail .pthumb{height:180px}
+  .sdetail .pthumb{width:150px;height:170px}
   .keys kbd{display:inline-block;min-width:22px;padding:1px 8px;border:1px solid var(--border);border-radius:6px;background:var(--soft);color:var(--text);font:inherit;font-weight:700;text-align:center}
   .wkgrid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .stats .chartcard.wide{grid-column:span 2}
@@ -487,7 +486,7 @@ html.ic .msg.warn.dbl::before{left:12px;top:9px;width:20px;height:20px}
 
 /* Payments the bank statement shows arrived (marked on upload, adminSaveBankLines; "Save this check" was removed in 2.92.4) */
 .onbank{margin:4px 0;color:var(--ok);font-weight:600}
-.onbankbar{border-left:4px solid var(--ok)}.onbankbar p{margin:0 0 8px}
+.onbankbar{padding:12px 14px}.onbankbar p{margin:0 0 8px}.onbankbar .btn{margin:0}
 /* 2.92.4: Totals and Excel, the money out lines of a statement */
 .mcout{margin:8px 0}
 /* 2.78.0: this admin's own payments wait for a different admin (shell.js waitCard): the line, then the WhatsApp button */
@@ -567,15 +566,15 @@ details.acc.grp{margin:var(--s4) 0 0}
 details.acc.grp>summary{min-height:48px;padding:0 var(--s1);border-bottom:2px solid var(--line);font-size:var(--fs-big);font-weight:800;color:var(--navy)}
 details.acc.grp>summary .accn{color:var(--muted);font-weight:700}
 details.acc.grp>.accnote{margin:var(--s2) var(--s1) 0}
-details.acc.req,details.acc.payf{margin:var(--s2) 0 0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
-details.acc.req>summary,details.acc.payf>summary{min-height:60px;padding:var(--s3) var(--s4);border-radius:var(--r-m)}
-details.acc.req[open]>summary,details.acc.payf[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--r-m) var(--r-m) 0 0}
-details.acc.req>summary .srq,details.acc.payf>summary .srq{display:flex;flex-direction:column;gap:var(--s1);flex:1;min-width:0}
-details.acc.req>summary .srqh,details.acc.payf>summary .srqh{font-size:var(--fs-body);overflow-wrap:anywhere}
-details.acc.req>summary .srqs,details.acc.payf>summary .srqs{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);font-size:var(--fs-small);font-weight:600;color:var(--muted)}
-details.acc.req>summary .srqs .pill,details.acc.payf>summary .srqs .pill{margin:0}
+details.acc.req{margin:var(--s2) 0 0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+details.acc.req>summary{min-height:60px;padding:var(--s3) var(--s4);border-radius:var(--r-m)}
+details.acc.req[open]>summary{border-bottom:1px solid var(--line);border-radius:var(--r-m) var(--r-m) 0 0}
+details.acc.req>summary .srq{display:flex;flex-direction:column;gap:var(--s1);flex:1;min-width:0}
+details.acc.req>summary .srqh{font-size:var(--fs-body);overflow-wrap:anywhere}
+details.acc.req>summary .srqs{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);font-size:var(--fs-small);font-weight:600;color:var(--muted)}
+details.acc.req>summary .srqs .pill{margin:0}
 /* The full card inside an open row: no second box, and no second heading (the row above says the same). */
-details.acc.req>.card,details.acc.payf>.card{margin:0;border:0;box-shadow:none;background:transparent}
+details.acc.req>.card{margin:0;border:0;box-shadow:none;background:transparent}
 details.acc.req>.card>h2:first-child{display:none}
 .fold-t{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}.fold-t>h2{margin:0}
 /* 2.35.0, To do layout A (the owner's choice of 19 Dec 2026): one "Next thing to do" card, a short "Also waiting" list under it, and
@@ -595,41 +594,9 @@ details.acc.req>.card>h2:first-child{display:none}
 .othert .tic{background:var(--soft);color:var(--soft-ink)}
 .othert .chev,.today .chev{width:20px;height:20px;flex:none;color:var(--muted)}
 .menu .badge.zero{display:none}
-/* 2.35.0, payment card layout A: who and how much, then the slip, as big as the screen allows, then the reading of the slip, and
-   Reject and Slide to confirm at the bottom for one thumb. Details stays under the buttons. */
-.card.pay .pwho{margin:-2px 0 8px}
-@media (max-width:899px){
-  .card.pay .pmain{display:flex;flex-direction:column;min-height:min(calc(100vh - 250px),560px);min-height:min(calc(100svh - 250px),560px)}
-  .card.pay .pmain>.pthumb{flex:1 1 auto;height:auto;min-height:200px}
-  .card.pay .pact{margin-top:auto;padding-top:4px}
-  /* 2.39.0: in a fold-out its row (about 75px) is over the card, so the slip is 100px shorter and Reject and Slide to confirm
-     still sit just over the menu bar when it opens. */
-  details.acc.payf .card.pay .pmain{min-height:min(calc(100vh - 350px),460px);min-height:min(calc(100svh - 350px),460px)}
-}
-/* 2.39.0, payments to check fold out (the owner, 20 Dec 2026): each payment is a row like a support request (the rules above), and
-   its card keeps the 2.35.0 layout inside; the member's Payment history is under the buttons, with its warnings at the top. */
 .chip[hidden]{display:none}
-.phist{margin:0;padding:var(--s3) var(--s4) var(--s4);border-top:1px solid var(--line)}
-.sdetail .phist{margin-top:var(--s3);padding:var(--s3) var(--s4);border:1px solid var(--card-line);border-radius:var(--r-m);background:var(--card)}
-.phist h3{margin:0 0 var(--s2);font-size:var(--fs-big);color:var(--navy)}
-.phist h4{margin:var(--s3) 0 var(--s1);font-size:var(--fs-body);color:var(--navy)}
-.phist .phw p{margin:0 0 4px}.phist .phw p:last-child{margin:0}
-.phist .phnow{margin:var(--s2) 0;line-height:1.5}
-ul.phl{list-style:none;margin:0;padding:0}
-ul.phl li{display:flex;flex-direction:column;gap:2px;padding:var(--s2) 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-ul.phl li.here{margin:0 calc(-1 * var(--s2));padding:var(--s2);border-radius:var(--r-s);background:var(--soft)}
-ul.phl .phr{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
-ul.phl .pha{margin-left:auto;white-space:nowrap}
-ul.phl .in{color:var(--ok)}ul.phl .out{color:var(--bad)}
-ul.phl small{color:var(--muted);font-size:var(--fs-small)}
-.phist .btn.sm{margin-top:var(--s2)}
-/* 2.56.1: "⚠ 2 warnings" is a button: 44 px tall to tap (it was 24); the negative margin keeps the line, and the card, as short as before. */
-.card.pay .pwho .phgo{display:inline-block;min-height:0;padding:11px 4px;margin:-11px 0;color:var(--warn);font-weight:600}
 .robotok{margin:4px 0;color:var(--ok);font-weight:600;font-size:var(--fs-small)}
 .robotwait{margin:4px 0}
-.phist .phrobot:empty{display:none}
-.phist .phrobot{margin:0 0 var(--s3)}
-.phist .phrobot .robotask{margin:0;width:auto;padding-inline:var(--s4)}
 /* 2.47.0: Fix the money, one line per problem (fixmoney.js); a tap opens what is wrong, what to do and what happens. */
 .fmlist{display:grid;gap:var(--s2);margin-top:var(--s3)}
 details.acc.fmrow{margin:0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
@@ -1075,3 +1042,58 @@ section .fnow .chip2.on{border-color:transparent;background:var(--soft);color:va
 @media (max-width:359px){.fbt h1{font-size:var(--fs-big)}.fband .hsearch{gap:2px;padding:4px 0 4px 10px}.act3{gap:6px}
   .mbr{display:grid;grid-template-columns:auto minmax(0,1fr)}.mbr .wd{grid-column:2;max-width:none;text-align:left}
   .mbrow{flex-wrap:wrap;padding-right:0}.mbrow .mbr{flex:1 1 100%;padding-bottom:4px}.mbrow .mini{margin:0 14px 12px 76px}}
+/* 2.126.0, Payments to Check (payone.js, paycheck.js), the owner's choice from drawings: the rows and beaded signs of Find. */
+.good>.bdot{color:var(--ok)}.mut>.bdot{color:var(--muted)}
+.fdoor .pa{flex:none;font-variant-numeric:tabular-nums;text-align:right}.fdoor .pa small{display:block;font-size:var(--fs-small);font-weight:400;color:var(--muted)}
+.fdoor .t .chip{margin-top:4px;font-weight:600;white-space:normal}.fdoor .t small:empty{display:none}
+.pays .waitc{margin-top:var(--s4)}.pays.one>.back{align-self:flex-start}
+.payid{display:flex;flex-wrap:wrap;gap:0 14px;margin:2px 0 0}
+.paynote{margin:12px 0 0}.paybank{margin-top:14px}
+.pays h1{margin-bottom:0}.pays h1:focus{outline:0}
+.paynav{display:flex;align-items:center;gap:8px}.paynav h1{flex:1;min-width:0;font-size:var(--fs-h2);text-align:center}
+.icob[disabled]{opacity:.4;cursor:default}
+/* One payment. .pseen: all of it is on the screen before the slide can be. */
+.pays.one{display:flex;flex-direction:column}.pays.one>#thanksbox{order:1}.pays.one>#todonext{display:none}
+.pays .card.pay.payone{margin:var(--s3) 0 0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.p1c{margin-bottom:var(--s3);padding:12px 14px;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.ptop{display:flex;max-width:none;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 12px;margin:0;font-size:var(--fs-small)}
+.pamt{font-size:var(--fs-num,30px);line-height:1.15;color:var(--navy)}
+.card.payone h2{margin:2px 0;font-size:var(--fs-big);line-height:1.25;overflow-wrap:anywhere}
+.pwho{display:flex;flex-wrap:wrap;gap:0 14px;margin:0;font-size:var(--fs-small)}
+.pcmp{display:flex;gap:14px;align-items:flex-start}.pcmpr{flex:1;min-width:0}
+.pslip{flex:none;display:block;min-height:44px;padding:0;border:0;background:none;color:var(--navy);font:inherit;font-size:var(--fs-small);text-align:center;cursor:zoom-in}
+.pslip>b{display:block;padding:8px 0 2px;text-decoration:underline}
+.pthumb.pdf{display:grid;place-content:center;justify-items:center;height:96px}.pthumb.pdf .i{width:32px;height:32px}.pthumb.pdf .pth{height:auto}
+.cmp{list-style:none;margin:0;padding:0}.cmp li{padding:0 0 8px}.cmp li+li{padding-top:8px;border-top:1px solid var(--line)}
+.cmp .cmh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px;font-size:var(--fs-small);color:var(--muted)}
+.cmp .cmh b{display:inline-flex;align-items:center;gap:4px}.cmp .cmh .i{width:16px;height:16px}
+.cmp .cmv{display:flex;flex-wrap:wrap;gap:0 16px;margin-top:2px;line-height:1.35}.cmp .cmv small{font-size:var(--fs-small);color:var(--muted)}
+.cmp :is(.ok){color:var(--ok)}.cmp .bad{color:var(--bad)}.cmp .warn{color:var(--warn)}
+.cmpno{margin:0}.cmpno.warn{margin-bottom:4px;color:var(--warn)}.cmpno b{display:inline-flex;align-items:center;gap:6px}.cmpno .i{width:18px;height:18px}.pcmpr .robotread,.pcmpr .cdline{margin:4px 0 0;font-size:var(--fs-small)}
+.card.payone .pseen .msg{margin:0 0 var(--s3)}
+.pwall p>b{white-space:nowrap}.pwall p:first-child>b{white-space:normal}
+.pwall p{margin:4px 0 0;font-weight:400}.pwall p:first-child{margin-top:0}
+.pwall .link,.pwall .phgo{min-height:44px;margin:-10px 0;padding:10px 4px}
+.pact:empty{display:none}.pact .btn:first-child,.pact .swipe:first-child{margin-top:0}.card.payone .pact>.msg{margin-top:0}
+.prows{margin-top:var(--s3)}
+.prows .pdet{margin:0;padding:0}.prows .pdet>summary{min-height:60px;padding:10px 14px;font-weight:700;color:var(--navy)}.prows .pdet[open]{padding:0 14px 14px}.prows .pdet[open]>summary{margin:0 -14px}
+.preject,.preject .ich{color:var(--bad-ink)}
+/* The slide above the menu, on a phone, while everything before it is on the screen (payone.js pinSlide). */
+.pact.pin{position:fixed;left:0;right:0;bottom:calc(59px + env(safe-area-inset-bottom));z-index:20;padding:8px 16px;background:var(--card);border-top:1px solid var(--line);box-shadow:var(--shadow-up)}
+:where(:root:not([data-look="clear"])) .pact.pin{bottom:calc(61px + env(safe-area-inset-bottom))}
+.pact.pin .swipe{margin:0}.pact.pin.away{visibility:hidden}
+/* Its history. */
+.phnow{display:flex;margin:var(--s3) 0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);box-shadow:var(--shadow)}
+.phnow>div{flex:1;min-width:0;padding:10px 14px}.phnow>div+div{border-left:1px solid var(--line)}
+.phnow dt{font-size:var(--fs-small);color:var(--muted)}.phnow dd{margin:0;font-size:var(--fs-big);font-weight:700;overflow-wrap:anywhere}.phnow dd.muted{font-size:var(--fs-small);font-weight:400}
+.phist .phw p{margin:4px 0 0;font-weight:400}.phist .phw p:first-child{margin-top:0}
+ul.phl{list-style:none;margin:0;padding:0}ul.phl .here{background:var(--soft)}ul.phl .in{color:var(--ok)}ul.phl .out{color:var(--bad)}
+.phrobot{margin-top:var(--s4)}.phrobot:empty{display:none}
+@media (max-width:359px){.pcmp{gap:10px}.pthumb{width:84px;height:108px}}
+@media (min-width:900px){
+  .pays .split{margin-top:14px}.slist .paygrp .fsec{margin:6px 0 6px}.sdetail .card.pay.payone{margin-top:2px}
+  .slist .flist .srow{flex-direction:row;align-items:center;gap:10px;min-height:60px;padding:10px 12px;border:0;border-radius:0;background:none;box-shadow:none;color:var(--navy)}
+  .slist .flist .srow+.srow{border-top:1px solid var(--line)}
+  .slist .flist .srow.on{outline:3px solid var(--navy);outline-offset:-3px;background:var(--soft)}
+  .sdetail .phist{margin-top:var(--s3)}
+}

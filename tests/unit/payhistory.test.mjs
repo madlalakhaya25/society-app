@@ -10,7 +10,7 @@ import * as ph from '../../supabase/functions/api/lib/payhistory.js';
 import { adminPayHistory, adminRobotAsk } from '../../supabase/functions/api/lib/adminhistory.js';
 import { adminRobotQueue, adminRobotSuggest } from '../../supabase/functions/api/lib/adminrobot.js';
 import { ROBOT_ACTIONS } from '../../supabase/functions/api/lib/robot.js';
-import { foldSummary, historyHtml, robotAskHtml, warnChip, histPointer, paidWords } from '../../web/admin/payhist.js';
+import { historyHtml, robotAskHtml, histPointer, paidWords, owesLine } from '../../web/admin/payhist.js';
 import { memDb } from './memdb.mjs';
 
 const SID = 'demo', S = `societies/${SID}`;
@@ -189,22 +189,19 @@ test('members never read the robot ask (reads.js), and the app never calls an AI
 
 /* ---------- the admin page's pieces (payhist.js) ---------- */
 
-test('the closed fold-out: P number, BP number, amount, paid date and the badges; the history and the robot line', () => {
+test('the pointer to its warnings, the history and the robot line', () => {
   const x = { no: 'P-0762', bp: 'BP-0042', amount: 150, paidOn: '2026-12-10', member: 'Made Up', file: 'slip.jpg' };
-  const s = foldSummary(x, { warn: 2, held: true, bank: true });
-  for (const bit of ['<b>P-0762</b>', 'BP-0042', 'R150', 'Paid ', 'ic-warn', 'Held', 'In the bank', 'data-wno="P-0762"']) assert.ok(s.includes(bit), bit);
-  assert.ok(!s.includes('Made Up'), 'the name is on the open card, not the closed row');
-  assert.match(foldSummary(x, {}), /robotasked" hidden/);
-  assert.strictEqual(warnChip(0), '');
   assert.strictEqual(histPointer(0, 1), '');
-  assert.match(histPointer(2, 1), /data-histgo="1" aria-label="2 warnings: see Payment history"><svg class="i iw" aria-hidden="true"><use href="#ic-warn"\/><\/svg>2 warnings</);
+  assert.match(histPointer(2, 1), /data-histgo="1" aria-label="2 warnings: see Payment History"><svg class="i iw" aria-hidden="true"><use href="#ic-warn"\/><\/svg>2 warnings</);
   const h = { warnings: [{ kind: 'amount', text: 'R150 confirmed, paid 3 days before (P-0760)' }], payments: [{ no: 'P-0760', paidOn: '2026-12-07', amount: 150, status: 'confirmed', paid: ['L-0010', 'REG'], credit: 75 }],
     morePayments: 4, credit: 75, credits: [{ amount: -75, reason: 'Used for L-0010', at: '2026-12-08T08:00:00Z' }], moreCredits: 0, owes: [], owesTotal: 0 };
   const html = historyHtml(h, 3);
-  for (const bit of ['R150 confirmed, paid 3 days before (P-0760)', 'Advice only', 'Owes now: nothing', 'Credit now: <b>R75</b>', 'L-0010, Joining fee, R75 credit', 'data-histall="3"', 'Show all (4 more payments)', '−R75']) assert.ok(html.includes(bit), bit);
+  for (const bit of ['R150 confirmed, paid 3 days before (P-0760)', 'Advice only', '<dt>Owes Now</dt><dd>Nothing</dd>', '<dt>Paid Ahead</dt><dd>R75</dd>', '<b class="ok">Confirmed</b>', 'L-0010, Joining fee, R75 credit', 'data-histall="3"', 'Show All (4 More Payments)', '−R75']) assert.ok(html.includes(bit), bit);
   assert.match(historyHtml({ ...h, warnings: [] }, 3), /No warnings/);
+  assert.strictEqual(owesLine({ ...h, owes: [{ no: 'L-0010', amount: 75 }], owesTotal: 75 }), 'Owes R75 now, paid ahead R75');
+  assert.strictEqual(owesLine(h), 'Owes nothing now, paid ahead R75'); assert.match(owesLine(null), /What they owe/);
   assert.strictEqual(paidWords({ paid: ['ADV2'], credit: 0 }), '2 contributions paid in advance');
-  assert.match(robotAskHtml(x, 0, true), /data-robotask="0"[^>]*>Robot, read this</);
+  assert.match(robotAskHtml(x, 0, true), /data-robotask="0"[^>]*>Robot, Read This</);
   assert.strictEqual(robotAskHtml(x, 0, false), '', 'only a full admin presses it');
   assert.match(robotAskHtml({ ...x, robotAsk: { by: 'Admin B', at: '2026-12-10T09:00:00Z' } }, 0, true), /Waiting for the robot \(asked by Admin B, at /);
   assert.strictEqual(robotAskHtml({ ...x, robotRead: { amount: 150 } }, 0, true), '', 'read already: the reading shows instead');
