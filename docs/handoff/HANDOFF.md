@@ -8,7 +8,8 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 
 Last updated: **31 Dec 2026**. Live: **2.122.2** (thank-yous told once) from 31 December 2026; the same day 2.122.1 (faster admin pages) and 2.122.0 (below). In progress: 2.123.0 (next line).
 2.123.0 (**the owner's choice from pictures, 31 Dec 2026**; ready, not merged): the status list, one card at the top of the member's Home (`status.js` chooses what each part says, `app.js homeCard` has the words, `style.css .scard`).
-Money, dates and waiting come from the same functions as before. "Your own beads" is a row on My details. The quiet Home is unchanged. To do: a first-language reader for the 15 new sentences, and these member
+Money, dates and waiting come from the same functions as before. "Your own beads" is a row on My details. The quiet Home is unchanged.
+On hold, the payment that ends the hold ("Pay R75 first") is the first, filled button (**the owner's choice, 31 Dec 2026**). While everybody still waits, the day support is back is the later of the hold's and the wait's (`wayback.js notBefore`). To do: a first-language reader for the 15 new sentences, and these member
 videos show the old Home, so record them again: `m-signin`, `m-pay`, `m-family`, `m-report`, `m-buddy`, `m-hold`, `m-boost`, `m-one` (and their `s-` share copies).
 2.122.2 (**asked for by the owner, 31 Dec 2026**): thank-yous on the member's Home (help given, early help back; a payment confirmed is in "Last payment" since 2.123.0) are told once and go when the member opens another page or leaves the app (`memberux.js newsShown`, `app.js newsOn`,
 kept on the phone as `bp-news`).

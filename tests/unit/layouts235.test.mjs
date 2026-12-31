@@ -67,7 +67,8 @@ test('Pay: step 2 checks what Send checks; Send still checks everything itself',
 test('Home: something owed is said in the header, with one big button and no Pay tile as well; nothing owed is the calm "Your family is supported"', () => {
   const card = fn('homeCard');
   assert.match(fn('statusHead'), /owe: \(\) => t\('You owe R\{amount\}', \{ amount: num\(s\.total\) \}\)/);
-  assert.match(card, /data-go="pay">\$\{esc\(t\('Pay R\{amount\} now', \{ amount: num\(s\.total\) \}\)\)\}<\/button>/);
+  assert.match(card, /<button class="btn\$\{main \? '' : ' btn2'\}" type="button" data-go="pay"\$\{more\}>/);
+  assert.match(card, /btn\(!ends, '', t\('Pay R\{amount\} now', \{ amount: num\(s\.total\) \}\)\)/); // which one is first, and filled: status.test.mjs
   assert.ok(app.includes("t('All paid. Your family is supported.')"));
   // The Pay tile is hidden only while the card's own Pay button is there, so Pay can always be reached.
   const acct = fn('renderAcct');

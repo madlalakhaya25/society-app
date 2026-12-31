@@ -12,6 +12,7 @@ import { wayBack, firstPay } from '../../web/member/wayback.js';
 import { backFrom, holdState } from '../../web/member/holdtext.js';
 import { quickSteps } from '../../web/member/money.js';
 import { memDb } from './memdb.mjs';
+import { mainEntry, waitStop, supportedFrom, addDays } from '../../supabase/functions/api/lib/waiting.js';
 
 const SA = (s) => new Date(s.replace(' ', 'T') + ':00+02:00');
 const at = (s) => SA(s).getTime(), DAY = 864e5;
@@ -31,10 +32,10 @@ function pay(m, calls, amount, when, waiting = []) {
   return { no: `P-${String(1000 + ++auto)}`, bp: m.bp, status: 'to-check', amount, items, plan: rules.planFor(amount, items, owed, SOC), paidOn: saDay(t), receivedAt: new Date(t) };
 }
 /** wayBack as app.js calls it, with the server's own rules for what is owed and what is late. */
-function way(m, calls, payments = [], now = NOW) {
+function way(m, calls, payments = [], now = NOW, notBefore = '') {
   const byId = Object.fromEntries(calls.map((c) => [c.id, c]));
   const dueOf = (o) => (o.closed ? msOf(((m.arrears || {})[o.no] || {}).extraUntil) || msOf(o.due) : byId[o.no] ? rules.memberDue(m, byId[o.no]) : msOf(o.due));
-  return wayBack({ me: m, payments, calls, msOf, now, dueOf, feeOpen: (m.regFee || {}).status !== 'paid',
+  return wayBack({ me: m, payments, calls, msOf, now, dueOf, notBefore, feeOpen: (m.regFee || {}).status !== 'paid',
     owedOf: (list) => rules.owedItems(SOC, m, calls, list.filter((p) => p.status === 'to-check')),
     isLate: (o) => lateItems(SOC, m, calls, [], now).some((x) => x.no === o.no) || [m.onHold.callId, ...(m.onHold.also || [])].includes(o.no) });
 }
@@ -241,4 +242,25 @@ test('the way back\'s words: no banned word, "within the hour" only with an open
   assert.ok(keys.includes('The proof must reach us today too, and an admin must check it before that day.'));
   assert.match(app, /const anyOpen = \(ACCT\.allCalls \|\| \[\]\)\.some\(\(c\) => c\.open === true\);\n\s*return \[anyOpen \? t\('[^']*the app uses it within the hour\.'\)\n\s*: t\('[^']*it pays what is late when the next contribution opens\.'\)\];/);
   assert.match(app, /return \[back, soonLine\(h\)\]\.filter\(Boolean\)\.join\(' '\);/);
+});
+
+test('2.123.0: inside their own waiting period too: the server stops a death on every day before the later day, and none from it', async () => {
+  const soc = { ...SOC, waitFrom: '2026-11-30', wait3From: '2026-12-01' }, m = mem({ joinedAt: SA('2026-12-05 10:00'), family: [{ id: 'k', name: 'Made Up Child', relationship: 'Child', addedAt: SA('2026-12-05 11:00') }] });
+  const theirs = supportedFrom(mainEntry(m), soc), L3 = L(3, '2026-12-23 09:00');
+  assert.strictEqual(theirs, '2027-03-05');
+  const w = way(m, [L1], [], NOW, theirs), p = pay(m, [L1], 75, NOW);
+  assert.deepStrictEqual([w.kind, w.from, w.later, w.need], ['pay', theirs, true, 75]);
+  assert.deepStrictEqual((({ need, from }) => [need, from])(way(m, [L1, L3], [], NOW, theirs)), [150, theirs], 'what falls due before that day would put support on hold again');
+  assert.strictEqual(way(m, [L1], [p], NOW, theirs).from, theirs);
+  const s = server(m, [L1], [p]);
+  await s.confirm(p.no, NOW + 36e5);
+  const me = s.me(), hold = rules.holdWindow(me.holds[0]), stopped = (who, d) => (d >= hold.from && d <= hold.to) || !!waitStop(who, d, soc);
+  const g = way({ ...me, onHold: null }, [L1], s.payments(), NOW + 2 * 36e5, theirs);
+  assert.deepStrictEqual([g.kind, g.from, g.later], ['gap', theirs, true]);
+  for (const who of [mainEntry(me), me.family[0]]) {
+    for (let d = '2026-12-24'; d < theirs; d = addDays(d, 1)) assert.ok(stopped(who, d), d);
+    assert.ok(!stopped(who, theirs));
+  }
+  // Nobody waits, or their wait ends first: the hold's own day, as before.
+  assert.deepStrictEqual([way(m, [L1]).from, way(m, [L1]).later, way(m, [L1], [], NOW, '2026-12-26').from], ['2026-12-28', false, '2026-12-28']);
 });

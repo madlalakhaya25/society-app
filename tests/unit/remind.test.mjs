@@ -102,7 +102,7 @@ test('the new Home lines are said with t() so they are translated', () => {
   assert.match(app, /when = oneLine\(whenDay\(due\)\)/);
   assert.match(app, /extra \? \[rand\(o\.amount\), t\('You have until \{when\} for the late \{name\}\.', \{ when, name \}\)/);
   // 2.55.14: a row already late says "was due …" too.
-  assert.match(app, /late \? \[t\('R\{amount\} is late', \{ amount \}\), who, due && due < Date\.now\(\) \? oneLine\(dueWords\(due\)\) : ''\]/);
+  assert.match(app, /late \? \[t\('R\{amount\} is late', \{ amount \}\), who, due && due < Date\.now\(\) \? dueWords\(due\)\.replace\(shortDay\(due\), oneLine\) : ''\]/);
 });
 
 test('2.27.2: ticking a reminder again keeps the earlier one (before), so This week counts each reminder; 2.77.0: not twice on one day', async () => {
