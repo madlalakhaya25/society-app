@@ -116,3 +116,96 @@ test('Home draws it: a heading, a list, signs that say nothing to a screen reade
   assert.match(css, /\.sc-h\{[^}]*background:var\(--deep\);color:var\(--on-dark\)/, 'dark in every look (--navy is light at night)');
   assert.match(read('sw.js'), /'status\.js'/);
 });
+
+/* ---------- the independent review of 31 Dec 2026: the real card, drawn by the page's own functions (cut from app.js) ---------- */
+const DAY = 864e5, NOW = Date.now(), iso = (n) => new Date(NOW + n * DAY).toISOString(), ts = (n) => ({ toMillis: () => NOW + n * DAY });
+/** One top-level function or const of the page, as it is written there ('' when the page does not have it). */
+const cut = (name) => {
+  const i = app.search(new RegExp(`^(?:const ${name} =|function ${name}\\()`, 'm')); if (i < 0) return '';
+  const lines = app.slice(i).split('\n'); let j = 1;
+  for (; j < lines.length; j++) { try { new Function(lines.slice(0, j).join('\n')); if (!/^\s+[.?:+|&]/.test(lines[j])) break; } catch { /* not the whole of it yet */ } }
+  return lines.slice(0, j).join('\n');
+};
+const NAMES = ['num', 'msOf', 'dueMsOf', 'ms', 'owedNow', 'isLate', 'stillLate', 'homeWay', 'partWords', 'homeState', 'aheadLine', 'holdLine', 'dueWords', 'soonLine', 'wayString', 'wayWords', 'peopleHere', 'ownDue', 'lateNow', 'sentLate',
+  'oneLine', 'oweWords', 'supportWords', 'supportRow', 'lastRow', 'statusNotes', 'statusHead', 'homeCard', 'isMain', 'waitDay', 'whyTxt', 'topUpTxt', 'payStatLine'];
+const parts = Object.assign({}, ...await Promise.all(['status', 'wayback', 'holdtext', 'streak', 'money', 'waiting', 'fmt', 'payreasons'].map((f) => import(`../../web/member/${f}.js`))));
+/** Home's card as { head, rows: { label: words }, text } for a member (more: their record), contributions and payments. */
+function home(more, calls = [], payments = []) {
+  const ME = { bp: 'BP-0001', status: 'active', name: 'Test', surname: 'Person', joinedAt: iso(-300), regFee: { status: 'paid' }, family: [{ id: 'a', name: 'Kid Person', addedAt: iso(-200) }], calls: {}, ...more };
+  const day = (v) => (v ? parts.fmtDay(v, 'en-ZA') : ''), env = { ...parts, ME, SOC: { regFee: 65, levy: 75, ...(more.soc || {}) }, ACCT: { calls, allCalls: calls, closedOk: true, payments }, t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
+    esc: String, mask: (x) => x || '', callWho: () => '', icon: () => '', beadSign: () => '', newsOn: () => false, shortDay: day, whenDay: (v) => (v ? parts.fmtWhen(v, 'en-ZA') : '') };
+  const page = new Function(...Object.keys(env), `${NAMES.map(cut).join('\n')}\nreturn { homeCard, homeState };`)(...Object.values(env));
+  const html = page.homeCard(page.homeState()), words = (h) => h.replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+  return { head: words(html.match(/<h2>(.*?)<\/h2>/)[1]), text: words(html),
+    rows: Object.fromEntries([...html.matchAll(/<li class="[^"]*"><div><span class="lb">(.*?)<\/span>(.*?)<\/div><\/li>/g)].map((m) => [m[1], words(m[2])])) };
+}
+const call = (more) => ({ id: 'L-9001', person: 'Old Person', amount: 75, open: true, openedAt: ts(-6), due: ts(-1), ...more });
+const paying = (no, at, more = {}) => ({ no, status: 'to-check', amount: 75, items: ['L-9001'], plan: { paid: ['L-9001'], took: {} }, receivedAt: ts(at), ...more });
+const LATE = "Unpaid contributions put your family's support on hold.";
+
+test('in the 72 hours after a hold with something late again: never a day support is back, or "Everything late is paid"', () => {
+  const ended = { holds: [{ callId: 'L-9000', since: iso(-10), until: iso(-1), endedBy: 'payment' }], calls: { 'L-9000': 'paid' } };
+  assert.match(home(ended).rows['Family support'], /^Supported from .* The 72-hour gap$/, 'nothing late: as before');
+  const owing = home(ended, [call()]), sent = home(ended, [call()], [paying('P-9001', -0.1)]);
+  assert.strictEqual(owing.head, 'You owe R75');
+  assert.strictEqual(sent.head, 'Your payment arrived');
+  for (const c of [owing, sent]) {
+    assert.strictEqual(c.rows['Family support'], LATE);
+    assert.doesNotMatch(c.text, /Supported from|is back from|Everything late is paid|Please also pay/);
+  }
+  assert.deepStrictEqual(says({ hold: 'gap', owed: 1, late: 1 }), ['owe', 'owed', 'late', 'confirmed']);
+  assert.deepStrictEqual(says({ hold: 'gap', sentLate: true, checking: true, covered: true, last: 'to-check', mainWait: true, waitLater: true }), ['sent', 'covered', 'late', 'checking']);
+});
+
+test('a contribution that closed before its due time and is kept owing is late only after that time', () => {
+  const kept = (due, more = {}) => ({ arrears: { 'L-9001': { amount: 75, person: 'Old Person', openedAt: iso(-2), due: iso(due), ...more } } }), list = (due) => [call({ open: false, kept: true, openedAt: ts(-6), due: ts(due) })];
+  const c = home(kept(3), list(3));
+  assert.match(c.rows.Contributions, /^R75 to pay by .* For the late Old Person · 3 days to go$/);
+  assert.strictEqual(c.rows['Family support'], 'On, for 2 people');
+  assert.match(home(kept(-1), list(-1)).rows.Contributions, /^R75 is late .*was due/);
+  assert.match(home(kept(-1, { extraUntil: iso(2) }), list(-1)).rows.Contributions, /You have until/, 'extra time kept when it closed');
+  assert.match(home({ ...kept(3), onHold: { callId: 'L-9001', since: iso(-1) } }, list(3)).rows.Contributions, /^R75 is late/, 'what the hold is for');
+});
+
+test('the last payment is the one with the newest decision; an undo for 7 days, then the day it was first decided', () => {
+  const p = (no, status, got, decided, more = {}) => ({ no, status, amount: 75, receivedAt: ts(got), ...(decided === null ? {} : { decidedAt: ts(decided) }), ...more });
+  const no = (...list) => lastPayment(list, (v) => (v ? v.toMillis() : 0), NOW).no;
+  const copy = p('P-9002', 'rejected', -2, -1), first = p('P-9001', 'confirmed', -3, -0.1);
+  assert.match(home({}, [], [copy, first]).rows['Last payment'], /^R75, confirmed /, 'a copy was not accepted, then the first one was confirmed');
+  assert.match(home({}, [], [p('P-9002', 'rejected', -2, -0.1), p('P-9001', 'confirmed', -3, -1)]).rows['Last payment'], /^R75, not accepted/);
+  // An old payment undone: told for its 7 days, then the newer confirmed one is back.
+  const undone = (at) => p('P-9001', 'undone', -60, -59, { undoneAt: ts(at) }), newer = p('P-9002', 'confirmed', -20, -19);
+  assert.match(home({}, [], [newer, undone(-6.9)]).rows['Last payment'], /^R75, undone Payment P-9001 \(R75\) was undone/);
+  assert.match(home({}, [], [newer, undone(-7.1)]).rows['Last payment'], /^R75, confirmed /);
+  assert.strictEqual(no(undone(-30)), 'P-9001', 'the only one: it stays');
+  assert.strictEqual(no(p('P-9003', 'undone', -20, -19, { undoneAt: ts(-10) }), p('P-9001', 'confirmed', -60, -59)), 'P-9003', 'it was the last one: it stays, never an older one as if nothing happened');
+  assert.strictEqual(no(p('P-9004', 'confirmed', -1, -0.5), undone(-2)), 'P-9004', 'confirmed after the undo');
+  // No date: the day it reached us; no dates at all: newest first, as given.
+  assert.strictEqual(no(p('P-9002', 'confirmed', -2, null), p('P-9001', 'rejected', -5, -4)), 'P-9002');
+  assert.strictEqual(no(p('P-9002', 'undone', -2, null), p('P-9001', 'confirmed', -5, -1)), 'P-9001');
+  assert.strictEqual(no(newer, p('P-9005', 'to-check', -40, null)), 'P-9005', 'one being checked is always first');
+});
+
+test('a payment that reached us after the due time does not keep Family support "On" while it waits', () => {
+  const row = (more, calls, payments) => home(more, calls, payments).rows['Family support'], ON = 'On, for 2 people';
+  const late = home({}, [call()], [paying('P-9001', -0.5)]);
+  assert.deepStrictEqual([late.head, late.rows.Contributions, late.rows['Family support']], ['Your payment arrived', 'Nothing more to pay now', LATE]);
+  assert.strictEqual(row({}, [call()], [paying('P-9001', -1.5)]), ON, 'in time: the admins were only slower');
+  assert.strictEqual(row({}, [call({ due: ts(2) })], [paying('P-9001', -0.5)]), ON, 'not due yet');
+  assert.strictEqual(row({ extra: { 'L-9001': { until: iso(1) } } }, [call()], [paying('P-9001', -0.5)]), ON, 'extra time');
+  assert.strictEqual(row({ extra: { 'L-9001': { until: iso(-0.5) } } }, [call()], [paying('P-9001', -0.7)]), ON, 'before the end of extra time');
+  assert.strictEqual(row({ extra: { 'L-9001': { until: iso(-0.5) } } }, [call()], [paying('P-9001', -0.2)]), LATE, 'after it');
+  const part = (no, at, n) => paying(no, at, { amount: n, plan: { paid: [], took: { 'L-9001': n } } });
+  assert.strictEqual(row({}, [call()], [part('P-9002', -0.5, 45), part('P-9001', -1.5, 30)]), LATE, 'only a part in time');
+  assert.strictEqual(row({}, [call()], [part('P-9002', -1.2, 45), part('P-9001', -1.5, 30)]), ON, 'both parts in time');
+  assert.strictEqual(row({ arrears: { 'L-9001': { amount: 75, due: iso(-1), undone: 'P-9001' } } }, [call({ open: false })], [paying('P-9001', -0.5)]), ON, 'owed again after an undo: no hold while it is checked again (rules.arrearsLate)');
+});
+
+test('nobody supported today and someone still waiting: the header only says that all is paid', () => {
+  const soc = { waitFrom: iso(-30).slice(0, 10) }, kid = { family: [{ id: 'a', name: 'Kid Person', addedAt: iso(-3) }] };
+  const c = home({ soc, mainDeceasedAt: iso(-40), ...kid });
+  assert.deepStrictEqual([c.head, c.rows['Family support']], ['All paid', '1 person is still waiting']);
+  assert.strictEqual(home({ soc, ...kid }).head, 'Your family is supported', 'the main member is supported');
+  assert.strictEqual(full({ people: { on: 0, wait: 2, sure: true }, back: true }).head, 'paid', 'not "supported again" either');
+  assert.strictEqual(full({ people: { on: 0, wait: 2, sure: true } }).id, 'okcard');
+});

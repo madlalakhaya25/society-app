@@ -10,7 +10,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - **One card, three rows.** The header says the one most important thing ("Your family is supported", "You owe R75", "Your payment arrived", "Your family's support is on hold"). Under it, always: **Contributions**, **Family support** and
   **Last payment**, and the Pay button inside the card when something is owed.
 - **Contributions** lists everything still owed, each with its amount, who it is for and its date; a late one says "R75 is late".
-- **Family support** says for how many people it is on today, how many are still waiting, or from when it starts. It never says "On" on hold, in the 72 hours after it, with a late contribution, or before the joining fee is confirmed.
+- **Family support** says for how many people it is on today, how many are still waiting, or from when it starts. It never says "On" on hold, in the 72 hours after it, with a late contribution (also when its payment
+  reached us after the due time and still waits for a check), or before the joining fee is confirmed.
 - **Last payment** is always there and always current: confirmed with its date, being checked, not accepted, or undone (with why, for 7 days as before). So "Thank you! Payment … is confirmed" is gone from Home; Your payments keeps its tick.
 - **On hold**, the day support can be back, what it needs, and that a death before it cannot be supported are on the card without a tap. The string of beads of the way back is folded under them.
 - **Your own beads** moved from Home to a row on My details. They work the same, and only the member sees them. They are there while something is owed or support is on hold too.
