@@ -7,7 +7,7 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
 Last updated: **31 Dec 2026**. Live: **2.122.1** (faster admin pages) from 31 December 2026, a few hours after 2.122.0 (below); before them 2.121.0. In progress: 2.122.2 (next line).
-2.122.2 (**asked for by the owner, 31 Dec 2026**): thank-yous on the member's Home (payment confirmed, help given, early help back) go a day after the phone first showed them (`memberux.js newsShown`, `app.js newsOn`,
+2.122.2 (**asked for by the owner, 31 Dec 2026**): thank-yous on the member's Home (payment confirmed, help given, early help back) are told once and go when the member opens another page or leaves the app (`memberux.js newsShown`, `app.js newsOn`,
 kept on the phone as `bp-news`).
 2.109.0: the top-up list marks what was already given by hand; "Join to money added by hand"; "Put one line back" for a payment on two lines. To do with it: the two-line rows first, then join the
 lines that come free.

@@ -4,12 +4,12 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [2.122.2] - 2026-12-31
 
-**Thank-you messages go away sooner on the member site** (the owner, 31 December 2026: they stayed far too long and confused members).
+**Thank-you messages go once they are seen on the member site** (the owner, 31 December 2026: they stayed far too long and confused members).
 
 ### Changed
-- **"Thank you! Payment … is confirmed"** on Home goes a day after the member first sees it (it was 7 days after the check). The big tick on Your payments follows the same rule; the payment stays in the list as always.
-- **"You gave R… to help finish … Thank you"** goes a day after the member first sees it. Before, it stayed until the help was closed (up to 90 days) and 30 days more. If money is given back later, that is told in the same way.
-  Help given more than a week ago is not thanked for again.
+- **"Thank you! Payment … is confirmed"** on Home is told once: it goes when the member opens another page or leaves the app (it stayed 7 days). The big tick on Your payments follows the same rule; the payment stays in the list as always.
+- **"You gave R… to help finish … Thank you"** is told once too. Before, it stayed until the help was closed (up to 90 days) and 30 days more. If money is given back later, that is told once in the same way.
+  Neither is told for the first time more than a week after it happened.
 - What a member must still know stays as it was: a payment being checked, one not accepted or undone (7 days, with why), what is owed, and support on hold.
 
 ## [2.122.1] - 2026-12-31
