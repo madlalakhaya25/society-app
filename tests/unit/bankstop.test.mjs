@@ -4,6 +4,7 @@
 // is invented (cases/build.mjs).
 import test from 'node:test';
 import assert from 'node:assert';
+import { yr } from './year.mjs';
 import { as, bank, call, CASH, eft, fromStore, gapOf, hasLine, kase, member, pay, S, store, tie } from './cases/build.mjs';
 import * as rules from '../../supabase/functions/api/lib/rules.js';
 import '../../supabase/functions/api/lib/app.js';
@@ -17,7 +18,7 @@ import { adminFixDecide } from '../../supabase/functions/api/lib/fixes.js';
 import { tiesToLook } from '../../supabase/functions/api/lib/tielook.js';
 import { asksLine, lineAskHtml, seenPlan } from '../../web/admin/lineask.js';
 
-const TEXT = 'The statement to Mon, 30 Nov covers this date, but this payment has no bank line. Choose its line, or say why there is none.';
+const TEXT = `The statement to Mon, 30 Nov${yr(2026)} covers this date, but this payment has no bank line. Choose its line, or say why there is none.`;
 const WHY = 'The bank says it is on the way';
 const confirm = (who, no, more = {}) => adminDecidePayment(as(who, { no, decision: 'confirmed', ...more }));
 const M = 'BP-9001';

@@ -168,7 +168,7 @@ test('a payment in a closed month may get its new picture: the lock is about mon
 });
 
 test('the nightly copy to Google Drive takes the new picture by itself, and never the one that waits', async () => {
-  await send('P-0101'); const old = pay('P-0101').file, now = Date.now(), names = () => recentFiles([pay('P-0101')], [], now).map((f) => [f.file, f.month]);
+  await send('P-0101'); const old = pay('P-0101').file, now = 1796000000000 + 864e5 /* the day after its slip came in: only recent files are copied */, names = () => recentFiles([pay('P-0101')], [], now).map((f) => [f.file, f.month]);
   assert.deepStrictEqual(names(), [[old, '2026-11']]);
   await swap(['P-0101']);
   assert.deepStrictEqual(names(), [[pay('P-0101').file, '2026-11']]);

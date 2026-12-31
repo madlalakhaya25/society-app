@@ -3,6 +3,7 @@
 // them and is not recorded, or a payment of theirs undone in the last 30 days that made them owe again. Everything here is invented.
 import test from 'node:test';
 import assert from 'node:assert';
+import { yr } from './year.mjs';
 import { readFileSync } from 'node:fs';
 import { as, at, bank, call, CASH, eft, kase, member, pay, S, store } from './cases/build.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
@@ -53,7 +54,7 @@ test('full admins only, never Claude, and never about an admin\'s own membership
 
 test('the words, and where they are shown: a member on hold and Talk to them today, never the member site', () => {
   const both = clueHtml({ lines: [{ d: '2026-11-10', amount: 7500 }], undone: [{ no: 'P-9004', amount: 75, day: '2026-11-22' }] });
-  assert.match(both, /<b>Check first: a bank line of R75 may be theirs\.<\/b> It came in on Tue, 10 Nov and is not recorded\./); assert.match(both, /<b>Check first: R75 of theirs was undone on Sun, 22 Nov<\/b> \(P-9004\), so they owe it again\./);
+  assert.match(both, new RegExp(`<b>Check first: a bank line of R75 may be theirs\\.</b> It came in on Tue, 10 Nov${yr(2026)} and is not recorded\\.`)); assert.match(both, new RegExp(`<b>Check first: R75 of theirs was undone on Sun, 22 Nov${yr(2026)}</b> \\(P-9004\\), so they owe it again\\.`));
   assert.match(both, /data-go="bankgap" data-tab="unrecorded">Open Bank and app</); assert.doesNotMatch(clueHtml({ undone: [{ no: 'P-9004', amount: 75, day: '2026-11-22' }] }), /bankgap/);
   assert.deepStrictEqual([clueHtml(null), clueHtml({ lines: [], undone: [] })], ['', '']); assert.strictEqual(clueSlot('BP-9001'), '<span class="clnote" data-clue="BP-9001"></span>');
   const r = { callId: 'L-9001', bp: 'BP-9001', n: 'A', s: 'B', owes: [], kind: 'hold1', hold: true };
