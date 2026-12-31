@@ -1132,7 +1132,7 @@ export default {
   "1 person is still waiting": "Umuntu oyedwa usalinda",
   "{n} people are still waiting": "Abantu abangu-{n} basalinda",
   "R{amount}, an admin is checking it": "U-R{amount}, umphathi uyawuhlola",
-  "R{amount}, confirmed {date}": "U-R{amount}, uqinisekiswe ngo-{date}",
+  "R{amount}, confirmed {date}": "U-R{amount}, uqinisekisiwe ngo-{date}",
   "R{amount}, not accepted": "U-R{amount}, awamukelwanga",
   "R{amount}, undone": "U-R{amount}, uhoxisiwe",
 };

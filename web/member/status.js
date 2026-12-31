@@ -8,37 +8,39 @@
 /**
  * What Home knows, as { list: on the waiting list; hold: '' or where the member stands (wayback.js kind, or 'credit': their money paid
  * ahead covers what is late); paused: '' or 'owe' or 'sent' (the joining fee is late, or sent and being checked); fee: the joining fee is
- * not confirmed yet; owed, late: how many things are owed now, and how many of them are late; covered: with nothing owed, a
+ * not confirmed yet; owed, late: how many things are owed now, and how many of them are late; sentLate: something was not paid by its due time, and
+ * only a payment sent after it covers it (the next hold check puts support on hold); covered: with nothing owed, a
  * payment being checked is what covers it; checking: a payment waits for a check; listed: somebody is on the family list; mainWait: the member's
  * own wait is not over; waitLater: and it ends after the day support is back from a hold; back: support came back this week; people: peopleNow's answer; last: the last payment's status, or '' }.
- * Returns { head, sign, id, contrib, support, last }: head is what the header says, the rows are { say, tone, sign } (last: null when there is no
- * payment). tone: ok, owe, wait or bad (only a colour; the words always say it too).
+ * Returns { head, sign, id, late, contrib, support, last }: head is what the header says, late: something is late or was sent late, the rows are
+ * { say, tone, sign } (last: null when there is no payment). tone: ok, owe, wait or bad (only a colour; the words always say it too).
  */
 export function statusCard(f) {
-  const owes = f.owed > 0, late = f.late > 0, held = ['pay', 'sent', 'unclear', 'credit'].includes(f.hold);
+  const owes = f.owed > 0, late = f.late > 0, behind = late || !!f.sentLate, held = ['pay', 'sent', 'unclear', 'credit'].includes(f.hold);
   const row = (say, tone, sign) => ({ say, tone, sign });
   const last = !f.last ? null : f.last === 'to-check' ? row('checking', 'wait', 'clock') : f.last === 'confirmed' ? row('confirmed', 'ok', 'check') : row(f.last, 'bad', 'warn');
-  if (f.list) return { head: 'list', sign: 'clock', id: '', contrib: null, support: null, last };
+  if (f.list) return { head: 'list', sign: 'clock', id: '', late: false, contrib: null, support: null, last };
   const [head, sign] = held ? ['hold', 'warn']
     : owes ? ['owe', late ? 'warn' : 'clock']
       : f.paused ? ['paused', 'stop']
         : f.fee ? ['todo', 'info']
-          : f.hold === 'gap' ? [f.waitLater ? 'from' : 'gap', 'clock']
+          : f.hold === 'gap' && !behind ? [f.waitLater ? 'from' : 'gap', 'clock'] // late again: support is not back on that day
             : !f.listed ? ['todo', 'info']
               : f.checking ? ['sent', 'clock']
                 : f.mainWait ? ['from', 'clock']
-                  : f.back ? ['again', 'check'] : ['ok', 'check'];
+                  : !(f.people.on > 0) ? ['paid', 'check'] // nobody is supported today: only that all is paid
+                    : f.back ? ['again', 'check'] : ['ok', 'check'];
   const contrib = owes ? (late ? row('owed', 'bad', 'warn') : row('owed', 'owe', 'clock')) : row(f.covered ? 'covered' : 'paid', 'ok', 'check');
-  return { head, sign, id: f.hold === 'credit' ? 'waycredit' : owes || f.hold ? 'owecard' : ['sent', 'from', 'again', 'ok'].includes(head) ? 'okcard' : '', contrib, support: support(f, held, row), last };
+  return { head, sign, id: f.hold === 'credit' ? 'waycredit' : owes || f.hold ? 'owecard' : ['sent', 'from', 'again', 'paid', 'ok'].includes(head) ? 'okcard' : '', late: behind, contrib, support: support(f, held, behind, row), last };
 }
 
-/** Family support, never "On" for a family that is not supported today: a hold, a pause, the 72 hours, the joining fee and the wait come first. */
-function support(f, held, row) {
+/** Family support, never "On" for a family that is not supported today: a hold, a pause, the joining fee, something late, the 72 hours and the wait come first. */
+function support(f, held, behind, row) {
   if (held) return row('hold', 'bad', 'stop');
   if (f.paused) return row('paused', 'bad', 'stop');
   if (f.fee) return row('fee', 'wait', 'clock');
+  if (behind) return row('late', 'owe', 'warn'); // late, and the hold check has not run yet: no "On", or day after the 72 hours, that is about to be untrue
   if (f.hold === 'gap') return row(f.waitLater ? 'from' : 'gap', 'wait', 'clock');
-  if (f.late > 0) return row('late', 'owe', 'warn'); // late, and the hold check has not run yet: no "On" that is about to be untrue
   const { on, wait } = f.people;
   if (on > 0 && (f.people.sure || !f.mainWait)) return row(f.people.sure ? 'on' : 'yes', 'ok', 'check');
   return f.mainWait ? row('from', 'wait', 'clock') : wait ? row('wait', 'wait', 'clock') : null; // null: nobody left on the membership
@@ -55,12 +57,17 @@ export function peopleNow(list) {
 }
 
 /**
- * The payment the row is about: one still being checked, else the newest one that was decided, help given to a family too. Never a top-up (the
- * admins' own correction of an earlier payment) or money paid ahead that was used. payments: newest first. null when there is none.
+ * The payment the row is about: one still being checked, else the one with the newest decision (a copy that was not accepted never hides the payment
+ * confirmed after it), help given to a family too. An undo is a new decision for 7 days, as long as app.js payStatLine tells it; after that the
+ * payment is back at the day it was first decided, so an old one never hides a newer one for good. With no date: when it reached us.
+ * Never a top-up (the admins' own correction of an earlier payment) or money paid ahead that was used. payments: newest first. msOf: reads a
+ * stored time. null when there is none.
  */
-export function lastPayment(payments) {
+export function lastPayment(payments, msOf = () => 0, now = Date.now()) {
   const own = (payments || []).filter((p) => p && !p.topUp && !p.credit);
-  return own.find((p) => p.status === 'to-check') || own.find((p) => ['confirmed', 'rejected', 'undone'].includes(p.status)) || null;
+  const at = (p) => { const u = p.status === 'undone' ? msOf(p.undoneAt) : 0; return (u && now - u < 7 * 864e5 ? u : 0) || msOf(p.decidedAt) || msOf(p.receivedAt); };
+  return own.find((p) => p.status === 'to-check')
+    || own.filter((p) => ['confirmed', 'rejected', 'undone'].includes(p.status)).reduce((best, p) => (!best || at(p) > at(best) ? p : best), null);
 }
 
 /** The sentences of a translated text, without their full stops: "All paid. Your family is supported." is said in two places on the card. */

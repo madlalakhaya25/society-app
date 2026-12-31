@@ -583,8 +583,20 @@ function peopleHere() {
   return peopleNow([...(ME.mainDeceasedAt ? [] : [{ p: main, asked: !!(ME.mainRequestNo || ME.mainRejectedNo || ME.mainNameRejectedNo) }]),
     ...(ME.family || []).filter((p) => !p.deceasedAt).map((p) => ({ p, asked: asked(p) }))].map((x) => { const w = waitFor(x.p, SOC); return { waiting: w.waiting, listed: w.listed, asked: x.asked }; }));
 }
-/** Late: past its due time, kept owing, or what the hold is for (isLate); the joining fee by its own due time. */
-const lateNow = (o) => (o.no === 'REG' ? dueMsOf(o.due) > 0 && dueMsOf(o.due) < Date.now() : isLate(o));
+/** When this member must pay one owed thing: its own due time, or the end of extra time that was kept when the contribution closed. */
+const ownDue = (o) => Math.max(msOf(((ME.arrears || {})[o.no] || {}).extraUntil), dueMsOf(o.due));
+/** Late, on the status card: past its due time, or what the hold is for. One that closed early and is kept owing is not late before that. */
+const lateNow = (o) => { const h = ME.onHold || {}, due = ownDue(o); return (due > 0 && due < Date.now()) || (o.no !== 'REG' && [h.callId].concat(h.also || []).includes(o.no)); };
+/**
+ * Was a contribution not paid by its due time, also when a payment sent after it is being checked now? Then the next hold check puts support on
+ * hold, so the card never says "On". The server's rule (rules.paidInTime): a waiting payment counts only when it reached us before the due time.
+ * Owed again after an undo: any payment being checked keeps support on (rules.arrearsLate).
+ */
+const sentLate = (payments) => owedNow([]).some((o) => {
+  const kept = (ME.arrears || {})[o.no] || {};
+  if (o.no === 'REG' || !lateNow(o) || (kept.undone && !kept.extraUntil)) return false;
+  return owedNow(payments.filter((p) => msOf(p.receivedAt) > 0 && msOf(p.receivedAt) < ownDue(o))).some((x) => x.no === o.no);
+});
 /** A date that is never split over two lines (its time may go to the next one: 320 px with big writing). */
 const oneLine = (s) => String(s).replace(/ (?!\d\d:)/g, '\u00a0');
 /**
@@ -592,7 +604,7 @@ const oneLine = (s) => String(s).replace(/ (?!\d\d:)/g, '\u00a0');
  * what is already in. With extra time an admin gave (2.27.2), the sentence that says so.
  */
 function oweWords(o) {
-  const kept = msOf(((ME.arrears || {})[o.no] || {}).extraUntil), due = Math.max(kept, dueMsOf(o.due)), late = lateNow(o), amount = num(o.amount), when = oneLine(whenDay(due));
+  const kept = msOf(((ME.arrears || {})[o.no] || {}).extraUntil), due = ownDue(o), late = lateNow(o), amount = num(o.amount), when = oneLine(whenDay(due));
   const call = ACCT.calls.find((c) => c.id === o.no), extra = !late && (kept > 0 || (!!call && msOf(((ME.extra || {})[o.no] || {}).until) > callDue(call, msOf)));
   const name = callWho(o.no) || mask(o.person) || o.no, left = daysLeft(due), who = o.no === 'REG' ? t('Joining fee') : t('For the late {name}', { name });
   const [say, ...more] = extra ? [rand(o.amount), t('You have until {when} for the late {name}.', { when, name }).replace('..', '.')]
@@ -649,6 +661,7 @@ function statusNotes(st, hold, w, paused, holdTxt) {
     return [anyOpen ? t('Your family’s support is on hold. Your money paid ahead is enough for what is late. Please do not pay again now: the app uses it within the hour.')
       : t('Your family’s support is on hold. Your money paid ahead is enough for what is late. Please do not pay again: it pays what is late when the next contribution opens.')];
   }
+  if (hold === 'gap' && st.late) return [st.support.say === 'paused' ? '' : paused]; // late again: not "Everything late is paid", and no day
   if (paused || hold === 'unclear' || (hold === 'gap' && st.support.say === 'fee')) return [st.support.say === 'paused' ? '' : paused, holdTxt, soonLine(w)];
   if (hold === 'gap') return [`${t('Thank you for paying')}. ${t('Everything late is paid. This is the last step.')}`, ...wayWords(w).slice(1)]; // the day is in the row
   if (hold) return wayWords(w);
@@ -668,6 +681,7 @@ function statusHead(head, s, w, sup) {
     sent: () => t('Your payment arrived'),
     again: () => sentences(t('Your family is supported again.'))[0],
     from: () => sup.who,
+    paid: () => t('All paid'),
     ok: () => sup.who,
   }[head]();
 }
@@ -678,9 +692,9 @@ function statusHead(head, s, w, sup) {
  * support on hold and when support starts, and says a sent payment arrived (so it is not sent again).
  */
 function homeCard(s) {
-  const w = homeWay(s.payments), hold = !w ? '' : w.credit ? 'credit' : w.kind, sup = supportWords(), people = peopleHere(), p = lastPayment(s.payments);
+  const w = homeWay(s.payments), hold = !w ? '' : w.credit ? 'credit' : w.kind, sup = supportWords(), people = peopleHere(), p = lastPayment(s.payments, msOf);
   const waitLater = !!sup.from && (!w || sup.from > w.from); // a new member's own wait can end after the day support is back from a hold: that day is said too
-  const st = statusCard({ list: ME.status === 'waiting', hold, paused: !s.paused ? '' : s.feeSent ? 'sent' : 'owe', fee: s.fee && !s.paid, owed: s.owed.length, late: s.owed.filter(lateNow).length,
+  const st = statusCard({ list: ME.status === 'waiting', hold, paused: !s.paused ? '' : s.feeSent ? 'sent' : 'owe', fee: s.fee && !s.paid, owed: s.owed.length, late: s.owed.filter(lateNow).length, sentLate: sentLate(s.payments),
     covered: owedNow([]).length > 0, checking: !!p && p.status === 'to-check', listed: s.live > 0, mainWait: !!sup.from, waitLater, people, last: p ? p.status : '',
     back: !paymentNews(s.payments, msOf) && !!backAgain(ME, msOf) }); // 2.80.0: the first week after a hold is over
   const paused = !s.paused ? '' : s.feeSent ? t('Thank you, your joining fee is being checked. Your membership is paused until an admin confirms it.')

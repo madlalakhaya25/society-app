@@ -175,6 +175,10 @@ Every version with what changed, why and the security reviews: `CHANGELOG.md` (n
 
 ## 4. Open items
 
+**A contribution closed before its due time, for the owner to decide (found in the review of 2.123.0, 31 Dec 2026):** a member kept owing it gets no hold
+when that date passes (`rules.js arrearsLate`: only with `extraUntil`, which `closeRun` saves only for extra time or a payment already waiting, or after an undo), while `pledge.js lateItems`
+counts it late from the moment it closes. Which is right: a hold from the due time, or none? The member's card calls it late only after the due time.
+
 **Messages still in the plain box after 2.97.0, by page** (next for the clear stop, if the owner wants; form errors under a box stay plain):
 - Families to pay: paid more than was collected, further payments stopped, letter holder not the claimant, letter changed, no approvers chosen,
   Claude's flags. Support requests: the "Locked" lines, Claude's differences, last try failed, did not agree to reject.
