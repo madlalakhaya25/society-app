@@ -250,7 +250,7 @@ test('run twice: who moved before it stopped does not move again; the rest do', 
 
 test('a helper who gave family B nothing: the moved R5 is a gift of its own, and they can still give what it asks (one tap, a payment, early help)', async () => {
   await world({ onlyA: true });
-  boost(B).month = '2027-01'; // as if family B's help opened in another month
+  boost(B).month = '2099-01'; // as if family B's help opened in another month (never the month this test runs in)
   assert.strictEqual((await move([5, 6, 7])).amount, 15);
   assert.deepStrictEqual([gift(5, B).via, gift(5, B).amount, baseOf(gift(5, B)), gaveAsk(boost(B), 'BP-0005'), given()], ['moved', 5, 0, false, [65, 4, 15, 3]]);
   assert.deepStrictEqual(helperMonths([boost(A), boost(B)], 'BP-0005'), [boost(A).month], 'moved help brings no new bead, and takes none away');
@@ -259,7 +259,7 @@ test('a helper who gave family B nothing: the moved R5 is a gift of its own, and
   await memberBoost(me('BP-0005', { op: 'give', no: B })); // R20 of their money paid ahead was left
   assert.deepStrictEqual([gift(5, B).amount, gift(5, B).via, baseOf(gift(5, B)), given(), member('BP-0005').credit], [20, 'credit', 15, [65, 4, 30, 3], 5]);
   assert.match(await err(memberBoost(me('BP-0005', { op: 'give', no: B }))), /already helped/);
-  assert.deepStrictEqual(helperMonths([boost(A), boost(B)], 'BP-0005'), [boost(A).month, '2027-01'].sort());
+  assert.deepStrictEqual(helperMonths([boost(A), boost(B)], 'BP-0005'), [boost(A).month, '2099-01'].sort());
   // With a payment.
   const slip = { type: 'image/png', data: Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.from('made-up slip move')]).toString('base64'), name: 's.png' };
   const { payNo } = await submitPayment(me('BP-0006', { rid: 'rid-made-up-move-0001', amount: 15, paidOn: new Date(Date.now() + 2 * 36e5).toISOString().slice(0, 10), method: 'EFT', file: slip, boost: B }));
