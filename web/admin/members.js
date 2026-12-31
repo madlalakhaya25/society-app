@@ -88,9 +88,10 @@ export function findView(q) {
     ${f ? `<div class="fmeta"><p class="muted" id="fsum" aria-live="polite"></p>${csv}</div>` : ''}
     <div id="fres"></div>${two ? `</div>${paneHtml('fpane', '<p class="muted bshint">Choose a member on the left to see them here.</p>')}</div>` : ''}</section>`);
   S.cur = 'find';
+  const res = $('fres'), gone = () => !res.isConnected; // another list or page was opened: a late answer draws nothing in it
   let seq = 0, timer = 0, sum = null;
   summaryNow().then((s) => {
-    sum = s; if (!$('fsum') || f) return;
+    sum = s; if (gone() || !$('fsum') || f) return;
     const c = findCounts(s);
     FILTERS.forEach(([k]) => { const b = $('fc-' + k); if (!b) return; b.textContent = c[k]; $('fl-' + k).textContent = doorLine(k, s); b.closest('.fdoor').classList.toggle('zero', !c[k]); });
     $('fsum').textContent = sumLine(s, '');
@@ -106,15 +107,16 @@ export function findView(q) {
     return kind ? `<div class="mbrow">${item}${!e.sent && !e.dm && wa(e.c, '') ? `<a class="mini alt" href="${esc(wa(e.c, remindMsg(kind, e)))}" target="_blank" rel="noopener" aria-label="Remind ${name}">Remind</a>` : ''}</div>` : item;
   };
   const go = async () => {
+    if (gone()) return;
     const s = $('fq').value.trim(), mine = ++seq;
     if ($('fhome')) $('fhome').hidden = s.length > 1;
     if (s.length < 2 && !f) { $('fres').innerHTML = ''; return; } // the rows of Who Needs Something are there instead
     let r;
-    try { r = await roster('find', { q: s, filter: f }); } catch (e) { if (mine === seq) readFailed($('fres'), e, go, { sure: true }); return; }
-    if (mine !== seq || !$('fres')) return; // a newer search is on its way
+    try { r = await roster('find', { q: s, filter: f }); } catch (e) { if (mine === seq && !gone()) readFailed(res, e, go, { sure: true }); return; }
+    if (mine !== seq || gone()) return; // a newer search is on its way
     const shown = r.list, cut = r.total > shown.length, first = cut ? ` The first ${shown.length} are shown.` : '';
     // A chosen list says what it is; a search, how many there are.
-    const count = `${r.total} member${r.total === 1 ? '' : 's'}${first && '.' + first}`, put = () => { if (mine === seq && $('fsum') && f) $('fsum').textContent = s.length < 2 && sum ? sumLine(sum, f, r.total) + first : count; };
+    const count = `${r.total} member${r.total === 1 ? '' : 's'}${first && '.' + first}`, put = () => { if (mine === seq && !gone() && $('fsum') && f) $('fsum').textContent = s.length < 2 && sum ? sumLine(sum, f, r.total) + first : count; };
     put(); if (f && !sum) summaryNow().then((x) => { sum = x; put(); }, () => {});
     if (f && $('f-csv')) $('f-csv').hidden = !shown.length;
     const box = (list) => `<div class="flist">${list.map(rowOf).join('')}</div>`;
@@ -314,6 +316,7 @@ export async function memberView(bp) {
   const wasTab = ((S.was || {}).page || {}).mtab || (DRAWN && DRAWN.bp === bp && DRAWN.n === S.navN ? DRAWN.tab() : ''); // by Back, or drawn again
   memberIn(plain(loading()));
   busy(true);
+  const wait = $('app').querySelector('.mpage'); // gone when another page or member was opened meanwhile
   let m, pays = [], reqs = [], waitAdds = 0, loadErr = '', failed = null;
   const here = stillHere();
   try {
@@ -323,7 +326,7 @@ export async function memberView(bp) {
     const [r, ap, p] = await Promise.all(qs); reqs = r.docs.map((d) => d.data()); pays = p ? p.docs.map((d) => d.data()) : [];
     waitAdds = ap.docs.map((d) => d.data()).filter((a) => a.status === 'waiting' && a.kind === 'add').length; // waiting additions count as taken, as the server counts them
   } catch (e) { failed = e; loadErr = e.message || 'Something went wrong.'; } finally { busy(false); }
-  if (panes() && !here()) return; // 2.98.0: another member was tapped in the list beside it meanwhile
+  if (!wait.isConnected) return; // 2.98.0: another member was tapped in the list beside it meanwhile; 2.124.0: or Back, on a phone too
   if (loadErr && !m) {
     memberIn(plain('<div id="mfail"></div>'));
     readFailed($('mfail'), failed, () => memberView(bp));
@@ -350,7 +353,10 @@ export async function memberView(bp) {
   let tab = tabs.some((t) => t[0] === wasTab) ? wasTab : refundOpen ? 'more' : tabs[0][0];
   const lost = failed ? '<p class="msg warn">This could not load. Open the member again.</p>' : ''; // never "none" when it was not read
   const rowIn = (r) => `<span class="lb">${r.label}</span><p class="ln${r.tone === 'bad' ? ' red' : ''}"><b${r.label === 'Contributions' ? ' id="m-owes"' : ''}>${esc(r.value)}</b>${r.small ? `<small>${esc(r.small)}</small>` : ''}</p>${r.failed ? '<button class="mini alt" type="button" id="m-owes-go">Try Again</button>' : ''}`;
-  const rowLi = (r, id) => (!r ? '' : `<li class="${r.tone}" id="${id}">${beadSign(r.sign)}<div${id === 'mr-c' ? ' aria-live="polite"' : ''}>${rowIn(r)}</div></li>`);
+  // The rows of the name card, now and when the server has said what they owe (full admins, active members); drawn again only when changed.
+  const rowsOf = (info) => ({ 'mr-m': memberRow(m), 'mr-c': full() && active ? contribRow(m, info) : null, 'mr-s': supportRow(m, S.soc, { pays, sees: full(), info }), 'mr-f': feeRow(m, S.soc, { pays, info }) });
+  let rows = rowsOf(undefined);
+  const rowLi = (id) => { const r = rows[id]; return !r ? '' : `<li class="${r.tone}" id="${id}">${beadSign(r.sign)}<div${id === 'mr-c' || id === 'mr-s' ? ' aria-live="polite"' : ''}>${rowIn(r)}</div></li>`; };
   const tel = String(m.cell || '').replace(/[^\d+]/g, ''), greet = wa(m.cell, `Sawubona ${first(m.name)}. `);
   const acts = [m.status !== 'left' ? `<button type="button" class="p fin" id="rec-go" aria-expanded="false" aria-controls="rec-fold">${icon('coins')}Record Payment</button>` : '',
     ...(gone ? [] : [greet ? `<a href="${esc(greet)}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(first(m.name))}">${icon('chat')}WhatsApp</a>` : '', tel ? `<a href="tel:${esc(tel)}" aria-label="Phone ${esc(first(m.name))}">${icon('phone')}Phone</a>` : ''])].filter(Boolean).join('');
@@ -358,7 +364,7 @@ export async function memberView(bp) {
   const kin = kinCard(m), kinNow = gone || !m.popia, folds = full() || !!holdsFold(m) || (!!kin && !kinNow);
   memberIn(`<section class="mpage" data-mbp="${esc(bp)}">${backFind()}
     <div class="scard idc"><div class="sc-h"><h1>${esc(nameCase(`${m.name || ''} ${m.surname || ''}`))}</h1><p class="idn"><span>${esc(m.bp)}</span>${m.cell ? `<span>${esc(cellWords(m.cell))}</span>` : ''}</p></div><div class="beadline" aria-hidden="true"></div>
-      <ul class="sc-r" role="list">${rowLi(memberRow(m), 'mr-m')}${full() && active ? rowLi(contribRow(m, undefined), 'mr-c') : ''}${rowLi(supportRow(m, S.soc, { pays }), 'mr-s')}${rowLi(feeRow(m, S.soc, { pays }), 'mr-f')}</ul></div>
+      <ul class="sc-r" role="list">${['mr-m', 'mr-c', 'mr-s', 'mr-f'].map(rowLi).join('')}</ul></div>
     ${full() && m.onHold ? clueSlot(bp) : ''}${kinNow ? kin : ''}
     ${full() && m.status === 'waiting' ? '<button class="btn" type="button" id="act-go">Move onto the Main List</button>' : ''}
     ${acts ? `<div class="act3">${acts}</div>` : ''}
@@ -416,21 +422,27 @@ export async function memberView(bp) {
     const b = $('mt-' + k); b.onclick = () => openTab(k);
     b.onkeydown = (ev) => { const to = { ArrowRight: i + 1, ArrowLeft: i - 1 + tabs.length, Home: 0, End: tabs.length - 1 }[ev.key]; if (to != null) { ev.preventDefault(); openTab(tabs[to % tabs.length][0], true); } };
   });
-  const again = () => memberView(bp);
+  // 2.124.0: an answer or a save that ends after another member or page was opened never draws this one over it, or in it.
+  const page = $('app').querySelector('.mpage'), mine = (id) => page.querySelector('#' + id), again = () => { if (page.isConnected) memberView(bp); };
   const famOp = (op, personId, extra, msg) => run('adminFamily', { bp, op, personId, ...extra }, 'Saving…').then((r) => { toast(r && r.second ? r.note : msg, r && r.second ? 'sent' : 'done'); again(); }, (e) => toast(e)); // r.second: a protected name, for a second full admin (2.17.0)
   if (m.onHold) paintClues($('app')); // 2.106.0: Check first, a bank line or an undone payment (full admins)
-  kinWire(m, () => memberView(bp));
-  leftWire(m, () => memberView(bp));
-  memberMore(bp, m, $('m-more'), (n) => { if (n && $('md-more')) $('md-more').hidden = false; }).catch(() => {}); // 2.26.0: Paid by, Claude's warnings and Extra time (full admins, loaded after the page)
-  // 2.32.0: what they owe now (full admins, active members; the same answer as Record a payment). Until it is here the row says Checking.
-  const put = (id, r) => { const li = $(id); if (!li || !li.isConnected) return; li.className = r.tone; li.querySelector('.bsign').outerHTML = beadSign(r.sign); li.lastElementChild.innerHTML = rowIn(r); };
+  kinWire(m, again);
+  leftWire(m, again);
+  memberMore(bp, m, $('m-more'), (n) => { mine('md-more').hidden = !(n || refundOpen || !pOk || !rOk); }).catch(() => {}); // 2.26.0: Paid by, Claude's warnings and Extra time (full admins, loaded after the page)
+  // 2.32.0: what they owe now (full admins, active members; the same answer as Record a payment). Until it is here the rows say Checking.
   const contrib = (info) => {
-    const c = contribRow(m, info); put('mr-c', c);
-    if (c.late) put('mr-s', supportRow(m, S.soc, { pays, owedLate: true })); // late, and the hold check has not run yet: never a plain "On"
-    if ($('m-owes-go')) $('m-owes-go').onclick = () => { contrib(undefined); askOwed(); };
+    if (!page.isConnected) return;
+    const was = rows; rows = rowsOf(info);
+    for (const [id, r] of Object.entries(rows)) {
+      const li = mine(id); if (!li || JSON.stringify(r) === JSON.stringify(was[id])) continue;
+      const box = li.lastElementChild, held = box.contains(document.activeElement);
+      li.className = r.tone; li.querySelector('.bsign').outerHTML = beadSign(r.sign); box.innerHTML = rowIn(r);
+      if (held) { box.tabIndex = -1; (mine('m-owes-go') || box).focus({ preventScroll: true }); } // Try Again was tapped: the focus stays in this row
+    }
+    if (mine('m-owes-go')) mine('m-owes-go').onclick = () => { contrib(undefined); askOwed(); };
   };
-  const card = $('mr-c'), askOwed = () => run('adminOwed', { bp }, false).then((r) => { if ($('mr-c') === card) contrib(r); }, () => { if ($('mr-c') === card) contrib(null); });
-  if (card) askOwed();
+  const askOwed = () => run('adminOwed', { bp }, false).then(contrib, () => contrib(null));
+  if (rows['mr-c']) askOwed();
   const famAll = $('fam-all'); if (famAll) famAll.onclick = () => { $('app').querySelectorAll('.frow.hide').forEach((r) => r.classList.remove('hide')); famAll.remove(); };
   $('app').querySelectorAll('[data-person]').forEach((b) => { b.onclick = async () => {
     const p = fam.find((x) => x.id === b.dataset.person); if (!p) return;
@@ -455,7 +467,7 @@ export async function memberView(bp) {
   }; });
   // 2.83.0: Top up this payment (topup.js): a different full admin confirms the top-up. 2.93.0: one "Put the amount right" (amountright.js):
   // less in the bank sets it to the bank line's amount, more is a top-up; a different full admin confirms either.
-  $('app').querySelectorAll('[data-topup]').forEach((b) => { b.onclick = () => amountRightAsk(b.dataset.topup, () => memberView(bp)); });
+  $('app').querySelectorAll('[data-topup]').forEach((b) => { b.onclick = () => amountRightAsk(b.dataset.topup, again); });
   $('app').querySelectorAll('[data-putback]').forEach((b) => { b.onclick = async () => {
     const r = await askText('Put this person back on the list', { label: 'Why? (kept on record; a different full admin approves it)', reasons: 'putBack', ok: 'Send for approval' });
     if (r) famOp('putback', b.dataset.putback, { reason: r }, 'Sent for approval');
@@ -491,7 +503,11 @@ export async function memberView(bp) {
   // 2.124.0: Record Payment (under the name card) opens the form, and closing the form puts it away.
   const recOpen = () => { if (!rf) return; rf.hidden = false; rf.open = true; rf.scrollIntoView({ behavior: 'smooth', block: 'start' }); rf.querySelector('summary').focus({ preventScroll: true }); };
   if ($('rec-go')) $('rec-go').onclick = () => { if (rf.open) rf.open = false; else recOpen(); };
-  if (rf) rf.ontoggle = () => { rf.hidden = !rf.open; $('rec-go').setAttribute('aria-expanded', String(rf.open)); if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`, 'sent'); setTimeout(again, 1500); } }, recDeps); } };
+  if (rf) rf.ontoggle = () => {
+    // Closed from the form itself: the focus goes back to the button that opened it, not to the top of the page.
+    if (!rf.open && page.isConnected && (rf.contains(document.activeElement) || document.activeElement === document.body)) $('rec-go').focus();
+    rf.hidden = !rf.open; $('rec-go').setAttribute('aria-expanded', String(rf.open)); if (rf.open && !rf.dataset.on) { rf.dataset.on = '1'; recordForm($('rec-box'), { bp, save: (d) => run('adminRecordCash', d, 'Saving…'), done: (r) => { toast(`${r.payNo} saved. Another admin (not you) confirms it.`, 'sent'); setTimeout(again, 1500); } }, recDeps); }
+  };
   /* Credit (correct): taking credit off only. Money that came in is recorded as a payment (the button opens Record a payment). */
   const crHave = Number(m.credit || 0);
   $('cr-go').disabled = crHave < 1;
@@ -523,19 +539,20 @@ export async function memberView(bp) {
     if (!$('rd-d').value) return toast('Type the date of death.', 'hint');
     if (!f) return toast('Add the death certificate.', 'hint');
     if (!$('rd-ok').checked) return toast('Tick the box to confirm.', 'hint');
+    const d = { bp, personId: $('rd-p').value, dateOfDeath: $('rd-d').value, claimant: $('rd-c').value, claimantCell: $('rd-cc').value, consent: true }; // as it is now, before the picture is made ready
     let file; try { file = await fileForUpload(f); } catch (e) { return toast(e); }
-    run('adminReportDeath', { bp, personId: $('rd-p').value, dateOfDeath: $('rd-d').value, claimant: $('rd-c').value, claimantCell: $('rd-cc').value, consent: true, file }, 'Sending…')
+    run('adminReportDeath', { ...d, file }, 'Sending…')
       .then((r) => { toast(`${r.requestNo} received for ${nameCase(r.person)}. It is now under To do, in Support.`, 'done'); again(); }, (e) => toast(e));
   };
   // 2.29.0: the one way to give a member a new secret code: they choose it with this link. It goes to the number on file.
   if ($('pl-fold')) payLinkWire(m);
-  $('ln-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { $('ln-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy($('ln-out')); }, (e) => toast(e)));
+  $('ln-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'link' }, 'Making a link…').then((r) => { mine('ln-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy(mine('ln-out')); }, (e) => toast(e)));
   if ($('ac-go')) {
     $('ac-d').value = new Date().toISOString().slice(0, 10);
     $('ac-go').onclick = () => { if (!$('ac-h').value) return toast('Choose how they accepted.', 'hint'); run('adminMember', { bp, op: 'accepted', data: { how: $('ac-h').value, on: $('ac-d').value } }, 'Saving…').then(() => { toast('Acceptance recorded', 'done'); again(); }, (e) => toast(e)); };
   }
   if ($('al-go')) $('al-go').onclick = (ev) => twoStep(ev.target, () => run('adminAllowFamily', { bp }, 'Saving…').then((r) => {
-    $('al-out').innerHTML = `<p class="msg ok">Open until ${esc(fmtDate(r.until))}.</p>${r.wa ? `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Tell them on WhatsApp</a>` : ''}`;
+    mine('al-out').innerHTML = `<p class="msg ok">Open until ${esc(fmtDate(r.until))}.</p>${r.wa ? `<a class="btn wa" href="${esc(r.wa)}" target="_blank" rel="noopener">Tell them on WhatsApp</a>` : ''}`;
   }, (e) => toast(e)));
   if ($('act-go')) $('act-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'activate' }, 'Saving…').then(() => { toast('Moved onto the main list', 'done'); again(); }, (e) => toast(e)));
   if ($('bk-go')) $('bk-go').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp, op: 'back', data: { reason: $('bk-r').value } }, 'Saving…').then((r) => {
@@ -708,16 +725,16 @@ function refundHtml(m) {
  * now is asked when the fold opens; Make sends a new one (the old one stops), Stop takes it away at once. Both are in the activity log.
  */
 function payLinkWire(m) {
-  const now = $('pl-now'), bp = m.bp;
+  const now = $('pl-now'), out = $('pl-out'), fold = $('pl-fold'), bp = m.bp; // this member's own, also when the answer is late
   const say = (l) => { now.textContent = l && l.until > Date.now() ? `A link works until ${fmtDate(new Date(l.until))}.` : 'No link works now.'; };
-  $('pl-fold').addEventListener('toggle', () => { if ($('pl-fold').open) run('adminPayLink', { op: 'status', bp }, false).then(say, () => {}); });
+  fold.addEventListener('toggle', () => { if (fold.open) run('adminPayLink', { op: 'status', bp }, false).then(say, () => {}); });
   $('pl-go').onclick = () => run('adminPayLink', { op: 'make', bp }, 'Making a link…').then((l) => {
     S.payLinks[bp] = l; say(l);
     const text = payLinkMsg(S.soc, { n: m.name, bp }, l);
-    $('pl-out').innerHTML = linkOut({ wa: wa(m.cell, text), text }); wireCopy($('pl-out'));
+    out.innerHTML = linkOut({ wa: wa(m.cell, text), text }); wireCopy(out);
   }, (e) => toast(e));
   $('pl-stop').onclick = (ev) => twoStep(ev.target, () => run('adminPayLink', { op: 'stop', bp }, 'Saving…').then((r) => {
-    delete S.payLinks[bp]; say(null); $('pl-out').innerHTML = '';
+    delete S.payLinks[bp]; say(null); out.innerHTML = '';
     toast(r.stopped ? 'Stopped: their pay link does not work any more.' : 'They had no pay link that works.', r.stopped ? 'done' : 'hint');
   }, (e) => toast(e)));
 }

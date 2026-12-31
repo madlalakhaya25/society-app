@@ -26,10 +26,11 @@ export function kinCard(m) {
 /** Wire the card. again: draw the member page again. */
 export function kinWire(m, again) {
   const err = (e) => toast(e);
-  if ($('kin-link')) $('kin-link').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp: m.bp, op: 'link' }, 'Making a link…').then((r) => { $('kin-out').innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy($('kin-out')); }, err));
+  const out = $('kin-out'); // this member's own, also when the answer is late
+  if ($('kin-link')) $('kin-link').onclick = (ev) => twoStep(ev.target, () => run('adminMember', { bp: m.bp, op: 'link' }, 'Making a link…').then((r) => { out.innerHTML = linkOut({ wa: r.wa, text: r.text }); wireCopy(out); }, err));
   if ($('kin-undo')) $('kin-undo').onclick = () => pageCheck([['kin-u', 'reason', 'Choose why, or type it.']]) && run('adminKin', { op: 'undo', bp: m.bp, reason: $('kin-u').value }, 'Sending…').then((r) => { sentToSecond(r); again(); }, err);
   const box = $('kin-box');
-  const see = () => run('adminKin', { op: 'see', bp: m.bp }, false).then((r) => { if ($('kin-box') === box) paint(box, m, r, again); }, (e) => readFailed(box, e, see));
+  const see = () => run('adminKin', { op: 'see', bp: m.bp }, false).then((r) => { if (box.isConnected) paint(box, m, r, again); }, (e) => { if (box.isConnected) readFailed(box, e, see); });
   if (box) see();
 }
 

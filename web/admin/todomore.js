@@ -103,9 +103,9 @@ export async function loadFlags(force = false, dismissed = false) {
 
 /**
  * Show the flags for a place in el (added at its end; never replaces what is there), with their Dismiss buttons. Full admins only;
- * a list that could not be read shows nothing (flags are warnings, never in the way of the work).
+ * a list that could not be read shows nothing (flags are warnings, never in the way of the work). after: called when one was dismissed.
  */
-export async function flagsInto(el, { place = '', bp = '', title, dismissed = false } = {}) {
+export async function flagsInto(el, { place = '', bp = '', title, dismissed = false, after = () => {} } = {}) {
   if (!el || !full()) return;
   let list;
   try { list = await loadFlags(false, dismissed); } catch (e) { return; }
@@ -118,9 +118,9 @@ export async function flagsInto(el, { place = '', bp = '', title, dismissed = fa
   box.className = 'cfbox';
   box.innerHTML = html;
   el.appendChild(box);
-  box.querySelectorAll('[data-cfdismiss]').forEach((b) => { b.onclick = () => dismiss(b.dataset.cfdismiss, box); });
+  box.querySelectorAll('[data-cfdismiss]').forEach((b) => { b.onclick = () => dismiss(b.dataset.cfdismiss, box, after); });
 }
-async function dismiss(id, box) {
+async function dismiss(id, box, after) {
   const why = await askText(`Dismiss ${id}?`, { label: 'Why? (kept in the activity log)', ok: 'Dismiss', required: true });
   if (why === null) return;
   try {
@@ -128,7 +128,7 @@ async function dismiss(id, box) {
     S.cflags = null; S.cflagsAll = null;
     const card = box.querySelector(`[data-flag="${id}"]`);
     if (card) card.outerHTML = `<p class="msg ok">${esc(id)} dismissed. It is kept in the activity log.</p>`;
-    toast(`${id} dismissed.`, 'done');
+    toast(`${id} dismissed.`, 'done'); after();
   } catch (e) { toast(e); }
 }
 
@@ -136,7 +136,9 @@ async function dismiss(id, box) {
 
 /**
  * The member page's new parts: "Paid by" (the payer register), Claude's warnings about the member and extra time on an open contribution.
- * 2.124.0: the warnings are at the top of More (#m-warn). warned(n): how many there are, so the tab can be marked.
+ * 2.124.0: the warnings are at the top of More (#m-warn). warned(n): how many are open now, so the tab can be marked; also after a dismiss.
+ * On a laptop another member can be opened beside the list before the answers are here: then nothing is drawn, and every place is looked up in
+ * this member's own page (box's section), never on the whole page, where the same names are the other member's.
  */
 export async function memberMore(bp, m, box, warned = () => {}) {
   if (!full() || !box) return;
@@ -144,6 +146,8 @@ export async function memberMore(bp, m, box, warned = () => {}) {
     run('adminPayers', { bp }, false).catch(() => null), run('adminFlags', { bp }, false).catch(() => null), run('adminExtraTime', { op: 'list', bp }, false).catch(() => null),
     getDocs(query(collection(db, sp() + '/calls'), where('open', '==', true))).then((r) => r.docs.map((d) => ({ id: d.id, ...d.data() })), () => []),
   ]);
+  if (!box.isConnected) return; // another member, or another page, meanwhile
+  const page = box.closest('[data-mbp]'), at = (id) => page.querySelector('#' + id);
   const paidBy = payers ? payers.payers : [], waitingLinks = payers ? payers.items || payers.suggestions : []; // 2.36.0: payers to check
   const fl = flags ? flags.flags : [];
   const owe = calls.filter((c) => m.status === 'active' && !(m.calls || {})[c.id]).sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -151,7 +155,7 @@ export async function memberMore(bp, m, box, warned = () => {}) {
   const given = Object.entries(m.extra || {});
   box.innerHTML = `<h2 class="fsec">Paid By</h2><div class="card">${paidBy.length ? paidBy.map((p) => `<div class="urow"><span><b>${esc(p.label)}</b> (${esc(p.id)})<br><span class="muted">Pays for ${esc(p.pays.join(', '))}${p.recent.length ? `. Last: ${esc(p.recent.map((x) => `${x.no} ${R(x.amount)}`).join(', '))}` : ''}</span></span></div>`).join('') : '<p class="muted">No payer in the register yet.</p>'}
       ${waitingLinks.length ? `<p class="muted">${waitingLinks.length} ${waitingLinks.length === 1 ? 'payer waits' : 'payers wait'} to be checked in Approvals, Confirm with one tap (Who pays for whom).</p>` : ''}<button class="btn alt" type="button" data-go="payers">Payers</button></div>`;
-  const wb = $('m-warn') || box, warns = `${fl.length ? `<h2 class="fsec">Warnings from Claude (${fl.length})</h2><div class="card">${fl.map((f) => `<p>${esc(flagLine(f, bp))}${flagSaidRead(f) ? `<br><span class="muted">${esc(flagSaidRead(f))}</span>` : ''}</p>`).join('')}<p class="muted">For admins only, to read. A warning stops nothing and decides nothing.</p></div>` : ''}`;
+  const wb = at('m-warn') || box, warns = `${fl.length ? `<h2 class="fsec">Warnings from Claude (${fl.length})</h2><div class="card">${fl.map((f) => `<p>${esc(flagLine(f, bp))}${flagSaidRead(f) ? `<br><span class="muted">${esc(flagSaidRead(f))}</span>` : ''}</p>`).join('')}<p class="muted">For admins only, to read. A warning stops nothing and decides nothing.</p></div>` : ''}`;
   if (wb === box) wb.insertAdjacentHTML('beforeend', warns); else wb.innerHTML = warns;
   const extra = `<details class="card fold"><summary><h2>Extra Time${given.length ? ` <span class="muted">(${given.length})</span>` : ''}</h2></summary>
       ${given.map(([id, x]) => `<p class="msg ok">${esc(id)}: no hold until ${esc(fmtWhen(x.until))} (${x.days} ${x.days === 1 ? 'day' : 'days'}, ${esc(x.reason || '')}; asked by ${esc(x.askedBy || '')}, given by ${esc(x.givenBy || '')}).</p>`).join('')}
@@ -164,12 +168,13 @@ export async function memberMore(bp, m, box, warned = () => {}) {
           : `<p class="muted">${m.onHold ? 'On hold: extra time is only before the due time.' : 'Nothing open to pay.'}</p>`}
     </details>`;
   // 2.91.2: extra time is in the More tab (members.js #m-extra); without that box it stays here, as before.
-  const xb = $('m-extra');
+  const xb = at('m-extra');
   if (xb) xb.innerHTML = extra; else box.insertAdjacentHTML('beforeend', extra);
-  flagsInto(wb, { bp }).then(() => warned(fl.length + wb.querySelectorAll('.cfbox').length), () => warned(fl.length)); // 2.84.2: every open flag Claude left about this member, with Dismiss
-  const go = $('xt-go');
+  const count = () => { if (box.isConnected) warned(fl.length + wb.querySelectorAll('[data-flag]').length); }; // a dismissed one is a line without data-flag
+  flagsInto(wb, { bp, after: count }).then(count, count); // 2.84.2: every open flag Claude left about this member, with Dismiss
+  const go = at('xt-go');
   // 2.56.1: the reason is checked here first (the server asks for a few words), with the words under the box.
-  if (go) go.onclick = () => pageCheck([['xt-r', 'letters:5', 'Choose why, or type it in a few words.']]) && run('adminExtraTime', { op: 'ask', bp, callId: $('xt-c').value, days: Number($('xt-d').value), reason: $('xt-r').value }, 'Saving…')
-    .then((r) => { toast(`Extra time given: no hold for it until ${fmtWhen(r.until)}.`, 'done'); memberMore(bp, m, box); }, (e) => toast(e));
+  if (go) go.onclick = () => pageCheck([['xt-r', 'letters:5', 'Choose why, or type it in a few words.']]) && run('adminExtraTime', { op: 'ask', bp, callId: at('xt-c').value, days: Number(at('xt-d').value), reason: at('xt-r').value }, 'Saving…')
+    .then((r) => { toast(`Extra time given: no hold for it until ${fmtWhen(r.until)}.`, 'done'); if (box.isConnected) memberMore(bp, m, box, warned); }, (e) => toast(e));
 }
 
