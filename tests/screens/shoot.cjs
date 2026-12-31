@@ -97,10 +97,11 @@ function audit() {
       for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) { const q = p.getBoundingClientRect(); o.top = Math.max(o.top, q.top); o.bottom = Math.min(o.bottom, q.bottom); }
       return o; };
     const rects = els.map(seenBox);
+    const OVER = '#ask,#lb,dialog:modal'; // 2.125.0: also a <dialog> opened over the page (one person on My Family): nothing behind it can be tapped
     let found = 0;
     for (let i = 0; i < els.length && found < 3; i++) for (let j = i + 1; j < els.length && found < 3; j++) {
       if (els[i].contains(els[j]) || els[j].contains(els[i])) continue;
-      if ((els[i].closest('#ask,#lb') || null) !== (els[j].closest('#ask,#lb') || null)) continue; // a pop-up sheet sits over the page by design
+      if (els[i].closest(OVER) !== els[j].closest(OVER)) continue; // a pop-up sheet sits over the page by design; two things inside one still may not overlap
       const A = rects[i], B = rects[j];
       const w = Math.min(A.right, B.right) - Math.max(A.left, B.left), h = Math.min(A.bottom, B.bottom) - Math.max(A.top, B.top);
       if (w > 4 && h > 4) { wide.push('overlap: ' + label(els[i]) + ' with ' + label(els[j])); found++; }

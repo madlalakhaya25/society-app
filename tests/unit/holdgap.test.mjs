@@ -225,7 +225,8 @@ test('caught at reporting: the request carries the Hold clash at once, admins on
   await adminDecidePayment(as(A, { no: 'P-0900', decision: 'confirmed' }));
   const r = await report('2026-12-14');
   const x = requests().find((q) => q.no === r.requestNo);
-  assert.deepStrictEqual(x.holdClash.lines, ['SUPPORT WAS ON HOLD on the date of death, or the hold ended less than 72 hours before the death (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
+  // A day in another year is written with its year, so from 2027 on the line has it.
+  assert.deepStrictEqual(x.holdClash.lines.map((l) => l.replace(/ Dec 2026/g, ' Dec')), ['SUPPORT WAS ON HOLD on the date of death, or the hold ended less than 72 hours before the death (L-0003: on hold 12 Dec to 16 Dec 09:08)']);
   assert.strictEqual(x.status, 'pending');
   assert.deepStrictEqual(x.holds.map((h) => [h.callId, h.until.getTime()]), [['L-0003', PAID.getTime()]], 'the holds for the card');
   assert.ok(logs().some((l) => l.action === 'Hold clash at reporting' && l.admin === 'System (hold check)' && l.details.startsWith(`${r.requestNo} BP-0901 Pretend Relative (died 2026-12-14): SUPPORT WAS ON HOLD`)));
