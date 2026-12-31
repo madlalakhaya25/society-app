@@ -251,3 +251,20 @@ export function stopNews(me, seen, msOf, now = Date.now()) {
   const done = String(seen || '').split(' ');
   return ((me && me.callStops) || []).filter((x) => x && /^L-\d+$/.test(x.callId) && Number(x.amount) > 0 && !done.includes(x.callId) && now - msOf(x.at) < STOP_NEWS_DAYS * 864e5).pop() || null;
 }
+
+/** 2.122.2: good news on Home (a payment confirmed, help given) goes a day after this phone first showed it, and is never first shown after a week. */
+export const NEWS_FOR = 864e5, NEWS_LATEST = 7 * 864e5;
+/**
+ * 2.122.2 (the owner, 31 Dec 2026: the thank-you after a payment or help "stays for far too long", and members took it for something
+ * new). raw: what this phone keeps, { key: when it was first shown }; key: the news, with what it says (more given back is new news);
+ * at: when it happened (ms; 0: not known). Returns { show, raw }: raw is what to keep now, with anything older than 200 days dropped (help can run for 120).
+ */
+export function newsShown(raw, key, at, now = Date.now()) {
+  let kept = {};
+  try { const k = JSON.parse(raw || '{}'); if (k && typeof k === 'object' && !Array.isArray(k)) kept = k; } catch { /* damaged: start again */ }
+  const first = Number(kept[key]) || 0;
+  if (first) return { show: now - first < NEWS_FOR, raw };
+  if (at && now - at >= NEWS_LATEST) return { show: false, raw };
+  const left = Object.fromEntries(Object.entries(kept).filter(([, v]) => now - Number(v) < 200 * 864e5));
+  return { show: true, raw: JSON.stringify({ ...left, [key]: now }) };
+}

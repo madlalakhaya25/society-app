@@ -600,7 +600,10 @@ export function mineOf(b, bp, now = Date.now()) {
   const g = (b.gifts || {})[bp];
   if (!g || !(c2(g.amount) > 0)) return null; // 2.118.0: R0: all of it was moved to another family
   if (b.done && now - ms(b.done.at) > SHOW_DAYS * DAY) return null;
-  return { no: b.no, person: shortName(b.person), gave: c2(g.amount), back: c2((b.back || {})[bp] || 0), state: b.done && ['off', 'back'].includes(b.done.kind) ? b.done.kind : 'giving' };
+  const back = c2((b.back || {})[bp] || 0), ended = b.done && ['off', 'back'].includes(b.done.kind);
+  // 2.122.2: at (ms): when this was news, so Home does not thank for old help again. 0 once part came back: that day is not kept.
+  const at = ended ? ms(b.done.at) : back > 0 ? 0 : Math.max(0, ...[g, ...(g.extra || [])].map((x) => ms(x.at) || 0));
+  return { no: b.no, person: shortName(b.person), gave: c2(g.amount), back, state: ended ? b.done.kind : 'giving', at };
 }
 
 /**
