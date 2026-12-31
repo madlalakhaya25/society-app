@@ -94,7 +94,7 @@ export function supportRow(m, soc, { now = Date.now(), pays = [], sees = false, 
     return say('Not On Yet', 'wait', 'clock', 'It starts when an admin confirms the joining fee.');
   }
   const c = sees ? contribRow(m, info, now) : null;
-  if (c && c.late) return say('At Risk', 'owe', 'warn', 'A contribution was not paid in time. The next check puts support on hold.');
+  if (c && c.late) return say('At Risk', 'owe', 'warn', 'A contribution was not paid in time. The next check can put support on hold.');
   const s = supported(m, soc, now), gap = gapBack(m, now);
   if (gap) return say('Not Back Yet', 'wait', 'clock', `Back from ${day(!s.on && s.from > gap ? s.from : gap)}, ${GAP_HOURS} hours after the hold ended.`);
   const fam = (m.family || []).filter((p) => !p.deceasedAt).length;
