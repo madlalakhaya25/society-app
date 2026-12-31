@@ -1432,7 +1432,7 @@ function arrearsLate(member, now, { waiting = [], openCalls = [], society = {} }
 /**
  * 2.124.0: the contribution the next hold check would put this member on hold for now, or '' (also when on hold already). The check's own
  * two rules in its order (adminmembers applyHolds): what they were kept owing, then the open contributions. waiting: their payments that wait
- * for a check: one sent after the due time does not keep them off hold. For the member page (adminOwed); it changes nothing.
+ * for a check: one sent after the due time does not keep them off hold. Money paid ahead that covers it is not counted here (applyHolds uses it first), so this errs on the careful side. For the member page (adminOwed); it changes nothing.
  */
 function holdNext(member, openCalls, now, { society = {}, waiting = [] } = {}) {
   if (!member || member.onHold) return '';
