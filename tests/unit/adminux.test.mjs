@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { memDb } from './memdb.mjs';
+import { yr } from './year.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { adminDecideApproval } from '../../supabase/functions/api/lib/adminfamily.js';
 import * as ux from '../../web/admin/adminux.js';
@@ -205,11 +206,11 @@ test('items 7, 16, 18 and the money check row: amounts with a comma, readable da
   assert.ok(!/on \$\{esc\(x\.paidAt\)\}/.test(src('alerts.js')));
   assert.match(src('checklines.js'), /at = fmtWhen\(c\.at\) \|\| fmtDate\(c\.day\) \|\| c\.day/); // 2.103.0: with the time, still a readable date
   const now = Date.parse('2026-12-19T10:00:00+02:00');
-  assert.match(dueLine({ due: '2026-12-21' }, now), /^ Please pay by \w{3}, 21 Dec\.$/);
-  assert.match(dueLine({ due: '2026-12-15' }, now), /^ It was due on \w{3}, 15 Dec: please pay as soon as you can\.$/);
+  assert.match(dueLine({ due: '2026-12-21' }, now), new RegExp(`^ Please pay by \\w{3}, 21 Dec${yr(2026)}\\.$`));
+  assert.match(dueLine({ due: '2026-12-15' }, now), new RegExp(`^ It was due on \\w{3}, 15 Dec${yr(2026)}: please pay as soon as you can\\.$`));
   assert.strictEqual(dueLine({}, now), '');
   const m = remindMsg({ name: 'Made Up Society' }, { id: 'L-0101', person: 'made up', amount: 75, due: '2026-12-21' }, { n: 'thandi', bp: 'BP-0101' }, null, now);
-  assert.match(m, /is due\. Please pay by \w{3}, 21 Dec\.\n\nYour payment reference: BP-0101/);
+  assert.match(m, new RegExp(`is due\\. Please pay by \\w{3}, 21 Dec${yr(2026)}\\.\\n\\nYour payment reference: BP-0101`));
   assert.match(m, /Tip: you can pay ahead/, 'the tip stays (the owner) for a member not on hold (2.78.0: dropped when on hold, holdwords.test.mjs)');
 });
 

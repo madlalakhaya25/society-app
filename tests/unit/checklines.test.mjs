@@ -4,6 +4,7 @@
 // twice)" gone. All data is invented.
 import test from 'node:test';
 import assert from 'node:assert';
+import { yr } from './year.mjs';
 import { readFileSync } from 'node:fs';
 import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
 import { LINES, QUIET, LINE_OF, lineKey, VERDICT, NOTE, WHAT_TO_DO, MAX_SHOWN, checkLines, fineWords, fineList, itemOf, lineText, wordCount } from '../../web/admin/checklines.js';
@@ -61,7 +62,7 @@ test('example A: confirmed payments with no bank line, R215; each thing its own 
   const k = checkLines(night({ bank: { count: 2, items: BANK.map((c) => c.text), cases: BANK } }));
   const l = k.bad[0];
   assert.deepStrictEqual([l.id, l.verdict, l.count, l.amount, l.go], ['bank', 'Confirmed, but no bank line', 2, 215, { label: 'Find them', go: 'bankgap', tab: 'find' }]);
-  assert.deepStrictEqual(l.items.map((x) => [x.head, x.go.label]), [['BP-0101 · P-0440 R150 paid Sun, 22 Nov', 'Open the statement'], ['BP-0103 · P-0401 R65 paid Mon, 2 Nov', 'Open BP-0103']]);
+  assert.deepStrictEqual(l.items.map((x) => [x.head, x.go.label]), [[`BP-0101 · P-0440 R150 paid Sun, 22 Nov${yr(2026)}`, 'Open the statement'], [`BP-0103 · P-0401 R65 paid Mon, 2 Nov${yr(2026)}`, 'Open BP-0103']]);
   assert.deepStrictEqual(l.items[1].facts, [['Payment', 'P-0401 · R65']]);
   assert.ok(l.items[0].facts.some(([f]) => f === 'Found'), 'the whole text is kept, behind Facts, when the line is cut');
   assert.strictEqual(lineText(l), 'Confirmed, but no bank line · R215');
@@ -78,7 +79,7 @@ test('example B: "Bank +R215.00, app +R1,407.90"; the money-out line lands on Wr
   assert.deepStrictEqual(l.items[1].go, { label: 'Write them down', to: 't-moneyOut' });
   assert.strictEqual(l.items[1].sub, '', 'a direction in words is never a line: the button lands there');
   const m = moneyLine(night({ statement: st }));
-  assert.deepStrictEqual([m.text, m.sides, m.gapTo, m.at], [`${l.verdict} (${AT})`, l.verdict, 'Sun, 20 Dec', AT]);
+  assert.deepStrictEqual([m.text, m.sides, m.gapTo, m.at], [`${l.verdict} (${AT})`, l.verdict, `Sun, 20 Dec${yr(2026)}`, AT]);
   // R1,000 each way is R0 apart: both sides are said, never "R0.00". Both within R50 and still red: the explained lines.
   const say = (x) => checkLines(night({ statement: { ...st, ...x } })).bad[0].verdict;
   assert.strictEqual(say({ gap: 0, sides: { bankMore: 100000, appMore: 100000, explained: 0 } }), 'Bank +R1,000.00, app +R1,000.00');
@@ -92,7 +93,7 @@ test('2.106.0: Checks and Money say the two sides as they are now, the same as t
   const st = { count: 1, gap: -119290, sides: { bankMore: 21500, appMore: 140790, explained: 0 }, items: ['2026-11-03 to 2026-12-20: The bank has R215.00 more.'] }, c = night({ statement: st }), was = structuredClone(c);
   const live = (bankMore, appMore, apart = bankMore - appMore) => ({ id: 'x', from: '2026-12-01', to: '2026-12-20', bankMore, appMore, apart }), said = (l) => moneyLine(withLiveSides(c, l)).text;
   assert.strictEqual(said(live(30000, 45000)), 'Bank +R300.00, app +R450.00', 'no time of the night on numbers of now');
-  assert.strictEqual(bankSub(moneyLine(withLiveSides(c, live(30000, 45000))), 0, live(30000, 45000)), 'Bank +R300.00, app +R450.00 (statement to Sun, 20 Dec)');
+  assert.strictEqual(bankSub(moneyLine(withLiveSides(c, live(30000, 45000))), 0, live(30000, 45000)), `Bank +R300.00, app +R450.00 (statement to Sun, 20 Dec${yr(2026)})`);
   assert.strictEqual(said(live(5000, 0)), 'Bank and app balanced now');
   assert.strictEqual(said(live(0, 0, 29000)), 'Bank and app R290.00 apart, all explained');
   assert.strictEqual(checkLines(withLiveSides(c, live(0, 0))).bad.length, 1, 'still on the list');

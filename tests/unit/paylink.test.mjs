@@ -5,6 +5,7 @@
 // payment waiting for a check, the activity log, never Claude, a new link stops the old one, Stop, and no address leaking. Made-up data.
 import test from 'node:test';
 import assert from 'node:assert';
+import { yr } from './year.mjs';
 import { readFileSync } from 'node:fs';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
@@ -263,7 +264,7 @@ test('no leaks: answers are never cached, the member site sends no referrer, and
 
 test('the WhatsApp message carries the pay link only when an admin made one, and asks the member to keep it to themselves', () => {
   const link = { url: 'https://members.example.com/?pay=' + 'a'.repeat(32), until: Date.parse('2027-01-07T10:00:00Z') };
-  assert.strictEqual(ownLine(link), `Your own pay page (no code needed): ${link.url}\nIt shows what you owe and where to send your proof. It works until Thu, 7 Jan 2027. Please keep it to yourself.`);
+  assert.strictEqual(ownLine(link), `Your own pay page (no code needed): ${link.url}\nIt shows what you owe and where to send your proof. It works until Thu, 7 Jan${yr(2027)}. Please keep it to yourself.`);
   const soc = { name: 'Demo', memberUrl: 'https://members.example.com' }, c = { id: 'L-0001', amount: 75, person: 'Gogo Invented', due: new Date(Date.now() + 2 * DAY) };
   const plain = remindMsg(soc, c, { n: 'Jabu Sipho', bp: 'BP-0001' }, [c]), withLink = remindMsg(soc, c, { n: 'Jabu Sipho', bp: 'BP-0001', link }, [c]);
   assert.match(plain, /Pay here: https:\/\/members\.example\.com\/\?go=pay/); assert.ok(!/pay=/.test(plain));

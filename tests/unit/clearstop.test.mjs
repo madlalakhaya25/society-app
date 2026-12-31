@@ -4,6 +4,7 @@
 // comparison on Possible doubles. All data is made up.
 import test from 'node:test';
 import assert from 'node:assert';
+import { yr } from './year.mjs';
 import { readFileSync } from 'node:fs';
 import { failKind, failCard, FAIL_WORDS, UNCHANGED, clearStop } from '../../web/member/ui.js';
 import { PAY_REASONS, PAY_NEXT, NEXT_NONE, payNext } from '../../web/member/payreasons.js';
@@ -183,7 +184,7 @@ test('what cannot be confirmed is said only for a payment that is held; two bank
 test('what the box says is not said again beside it', () => {
   const a = side('P-0431', 'confirmed', { at: Date.parse('2026-11-29T09:10Z') }), x = { bp: 'BP-0103', member: 'Made Up', a, b: side('P-0433', 'to-check', { by: 'Admin Two' }), kinds: ['double'], stops: ['P-0433'] };
   const card = words(dblCard(x, 0)), n = (re) => (card.match(re) || []).length;
-  assert.deepStrictEqual([n(/The member/gi), n(/Admin Two/g), n(/29 Nov on both/g), n(/Paid/g)], [1, 1, 1, 1], 'who sent it and the paid date: in the table only');
+  assert.deepStrictEqual([n(/The member/gi), n(/Admin Two/g), n(new RegExp(`29 Nov${yr(2026)} on both`, 'g')), n(/Paid/g)], [1, 1, 1, 1], 'who sent it and the paid date: in the table only');
   assert.match(card, /Received .*29 Nov.*Contribution L-0007/, 'when it reached us and what it paid for: only on the payment');
   assert.doesNotMatch(card, /On the list for/, 'the table marks the same amount already');
   assert.match(words(dblCard({ ...x, kinds: ['second'] }, 0)), /On the list for: paid ahead within 3 days/, 'a reason the table does not mark');
