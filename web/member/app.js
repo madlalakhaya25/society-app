@@ -19,7 +19,7 @@ import { dueFor, callDue, daysLeft } from './streak.js';
 import { markSvg, bandSvg, candleSvg, helpedCalls, ownColour, ownRows, helperSvg, beadIcon, beadSign, stageLine, stageList } from './beads.js';
 import { quietMarks, quietNow, quietState, quietSteps, quietCalled } from './quiet.js';
 import { placeOf, putBack, stopPutBack } from './keepplace.js';
-import { familyGroups, withSpouse, initials, shortNames, personSays } from './familymap.js';
+import { familyGroups, withSpouse, initials, shortNames, personSays, toldNo } from './familymap.js';
 import { requestRows } from './reqlist.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText, payNext } from './payreasons.js';
@@ -284,6 +284,7 @@ function readFile(pre) {
 
 /* ---------- My account summary (home) ---------- */
 let ACCT = null; // { calls, payments } for the signed-in member
+let HOME_RUN = null; // Home being read and drawn now (renderAcct), so My Family waits for it and never reads the account twice
 /** A member who joined after a contribution was due does not owe it (the same rule the server uses). */
 const msOf = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(v.$date) || 0 : v ? Date.parse(v) || 0 : 0);
 /** When an owed item is due, in ms: owedNow keeps the member's own time as a number (dueFor), or the stored date. */
@@ -391,7 +392,12 @@ function homeTitle() {
   if (first && ME.mainDeceasedAt) { $('home-h').textContent = t('Sawubona'); return; } // never the name of the main member who died
   $('home-h').textContent = first ? t('Sawubona, {name}', { name: first }) : t('How can we help?');
 }
-async function renderAcct() {
+function renderAcct() {
+  const run = drawAcct(), over = () => { if (HOME_RUN === run) HOME_RUN = null; };
+  HOME_RUN = run; run.then(over, over);
+  return run;
+}
+async function drawAcct() {
   const box = $('acct'), signed = !!member.token;
   document.body.classList.toggle('in', signed); // shows the signed-in tiles (.only-in) and hides Join, Help, Find my BP number and Check a request (.only-out)
   if (!signed) $('topnav').classList.add('hide');
@@ -1423,12 +1429,32 @@ $('b-popia').onclick = async () => {
  * 2.125.0 (the owner's choice from drawings, 31 Dec 2026): everybody as a beaded circle in a group (familymap.js), and a tap opens the person.
  * The list is drawn apart from the form under it, so it can be drawn again (after a refresh the account comes later) with nothing typed lost.
  */
-function renderFamily() { paintFamily(); renderFamilyForm(); }
-let FAM = [], FAM_AT = '', FAM_BACK = false;
+function renderFamily() { famAcct(); paintFamily(); renderFamilyForm(); }
+let FAM = [], FAM_AT = '', FAM_BACK = false, FAM_RUN = 0, FAM_ERR = null;
+/**
+ * The account, when My Family is the first page opened (signing in straight to it, or a refresh): Home reads it otherwise. Until it is here nobody
+ * is called supported or not (famHouse known: false); when it cannot be read, one line says so, with Try Again.
+ */
+async function famAcct() {
+  const mine = FAM_RUN += 1, bp = ME.bp;
+  FAM_ERR = null;
+  if (ACCT) return;
+  try { if (HOME_RUN) await HOME_RUN.catch(() => {}); if (!ACCT && ME && ME.bp === bp) await loadAcct(); } catch (e) { if (mine === FAM_RUN) FAM_ERR = e; }
+  if (mine !== FAM_RUN || !ME || ME.bp !== bp || $('v-family').classList.contains('hide')) return;
+  const at = document.activeElement === $('fam-load'); // Try Again was tapped: once the line is gone, the page's name has the focus
+  paintFamily();
+  if (at && ACCT) document.querySelector('#v-family h1').focus({ preventScroll: true });
+}
+const famWait = () => (FAM_ERR ? `${t(FAIL_WORDS[failKind(FAM_ERR)][1])}.` : t('Loading…'));
+$('fam-load').onclick = (ev) => {
+  if (!ev.target.closest('button')) return;
+  if (failKind(FAM_ERR) === 'out') { dropSignIn(); needMember('family').catch((e) => alertBox(e, 'family')); return; }
+  famAcct(); paintFamily(); $('fam-load').focus();
+};
 /**
  * Is this family's support on today? The same facts as Home's status card (standing). { off: nobody on this membership is supported today;
  * held: because of a hold; from: the day support is back after a hold, while the 72 hours run; line: the sentence that says so }. Before the
- * account is here (a refresh on this page) nobody is called supported: known: false, and the circles say nothing yet.
+ * account is here (famAcct) nobody is called supported: known: false, and a circle says only the person's own wait.
  */
 function famHouse() {
   const line = holdLine((ACCT && ACCT.payments) || [], true); // 2.33.0: the hold in one short line (Home explains it)
@@ -1445,36 +1471,41 @@ function relWord(p) {
 }
 /** The heading of a group. The first one: You, and your husband or wife when there is one. When the main member died somebody else is reading. */
 function famHead(group, people) {
+  if (group === 'all') return t('Family List'); // after a takeover: how people are related to the member who died says nothing about the reader
   if (group === 'you') return ME.mainDeceasedAt ? (withSpouse(people) ? t('Main Member, Husband or Wife') : t('Main Member')) : withSpouse(people) ? t('You and Your Husband or Wife') : t('You');
   return { children: () => t('Children'), parents: () => t('Parents'), siblings: () => t('Brothers and Sisters'), grandchildren: () => t('Grandchildren'), grandparents: () => t('Grandparents'), other: () => t('Other Family') }[group]();
 }
 const MINUS = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg>';
 /** One person: the beaded circle with a small sign for everything but "supported", the name, and the relation or from when. */
 function famCircle(x) {
-  const { p, say, from, name } = x, main = isMain(p), nok = p.role === 'next-of-kin', off = say === 'off';
+  const { p, say, from, name } = x, main = isMain(p), nok = p.role === 'next-of-kin', no = p.requestNo || toldNo(p), req = () => t('Request {no}', { no });
   const role = main ? t('Main member') : nok ? t('Next of kin') : relWord(p) || t('Dependant');
-  const [cls, sign, line, sr] = { on: ['on', '', '', t('Supported')], wait: ['wait', icon('clock'), t('From {date}', { date: dayMon(from).replace(/ /g, '\u00a0') }), ''], off: ['off', x.known ? MINUS : '', '', x.held ? t('On hold') : ''],
-    asked: ['asked', icon('file'), t('Request {no}', { no: p.requestNo }), ''], died: ['died', '', t('Passed away'), ''] }[say];
+  const [cls, sign, line, sr] = { on: ['on', '', '', t('Supported')], wait: ['wait', icon('clock'), t('From {date}', { date: dayMon(from).replace(/ /g, '\u00a0') }), ''], off: ['off', MINUS, '', x.held ? t('On hold') : t('Not supported now')],
+    load: ['load', '', from ? t('From {date}', { date: dayMon(from).replace(/ /g, '\u00a0') }) : '', famWait()], asked: ['asked', icon('file'), req(), ''], told: ['told', icon('file'), req(), notApproved()], died: ['died', '', t('Passed away'), ''] }[say];
   // "From 2 Jan" stands in place of the relation (the group and the person's own card say it); the main member and the next of kin keep theirs.
-  const lines = (line && !main && !nok ? [] : [`<small>${esc(role)}</small>`]).concat(line ? `<small class="fs">${say === 'asked' ? esc(line).replace(esc(p.requestNo), '<span class="nw">$&</span>') : esc(line)}</small>` : '');
-  return `<li><button type="button" class="fp ${cls}" data-fp="${esc(x.key)}"><span class="av" aria-hidden="true">${esc(initials(p.name))}${sign && !(off && !x.known) ? `<i>${sign}</i>` : ''}</span><b${name.length > 10 ? ' class="ln"' : ''}>${esc(name || t('Dependant'))}</b>${lines.join('')}${sr ? `<span class="sr">${esc(sr)}</span>` : ''}</button></li>`;
+  const lines = (line && !main && !nok ? [] : [`<small>${esc(role)}</small>`]).concat(line ? `<small class="fs">${say === 'asked' || say === 'told' ? esc(line).replace(esc(no), '<span class="nw">$&</span>') : esc(line)}</small>` : '');
+  return `<li><button type="button" class="fp ${cls}" data-fp="${esc(x.key)}"><span class="av" aria-hidden="true">${esc(initials(p.name))}${sign ? `<i>${sign}</i>` : ''}</span><b${name.length > 10 ? ' class="ln"' : ''}>${esc(name || t('Dependant'))}</b>${lines.join('')}${sr ? `<span class="sr">${esc(sr)}</span>` : ''}</button></li>`;
 }
+/** "Not approved", from the sentence a request that was not approved has. */
+const notApproved = () => sentences(t('Not approved. An admin will contact you to explain.'))[0];
 function paintFamily() {
   const house = famHouse(), live = (ME.family || []).filter((p) => !p.deceasedAt), liveN = live.length, left = Math.max(0, 14 - liveN);
   $('fam-hold').classList.toggle('hide', !house.line);
   const red = house.off && !house.calm; // the joining fee and the waiting list are no fault
   $('fam-hold').classList.toggle('paused', red); $('fam-hold').classList.toggle('wait', !red);
   $('fam-hold').textContent = house.line;
-  const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', deceasedAt: ME.mainDeceasedAt || null, requestNo: ME.mainRequestNo || '' }].concat(ME.family || []);
+  const wait = ACCT ? '' : `${esc(famWait())}${FAM_ERR ? ` <button class="link inl" type="button">${esc(t(failKind(FAM_ERR) === 'out' ? 'Sign in' : 'Try Again'))}</button>` : ''}`;
+  $('fam-load').classList.toggle('hide', !wait); if ($('fam-load').innerHTML !== wait) $('fam-load').innerHTML = wait;
+  const people = [{ id: 'main', name: `${ME.name} ${ME.surname}`, role: 'Main member', deceasedAt: ME.mainDeceasedAt || null, requestNo: ME.mainRequestNo || '', rejectedNo: ME.mainRejectedNo, nameRejectedNo: ME.mainNameRejectedNo }].concat(ME.family || []);
   const names = shortNames(people);
-  FAM = people.map((p, i) => ({ p, key: p.id || `n${i}`, name: names[i], known: house.known, held: house.held, house, ...personSays(p, house, waitDay(p)) }));
+  FAM = people.map((p, i) => ({ p, key: p.id || `n${i}`, name: names[i], held: house.held, house, ...personSays(p, house, waitDay(p)) }));
   const fc = $('fam-count');
   // 2.125.0: how many, and how many places are left (the second sentence of the line members know).
   const room = left ? sentences(left === 1 ? t('{n} of 14 people on your list. 1 place left.', { n: liveN }) : t('{n} of 14 people on your list. {left} places left.', { n: liveN, left })).pop() : t('Your list is full: 14 people.').split(':')[0];
   const many = ME.mainDeceasedAt ? t(liveN === 1 ? '{n} person' : '{n} people', { n: liveN }) : liveN === 1 ? t('You and 1 person') : t('You and {n} people', { n: liveN });
   fc.innerHTML = liveN ? `<b>${esc(many)}</b> <span>${esc(room)}</span>` : '';
   fc.classList.toggle('hide', !liveN); fc.classList.toggle('full', !left);
-  $('fam-list').innerHTML = familyGroups(people).map(({ group, people: g }) => `<h2 class="famh">${esc(famHead(group, g))}</h2><ul class="fpg" role="list">${g.map((p) => famCircle(FAM[people.indexOf(p)])).join('')}</ul>`).join('')
+  $('fam-list').innerHTML = familyGroups(people, !!ME.mainSince).map(({ group, people: g }) => `<h2 class="famh">${esc(famHead(group, g))}</h2><ul class="fpg" role="list">${g.map((p) => famCircle(FAM[people.indexOf(p)])).join('')}</ul>`).join('')
     + (people.length === 1 ? `<p class="hint">${esc(t('Only the main member can be supported until the family list is registered.'))}</p>` : '');
   if ($('fam-one').hasAttribute('open')) famOne(FAM_AT, false);
 }
@@ -1505,16 +1536,17 @@ $('fam-one').onclick = (ev) => { if (ev.target === $('fam-one') || ev.target.clo
 function oneHtml(x) {
   const { p, say, from, house } = x, main = isMain(p), line = (s, c = '') => (s ? `<p${c ? ` class="${c}"` : ''}>${esc(s)}</p>` : '');
   const role = [main ? t('Main member') : relWord(p) || t('Dependant'), p.role === 'next-of-kin' ? t('Next of kin') : ''].filter(Boolean).map((s) => line(s, 'osr')).join('');
-  const own = say === 'off' || say === 'wait' ? waitDay(p) : '', since = waitFor(main ? mainEntry(ME) : p, SOC).listed;
+  const no = p.requestNo || (say === 'told' ? toldNo(p) : ''), req = no ? t('Request {no}', { no }) : '';
+  const own = ['off', 'wait', 'load'].includes(say) ? waitDay(p) : '', ends = () => line(own ? t('The waiting period for this person ends on {date}.', { date: shortDay(own) }) : ''), since = waitFor(main ? mainEntry(ME) : p, SOC).listed;
   const box = (cls, sign, html) => `<div class="osx ${cls}">${sign}<div>${html}</div></div>`, b = (s) => `<p><b>${esc(s)}</b></p>`;
   const said = { on: () => box('on', icon('check'), b(t('Supported'))) + line(since ? (main ? t('Joined {date}', { date: shortDay(since) }) : t('Added {date}', { date: shortDay(since) })) : '', 'osr'),
     // Their own wait: the bar and why (waitTag). Only the 72 hours after a hold: the day, and what is not supported before it.
-    wait: () => (own && own === from ? box('wait', icon('clock'), waitTag(p, new Set())) + line(`${(sentences(waitWhy(p, today())).slice(-2)[0] || '')}.`.replace(/^\.$/, ''))
+    wait: () => (own && own === from ? box('wait', icon('clock'), waitTag(p, new Set())) + line(t('A death before that date cannot be supported.')) // never a sentence of waitWhy: that one is about a death
       : box('wait', icon('clock'), b(t('Supported from {date}', { date: shortDay(from) }))) + line(t('A death before support is back cannot be supported.'))),
-    off: () => (house.known ? box('off', MINUS, (house.held ? b(t('On hold')) : '') + line(house.line)) : '') + line(own ? t('The waiting period for this person ends on {date}.', { date: shortDay(own) }) : ''),
-    asked: () => line(t('Request {no}', { no: p.requestNo })), died: () => box('died', '', b(t('Passed away'))) + line(p.requestNo ? t('Request {no}', { no: p.requestNo }) : '') }[say]();
+    off: () => box('off', MINUS, (house.held ? b(t('On hold')) : '') + line(house.line)) + ends(), load: () => line(famWait()) + ends(),
+    asked: () => line(req), told: () => box('off', icon('file'), b(req) + line(notApproved())), died: () => box('died', '', b(t('Passed away'))) + line(p.requestNo ? req : '') }[say]();
   return `<h2 id="fam-one-h" tabindex="-1">${esc(mask(p.name) || t('Dependant'))}</h2>${role}${said}
-    ${p.requestNo ? `<button class="btn" type="button" data-go="report" data-rq="${esc(p.requestNo)}">${esc(t('See My Request'))}</button>` : ''}
+    ${no ? `<button class="btn" type="button" data-go="report" data-rq="${esc(no)}">${esc(t('See My Request'))}</button>` : ''}
     <a class="btn btn2 hide" id="fam-wrong" href="#" target="_blank" rel="noopener">${esc(t('Something Is Wrong Here'))}</a>
     <button class="link" type="button" data-shut>${esc(t('Close'))}</button>`;
 }
@@ -2495,7 +2527,17 @@ function repFormShown(form) {
   $('rep-req').classList.toggle('hide', !one);
   if (!one) $('rep-h').textContent = t('Report a Death');
 }
-$('rep-another').onclick = () => { REP_OPEN = true; REP_NO = ''; repFormShown(true); repGo(1); };
+const repForm = () => { REP_OPEN = true; REP_NO = ''; repFormShown(true); repGo(1); };
+$('rep-another').onclick = repForm;
+$('rep-req').addEventListener('click', (ev) => { if (ev.target.closest('[data-again]')) repForm(); });
+/**
+ * May this death be reported again from its own request (not accepted for the names)? Not while reporting is blocked, and not once the same
+ * person was reported again or their death was approved: the form would refuse them.
+ */
+function repAgain(r) {
+  const p = [{ requestNo: ME.mainRequestNo, nameRejectedNo: ME.mainNameRejectedNo, deceasedAt: ME.mainDeceasedAt }].concat(ME.family || []).find((x) => x.nameRejectedNo === r.no || x.requestNo === r.no);
+  return !REP_BLOCKED && !(p && (p.deceasedAt || (p.requestNo && p.requestNo !== r.no)));
+}
 async function paintMyRequests() {
   const seq = ++REQ_SEQ, kept = MYREQ && MYREQ.bp === ME.bp ? MYREQ.list : null;
   let list = kept;
@@ -2578,7 +2620,8 @@ function requestCard(r) {
     rejected: () => ['', t('Not approved. An admin will contact you to explain.')],
   }[state];
   const words = names ? heldCard(r) : state === 'names-differ' ? nameMismatchHtml(r) : state === 'hold-stop' ? holdStopHtml(r) : (([head, ...body]) => (head ? `<h2>${esc(sentences(head)[0])}</h2>` : '') + body.map(p).join(''))(say());
-  const wa = `<a class="btn${names || state === 'names-differ' ? '' : ' btn2'} hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an Admin'))}</a><p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p>`;
+  const again = state === 'names-differ' && repAgain(r); // 2.125.0: the page says to report the death again, so its button is here
+  const wa = `${again ? `<button class="btn" type="button" data-again>${esc(t('Report a Death'))}</button>` : ''}<a class="btn${(names || state === 'names-differ') && !again ? '' : ' btn2'} hide" id="rqwa-${esc(r.no)}" href="#" target="_blank" rel="noopener">${esc(t('WhatsApp an Admin'))}</a><p class="hint hide" id="rqnowa-${esc(r.no)}">${esc(t('Please speak to an admin.'))}</p>`;
   const steps = names ? quietStepsHtml(r, 'name-hold', 'steps', undefined, t('Names being checked')) : bad || r.why ? '' : quietStepsHtml(r, state, 'steps', marks);
   return `${r.person ? `<p class="rqno">${esc(t('Request {no}', { no: r.no }))}</p>` : ''}<div class="rqnow${state === 'hold-stop' ? ' plain' : ''}">${words}${sentHtml(r)}${letterHtml(r)}${wa}</div>${steps ? `<h2 class="famh">${esc(t('Where It Is Now'))}</h2><div class="trk steps4">${steps}</div>` : ''}`;
 }

@@ -98,7 +98,7 @@ test('the right words for every state, and steps only where they are true', () =
 
 test('the page: asked before Home is drawn; nothing cheerful or asking on the quiet Home; no green tick after a death is reported', () => {
   const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
-  const render = app.slice(app.indexOf('async function renderAcct()'), app.indexOf('function owedNow'));
+  const render = app.slice(app.indexOf('async function drawAcct()'), app.indexOf('function owedNow'));
   assert.ok(render.indexOf('QUIET = await findQuiet();') > 0 && render.indexOf('QUIET = await findQuiet();') < render.indexOf('box.innerHTML = late'), 'before it is drawn');
   assert.ok(render.indexOf('if (QUIET) return paintQuiet(') < render.indexOf('paintBoost();'), 'no help to finish, tip or choices after it');
   const from = app.indexOf('function quietCard('), paint = app.indexOf('function paintQuiet('), to = app.indexOf('\n}\n', paint);

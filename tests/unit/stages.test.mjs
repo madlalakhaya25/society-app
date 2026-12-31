@@ -19,10 +19,10 @@ const now = (h) => items(h).filter((x) => x[3]).map((x) => x[1]);
 
 const T0 = Date.parse('2026-12-05T08:00Z'), msOf = (v) => (v ? Date.parse(v) : 0);
 /** The page's own functions, with made-up helpers. */
-function page(lang = 'en') {
+function page(lang = 'en', ME = {}, REP_BLOCKED = false) {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
-  const names = ['payThread', 'trackCard', 'quietStepsHtml', 'twoNames', 'requestCard', 'finalWords', 'heldCard'];
-  const env = { t, esc: (x) => String(x ?? ''), rand: (n) => `R${n}`, num: (n) => String(n), forHtml: () => 'for the late Example', shortDay: (v) => (v ? `day ${String(v).slice(8, 10)}` : ''), getLang: () => lang, msOf, nameCase: (x) => x,
+  const names = ['payThread', 'trackCard', 'quietStepsHtml', 'twoNames', 'requestCard', 'finalWords', 'heldCard', 'repAgain'];
+  const env = { ME, REP_BLOCKED, t, esc: (x) => String(x ?? ''), rand: (n) => `R${n}`, num: (n) => String(n), forHtml: () => 'for the late Example', shortDay: (v) => (v ? `day ${String(v).slice(8, 10)}` : ''), getLang: () => lang, msOf, nameCase: (x) => x,
     beadIcon: (n) => `<svg data-icon="${n}"></svg>`, stageLine, stageList, quietState: (r) => quietState(r, T0, msOf), quietSteps, sentences, notCounted: () => 'NOT COUNTED', sentHtml: () => '', letterHtml: () => '', nameMismatchHtml: () => 'NAMES DIFFER', holdStopHtml: () => 'HOLD', Date: { now: () => T0 } };
   return new Function(...Object.keys(env), `${names.map(cut).join('\n')}\nreturn { trackCard, requestCard, quietStepsHtml, payThread };`)(...Object.values(env));
 }
@@ -86,10 +86,16 @@ test('names being checked: Checked is held with "!"; rejected and disputed cards
 test('2.125.0: no bead picture on Report a Death, whatever the request says; every one has a WhatsApp button, filled when something is asked', () => {
   const p = page(), r = { no: 'C-9001', person: 'Example', status: 'pending', received: '2026-12-01' };
   for (const more of [{}, { why: 'name-hold', listName: 'A B', certName: 'C D' }, { status: 'approved' }, { status: 'approved', sent: 100 }, { status: 'paid', amount: 9000, paid: '2026-12-03' }, { status: 'disputed' }, { status: 'rejected' }, { status: 'rejected', why: 'name' }, { status: 'rejected', why: 'hold', hold: {} }]) {
-    const h = p.requestCard({ ...r, ...more }), asks = more.why === 'name-hold' || more.why === 'name';
+    const h = p.requestCard({ ...r, ...more }), asks = more.why === 'name-hold';
     assert.doesNotMatch(h, /<svg|candle/, JSON.stringify(more)); assert.doesNotMatch(h, CHEER);
     assert.ok(h.includes(`<a class="btn${asks ? '' : ' btn2'} hide" id="rqwa-C-9001"`), JSON.stringify(more)); assert.strictEqual(count(h, /Request C-9001/g), 1);
   }
+  // Not accepted for the names: reporting again is the filled button, WhatsApp the second one. When it cannot be reported again, WhatsApp is the filled one.
+  const no = 'C-9001', bad = { ...r, status: 'rejected', why: 'name' }, card = (me, blocked) => page('en', me, blocked).requestCard(bad), wa = '<a class="btn hide" id="rqwa-C-9001"';
+  for (const me of [{}, { family: [{ nameRejectedNo: no }] }, { family: [{ requestNo: no }] }, { mainNameRejectedNo: no }]) { const h = card(me); assert.match(h, /<button class="btn" type="button" data-again>Report a Death<\/button>/, JSON.stringify(me)); assert.ok(!h.includes(wa)); }
+  assert.ok(!card({}, true).includes('data-again') && card({}, true).includes(wa), 'reporting is blocked');
+  for (const me of [{ family: [{ nameRejectedNo: no, requestNo: 'C-9002' }] }, { family: [{ nameRejectedNo: no, deceasedAt: '2026-11-30' }] }, { mainNameRejectedNo: no, mainRequestNo: 'C-9002' }]) assert.ok(!card(me).includes('data-again') && card(me).includes(wa), JSON.stringify(me));
+  assert.doesNotMatch(p.requestCard({ ...r, status: 'rejected' }), /data-again/);
   const q = p.quietStepsHtml({ ...r, received: '2026-12-01' }, 'checking');
   assert.match(q, /<ol class="qsteps bsl down calm">/); assert.doesNotMatch(q, /svg/); assert.doesNotMatch(q, CHEER);
   assert.strictEqual(p.quietStepsHtml(r, 'rejected'), '');

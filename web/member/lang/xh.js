@@ -1148,7 +1148,7 @@ export default {
   "You and {n} people": "Wena nabantu aba-{n}",
   "The waiting period for this person ends on {date}.": "Ixesha lokulinda lalo mntu liphela ngomhla we-{date}.",
   "Something Is Wrong Here": "Kukho into engalunganga apha",
-  "Where It Is Now": "Apho sikhoyo ngoku",
+  "Where It Is Now": "Apho sikhoyo isicelo ngoku",
   "See what to do.": "Jonga into emele uyenze.",
   "We are here to help": "Silapha ukunceda",
   "Tell us who passed away. An admin will phone you.": "Sixelele ukuba ngubani osweleke. Umlawuli uza kukufowunela.",
@@ -1158,4 +1158,8 @@ export default {
   "Husband": "Umyeni",
   "Wife": "Inkosikazi",
   "Sibling": "Ubhuti okanye udade",
+  "Family List": "Uluhlu losapho",
+  "Try Again": "Zama kwakhona",
+  "Not supported now": "Akaxhaswa okwangoku",
+  "A death before that date cannot be supported.": "Ukusweleka phambi kwaloo mhla akunakuxhaswa.",
 };
