@@ -32,7 +32,7 @@ export function backOff(p, { isSuper = false } = {}) {
 /** The button (or the line that says why not) under an undone payment on the member's page. */
 export function backHtml(p) {
   const off = backOff(p, { isSuper: superAdmin() });
-  return off ? `<br><span class="muted">${esc(off)}</span>` : `<br><button class="btn alt" type="button" data-back="${esc(p.no)}">${LABEL}</button>`;
+  return off ? `<br><span class="muted">${esc(off)}</span>` : `<br><button class="btn alt" type="button" data-back="${esc(p.no)}">Bring It Back</button>`;
 }
 /** The server says it was not undone as a copy (restore.js restoreBlock): it is re-opened instead. */
 export const notACopy = (msg) => /Only a payment undone as a copy can be restored/.test(String(msg || ''));

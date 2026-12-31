@@ -2,6 +2,24 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.124.0] - 2026-12-31
+
+**Find and the member page, redesigned for admins** (the owner's choice from drawings, 31 December 2026). Layout and words only: no rule, amount or permission changed, every action is still there with the same steps, and nothing changed for members.
+
+### Changed
+- **Find before a search**: the search bar is in a band under the header with "Add" beside it, then **Who Needs Something** (Joining Fee Not Paid, On Hold, Paused, No Family List, Waiting List), each with one short line and its count, then Groups A to D and the totals.
+- **Find results**: a beaded circle with the initials, the name, and the BP number under it. A word at the right only when something is wrong ("On Hold", "Paused", "Fee Not Paid", "Waiting List", "Left", "Main Member Passed Away",
+  "No Family List"); otherwise how many people are on the family list. The order is Needs Something, All in Order, Left. With more than 60 found the server groups them before it cuts the list, so nobody who needs something is left out.
+- **A chosen list** says which one it is, with "Show All" to go back. The due date, Remind on each member, reminding everyone and extending the deadline are as before. "Download for Excel" is one button with an arrow.
+- **The member page** starts with a name card like the one on the member's Home: Contributions, Family Support and Joining Fee, each with what is wrong or missing in a small line. Family Support never says "On" on hold, while paused, in the
+  72 hours after a hold, with a late contribution, or while somebody still waits. Contributions says "Checking…" until the server has answered, never "All Paid" before.
+- Under it three buttons, **Record Payment**, **WhatsApp** and **Phone**, then four tabs: **Payments**, **Family**, **Requests** and **More**. More has everything that was in "More for this member", and details, sign-in help, next of kin and support holds.
+  A dot marks a tab with something that needs attention; credit to give back opens More by itself. The card of a main member who died, clues and what waits to be checked are above the tabs. Back returns to the same tab.
+- Labels, buttons and statuses on these two pages have capitals ("On Hold", "Record Payment"); sentences do not. Facts are on lines of their own, without dots between them.
+
+### Added
+- `web/admin/memberstate.js`: the word on a row, its part of the list and the rows of the name card, as plain rules with a unit test for every state.
+
 ## [2.123.0] - 2026-12-31
 
 **The status list: one card at the top of the member's Home says how everything stands now** (the owner's choice from pictures, 31 December 2026). Words and layout only; no rule, amount or permission changed.

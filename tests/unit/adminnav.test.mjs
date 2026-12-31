@@ -429,13 +429,30 @@ test('2.91.2: This week keeps four numbers at the top; the owner\'s numbers are 
   }
 });
 
-test('2.91.2: the member page keeps six folds in view and the rest in More for this member', () => {
+test('2.124.0: the member page: the name card, what needs attention, three buttons, then four tabs; every part has its place', () => {
   const m = read('members.js'), page = m.slice(m.indexOf('export async function memberView'), m.indexOf('const again = () => memberView(bp);'));
-  const more = page.indexOf('id="m-fold"');
-  assert.ok(more > 0 && /More for this member/.test(page));
-  for (const h of ['Record a payment', 'Add people', 'Edit details', 'Help them sign in', 'Report a death']) assert.ok(page.indexOf(`<h2>${h}</h2>`) > 0 && page.indexOf(`<h2>${h}</h2>`) < more, `${h} is in view`);
-  assert.ok(page.indexOf('${holdsFold(m)}') < more, 'Support holds is in view');
-  for (const h of ['Credit (correct)', 'ID number', 'Their own pay link', 'Bring back', 'Mark as left', 'Removed from the list']) assert.ok(page.indexOf(`<h2>${h}`) > more, `${h} is under More for this member`);
-  assert.ok(page.indexOf('refundHtml(m)') > more && page.indexOf('id="m-extra"') > more, 'credit to give back and extra time too');
+  const at = (t) => { const i = page.indexOf(t); assert.ok(i > 0, t); return i; };
+  const tabs = at('role="tablist"'), pay = at("panel('pay'"), fam = at("panel('fam'"), req = at("panel('req'"), more = at("panel('more'");
+  assert.ok(at('class="scard idc"') < at('clueSlot(bp)') && at('clueSlot(bp)') < at('id="act-go"') && at('id="act-go"') < at('class="act3"') && at('class="act3"') < at('id="rec-fold"') && at('id="rec-fold"') < tabs && tabs < pay && pay < fam && fam < req && req < more);
+  assert.ok(at('${kinNow ? kin :') < tabs, 'the card of a member who died is above the tabs');
+  assert.ok(at('payRow(p, m, own)') > pay && at('payRow(p, m, own)') < fam);
+  assert.ok(at('<h2>Add People</h2>') > fam && at('<h2>Add People</h2>') < req);
+  assert.ok(at('<h2>Report a Death</h2>') > req && at('<h2>Report a Death</h2>') < more);
+  for (const h of ['Edit Details', 'Help Them Sign In', 'Their Own Pay Link', 'Credit (Correct)', 'Credit History', 'ID Number', 'Bring Back', 'Mark as Left', 'Removed from the List']) assert.ok(page.lastIndexOf(`<h2>${h}`) > more, `${h} is in More`);
+  for (const t of ['refundHtml(m)', 'id="m-warn"', 'id="m-extra"', 'id="m-more"', '${holdsFold(m)}', '${leftCard(m, own)}', 'superHtml(m, pays)']) assert.ok(page.lastIndexOf(t) > more, t);
+  // Credit to give back, rules not accepted and warnings are first in More, and the tab is marked.
+  assert.ok(page.indexOf('refundHtml(m)', more) < page.indexOf('rulesHtml(m, pOk, rOk)', more) && page.indexOf('id="m-warn"') < page.indexOf('>Details</h2>'));
+  assert.match(page, /\['more', 'More', 0, full\(\) && \(refundOpen \|\| !pOk \|\| !rOk\)\]/); assert.match(page, /\$\('md-more'\)|id="md-\$\{k\}"/);
+  assert.match(page, /refundOpen \? 'more' : tabs\[0\]\[0\]/, 'and it opens by itself for credit to give back');
   assert.match(read('todomore.js'), /const xb = \$\('m-extra'\);/);
+  // Two taps at most: no fold is inside another fold (the tab, then the fold).
+  assert.doesNotMatch(page, /id="m-fold"/);
+});
+
+test('2.124.0: the tabs work with the keyboard and a screen reader, and say in words what a dot means', () => {
+  const m = read('members.js');
+  for (const t of ['role="tablist"', 'role="tab"', 'role="tabpanel"', 'aria-controls="mp-', 'aria-labelledby="mt-', 'aria-selected=', 'ArrowRight', 'ArrowLeft', ', needs attention']) assert.ok(m.includes(t), t);
+  assert.match(m, /aria-label="Download for Excel" title="Download for Excel"/);
+  const css = read('style.css');
+  for (const c of ['.icob{', '.mtabs button{']) assert.match(css.slice(css.indexOf(c), css.indexOf('}', css.indexOf(c))), /(min-)?height:44px/, c);
 });

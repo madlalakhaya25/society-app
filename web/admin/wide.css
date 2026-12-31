@@ -5,6 +5,7 @@
      900 px    the navy menu down the left (sidemenu.js), slim at first; buttons as wide as their words, lines and forms not too long
      1100 px   the menu open at first; To do in two columns; a list with the opened one beside it (beside.js) */
 @media (min-width:900px){
+  .fband{margin:0;border-radius:var(--r-m)} /* 2.124.0, Find: the header is at the side, so the band is a card */
   /* ---- the menu ---- */
   body{--smw:92px;--sme:10px}
   body.smopen{--smw:250px}
@@ -88,7 +89,7 @@
   main .menu button>.badge{margin:0 auto 0 8px}
   #ap:not(:has(.split))>:not(.aptabs):not(.apbar){max-width:760px}
   main :is(p,ol li,dd){max-width:38em}
-  main :is(input:not([type=checkbox]):not([type=radio]):not(.sr-only),select,textarea,.hsearch,.tabs){max-width:560px}
+  main :is(input:not([type=checkbox]):not([type=radio]):not(.sr-only),select,textarea,.hsearch,.tabs):not(.fband *){max-width:560px}
   main p.mhead{max-width:none}
   main .msg{max-width:42em}
   main>section:not(:has(.split,.wcols,.mparts,#ap)){max-width:760px}
@@ -149,9 +150,8 @@
   .evcols .wtab>div{grid-template-columns:80px minmax(0,1fr)}
   .evcols .wtab+.wtab{margin-top:8px}
   /* Find: the search and the names on the left; Back is there only when the member was opened from another page. */
-  #fsplit .slist .item{border-radius:var(--r-s)}
-  #fres .item.on,#fres .urow .item.on{outline:2px solid var(--navy);outline-offset:-1px;background:var(--soft)}
-  #fres .urow .item{padding:8px 12px}#fres .urow .item .sub{margin-bottom:0} /* as .srow: the outline of the open one is not tight round its words */
+  .slist .mbr{gap:6px 10px;padding:10px 12px}.slist .mbr .nm b{font-size:var(--fs-body)} /* the narrow list: a name on one line */
+  #fres .mbr.on{outline:2px solid var(--navy);outline-offset:-3px;border-radius:var(--r-s);background:var(--soft)}
   #fpane section>h1{margin-top:0;font-size:var(--fs-h1)}
   #fsplit:not(.came) #fpane .back{display:none}
   /* To do in two columns */

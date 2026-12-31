@@ -158,7 +158,7 @@ export function paintNavBadge() {
   if (m) { m.textContent = p; m.classList.toggle('zero', !p); m.setAttribute('aria-label', p ? `${p} ${p === 1 ? 'family' : 'families'} to pay` : 'no family to pay'); }
 }
 export function twoStep(b, fn) {
-  // The second tap puts the button's own words back, for a page that stays as it is (Send sign-in link).
+  // The second tap puts the button's own words back, for a page that stays as it is (Send Sign-in Link).
   if (b.dataset.armed) { b.textContent = b.dataset.armed; delete b.dataset.armed; fn(b); return; }
   // 2.56.1: the label as it was, never lowercased ("Tap again: I approve this payout", not "Tap again to i approve this payout").
   const t = b.textContent; b.dataset.armed = t; b.textContent = tapAgain(t);

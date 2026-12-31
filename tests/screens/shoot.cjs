@@ -507,10 +507,10 @@ function audit() {
   if (!(await a.$('[data-dproof]'))) console.log('DOUBLES: no Add proof button in Done'); await shot(a, 'a-doubles-done');
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800); await shot(a, 'a-member');
-  // 2.32.0: the member page: what they owe now under the name, and the rest in one "More" fold.
-  const mp = await a.evaluate(() => ({ owes: (document.getElementById('m-owes') || {}).textContent || '', more: !!document.getElementById('m-fold'), link: [...document.querySelectorAll('#ln-go')].map((b) => b.textContent).join('') }));
-  if (!/^Owes R\d|^All paid/.test(mp.owes) || !mp.more || mp.link !== 'Send sign-in link') { payBad = true; console.log('MEMBER PAGE (2.32.0): expected the Owes now line, the More fold and "Send sign-in link"; got ' + JSON.stringify(mp)); }
-  await a.evaluate(() => { const d = document.getElementById('m-fold'); if (d) d.open = true; }); await a.waitForTimeout(200); await shot(a, 'a-member-more');
+  // 2.32.0: the member page: what they owe now. 2.124.0: on the name card, and the rest is in four tabs, with the first one open.
+  const mp = await a.evaluate(() => ({ owes: (document.getElementById('m-owes') || {}).textContent || '', tabs: [...document.querySelectorAll('.mtabs [role=tab]')].map((t) => t.id + (t.getAttribute('aria-selected') === 'true' ? '*' : '')).join(' '), open: [...document.querySelectorAll('[role=tabpanel]')].filter((p) => p.offsetParent).map((p) => p.id).join(' '), more: !!document.querySelector('#mp-more #ln-go'), link: [...document.querySelectorAll('#ln-go')].map((b) => b.textContent).join('') }));
+  if (!/^Owes R\d|^All Paid/.test(mp.owes) || !mp.more || mp.tabs !== 'mt-pay* mt-fam mt-req mt-more' || mp.open !== 'mp-pay' || mp.link !== 'Send Sign-in Link') { payBad = true; console.log('MEMBER PAGE (2.124.0): expected what they owe, the four tabs with Payments open, and "Send Sign-in Link" in More; got ' + JSON.stringify(mp)); }
+  await a.click('#mt-more').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-member-more');
   // 2.106.0: a member on hold: Check first, under what they owe; nothing of it on the page of a member who is not on hold (above).
   const free = await a.evaluate(() => document.querySelectorAll('[data-clue]').length);
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0105'; document.body.appendChild(b); b.click(); b.remove(); });
@@ -519,7 +519,7 @@ function audit() {
   if (free || !/^Check first: a bank line of R75 may be theirs\./.test(clue) || !/P-0398/.test(clue)) { payBad = true; console.log('CHECK FIRST (2.106.0): expected the bank line and the undone payment on the member on hold only; got ' + free + ' ' + JSON.stringify(clue)); }
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0101'; document.body.appendChild(b); b.click(); b.remove(); }); await a.waitForTimeout(800);
   // Record a payment (amount first): the form near the top of the member page, with quick amounts and where the money goes.
-  await a.evaluate(() => { const d = document.getElementById('rec-fold'); if (d) d.open = true; }); await a.waitForTimeout(500);
+  await a.click('#rec-go').catch(() => {}); await a.waitForTimeout(500);
   await a.click('.qbtns .mini >> nth=1').catch(() => {}); await a.waitForTimeout(200); await shot(a, 'a-member-record');
   // 2.92.8: the old deposits typed by hand, on This statement under Say who paid: a certain line, a pick of possible lines, and none.
   await go(a, 'deposits'); await a.waitForTimeout(900);
@@ -528,8 +528,9 @@ function audit() {
   await go(a, 'todo'); await a.waitForTimeout(500);
   await a.evaluate(() => { const b = document.createElement('button'); b.dataset.bp = 'BP-0102'; document.body.appendChild(b); b.click(); b.remove(); });
   await a.waitForTimeout(800);
+  await a.click('#mt-fam').catch(() => {}); await a.waitForTimeout(200); // 2.124.0: the Family tab
   const famInfo = await a.evaluate(() => ({ rows: document.querySelectorAll('.frow').length, shown: [...document.querySelectorAll('.frow')].filter((r) => r.offsetParent).length, minis: document.querySelectorAll('#famrows .mini').length, places: (document.getElementById('ap-places') || {}).textContent, form: !!document.getElementById('ap-rows') }));
-  if (famInfo.places !== '14 of 14 · full' || famInfo.form) { famBad = true; console.log('PLACES: a full list should say "14 of 14 · full" and hide the form, got ' + JSON.stringify(famInfo)); }
+  if (famInfo.places !== '14 of 14, full' || famInfo.form) { famBad = true; console.log('PLACES: a full list should say "14 of 14, full" and hide the form, got ' + JSON.stringify(famInfo)); }
   if (famInfo.rows !== 14 || famInfo.shown !== 5 || famInfo.minis) { famBad = true; console.log('FAMILY LIST: expected 14 rows (5 shown) and no buttons, got ' + JSON.stringify(famInfo)); }
   await shot(a, 'a-member-14');
   await a.click('#fam-all'); await a.waitForTimeout(200);

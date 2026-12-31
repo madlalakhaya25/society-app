@@ -51,6 +51,10 @@ async function backJourneys(make, tok) {
   await a.fill('#fq', 'mok'); await a.waitForSelector('#fres [data-bp]', { timeout: 4000 }).catch(() => {});
   await a.click('#fres [data-bp]'); await seen(a, '#app .back'); await a.click('#app .back');
   ok(await until(a, () => (document.getElementById('fq') || {}).value === 'mok' && !!document.querySelector('#fres [data-bp]')), 'admin: Back on a member returns to Find with the same words and results');
+  // 2.124.0: the member page's tabs: a page opened from the More tab, then Back, comes back to More; the arrow keys go through the tabs.
+  await a.click('#fres [data-bp]'); await seen(a, '#mt-more'); await a.click('#mt-more'); await a.click('#mp-more [data-go="payers"]', { timeout: 4000 }).catch(() => {}); await until(a, () => !document.getElementById('mt-more')); await a.goBack();
+  ok(await seen(a, '#mt-more[aria-selected="true"]') && await seen(a, '#mp-more:not([hidden])'), 'admin: Back on a page opened from More returns to the same tab of the member');
+  await a.press('#mt-more', 'ArrowRight'); ok(await seen(a, '#mp-pay:not([hidden])') && await a.evaluate(() => document.activeElement.id === 'mt-pay'), 'admin: the arrow keys go through the tabs');
   // Money: the same scroll place.
   await go(a, 'calls'); await h1(a, 'Money'); await a.waitForTimeout(500); await a.evaluate(() => window.scrollTo(0, 400)); await go(a, 'ledger'); await h1(a, 'Money ledger'); await a.click('#app .back');
   ok(await until(a, () => document.querySelector('#app h1').textContent === 'Money' && Math.abs(scrollY - 400) < 3), 'admin: Back returns to the same place on Money');
@@ -217,7 +221,7 @@ async function laptopBack(make) {
   for (const [v, sel, what] of [['home', '#todorows', 'To do'], ['send', '#fq', 'Find'], ['week', '#wk-tiles', 'This week'], ['errors', '#hl-problems[open]', 'App health at Errors and slow calls (2.91.2)'], ['usage', '#hl-numbers[open]', 'App health at the owner\'s numbers (2.91.2)'],
     ['problems', '#hl-problems[open]', 'App health at Errors and slow calls'], ['storage', '#hl-storage[open]', 'App health at Storage and backups'], ['notice', '#fm-notice[open]', 'Society settings at Member notice (2.91.2)'], ['helpcell', '#fm-help[open]', 'Society settings at Help number (2.91.2)'], ['proposals', '#fm-claude[open] #qp [data-qpkind]', 'Society settings at Claude\'s proposals (2.106.0)'], ['waiting', '#wf-go', 'Society settings'], ['ideas', '#out', 'More'], ['tools', '#fm', 'Fix the money (2.41.0, was Repair tools)'],
     ['nightcheck', '#fm .ckhead #fm-run', 'Checks on all records, with Run it now (2.92.6: the Nightly check page is folded in)'], ['othertools', '#fm-tools[open] #t-ro', 'the Other tools fold on Checks on all records (2.92.6)'],
-    ['bank', '#mc-fold[open]', 'Bank and app at Totals and Excel (2.92.4)'], ['moneycheck', '#mc-fold[open]', 'Bank and app at Totals and Excel (2.92.4)'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Fee not paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No family list on'],
+    ['bank', '#mc-fold[open]', 'Bank and app at Totals and Excel (2.92.4)'], ['moneycheck', '#mc-fold[open]', 'Bank and app at Totals and Excel (2.92.4)'], ['reg', '.chip2.on[data-filter="fee"]', 'Find with Joining Fee Not Paid on'], ['nofam', '.chip2.on[data-filter="nofam"]', 'Find with No Family List on'],
     ['paused', '.chip2.on[data-filter="paused"]', 'Find with Paused on'], ['dups', '#todolist h2.sec, #todolist .empty', 'Possible doubles'], ['deposits', '#od[open]', 'the old deposits typed by hand, on This statement (2.92.8)'],
     ['report', '#lg-month:not(.hide)', 'the ledger by month'], ['money', '.curcall, #app h1', 'Money']]) {
     await go(a, v); ok(await a.waitForSelector(sel, { state: 'attached', timeout: 4000 }).then(() => true, () => false), `admin: the old ${v} screen opens ${what}`);

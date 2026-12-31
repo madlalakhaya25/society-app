@@ -18,10 +18,10 @@ export function leftCard(m, own) {
   const x = full() && wrongLeft(m);
   if (!x) return '';
   const who = esc(first(m.name));
-  return `<details class="card fold"><summary><h2>Marked as left by mistake?</h2></summary><p class="muted">Marked as left on ${esc(fmtDate(x.leftAt))}${x.reason ? ': ' + esc(x.reason) : ''}.${x.back ? ` Brought back on ${esc(fmtDate(x.back))}.` : ''}</p>
+  return `<details class="card fold"><summary><h2>Marked as Left by Mistake?</h2></summary><p class="muted">Marked as left on ${esc(fmtDate(x.leftAt))}${x.reason ? ': ' + esc(x.reason) : ''}.${x.back ? ` Brought back on ${esc(fmtDate(x.back))}.` : ''}</p>
     <p>Only when it was our mistake and ${who} never left. It then counts as if they never left: no new waiting period, and a death in between is treated like any other.</p>
-    <p class="muted">What ${who} owed stays owed. For a contribution they could not pay because of the mistake, they get 5 days from the day ${x.back ? 'they were brought back' : 'it is undone'}. If they really left, use Bring back.</p>
-    ${reasonHtml('lu-r', 'leftUndo', { label: 'What went wrong?' })}<button class="btn" type="button" id="lu-go"${own ? ' disabled' : ''}>Ask to undo it</button><p class="muted">A different full admin approves it.</p></details>`;
+    <p class="muted">What ${who} owed stays owed. For a contribution they could not pay because of the mistake, they get 5 days from the day ${x.back ? 'they were brought back' : 'it is undone'}. If they really left, use Bring Back.</p>
+    ${reasonHtml('lu-r', 'leftUndo', { label: 'What went wrong?' })}<button class="btn" type="button" id="lu-go"${own ? ' disabled' : ''}>Ask to Undo It</button><p class="muted">A different full admin approves it.</p></details>`;
 }
 export function leftWire(m, again) {
   if ($('lu-go')) $('lu-go').onclick = () => pageCheck([['lu-r', 'reason', 'Choose what went wrong, or type it.']])

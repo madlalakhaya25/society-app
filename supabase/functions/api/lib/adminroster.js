@@ -31,6 +31,12 @@ const FILTERS = {
   gA: (e) => e.g === 'A', gB: (e) => e.g === 'B', gC: (e) => e.g === 'C', gD: (e) => e.g === 'D',
 };
 
+/**
+ * 2.124.0: the part of a search a member is in: 0 something is wrong (main member died, waiting list, joining fee not paid, on hold, no
+ * family list), 1 all in order, 2 left. The same as the Find screen's groupOf (web/admin/memberstate.js; a unit test compares).
+ */
+export const partOf = (e) => (e.st === 'left' ? 2 : e.dm || e.st === 'waiting' || e.hold || (e.st === 'active' && (e.fee !== 'paid' || !e.fam)) ? 0 : 1);
+
 async function load(sid) {
   const s = await db().doc(`societies/${sid}/stats/roster`).get();
   if (!s.exists) { await roster.rebuild(sid); return load(sid); } // first use after a migration
@@ -38,14 +44,20 @@ async function load(sid) {
 }
 const text = (v, max = 100) => String(v == null ? '' : v).slice(0, max);
 
-/** Find: the words typed (BP number, name, surname, or 4+ digits of a cellphone) within a filter. all: every match (Excel). */
+/**
+ * Find: the words typed (BP number, name, surname, or 4+ digits of a cellphone) within a filter. all: every match by BP number (Excel).
+ * 2.124.0: those who need something first, then all in order, then left, put in that order before the list is cut at 60, so nobody who needs
+ * something is cut off behind someone who does not. parts: how many there are in each, only numbers.
+ */
 export function find(list, { q, filter, all }, now = Date.now()) {
   if (filter && !FILTERS[filter]) throw new HttpsError('invalid-argument', 'Unknown filter.');
   const s = text(q).trim().toLowerCase(), d = s.replace(/\D/g, ''), f = filter && FILTERS[filter];
   if (s.length < 2 && !f && !all) return { total: 0, list: [] };
   const pool = f ? list.filter((e) => f(e, now)) : list;
   const hits = s.length < 2 ? pool : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && String(e.c || '').includes(d)));
-  return { total: hits.length, list: (all ? hits : hits.slice(0, MAX)).map(pub) };
+  if (all) return { total: hits.length, list: hits.map(pub) };
+  const parts = [0, 1, 2].map((n) => hits.filter((e) => partOf(e) === n));
+  return { total: hits.length, parts: parts.map((p) => p.length), list: parts.flat().slice(0, MAX).map(pub) };
 }
 
 /** Record proofs: active members by BP number (also "252"), name or surname either way round, or 6+ digits of a cellphone. */

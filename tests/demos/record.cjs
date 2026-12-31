@@ -550,16 +550,16 @@ const FOUR = {
     await d.end('If it is rejected, phone the family kindly. They can report again with the right certificate.');
   } },
   'a-left': { title: 'A member leaves or comes back', docs: LEFT_DOCS, actions: LEFT_ACTIONS, run: async (d) => {
-    const fold = async (h) => { await d.tap('#m-fold > summary'); await d.tap(`#m-fold summary:has(h2:text-is("${h}"))`); await d.see(`#m-fold summary:has(h2:text-is("${h}"))`); };
-    await during(d, 'A member wants to leave? On their page: More for this member, then Mark as left.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Mark as left'); });
+    const fold = async (h) => { await d.tap('#mt-more'); await d.tap(`#mp-more summary:has(h2:text-is("${h}"))`); await d.see(`#mp-more summary:has(h2:text-is("${h}"))`); }; // 2.124.0: the More tab
+    await during(d, 'A member wants to leave? On their page: the More tab, then Mark as Left.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Mark as Left'); });
     await during(d, 'Choose why. Their whole family stops being supported.', 2800, () => d.pick('#lf-r-w', 'The member asked to leave')); await d.twice('#lf-go'); await d.wait(500);
-    await d.see('h2:text-is("Give back credit")'); await d.say('Money paid ahead? Give it back on their page.', 2400);
+    await d.see('h2:text-is("Give Back Credit")'); await d.say('Money paid ahead? Give it back on their page.', 2400);
     docs[LEFT_A] = { ...docs[LEFT_A], credit: 0, leftAt: at(-25) };
-    await during(d, 'Later they ask to come back? On their page: More for this member, then Bring back.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Bring back'); });
+    await during(d, 'Later they ask to come back? On their page: the More tab, then Bring Back.', 2800, async () => { await openMember(d, 'BP-0103'); await fold('Bring Back'); });
     await d.say('They owe what they missed. Once it is all paid and checked, their hold ends after the 72 hours.', 4400);
     await d.say('The whole family also waits three months again. A death while they had left is never supported.', 3400);
-    await d.pick('#bk-r-w', 'Asked to come back and will pay what was missed'); await d.twice('#bk-go'); await d.wait(900); await d.see('#famrows'); await d.wait(700);
-    await during(d, 'Was it our mistake? Use Marked as left by mistake, also when Bring back was already used.', 3600, async () => { await openMember(d, 'BP-0109'); await fold('Marked as left by mistake?'); });
+    await d.pick('#bk-r-w', 'Asked to come back and will pay what was missed'); await d.twice('#bk-go'); await d.wait(900); await d.tap('#mt-fam'); await d.see('#famrows'); await d.wait(700);
+    await during(d, 'Was it our mistake? Use Marked as Left by Mistake, also when Bring Back was already used.', 3600, async () => { await openMember(d, 'BP-0109'); await fold('Marked as Left by Mistake?'); });
     await during(d, 'Say what went wrong, and ask.', 2000, async () => { await d.pick('#lu-r-w', 'The wrong member was marked'); await d.scroll('#lu-go'); }); await d.tap('#lu-go'); await d.wait(700);
     await d.as('two@example.com'); await inApprovals(d); await d.say('A different full admin opens it in To do, Approvals. Then they tap Approve twice.', 3200);
     await d.twice('[data-fix][data-ok="1"]'); await d.wait(700);
@@ -573,7 +573,7 @@ const FOUR = {
     await d.as('two@example.com'); await inApprovals(d); await d.say('A different full admin opens it in To do, Approvals. Then they tap Approve twice.', 3200);
     await d.twice('[data-fix][data-ok="1"]'); await d.wait(900); await d.as('owner@example.com');
     await d.tap('#todorows [data-tab="requests"]'); await d.scroll('#todopost [data-bp="BP-0107"]'); await during(d, 'Now open the page of the new main member.', 2000, async () => { await d.wait(1200); await d.tap('#todopost [data-bp="BP-0107"]'); });
-    await d.scroll('#kin-link'); await d.say('Tap Send sign-in link, twice. They choose their own secret code.', 2800); await d.twice('#kin-link'); await d.wait(600); await d.scroll('#kin-out .btn');
+    await d.scroll('#kin-link'); await d.say('Tap Send Sign-in Link, twice. They choose their own secret code.', 2800); await d.twice('#kin-link'); await d.wait(600); await d.scroll('#kin-out .btn');
     await d.say('The old secret code no longer works.', 2000);
     await d.end('Last, ask how each person is related to the new main member, and who is the next of kin now.');
   } },
@@ -718,10 +718,10 @@ const ADMIN = {
     await d.say('Type a name, a BP number or a cellphone number.'); await d.type('#fq', 'Thandi'); await d.wait(900);
     await d.say('Tap a name to open that member.', 2400);
     await d.pg.fill('#fq', ''); await d.wait(300);
-    await d.say('Or tap a list: Fee not paid, No family list, Paused, On hold or Waiting list.', 4000); await d.tap('[data-filter="fee"]');
-    await d.scroll('#f-all'); await d.say('Remind them all on WhatsApp, or download the list for Excel.', 3200);
-    await d.tap('#app [data-go="add"]');
-    await d.say('A full admin can add a member, at the end of Find. Type the names and cellphone number.', 3800);
+    await d.say('Or tap a list under Who Needs Something: Joining Fee Not Paid, On Hold, Paused, No Family List or Waiting List.', 4000); await d.tap('[data-filter="fee"]');
+    await d.scroll('#f-all'); await d.say('Remind them all on WhatsApp. The arrow button downloads the list for Excel.', 3200);
+    await d.top(); await d.low(true); await d.tap('#app [data-go="add"]'); await d.low(false); // the caption at the bottom: Add is at the top of the page
+    await d.say('A full admin can add a member: tap Add at the top of Find. Type the names and cellphone number.', 3800);
     await d.type('#nm-n', 'Ayanda'); await d.type('#nm-s', 'Zungu'); await d.type('#nm-c', '072 555 0177'); await d.tap('#nm-go');
     await d.see('#nm-ask'); await d.say('Check the name and number once more: the sign-in link goes to that number. Then tap Yes: add them.', 4200); await d.tap('#nm-go');
     await d.scroll('#nm-out .btn');
@@ -789,9 +789,9 @@ const ADMIN = {
   'a-extra': { title: 'Give a member extra time', docs: () => { const m = `${P}/members/BP-0103`; return { ...LINE_DOCS(), [m]: { ...docs[m], calls: {}, onHold: null } }; }, actions: { adminExtraTime: (x) => (x.op === 'list' ? { settings: { on: true, maxDays: 3 }, asks: [] } : { until: Date.now() + 5 * 864e5 }), adminPayers: { payers: [], items: [] }, adminFlags: { flags: [] } }, run: async (d) => {
     await d.say('A member needs a few more days to pay? Do this before the due time. Tap Find.', 3400);
     await d.tap('#botnav [data-nav="find"]'); await d.type('#fq', '103'); await d.wait(900); await d.say('Find the member, and open their page.', 2200); await d.tap('#app [data-bp="BP-0103"], #app button:has-text("BP-0103")'); await d.wait(900);
-    await d.tap('#m-fold > summary'); await d.tap('#m-extra details:has(#xt-go) > summary'); await d.see('#m-extra details:has(#xt-go)'); await d.say('Go down their page: More for this member, then Extra time.', 2800); // 2.91.2
+    await d.tap('#mt-more'); await d.tap('#m-extra details:has(#xt-go) > summary'); await d.see('#m-extra details:has(#xt-go)'); await d.say('On their page: the More tab, then Extra Time.', 2800); // 2.124.0
     await d.scroll('#xt-d'); await d.pg.selectOption('#xt-d', '2'); await d.say('Choose the contribution, and how many extra days. The most is 3.', 3000);
-    await d.pick('#xt-r-w', 'Gets paid after the due date'); await d.scroll('#xt-go'); await d.say('Say why, then tap Give extra time. One full admin is enough.', 3000);
+    await d.pick('#xt-r-w', 'Gets paid after the due date'); await d.scroll('#xt-go'); await d.say('Say why, then tap Give Extra Time. One full admin is enough.', 3000);
     await d.tap('#xt-go'); await d.low(true); await d.say('It is saved at once. They are not put on hold for this contribution before the new time.', 3800); await d.low(false);
     await d.say('After the new time, the normal hold applies.', 2200);
     await d.end('Only once for each contribution, and not when they are already on hold. You decide each case.');
@@ -799,7 +799,7 @@ const ADMIN = {
   'a-restore': { title: 'Restore a payment undone by mistake', me: 'two@example.com', docs: RESTORE_DOCS, actions: RESTORE_ACTIONS, run: async (d) => {
     await d.say('Was real money undone as a double? A super admin can ask to restore it.', 3000);
     await d.tap('#botnav [data-nav="find"]'); await d.type('#fq', '103'); await d.wait(900); await d.say('Find the member, and open their page.', 2200); await d.tap('#app [data-bp="BP-0103"], #app button:has-text("BP-0103")'); await d.wait(900);
-    await d.tap('#su-fold > summary'); await d.see('#su-fold'); await d.say('At the end of the page, open Super admin.', 2400);
+    await d.tap('#mt-more'); await d.tap('#su-fold > summary'); await d.see('#su-fold'); await d.say('Tap More, and at the end open Super Admin.', 2400);
     await d.see('label[for="su-p"]'); await d.pg.selectOption('#su-p', 'P-0461'); await d.pick('#su-case', 'back'); await d.type('#su-r', 'Bank shows R75 twice'); await d.say('Choose the undone payment, what is wrong, and say why.', 2400);
     await d.scroll('#su-back'); await d.say('The bank line or the slip must show both amounts.', 2600);
     await d.tap('#su-back'); await d.pg.waitForSelector('#ask-ok'); await d.say('Check what it pays. Then tap Send for approval.', 2600);

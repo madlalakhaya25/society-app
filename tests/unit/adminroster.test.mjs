@@ -69,3 +69,15 @@ test('quick search finds a bank reference with an initial and the surname, eithe
   assert.deepStrictEqual(quick(LIST, { q: 'X Example' }).list, [], 'the initial must fit too');
   assert.deepStrictEqual(quick(LIST, { q: 'Z W' }).list, [], 'two initials are too little, and waiting members are left out');
 });
+
+test('2.124.0: a search has those who need something first, then all in order, then left, before it is cut at 60', () => {
+  const one = (i, o) => ({ bp: 'BP-' + String(1000 + i), n: 'Same', s: 'Name', c: '', st: 'active', fee: 'paid', fam: 2, fd: 0, hold: false, pc: [], g: 'A', ...o });
+  const many = [...Array(70)].map((_, i) => one(i, {})).concat([one(80, { st: 'left' }), one(81, { hold: true }), one(82, { fee: 'unpaid' }), one(83, { fam: 0 }), one(84, { st: 'waiting', fee: 'unpaid', fam: 0 }), one(85, { dm: 1 })]);
+  const r = find(many, { q: 'same' }, NOW);
+  assert.strictEqual(r.total, 76); assert.strictEqual(r.list.length, 60);
+  assert.deepStrictEqual(r.list.slice(0, 6).map((e) => e.bp), ['BP-1081', 'BP-1082', 'BP-1083', 'BP-1084', 'BP-1085', 'BP-1000'], 'nobody who needs something is cut off');
+  assert.deepStrictEqual(r.parts, [5, 70, 1], 'how many there are, also of those not sent');
+  const all = find(many, { q: 'same', all: true }, NOW);
+  assert.strictEqual(all.list.length, 76); assert.deepStrictEqual(all.list.map((e) => e.bp), many.map((e) => e.bp), 'Excel stays by BP number');
+  assert.deepStrictEqual(Object.keys(r.list[0]).sort(), Object.keys(all.list[0]).sort(), 'nothing more about a member is sent');
+});

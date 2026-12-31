@@ -118,7 +118,7 @@ test('Put the amount right: less in the bank asks to set it, anything else is a 
   const f = (amount, total) => ({ pay: { no: 'P-0101', amount, status: 'confirmed' }, line: total == null ? null : { total, d: '2026-12-03' } });
   assert.deepStrictEqual([wayOf(f(150, 75)), wayOf(f(75, 90)), wayOf(f(75, null)), wayOf(f(75, 75))], ['less', 'more', 'more', 'more']);
   assert.match(lessText('P-0101', f(150, 75)), /^Put P-0101 right: R150\.00 to R75\.00, what its bank line \(2026-12-03\) shows\?/);
-  assert.strictEqual(LABEL, 'Put the amount right');
+  assert.strictEqual(LABEL, 'Put the Amount Right');
   assert.match(src('web/admin/members.js'), /data-topup="\$\{esc\(p\.no\)\}">\$\{RIGHT\}<\/button>/);
   assert.match(src('web/admin/bankfix.js'), /gid === 'differs' && pays\.length === 1/);
 });
