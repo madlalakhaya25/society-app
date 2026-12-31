@@ -222,17 +222,17 @@ const MEMBER = {
     await d.say('Choose how they are related to you.', 1800); await d.pick('#fam-0-rel', 'Spouse');
     await d.see('#fam-rows [data-row="1"]'); await d.say('Then add the others in the same way.', 1800);
     await d.type('#fam-1-name', 'Lwazi'); await d.tap('#fam-rows [data-sn="fam-1-surname"]'); await d.pick('#fam-1-rel', 'Son');
-    await d.scroll('#b-fam'); await d.say('Tick that it is true, then tap Save my family list.', 2400); await d.tap('#fam-ok'); await d.tap('#b-fam');
+    await d.scroll('#b-fam'); await d.say('Tick that it is true, then tap Save My Family List.', 2400); await d.tap('#fam-ok'); await d.tap('#b-fam');
     await d.scroll('#b-fam'); await d.say('Check how many people you are saving. Then tap again.', 2800); await d.tap('#b-fam'); await d.top();
     await d.say('Saved. Most people are supported three months after they are added.', 2800);
-    await d.scroll('#fam-locked'); await d.say('To add someone later, WhatsApp an admin. A different admin approves it.', 3000); await d.point('#fam-wa');
+    await d.scroll('#fam-locked'); await d.say('To add someone later, tap Change My List and WhatsApp an admin. A different admin approves it.', 3000); await d.point('#fam-wa');
     await d.end('After your first list, usually at most 2 new people in any 12 months.');
   } },
   'm-report': { title: 'Report a death', member: 'BP-0101', start: 'home', run: async (d) => {
     await d.say('We are sorry for your loss. Tap Report a death.'); await d.tap('#tile-report');
-    await d.say('Your requests are at the top, each with its steps.', 2600);
-    // 2.33.0: with requests already, "Report another death" opens the form.
-    await d.scroll('#rep-another'); await d.say('To report another death, tap Report another death, then choose who passed away.', 3400); await d.tap('#rep-another'); await d.see('#rep-people'); await d.wait(900);
+    await d.scroll('#rep-mine'); await d.say('Your Requests has one line for each. Tap one to see where it is now.', 3000);
+    // 2.125.0: with requests already, the button in the card at the top opens the form.
+    await d.scroll('#rep-another'); await d.say('To report a death, tap the button at the top, then choose who passed away.', 3400); await d.tap('#rep-another'); await d.see('#rep-people'); await d.wait(900);
     await d.tap('#rep-people .choice:not(:has(input[disabled])) >> nth=1'); await d.tap('#rep-next1');
     await d.see('#v-report .choice:has(input[name="rep-when"])'); await d.say('Choose the date of death.'); await d.tap('#v-report .choice:has(input[value="yesterday"])');
     // 2.18.0: "I checked: the names on the certificate are the same" comes before the certificate.
@@ -242,7 +242,7 @@ const MEMBER = {
     await d.see('#rep-sum'); await d.say('Check the details, then type your name and cellphone number.', 2800);
     await d.type('#rep-name', 'Thabo Dube'); await d.type('#rep-cell', '072 999 0000');
     await d.scroll('#bank-fold'); await d.say('You can add a letter from the bank, now or later. It helps us pay the right account.', 3400);
-    await d.scroll('#b-report'); await d.say('Tick that the information is true, then tap Send request. An admin will phone you.', 3400); await d.tap('#rep-ok'); await d.wait(900);
+    await d.scroll('#b-report'); await d.say('Tick that the information is true, then tap Send Request. An admin will phone you.', 3400); await d.tap('#rep-ok'); await d.wait(900);
   } },
 };
 /** 2.50.0: the made-up data with two approved deaths: one contribution running (3 days left), the next waiting its turn. */

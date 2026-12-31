@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // When the main member dies: the message to the group, who reported it, the quiet days, the reminders, and no marking as left while a
 // support request is open. With the small in-memory store. All data is made up.
+import { personSays } from '../../web/member/familymap.js';
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -110,7 +111,12 @@ test('until someone takes over, no reminder and no greeting carries the late mai
   // The member page: no late name in the greeting, marked on the list, and who to speak to.
   const page = src('member/app.js');
   assert.match(page, /if \(first && ME\.mainDeceasedAt\) \{ \$\('home-h'\)\.textContent = t\('Sawubona'\); return; \}/);
-  assert.match(page, /t\('Main member · passed away'\)/);
+  // 2.125.0: on My Family the circle of the main member who died says Passed away, also while the family's support is on hold or everybody waits, and no heading says "You".
+  assert.match(page, /\{ id: 'main', .*deceasedAt: ME\.mainDeceasedAt \|\| null/);
+  assert.match(page, /died: \['died', '', t\('Passed away'\), ''\]/);
+  for (const house of [{ off: false, from: '' }, { off: true, from: '' }, { off: false, from: '2027-02-01' }]) for (const from of ['', '2027-03-01'])
+    assert.deepStrictEqual(personSays({ id: 'main', deceasedAt: day(40), requestNo: 'C-0001' }, house, from), { say: 'died', from: '' });
+  assert.match(page, /if \(group === 'you'\) return ME\.mainDeceasedAt \? \(withSpouse\(people\) \? t\('Main Member, Husband or Wife'\) : t\('Main Member'\)\)/);
 });
 
 test('To do names each membership nobody took over yet, and a new main member who has not signed in', () => {

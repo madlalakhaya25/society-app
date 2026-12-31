@@ -127,7 +127,7 @@ const cut = (name) => {
   return lines.slice(0, j).join('\n');
 };
 const NAMES = ['num', 'msOf', 'dueMsOf', 'ms', 'owedNow', 'isLate', 'stillLate', 'homeWay', 'partWords', 'homeState', 'aheadLine', 'holdLine', 'dueWords', 'soonLine', 'wayString', 'wayWords', 'peopleHere', 'firstDay', 'holdKind', 'paysNow', 'ownDue', 'lateNow', 'sentLate',
-  'oneLine', 'oweWords', 'supportWords', 'supportRow', 'lastRow', 'statusNotes', 'statusHead', 'homeCard', 'isMain', 'waitDay', 'whyTxt', 'topUpTxt', 'payStatLine', 'drawHoldPick'];
+  'oneLine', 'oweWords', 'supportWords', 'supportRow', 'lastRow', 'statusNotes', 'statusHead', 'standing', 'homeCard', 'isMain', 'waitDay', 'whyTxt', 'topUpTxt', 'payStatLine', 'drawHoldPick'];
 const parts = Object.assign({}, ...await Promise.all(['status', 'wayback', 'holdtext', 'streak', 'money', 'waiting', 'fmt', 'payreasons'].map((f) => import(`../../web/member/${f}.js`))));
 /** Home's card as { head, rows: { label: words }, small, text, buttons, pick } for a member (more: their record), contributions and payments. */
 function home(more, calls = [], payments = []) {

@@ -179,5 +179,6 @@ test('the member page: navy, calm, no contribution number, and none of the words
   const said = [...card.matchAll(/t\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]);
   assert.ok(said.length >= 20);
   for (const s of said) assert.doesNotMatch(s, /\bcover|claim|payout|guarantee|fraud|L-\d|R\{/i, s);
-  assert.match(app, /if \(quietState\(r, Date\.now\(\), msOf\) === 'hold-stop'\) return head \+ holdStopHtml\(r\);/);
+  assert.match(app, /state = quietState\(r, Date\.now\(\), msOf\);/);
+  assert.match(app, /: state === 'hold-stop' \? holdStopHtml\(r\) :/);
 });

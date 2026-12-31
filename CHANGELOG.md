@@ -2,6 +2,26 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.125.0] - 2026-12-31
+
+**Report a Death and My Family, easier and clearer** (the owner's choice from drawings, 31 December 2026). Words and layout only; no rule, amount, permission or server answer changed.
+
+### Changed
+- **Report a Death**, for a member with earlier requests: a calm card on top with one button that opens the form. Under it **Your Requests**, one line for each: for the late who, and where it is now. One that asks something of the
+  member (the names on the certificate do not match) stands first, with its own sign and "See what to do."
+- **One request on its own**: a tap opens it with what matters now first (both names, why it was not approved with the days of the hold, how much the family received, the bank letter, WhatsApp an Admin), then its steps with their days.
+  Back goes to the list, to the line that was tapped. "See My Request" on Home opens that request. Every request has a WhatsApp button now, with its number in the message.
+- While support is closed, or the joining fee is not paid, the card says why and has no button. With no earlier requests the form opens straight away, as before.
+- **My Family**: everybody is a beaded circle with their initials, first name and relation, in groups (You and Your Husband or Wife, Children, Parents, Brothers and Sisters, Grandchildren, Grandparents, Other Family). Somebody still waiting
+  has a small clock and "From 2 Jan". While the family's support is off (a hold, a late contribution, the joining fee, the waiting list) no circle is green, and one line at the top says why.
+- **One person**: a tap opens a card with the name, the relation, whether they are supported or from when and why, and **Something Is Wrong Here** (WhatsApp to an admin with the BP number). Back, Escape, Close and a tap beside it close it.
+- **Add Someone** at the top goes to the form when the list can be added to. A locked list has **Change My List**, as before to an admin on WhatsApp.
+- Headings and buttons on these two pages use capitals in English ("Your Requests"); sentences stay as they were.
+
+### Added
+- `web/member/familymap.js` (who stands in which group; an unknown or empty relation goes to Other Family, so nobody can drop off the page) and `web/member/reqlist.js` (the order and sign of each request), with unit tests.
+  The new sentences in isiZulu, isiXhosa, Sesotho and Setswana are drafts for a first-language reader.
+
 ## [2.124.0] - 2026-12-31
 
 **Find and the member page, redesigned for admins** (the owner's choice from drawings, 31 December 2026). Layout and words only: no rule, amount or permission changed, every action is still there with the same steps, and nothing changed for members.
