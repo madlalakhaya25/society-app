@@ -2,6 +2,17 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.125.3] - 2027-01-01
+
+**Two quick taps on Send send once.** For members; no rule, amount or permission changed.
+
+### Fixed
+- Two quick taps on Send, while the photo was still being made smaller, could send a payment or a death report twice, with two numbers. Now the button shows it is busy from the tap until all is done, and a second tap does nothing. The same for every
+  button that sends or saves something for a member (the family list, My Details, the bank letter, help to finish, the choices on hold, the buddy link). The button always comes back after an error.
+- A payment, a death report or a bank letter sent again unchanged, after the signal was lost or when the page could not say if it was sent, is saved once: the answer is the first one's.
+- A payment kept on the phone because there was no signal is not offered again on Pay after signing in. It is sent by itself, as before.
+- A photo too large for the phone's memory says it could not be read, where Send could wait for ever.
+
 ## [2.125.2] - 2027-01-01
 
 **A death report or a payment never stops without a word.** For members; no rule, amount or permission changed.

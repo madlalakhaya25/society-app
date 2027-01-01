@@ -289,7 +289,7 @@ test('This statement: the line waits with the payment an admin named, and is onl
 test('Pay asks before it sends, remembers the answer for that slip, and the words are kind', () => {
   const app = src('web/member/app.js');
   assert.ok(app.indexOf('if (plain && paySameAsked(slip)) return;') > app.indexOf('if (await payKindAsked(how.value)) return;'), 'after the cash deposit question');
-  assert.match(app, /method: how\.value, file, \.\.\.said,/, 'the answer goes with the payment, also when it is kept on the phone');
+  assert.match(app, /const form = \{ [^\n]*method: how\.value, \.\.\.said,[^\n]*\n\s+const data = \{ rid: sameRid\('pay', \[bp, form\], PICK\.pay\), \.\.\.form, file \};/, 'the answer goes with the payment, also when it is kept on the phone');
   for (const w of ['We may already have this payment.', 'Yes, it is the same', 'No, this is another payment', 'Your slip is saved']) assert.ok(app.includes(`t('${w}')`), w);
   const mine = app.slice(app.indexOf('let SAME_SAID'), app.indexOf('function payBigAsk('));
   assert.match(mine, /if \(answered \|\| PICK\.pay !== f\) return;\s*answered = true;/, 'two taps send once');
