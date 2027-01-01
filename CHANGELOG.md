@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.125.1] - 2027-01-01
+
+**Bank interest over R100 can be booked again.** For admins only; no rule or limit changed, and nothing changed for members.
+
+### Fixed
+- Claude may suggest bank interest of R100 or less; more than that is suggested by a person. But a larger one Claude had suggested was still saved, and then it stood in the way: a super admin who tapped **Money out** on the same line only read
+  "Already suggested", and the line could never be booked. Now the super admin's own suggestion takes Claude's over (kept in the activity log), and it is checked, sent and approved by a different full admin as always.
+- What Claude may not suggest (more than R100, or a line without the bank's own interest wording) is refused at once and not saved. The reason says what to do: on This statement, open the line and tap Money out.
+- Every other suggestion stays as it is: one that is done, dropped, made by a person, or that Claude was allowed to make is never written over.
+
 ## [2.125.0] - 2026-12-31
 
 **Report a Death and My Family, easier and clearer** (the owner's choice from drawings, 31 December 2026). Words and layout only; no rule, amount, permission or server answer changed.

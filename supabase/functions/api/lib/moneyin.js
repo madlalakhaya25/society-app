@@ -31,6 +31,12 @@ export const NEAR_DAYS = 3;
  */
 export const INTEREST = /^\s*(?:credit\s+)?interest(?:\s+(?:received|earned|paid|capitali[sz]ed))?\s*$/i;
 export const ROBOT_MOST = 100;
+/** Why Claude may not suggest this line (pure), or '': not the bank's own interest wording, or more than R100 (amount: the line's money in). */
+export function robotStop(amount, desc) {
+  if (!INTEREST.test(String(desc || '').trim())) return 'is not the bank\'s own interest wording: a super admin suggests it, if it is no member\'s money';
+  if (c2(amount) > ROBOT_MOST) return `is ${rand(c2(amount))}: interest over ${rand(ROBOT_MOST)} is suggested by a person: on This statement, open this line and tap Money out`;
+  return '';
+}
 
 /** The booking's id: its kind and a short hash of the line and amount (as moneyout.rowId), so it is never saved twice. */
 export function inId(key, amount, hash8) { return `in-${hash8(`${key}|${c2(amount)}`)}`; }
@@ -74,8 +80,8 @@ export function inCheck(r, f = {}) {
   if (!(amount > 0)) return hand(`${k} has no money in`);
   if (amount !== c2(r.amount)) return hand(`${k} (${line.d}) is ${rand(amount)} in, not ${rand(r.amount)}`);
   const desc = String(line.desc || '').trim();
-  if (r.robot && !INTEREST.test(desc)) return hand(`${k} is not the bank's own interest wording: a super admin suggests it, if it is no member's money`);
-  if (r.robot && amount > ROBOT_MOST) return hand(`${k} is ${rand(amount)}: interest over ${rand(ROBOT_MOST)} is suggested by a person`);
+  const stop = r.robot ? robotStop(amount, desc) : '';
+  if (stop) return hand(`${k} ${stop}`);
   const w = whoOf(desc, { people });
   if (w.bps.length || w.names.length) return hand(`${k} names a member: record it as their payment`);
   if (lineTie && ((lineTie.payNos || []).length || lineTie.bp)) return hand(`${k} is tied to a payment`);
