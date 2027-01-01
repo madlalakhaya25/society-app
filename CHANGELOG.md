@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.126.2] - 2027-01-01
+
+For admins only, on Money, Bank and app. No payment, member, money paid ahead or ledger entry changes, and there are no new words for members.
+
+### Changed
+- **A few rand less in the bank is accepted** (the owner's decision of 1 January 2027). A payment for a contribution was counted as R75, and its bank line is R70. It stood under "Tied, but the amounts differ" as something to fix, and it used up the R50 that each side may have when a month is closed.
+  It now has its own group under Explained: **A few rand less, accepted as paid in full**. The group shows its total, because that money never reached the bank. It is on neither side, it does not stop a month from closing, and its rows have no buttons.
+- It is R5 or less for everything on the bank line together, and only for confirmed payments that went to contributions in full. All of these stay under "Tied, but the amounts differ", as before: more than R5 less, a joining fee, a payment with money paid ahead, help or a round-up in it, a part payment, and money added by hand.
+- What a new payment pays is the same as before: R70 recorded for a R75 contribution still leaves R5 owed.
+
 ## [2.126.1] - 2027-01-01
 
 Small corrections after 2.126.0. No rule and no amount changes, and there are no new words for members.

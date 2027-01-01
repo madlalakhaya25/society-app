@@ -28,6 +28,8 @@
 // them: R0 together, or explained when a part is in another statement. Only while the pair is exact to the cent (pairsOf); otherwise both
 // sides show as before. And a payment undone after the statement is not money to look for any more, only
 // timing; the bank line it was tied to, if any, shows by itself under "Undone" (goneLater).
+// 2.126.2 (the owner's decision of 1 January 2027): a contribution counted up to R5 above its bank line (R75 for R70) is accepted as paid
+// in full: explained, in a group of its own ("short"), and on neither side. acceptedShort below says exactly when.
 import * as ledger from './ledger.js';
 import * as rules from './rules.js';
 import { cents, rands, pureNote } from './banklines.js';
@@ -70,6 +72,7 @@ export const GROUPS = Object.freeze([
   ['app', 'Tied by the app', false, 'Same amount, BP number and dates, and nothing else fits. If one is wrong, tap Put back.'],
   ['timing', 'Bank date in another statement', false, 'Timing only: the paid date and the bank date are 3 days or less apart, in different statements.'],
   ['spare', 'A few rand more on a deposit', false, 'Up to R5 more than the payment on a cash or ATM deposit: the cash deposit fee (R5, kept by the society). No top-up for it.'],
+  ['short', 'A few rand less, accepted as paid in full', false, 'The bank has up to R5 less than the payment, and it is accepted as paid in full, so there is nothing to fix.'],
   ['fees', 'Bank charges on deposits', false, "The bank's fee on a cash deposit, taken from the money the member paid."],
   ['joinDone', 'Joining fees group, all covered', false, 'Two admins grouped these deposits with these joining fees. Which is whose is not known. It is not proof that one payment is in the bank.'],
   ['paired', 'Corrections with their payments', false, 'Money out that only puts right payments, or money added by hand, counted too high. Two admins paired them, so the two cancel out. No money left the bank.'],
@@ -78,6 +81,29 @@ export const GROUPS = Object.freeze([
 ]);
 const GROUP = new Map(GROUPS.map((g) => [g[0], g]));
 export const FIX_GROUPS = GROUPS.filter((g) => g[2]).map((g) => g[0]);
+
+/**
+ * 2.126.2 (the owner's decision of 1 January 2027): may a tied bundle with less in the bank be called explained (pure)? net: bank less
+ * app, in cents; payOf: a payment by its number. This takes money off the "to fix" side, so only when all of it holds:
+ *   - R5 or less short for the whole bundle, never for each line or payment (rules.js ROUND is the same R5);
+ *   - the bank side is money-in lines only, with no bank fee;
+ *   - the app side is confirmed payments only, coming in, each all of it for contributions (the ledger's parts). Nothing of it became money
+ *     paid ahead (help to finish and early help are booked there too), a round-up or the boost pot, then or later (applied: a stopped
+ *     contribution is money paid ahead afterwards, and the ledger line stays as it was), and nothing it was for is still short.
+ * Never the joining fee: an allowance for a little short is for contributions only (rules.js SHORT_OK). And only this list is changed, not
+ * what a payment pays: SHORT_OK is 0 since 2.30.0, so a payment recorded as R70 still leaves R5 of a R75 contribution owed.
+ */
+export function acceptedShort(b, net, payOf) {
+  const none = (v) => Math.abs(cents(v)) === 0;
+  const contribution = ({ amt, e }) => {
+    const p = e.kind === 'payment' && e.dir !== 'out' && amt > 0 ? payOf.get(e.ref) : null, t = e.parts;
+    if (!p || p.status !== 'confirmed' || !t || cents(t.contrib) !== amt || ![t.reg, t.ahead, t.extra].every(none)) return false;
+    const a = p.applied, now = (a && a.parts) || {};
+    return !a || (none(a.credit) && none(now.ahead) && none(now.extra) && Object.values(a.short || {}).every(none));
+  };
+  return net < 0 && -net <= SPARE_CENTS && !b.f.wait && !b.f.undone && b.bank.length > 0 && b.app.length > 0
+    && b.bank.every((x) => !x.fee && x.amt > 0) && b.app.every(contribution);
+}
 
 /** A tiny union-find over item ids. */
 function sets() {
@@ -426,6 +452,7 @@ export function bankGap({ statement, lines = [], entries = [], payments = [], re
       if (net > 0 && net + booked <= room) { add('spare', b, net, rowOf(b, `${rands(net)} more in the bank than the payments`)); continue; }
       if (net > 0 && !room && net <= SPARE_CENTS * lineCount) { add('differs', b, net, rowOf(b, `${rands(net)} more in the bank than ${only || 'the app has'}. It came by transfer, so it is the member's own money, not a deposit fee: a top-up is due`)); continue; }
       if (net < 0 && -net <= feeAll) { add('fees', b, net, rowOf(b, `The bank took a ${rands(-net)} fee`)); continue; }
+      if (acceptedShort(b, net, payOf)) { add('short', b, net, rowOf(b, `${rands(-net)} less in the bank than the app counted`)); continue; } // 2.126.2
       add('differs', b, net, rowOf(b, `The bank line is ${rands(bank)}, the app has ${rands(app)}`));
       continue;
     }

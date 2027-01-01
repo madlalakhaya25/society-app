@@ -41,7 +41,7 @@ const statement = () => {
 
 test('part 1: every group of the statement is in exactly one section, and the sections add up to the gap to the cent', () => {
   const placed = [...ACTIONS.flatMap((a) => a[3]), ...EXPLAINED], ids = GROUPS.map((g) => g[0]);
-  assert.strictEqual(ids.length, 21);
+  assert.strictEqual(ids.length, 22);
   assert.deepStrictEqual([...placed].sort(), [...ids].sort(), 'each once, none left out');
   for (const [id, , fix] of GROUPS) {
     assert.ok(ROW_TITLE[id], `${id} has its words`);
@@ -89,6 +89,27 @@ test('part 1 as drawn: each group once, every line of it, its amounts, and nothi
   const { headHtml } = await import('../../web/admin/banknext.js'), head = headHtml({ bankMore: 5000, appMore: 5001 }, '<p>Statement</p>'); // 2.106.0: the head is banknext.js's (was bankfix.js sidesHtml)
   assert.match(head, /The bank has more<\/span><b class="bgside">R50<[\s\S]*The app has more<\/span><b class="bgside stbad">R50\.01<[\s\S]*To close this month, R50 and R50\.01 must each be R50 or less\./); // 2.107.0
   assert.doesNotMatch(fn('bankgap.js', 'bankGapView'), /adminFixMoney|topUpSection|flagsInto|depositsBox/, 'part 2 is read on its own tab only');
+});
+
+test('2.126.2: a few rand less, accepted as paid in full: under Explained with its total, and no button at all on its rows, also for a super admin', async () => {
+  await import('../../web/admin/app.js');
+  const { listHtml, nextHtml } = await import('../../web/admin/bankgap.js'), { S } = await import('../../web/admin/state.js'), me = S.me;
+  S.me = { email: 'super@test.local', role: 'full', super: true };
+  try {
+    const key = `L${'a'.repeat(16)}`, row = { keys: [key], refs: ['P-9001'], ids: [], d: '2026-12-01', desc: 'INVENTED', amount: 7000, bank: 7000, app: 7500, bp: 'BP-9001', how: 'admin', why: 'made up', line: { in: 70, bal: 0 } };
+    const page = (id, more = {}) => { const [gid, title, fix, todo] = GROUPS.find((g) => g[0] === id);
+      const r = { statements: [], suggest: [], gap: { id: 's', from: '2026-12-01', to: '2026-12-20', bank: 7000, app: 7500, apart: -500, sides: { bankMore: 0, appMore: fix ? 500 : 0, explained: fix ? 0 : -500 }, groups: [{ id: gid, title, fix, todo, count: 1, amount: 7000, net: -500, rows: [{ ...row, ...more }] }], ties: [], head: { ok: !fix, left: 'x' }, byApp: { lines: 0, amount: 0, rows: [] } } };
+      return { all: listHtml(r), next: nextHtml(r) }; };
+    const rowOf = (html) => html.slice(html.indexOf('data-bgrow='), html.indexOf('id="bg-sum"'));
+    // The same line as a difference has its buttons: so the test sees them when they are there.
+    for (const b of ['data-bgback', 'data-bgright', 'data-askclaude', 'data-bp=']) assert.ok(rowOf(page('differs').all).includes(b), b);
+    assert.ok(rowOf(page('differs', { linesOf: ['P-9001'] }).all).includes('data-bglines'));
+    for (const more of [{}, { linesOf: ['P-9001'] }, { how: 'app' }]) { const html = rowOf(page('short', more).all); assert.ok(html.includes('A few rand less')); assert.doesNotMatch(html, /<button|<input|data-bgback|data-bgright|data-bglines|data-askclaude/); }
+    const { all, next } = page('short');
+    assert.ok(all.indexOf('id="bg-exp"') < all.indexOf('data-bggrp="short"') && all.includes('A few rand less, accepted as paid in full <small>1 · −R5.00</small>'), 'under Explained, with its total');
+    assert.match(all, /nothing to fix/);
+    assert.match(next, /Nothing to fix/, 'not on Do next');
+  } finally { S.me = me; }
 });
 
 test('2.103.0: how long ago the last backup was: in hours while it is late and under 2 days', async () => {
