@@ -4,10 +4,11 @@
 // All numbers, dates, references and names are invented.
 import test from 'node:test';
 import assert from 'node:assert';
-import { bankGap, headline, groupLines, GROUPS, FIX_GROUPS } from '../../supabase/functions/api/lib/bankgap.js';
+import { acceptedShort, bankGap, headline, groupLines, GROUPS, FIX_GROUPS } from '../../supabase/functions/api/lib/bankgap.js';
 import { cleanStatement, cents, rands } from '../../supabase/functions/api/lib/banklines.js';
 import { lineKey } from '../../supabase/functions/api/lib/reconcile.js';
 import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
+import { closeBlock } from '../../supabase/functions/api/lib/closestate.js';
 import { memoryLearn, memoryMap } from '../../supabase/functions/api/lib/payers.js';
 import { outLines } from '../../web/admin/bankfix.js';
 
@@ -302,4 +303,93 @@ test('2.88.1: a payment moved to a cash deposit line up to R10 more: Bank vs app
   assert.strictEqual(groupOfLine(kept).id, 'spare');
   const plain = bankGap({ statement, lines, entries: [ent(p)], payments: [p], ties: [tie] });
   assert.strictEqual(groupOfLine(plain).id, 'differs', 'without the move\'s kept fee, R10 more is still a difference');
+});
+
+/* ---------- 2.126.2: a few rand less, accepted as paid in full ---------- */
+
+/** One payment for a contribution and its ledger entry, with where its money went. parts: what is not all of it for the contribution. */
+const given = (no, amount, parts = {}, more = {}) => {
+  const all = { reg: 0, contrib: amount, ahead: 0, extra: 0, ...parts }, p = pay(no, `BP-${no.slice(2)}`, amount, '2026-12-08', 'confirmed', { applied: { paid: ['L-0001'], credit: 0, roundup: 0, short: {}, parts: all }, ...more });
+  return { p, e: { ...ent(p), parts: all } };
+};
+/** One statement: each row is a bank line [what came in, the payments on it, the line's words, its bank fee]. */
+const shorts = (rows, extra = {}) => {
+  const { lines, statement } = build(rows.map(([inn, , desc = 'PAYMENT RECEIVED INVENTED', fee = 0]) => ['2026-12-08', inn, 0, fee, desc])), all = rows.flatMap((r) => r[1]);
+  const ties = rows.map(([, ps], i) => ({ key: lines[i].key, d: '2026-12-08', payNos: ps.map((x) => x.p.no), how: 'admins' }));
+  const k = { statement, lines, entries: all.map((x) => x.e).concat(extra.entries || []), payments: all.map((x) => x.p).concat(extra.payments || []), ties: extra.ties ? extra.ties(ties, lines) : ties, members: extra.members || [] };
+  const g = bankGap(k);
+  assert.strictEqual(g.sum, g.apart);
+  assert.strictEqual(g.sides.bankMore - g.sides.appMore + g.sides.explained, g.apart, 'the two sides and what is explained are the whole gap');
+  return { ...k, g, where: g.groups.map((x) => x.id).join() };
+};
+
+test('2.126.2: R70 in the bank for a R75 contribution is explained as accepted, and is on neither side', () => {
+  const { g, where } = shorts([[70, [given('P-0001', 75)]]]), x = g.groups[0];
+  assert.deepStrictEqual([where, x.title, x.fix, x.count, x.net, x.rows[0].why], ['short', 'A few rand less, accepted as paid in full', false, 1, -500, 'R5.00 less in the bank than the app counted']);
+  assert.deepStrictEqual([g.apart, g.toFix, g.sides], [-500, 0, { bankMore: 0, appMore: 0, explained: -500 }], 'the R5 never reached the bank: it stays in the sum');
+  assert.ok(!FIX_GROUPS.includes('short'));
+  assert.deepStrictEqual(groupLines(g), [], 'nothing for the nightly check to list');
+  // Recorded before the app kept where its money went (no applied): the ledger's parts say it.
+  assert.strictEqual(shorts([[70, [given('P-0001', 75, {}, { applied: undefined })]]]).where, 'short');
+});
+
+test('2.126.2: R5.00 short is accepted, R5.01 and R6 are not; it is R5 for everything on the line together, never for each payment', () => {
+  const one = (inn) => { const { g, where } = shorts([[inn, [given('P-0001', 75)]]]); return [where, g.sides.appMore]; };
+  assert.deepStrictEqual([70, 74.99, 69.99, 69].map(one), [['short', 0], ['short', 0], ['differs', 501], ['differs', 600]]);
+  const two = (inn) => shorts([[inn, [given('P-0001', 75), given('P-0002', 75)]]]);
+  assert.deepStrictEqual([two(140).where, two(140).g.sides.appMore, two(145).where], ['differs', 1000, 'short']);
+  // One payment on two lines, each R5 short of its half: R10 together.
+  const half = [given('P-0001', 150)];
+  assert.strictEqual(shorts([[70, half], [70, []]], { ties: (t) => [t[0], { ...t[1], payNos: ['P-0001'] }] }).where, 'differs');
+});
+
+test('2.126.2: money that became money paid ahead, a round-up, the joining fee or a part payment is never called explained', () => {
+  const why = (x) => { const { g, where } = shorts([[x.p.amount - 5, [x]]]); return `${where} ${g.sides.appMore}`; };
+  assert.strictEqual(why(given('P-0001', 75)), 'short 0');
+  const out = {
+    'paid ahead, and help to finish': given('P-0001', 95, { contrib: 75, ahead: 20 }),
+    'a round-up, or R5 for the pot': given('P-0001', 80, { contrib: 75, extra: 5 }),
+    'less than was due': given('P-0001', 70, { contrib: 75, extra: -5 }),
+    'the joining fee': given('P-0001', 65, { contrib: 0, reg: 65 }),
+    'the joining fee with a contribution': given('P-0001', 140, { contrib: 75, reg: 65 }),
+    'paid ahead only': given('P-0001', 75, { contrib: 0, ahead: 75 }),
+    'its contribution was stopped: paid ahead since': given('P-0001', 75, {}, { applied: { paid: [], credit: 75, short: {}, parts: { reg: 0, contrib: 0, ahead: 75, extra: 0 } } }),
+    'a part payment: R15 is still owed': given('P-0001', 60, {}, { applied: { paid: [], credit: 0, short: { 'L-0001': 15 }, parts: { reg: 0, contrib: 60, ahead: 0, extra: 0 } } }),
+  };
+  for (const [what, x] of Object.entries(out)) assert.strictEqual(why(x), 'differs 500', what);
+  const old = given('P-0001', 75); delete old.e.parts;
+  assert.strictEqual(why(old), 'differs 500', 'an entry that does not say where its money went');
+  // One of two payments on the line has money paid ahead: none of it is explained.
+  assert.strictEqual(shorts([[165, [given('P-0001', 75), given('P-0002', 95, { contrib: 75, ahead: 20 })]]]).where, 'differs');
+});
+
+test('2.126.2: only confirmed payments on money-in lines: never money added by hand, other money, a bank fee, or a payment not confirmed', () => {
+  // Money paid ahead an admin added by hand, tied to its line.
+  const { lines, statement } = build([['2026-12-08', 70, 0, 0, 'PAYMENT RECEIVED INVENTED']]), id = 'crd-BP-0001-1', parts = { reg: 0, contrib: 75, ahead: 0, extra: 0 };
+  const hand = bankGap({ statement, lines: [{ ...lines[0], handTie: { entry: id, day: '2026-12-08' } }], entries: [{ id, dir: 'in', kind: 'credit', amount: 75, day: '2026-12-08', ref: 'BP-0001', bp: 'BP-0001', parts }], payments: [], ties: [] });
+  assert.deepStrictEqual([hand.groups.map((x) => x.id), hand.sides.appMore], [['differs'], 500]);
+  // Other money in, booked from the line.
+  const other = bankGap({ statement, lines, entries: [{ id: 'oth-M-0001', dir: 'in', kind: 'other', amount: 75, day: '2026-12-08', ref: 'M-0001', line: lines[0].key }], payments: [], ties: [] });
+  assert.deepStrictEqual([other.groups.map((x) => x.id), other.sides.appMore], [['differs'], 500]);
+  // The bank's own fee: bank charges, as before; with more missing than the fee, still a difference.
+  assert.deepStrictEqual([shorts([[75, [given('P-0001', 75)], 'CASH DEPOSIT', 5]]).where, shorts([[73, [given('P-0001', 75)], 'CASH DEPOSIT', 2]]).where], ['fees', 'differs']);
+  // The rule itself, for what the groups before it take out first.
+  const x = given('P-0001', 75), payOf = (p) => new Map([[p.no, p]]), b = (f = {}, e = x.e) => ({ bank: [{ amt: 7000, line: {} }], app: [{ amt: 7500, e }], f });
+  assert.strictEqual(acceptedShort(b(), -500, payOf(x.p)), true);
+  for (const status of ['to-check', 'undone', 'rejected', 'withdrawn']) assert.strictEqual(acceptedShort(b(), -500, payOf({ ...x.p, status })), false, status);
+  for (const kind of ['cashFee', 'credit', 'other']) assert.strictEqual(acceptedShort(b({}, { ...x.e, kind }), -500, payOf(x.p)), false, kind);
+  assert.strictEqual(acceptedShort(b(), -500, new Map()), false, 'no payment found');
+  assert.deepStrictEqual([acceptedShort(b({ wait: ['P-0002'] }), -500, payOf(x.p)), acceptedShort(b({ undone: 'P-0002' }), -500, payOf(x.p))], [false, false]);
+  assert.strictEqual(acceptedShort({ ...b(), bank: [{ amt: 7500, line: {} }, { amt: -500, line: {} }] }, -500, payOf(x.p)), false, 'money out on the bank side');
+  assert.deepStrictEqual([500, 0].map((net) => acceptedShort(b(), net, payOf(x.p))), [false, false], 'only when the bank has less');
+});
+
+test('2.126.2: many accepted shorts never stop a month from closing; R50.01 of a real difference does', () => {
+  const block = (k) => closeBlock({ gap: k.g, rec: { id: ST.id, from: ST.from, to: ST.to, keys: k.lines.map((l) => l.key) }, lines: k.lines, waits: 0, day: '2027-01-01' });
+  const many = Array.from({ length: 12 }, (_, i) => [70, [given(`P-00${10 + i}`, 75)], `PAYMENT RECEIVED INVENTED ${i}`]);
+  const ok = shorts(many);
+  assert.deepStrictEqual([ok.g.groups.length, ok.g.sides, block(ok)], [1, { bankMore: 0, appMore: 0, explained: -6000 }, '']);
+  const at = (inn) => shorts([...many, [inn, [given('P-0001', 150)]]]);
+  assert.strictEqual(block(at(100)), '', 'R50.00 of a real difference may be closed');
+  assert.strictEqual(block(at(99.99)), 'It cannot be closed yet: R0.00 and R50.01 must each be R50 or less.');
 });

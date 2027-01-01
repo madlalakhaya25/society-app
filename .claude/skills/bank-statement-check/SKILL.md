@@ -313,6 +313,8 @@ A **confirmed** payment captured for MORE than the bank shows (e.g. R150 capture
 setting it to the bank's amount. Nothing changes until a full admin accepts it and a **different** full admin opens the slip and the
 bank line and confirms it (never the admin you work for, never the admin who recorded it). Only when a super admin switched
 "Claude's proposals" on (More > Society settings > Claude's proposals); `node tools/money/robot.mjs proposals` shows whether it is on.
+**Never for a payment under "A few rand less, accepted as paid in full"** on Bank and app (2.126.2, the owner's decision of 1 Jan 2027: a
+contribution counted up to R5 above its bank line). Nothing is to be fixed there.
 1. All three must agree: the bank line's money in, your read of the slip, and the amount you propose; a phone read of the slip, when
    there is one, must agree too. The payment must have exactly ONE bank record (statement line or deposit), that line, tied to it
    alone, for exactly the new amount: a payment over two lines is fixed by hand. With no slip, the bank line alone (say so in the reason).
