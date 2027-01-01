@@ -16,6 +16,8 @@ test('a second saved payment never replaces the first; one saved by an older ver
   assert.deepStrictEqual(savedPays(raw).map((x) => x.data.amount), [75, 80]);
   assert.deepStrictEqual(savedPays(savedPayDrop(raw, 'a')).map((x) => x.data.rid), ['b']);
   assert.strictEqual(savedPayDrop(savedPayDrop(raw, 'a'), 'b'), '');
+  // 2.125.3: the same slip sent again without signal has the same number: kept once, in its place.
+  assert.deepStrictEqual(savedPays(savedPayAdd(raw, pay('a', 76))).map((x) => [x.data.rid, x.data.amount]), [['a', 76], ['b', 80]]);
   for (const bad of [null, '', 'null', '{', '[]', '{}', '[null]']) assert.deepStrictEqual(savedPays(bad), [], String(bad));
 });
 
@@ -40,7 +42,7 @@ function phone(saved, answer) {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
   const call = async (fn, d) => { calls.push(d.rid); return answer(d, p); };
   const make = new Function('localStorage', '$', 't', 'call', 'p', 'member', 'navigator', 'savedPays', 'savedPayAdd', 'savedPayDrop', 'savedPayTrouble', 'renderAcct', 'endedLine', 'quietHere',
-    `let ME = p.me; const pageOf = (bp) => !!ME && ME.bp === bp, leaveMember = () => { ME = null; renderAcct(); };\n${src}\nreturn { outboxSave, outboxSend };`);
+    `let ME = p.me, SENT = {}; const pageOf = (bp) => !!ME && ME.bp === bp, leaveMember = () => { ME = null; renderAcct(); };\n${src}\nreturn { outboxSave, outboxSend };`);
   return Object.assign(p, make(localStorage, $, t, call, p, p.member, { onLine: true }, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, () => { p.drawn += 1; }, () => {}, () => p.quiet));
 }
 const left = (p) => savedPays(p.kept['bp-outbox']).map((x) => x.data.rid);
