@@ -151,7 +151,7 @@ test('2.79.0: a slip dropped while it was still downloading gets no address (not
 test('the page uses the keeper for every slip it shows or reads; the reading no longer downloads by itself', () => {
   const items = src('todoitems.js');
   assert.ok(!/run\('adminFileLink'/.test(items), 'no link asked outside the keeper');
-  assert.match(items, /readProof\(await slips\.bytes\(x\.file\)/);
+  assert.match(items, /readProof\(await slips\.bytes\(file\)/);
   assert.match(items, /await slips\.picture\(b\.dataset\.thumb\)/);
   assert.match(items, /const src = await slips\.picture\(path\);/);
   assert.match(items, /openLightbox\(src, path, r\.url\);/);

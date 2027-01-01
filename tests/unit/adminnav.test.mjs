@@ -338,7 +338,7 @@ test('2.35.0, 2.126.0: the payment keeps every action: Slide to Confirm, Payment
   assert.ok(at('<div class="pact">') < at('<details class="fold pdet">') && at('<details class="fold pdet">') < at('${fixOpen(x, i)}${fixAmount(x, i)}${addProof}') && at('${addProof}') < at('</details>${reject}'));
   const acts = items.slice(items.indexOf('function payActions('), items.indexOf('export function heldNow('));
   assert.match(card, /const reject = checking \? '' : `<button type="button" class="fdoor preject" data-pay="\$\{i\}" data-d="rejected"><span class="t">Reject This Payment</);
-  assert.match(acts, /swipe\('pay', i, 'confirmed', `Slide to Confirm \$\{R\(x\.amount\)\}`\)/);
+  assert.match(acts, /swipe\('pay', i, 'confirmed', `Slide to Confirm \$\{R\(x\.amount\)\}`, \{ no: x\.no, amt: x\.amount \}\)/);
   assert.doesNotMatch(items, /Not received|Ask a question/, 'the mockup\'s placeholder buttons are not added');
 });
 

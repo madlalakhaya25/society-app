@@ -111,8 +111,9 @@ test('item 2: the phone\'s Back closes an open sheet and the page stays; a sheet
     assert.strictEqual((s.match(/d\.id = 'ask'/g) || []).length <= (s.match(/id="ask-no"/g) || []).length, true, f);
   }
   assert.match(src('app.js'), /const sheet = SHEETS\.pop\(\);\n\s*if \(sheet === 'sheet'\) \{ cancelSheet\(\); return; \}/);
-  assert.match(src('todo.js'), /findIndex\(\(p\) => p\.no === x\.no\)/);
-  assert.match(src('todo.js'), /toast\(goneWords\(x\.no\), 'problem'\)/);
+  // 2.126.0: by its number and the amount the admin saw, before and after every question (payAsSeen; payseen.test.mjs runs it).
+  assert.strictEqual((src('todo.js').match(/x = payAsSeen\(no, amt\); if \(!x\) return;/g) || []).length, 3);
+  assert.match(src('todoitems.js'), /toast\(x \? changedWords\(no, x\.amount\) : goneWords\(no\), 'problem'\)/);
   assert.match(src('todo.js'), /S\.cur !== 'todo' \|\| \$\('ask'\)\) return;/, 'the list is not read again under an open sheet');
   assert.match(src('sw.js'), /'adminux\.js', 'sheet\.js'/);
 });

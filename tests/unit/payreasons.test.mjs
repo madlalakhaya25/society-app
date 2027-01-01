@@ -97,7 +97,7 @@ test('every reason is translated, and the pages ask for one and show it', async 
   }
   assert.ok(isPayReason('other') && !isPayReason('') && !isPayReason('constructor'));
   const src = (f) => readFileSync(new URL('../../web/' + f, import.meta.url), 'utf8');
-  assert.match(src('admin/todo.js'), /const got = await askReject\(x\.no\)/);
+  assert.match(src('admin/todo.js'), /const got = await askReject\(no\)/);
   assert.match(src('admin/super.js'), /memberWhy: got\.memberWhy/);
   assert.match(src('admin/todoitems.js'), /pair: other\.no, memberWhy: got\.memberWhy/);
   assert.match(src('member/app.js'), /esc\(creditTxt\(c\.reason\)\)/);

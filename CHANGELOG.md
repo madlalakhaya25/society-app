@@ -4,14 +4,16 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [2.126.0] - 2027-01-01
 
-**Payments to Check, redesigned for admins** (the owner's choice from drawings, 31 December 2026). Layout and words only: who may confirm, the second check, the undo window and every other rule and step are as before.
+**Payments to Check, redesigned for admins** (the owner's choice from drawings, 31 December 2026). Who may confirm, the second check, the undo window and every other rule are as before. New is one refusal: a payment whose amount is no longer the one the admin saw is neither confirmed nor rejected. Members see nothing new.
 
 ### Changed
 - **The list comes first**, on a phone and beside the opened payment on a laptop: **Look Carefully** (a warning, a difference between the slip and the app, a possible double, no slip, or another admin has it open), **Slip Not Read Yet**,
   **Slip and App Agree** (the slip was read and has the same amount and date, and there is no warning), **Seen in the Bank** (with "Confirm the N on the Statement") and **For a Different Admin** (this admin recorded or changed it).
   Every waiting payment is there once, with the name, a short reason and the amount. Nothing is read or claimed until a payment is opened.
-- **A tap opens one payment** ("Payment 1 of 3", with the one before and the one after): the amount and who, the slip beside what the app and the slip say (Same, Different or Not Found), then every warning. All the notes on a payment and
+- **A tap opens one payment** ("Payment 1 of 3", with the one before and the one after): the amount and who, the slip beside what the app and the slip say (Same, Different, Not Found, or Not Sure when Claude was not sure what it read), then every warning. All the notes on a payment and
   the words of its history's warnings are there without a tap; before, some were under Details or in the history only.
+- **The slide waits for the payment history**: until it has answered, "Checking its payment history…" stands where the warnings go. When it cannot be read, a warning says so, with Try Again, and the slide is there under it.
+- A reading Claude was not sure of is a warning now ("Slip is hard to read" on the list). Before, the page said in green that Claude's reading matches the payment.
 - **The slide says the amount** ("Slide to Confirm R75") and stays at the bottom of the screen, but only while every warning is on the screen above it. When they do not all fit (many warnings, a small phone, big writing) the slide comes after them.
 - **Reject This Payment** is a line of its own under Details, never beside the slide. Its reasons and steps are as before.
 - **Payment History** is a page of its own on a phone (what they owe now, paid ahead, warnings, payments, credit history); Back returns to the same payment. On a laptop it stays under the payment.
@@ -19,10 +21,19 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - Labels, buttons and headings of this page have capitals; sentences do not. Facts are not joined with dots.
 
 ### Fixed
-- When the list is read again while an admin types on it, a button can no longer mean another payment than the one it was drawn for.
+**A confirm or a reject belongs to a payment number and the amount the admin saw, never to a place in the list.** Before this version the page went by the place, and the list is read again every 30 seconds. So, when another admin decided a payment at that moment:
+- **The slide or a button could decide another payment** than the one on the screen: the one that had moved into its place. Now the slide carries the number and the amount; if that payment is gone or has another amount, nothing is saved and the page says so.
+- **What was read of one payment could be shown on the next one**: the slip (read by the phone or Claude), the answer to "cash deposit or EFT", the payment history. Now a late answer is kept for its own payment only.
+- **An amount corrected by another admin was not seen**: the page kept the old one and a confirm took the new one without a word. Now the page is drawn again, and the server refuses inside the same save:
+  "The amount of P-… changed to R…. Look at it again." Confirm the N on the Statement, Reject, Reject Several and the laptop keys too.
+- On a laptop, holding down C confirmed one payment after the other. A key that is held counts once, and after a decision the next payment's heading has the focus, not its slide.
+- When one payment of "Confirm the N" could not be saved, the page waited for ever. When a confirm was refused, the next one waiting was saved at once, without its undo time. Undo could put a payment on the list twice.
+- A family change is approved by its own number too, not by its place.
 
 ### Added
 - `web/admin/paycheck.js` (which part of the list a payment is in, its reason, the slip beside the app, the order; plain rules with unit tests) and `web/admin/payone.js` (how the page looks, and the slide at the bottom).
+- `reasonsOf` in `paycheck.js`: the one list of reasons to look carefully, for the row and for the warning box, so neither can leave one out.
+- `adminDecidePayment` takes `sawAmount` and `adminRejectPayments` takes `amounts` (both optional: a page opened before this version works as it did), with unit and integration tests.
 
 ## [2.125.3] - 2027-01-01
 

@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { GROUPS, compareSlip, lookAt, groupOf, sortPays, ownWhy, keepOrder, nextAfter, samePlaces } from '../../web/admin/paycheck.js';
+import { GROUPS, compareSlip, lookAt, reasonsOf, groupOf, sortPays, ownWhy, keepOrder, nextAfter, samePlaces } from '../../web/admin/paycheck.js';
+import { yr } from './year.mjs';
 import { listHtml, headHtml, compareHtml, goneHtml } from '../../web/admin/payone.js';
 
 const ME = 'me@example.com', ctx = { email: ME };
@@ -13,7 +14,7 @@ const good = { proofRead: slip([150], ['2026-11-25']) };
 const key = (x, c = ctx) => groupOf(x, c).key;
 
 test('"Slip and App Agree" only when the slip was read with the same amount and the same date, and nothing else is wrong', () => {
-  assert.deepStrictEqual(groupOf(P('P-0001', good), ctx), { key: 'agree', why: 'Sent 25 Nov' });
+  assert.deepStrictEqual(groupOf(P('P-0001', good), ctx), { key: 'agree', why: `Sent 25 Nov${yr(2026)}` });
   assert.strictEqual(key(P('P-0001', { robotRead: { amount: 150, date: '2026-11-25', confidence: 'high' } })), 'agree', 'Claude read it');
   for (const [what, x, c] of [
     ['another amount', P('P-0001', { proofRead: slip([75], ['2026-11-25']) })], ['another date', P('P-0001', { proofRead: slip([150], ['2026-11-20']) })],
@@ -30,8 +31,28 @@ test('"Slip and App Agree" only when the slip was read with the same amount and 
   ]) assert.strictEqual(key(x, c), 'look', what);
 });
 
+test('a reading Claude was not sure of is "Not Sure", never the same; a clear reading of the phone beside it is enough', () => {
+  const low = { amount: 150, date: '2026-11-25', confidence: 'low' }, state = (x) => compareSlip(x).slice(0, 2).map((r) => r.state);
+  assert.deepStrictEqual(state(P('P-0001', { robotRead: low })), ['unsure', 'unsure']);
+  assert.deepStrictEqual(state(P('P-0001', { ...good, robotRead: low })), ['same', 'same']);
+  assert.deepStrictEqual(state(P('P-0001', { robotRead: { ...low, amount: 75 } })), ['differs', 'unsure']);
+  assert.match(reasonsOf(P('P-0001', { robotRead: low }), ctx).find((r) => r.key === 'unsure').say[0], /Claude is not sure what it read/);
+  assert.match(compareHtml(P('P-0001', { robotRead: low })), /Not Sure/);
+  assert.doesNotMatch(compareHtml(P('P-0001', { robotRead: low })), />Same</);
+});
+
+test('the list and the warning box go by one list of reasons: every one says itself, or names the place on the card where it stands', () => {
+  const x = P('P-0001', { proofRead: slip([75], ['2026-11-20'], ['BP-0107']), checks: 'Paid by a buddy', payerCheck: { warn: 'Somebody else' }, doubles: [{ no: 'P-0009' }] });
+  const all = reasonsOf(x, { ...ctx, kindAsk: true, hist: { warnings: [{ text: 'Same slip on P-0008' }] } });
+  assert.deepStrictEqual(all.map((r) => r.short).filter(Boolean), lookAt(x, { ...ctx, kindAsk: true, hist: { warnings: [{ text: 'Same slip on P-0008' }] } }));
+  for (const r of all) assert.ok(r.say.length || r.own || r.double, r.key);
+  assert.deepStrictEqual(all.find((r) => r.key === 'hist').say, ['Same slip on P-0008']);
+  const bad = reasonsOf(P('P-0001', good), { ...ctx, hist: { error: 'x' } });
+  assert.deepStrictEqual([bad.length, bad[0].again], [1, true], 'a history that could not be read is a reason too');
+});
+
 test('a slip nobody read is said to be not read, never that it agrees; one the phone could not read is looked at', () => {
-  assert.deepStrictEqual(groupOf(P('P-0001'), ctx), { key: 'unread', why: 'Sent 25 Nov' });
+  assert.deepStrictEqual(groupOf(P('P-0001'), ctx), { key: 'unread', why: `Sent 25 Nov${yr(2026)}` });
   assert.strictEqual(key(P('P-0001', { file: '', driveUrl: 'https://drive.google.com/x' })), 'unread');
   assert.match(groupOf(P('P-0001', { robotAsk: { by: 'B' } }), ctx).why, /Claude was asked to read it/);
   assert.deepStrictEqual(groupOf(P('P-0001', { read: { error: 'x' } }), ctx), { key: 'look', why: 'Slip could not be read' });
@@ -40,8 +61,8 @@ test('a slip nobody read is said to be not read, never that it agrees; one the p
 
 test('seen in the bank: only what a person saw; one with a warning stays under Look Carefully', () => {
   const seen = { from: '2026-11-01', to: '2026-11-30', by: 'B' };
-  assert.deepStrictEqual(groupOf(P('P-0001', { ...good, seenOnStatement: seen }), ctx), { key: 'bank', why: 'Paid 25 Nov' });
-  assert.deepStrictEqual(groupOf(P('P-0001', { file: '', seenOnStatement: seen }), ctx), { key: 'bank', why: 'Paid 25 Nov, no slip' });
+  assert.deepStrictEqual(groupOf(P('P-0001', { ...good, seenOnStatement: seen }), ctx), { key: 'bank', why: `Paid 25 Nov${yr(2026)}` });
+  assert.deepStrictEqual(groupOf(P('P-0001', { file: '', seenOnStatement: seen }), ctx), { key: 'bank', why: `Paid 25 Nov${yr(2026)}, no slip` });
   assert.match(groupOf(P('P-0001', { ...good, seenOnStatement: { ...seen, robot: true } }), ctx).why, /Nobody checked Claude's bank match/);
   assert.strictEqual(key(P('P-0001', { ...good, seenOnStatement: { ...seen, robot: true, ok: { by: 'B' } } })), 'bank');
   assert.strictEqual(key(P('P-0001', { ...good, seenOnStatement: seen, doubles: [{ no: 'P-0009' }] })), 'look');
@@ -76,7 +97,7 @@ test('every waiting payment is on the list once, in the order of the parts, and 
 });
 
 test('the slip beside the app: the same, different or not found; BP number only when the slip has a different one', () => {
-  assert.deepStrictEqual(compareSlip(P('P-0001', good)).map((r) => [r.key, r.app, r.slip, r.state]), [['amount', 'R150', 'R150', 'same'], ['date', '25 Nov', '25 Nov', 'same']]);
+  assert.deepStrictEqual(compareSlip(P('P-0001', good)).map((r) => [r.key, r.app, r.slip, r.state]), [['amount', 'R150', 'R150', 'same'], ['date', `25 Nov${yr(2026)}`, `25 Nov${yr(2026)}`, 'same']]);
   const other = compareSlip(P('P-0001', { proofRead: slip([75], [], ['BP-0107']) }));
   assert.deepStrictEqual(other.map((r) => [r.key, r.slip, r.state]), [['amount', 'R75', 'differs'], ['date', '', 'none'], ['ref', 'BP-0107', 'differs']]);
   const html = compareHtml(P('P-0001', { proofRead: slip([75], []) }));

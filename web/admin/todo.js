@@ -6,8 +6,8 @@ import { S, full, $, sp, superAdmin, aloneNow, confirmOff } from './state.js';
 import { view, viewHere, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard, notLoaded, stillHere, readFailed } from './shell.js';
 import { rejectBar, wireRejectBar } from './rejectmany.js'; // 2.91.1: Reject several (Payments to check, Possible doubles)
 import { LINES_ONCE, seenPlan, leftWords } from './lineask.js'; // 2.104.0
-import { askAmount, askBank, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, kindAsk, nobodyNow, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, withdrawSend } from './todoitems.js';
-import { sortPays, keepOrder, nextAfter, samePlaces } from './paycheck.js'; // 2.126.0: Payments to Check, a sorted list
+import { payAsSeen, payNow, payGone, changedWords, histWaits, newNote, askAmount, askBank, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, kindAsk, nobodyNow, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, withdrawSend } from './todoitems.js';
+import { sortPays, keepOrder, nextAfter, samePlaces, seenMark, sameAmount } from './paycheck.js'; // 2.126.0: Payments to Check, a sorted list
 import { listHtml, headHtml, goneHtml, watchPin } from './payone.js';
 import { payHere, payEnd } from './app.js';
 import { amountStop } from './claim.js';
@@ -74,8 +74,8 @@ export async function todoView(tab, at, open = []) {
   const bad = await loadTodo().then(() => null, (e) => e);
   if (bad) { if (here()) readFailed($('todolist'), bad, () => todoView(tab, at, open)); return; }
   if (extras) await loadExtras();
-  if (back1 && back1.pay) S.sel = Math.max(0, (S.todo.payments || []).findIndex((x) => x.no === back1.pay));
-  else if (pays && !back1) S.sel = Math.max(0, placeOfNo(stay) < 0 ? placeOfNo(payList()[0]) : placeOfNo(stay)); // a laptop shows the first one of the sorted list, or the one that was beside it
+  if (back1 && back1.pay) setSel(Math.max(0, (S.todo.payments || []).findIndex((x) => x.no === back1.pay)));
+  else if (pays && !back1) setSel(Math.max(0, placeOfNo(stay) < 0 ? placeOfNo(payList()[0]) : placeOfNo(stay))); // a laptop shows the first one of the sorted list, or the one that was beside it
   if (pays && wide() && open[0] && !back1) S.payAt = open[0]; // the page was read again on a wider screen
   renderTodo();
   showPart();
@@ -344,7 +344,7 @@ export function renderTodo() {
  * the list before (2.39.0). On a laptop the list and the opened one are beside each other, as before. Nothing is read for a payment that
  * is only on the list: no picture, no slip and no history.
  */
-const ctxOf = (x) => ({ email: S.me.email, alone: aloneNow(), held: heldNow(x), kindAsk: kindAsk(x), nobody: nobodyNow(x), warns: histCount(x), checking: checkingNow(x) });
+export const ctxOf = (x) => ({ email: S.me.email, alone: aloneNow(), held: heldNow(x), kindAsk: kindAsk(x), nobody: nobodyNow(x), warns: histCount(x), hist: ((S.hist || {})[x.no] || {}).data || null, checking: checkingNow(x) });
 const payGroups = () => sortPays(S.todo.payments, ctxOf);
 /** The payment numbers in the order of the list. */
 const payList = () => payGroups().flatMap((g) => g.rows.map((r) => r.x.no));
@@ -361,10 +361,10 @@ function renderPays(box, post) {
   const h = headHtml({ n: list.length, order: S.payOrder, no: one || '', hist, x }); if (head && head.innerHTML !== h) { const step = focusOn(head); head.innerHTML = h; step(head); }
   if (one) {
     if (!x) { box.innerHTML = goneHtml(one, nextAfter(S.payOrder, one, notMine)); return; }
-    if (hist) { box.innerHTML = histSection(x, i, { page: true }); loadHist(i); return; }
-    const details = box.querySelector(`.payone[data-i="${i}"] .pdet`), was = !!details && details.open;
+    if (hist) { box.innerHTML = histSection(x, i, { page: true }); loadHist(x.no); return; }
+    const details = box.querySelector(`.payone[data-no="${CSS.escape(x.no)}"] .pdet`), was = !!details && details.open;
     box.innerHTML = payCard(x, i); if (was) box.querySelector('.pdet').open = true;
-    loadThumbs(); autoReadProofs(); loadHist(i); loadPayWarns(); watchPin(); had(box); return;
+    loadThumbs(); autoReadProofs(); loadHist(x.no); loadPayWarns(); watchPin(); had(box); return;
   }
   paintCopies(post);
   if (!list.length) { box.innerHTML = (S.todo.copies || []).length ? '' : emptyState('<b>Nothing Left to Check.</b> Every payment is checked. Siyabonga.'); return; }
@@ -372,10 +372,10 @@ function renderPays(box, post) {
   const waitBar = payWait();
   const rejBar = rejectBar('pay'); // 2.91.1: Reject several, under the list
   if (wide()) {
-    const at = placeOfNo(S.payAt); if (at >= 0) { S.sel = at; payOpened.add(S.payAt); } // "Open this payment", and links to one payment
+    const at = placeOfNo(S.payAt); if (at >= 0) { setSel(at); payOpened.add(S.payAt); } else keepSel(list); // "Open this payment", and links to one payment
     box.innerHTML = paySplit(list, groups) + waitBar + rejBar; wireRejectBar(box, 'pay'); seenWire(); loadPayWarns(); had(box);
-    // Only shown: no slip, no reading and no history yet. After a decision the next one is only shown too, with Enter on its button.
-    if (payOpened.has((list[S.sel] || {}).no)) { loadThumbs(); autoReadProofs(); loadHist(S.sel); } else if (payOpened.size && document.activeElement === document.body && $('pay-open')) $('pay-open').focus({ preventScroll: true });
+    // Only shown: no slip, no reading and no history yet. After a decision the next one is only shown too, with the focus on its name (headFocus).
+    if (payOpened.has((list[S.sel] || {}).no)) { loadThumbs(); autoReadProofs(); loadHist(list[S.sel].no); }
     return;
   }
   box.innerHTML = listHtmlNow = payListHtml(groups) + waitBar + rejBar;
@@ -397,11 +397,19 @@ function bankBar(groups) {
   const also = rest.length ? `<p>${part ? 'Also seen' : 'Seen'} on the bank statement: ${esc(rest.join(', '))}. Look at ${rest.length === 1 ? 'it' : 'them'} first.</p>` : '';
   return `<div class="onbankbar">${also}${off ? `<p class="msg infonote">${esc(off)}</p>` : `<button class="btn" type="button" id="seen-go">Confirm the ${on.length} on the Statement</button>`}</div>`;
 }
-/** What has the focus in box, to give it back after the box is drawn again (the same row, step or button). */
+/** What a button is about: its payment's number and the amount on it (a slide), its payment's number (the card around it, a row), or nothing. */
+const aboutOf = (el) => { const c = el.closest('[data-no]'), d = c ? c.dataset : {}; return `${el.dataset.payno || d.no || ''} ${el.dataset.sw ? d.amt : ''}`; };
+/**
+ * What has the focus in box, to give it back after the box is drawn again: the same row, step or button of the SAME payment. Never the slide
+ * or a button of another payment that came in its place, so a key that is held or pressed again decides nothing about the next one.
+ */
 function focusOn(box) {
-  const f = document.activeElement, at = box && box.contains(f) && f !== box ? ['payno', 'sel', 'paystep', 'payhist', 'pay', 'sw', 'file'].filter((k) => f.dataset[k] != null).map((k) => `[data-${k}="${CSS.escape(f.dataset[k])}"]`)[0] || (f.id && '#' + CSS.escape(f.id)) || '' : '';
-  return (b) => { const el = at && b.querySelector(at); if (el) el.focus({ preventScroll: true }); };
+  const f = document.activeElement, here = box && box.contains(f) && f !== box, about = here ? aboutOf(f) : '';
+  const at = here ? ['payno', 'no', 'paystep', 'payhist', 'pay', 'sw', 'file'].filter((k) => f.dataset[k] != null).map((k) => `[data-${k}="${CSS.escape(f.dataset[k])}"]`)[0] || (f.id && '#' + CSS.escape(f.id)) || '' : '';
+  return (b) => { const el = at && [...b.querySelectorAll(at)].find((e) => aboutOf(e) === about); if (el) el.focus({ preventScroll: true }); };
 }
+/** After a decision: the focus goes to the name of the payment that is there now (a laptop), or to the page's heading; never to its slide. */
+function headFocus() { const h = document.querySelector('#paypane h2') || document.querySelector('#payhead h1'); if (h) h.focus({ preventScroll: true }); }
 /** The payments that wait for a different admin and say nothing else: never opened by themselves after a decision. */
 const notMine = (no) => payGroups().some((g) => g.key === 'other' && g.rows.some((r) => r.x.no === no));
 /** The histories' warnings were read (todoitems.js loadPayWarns, paintHist): the list is sorted again when that changes it. */
@@ -547,16 +555,21 @@ function seenToConfirm() {
 function seenWire() { const b = $('seen-go'); if (b) b.onclick = confirmSeen; }
 /** "Confirm the N on the statement": the statement decides. One by one on the server, with the usual 5-second undo first. */
 async function confirmSeen() {
+  if ($('ask')) return; // a key that is held: one question at a time
   let items = seenToConfirm(); if (!items.length || confirmOff()) return;
   // 2.104.0: each needs its bank line: the one the statement check found goes with it; one without is left for its own card.
   const asked = {};
   try { for (let i = 0; i < items.length; i += LINES_ONCE) Object.assign(asked, ((await run('adminPayHistory', { nos: items.slice(i, i + LINES_ONCE).map((x) => x.no), lines: true }, 'Reading the bank lines…')) || {}).lines); } catch (e) { return toast(e); }
-  const plan = seenPlan(items, asked), more = new Map(plan.go.map((g) => [g.x.no, g.more]));
+  // 2.126.0: the payments as they are now, each found by its number; the question names the amount of each, and only that amount is confirmed.
+  const could = new Set(items.map((x) => x.no)); items = seenToConfirm().filter((x) => could.has(x.no));
+  const plan = seenPlan(items, asked), more = new Map(plan.go.map((g) => [g.x.no, { ...g.more, sawAmount: Number(g.x.amount) }]));
   items = plan.go.map((g) => g.x);
-  if (!items.length) return toast(leftWords(plan.left), 'hint', { stay: true });
-  if (!(await askSure(`Confirm ${items.length} ${items.length === 1 ? 'payment' : 'payments'} that the bank statement shows: ${items.map((x) => x.no).join(', ')}?${plan.words ? ` ${plan.words}` : ''}`, `Confirm ${items.length}`))) return;
-  const before = S.todo.payments.slice();
-  S.todo.payments = before.filter((x) => !more.has(x.no)); renderTodo(); updateTitle();
+  if (!items.length) return toast(plan.left.length ? leftWords(plan.left) : 'Nothing was confirmed: these payments are not waiting any more.', 'hint', { stay: true });
+  if (!(await askSure(`Confirm ${items.length} ${items.length === 1 ? 'payment' : 'payments'} that the bank statement shows: ${items.map((x) => `${x.no} (${R(x.amount)})`).join(', ')}?${plan.words ? ` ${plan.words}` : ''}`, `Confirm ${items.length}`))) return;
+  const stop = changedSince(items, seenToConfirm()); if (stop) { toast(`${stop} Nothing was confirmed.`, 'problem', { stay: true }); if ($('todolist')) renderTodo(); return; }
+  items = items.map((x) => payNow(x.no));
+  S.todo.payments = S.todo.payments.filter((x) => !more.has(x.no)); if ($('todolist')) renderTodo(); updateTitle();
+  if (S.cur === 'todo' && S.tab === 'payments') headFocus();
   queueUndo(`Confirming ${items.length} ${items.length === 1 ? 'payment' : 'payments'}`,
     async () => {
       let ok = 0; const bad = [];
@@ -564,10 +577,22 @@ async function confirmSeen() {
         try { const r = await run('adminDecidePayment', { no: x.no, decision: 'confirmed', ...more.get(x.no) }, false); ok += 1; if (r && r.thanks) addThanks(r.thanks); } catch (e) { bad.push(`${x.no}: ${e.message}`); }
       }
       if (!bad.length) toast(`${ok} confirmed`, 'done');
-      else { failNote(bad, `${ok} confirmed, ${bad.length} not done`); await loadTodo(); if ($('todolist')) renderTodo(); updateTitle(); }
+      else { failNote(bad, `${ok} confirmed, ${bad.length} not done`); readOn(); }
     },
-    () => { S.todo.payments = before; renderTodo(); updateTitle(); });
+    () => { putBack(items); if ($('todolist')) renderTodo(); updateTitle(); }, undefined, items.map((x) => x.no));
 }
+/** The payments of a question, asked again when it was answered: '' while each still waits with the amount it had, else which one changed. rows: { no, amount }. */
+export function changedSince(rows, now) {
+  const by = new Map((now || []).map((x) => [x.no, x])), gone = rows.filter((r) => !by.has(r.no)), other = rows.find((r) => by.has(r.no) && !sameAmount(r.amount, by.get(r.no).amount));
+  return other ? changedWords(other.no, by.get(other.no).amount) : gone.length ? `${gone.map((r) => r.no).join(', ')} changed or ${gone.length === 1 ? 'is' : 'are'} not waiting any more. Look at the list again.` : '';
+}
+/** Undo: payments back on the list, each once (the list may have been read again meanwhile, with them on it). at: the place of a single one. */
+function putBack(items, at = -1) {
+  const nos = new Set(items.map((x) => x.no)), rest = (S.todo.payments || []).filter((p) => !nos.has(p.no)), i = at < 0 ? rest.length : Math.min(at, rest.length);
+  S.todo.payments = [...rest.slice(0, i), ...items, ...rest.slice(i)];
+}
+/** The list was read again: what waits for its 5 seconds to undo is not on it. */
+const withoutU = () => { if (U && U.nos.length && S.todo) S.todo.payments = (S.todo.payments || []).filter((x) => !U.nos.includes(x.no)); };
 /* ---------- payments on a laptop: the list on the left, the chosen payment on the right, keys C and R ---------- */
 const WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : null;
 const wide = () => !!(WIDE && WIDE.matches);
@@ -580,11 +605,23 @@ S.sel = 0; S.payOpen = []; S.payOrder = []; // payOpen: on a phone, what is open
  * right is only shown (wide.js paneRow): before, it was claimed for this admin and its slip was read (and logged as opened) by itself.
  */
 const payOpened = new Set();
+/**
+ * 2.126.0: the payment beside the list stays the same one when the list is read again, wherever it stands now (selNo: as it was drawn;
+ * '' when the admin or a decision chose another). When it is gone, the one in its place is only shown, never open with its slide.
+ */
+let selNo = '';
+const setSel = (i) => { S.sel = i; selNo = ''; };
+function keepSel(list) {
+  if (!selNo) return;
+  const at = placeOfNo(selNo); if (at >= 0) { S.sel = at; return; }
+  if (payOpened.has(selNo)) toast(`${selNo} is not waiting any more.`, 'hint');
+  payOpened.delete((list[Math.max(0, Math.min(S.sel, list.length - 1))] || {}).no);
+}
 function paySplit(list, groups) {
   S.sel = Math.max(0, Math.min(S.sel, list.length - 1));
   const x = list[S.sel], mine = paneRow(list.map((p) => p.no), x.no, payOpened).opened;
   if (mine) claimPay(x); else if (claimPay.last) { releaseClaim(claimPay.last); claimPay.last = ''; }
-  S.payNo = x.no;
+  S.payNo = selNo = x.no;
   const card = mine ? payCard(x, S.sel, { aside: true }) + histSection(x, S.sel) : shownPayHtml(x, S.sel, checkingNow(x) ? `<p><span class="chip warn" data-chk="${esc(x.no)}">${esc(claimNow(x).chip)}</span></p>` : '');
   return `<div class="split"><div class="slist" data-scrolls="payments" role="group" aria-label="Payments to Check">${splitList(list, groups)}</div>
     ${paneHtml('paypane', `${card}<p class="muted keys">Keys: <kbd>Enter</kbd> open, <kbd>C</kbd> confirm, <kbd>R</kbd> reject, <kbd>Z</kbd> undo, <kbd aria-label="Up arrow">${icon('up')}</kbd> <kbd aria-label="Down arrow">${icon('down')}</kbd> another payment</p>`)}</div>`;
@@ -631,12 +668,14 @@ export function claimCheck() {
   if (claimPay.last === no) claimPay.last = '';
 }
 document.addEventListener('pointerdown', (ev) => {
-  const c = ev.target.closest && ev.target.closest('.card.pay[data-i]');
-  if (c && !wide()) phoneClaim((S.todo.payments || [])[Number(c.dataset.i)]);
+  const c = ev.target.closest && ev.target.closest('.card.pay[data-no]');
+  if (c && !wide()) phoneClaim(payNow(c.dataset.no));
 }, true);
-export function selPay(i) {
+/** no: the row's own payment, wherever it stands now. */
+export function selPay(i, no = '') {
+  if (no) { i = placeOfNo(no); if (i < 0) return payGone(no); }
   const n = S.todo.payments.length; if (!n) return;
-  S.sel = Math.max(0, Math.min(i, n - 1)); payOpened.add(S.todo.payments[S.sel].no); renderTodo(); showPane($('paypane'));
+  setSel(Math.max(0, Math.min(i, n - 1))); payOpened.add(S.todo.payments[S.sel].no); renderTodo(); showPane($('paypane'));
   const r = document.querySelector('.srow.on'); if (r) r.scrollIntoView({ block: 'nearest' });
 }
 /** The payment above (-1) or below (1) the chosen one, as the sorted list shows them (2.126.0). */
@@ -649,7 +688,7 @@ document.addEventListener('keydown', (ev) => {
   if (k === 'arrowdown' || k === 'j') { ev.preventDefault(); stepPay(1); }
   else if (k === 'arrowup' || k === 'k') { ev.preventDefault(); stepPay(-1); }
   // 2.98.0: Enter opens the one that is only shown, when no button or link has the focus.
-  else if (k === 'enter' && !ev.target.closest('button, a, summary') && !payOpened.has((S.todo.payments[S.sel] || {}).no)) { ev.preventDefault(); selPay(S.sel); }
+  else if (k === 'enter' && !ev.repeat && !ev.target.closest('button, a, summary, .swipe') && !payOpened.has((S.todo.payments[S.sel] || {}).no)) { ev.preventDefault(); selPay(S.sel); }
 });
 /** Waiting family changes, grouped by member; a group of two or more gets one "Approve all N" swipe. */
 function appGroups(list) {
@@ -663,13 +702,16 @@ function appGroups(list) {
   }).join('');
 }
 /* ---------- swipe to confirm, and 5 seconds to undo ---------- */
-export function swipe(kind, i, val, label) {
-  return `<div class="swipe" role="button" tabindex="0" aria-label="${esc(label)}. Or press Enter." data-sw="${kind}" data-i="${i}" data-v="${esc(val)}"><span class="swt">${esc(label)}</span><span class="swk" aria-hidden="true">${icon('chev')}</span></div>`;
+/** of: { no, amt }: the payment's number and the amount on the slide (or a family change's id): what it confirms, wherever it stands in the list. */
+export function swipe(kind, i, val, label, of = {}) {
+  return `<div class="swipe" role="button" tabindex="0" aria-label="${esc(label)}. Or press Enter." data-sw="${kind}" data-i="${i}" data-v="${esc(val)}"${of.no ? ` data-no="${esc(of.no)}"` : ''}${of.amt != null ? ` data-amt="${esc(of.amt)}"` : ''}><span class="swt">${esc(label)}</span><span class="swk" aria-hidden="true">${icon('chev')}</span></div>`;
 }
 function swipeDone(el) {
-  if (el.dataset.sw === 'pay') return decidePay(Number(el.dataset.i), el.dataset.v);
+  if (el.dataset.sw === 'pay') return decidePay(el.dataset.no, el.dataset.v, el.dataset.amt);
   if (el.dataset.sw === 'appall') return decideAppGroup(el.dataset.v);
-  return decideApp(Number(el.dataset.i), el.dataset.v === '1');
+  const i = el.dataset.no ? S.todo.approvals.findIndex((a) => a.id === el.dataset.no) : Number(el.dataset.i);
+  if (i < 0) { toast(goneWords('this change'), 'problem'); return renderTodo(); } // decided by another admin while it was being slid
+  return decideApp(i, el.dataset.v === '1');
 }
 let drag = null;
 document.addEventListener('pointerdown', (ev) => {
@@ -689,13 +731,14 @@ const endDrag = () => {
   else { k.style.transform = ''; el.style.setProperty('--p', 0); }
 };
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
-document.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('swipe')) { ev.preventDefault(); swipeDone(ev.target); } });
+// One press, one decision: a key that is held (ev.repeat) never confirms, also when another slide came in its place; nor under an open question.
+document.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('swipe')) { ev.preventDefault(); if (!ev.repeat && !$('ask')) swipeDone(ev.target); } });
 
 let U = null;
-/** msg and sub are shown while nothing is saved yet: they say what is about to happen ("Confirming P-0012"), never that it is done. */
-function queueUndo(msg, commit, undo, sub) {
+/** msg and sub are shown while nothing is saved yet: they say what is about to happen ("Confirming P-0012"), never that it is done. nos: the payments it is about. */
+function queueUndo(msg, commit, undo, sub, nos = []) {
   flushUndo();
-  U = { msg, commit, undo, t: setTimeout(flushUndo, 5000) };
+  U = { msg, commit, undo, nos, t: setTimeout(flushUndo, 5000) };
   undoPop(msg, sub);
 }
 // The payment card itself says "You changed the amount, so a different admin must confirm this payment." (todoitems.js): when
@@ -719,51 +762,58 @@ function failNote(e, head = '') {
 }
 export function flushUndo() {
   if (!U) return; const u = U; U = null; clearTimeout(u.t); dropPop('undo');
-  S.inflight = Promise.resolve(u.commit()).catch((e) => { failNote(e, u.msg); if ($('todolist')) todoView(S.tab, '', S.payOpen); });
+  S.inflight = Promise.resolve(u.commit()).catch((e) => { failNote(e, u.msg); if ($('todolist')) paysAgain(); });
 }
+/**
+ * To do is read again after a save (or one that failed): the open list as it is, with the same payment open. 2.126.0: while another decision
+ * still has its 5 seconds to undo, the list is only read and drawn again: opening the page anew would save that one at once.
+ */
+const paysAgain = () => (U ? readOn() : todoView(S.tab, '', S.payOpen));
+/** The lists read and drawn again where they are. Never awaited in what queueUndo commits: loadTodo waits for that commit to end first (S.inflight). */
+const readOn = () => loadTodo().then(() => { withoutU(); if ($('todolist')) renderTodo(); updateTitle(); }, (e) => toast(e));
+/** After a payment on this page was changed (its amount, its proof, Claude's bank match): read again, only while this page is still open. */
+export const payChanged = () => (S.cur === 'todo' && S.tab === 'payments' ? todoView('payments', '', S.payOpen) : loadTodo().then(updateTitle));
 export function doUndo() {
   if (!U) return; const u = U; U = null; clearTimeout(u.t); dropPop('undo');
   u.undo(); sayOnly('Undone. Nothing was saved.');
 }
-export async function decidePay(i, d, onUndo) {
-  const x = S.todo.payments[i]; if (!x) return;
+/**
+ * Confirm (d 'confirmed') or reject one payment: by its number (no) and the amount that stood on the slide, the card or the button (amt),
+ * never by a place in the list. It is looked up now and again after every question: gone, or with another amount, nothing is decided and
+ * the page says why (payAsSeen); the server compares the amount once more in the save itself (sawAmount).
+ */
+export async function decidePay(no, d, amt) {
+  if ($('ask')) return; // a question is open already
+  let x = payAsSeen(no, amt); if (!x) return;
   if (d === 'confirmed' && confirmOff()) { toast(confirmOff(), 'hint'); if ($('todolist')) renderTodo(); return; } // 2.103.0: the key C too
+  if (d === 'confirmed' && histWaits(x)) return;
+  if (d === 'confirmed' && newNote(x)) { toast(`There is a new note on ${no}. Look at it first.`, 'problem'); if ($('todolist')) renderTodo(); return; }
   // 2.48.0: the slip shows another amount: say why it is right, or stop and correct it.
   if (d === 'confirmed' && !checkingNow(x)) {
     const amountWhy = await askAmount(x);
     if (amountWhy == null) { if ($('todolist')) renderTodo(); return; } // the slider goes back
     const line = await askBank(x); // 2.104.0: its bank line, or why there is none
     if (line == null) { if ($('todolist')) renderTodo(); return; }
-    const at = againAt(x); if (at < 0) return;
-    return sendPay(at, d, onUndo, { ...(amountWhy ? { amountWhy } : {}), ...line });
+    x = payAsSeen(no, amt); if (!x) return;
+    return sendPay(x, d, { ...(amountWhy ? { amountWhy } : {}), ...line });
   }
   // 2.55.6: the reason the member reads, and a note for the admins if they like.
   if (d === 'rejected' && !checkingNow(x)) {
-    if ($('ask')) return;
-    const got = await askReject(x.no);
+    const got = await askReject(no);
     if (!got) { if ($('todolist')) renderTodo(); return; }
     // 2.93.0: "I recorded this by mistake" in the same box: withdrawn (the server's own rules), not rejected.
     const one = !wide(), order = S.payOrder.slice();
-    if (got.withdraw) return withdrawSend(x, got.withdraw).then(() => loadTodo()).then(() => { if (one && S.payOpen[0] === x.no && placeOfNo(x.no) < 0) payNext(nextAfter(order, x.no, notMine)); else if ($('todolist')) renderTodo(); });
-    const at = againAt(x); if (at < 0) return;
-    return sendPay(at, d, onUndo, got);
+    if (got.withdraw) return withdrawSend(x, got.withdraw).then(() => loadTodo()).then(() => { withoutU(); if (one && S.payOpen[0] === no && placeOfNo(no) < 0) payNext(nextAfter(order, no, notMine)); else if ($('todolist')) renderTodo(); });
+    x = payAsSeen(no, amt); if (!x) return;
+    return sendPay(x, d, got);
   }
-  return sendPay(i, d, onUndo);
-}
-/**
- * 2.56.1 (item 2 of the admin review): after a question in a sheet, the payment is found again by its number (the list may have been
- * read again meanwhile). Gone (another admin decided it, or it was undone): said, never a button that does nothing.
- */
-function againAt(x) {
-  const at = (S.todo.payments || []).findIndex((p) => p.no === x.no);
-  if (at < 0) { toast(goneWords(x.no), 'problem'); if ($('todolist')) renderTodo(); }
-  return at;
+  return sendPay(x, d);
 }
 /** On a phone, after a payment was dealt with: the next one opens in its place; with none left for this admin, the list, which says so. */
 const payNext = (no) => (no ? payHere([no]) : payEnd());
-/** more: { amountWhy, lineKey, noLineWhy } when confirming, { memberWhy, note } when rejecting. */
-function sendPay(i, d, onUndo, more = {}) {
-  const x = S.todo.payments[i];
+/** x: the payment as payAsSeen gave it. more: { amountWhy, lineKey, noLineWhy } when confirming, { memberWhy, note } when rejecting. */
+function sendPay(x, d, more = {}) {
+  const i = placeOfNo(x.no), sawAmount = Number(x.amount);
   // Another admin holds it: the server would refuse, so say so now and keep the card.
   if (checkingNow(x)) { toast(`${x.checking.by} is checking ${x.no}. Pick a different one.`, 'hint'); if ($('todolist')) renderTodo(); return; }
   phoneClaim(x, d === 'rejected');
@@ -772,19 +822,19 @@ function sendPay(i, d, onUndo, more = {}) {
   if (beating() === x.no) beatStop(); // decided: nothing more to say "still checking" about
   // 2.126.0: the next one is the next of the sorted list: on a laptop it is shown beside it.
   const one = $('todolist') && !wide() && S.payOpen[0] === x.no, order = S.payOrder.slice(), to = nextAfter(order, x.no, notMine);
-  S.todo.payments.splice(i, 1);
-  if (wide()) S.sel = Math.max(0, placeOfNo(order[order.indexOf(x.no) + 1] || order[order.length - 2]));
-  if (one) payNext(to); else if ($('todolist')) renderTodo();
+  S.todo.payments = S.todo.payments.filter((p) => p.no !== x.no);
+  if (wide()) setSel(Math.max(0, placeOfNo(order[order.indexOf(x.no) + 1] || order[order.length - 2])));
+  if (one) payNext(to); else if ($('todolist')) { renderTodo(); headFocus(); }
   updateTitle();
   const what = `${R(x.amount)}${x.member ? `, ${x.member}` : ''}`;
   queueUndo(`${d === 'confirmed' ? 'Confirming' : 'Rejecting'} ${x.no}`,
-    () => (d === 'confirmed' ? confirmNow(x, more) : run('adminDecidePayment', { no: x.no, decision: d, ...more }, false)).then((r) => { toast(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}\n${what}`, 'done'); if (r.thanks) addThanks(r.thanks); }),
+    () => (d === 'confirmed' ? confirmNow(x, { sawAmount, ...more }) : run('adminDecidePayment', { no: x.no, decision: d, sawAmount, ...more }, false)).then((r) => { toast(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}\n${what}`, 'done'); if (r.thanks) addThanks(r.thanks); }),
     () => {
-      S.todo.payments.splice(i, 0, x); S.payOrder = keepOrder(order, S.todo.payments.map((p) => p.no)); if (wide()) S.sel = i;
+      putBack([x], i); S.payOrder = keepOrder(order, S.todo.payments.map((p) => p.no)); if (wide()) setSel(placeOfNo(x.no));
       // On a phone the payment is open again, unless the admin is on the list now: its row is back there.
       if (one && $('todolist') && S.payOpen[0] && !wide()) payHere([x.no]); else if ($('todolist')) renderTodo();
-      updateTitle(); if (onUndo) onUndo();
-    }, `${what}. Not saved yet.`);
+      updateTitle();
+    }, `${what}. Not saved yet.`, [x.no]);
 }
 /**
  * Approve or reject one family change, with 5 seconds to undo. 2.56.1 (item 9 of the admin review): Reject asks why first (a short
@@ -819,7 +869,7 @@ function decideAppGroup(bp) {
       const n = r.done == null ? items.length : r.done, head = `${n} approved${bad.length ? `, ${bad.length} not done` : ''}`, more = other ? `${other} ${other === 1 ? 'needs' : 'need'} a different admin.` : '';
       if (bad.length) toast(`${head}\n${[bad[0].reason, more].filter(Boolean).join(' ')}`, 'problem');
       else toast(`${head}${more ? `\n${more}` : ''}`, n ? 'done' : 'hint');
-      if (r.skipped) { await loadTodo(); if ($('todolist')) renderTodo(); updateTitle(); }
+      if (r.skipped) readOn();
     },
     () => { S.todo.approvals = before; renderTodo(); updateTitle(); });
 }
@@ -838,24 +888,28 @@ export function updateTitle() { const n = todoCount(); document.title = (n ? `($
  * "checking now (active 20 s ago)", "has not been active for 2 min" and the chip going away when it is free stay right.
  */
 /** Is the admin in the middle of something in the list? 2.98.0: the opened one's own frame having the focus is not that. */
-const busyIn = (box) => { const f = document.activeElement; return !!box && box.contains(f) && !f.matches('.sdetail, #pay-open'); };
+const busyIn = (box) => { const f = document.activeElement; return !!box && box.contains(f) && !f.matches('.sdetail, #pay-open, h2'); };
 let tick = 0;
 setInterval(async () => {
   // 2.56.1: never while a sheet is open (its answer is for the item as it was shown).
   if (!S.me || document.hidden || U || drag || S.cur !== 'todo' || $('ask')) return;
   tick += 1;
   try {
-    // 2.126.0: also drawn again when a payment took the place of another: a button goes by its place.
-    const marksNow = () => (S.tab === 'payments' ? (S.todo.payments || []).map((x) => x.no).join() : '') + checkingMarks();
-    const before = todoCount() + otherCount(), marks = marksNow(), was = S.todo.payments;
+    // 2.126.0: also drawn again when what an admin sees of a payment is another now: its amount, a note, a warning (paycheck.js seenMark).
+    const marksNow = () => (S.tab === 'payments' ? (S.todo.payments || []).map(seenMark).join() : '') + checkingMarks();
+    const before = todoCount() + otherCount(), marks = marksNow(), old = S.todo, was = S.todo.payments;
     if (tick % 2) {
       if (S.tab !== 'payments' || !(S.todo.payments || []).some(checkingNow)) return;
       await loadClaims();
     } else await loadTodo({ poll: true }); // 2.63.1: the possible doubles at most every 5 minutes here (shell.js loadDoubles)
-    // 2.126.0: not drawn again while the admin types or stands on a button of the page: each button still means the payment it was drawn for.
-    if (S.tab === 'payments' && busyIn($('todolist')) && S.todo.payments !== was) S.todo.payments = samePlaces(was, S.todo.payments);
+    withoutU(); // decided while it was being read
+    // 2.126.0: not drawn again while the admin types or stands on a button of the page, nor when a slide, an undo or a question began while
+    // the list was on its way: each button still means the payment it was drawn for. Another list keeps what it was drawn from.
+    const busyNow = !!(drag || U || $('ask')) || busyIn($('todolist'));
+    if (busyNow && S.tab === 'payments' && S.todo.payments !== was) S.todo.payments = samePlaces(was, S.todo.payments);
+    else if (busyNow && S.tab && S.tab !== 'payments' && S.todo !== old) S.todo = old;
     if (!S.tab) paintRows();
-    else if (!busyIn($('todolist'))) {
+    else if (!busyNow) {
       // Redraw when new items arrive, or when another admin starts or stops checking a payment.
       if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (marksNow() !== marks) renderTodo(); else paintClaims();
     } else paintClaims();
@@ -887,7 +941,7 @@ document.addEventListener('keydown', (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
   const t = ev.target, typing = t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName);
   if (ev.key === 'Escape') { closeLightbox(); const h = $('kbhelp'); if (h) h.remove(); return; }
-  if (typing || !S.me || $('ask')) return; // 2.55.6: never the payment behind an open question
+  if (typing || !S.me || $('ask') || ev.repeat) return; // 2.55.6: never the payment behind an open question. 2.126.0: nor a key that is held
   if (ev.key === '/') { // Find a member: opens Find (through the bottom bar, so Back works) and puts the cursor in the search box
     ev.preventDefault(); if (!$('fq')) { const nb = document.querySelector('#botnav [data-go="find"]'); if (nb) nb.click(); else findView(''); }
     if ($('fq')) $('fq').focus(); return;
@@ -898,9 +952,8 @@ document.addEventListener('keydown', (ev) => {
   if (k === 'z') return doUndo();
   if (!$('todolist') || (S.tab !== 'payments' && S.tab !== 'approvals')) return;
   if (S.tab === 'payments' && wide() && /^[cr]$/.test(k) && full() && !payOpened.has((S.todo.payments[S.sel] || {}).no)) return selPay(S.sel); // 2.98.0: only shown: the first C or R opens it
-  if (S.tab === 'payments' && !wide() && S.payOpen[1]) return; // its history is open
-  const at = S.tab !== 'payments' ? 0 : wide() ? S.sel : placeOfNo(S.payOpen[0]); // a laptop: the payment on the right; a phone: the one that is open, never one of the list
-  if (at < 0) return;
-  if (k === 'c') { if (S.tab === 'payments') { if (full()) decidePay(at, 'confirmed'); } else decideApp(0, true); }
-  if (k === 'r') { if (S.tab === 'payments') { if (full()) decidePay(at, 'rejected'); } else decideApp(0, false); }
+  // 2.126.0: C and R are about the payment that is open on the screen: its number and the amount on it. Its history alone: neither.
+  if (S.tab === 'payments') { const c = document.querySelector('#todolist .card.pay[data-no]'); if (c && full() && (k === 'c' || k === 'r')) decidePay(c.dataset.no, k === 'c' ? 'confirmed' : 'rejected', c.dataset.amt); return; }
+  if (k === 'c') decideApp(0, true);
+  if (k === 'r') decideApp(0, false);
 });

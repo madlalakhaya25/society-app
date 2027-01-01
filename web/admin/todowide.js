@@ -34,6 +34,6 @@ export const twoCols = ({ above = '', left, side, calls = '' }) => `${above}<div
  * is not read and it is not claimed for this admin until they open it, so another admin can still take it.
  */
 export function shownPayHtml(x, i, chip = '') {
-  return `<div class="card pshown"><h2>${esc(nameCase(x.member || '') || x.bp)}, ${esc(R(x.amount))}</h2>${chip}${table(facts(x).filter(([k]) => k !== 'Amount' && k !== 'Member').concat([['BP Number', x.bp], ['Payment', x.no]]))}
+  return `<div class="card pshown" data-no="${esc(x.no)}"><h2 tabindex="-1">${esc(nameCase(x.member || '') || x.bp)}, ${esc(R(x.amount))}</h2>${chip}${table(facts(x).filter(([k]) => k !== 'Amount' && k !== 'Member').concat([['BP Number', x.bp], ['Payment', x.no]]))}
     <button class="btn" type="button" id="pay-open" data-sel="${i}">Open This Payment</button><p class="muted">Opening it shows the slip and keeps it for you while you check it.</p></div>`;
 }

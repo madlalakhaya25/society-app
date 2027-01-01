@@ -12,10 +12,10 @@ import { bandSvg } from './beads.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, stillHere, samsungNet, chromeLink, twoStep, pageCheck, readFailed } from './shell.js';
-import { todoView, toPayView, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle, payShow } from './todo.js';
+import { todoView, toPayView, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle, payShow, payChanged } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { seenDecide } from './nightcheck.js';
-import { openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblLink, dblProof, takeOver, superConfirm, bossConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
+import { payNow, payAsSeen, payGone, openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblLink, dblProof, takeOver, superConfirm, bossConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
 import { takeShared, quickView, findView, memberView, endQueue } from './members.js';
 import { callsView, logView, addView, adminsView } from './calls.js';
 import { ledgerView, pinView, popiaStatsView, howView } from './more.js';
@@ -251,6 +251,8 @@ export function stepBack(v, tab) { if (DEPTH > 0) { fresh(); history.back(); ret
  */
 const payEntry = (a) => ({ v: 'todo', tab: 'payments', ...(a.length ? { a } : {}) });
 /** A tap opens a payment, or its history: a step further. */
+/** The payment a button on Payments to Check belongs to: [its number, the amount on its card], from the card it stands on, not its place in the list. more: what goes between. */
+function payAt(t, more = []) { const c = t.closest('[data-no]'), card = t.closest('.card.pay[data-no]'); return [c ? c.dataset.no : '', ...more, card ? card.dataset.amt : undefined]; }
 function payOn(a) { pushNav(payEntry(a)); return payShow(a); }
 /** Another payment (or the list) in the place of the one that is open: the arrows, and the next one after a decision. */
 export function payHere(a, how) {
@@ -375,8 +377,8 @@ document.addEventListener('click', (ev) => {
   if (d.fix != null) return decideFix(Number(d.fix), d.ok === '1', t);
   if (d.codesend != null) return sendCode(Number(d.codesend));
   if (d.codeno != null) return dismissCode(Number(d.codeno));
-  if (d.sel != null) return selPay(Number(d.sel));
-  if (d.pay != null) return decidePay(Number(d.pay), d.d);
+  if (d.sel != null) return selPay(Number(d.sel), payAt(t)[0]);
+  if (d.pay != null) return decidePay(...payAt(t, [d.d]));
   if (d.app != null) return decideApp(Number(d.app), d.ok === '1');
   if (d.rjseen) return rejectedSeen(d.rjseen);
   if (d.zoom) return zoomToggle();
@@ -388,9 +390,9 @@ document.addEventListener('click', (ev) => {
   if (d.dkeep != null) return dblKeep(Number(d.dkeep));
   if (d.cpygo) return copiesGo();
   if (d.cpyno) return copyDismiss(d.cpyno);
-  if (d.takeover != null) return takeOver(Number(d.takeover));
-  if (d.superpay != null) return superConfirm(Number(d.superpay));
-  if (d.bosspay != null) return bossConfirm(Number(d.bosspay)); // 2.85.2: a top-up Claude suggested for this super admin
+  if (d.takeover != null) return takeOver(payAt(t)[0]);
+  if (d.superpay != null) return superConfirm(...payAt(t));
+  if (d.bosspay != null) return bossConfirm(...payAt(t)); // 2.85.2: a top-up Claude suggested for this super admin
   // 2.82.0: "Withdraw my recording" on a payment card in To do (the member page wires its own).
   if (d.dproof) return dblProof(d.dproof);
   if (d.notsame != null) return notSamePerson(Number(d.notsame));
@@ -400,32 +402,32 @@ document.addEventListener('click', (ev) => {
   if (d.filter != null) { S.filter = S.filter === d.filter ? '' : d.filter; return findView($('fq') ? $('fq').value : ''); }
   if (d.pp != null || d.pap != null || d.ppd != null || d.pcallrec != null || d.pstop != null || d.pfinish != null || d.pfinal != null || d.bletter != null || d.pbank != null || d.ppot != null || d.pboost != null || d.pback != null) return payoutAct(d, t);
   // 2.39.0: a payment's fold-out: "Robot, read this", the whole history, reading it again, and the warning line over the buttons.
-  if (d.robotask != null) return robotAsk(Number(d.robotask), t);
-  if (d.histall != null) { t.disabled = true; t.textContent = 'Loading…'; return loadHist(Number(d.histall), { all: true }); }
-  if (d.histload != null) return loadHist(Number(d.histload), { force: true });
-  if (d.histgo != null && !$('ph' + d.histgo)) { const x = S.todo.payments[Number(d.histgo)]; return x ? payOn([x.no, 'history']) : undefined; }
+  if (d.robotask != null) return robotAsk(payAt(t)[0], t);
+  if (d.histall != null) { t.disabled = true; t.textContent = 'Loading…'; return loadHist(payAt(t)[0], { all: true }); }
+  if (d.histload != null) return loadHist(payAt(t)[0], { force: true });
+  if (d.histgo != null && !$('ph' + d.histgo)) return payOn([payAt(t)[0], 'history']);
   if (d.histgo != null) { const h = $('ph' + d.histgo); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
-  if (d.paykind != null) return payKind(Number(d.paykind), d.m, t); // 2.75.0: cash deposit or EFT
-  if (d.readproof != null) { phoneClaim(S.todo && S.todo.payments[Number(d.readproof)]); return readProofFor(Number(d.readproof), t); }
+  if (d.paykind != null) return payKind(payAt(t)[0], d.m, t); // 2.75.0: cash deposit or EFT
+  if (d.readproof != null) { const no = payAt(t)[0]; phoneClaim(payNow(no)); return readProofFor(no, t); }
   if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture', a: ['notice', x.no] }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture', a: ['prog', d.prog, Number(d.got) || 0] }); return progressView(d.prog, Number(d.got) || 0); }
   if (d.bprog) { pushNav({ v: 'picture', a: ['bprog', d.bprog] }); return boostProgressView(d.bprog); } // 2.61.0: Help to finish progress, on the request
   if (d.thanks) { pushNav({ v: 'picture', a: ['thanks', d.thanks] }); return thanksView(d.thanks); }
   if (d.fixopen != null) { const b = $('fx' + d.fixopen); if (b) { b.hidden = !b.hidden; t.setAttribute('aria-expanded', String(!b.hidden)); } return; }
   if (d.fixamt != null) {
-    const i = Number(d.fixamt), x = S.todo.payments[i]; if (!x) return;
+    const i = Number(d.fixamt), x = payAsSeen(...payAt(t)); if (!x) return;
     const amt = Number(t.dataset.amt || ($('fa' + i) && $('fa' + i).value));
     if (!(amt > 0)) return toast('Enter the amount on the slip.', 'hint');
     if (amt === Number(x.amount)) return toast(`It is already ${R(amt)}.`, 'hint');
-    return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`, 'done'); return loadTodo().then(() => todoView('payments', '', S.payOpen)); }, (e) => toast(e)));
+    return askSure(`Change ${x.no} from ${R(x.amount)} to ${R(amt)}? A different admin must then confirm it.`, 'Change it').then((ok) => ok && payAsSeen(x.no, x.amount) && run('adminFixAmount', { no: x.no, amount: amt }, 'Saving…').then((r) => { toast(`${x.no} is now ${R(r.amount)}.`, 'done'); return payChanged(); }, (e) => toast(e)));
   }
   // 2.72.3: one of Claude's "seen in the bank" marks, decided by a person on the payment's card in To do (2.92.6: or its row in Approvals,
   // which has its own buttons, approvals.js).
-  if (d.seenyes || d.seenno) return seenDecide(d.seenyes || d.seenno, !!d.seenyes).then((ok) => ok && loadTodo().then(() => todoView('payments', '', S.payOpen)));
+  if (d.seenyes || d.seenno) return seenDecide(d.seenyes || d.seenno, !!d.seenyes).then((ok) => ok && payChanged());
   if (d.addproof != null) {
-    const i = Number(d.addproof), x = S.todo.payments[i], f = $('apf' + i) && $('apf' + i).files[0];
-    if (!x) return; if (!f) return toast('Choose the photo or PDF first.', 'hint');
-    const send = (file, allowDup) => run('adminPaymentProof', { no: x.no, file, allowDup }, 'Saving…').then(() => { toast(`Proof saved on ${x.no}.`, 'done'); return loadTodo().then(() => todoView('payments', '', S.payOpen)); }, async (e) => {
+    const i = Number(d.addproof), no = payAt(t)[0], x = payNow(no), f = $('apf' + i) && $('apf' + i).files[0];
+    if (!x) return payGone(no); if (!f) return toast('Choose the photo or PDF first.', 'hint');
+    const send = (file, allowDup) => run('adminPaymentProof', { no: x.no, file, allowDup }, 'Saving…').then(() => { toast(`Proof saved on ${x.no}.`, 'done'); return payChanged(); }, async (e) => {
       if (/^Possible duplicate/.test(e.message) && !allowDup && await askSure(e.message.replace(/^Possible duplicate: /, '') + ' Save it anyway?', 'Save anyway')) return send(file, true);
       toast(e);
     });

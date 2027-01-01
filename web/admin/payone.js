@@ -10,7 +10,7 @@ import { compareSlip } from './paycheck.js';
 /* ---------- the list ---------- */
 /** One row: the sign, the name, why it is here, the amount. chip: another admin has it open. sel: on a laptop, its place, beside the opened one. */
 function rowHtml(r, g, { chip = '', sel = null } = {}) {
-  const x = r.x, go = sel ? `data-sel="${r.i}" aria-current="${sel.cur}"` : `data-payno="${esc(x.no)}"`;
+  const x = r.x, go = sel ? `data-sel="${r.i}" aria-current="${sel.cur}" data-no="${esc(x.no)}"` : `data-payno="${esc(x.no)}"`;
   return `<button type="button" class="fdoor ${g.tone} ${sel ? `srow${sel.cls}` : 'payrow'}" ${go}><span class="bdot" aria-hidden="true">${icon(g.sign)}</span><span class="t">${esc(nameCase(x.member || '') || x.bp)}<small>${esc(r.why)}</small>${chip}</span><b class="pa">${esc(R(x.amount))}${sel ? `<small>${esc(x.no)}</small>` : ''}</b>${sel ? '' : icon('chev', 'i ich')}</button>`;
 }
 /**
@@ -33,7 +33,7 @@ export function headHtml({ n = 0, order = [], no = '', hist = false, x = null } 
 /** The payment that was open is not waiting any more: another admin decided it, or it was withdrawn or linked. Never another one in its place by itself. */
 export const goneHtml = (no, next) => `<div class="card paygone"><h2>${esc(no)} Is Not Waiting Any More</h2><p>It was confirmed, rejected or taken back. You can see it on the member's page.</p>${next ? `<button class="btn" type="button" data-paystep="${esc(next)}">Next Payment</button>` : ''}<button class="btn alt" type="button" data-paylist="1">See the List</button></div>`;
 
-const STATE = { same: ['check', 'ok', 'Same'], differs: ['x', 'bad', 'Different'], none: ['help', 'warn', 'Not Found'] };
+const STATE = { same: ['check', 'ok', 'Same'], differs: ['x', 'bad', 'Different'], none: ['help', 'warn', 'Not Found'], unsure: ['help', 'warn', 'Not Sure'] };
 /** What the app has beside what the slip says, a line each, with a sign and a word. words: what to say when nothing has read the slip, under head. */
 export function compareHtml(x, words = '', head = '') {
   const rows = compareSlip(x);

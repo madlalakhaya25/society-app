@@ -75,7 +75,7 @@ test('the wiring: Reject on the card rejects through adminDecidePayment, after a
   const items = readFileSync(new URL('../../web/admin/todoitems.js', import.meta.url), 'utf8');
   const fn = items.slice(items.indexOf('export async function dblReject'), items.indexOf('export const undoneWhere'));
   assert.match(fn, /await askReject\(p\.no, \{ text: rejectText\(p, other\), note: sameMoney\(other\.no\), key: 'double' \}\)/, 'asked first: "Same money as P-…" for the admins, "Counted twice" for the member (2.55.6)');
-  assert.match(fn, /run\('adminDecidePayment', \{ no: p\.no, decision: 'rejected', \.\.\.got \}/, 'the same rejection as Payments to check');
+  assert.match(fn, /run\('adminDecidePayment', \{ no: p\.no, decision: 'rejected', sawAmount: Number\(p\.amount\), \.\.\.got \}/, 'the same rejection as Payments to check');
   assert.match(fn, /toast\(/); assert.match(fn, /loadTodo\(\)\.then\(renderTodo\)/);
   assert.match(items, /askUndo\(p\.no, r, \{ reason: sameMoney\(other\.no\), pair: other\.no, warn: undoWarnFor\(p, other\) \}\)/);
   const sw = readFileSync(new URL('../../web/admin/sw.js', import.meta.url), 'utf8');

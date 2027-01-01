@@ -234,7 +234,7 @@ test('one pop-up system: the strip, the Undo bar and the note are gone; the page
   for (const f of ['index.html', 'style.css', 'theme.css', 'todo.js', 'shell.js']) assert.doesNotMatch(read(f), /#(toast|undo|failnote)\b(?!\.js)|id="(toast|undo|failnote)"/, f);
   assert.match(read('index.html'), /<div id="pops"><div class="popz" role="alert"><\/div><div class="popz" role="status" aria-live="polite"><\/div><\/div>/);
   const todo = read('todo.js');
-  assert.match(todo, /U = \{ msg, commit, undo, t: setTimeout\(flushUndo, 5000\) \}/, 'still 5 seconds');
+  assert.match(todo, /U = \{ msg, commit, undo, nos, t: setTimeout\(flushUndo, 5000\) \}/, 'still 5 seconds');
   assert.doesNotMatch(todo, /queueUndo\([^\n]*(confirmed|approved|rejected)`/, 'nothing is called done before it is saved');
   assert.match(read('style.css'), /\.pop\.undo::after\{[^}]*animation:unw 5s linear/);
   assert.match(read('app.js'), /function loginView\(msg\) \{\n\s*clearPops\(\)/);

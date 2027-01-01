@@ -33,9 +33,10 @@ export const owesLine = (h) => (h && !h.error ? `${(h.owes || []).length ? `Owes
 /**
  * The Payment History of one payment, from adminPayHistory: what the member owes and has paid ahead now, the warnings, their payments
  * (newest first; this one marked) and their credit history, each with "Show All" when there are more. i: the payment's place in the list
- * (for the Show All button). 2.126.0: a page of its own on a phone, in the look of the drawings.
+ * (for the Show All button). 2.126.0: a page of its own on a phone, in the look of the drawings. warn false: under the payment on a laptop,
+ * where the warnings are above the slide already, so they are not said twice; that there are none is still said.
  */
-export function historyHtml(h, i) {
+export function historyHtml(h, i, { warn = true } = {}) {
   if (!h) return '';
   if (h.error) return `<p class="muted">${esc(h.error)}</p><button class="btn alt sm" type="button" data-histload="${i}">Try Again</button>`;
   const owes = (h.owes || []).map((o) => (o.no === 'REG' ? 'Joining fee' : o.no)).join(', ');
@@ -44,7 +45,7 @@ export function historyHtml(h, i) {
   const cr = (e) => `<li class="prow phc"><span class="l"><b class="${e.amount < 0 ? 'out' : 'in'}">${e.amount < 0 ? '−' : '+'}${esc(R(Math.abs(e.amount)))}</b><small>${esc(e.reason || '')}</small></span><span class="r"><small>${esc(noDay(fmtWhen(e.at)))}</small></span></li>`;
   const more = (n, what) => (n > 0 ? `<button class="btn alt" type="button" data-histall="${i}">Show All (${n} More ${what})</button>` : '');
   return `<dl class="phnow"><div><dt>Owes Now</dt><dd>${(h.owes || []).length ? esc(R(h.owesTotal)) : 'Nothing'}</dd>${owes ? `<dd class="muted">${esc(owes)}</dd>` : ''}</div><div><dt>Paid Ahead</dt><dd>${esc(R(h.credit || 0))}</dd></div></dl>
-    ${warningsHtml(h.warnings)}
+    ${warn || !(h.warnings || []).length ? warningsHtml(h.warnings) : ''}
     <h3 class="fsec">Payments</h3>${(h.payments || []).length ? `<ul class="flist phl">${h.payments.map(pay).join('')}</ul>` : '<p class="muted">No payments yet.</p>'}${more(h.morePayments, h.morePayments === 1 ? 'Payment' : 'Payments')}
     <h3 class="fsec">Credit History</h3>${(h.credits || []).length ? `<ul class="flist phl">${h.credits.map(cr).join('')}</ul>` : '<p class="muted">No credit changes.</p>'}${more(h.moreCredits, h.moreCredits === 1 ? 'Credit Line' : 'Credit Lines')}`;
 }
@@ -60,5 +61,5 @@ export function robotAskHtml(x, i, canAsk) {
   if (x.robotAsk) return `<p class="muted robotwait">Waiting for the robot (asked by ${esc(x.robotAsk.by || 'an admin')}, at ${esc(fmtWhen(x.robotAsk.at))})</p>`;
   return canAsk ? `<button class="btn alt sm robotask" type="button" data-robotask="${i}" aria-label="Robot, Read This: ask Claude to read the slip of ${esc(x.no)}">Robot, Read This</button>` : '';
 }
-/** With a reading and nothing different from what was captured: one green line that it matches. diffs: robotPayDiffs. */
-export const robotMatchHtml = (rr, diffs) => (rr && rr.amount != null && !(diffs || []).length ? '<p class="robotok">Claude\'s reading matches the payment.</p>' : '');
+/** With a reading Claude was sure of and nothing different from what was captured: one green line that it matches. diffs: robotPayDiffs. */
+export const robotMatchHtml = (rr, diffs) => (rr && rr.amount != null && ['high', 'medium'].includes(rr.confidence) && !(diffs || []).length ? '<p class="robotok">Claude\'s reading matches the payment.</p>' : '');
