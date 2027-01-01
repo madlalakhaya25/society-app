@@ -1162,4 +1162,9 @@ export default {
   "Try Again": "Zama futhi",
   "Not supported now": "Akasekelwa okwamanje",
   "A death before that date cannot be supported.": "Ukufa okwenzeke ngaphambi kwalolo suku akunakusekelwa.",
+  // 2.125.2: a tap that could not be sent, or was sent while the sign-in changed. DRAFT for first-language review.
+  "It was not sent.": "Akuthunyelwanga.",
+  "Another member is signed in on this phone now. Please sign out and sign in as yourself.": "Elinye ilungu selingene kule foni manje. Sicela uphume bese ungena njengawe.",
+  "It was sent. Please sign in again to see it.": "Kuthunyelwe. Sicela ungene futhi ukuze ukubone.",
+  "We do not know if it was sent. Please sign in again to check.": "Asazi ukuthi kuthunyelwe yini. Sicela ungene futhi ukuze uhlole.",
 };

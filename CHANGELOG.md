@@ -2,6 +2,19 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.125.2] - 2027-01-01
+
+**A death report or a payment never stops without a word.** For members; no rule, amount or permission changed.
+
+### Fixed
+- **Send could do nothing at all.** When the sign-in ended behind an open form (for example while a payment saved on the phone was being sent), a tap on Send on Report a Death, Pay or the family list sent nothing and said nothing, so a family
+  could think the death was reported. Now the page goes Home and says the sign-in ended, and every button that sends something for a member either sends it, or says that it was not sent and opens the sign-in or Home.
+- **A half-filled death report was lost** when the sign-in ended by itself (since 2.125.0). Now the person, the date and the certificate are still there when the same member signs in again without closing the page; so are a slip shared into the
+  app and the names typed for the family list. They go when the member signs out or another member signs in.
+- **A second window.** With another member signed in from a second window on the same phone, a form left open in the first window could be sent as that other member. Now it is not sent, and the page says why.
+- When the page changed before the answer came, it says that it was sent, or that we do not know and to sign in and check.
+- The four new sentences in isiZulu, isiXhosa, Sesotho and Setswana are drafts for a first-language reader.
+
 ## [2.125.1] - 2027-01-01
 
 **Bank interest over R100 can be booked again.** For admins only; no rule or limit changed, and nothing changed for members.

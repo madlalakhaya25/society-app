@@ -1162,4 +1162,9 @@ export default {
   "Try Again": "Leka hape",
   "Not supported now": "Ha a tšehetsoe hona joale",
   "A death before that date cannot be supported.": "Lefu le etsahetseng pele ho letsatsi leo le ke ke la tšehetsoa.",
+  // 2.125.2: a tap that could not be sent, or was sent while the sign-in changed. DRAFT for first-language review.
+  "It was not sent.": "Ha ea romeloa.",
+  "Another member is signed in on this phone now. Please sign out and sign in as yourself.": "Setho se seng se kene mohaleng ona joale. Ka kopo tsoa ebe u kena ka boeena.",
+  "It was sent. Please sign in again to see it.": "E rometsoe. Ka kopo kena hape ho e bona.",
+  "We do not know if it was sent. Please sign in again to check.": "Ha re tsebe hore na e rometsoe. Ka kopo kena hape ho hlahloba.",
 };
