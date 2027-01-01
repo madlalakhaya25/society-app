@@ -6,9 +6,10 @@ a money check). Keep it short and current: replace what is out of date, don't ap
 `CHANGELOG.md`, never here. The older `HANDOFF-x.y.z.md` files in this folder are history only.
 **Never a member's money here, and no BP, P-, Q-, M- or F- number at all**: `tools/privacycheck.mjs` fails the pull request.
 
-Last updated: **1 Jan 2027**. Live: **2.125.0** (Report a Death and My Family) from just after midnight on 1 January 2027 (api function version 357). On 31 December 2026: 2.124.0 (the new Find), 2.123.0 (the status list), 2.122.2 (thank-yous told once), 2.122.1 (faster admin pages) and 2.122.0 (below). Then 2.125.1 (below).
-2.125.1 (PR 431, 1 Jan 2027, live once merged): bank interest over R100 that Claude suggested could never be booked. Claude's is now refused (`moneyin.robotStop`), and a super admin's own suggestion takes over one left open (`adminmoneyout.js saveRow`).
-Money, 1 Jan 2027: the statement to 31 December is uploaded; its admin fees and bank fees are booked. The December interest was recorded by hand before this release: match it to its bank line (Bank and app, Put right), then drop Claude's old suggestion for it. Never also book that line with Money out.
+Last updated: **1 Jan 2027**. Live: **2.125.1** (below; api function version 358), after 2.125.0 (Report a Death and My Family) the same night. On 31 December 2026: 2.124.0 (the new Find), 2.123.0 (the status list), 2.122.2 (thank-yous told once), 2.122.1 (faster admin pages) and 2.122.0 (below). No release is in progress.
+2.125.1 (PR 431, live 1 Jan 2027): bank interest over R100 that Claude suggested could never be booked. Claude's is now refused (`moneyin.robotStop`), and a super admin's own suggestion takes over one left open (`adminmoneyout.js saveRow`).
+Money, 1 Jan 2027: the statement to 31 December is uploaded; its admin fees, bank fees and interest are booked and matched. The bank side passes (R5); the app side is R300.
+Old joining fees, 1 Jan 2027: 17 November fees have no bank line of their own and the deposits hold only 12, so 5 are too many in the app. Every other November deposit has an owner, so **a slip only says who paid; it does not close the gap**. The "cash receipt" numbers on those payments are a running count, not a receipt book, and the old Drive slips have none of the 17. By day, branch and how each member paid later, nine are probably the named days' deposits; the owner asks the admins about the other eight (their chats, at the minute each was recorded) and two members about R65 that was counted as something else. Never reverse a joining fee before the member is asked and the new payment is ready: a family is not supported while the fee is unpaid.
 2.124.0 (**the owner's choice from drawings, 31 Dec 2026**; PR 428): the admin site's Find and member page. `members.js` draws them, `memberstate.js` chooses every word and row (pure, tested), `adminroster.js partOf`
 groups a search before it is cut at 60 (keep the two the same; a test checks it). The status card's look (`.scard`, `.sc-*`) is now in `theme.css`, shared by both sites. What was in "More for this member" is in the More tab.
 After a review: Family Support says "On" only when `adminOwed` has answered (its new `holdNext` is the hold check's own rule, `rules.holdNext`), and late answers stay in their own member's page (`lateanswers.test.mjs`).
@@ -69,14 +70,12 @@ statement counts for a family's payment.
 members who have not paid still owe them (where that money goes: section 2). A thank-you post for the first family is ready and checked.
 **To do now:** approve the waiting death reports, one at a time, in the order they came in: one new contribution, then wait for its 5 days. Look for stops (hold, 72 hours, waiting period, names) just before each one.
 2.120.1 (live): "view as member" shows all of the member's page. The page's list of calls and the server's are both `VIEW_CALLS` (`backend.js`, `lib/app.js`); a unit test keeps them the same.
-Bank check, 29 Dec 2026, evening: the bank side passes (R5); the app side is R300 and waits for members' slips. Left: two old joining fees with no bank line, the joining fees group (three fees more than its
-deposits cover) and a few small differences.
 The database timeouts of 29 Dec (many calls at once, each reading the same collections) are handled in 2.122.1: the admin site's reads take turns (`web/admin/callgate.js`; a new call that saves nothing may be added to its
 `PLAIN` list, a unit test runs each one and counts the saves), pages that only show use `ledger.wholeKept` (a check that decides a save must keep `wholeNow`), and a plain read stopped with 57014 is asked once more. After it
 is live, look at Errors and slow calls again after a few days.
 The corrections written as money out are now paired with what they correct (two sides down R675 each); the rest of the gap waits for answers from members (the owner's private list).
-Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app, and saved the statement to 29 Dec. Checked again after it: every line of it is recorded or explained, but one cash deposit with no name. What is left: cash deposits with no name (park them with a note), a few old joining fees with no
-bank line (ask for the slip, else reverse them), and the joining fees group, which has three fees more than its deposits cover. Do not close the month while deposits are parked.
+Money check, 28 and 29 Dec 2026: the owner tied and moved the sure bank lines in the app. Every line is recorded or explained, but one cash deposit with no name (2 December).
+Do not close the month while deposits are parked, or before both sides are R50 or less.
 
 **Money worklist: the owner's private list, and Approvals and Bank and app in the app.**
 
