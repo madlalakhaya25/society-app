@@ -15,8 +15,8 @@ const cut = (name) => {
   for (; j < lines.length; j++) { try { new Function(lines.slice(0, j).join('\n')); break; } catch { /* not the whole of it yet */ } }
   return lines.slice(0, j).join('\n');
 };
-const PAGE = ['pageOf', 'stillFor', 'myAcct', 'checkMember', 'forgetMember', 'forgetForms', 'leaveMember', 'pageNow', 'sender', 'answered', 'sendFailed', 'stopSend', 'endedLine', 'homeLine', 'dropSignIn', 'repForget', 'choosePick', 'outboxSend', 'outboxMine', 'loadAcct', 'keptOwing', 'loadMe', 'meState', 'famAcct', 'myRequests', 'loadBoost', 'loadHelped', 'renderHistory', 'outboxSave'];
-/** What a tap runs, as it is written there: $('b-…').onclick = async () => { … }; */
+const PAGE = ['pageOf', 'stillFor', 'myAcct', 'checkMember', 'forgetMember', 'forgetForms', 'leaveMember', 'pageNow', 'sender', 'answered', 'sendFailed', 'stopSend', 'sends', 'sameRid', 'wireLetters', 'endedLine', 'homeLine', 'dropSignIn', 'repForget', 'choosePick', 'outboxSend', 'outboxMine', 'loadAcct', 'keptOwing', 'loadMe', 'meState', 'famAcct', 'myRequests', 'loadBoost', 'loadHelped', 'renderHistory', 'outboxSave'];
+/** What a tap runs, as it is written there: $('b-…').onclick = sends(async () => { … }); */
 const tap = (start, end = '\n};') => { const i = app.indexOf(start); assert.ok(i >= 0, start); return app.slice(i, app.indexOf(end, i) + end.length); };
 const TAPS = ['b-popia', 'b-fam', 'b-fr', 'b-pay', 'b-report', 'b-me-code', 'b-me-id'];
 /** Every module value of the page that forgetMember clears, filled with the first member's own. */
@@ -26,9 +26,9 @@ const THEIRS = ['SHARED', 'WHOSE', 'ME', 'ME_ERR', 'ACCT', 'HOME_RUN', 'PRE', 'M
 function phone() {
   const els = {}, el = (hide) => ({ innerHTML: '', textContent: '', value: '', hide, classList: { add() { this.e.hide = true; }, remove() { this.e.hide = false; }, contains() { return this.e.hide; }, toggle(_, on) { this.e.hide = on; } } });
   const $ = (id) => { if (!els[id]) { els[id] = { ...el(false), checked: true, dataset: {}, focus() {}, insertAdjacentHTML() {}, scrollIntoView() {}, querySelectorAll: (q) => (id === 'fam-rows' ? [{ querySelector: () => ({ value: 'x' }), querySelectorAll: () => [{ dataset: { f: 'name' }, value: 'Example' }] }] : []) }; els[id].classList.e = els[id]; } return els[id]; };
-  const asked = [], ask = (what, bp, value) => new Promise((ok, bad) => asked.push({ what, bp, ok: () => ok(value), bad }));
+  const asked = [], ask = (what, bp, value, data) => new Promise((ok, bad) => asked.push({ what, bp, data, ok: () => ok(value), bad }));
   const pays = (bp) => [{ docs: [] }, { docs: [{ data: () => ({ no: `P of ${bp}`, bp, status: 'confirmed' }) }] }, { sid: 's', list: [] }];
-  const server = { memberSaveFamily: () => ({ added: 1 }), memberRequestAddPerson: () => ({}), submitPayment: () => ({ payNo: 'P', amount: 75, items: ['REG'] }), submitRequest: () => ({ requestNo: 'C' }), memberChangeCode: () => ({ token: A }), memberSetId: () => ({ last4: '0000' }), acceptPopia: () => ({}), memberChoose: () => ({ choice: { state: 'stay' } }),
+  const server = { memberSaveFamily: () => ({ added: 1 }), memberRequestAddPerson: () => ({}), submitPayment: () => ({ payNo: 'P', amount: 75, items: ['REG'] }), submitRequest: () => ({ requestNo: 'C' }), memberChangeCode: () => ({ token: A }), memberSetId: () => ({ last4: '0000' }), memberBankLetter: () => ({}), acceptPopia: () => ({}), memberChoose: () => ({ choice: { state: 'stay' } }),
     memberRequests: (bp) => ({ requests: [{ no: `C of ${bp}` }] }), memberBoost: (bp) => ({ asks: [], mine: [{ no: bp }], beads: [bp], families: [{ no: bp }] }) };
   const state = {
     WHOSE: '', ME: null, ACCT: null, HOME_RUN: null, PRE: null, CLOSED: null, MELOAD: null, MYREQ: null, SOC: { boost: {} }, FAM_RUN: 0, PAY_RUN: 0, REQ_SEQ: 0, FAM_ERR: null, HELPED: [], NEXT: 'home', SID: 's', db: 0, OUTBOX: 'o', els, $, asked, box: {},
@@ -38,19 +38,19 @@ function phone() {
     localStorage: { getItem: () => state.box.o || null, setItem: (k, v) => { state.box[k] = v; } }, outboxRaw: () => state.box.o || null, savedPays, savedPayDrop, savedPayTrouble, savedHelpLost: () => null, outboxDrop() {}, outboxBusy: false, savedPayAdd: (_, x) => JSON.stringify(x),
     // The pages: which one is open, the line that says why, the form's own error line, and the screen after a send.
     at: 'home', line: '', failed: '', received: null, show(v) { state.at = v; }, needMember: async (v) => { state.NEXT = v; state.at = 'signin'; }, fail(id, e) { state.failed = `${id}: ${e.message}`; }, fieldError(_, m) { if (m) state.failed = m; }, done(...x) { state.received = x; },
-    t: (x, v = {}) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), MEMBER_ONLY: ['family', 'pay', 'report', 'history', 'me'], run: (fn, d) => state.call(fn, d), readFile: async () => 'file', rid: () => 'r', nameCase: String, num: String,
+    t: (x, v = {}) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), MEMBER_ONLY: ['family', 'pay', 'report', 'history', 'me'], run: (fn, d) => state.call(fn, d), readFile: async () => 'file', rid: () => `r${state.rids += 1}`, rids: 0, SENDING: false, SENT: {}, busyN: 0, busy(on) { state.busyN += on ? 1 : -1; }, pickTrouble: () => '', nameCase: String, num: String,
     // What each form holds.
     PICK: { rep: 'certificate', pay: 'slip' }, clearPick: (k) => { delete state.PICK[k]; }, REP_FOR: '', NC_FOR: '', HELD: '', SAME_SAID: null, repWho: () => ({ value: 'f1', dataset: { name: 'Example' } }), dodValue: () => '2026-12-30',
     payAmount: () => 75, payPlanItems: () => ['REG'], payKindAsked: async () => false, potAdd: () => 0, helpGive: () => 0, paySameAsked: () => false, boostTicked: () => [], grieving: async () => false, failKind: () => 'offline', FAIL_WORDS: { offline: ['', 'No signal right now'] },
     listsLocked: () => false, needRules: false, rulesShown: () => '', tok: 0,
-    readAcct: (bp) => ask('account', bp, pays(bp)), call: (fn) => ask(fn, state.member.bp, server[fn](state.member.bp)), doc: (_, path) => path.split('/').pop(), getDoc: (bp) => ask('record', bp, { data: () => ({ bp, name: `Name ${bp}` }) }),
+    readAcct: (bp) => ask('account', bp, pays(bp)), call: (fn, d) => ask(fn, state.member.bp, server[fn](state.member.bp), d), doc: (_, path) => path.split('/').pop(), getDoc: (bp) => ask('record', bp, { data: () => ({ bp, name: `Name ${bp}` }) }),
     loadSociety: async () => {}, joinedInTime: () => true, outReason: () => '', meTrouble, mask: String, endedLine: (x) => { state.ended = x; }, historyList: () => state.ACCT.payments, newestPayment: (list) => list[0], payRow: (p) => p.no, esc: String,
     // The first member's answer comes at last, or the read fails.
     async answer(what, bp, bad) { const i = asked.findIndex((x) => x.what === what && x.bp === bp); assert.ok(i >= 0, `${what} was not asked for ${bp}`); const x = asked.splice(i, 1)[0]; if (bad) x.bad(bad); else x.ok(); for (let k = 0; k < 4; k++) await wait(); },
     async signIn(bp) { state.member.token = bp; state.ME = null; const run = state.meState(); await wait(); await state.answer('record', bp); return run; }, // as b-signin does: ME = null; needMember
   };
   const none = () => {}, env = new Proxy(state, { has: (_, k) => typeof k === 'string' && !(k in globalThis && !(k in state)), get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : none) });
-  new Function('env', `with (env) { ${PAGE.map(cut).join('\n')}\n${PAGE.map((n) => `this.${n} = ${n};`).join('')}\n${TAPS.map((id) => tap(`$('${id}').onclick = async () => {`)).join('\n')} }`).call(state, env);
+  new Function('env', `with (env) { ${PAGE.map(cut).join('\n')}\n${PAGE.map((n) => `this.${n} = ${n};`).join('')}\n${TAPS.map((id) => tap(`$('${id}').onclick = sends(async () => {`, '\n});')).join('\n')} }`).call(state, env);
   return state;
 }
 
@@ -204,6 +204,54 @@ test('money: a payment is kept for the member who paid it, every tap that sends 
   assert.match(tap("$('ownq-yes').onclick", '\n  };'), /OWNQ\.who !== w\) return;[^\n]*\n\s+member\.set\(/);
   // Every call that saves something for the member: sender comes before it.
   const src = app.replace(/^\s*\/\/.*$/gm, ''), calls = [...src.matchAll(/await run\('(\w+)'/g)].filter((m) => !['memberSignIn', 'memberLinkSignIn', 'requestNewCode', 'joinSociety', 'requestStatus', 'findMyNumber', 'buddyPay', 'payLinkPay'].includes(m[1]));
-  assert.strictEqual(calls.length, 12); for (const m of calls) assert.match(src.slice(Math.max(0, m.index - 4200), m.index).split(/onclick = async|addEventListener\('change', async|async function /).pop(), /bp = await sender\(say(?:, true)?\); if \(!bp\) return;/, m[1]);
+  assert.strictEqual(calls.length, 12); for (const m of calls) assert.match(src.slice(Math.max(0, m.index - 4200), m.index).split(/onclick = async|async function |(?=sends\(async)/).pop(), /^sends\(async [\s\S]*bp = await sender\(say(?:, true)?\); if \(!bp\) return;/, m[1]);
   assert.match(app, /st\.v === 'done' && DONE_FOR !== WHOSE \? 'home'/, 'Back never opens "Payment received" of the member before');
+});
+
+test('2.125.3: two quick taps send once, and the button comes back after an answer, an error or a stop', async () => {
+  for (const id of Object.keys(SENDS)) {
+    const p = await form(id), one = p.$(id).onclick(), two = p.$(id).onclick(); assert.strictEqual(p.busyN, 1, `${id}: busy from the tap`); await two; // ends at once
+    for (let k = 0; k < 4; k++) await wait();
+    await p.$(id).onclick(); assert.deepStrictEqual([p.sent(), p.busyN], [1, 1], `${id}: once, and still busy`);
+    await p.answer(SENDS[id][0], A, Object.assign(new Error('Not now.'), { code: 'failed-precondition' })); await one; assert.strictEqual(p.busyN, 0, `${id}: free again after an error`); assert.match(p.failed, /Not now/);
+    const again = p.tap(); await wait(); await wait(); await wait(); assert.strictEqual(p.sent(), 1, `${id}: it can be sent again`); p.asked.length = 0;
+    const q = await form(id); q.member.token = B; await q.tap(); assert.deepStrictEqual([q.busyN, q.SENDING], [0, false], `${id}: and after a stop`); void again;
+  }
+  const c = await form('b-me-id'), go = c.choosePick({}); await c.choosePick({}); await wait(); assert.strictEqual(c.asked.filter((x) => x.what === 'memberChoose').length, 1); await c.answer('memberChoose', A); await go; assert.strictEqual(c.busyN, 0);
+  // While the photo is read, and when it cannot be.
+  let gone; const r = await form('b-report'); r.readFile = () => new Promise((_, bad) => { gone = bad; }); const run = r.tap(); await wait(); await r.$('b-report').onclick(); assert.strictEqual(r.busyN, 1); gone(new Error('No photo.')); await run; assert.deepStrictEqual([r.failed, r.busyN, r.sent()], ['e-report: No photo.', 0, 0]);
+});
+
+test('2.125.3: the same form sent again unchanged keeps its number; a changed one, or one after an answer, gets a new one', async () => {
+  const lost = () => Object.assign(new Error('x'), { network: true }), file = (name) => ({ name, size: 5, lastModified: 1 });
+  for (const [id, pick] of [['b-report', 'rep'], ['b-pay', 'pay']]) {
+    const what = SENDS[id][0], p = await form(id); p.PICK[pick] = file('a.jpg'); p.localStorage = { getItem: () => null, setItem() { throw new Error('full'); } }; // the phone cannot keep a payment
+    const send = async (bad) => { const run = p.tap(); await wait(); await wait(); await wait(); const no = p.asked.find((x) => x.what === what).data.rid; await p.answer(what, A, bad); await run; return no; };
+    const first = await send(lost()); assert.ok(first); assert.strictEqual(await send(lost()), first, `${id}: unchanged`);
+    p.PICK[pick] = file('b.jpg'); const other = await send(lost()); assert.notStrictEqual(other, first, 'another photo');
+    if (id === 'b-report') { p.member.token = ''; p.leaveMember(); await p.signIn(A); p.at = 'report'; } // not known if it was sent, and signed in again
+    assert.strictEqual(await send(), other); if (!p.ME) await p.answer('record', A);
+    p.PICK[pick] = file('b.jpg'); assert.notStrictEqual(await send(lost()), other, 'answered: the next one is new');
+    p.forgetForms(A); assert.deepStrictEqual(p.SENT, {}, 'nothing of it stays for somebody else');
+  }
+  const p = await form('b-me-id'), on = {}; p.wireLetters({ addEventListener: (k, fn) => { on[k] = fn; } }, async () => {});
+  const letter = async (bad) => { const run = on.change({ target: { closest: () => ({ dataset: { rqfile: 'C-9001', rqat: '' }, files: [file('l.jpg')] }) } }); for (let k = 0; k < 4; k++) await wait(); const no = p.asked.find((x) => x.what === 'memberBankLetter').data.rid; await p.answer('memberBankLetter', A, bad); await run; return no; };
+  const no = await letter(lost()); assert.strictEqual(await letter(), no); assert.notStrictEqual(await letter(), no);
+  // The server gives the first answer to a repeated number for these three, and only these.
+  const server = readFileSync(new URL('../../supabase/functions/api/lib/member.js', import.meta.url), 'utf8');
+  for (const fn of ['submitPayment', 'submitRequest', 'memberBankLetter']) assert.match(server, new RegExp(`export const ${fn} = onCall\\(async \\(req\\) => \\{[^}]*\\};?[^}]*return once\\(sid, d\\.rid,|export const ${fn} = onCall\\(async \\(req\\) => \\{[\\s\\S]{0,120}return once\\(sid, d\\.rid,`), fn);
+});
+
+test('2.125.3: a payment kept on the phone while the page was left is not offered again', async () => {
+  const p = await form('b-pay'); p.SHARED = 'slip'; const go = p.tap(); await wait(); await wait(); await wait(); p.member.token = ''; p.leaveMember(); assert.strictEqual(p.PICK.pay, 'slip');
+  await p.answer('submitPayment', A, Object.assign(new Error('x'), { network: true })); await go;
+  assert.deepStrictEqual([p.line, JSON.parse(p.box.o).bp, p.PICK.pay, p.SHARED], ['A payment is saved on this phone. Sign in to send it.', A, undefined, null]);
+});
+
+test('2.125.3: a photo that cannot be read ends with words', async () => {
+  for (const how of ['gone', 'no memory']) {
+    const Reader = class { readAsDataURL() { setTimeout(() => (how === 'gone' ? this.onerror() : (this.result = 'data:image/jpeg;base64,AA', this.onload())), 0); } }, Img = class { set src(_) { setTimeout(() => this.onload(), 0); } };
+    const read = new Function('PICK', 'FileReader', 'Image', 'shrinks', 'dHash', 'shrunkSize', 'document', `${cut('readFile')}\nreturn readFile;`)({ rep: { type: 'image/jpeg', size: 9 } }, Reader, Img, () => true, () => '', () => ({ w: 1, h: 1 }), { createElement: () => ({ getContext: () => null }) });
+    await assert.rejects(Promise.race([read('rep'), new Promise((ok) => setTimeout(ok, 200))]), /could not read that (?:photo|file)/, how);
+  }
 });

@@ -261,12 +261,12 @@ function readFile(pre) {
     if (!f) return bad(new Error('Please add a photo or PDF.'));
     if (!/^image\/|^application\/pdf$/.test(f.type)) return bad(new Error('Please use a photo or a PDF file.'));
     const shrink = shrinks(f.type, f.size);
-    const r = new FileReader();
+    const r = new FileReader(), cannot = () => bad(new Error('We could not read that photo. Please try another one.'));
     r.onload = () => {
       const data = String(r.result).split(',')[1];
       if (!/^image\/(jpeg|png|webp)$/.test(f.type)) return ok({ type: f.type, data });
       const img = new Image(); // photos over 250 KB are made smaller before sending (less data, faster on slow data; slipsize.js)
-      img.onload = () => {
+      img.onload = () => { try {
         const phash = dHash(img); // a fingerprint of the picture: the admins see if the same slip comes back cropped or resized
         if (!shrink) return ok({ type: f.type, data, phash });
         const { w, h } = shrunkSize(img.width, img.height), c = document.createElement('canvas');
@@ -274,8 +274,8 @@ function readFile(pre) {
         c.getContext('2d').drawImage(img, 0, 0, w, h);
         const made = c.toDataURL('image/jpeg', QUALITY).split(',')[1];
         ok(smaller(made, data) === made ? { type: 'image/jpeg', data: made, phash } : { type: f.type, data, phash });
-      };
-      img.onerror = () => bad(new Error('We could not read that photo. Please try another one.'));
+      } catch { cannot(); } }; // 2.125.3: no memory left for the picture: the tap ends, with words
+      img.onerror = cannot;
       img.src = String(r.result);
     };
     r.onerror = () => bad(new Error('We could not read that file. Please try again.'));
@@ -381,7 +381,7 @@ function forgetMember(keep = false) {
 /** What who was filling in goes: a death report, a slip, the family list and the person asked for. */
 function forgetForms(who) {
   if (who) { SHARED = null; try { sessionStorage.removeItem('bp-fam-draft-' + who); } catch { /* ignore */ } } // nobody: a slip shared into the app waits for the sign-in
-  HELD = ''; SAME_SAID = null; repForget(); clearPick('pay');
+  HELD = ''; SAME_SAID = null; SENT = {}; repForget(); clearPick('pay');
   ['fr-n', 'fr-s', 'fr-r'].forEach((id) => { $(id).value = ''; });
 }
 /** The page is not this member's any more, with nobody tapping (looked at again, or a saved payment was refused): Home, and why when the sign-in ended. */
@@ -391,6 +391,26 @@ function leaveMember() {
   if (ended) endedLine('ended');
 }
 const pageNow = () => { const s = document.querySelector('section.card:not(.hide)'); return s ? s.id.slice(2) : ''; };
+/**
+ * 2.125.3: what a tap that sends runs (every one that asks sender). One at a time: from the tap, so also while a photo is made smaller, until all of it is
+ * done a second tap does nothing, and the button fills or the loader shows (busy). However it ends, the button comes back.
+ */
+let SENDING = false;
+const sends = (fn) => async (...a) => {
+  if (SENDING) return;
+  SENDING = true; busy(true);
+  try { await fn(...a); } finally { SENDING = false; busy(false); }
+};
+/**
+ * 2.125.3: the number that goes with a payment, a death report or a bank letter. The same form sent again unchanged, after no signal or when it is not
+ * known if it was sent, keeps its number: the server gives its first answer again and saves nothing twice (member.js once). In memory only.
+ */
+let SENT = {};
+function sameRid(kind, what, ...files) {
+  const key = JSON.stringify([what, files.map((f) => (f ? [f.name, f.size, f.lastModified] : 0))]);
+  if (!SENT[kind] || SENT[kind].key !== key) SENT[kind] = { key, rid: rid() };
+  return SENT[kind].rid;
+}
 /**
  * 2.125.2: every tap that sends something for a member asks these three, so none ends without a word.
  * sender: whose it is ('' after saying why it cannot be sent). A missing record is read again first. say(e): the form's own error line. bare: also with
@@ -1042,7 +1062,7 @@ async function paintBoost() {
   box.innerHTML = BOOST.asks.map(ask).join('') + all + how + (BOOST.checking || []).map(checking).join('') + BOOST.mine.filter((m) => newsOn(`help ${m.no} ${m.gave} ${m.back} ${m.state}`, Number(m.at) || 0)).map(mine).join(''); BOOST_GAVE = '';
   box.querySelectorAll('[data-boostpay]').forEach((b) => { b.onclick = () => { BOOST_PICK = b.dataset.boostpay; needMember('pay').catch((e) => alertBox(e)); }; });
   box.querySelectorAll('[data-boostuse]').forEach((b) => {
-    b.onclick = async () => {
+    b.onclick = sends(async () => {
       const a = BOOST.asks.find((x) => x.no === b.dataset.boostuse), err = b.closest('.boost').querySelector('[role="alert"]');
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t('Tap again to give R{amount}', { amount: num(a.amount) }); return; }
       err.classList.add('hide');
@@ -1054,7 +1074,7 @@ async function paintBoost() {
         BOOST_GAVE = a.no;
         ME = null; ACCT = null; await renderAcct();
       } catch (x) { sendFailed(bp, x, say); }
-    };
+    });
   });
 }
 /* ---------- early help (2.55.8, the server's earlyrules.js) ---------- */
@@ -1072,13 +1092,13 @@ function paintEarly() {
     <button class="btn btn2" type="button" id="early-back">${esc(t('Use it for my own payments instead'))}</button><p class="msg err hide" role="alert"></p></div>` : '')
     + (told ? `<p class="msg ok boostmine">${esc(t('R{amount} of your early help is money paid ahead again.', { amount: num(told.amount) }))}</p>` : '');
   const b = $('early-back'); if (!b) return;
-  b.onclick = async () => {
+  b.onclick = sends(async () => {
     const err = b.parentNode.querySelector('[role="alert"]');
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t('Tap again to make it money paid ahead'); return; }
     err.classList.add('hide');
     const say = (x) => { err.textContent = x.message; err.classList.remove('hide'); }, bp = await sender(say); if (!bp) return;
     try { await run('memberBoost', { op: 'unkeep' }, 'Saving…'); if (!answered(bp)) return; ME = null; ACCT = null; await renderAcct(); } catch (x) { sendFailed(bp, x, say); }
-  };
+  });
 }
 /* ---------- the BP number as the bank reference (2.70.0, the server's reftip.js) ---------- */
 const refKept = () => { try { return JSON.parse(localStorage.getItem(REF_KEY) || 'null'); } catch { return null; } };
@@ -1170,7 +1190,7 @@ function budLink(box, err, late) {
   box.insertAdjacentHTML('beforeend', `<details class="small" id="pk-bud"><summary>${esc(t('Ask someone you trust to help'))}</summary>
     <p>${esc(late ? t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what is late, and pay for you.') : t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what you owe, and pay for you.'))}</p>
     <p>${esc(t('You settle it between yourselves. This can be done once in 6 months.'))}</p><button class="btn btn2" type="button" id="pk-budgo">${esc(t('Make my link'))}</button></details>`);
-  $('pk-budgo').onclick = async () => {
+  $('pk-budgo').onclick = sends(async () => {
     $(err).classList.add('hide');
     const say = (x) => fail(err, x), bp = await sender(say); if (!bp) return;
     try {
@@ -1180,7 +1200,7 @@ function budLink(box, err, late) {
         : t('Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url });
       $('pk-budgo').outerHTML = `<p class="msg ok">${esc(t('Your link is ready. It works for 14 days, for one payment.'))}</p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${esc(t('Send it on WhatsApp'))}</a>`;
     } catch (x) { sendFailed(bp, x, say); }
-  };
+  });
 }
 /**
  * 2.74.0 (the owner, 24 Dec 2026): a member who owes but is not on hold can ask a buddy too, so someone can help before a hold starts:
@@ -1208,11 +1228,11 @@ async function mourningNow() {
   if (!ME.mainRequestNo && !(ME.family || []).some((p) => p.requestNo)) return false;
   return (await myRequests()).some((r) => ['pending', 'disputed', 'approved'].includes(r.status));
 }
-async function choosePick(data) {
+const choosePick = sends(async (data) => {
   const e = $('pk-err'), say = (x) => fail('pk-err', x); if (e) e.classList.add('hide');
   const bp = await sender(say); if (!bp) return;
   try { const c = (await run('memberChoose', data, 'Saving…')).choice; if (answered(bp)) drawHoldPick(c); } catch (x) { sendFailed(bp, x, say); }
-}
+});
 /**
  * The account checklist: a row only while the family list is missing. 2.33.0: no joining fee row: the money card above says it
  * (owed, or being checked), so it is not said twice.
@@ -1519,7 +1539,7 @@ $('b-newcode').onclick = async () => {
     $('nc-done').classList.remove('hide'); $('b-newcode').classList.add('hide');
   } catch (e) { fail('e-newcode', e); }
 };
-$('b-popia').onclick = async () => {
+$('b-popia').onclick = sends(async () => {
   $('e-popia').textContent = '';
   const needRules = !!(SOC && SOC.rulesVersion);
   if (needRules && !$('rules-ok').checked) { $('e-popia').textContent = 'Please tick the box to accept the updated rules.'; return; }
@@ -1528,7 +1548,7 @@ $('b-popia').onclick = async () => {
   const say = (e) => fail('e-popia', e), bp = await sender(say); if (!bp) return;
   try { const r = await run('acceptPopia', { agree: true, rules: needRules, rulesVersion: rulesShown() }, 'Saving…'); if (!answered(bp)) return; ME.popia = { version: SOC.popiaVersion || '1' }; if (needRules) ME.rules = { version: (r && r.rulesVersion) || SOC.rulesVersion }; open(NEXT); }
   catch (e) { sendFailed(bp, e, say); }
-};
+});
 
 /* ---------- My Family ---------- */
 /**
@@ -1795,7 +1815,7 @@ function famAsk(n) {
   $('fam-sure').textContent = !n ? '' : n === 1 ? t('You are saving 1 person. After this you cannot add anyone else yourself. Only an admin can.')
     : t('You are saving {n} people. After this you cannot add anyone else yourself. Only an admin can.', { n });
 }
-$('b-fam').onclick = async () => {
+$('b-fam').onclick = sends(async () => {
   $('e-fam').textContent = '';
   const say = (e) => fail('e-fam', e), bp = await sender(say); if (!bp) return;
   const people = [...$('fam-rows').querySelectorAll('.frow')].map((f) => Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])))
@@ -1830,8 +1850,8 @@ $('b-fam').onclick = async () => {
     if (!ME) { ME = me; return; }
     if (!familyOpen()) { try { sessionStorage.removeItem(draftKey()); } catch { /* ignore */ } renderFamily(); }
   }
-};
-$('b-fr').onclick = async () => {
+});
+$('b-fr').onclick = sends(async () => {
   $('e-fr').textContent = ''; $('fr-out').classList.add('hide');
   const say = (e) => fail('e-fr', e), bp = await sender(say); if (!bp) return;
   try {
@@ -1840,7 +1860,7 @@ $('b-fr').onclick = async () => {
     $('fr-out').textContent = 'Sent. An admin will check and add this person.'; $('fr-out').classList.remove('hide');
     $('fr-n').value = ''; $('fr-s').value = ''; $('fr-r').value = '';
   } catch (e) { sendFailed(bp, e, say); }
-};
+});
 
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
 // [file, title, seconds, KB]: a unit test keeps them the same as the files (howvideos.test.mjs).
@@ -2399,7 +2419,7 @@ function payDateSum() {
   $('pay-datesum').textContent = !v || v === today() ? t('Paid today. Change') : t('Paid on {date}. Change', { date: shortDay(v) });
 }
 $('pay-date').addEventListener('change', payDateSum);
-$('b-pay').onclick = async () => {
+$('b-pay').onclick = sends(async () => {
   $('e-pay').textContent = '';
   const say = (e) => fail('e-pay', e), bp = await sender(say, true); if (!bp) return;
   try {
@@ -2420,7 +2440,8 @@ $('b-pay').onclick = async () => {
     // only when it counts (helpGive), so money never goes to help after Pay said "nothing goes to help this time".
     // 2.62.0: every family ticked (helps); boost (the first) too, for a server that reads only one.
     const help = helpGive() > 0 ? boostTicked() : [];
-    const data = { rid: rid(), amount, paidOn: $('pay-date').value, method: how.value, file, ...said, ...(potAdd() ? { pot: true } : {}), ...(help.length ? { helps: help.map((a) => a.no), boost: help[0].no } : {}) };
+    const form = { amount, paidOn: $('pay-date').value, method: how.value, ...said, ...(potAdd() ? { pot: true } : {}), ...(help.length ? { helps: help.map((a) => a.no), boost: help[0].no } : {}) };
+    const data = { rid: sameRid('pay', [bp, form], PICK.pay), ...form, file };
     // What it is for, in words; help only when it counts (the server's answer once sent, r.boost: 0 when it did not count).
     // 2.55.14: a contribution is "the late Mavis N.", not "L-0007". The last full stop goes: the sentence's "{what}." ends it (no "N..").
     const what = (its, helpedList) => {
@@ -2433,13 +2454,13 @@ $('b-pay').onclick = async () => {
     try { r = await run('submitPayment', data, 'Sending your proof of payment…'); } catch (e) {
       // No signal: keep the payment on this phone and send it when the phone is back online (the same rid, so it is never sent twice).
       if (!e.network || !outboxSave(data, meant, bp)) throw e;
-      if (!pageOf(bp)) return stopSend('kept'); // for the member who paid
+      if (!pageOf(bp)) { if (HELD === bp) forgetForms(bp); return stopSend('kept'); } // for the member who paid; 2.125.3: kept, so not to be sent again
       clearPick('pay'); SHARED = null;
       // 2.97.0: no tick, because nothing was sent yet: what went wrong (no signal, or our side), then Kept on this phone with Try now.
       return done(t(FAIL_WORDS[failKind(e)][1]), '', t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp }), '', 'kept');
     }
     if (!answered(bp)) return;
-    clearPick('pay'); SHARED = null;
+    delete SENT.pay; clearPick('pay'); SHARED = null;
     const quiet = await grieving(); if (!answered(bp)) return;
     // 2.102.0: linked to the payment recorded from the bank: no new payment, so nothing new to wait for.
     if (r.linked) return done(t('Your slip is saved'), t('Linked to payment {no}', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(r.items || [], []), bp }),
@@ -2449,7 +2470,7 @@ $('b-pay').onclick = async () => {
     done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(Array.isArray(r.items) ? r.items : items, helped), bp }),
       t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'), quiet ? 'calm' : 'joy');
   } catch (e) { sendFailed(bp, e, say); }
-};
+});
 
 /* ---------- Payments waiting for signal: kept on this phone and sent when it is back online ---------- */
 const OUTBOX = 'bp-outbox';
@@ -2773,7 +2794,7 @@ function wireLetters(where, again) {
   where.addEventListener('click', (ev) => {
     const b = ev.target.closest('[data-rqletter]'); if (b) $('rql-' + b.dataset.rqletter).click();
   });
-  where.addEventListener('change', async (ev) => {
+  where.addEventListener('change', sends(async (ev) => {
     const inp = ev.target.closest('[data-rqfile]'); if (!inp) return;
     const no = inp.dataset.rqfile, at = 'e-rql-' + inp.dataset.rqat + no, f = inp.files && inp.files[0]; if (!f) return;
     inp.value = '';
@@ -2784,11 +2805,11 @@ function wireLetters(where, again) {
       const file = await readFile('rql');
       delete PICK.rql;
       if (!stillFor(bp)) return stopSend('not');
-      await run('memberBankLetter', { rid: rid(), no, file }, 'Sending the letter…');
+      await run('memberBankLetter', { rid: sameRid('rql', [bp, no], f), no, file }, 'Sending the letter…');
       if (!answered(bp)) return;
-      MYREQ = null; await again();
+      delete SENT.rql; MYREQ = null; await again();
     } catch (e) { delete PICK.rql; sendFailed(bp, e, say); }
-  });
+  }));
 }
 wireLetters($('rep-req'), () => paintMyRequests());
 wireLetters($('acct'), () => renderAcct());
@@ -2899,7 +2920,7 @@ $('rep-next2').onclick = () => {
   if (!PICK.rep) return fail('e-rep2', new Error(t('Please add a photo or PDF.')));
   repGo(3);
 };
-$('b-report').onclick = async () => {
+$('b-report').onclick = sends(async () => {
   $('e-report').textContent = '';
   const say = (e) => fail('e-report', e), bp = await sender(say); if (!bp) return;
   try {
@@ -2910,14 +2931,15 @@ $('b-report').onclick = async () => {
     const file = await readFile('rep');
     const bankLetter = PICK.bank ? await readFile('bank') : undefined; // optional: a missing letter never stops the request
     if (!stillFor(bp)) return stopSend('not'); // never sent with another member's sign-in
-    const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file, ...(bankLetter ? { bankLetter } : {}) }, 'Sending your request…');
+    const form = { personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked };
+    const r = await run('submitRequest', { rid: sameRid('rep', [bp, form], PICK.rep, PICK.bank), ...form, file, ...(bankLetter ? { bankLetter } : {}) }, 'Sending your request…');
     if (!answered(bp)) return;
-    repForget(); // the next report starts empty
+    delete SENT.rep; repForget(); // the next report starts empty
     done(t('We are sorry for your loss.'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: nameCase(w.dataset.name), bp }),
       t('Our admins will check a few details and phone you. Please keep your request number.'), 'calm');
     ME = null; MYREQ = null; loadMe().catch(() => {}); // sent and said: read again when a page needs it
   } catch (e) { sendFailed(bp, e, say); }
-};
+});
 
 /* Date of death: Today, Yesterday or another date (as in the old form). */
 function dayIso(back) { return new Date(Date.now() + 2 * 36e5 - back * 864e5).toISOString().slice(0, 10); }
@@ -3072,7 +3094,7 @@ function renderMe() {
 const bigText = bigWriting;
 bigText();
 $('me-big').onchange = () => bigText($('me-big').checked);
-$('b-me-code').onclick = async () => {
+$('b-me-code').onclick = sends(async () => {
   $('e-me-code').textContent = ''; $('me-codeok').classList.add('hide');
   const old = $('me-oldcode').value.trim(), n1 = $('me-newcode').value.trim(), n2 = $('me-newcode2').value.trim();
   ['me-oldcode', 'me-newcode2'].forEach((id) => fieldError($(id), ''));
@@ -3086,8 +3108,8 @@ $('b-me-code').onclick = async () => {
     ['me-oldcode', 'me-newcode', 'me-newcode2'].forEach((id) => { $(id).value = ''; });
     $('me-codeok').textContent = t('Your secret code was changed. Use the new one the next time you sign in.'); $('me-codeok').classList.remove('hide');
   } catch (e) { sendFailed(bp, e, say); }
-};
-$('b-me-id').onclick = async () => {
+});
+$('b-me-id').onclick = sends(async () => {
   $('e-me-id').textContent = ''; fieldError($('me-id'), '');
   const say = (e) => { fieldError($('me-id'), e.message || String(e)); $('me-id').focus(); }, bp = await sender(say); if (!bp) return;
   try {
@@ -3095,7 +3117,7 @@ $('b-me-id').onclick = async () => {
     if (!answered(bp)) return;
     ME.idLast4 = r.last4; renderMe();
   } catch (e) { sendFailed(bp, e, say); }
-};
+});
 
 /* The "received" screen after a payment or a support request. */
 /**
