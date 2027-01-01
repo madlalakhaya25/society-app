@@ -159,16 +159,19 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
   async function go() {
     const a = amount();
     if (!(a > 0)) return deps.toast('Type the amount they paid.', 'hint');
-    let file = null, method;
+    // 2.126.0: everything is read now, before the picture is made ready: another member could be shown by then, and the payment saved for them.
+    const was = info, diff = slipDiff(), data = { bp: info.bp, items: chosen || [], amount: a, paidOn: fixed ? fixed.date : q('d').value, ...(q('br') && q('br').value.trim() ? { bankRef: q('br').value.trim() } : {}) };
+    let file = null;
     if (!fixed) {
-      method = q('m').value;
-      const f = (q('f') && q('f').files[0]) || sharedFile;
+      data.method = q('m').value;
+      const method = data.method, f = (q('f') && q('f').files[0]) || sharedFile;
       if (method !== 'Cash to an admin' && !f) return deps.toast('Add the proof of payment the member sent you.', 'hint');
       try { file = f ? await deps.fileForUpload(f) : null; } catch (e) { return deps.toast(e); }
     }
-    const data = { bp: info.bp, items: chosen || [], amount: a, paidOn: fixed ? fixed.date : q('d').value, method, file, ...(q('br') && q('br').value.trim() ? { bankRef: q('br').value.trim() } : {}) };
-    if (slipDiff().length && !(await deps.askSure(`${slipDiff().join(' ')} Save anyway?`, 'Save anyway'))) return;
-    const btn = q('go'); btn.disabled = true;
+    data.file = file;
+    if (diff.length && !(await deps.askSure(`${diff.join(' ')} Save anyway?`, 'Save anyway'))) return;
+    const btn = q('go');
+    if (info !== was || !btn) return deps.toast(`Not saved: another member was opened while the payment of ${was.bp} was being made ready.`, 'problem'); btn.disabled = true;
     const send = (allowDup) => save({ ...data, allowDup }).then((r) => {
       box.innerHTML = `<p class="msg ok"><b>${esc(r.payNo)}</b> saved for ${esc(info.bp)}. Another admin (not you) confirms it.</p>${r.held ? `<p class="msg warn stop">Held: it may be the same money as ${esc(r.held.join(', '))}. It can be confirmed once an admin decides on the Doubles page.</p>` : ''}`;
       if (done) done(r, { ...data, name: info.name });
