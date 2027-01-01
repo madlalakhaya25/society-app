@@ -295,4 +295,8 @@ test('2.126.1: a payment kept on the phone is sent while Pay is open: the same f
   [p, box] = await again(); let free = null; p.readFile = () => new Promise((ok) => { free = () => ok('file'); }); const rid = p.SENT.pay.rid, run = p.$('b-pay').onclick(); for (let k = 0; k < 6; k++) await wait();
   await p.answer('submitPayment', A); await box; assert.ok(p.PICK.pay, 'not emptied under it'); free(); for (let k = 0; k < 6; k++) await wait(); assert.strictEqual(count(p), 1); assert.strictEqual(p.asked.find((x) => x.what === 'submitPayment').data.rid, rid);
   await p.answer('submitPayment', A); await run; assert.strictEqual(p.SENT.pay, undefined, 'answered: the next one is a new payment');
+  // The same when it was kept more than 10 minutes ago: no longer waiting on the phone, its old time alone would give a new number.
+  [p, box] = await again((x) => { x.SENT.pay.at -= 11 * 60000; }); let go = null; p.readFile = () => new Promise((ok) => { go = () => ok('file'); }); const old = p.SENT.pay.rid, tap = p.$('b-pay').onclick(); for (let k = 0; k < 6; k++) await wait();
+  await p.answer('submitPayment', A); await box; go(); for (let k = 0; k < 6; k++) await wait(); assert.strictEqual(p.asked.find((x) => x.what === 'submitPayment').data.rid, old, 'kept long ago: still the same number');
+  await p.answer('submitPayment', A); await tap;
 });
