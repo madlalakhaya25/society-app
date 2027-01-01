@@ -2542,7 +2542,7 @@ let outboxBusy = false;
 function paySentElsewhere(bp, id) {
   const was = SENT.pay; outboxDrop(id);
   if (!was || was.rid !== id || !pageOf(bp)) return;
-  if (SENDING) SENT.pay = was;
+  if (SENDING) SENT.pay = { ...was, at: Date.now() }; // from now on again: kept more than 10 minutes ago, its old time would give the tap a new number
   else if (samePay(bp, was)) { clearPick('pay'); SHARED = null; renderPay(); }
 }
 /** Send what is saved, oldest first. Each keeps the rid it was made with, so the server saves it once however often it is sent. */
