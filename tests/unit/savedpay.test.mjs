@@ -35,14 +35,14 @@ test('only a final answer from the server takes it off the phone', () => {
 /** The page's own outbox code, with a made-up phone and server. */
 function phone(saved, answer) {
   const src = APP.slice(APP.indexOf("const OUTBOX = 'bp-outbox';"), APP.indexOf("window.addEventListener('online'"));
-  const kept = { 'bp-outbox': saved }, calls = [], el = () => ({ textContent: '', hidden: false, classList: { toggle(_, on) { this.off = on; }, contains: () => false } }), els = {};
+  const kept = { 'bp-outbox': saved }, calls = [], el = () => ({ textContent: '', hidden: false, seen: 0, scrollIntoView() { this.seen += 1; }, classList: { toggle(_, on) { this.off = on; }, contains: () => false } }), els = {};
   const p = { calls, full: false, quiet: false, me: { bp: 'BP-0001' }, member: { token: 'x', viewing: '' }, drawn: 0, kept, els };
   const localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { if (p.full) throw new Error('full'); kept[k] = v; }, removeItem: (k) => { delete kept[k]; } };
   const $ = (id) => (els[id] = els[id] || el());
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
   const call = async (fn, d) => { calls.push(d.rid); return answer(d, p); };
   const make = new Function('localStorage', '$', 't', 'call', 'p', 'member', 'navigator', 'savedPays', 'savedPayAdd', 'savedPayDrop', 'savedPayTrouble', 'renderAcct', 'endedLine', 'quietHere',
-    `let ME = p.me, SENT = {}; const pageOf = (bp) => !!ME && ME.bp === bp, leaveMember = () => { ME = null; renderAcct(); };\n${src}\nreturn { outboxSave, outboxSend };`);
+    `let ME = p.me, SENT = {}; const document = { activeElement: null }, pageNow = () => p.at || 'home'; const pageOf = (bp) => !!ME && ME.bp === bp, leaveMember = () => { ME = null; renderAcct(); };\n${src}\nreturn { outboxSave, outboxSend };`);
   return Object.assign(p, make(localStorage, $, t, call, p, p.member, { onLine: true }, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, () => { p.drawn += 1; }, () => {}, () => p.quiet));
 }
 const left = (p) => savedPays(p.kept['bp-outbox']).map((x) => x.data.rid);
@@ -52,6 +52,16 @@ test('all saved payments are sent, oldest first, each once; another member\'s st
   await Promise.all([p.outboxSend(), p.outboxSend()]);
   assert.deepStrictEqual([p.calls, left(p), p.drawn], [['a', 'b'], ['z'], 1]);
   assert.strictEqual(p.els.outbox.textContent, 'Your saved payments were sent: P-a, P-b.');
+});
+
+test('2.126.1: what was sent or refused is said on Pay too, with the same words, and brought into view once; never what only waits', async () => {
+  const p = phone(JSON.stringify([pay('a', 75), pay('b', 80)]), (d) => { if (d.rid === 'b') throw err('resource-exhausted'); return { payNo: 'P-a' }; }); p.at = 'pay';
+  await p.outboxSend(); const line = p.els['pay-sent'];
+  assert.deepStrictEqual([line.textContent, line.classList.off, line.seen], ['Your saved payment was sent: P-a.', false, 1]);
+  await p.outboxSend(); assert.deepStrictEqual([line.textContent, line.seen], ['Your saved payment was sent: P-a.', 1]);
+  const q = phone(JSON.stringify([pay('a', 75)]), () => { throw err('', '', { network: true }); }); q.at = 'pay'; await q.outboxSend(); assert.deepStrictEqual([q.els['pay-sent'].textContent, q.els['pay-sent'].classList.off], ['', true]);
+  assert.match(APP, /async function renderPay\(\) \{[\s\S]{0,160}outboxNote\(\);/, 'Pay opened within the minute says it too');
+  assert.match(APP, /\['acct', 'stopnote', 'pay-sent'\]\.forEach/, 'never kept for the next member on this phone');
 });
 
 test('signal gone, or the sign-in ended: nothing is lost', async () => {

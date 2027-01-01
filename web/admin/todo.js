@@ -301,7 +301,7 @@ export function renderTodo() {
   const box = $('todolist');
   if (!box) { if (S.cur === 'inbox' && S.apPaint) S.apPaint(); return; } // the admin moved to another page while the list was loading (or decided it on Approvals: that page is drawn again)
   S.listDrawn = listMark(S.tab, S.todo, S.extra); // what its buttons mean
-  S.todoDrawn = S.todo; S.paysBehind = S.heldSaid = false;
+  S.todoDrawn = S.todo; S.paysBehind = S.heldSaid = false; NEWER.splice(0).forEach((id) => dropPop(id));
   paintNext();
   const pre = $('todopre'), post = $('todopost');
   if (pre) pre.innerHTML = ''; if (post) post.innerHTML = '';
@@ -367,7 +367,7 @@ export function listMoved(key, at) {
   const typed = typedIn(); if (typed) holdList();
   if (S.listDrawn === listMark(S.tab, S.todo, S.extra) && !movedInNew(key, at)) return false;
   // What was typed on the page is never thrown away by this: the admin says when.
-  if (typed) toast('Not saved: this list changed while you were looking. What you typed is still here. Copy it first if you need it.', 'problem', { act: NEW_LIST });
+  if (typed) sayNewer('Not saved: this list changed while you were looking. What you typed is still here. Copy it first if you need it.', 'problem');
   else {
     toast('Not saved: this list changed while you were looking. Look at it again.', 'problem');
     if (S.todoNew) { S.todo = S.todoNew; S.todoNew = null; withoutU(); }
@@ -378,6 +378,9 @@ export function listMoved(key, at) {
 /** The window got wider or narrower: a list with something typed in it stays as it is drawn (a payment is drawn for the width: always again). */
 const keepTyped = () => S.tab !== 'payments' && typedIn();
 const NEW_LIST = { label: 'Show the New List', fn: () => readOn() };
+/** The open messages with that button (2.126.1): they go when the list is drawn (renderTodo), or a tap on one would throw away what is typed after it. */
+const NEWER = [];
+function sayNewer(words, kind) { NEWER.push(toast(words, kind, { stay: true, act: NEW_LIST })); }
 /** To do is read again after something was saved in the background: drawn again, but never over what was typed meanwhile. */
 export const readBehind = () => loadTodo().then(() => { if (!$('todolist')) return; if (typedIn()) holdList(); else renderTodo(); }, () => {});
 /** The boxes the admin typed in, chose from or put a file in (2.126.0). A box the page itself filled in is not one. */
@@ -990,7 +993,7 @@ setInterval(async () => {
       if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (S.paysBehind || marksNow() !== marks || S.listDrawn !== listMark(S.tab, S.todo, S.extra)) renderTodo(); else paintClaims();
     } else paintClaims();
     // Said once for each drawing of the list: it is behind, and what to do. A save is refused only on an item that changed (listMoved).
-    if (held && !S.heldSaid) { S.heldSaid = true; toast('There is a newer list\nWhat you typed is still here. You can save it, but not when another admin worked on the same item. The new list opens without it.', 'hint', { stay: true, act: NEW_LIST }); }
+    if (held && !S.heldSaid) { S.heldSaid = true; sayNewer('There is a newer list\nWhat you typed is still here. You can save it, but not when another admin worked on the same item. The new list opens without it.', 'hint'); }
     claimCheck();
   } catch (e) { /* try again next time */ }
 }, 30000);

@@ -20,7 +20,7 @@ function page() {
   const loadAcct = () => new Promise((ok, no) => { p.reads.push({ ok, no: () => no(Object.assign(new Error('x'), { network: true })) }); });
   const src = APP.slice(from, a) + "    $('pay-amt'); p.form.amt = '140';\n" + APP.slice(b, to);
   const make = new Function('p', '$', 'loadAcct', 'PICK', 'failBox', `let PAY_ONLY_HELP, PAY_AT = 1; const PICK_VIA = {}, SHARED = null, document = { querySelectorAll: () => [] };
-    const clearPick = () => { delete PICK.pay; }, payBigAsk = () => {}, kindReset = () => {}, usePick = () => {}, payDraw = () => {}, t = (s) => s, history = {}, location = {};
+    const clearPick = () => { delete PICK.pay; }, outboxNote = () => {}, payBigAsk = () => {}, kindReset = () => {}, usePick = () => {}, payDraw = () => {}, t = (s) => s, history = {}, location = {};
     const paySaid = () => p.form.amt, busy = (on) => { p.busy = (p.busy || 0) + (on ? 1 : -1); };
     const payGo = (n) => { PAY_AT = n; p.form.at = n; };
     ${src.replace(/\bME\b/g, 'p.ME')}

@@ -2,6 +2,18 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.126.1] - 2027-01-01
+
+Small corrections after 2.126.0. No rule and no amount changes, and there are no new words for members.
+
+### Fixed
+- **A payment kept on the phone could be made twice.** When the signal came back while Pay was open, the kept payment was sent, but only Home said so, and the same payment filled in again on Pay was still there: a tap on Send made a second one.
+  Now Pay says it too ("Your saved payment was sent: P-…"), and the form is emptied when it is that very payment (the same slip, amount, day and way of paying). Any other payment being filled in stays as it is.
+  When Send is tapped while the kept payment is on its way, it goes with the same number, so there is one payment.
+- Admins, To do: the message "There is a newer list", with its button **Show the New List**, stayed on the screen after the new list was drawn, and a tap on it then threw away what was typed since. It now goes when the list is drawn.
+  So does "Not saved: this list changed…" when it has that button.
+- Admins: when a wide window was made narrower than 900 px, the logo, the lists and Sign out of the side menu stayed in the bar at the bottom and covered half the page.
+
 ## [2.126.0] - 2027-01-01
 
 **Payments to Check, redesigned for admins** (the owner's choice from drawings, 31 December 2026). Who may confirm, the second check, the undo window and every other rule are as before. New are two refusals: a payment whose amount is no longer the one the admin saw is neither confirmed nor rejected, and a family's payment is not filled in over what another admin did meanwhile. Members see nothing new.

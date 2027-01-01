@@ -376,7 +376,7 @@ function forgetMember(keep = false) {
   ownPhoneAsk(null); paintOwnBeads(); $('fr-out').classList.add('hide');
   // Every other page draws itself for the member who opens it; Home keeps the last card until the new one is read, so it is emptied here.
   document.body.classList.remove('quiet'); homeTitle(); mePill('');
-  ['acct', 'stopnote'].forEach((id) => { $(id).innerHTML = ''; $(id).classList.add('hide'); }); $('homeref').innerHTML = '';
+  ['acct', 'stopnote', 'pay-sent'].forEach((id) => { $(id).innerHTML = ''; $(id).classList.add('hide'); }); $('homeref').innerHTML = '';
 }
 /** What who was filling in goes: a death report, a slip, the family list and the person asked for. */
 function forgetForms(who) {
@@ -409,8 +409,9 @@ const sends = (fn) => async (...a) => {
  */
 const SAME_MS = 10 * 60e3;
 let SENT = {};
+const sentKey = (what, files) => JSON.stringify([what, files.map((f) => (f ? [f.name, f.size, f.lastModified] : 0))]);
 function sameRid(kind, what, ...files) {
-  const key = JSON.stringify([what, files.map((f) => (f ? [f.name, f.size, f.lastModified] : 0))]);
+  const key = sentKey(what, files);
   const was = SENT[kind], same = was && was.key === key && (Date.now() - was.at < SAME_MS || savedPays(outboxRaw()).some((o) => o.data.rid === was.rid));
   if (!same) SENT[kind] = { key, rid: rid(), at: Date.now() };
   return SENT[kind].rid;
@@ -2140,6 +2141,7 @@ function payFail(e, from = null) {
 async function renderPay() {
   const mine = PAY_RUN += 1;
   payReady(PAY_READ === ME.bp);
+  outboxNote(); // what was sent from this phone in the last minute, here too
   $('e-pay').textContent = $('pay-fail').innerHTML = ''; clearPick('pay'); PAY_ONLY_HELP = () => false; payBigAsk(false);
   // 2.75.0 (the owner, 24 Dec 2026): nothing is ticked: the member chooses, so a cash deposit is not kept as EFT by mistake.
   document.querySelectorAll('input[name="pay-how"]').forEach((r) => { r.checked = false; });
@@ -2423,6 +2425,23 @@ function payDateSum() {
   $('pay-datesum').textContent = !v || v === today() ? t('Paid today. Change') : t('Paid on {date}. Change', { date: shortDay(v) });
 }
 $('pay-date').addEventListener('change', payDateSum);
+/** What Pay holds now, as it is sent (without the slip). said: the answer to "Is this the same payment?". */
+function payForm(said = {}) {
+  // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead. 2.55.10: the help goes with it
+  // only when it counts (helpGive), so money never goes to help after Pay said "nothing goes to help this time".
+  // 2.62.0: every family ticked (helps); boost (the first) too, for a server that reads only one.
+  const how = document.querySelector('input[name="pay-how"]:checked'), help = helpGive() > 0 ? boostTicked() : [];
+  return { amount: payAmount(), paidOn: $('pay-date').value, method: how ? how.value : '', ...said, ...(potAdd() ? { pot: true } : {}), ...(help.length ? { helps: help.map((a) => a.no), boost: help[0].no } : {}) };
+}
+/**
+ * 2.126.1: is the form on Pay, with its slip, the very payment that was sent before (was: SENT.pay)? The answer to "Is this the same payment?" is
+ * left out: it is asked at Send, so it may not be given yet. A form without a slip is never the same one.
+ */
+function samePay(bp, was) {
+  if (!was || !PICK.pay || pageNow() !== 'pay') return false;
+  const bare = ({ sameAs, notSame, ...x }) => x, [[who, form], slip] = JSON.parse(was.key);
+  return sentKey([who, bare(form)], []) === sentKey([bp, bare(payForm())], []) && JSON.stringify(slip) === JSON.stringify(JSON.parse(sentKey(0, [PICK.pay]))[1]);
+}
 $('b-pay').onclick = sends(async () => {
   $('e-pay').textContent = '';
   const say = (e) => fail('e-pay', e), bp = await sender(say, true); if (!bp) return;
@@ -2440,11 +2459,8 @@ $('b-pay').onclick = sends(async () => {
     const said = plain && SAME_SAID && SAME_SAID.f === PICK.pay && SAME_SAID.key === sameKey(slip) ? SAME_SAID.add : {};
     const file = await readFile('pay');
     if (!stillFor(bp)) return stopSend('not'); // never sent with another member's sign-in
-    // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead. 2.55.10: the help goes with it
-    // only when it counts (helpGive), so money never goes to help after Pay said "nothing goes to help this time".
-    // 2.62.0: every family ticked (helps); boost (the first) too, for a server that reads only one.
     const help = helpGive() > 0 ? boostTicked() : [];
-    const form = { amount, paidOn: $('pay-date').value, method: how.value, ...said, ...(potAdd() ? { pot: true } : {}), ...(help.length ? { helps: help.map((a) => a.no), boost: help[0].no } : {}) };
+    const form = { ...payForm(said), amount, method: how.value }; // the two that were checked above
     const data = { rid: sameRid('pay', [bp, form], PICK.pay), ...form, file };
     // What it is for, in words; help only when it counts (the server's answer once sent, r.boost: 0 when it did not count).
     // 2.55.14: a contribution is "the late Mavis N.", not "L-0007". The last full stop goes: the sentence's "{what}." ends it (no "N..").
@@ -2514,8 +2530,21 @@ function outboxNote(said = []) {
       : n ? t('A payment is saved on this phone and will be sent when you are back online.') : '';
   const msg = said.concat(waits || []).join(' ');
   box.textContent = msg; box.classList.toggle('hide', !msg);
+  // 2.126.1: on Pay too, what was just sent or refused: somebody may be filling in the same payment there.
+  const pay = $('pay-sent'), news = said.join(' '), fresh = news && pay.textContent !== news; pay.textContent = news; pay.classList.toggle('hide', !news);
+  if (fresh && pageNow() === 'pay' && !/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement || {}).tagName || '')) pay.scrollIntoView({ block: 'center' });
 }
 let outboxBusy = false;
+/**
+ * 2.126.1: a payment kept on the phone was sent while Pay is open. When the form there is that very payment, it is emptied: a tap on Send would
+ * make a second one. Any other form stays as it is typed. Is it being sent from Pay at this moment, it keeps its number: the server gives the same answer.
+ */
+function paySentElsewhere(bp, id) {
+  const was = SENT.pay; outboxDrop(id);
+  if (!was || was.rid !== id || !pageOf(bp)) return;
+  if (SENDING) SENT.pay = was;
+  else if (samePay(bp, was)) { clearPick('pay'); SHARED = null; renderPay(); }
+}
 /** Send what is saved, oldest first. Each keeps the rid it was made with, so the server saves it once however often it is sent. */
 async function outboxSend() {
   if (member.viewing) return; // a payment saved on this phone is never sent while an admin views someone's page
@@ -2529,7 +2558,7 @@ async function outboxSend() {
     for (const o of list) {
       if (!ME || o.bp !== ME.bp || (member.bp && member.bp !== o.bp)) break; // never with another member's sign-in
       try {
-        const r = await call('submitPayment', o.data); outboxDrop(o.data.rid); sent.push(r.payNo);
+        const r = await call('submitPayment', o.data); paySentElsewhere(bp, o.data.rid); sent.push(r.payNo);
         const x = savedHelpLost(o, r); if (x) lost.push(helpLostWords(x));
       } catch (e) {
         const w = savedPayTrouble(e);
