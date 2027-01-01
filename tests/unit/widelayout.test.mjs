@@ -92,3 +92,9 @@ test('the open contribution: so far, of the limit, who paid and who still owes; 
   const c = twoCols({ above: 'A!', left: 'L!', side: 'S!', calls: 'C!' }); for (const x of ['A!', 'L!', 'S!', 'C!']) assert.ok(c.includes(x));
   assert.ok(!twoCols({ left: 'L', side: '' }).includes('Approvals and checks'), 'no empty card');
 });
+
+test('2.126.1: a window made narrower than 900 px hides every part the side menu added to the bar', () => {
+  const at = (f) => readFileSync(new URL(`../../web/admin/${f}`, import.meta.url), 'utf8'), made = [...new Set([...at('sidemenu.js').matchAll(/(?:\bel\(|\.id = )'(sm-(?:head|sub|who|edge|btn))'/g)].map((m) => m[1]))];
+  assert.strictEqual(made.length, 5); const rule = /@media \(max-width:899\.98px\)\{([^{}]*)\{display:none\}\}/.exec(at('wide.css'));
+  assert.deepStrictEqual(rule && rule[1].split(',').sort(), made.map((id) => `#${id}`).sort());
+});

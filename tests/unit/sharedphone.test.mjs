@@ -15,7 +15,7 @@ const cut = (name) => {
   for (; j < lines.length; j++) { try { new Function(lines.slice(0, j).join('\n')); break; } catch { /* not the whole of it yet */ } }
   return lines.slice(0, j).join('\n');
 };
-const PAGE = ['pageOf', 'stillFor', 'myAcct', 'checkMember', 'forgetMember', 'forgetForms', 'leaveMember', 'pageNow', 'sender', 'answered', 'sendFailed', 'stopSend', 'sends', 'sameRid', 'wireLetters', 'endedLine', 'homeLine', 'dropSignIn', 'repForget', 'choosePick', 'outboxSend', 'outboxMine', 'outboxDrop', 'SAME_MS', 'loadAcct', 'keptOwing', 'loadMe', 'meState', 'famAcct', 'myRequests', 'loadBoost', 'loadHelped', 'renderHistory', 'outboxSave'];
+const PAGE = ['pageOf', 'stillFor', 'myAcct', 'checkMember', 'forgetMember', 'forgetForms', 'leaveMember', 'pageNow', 'sender', 'answered', 'sendFailed', 'stopSend', 'sends', 'sentKey', 'sameRid', 'payForm', 'samePay', 'paySentElsewhere', 'wireLetters', 'endedLine', 'homeLine', 'dropSignIn', 'repForget', 'choosePick', 'outboxSend', 'outboxMine', 'outboxDrop', 'SAME_MS', 'loadAcct', 'keptOwing', 'loadMe', 'meState', 'famAcct', 'myRequests', 'loadBoost', 'loadHelped', 'renderHistory', 'outboxSave'];
 /** What a tap runs, as it is written there: $('b-…').onclick = sends(async () => { … }); */
 const tap = (start, end = '\n};') => { const i = app.indexOf(start); assert.ok(i >= 0, start); return app.slice(i, app.indexOf(end, i) + end.length); };
 const TAPS = ['b-popia', 'b-fam', 'b-fr', 'b-pay', 'b-report', 'b-me-code', 'b-me-id'];
@@ -273,4 +273,26 @@ test('2.125.3: the number is kept for 10 minutes from the first time only, or wh
   const box = p.outboxSend(); for (let k = 0; k < 4; k++) await wait(); await p.answer('submitPayment', A); await box; assert.deepStrictEqual(kept(), []);
   again(); const next = await pay(51, lost()); assert.notStrictEqual(next, no, 'sent from the phone: the same form is a new payment'); assert.deepStrictEqual(kept(), [next]);
   again(); assert.strictEqual(await pay(52), next, 'answered on Pay itself'); assert.deepStrictEqual(kept(), [], 'nothing is left to send'); again(); assert.notStrictEqual(await pay(53), next);
+});
+
+test('2.126.1: a payment kept on the phone is sent while Pay is open: the same form there is emptied, another one never, and one being sent keeps its number', async () => {
+  const lost = () => Object.assign(new Error('no'), { network: true }), slip = (name = 's.jpg') => ({ name, size: 10, lastModified: 5 }), count = (p) => p.asked.filter((x) => x.what === 'submitPayment').length;
+  /** A payment of A kept without signal, with Pay open again and its slip chosen again; then what is changed, and the phone sends it. */
+  const again = async (change = () => {}) => {
+    const p = phone(); await p.signIn(A); p.at = 'pay'; p.$('pay-date').value = '2026-12-30'; p.PICK.pay = slip(); p.drawn = 0; p.renderPay = () => { p.drawn += 1; };
+    const run = p.$('b-pay').onclick(); for (let k = 0; k < 6; k++) await wait(); await p.answer('submitPayment', A, lost()); await run; assert.strictEqual(savedPays(p.box.o).length, 1);
+    p.PICK.pay = slip(); change(p); const box = p.outboxSend(); for (let k = 0; k < 4; k++) await wait(); return [p, box];
+  };
+  let [p, box] = await again(); await p.answer('submitPayment', A); await box;
+  assert.deepStrictEqual([p.PICK.pay, p.drawn, savedPays(p.box.o).length], [undefined, 1, 0], 'the same payment: a tap on Send has nothing to send');
+  // Another slip, amount, day or way of paying, no slip yet, or another page: what they fill in stays.
+  for (const [name, change] of Object.entries({ slip: (x) => { x.PICK.pay = slip('other.jpg'); }, amount: (x) => { x.payAmount = () => 150; }, day: (x) => { x.$('pay-date').value = '2026-12-31'; }, how: (x) => { x.document.querySelector = (q) => (q.startsWith('section.card') ? { id: `v-${x.at}` } : { value: 'Cash deposit' }); }, page: (x) => { x.at = 'help'; } })) {
+    [p, box] = await again(change); const had = p.PICK.pay; await p.answer('submitPayment', A); await box; assert.deepStrictEqual([p.PICK.pay === had && !!had, p.drawn], [true, 0], name);
+  }
+  // The answer to "Is this the same payment?" is asked at Send: not given yet, it is still the same payment.
+  [p, box] = await again((x) => { const [what, files] = JSON.parse(x.SENT.pay.key); what[1].notSame = ['P-1']; x.SENT.pay.key = JSON.stringify([what, files]); }); await p.answer('submitPayment', A); await box; assert.strictEqual(p.drawn, 1);
+  // Send was tapped while the phone was sending it: the same number, so the server gives its first answer and there is one payment.
+  [p, box] = await again(); let free = null; p.readFile = () => new Promise((ok) => { free = () => ok('file'); }); const rid = p.SENT.pay.rid, run = p.$('b-pay').onclick(); for (let k = 0; k < 6; k++) await wait();
+  await p.answer('submitPayment', A); await box; assert.ok(p.PICK.pay, 'not emptied under it'); free(); for (let k = 0; k < 6; k++) await wait(); assert.strictEqual(count(p), 1); assert.strictEqual(p.asked.find((x) => x.what === 'submitPayment').data.rid, rid);
+  await p.answer('submitPayment', A); await run; assert.strictEqual(p.SENT.pay, undefined, 'answered: the next one is a new payment');
 });

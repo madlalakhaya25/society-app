@@ -103,7 +103,7 @@ test('Pay: no help line below the total, a plain line and "I paid R{total}"; the
   assert.match(show, /fix\.onclick = \(\) => \{ \$\('pay-amt'\)\.value = fix\.dataset\.total; payShow\(\);/, 'the button fills the box; help stays ticked');
   // Exactly what is owed with help ticked: the warning still shows (before 2.55.10 the box was empty).
   assert.match(show, /\{ show\(''\); return; \}/);
-  const send = app.slice(app.indexOf("$('b-pay').onclick"), app.indexOf('/* ---------- Payments waiting for signal'));
+  const send = app.slice(app.indexOf('function payForm('), app.indexOf('/* ---------- Payments waiting for signal'));
   // 2.62.0: every family ticked, only when the help counts; the first as boost too, for a server that reads only one.
   assert.match(send, /const help = helpGive\(\) > 0 \? boostTicked\(\) : \[\];/);
   assert.match(send, /\.\.\.\(help\.length \? \{ helps: help\.map\(\(a\) => a\.no\), boost: help\[0\]\.no \} : \{\}\)/);

@@ -4,6 +4,8 @@
    theme.css tokens only. Beads stay off money rows, forms, warnings, deaths, families, name holds, on hold and rejections, as on a phone.
      900 px    the navy menu down the left (sidemenu.js), slim at first; buttons as wide as their words, lines and forms not too long
      1100 px   the menu open at first; To do in two columns; a list with the opened one beside it (beside.js) */
+/* 2.126.1: a window made narrower than 900 px keeps the parts sidemenu.js made for the side menu: the phone's bar has none of them. */
+@media (max-width:899.98px){#sm-head,#sm-sub,#sm-who,#sm-btn,#sm-edge{display:none}}
 @media (min-width:900px){
   .fband{margin:0;border-radius:var(--r-m)} /* 2.124.0, Find: the header is at the side, so the band is a card */
   /* ---- the menu ---- */

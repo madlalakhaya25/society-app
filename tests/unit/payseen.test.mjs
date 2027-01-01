@@ -30,7 +30,7 @@ const standIn = (f, own = '') => {
 standIn('backend.js', 'export const VERSION = "test"; export const admin = { onChange() {} }; export const db = {}; export const getDocs = async () => ({ docs: globalThis.PAYSEEN.docs.map((d) => ({ data: () => ({ ...d }) })) }); export const query = (x) => x;');
 // The real one too, for its button (10b): without measuring where it goes, as this page has no layout.
 fs.writeFileSync(path.join(dir, 'popup_own.js'), fs.readFileSync(path.join(ADMIN, 'popup.js'), 'utf8').replace('down = true; watch(); place();', ''));
-standIn('popup.js', 'export const TWO_ADMIN = /a different admin must/i; export const undoPop = (m) => { globalThis.PAYSEEN.undo = m; }; export const dropAct = (id) => { globalThis.PAYSEEN.toasts[id - 1][2].gone = true; };');
+standIn('popup.js', 'export const TWO_ADMIN = /a different admin must/i; export const undoPop = (m) => { globalThis.PAYSEEN.undo = m; }; export const dropPop = (id) => { const t = globalThis.PAYSEEN.toasts[id - 1]; if (t) t[2].dropped = true; }; export const dropAct = (id) => { globalThis.PAYSEEN.toasts[id - 1][2].gone = true; };');
 standIn('app.js', 'import { payShow } from "./todo.js"; export const payHere = (a, how) => payShow(a, how); export const payEnd = () => payShow([]); export const openPayment = (no) => { globalThis.PAYSEEN.opened = no; payShow([no]); };');
 standIn('shell.js', `import { S } from './state.js'; const T = globalThis.PAYSEEN;
   export const run = (name, data) => { T.runs.push([name, data]); const a = T.answers[name]; return new Promise((ok, no) => { Promise.resolve(typeof a === 'function' ? a(data) : a || {}).then(ok, no); }); };
@@ -556,4 +556,14 @@ test('14. Payments to Check: typed text stops the redraw there too, and it is sa
   for (const now of [[P('P-0001'), P('P-0002', 300)], [P('P-0002', 150)], [P('P-0001'), P('P-0002', 150), P('P-0003')]]) { await typeIn(now); assert.ok($('nt0')); assert.strictEqual(times(), 1); }
   const note = $('nt0'); note.value = ''; doc.fire(note, 'input'); await twice(); assert.ok(!$('nt0'), 'the page shows what it did not show yet');
   await typeIn([P('P-0001'), P('P-0002', 300)]); await T.toasts.at(-1)[2].act.fn(); assert.ok(!$('nt0')); assert.match($('todolist').textContent, /R300/);
+});
+
+test('15. (2.126.1) the messages with "Show the New List" go when the list is drawn, or a later tap on one would throw away what is typed after it', async () => {
+  const A = family('C-0001', 0, '', { status: 'pending' }), B = family('C-0002', 0, '', { payoutVersion: 1, payout: { version: 1, amount: 9000 } }), shown = () => T.toasts.filter(([, , o]) => o.act && o.act.label === 'Show the New List' && !o.dropped).length;
+  const type = await typedAt('requests', { requests: [A, B] }, '<input id="mine0" value="">'); type('mine0', 'They phoned');
+  T.requests = [A, { ...B, payoutVersion: 2, payout: { version: 2, amount: 9000 } }]; await twice(); assert.strictEqual(shown(), 1);
+  assert.strictEqual(todo.listMoved('req', String(S.todo.requests.findIndex((x) => x.no === 'C-0002'))), true); assert.strictEqual(shown(), 2, 'both stay while the old list is there');
+  await (await at('shell.js')).loadTodo(); todo.renderTodo(); assert.strictEqual(shown(), 0);
+  // Nothing typed: what was refused is said, and the new list is drawn under it. That message has no such button and stays.
+  await typedAt('requests', { requests: [A] }, ''); T.toasts = []; S.todo = { ...S.todo, requests: [B] }; assert.strictEqual(todo.listMoved('req', '0'), true); assert.ok(T.toasts.length === 1 && !T.toasts[0][2].dropped);
 });
