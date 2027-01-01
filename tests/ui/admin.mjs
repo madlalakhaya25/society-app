@@ -46,8 +46,8 @@ const SID = 'busizwe-phuthuma';
   for (let i = 0; i < 2 && !(await p.$('a.btn[href^="https://drive.google.com/"]')); i += 1) await p.click('#payhead .icob:not([disabled])');
   if (!(await p.$('a.btn[href^="https://drive.google.com/"]'))) throw new Error('old-app slip has no View proof of payment button');
   // swipe to confirm (real mouse drag), then Undo, then swipe again and let the 5 seconds run out
-  // Slide to Confirm is at the bottom of the screen, or after the warnings when they do not all fit: scroll to it first then.
-  const drag = async () => { await (await p.$('.swipe')).scrollIntoViewIfNeeded(); const k = await (await p.$('.swipe .swk')).boundingBox(), w = await (await p.$('.swipe')).boundingBox(); await p.mouse.move(k.x + 20, k.y + 20); await p.mouse.down(); await p.mouse.move(k.x + w.width / 2, k.y + 20, { steps: 5 }); await shot('4b-dragging'); await p.mouse.move(k.x + w.width, k.y + 20, { steps: 5 }); await p.mouse.up(); };
+  // Slide to Confirm comes once the payment history has answered. It is at the bottom of the screen, or after the warnings when they do not all fit: scroll to it first then.
+  const drag = async () => { await p.waitForSelector('.swipe'); await (await p.$('.swipe')).scrollIntoViewIfNeeded(); const k = await (await p.$('.swipe .swk')).boundingBox(), w = await (await p.$('.swipe')).boundingBox(); await p.mouse.move(k.x + 20, k.y + 20); await p.mouse.down(); await p.mouse.move(k.x + w.width / 2, k.y + 20, { steps: 5 }); await shot('4b-dragging'); await p.mouse.move(k.x + w.width, k.y + 20, { steps: 5 }); await p.mouse.up(); };
   await drag(); await p.waitForSelector('#pops .pop.undo'); await shot('4c-undo');
   await p.click('[data-undo]'); await p.waitForFunction(() => /of 2$/.test(document.querySelector('#payhead h1').textContent)); await p.waitForSelector('.swipe'); if ((await p.$$('[data-pay][data-d="rejected"]')).length !== 1) throw new Error('undo did not bring the payment back');
   log('undo works');

@@ -6,6 +6,7 @@
 // needs a slip that was read, with the same amount and the same date; a slip nobody read is said to be not read.
 import { compare, slipNote } from './slipfacts.js';
 import { cardBlock, amountStop } from './claim.js';
+import { robotPayDiffs } from './robotread.js';
 import { fmtDay, fmtWhen, rand } from './fmt.js';
 
 /** The parts of the list, in the order they are shown: [key, heading, sign, tone]. Every waiting payment is in one of them, once. */
@@ -25,9 +26,10 @@ const robot = (x) => (x.robotRead ? { ...x.robotRead, sure: ['high', 'medium'].i
 const bpIn = (s) => { const m = /\bBP[\s-]*0*(\d{1,6})\b/i.exec(String(s || '')); return m ? 'BP-' + m[1].padStart(4, '0') : ''; };
 const same = (a, b) => Math.abs(Number(a) - Number(b)) < 0.01;
 /**
- * The slip beside the app: [{ key, label, app, slip, state }], state 'same', 'differs' or 'none' (not found on the slip). Amount and Date
- * always; BP Number only when the slip names a different one. When a phone and Claude read it differently, the one that differs is shown:
- * the page never looks better than what is known. Null when nothing has read the slip.
+ * The slip beside the app: [{ key, label, app, slip, state }], state 'same', 'differs', 'unsure' or 'none' (not found on the slip). Amount and
+ * Date always; BP Number only when the slip names a different one. When a phone and Claude read it differently, the one that differs is shown:
+ * the page never looks better than what is known. 'unsure': only a reading Claude was not sure of says it is the same, so it is never called
+ * the same. Null when nothing has read the slip.
  */
 export function compareSlip(x) {
   const f = phoneRead(x), rr = robot(x);
@@ -35,18 +37,18 @@ export function compareSlip(x) {
   const c = f ? compare(f, x) : { amount: 'none', ref: 'none', date: 'none' };
   const day = String(x.paidOn || '').slice(0, 10), amounts = f ? f.amounts.map(Number).filter((v) => v > 0) : [];
   const line = (key, label, app, reads) => {
-    const r = reads.find((v) => v.state === 'differs') || reads.find((v) => v.state === 'same');
+    const r = reads.find((v) => v.state === 'differs') || reads.find((v) => v.state === 'same') || reads.find((v) => v.state === 'unsure');
     return { key, label, app, slip: r ? r.slip : '', state: r ? r.state : 'none' };
   };
-  const phoneState = (s) => (s === 'ok' ? 'same' : s);
+  const phoneState = (s) => (s === 'ok' ? 'same' : s), robotState = (ok) => (ok ? (rr.sure ? 'same' : 'unsure') : 'differs');
   const rows = [
     line('amount', 'Amount', rand(x.amount), [{ state: phoneState(c.amount), slip: c.amount === 'ok' ? rand(x.amount) : amounts.slice(0, 2).map(rand).join(' or ') },
-      ...(rr && rr.amount != null ? [{ state: same(rr.amount, x.amount) ? 'same' : 'differs', slip: rand(rr.amount) }] : [])]),
+      ...(rr && rr.amount != null ? [{ state: robotState(same(rr.amount, x.amount)), slip: rand(rr.amount) }] : [])]),
     line('date', 'Date', dayShort(x.paidOn) || 'No date', [{ state: phoneState(c.date), slip: c.date === 'ok' ? dayShort(x.paidOn) : dayShort((f && f.dates[0]) || '') },
-      ...(rr && rr.date && day ? [{ state: rr.date === day ? 'same' : 'differs', slip: dayShort(rr.date) }] : [])]),
+      ...(rr && rr.date && day ? [{ state: robotState(rr.date === day), slip: dayShort(rr.date) }] : [])]),
   ];
   const got = rr ? bpIn(rr.reference) : '', bp = String(x.bp || '').toUpperCase();
-  const ref = line('ref', 'BP Number', bp, [{ state: phoneState(c.ref), slip: c.ref === 'ok' ? bp : (f && f.refs[0]) || '' }, ...(got ? [{ state: got === bp ? 'same' : 'differs', slip: got }] : [])]);
+  const ref = line('ref', 'BP Number', bp, [{ state: phoneState(c.ref), slip: c.ref === 'ok' ? bp : (f && f.refs[0]) || '' }, ...(got ? [{ state: robotState(got === bp), slip: got }] : [])]);
   return ref.state === 'differs' ? [...rows, ref] : rows;
 }
 
@@ -59,36 +61,56 @@ function firstNote(checks) {
 /** Two different payments' numbers in words: "P-0449", "P-0449 and P-0451". */
 const and = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}` : list[0] || '');
 
+/** What is said about the amount, in sentences: what the phone read, what Claude read (once, when both read the same other amount). */
+function amountSays(x, f) {
+  const slip = f ? slipNote(f, x) : '', rr = x.robotRead;
+  const claude = robotPayDiffs(rr, x).filter((d) => !/read ref /.test(d) && !(slip && f.amounts.some((v) => same(v, rr.amount)))).map((d) => d.replace(/ — check$/, '.'));
+  const out = [slip, ...claude].filter(Boolean); return out.length ? out : [amountStop(x)].filter(Boolean);
+}
+/** Where a reason that has its own line on the opened payment is shown (todoitems.js payCard, payActions): it is not said again in the box. */
+export const OWN_PLACE = Object.freeze({ held: 'the held line', hand: 'the top-up', line: 'the top-up', payer: 'who paid', kind: 'the question', seen: 'the bank line', nobody: 'the note in place of the slide', unread: 'the comparison', none: 'the comparison' });
 /**
- * Everything about this payment an admin must look at, in a few words each, the most important first; [] when there is nothing. What the page
- * knows and this file cannot is in ctx: held (the numbers of the pairs on Possible Doubles that hold it back, or null), kindAsk (cash
- * deposit or EFT is asked), nobody (no admin may confirm it now), warns (how many warnings its history has; undefined: not read yet).
+ * Everything about this payment an admin must look at, the most important first; [] when there is nothing. The ONE list both the row (short:
+ * a few words, '' when another reason says it) and the box above the slide (say: whole sentences; todoitems.js payWarn) are made from, so a
+ * payment under Look Carefully always says why when it is opened, and one with a warning is never under another heading. A reason without
+ * say has a line of its own on the payment (own, one of OWN_PLACE). What the page knows and this file cannot is in ctx: held (the numbers of
+ * the pairs on Possible Doubles that hold it back, or null), kindAsk (cash deposit or EFT is asked), nobody (no admin may confirm it now),
+ * warns (how many warnings its history has; undefined: not read yet), hist (the history as it was read, or { error }).
  */
-export function lookAt(x, ctx = {}) {
-  const out = [], cmp = compareSlip(x) || [], row = (k) => cmp.find((r) => r.key === k) || {}, f = phoneRead(x), rr = robot(x);
-  if (row('amount').state === 'differs') out.push(`slip says ${row('amount').slip}`);
-  else if (amountStop(x) || (f && slipNote(f, x))) out.push('the slip shows another amount');
-  if (row('ref').state === 'differs') out.push(`slip is for ${row('ref').slip}`);
-  if ((ctx.held || []).length) out.push(`held, may be a double of ${and(ctx.held)}`);
-  else if ((x.doubles || []).length) out.push(`may be a double of ${and(x.doubles.map((d) => d.no))}`);
-  if (x.topUp && x.topUp.hand) out.push('may be a double of credit added by hand');
-  if (x.topUp && x.topUp.proposal) out.push('open its bank line first');
-  if (row('date').state === 'differs') out.push(`slip says ${row('date').slip}`);
-  if (x.payerCheck && x.payerCheck.warn) out.push('check who paid');
-  if (x.checks) out.push(firstNote(x.checks));
-  if (ctx.kindAsk) out.push('cash deposit or EFT?');
-  if (x.seenOnStatement && x.seenOnStatement.robot && !(x.seenOnStatement.ok && x.seenOnStatement.ok.by)) out.push('nobody checked Claude\'s bank match');
-  if (ctx.warns > 0) out.push(`${ctx.warns} ${ctx.warns === 1 ? 'warning' : 'warnings'} in its history`);
-  if (ctx.nobody) out.push('no admin may confirm it now');
-  if (x.read && x.read.error && !f && !rr) out.push('slip could not be read');
-  else if (cmp.length) {
-    if (row('amount').state === 'none') out.push('no amount found on the slip');
-    if (row('date').state === 'none') out.push('no date found on the slip');
-    const c = f ? compare(f, x) : {};
-    if (rr && !rr.sure && (c.amount !== 'ok' || c.date !== 'ok') && row('amount').state === 'same' && row('date').state === 'same') out.push('slip is hard to read'); // only an unsure reading says it is the same
-  }
+export function reasonsOf(x, ctx = {}) {
+  const out = [], cmp = compareSlip(x) || [], row = (k) => cmp.find((r) => r.key === k) || {}, f = phoneRead(x), held = !!(ctx.held || []).length;
+  const add = (key, short, say = [], more = {}) => out.push({ key, short, say: [].concat(say).filter(Boolean), ...more }), own = (key, short) => out.push({ key, short, say: [], own: OWN_PLACE[key] });
+  const amount = amountSays(x, f), a = row('amount'), d = row('date'), ref = row('ref');
+  if (a.state === 'differs' || amount.length) add('amount', a.state === 'differs' ? `slip says ${a.slip}` : 'the slip shows another amount', amount.length ? amount : `The slip says ${a.slip}, this payment is ${a.app}.`);
+  if (ref.state === 'differs') add('ref', `slip is for ${ref.slip}`, `The slip is for ${ref.slip}, this payment is for ${x.bp}.`);
+  if (held) own('held', `held, may be a double of ${and(ctx.held)}`);
+  (x.doubles || []).forEach((p, i) => add('double', held || i ? '' : `may be a double of ${and(x.doubles.map((q) => q.no))}`, [], { double: p }));
+  if (x.topUp && x.topUp.hand) own('hand', 'may be a double of credit added by hand');
+  if (x.topUp && x.topUp.proposal) own('line', 'open its bank line first');
+  if (d.state === 'differs') add('date', `slip says ${d.slip}`, `The slip says ${d.slip}, the paid date here is ${d.app === 'No date' ? 'not filled in' : d.app}.`);
+  if (x.payerCheck && x.payerCheck.warn) own('payer', 'check who paid');
+  if (x.checks) add('checks', firstNote(x.checks), String(x.checks));
+  if (ctx.kindAsk) own('kind', 'cash deposit or EFT?');
+  if (x.seenOnStatement && x.seenOnStatement.robot && !(x.seenOnStatement.ok && x.seenOnStatement.ok.by)) own('seen', 'nobody checked Claude\'s bank match');
+  const h = ctx.hist, known = h && !h.error ? (h.warnings || []).map((w) => w.text) : null, n = known ? known.length : ctx.warns;
+  if (n > 0) add('hist', `${n} ${n === 1 ? 'warning' : 'warnings'} in its history`, known || [], known ? {} : { count: n });
+  if (h && h.error) add('histbad', 'its history could not be read', 'Its payment history could not be read, so any warning in it is not here.', { again: true });
+  if (ctx.nobody) own('nobody', 'no admin may confirm it now');
+  if (x.read && x.read.error && !f && !x.robotRead) own('unread', 'slip could not be read');
+  if (a.state === 'none') own('none', 'no amount found on the slip');
+  if (d.state === 'none') own('none', 'no date found on the slip');
+  if (a.state === 'unsure' || d.state === 'unsure') add('unsure', 'slip is hard to read', 'Claude is not sure what it read on this slip. Open the slip and compare the amount and the date yourself.');
   return out;
 }
+/** The reasons in a few words each, for the row. */
+export const lookAt = (x, ctx = {}) => reasonsOf(x, ctx).map((r) => r.short).filter(Boolean);
+/**
+ * What an admin sees of a payment, as one text: when it is another after the list was read again, the page is drawn again (todo.js), so an
+ * old amount, note or warning does not stay on the screen.
+ */
+export const seenMark = (x) => JSON.stringify([x.no, x.amount, x.checks || '', x.bp, x.paidOn || '', x.method || '', x.file || '', (x.doubles || []).map((d) => d.no), (x.payerCheck || {}).warn || '', x.robotRead || '', x.seenOnStatement || '', x.topUp || '', !!x.robotAsk]);
+/** Are two amounts the same, to the cent? What stood on a button beside what the payment has now. */
+export const sameAmount = (a, b) => same(a, b);
 const upper = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const hasSlip = (x) => !!(x.file || x.driveUrl);
 

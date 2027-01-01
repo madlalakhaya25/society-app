@@ -45,9 +45,11 @@ import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a sup
  * overrideBlock: a reason of at least 10 letters and the tick); only that one rule is lifted, kept on the payment and in the log.
  * lineKey or noLineWhy (2.104.0, confirming only): the payment's bank line, tied in the same save, or why it has none, asked once a saved
  * statement covers its paid date (claim.js bankStop, confirmline.js). A page that sends neither gets the sentence, and nothing is saved.
+ * sawAmount (2.126.0, optional: an older page does not send it): the amount that stood on the admin's slide or button. A payment that has
+ * another amount by then is neither confirmed nor rejected: the admin looks at it again.
  */
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override, lineKey, noLineWhy } = req.data || {};
+  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override, lineKey, noLineWhy, sawAmount } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
   // 2.103.0: "Who confirms payments" (confirmby.js). Every confirm of a payment to check, and of a top-up, comes through here.
@@ -95,6 +97,8 @@ export const adminDecidePayment = onCall(async (req) => {
     const live = await callsInTx(tx, sid, allCalls);
     const openCalls = live.filter((c) => c.open).sort((a, b) => rules.toMs(a.openedAt) - rules.toMs(b.openedAt));
     if (p.status !== 'to-check') fail('Another admin already dealt with this payment.');
+    // 2.126.0: read in this same save, so an amount corrected a moment ago counts too.
+    if (sawAmount != null && ledger.cents(sawAmount) !== ledger.cents(p.amount)) fail(`The amount of ${p.no} changed to ${rand(p.amount)}. Look at it again.`);
     // 2.117.0: on hold for two contributions put together after an undo: is that hold right again with this payment (rules.holdSplit)?
     const theirs = decision === 'confirmed' && rules.holdMerged(member) ? await paysInTx(tx, sid, bp) : null;
     // 2.83.0: a top-up (topup.js): the payment it tops up and its bank line are read here, before anything is written.

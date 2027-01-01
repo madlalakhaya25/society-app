@@ -7,14 +7,15 @@
 import { esc, R, fmtDate } from './format.js';
 import { S, full } from './state.js';
 import { run, toast, loadTodo } from './shell.js';
-import { renderTodo, updateTitle } from './todo.js';
+import { renderTodo, updateTitle, changedSince } from './todo.js';
 import { checkingNow, askSure } from './todoitems.js';
 import { PAY_REASONS, payReasonText } from './payreasons.js';
 import { sendInBatches } from './apbatch.js';
 import { BULK_MAX, payTicks, doubleTicks, tickProblem, rejectSummary } from './rejectrows.js';
 
 const rowsOf = (kind) => (kind === 'dbl' ? doubleTicks(S.todo.doubles, { checking: checkingNow }) : payTicks(S.todo.payments, { checking: checkingNow }));
-const ticked = { pay: new Set(), dbl: new Set() }, opened = { pay: false, dbl: false }; // kept while the list is drawn again
+// The ticks: each payment's number with the amount that stood on its row (2.126.0): with another amount it is ticked again by the admin.
+const ticked = { pay: new Map(), dbl: new Map() }, opened = { pay: false, dbl: false }; // kept while the list is drawn again
 
 const goWord = (kind) => (kind === 'pay' ? 'Reject Ticked' : 'Reject ticked');
 /** The fold, or '' (not a full admin, or fewer than two payments to tick). kind: 'pay' (Payments to check) or 'dbl' (Possible doubles). */
@@ -22,9 +23,9 @@ export function rejectBar(kind) {
   const rows = rowsOf(kind);
   if (!full() || rows.length < 2) return '';
   const keep = ticked[kind];
-  for (const k of [...keep]) if (!rows.some((r) => r.key === k)) keep.delete(k);
+  for (const [k, amount] of [...keep]) if (!rows.some((r) => r.key === k && r.amount === amount)) keep.delete(k);
   // 2.91.1: the rows look like Approvals' (aprows.js, approvals.js rowHtml): the tick box, the payment and its amount, then the rest small.
-  const line = (r) => `<div class="mrow apline"><label class="bgtick"><input type="checkbox" data-rjk="${esc(r.key)}" aria-label="Tick ${esc(r.no)}"${keep.has(r.key) ? ' checked' : ''}></label>
+  const line = (r) => `<div class="mrow apline"><label class="bgtick"><input type="checkbox" data-rjk="${esc(r.key)}" data-amt="${esc(r.amount)}" aria-label="Tick ${esc(r.no)}"${keep.has(r.key) ? ' checked' : ''}></label>
     <div class="mbody"><p class="mhead"><span>${esc(r.no)}${cap ? ',' : ' ·'} ${esc(r.bp)}</span><b class="amt">${esc(R(r.amount))}</b></p>${r.paidOn || r.pair ? `<p class="muted mdesc">${esc([r.paidOn ? `paid ${fmtDate(r.paidOn)}` : '', r.pair ? `same money as ${r.pair}` : ''].filter(Boolean).join(cap ? ', ' : ' · '))}</p>` : ''}</div></div>`;
   const first = kind === 'dbl' ? 'double' : '', cap = kind === 'pay'; // 2.126.0: the short labels of Payments to Check have capitals
   return `<details class="card fold rjm" data-rjm="${kind}"${opened[kind] ? ' open' : ''}><summary><h2>${cap ? 'Reject Several' : 'Reject several'}</h2></summary>
@@ -45,23 +46,32 @@ export function wireRejectBar(box, kind) {
   const count = () => { go.textContent = `${goWord(kind)} (${keep.size})`; };
   const show = () => { said.textContent = why.value ? `The member reads: "${payReasonText(why.value)}"` : 'The member reads one short sentence, in their language.'; };
   why.onchange = show; show();
-  f.querySelectorAll('[data-rjk]').forEach((c) => { c.onchange = () => { if (c.checked) keep.add(c.dataset.rjk); else keep.delete(c.dataset.rjk); count(); }; });
+  f.querySelectorAll('[data-rjk]').forEach((c) => { c.onchange = () => { if (c.checked) keep.set(c.dataset.rjk, Number(c.dataset.amt)); else keep.delete(c.dataset.rjk); count(); }; });
   f.querySelector('[data-rjall]').onclick = () => {
     keep.clear();
-    [...f.querySelectorAll('[data-rjk]')].forEach((c, i) => { c.checked = i < BULK_MAX; if (c.checked) keep.add(c.dataset.rjk); });
+    [...f.querySelectorAll('[data-rjk]')].forEach((c, i) => { c.checked = i < BULK_MAX; if (c.checked) keep.set(c.dataset.rjk, Number(c.dataset.amt)); });
     count();
   };
   go.onclick = () => send(kind, why.value, f.querySelector(`#rjn-${kind}`).value);
 }
 
+/** What was ticked is not what waits now (another amount, or decided by another admin): said, nothing is rejected, and the list is drawn again. */
+function changed(kind, seen) {
+  const words = changedSince(seen, rowsOf(kind)); if (!words) return false;
+  toast(`${words} Nothing was rejected.`, 'problem', { stay: true }); renderTodo(); return true;
+}
 async function send(kind, memberWhy, note) {
-  const rows = rowsOf(kind).filter((r) => ticked[kind].has(r.key));
-  const bad = tickProblem(rows.map((r) => r.key), memberWhy, note);
+  if (document.getElementById('ask')) return;
+  const seen = [...ticked[kind]].map(([no, amount]) => ({ no, amount })); // what the admin ticked: each number with the amount beside it
+  const bad = tickProblem(seen.map((r) => r.no), memberWhy, note);
   if (bad) return toast(bad, 'hint');
-  if (!(await askSure(`Reject ${rows.length} ${rows.length === 1 ? 'payment' : 'payments'}: ${rows.map((r) => r.no).join(', ')}? Each member reads: "${payReasonText(memberWhy)}"`, `Reject ${rows.length}`))) return;
+  if (changed(kind, seen)) return;
+  const rows = rowsOf(kind).filter((r) => ticked[kind].has(r.key));
+  if (!(await askSure(`Reject ${rows.length} ${rows.length === 1 ? 'payment' : 'payments'}: ${rows.map((r) => `${r.no} (${R(r.amount)})`).join(', ')}? Each member reads: "${payReasonText(memberWhy)}"`, `Reject ${rows.length}`))) return;
+  if (changed(kind, seen)) return;
   const pairs = Object.fromEntries(rows.filter((r) => r.pair).map((r) => [r.no, r.pair]));
   const out = await sendInBatches('reject', rows.map((r) => ({ key: r.key })), { step: BULK_MAX },
-    (keys, text) => run('adminRejectPayments', { nos: keys, memberWhy, ...(note ? { note } : {}), ...(Object.keys(pairs).length ? { pairs } : {}) }, text.replace(/^Turning down/, 'Rejecting')));
+    (keys, text) => run('adminRejectPayments', { nos: keys, memberWhy, amounts: Object.fromEntries(seen.filter((r) => keys.includes(r.no)).map((r) => [r.no, r.amount])), ...(note ? { note } : {}), ...(Object.keys(pairs).length ? { pairs } : {}) }, text.replace(/^Turning down/, 'Rejecting')));
   let waitingNow = null;
   try { await loadTodo(); waitingNow = [...(S.todo.payments || []).map((p) => p.no), ...(S.todo.doubles || []).flatMap((x) => [x.a, x.b]).filter((p) => p && p.status === 'to-check').map((p) => p.no)]; } catch { /* the summary says it could not tell */ }
   const s = rejectSummary(out, waitingNow);

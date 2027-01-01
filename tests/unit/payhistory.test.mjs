@@ -198,6 +198,10 @@ test('the pointer to its warnings, the history and the robot line', () => {
   const html = historyHtml(h, 3);
   for (const bit of ['R150 confirmed, paid 3 days before (P-0760)', 'Advice only', '<dt>Owes Now</dt><dd>Nothing</dd>', '<dt>Paid Ahead</dt><dd>R75</dd>', '<b class="ok">Confirmed</b>', 'L-0010, Joining fee, R75 credit', 'data-histall="3"', 'Show All (4 More Payments)', '−R75']) assert.ok(html.includes(bit), bit);
   assert.match(historyHtml({ ...h, warnings: [] }, 3), /No warnings/);
+  // 2.126.0: on a laptop the history stands beside the warning box, so its warnings are not said a second time; that there are none still is.
+  assert.doesNotMatch(historyHtml(h, 3, { warn: false }), /R150 confirmed, paid 3 days before|No warnings/);
+  assert.match(historyHtml(h, 3, { warn: false }), /Show All \(4 More Payments\)/);
+  assert.match(historyHtml({ ...h, warnings: [] }, 3, { warn: false }), /No warnings/);
   assert.strictEqual(owesLine({ ...h, owes: [{ no: 'L-0010', amount: 75 }], owesTotal: 75 }), 'Owes R75 now, paid ahead R75');
   assert.strictEqual(owesLine(h), 'Owes nothing now, paid ahead R75'); assert.match(owesLine(null), /What they owe/);
   assert.strictEqual(paidWords({ paid: ['ADV2'], credit: 0 }), '2 contributions paid in advance');

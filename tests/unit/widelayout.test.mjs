@@ -75,7 +75,7 @@ test('Payments to check claims a payment and reads its slip only when it was ope
   const t = src('todo.js');
   assert.match(t, /mine = paneRow\(list\.map\(\(p\) => p\.no\), x\.no, payOpened\)\.opened;\n\s*if \(mine\) claimPay\(x\); else if/);
   assert.equal((t.match(/[^.\w]claimPay\(/g) || []).length, 2, 'claimed in one place (and its own definition)');
-  assert.match(t, /if \(payOpened\.has\(\(list\[S\.sel\] \|\| \{\}\)\.no\)\) \{ loadThumbs\(\); autoReadProofs\(\); loadHist\(S\.sel\); \}/);
+  assert.match(t, /if \(payOpened\.has\(\(list\[S\.sel\] \|\| \{\}\)\.no\)\) \{ loadThumbs\(\); autoReadProofs\(\); loadHist\(list\[S\.sel\]\.no\); \}/);
   assert.match(t, /\/\^\[cr\]\$\/\.test\(k\) && full\(\) && !payOpened\.has\([^\n]*return selPay\(S\.sel\)/, 'C or R on one that is only shown opens it, nothing more');
 });
 

@@ -349,6 +349,7 @@ function audit() {
   // What an admin sees before deciding (the slip, the comparison, every warning) and the slide must fit on one screen, and the picture must load.
   // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.
   await a.waitForSelector('.pthumb img', { timeout: 8000 }).catch(() => {});
+  await a.waitForSelector('.swipe', { timeout: 8000 }).catch(() => {}); // 2.126.0: the slide comes once the payment history has answered
   // The made-up payment is of 2026. From 2027 on its days carry their year, which wraps the slip's line; the limit is for a payment of this
   // year, as one waiting for its check nearly always is, so the year is taken out before measuring (the picture shows the page as it is).
   await a.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.card.pay') || document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) w.currentNode.data = w.currentNode.data.replace(/( Nov| Dec) 2026\b/g, '$1'); });

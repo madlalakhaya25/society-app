@@ -8,7 +8,7 @@ import { familyWaMsg, certNamesOf } from './familymsg.js';
 import { reportedByMe, statusList, ID_KINDS, idEnding } from './deathform.js';
 import { toDate } from './fmt.js';
 import { SOCIETY_NAME } from './config.js';
-import { readProof, compare, slipNote } from './proofread.js';
+import { readProof, compare } from './proofread.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js'; // 2.67.0: photos over 250 KB made smaller
 import { robotPayLine, robotPayDiffs, robotReqFill, robotIdLine, robotReqDiffs, idHashFor, nameCheckLines, nameHoldView, keptText } from './robotread.js';
 import { holdsList, badLines, deathHold, deathHoldWords, deathHoldHtml } from './holds.js';
@@ -28,7 +28,7 @@ import { payerCheckLine } from './flags.js';
 import { fixTwo, asksOther, tapTwice } from './adminnav.js';
 import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
 import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond, notLoaded, stillHere } from './shell.js';
-import { renderTodo, swipe, updateTitle, todoView, countsShown } from './todo.js';
+import { renderTodo, swipe, updateTitle, todoView, countsShown, ctxOf } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
 import { waitsInLine } from './adminnav.js';
@@ -45,8 +45,9 @@ import { moreAsk, moreDone } from './earlymore.js'; // 2.110.0
 import { moveAsk, moveDone } from './movehelp.js'; // 2.118.0
 import { finalAsk, finalDone } from './finalearly.js'; // 2.120.0
 import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, owesLine, dot } from './payhist.js';
-import { compareHtml } from './payone.js'; // 2.126.0: Payments to Check
-import { compareSlip, whenShort } from './paycheck.js';
+import { compareHtml, pinSlide } from './payone.js'; // 2.126.0: Payments to Check
+import { reasonsOf, sameAmount, whenShort } from './paycheck.js';
+import { goneWords } from './sheet.js';
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
 // The pair's card is built in doubles.js (no page access, so the unit tests check it); the actions on it are here.
@@ -88,7 +89,7 @@ export async function dblReject(i, side) {
   const got = await askReject(p.no, { text: rejectText(p, other), note: sameMoney(other.no), key: 'double' });
   if (!got) return;
   if (got.withdraw) return withdrawSend(p, got.withdraw).then((ok) => ok && loadTodo().then(renderTodo)); // 2.93.0: recorded by mistake
-  run('adminDecidePayment', { no: p.no, decision: 'rejected', ...got }, 'Rejecting…').then(() => {
+  run('adminDecidePayment', { no: p.no, decision: 'rejected', sawAmount: Number(p.amount), ...got }, 'Rejecting…').then(() => {
     toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'done');
     return loadTodo().then(renderTodo);
   }, (e) => toast(e));
@@ -240,25 +241,54 @@ function askReasonLine(title) {
     reasonEl('ask-i').focus();
   });
 }
+/* ---------- a payment is found by its number, never by its place (2.126.0) ---------- */
+/** The payment with this number as it is waiting now, or null: the list is read again while a slip or a history is on its way. */
+export const payNow = (no) => ((S.todo || {}).payments || []).find((p) => p.no === no && !p.gone) || null;
+/** What is on the page about this payment: the card, or its history. An id on it goes by the place it was drawn with. Null: not on the screen. */
+const drawn = (no) => [...document.querySelectorAll('.card.pay[data-no], .phist[data-no]')].find((c) => c.dataset.no === no) || null;
+const partOf = (no, id) => { const c = drawn(no); return c && $(id + c.dataset.i); };
+export const changedWords = (no, amount) => `The amount of ${no} changed to ${R(amount)}. Look at it again.`;
+/**
+ * The payment a slide or button was drawn for: by its number, and only while it still has the amount the admin saw on it. Otherwise the
+ * page is drawn again, says why, and the answer is null: nothing is decided about another payment or another amount.
+ */
+export function payAsSeen(no, amount) {
+  const x = payNow(no); if (x && sameAmount(amount, x.amount)) return x;
+  toast(x ? changedWords(no, x.amount) : goneWords(no), 'problem'); if ($('todolist')) renderTodo();
+  return null;
+}
+/** Has its payment history answered: 'wait' (not yet, or it is asked again after it failed), 'bad' (it could not be read) or 'ok'. */
+export function histState(x) {
+  const h = (S.hist || {})[x.no]; if (!h || !h.data) return 'wait';
+  return h.data.error ? (h.busy ? 'wait' : 'bad') : 'ok';
+}
+export const HIST_WAIT = 'Checking its payment history…';
 /**
  * What an admin must look at before confirming, in one box that is on the screen above the slide (2.126.0: all of it, nothing under Details
- * or in the history alone): the slip shows another amount or BP number, what Claude read that differs, the same member has another payment
- * of the same amount within 2 days (the same money entered twice?) with a button to open that other proof, the notes the server kept on the
- * payment, and the warnings of its payment history (their number while the words are on the way).
+ * or in the history alone). Made from the same list as the row's reason and its part of the list (paycheck.js reasonsOf), so the two never
+ * differ: the slip shows another amount, BP number or date, what Claude read that differs or was not sure of, another payment of the same
+ * amount within 2 days with a button to open its proof, the notes the server kept, and the warnings of its payment history. While that
+ * history is on its way it says so, and the slide is not there yet (payActions).
  */
 function payWarn(x) {
-  const slip = x.read && !x.read.error ? slipNote(x.read, x) : '', rr = x.robotRead, ref = (compareSlip(x) || []).find((r) => r.key === 'ref');
-  // Claude read the same other amount as the phone: said once. A different BP number is said in the same words, whoever read it.
-  const diffs = robotPayDiffs(rr, x).filter((d) => !/read ref /.test(d) && !(slip && (x.read.amounts || []).some((v) => Math.abs(Number(v) - Number(rr.amount)) < 0.01))).map((d) => d.replace(/ — check$/, '.'));
-  const h = ((S.hist || {})[x.no] || {}).data, i = ((S.todo || {}).payments || []).indexOf(x), n = histCount(x);
-  const hist = h && !h.error ? (h.warnings || []).map((w) => esc(w.text)) : n > 0 ? [`${histPointer(n, i)} in its payment history.`]
-    : h && h.error ? [`Its payment history could not be read, so any warning in it is not here. <button class="link inl" type="button" data-histload="${i}">Try Again</button>`] : [];
-  const lines = (slip ? [esc(slip)] : []).concat(diffs.map(esc), ref ? [`The slip is for ${esc(ref.slip)}, this payment is for ${esc(x.bp)}.`] : [],
-    (x.doubles || []).map((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open Its Proof</button>` : ''}`),
-    x.checks ? [esc(x.checks)] : [], hist);
-  const amount = (compareSlip(x) || []).some((r) => r.key === 'amount' && r.state === 'differs');
-  return lines.length ? `<div class="msg warn pwall"><p><b>${amount ? 'The amounts are not the same' : 'Look before you confirm'}</b></p>${lines.map((l) => `<p>${l.endsWith('</button>') ? l : dot(l)}</p>`).join('')}</div>` : '';
+  const i = ((S.todo || {}).payments || []).indexOf(x), again = `<button class="link inl" type="button" data-histload="${i}">Try Again</button>`;
+  const list = reasonsOf(x, ctxOf(x)), wait = histState(x) === 'wait';
+  const lines = list.flatMap((r) => (r.double ? [((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open Its Proof</button>` : ''}`)(r.double)]
+    : r.count ? [`${histPointer(r.count, i)} in its payment history.`] : r.again ? (wait ? [] : [`${esc(r.say[0])} ${again}`]) : r.say.map(esc)));
+  return (lines.length ? `<div class="msg warn pwall"><p><b>${list.some((r) => r.key === 'amount') ? 'The amounts are not the same' : 'Look before you confirm'}</b></p>${lines.map((l) => `<p>${l.endsWith('</button>') ? l : dot(l)}</p>`).join('')}</div>` : '')
+    + (wait ? `<p class="muted pwait" role="status">${HIST_WAIT}</p>` : '');
 }
+/** Draw the warnings of a payment again where it is on the screen, and its slide when that may be there now. Never another payment's. */
+function paintWarn(x) {
+  const w = partOf(x.no, 'pw'); if (w) w.innerHTML = payWarn(x);
+  const c = drawn(x.no), act = c && c.querySelector('.pact'); if (!act || act.querySelector('.swipe.drag')) return;
+  if (!!act.querySelector('.swipe') !== slides(x)) act.innerHTML = payActions(x, c.dataset.i);
+  noted(x); pinSlide();
+}
+/** The notes and warnings as they were drawn, so a slide or a key never confirms past one that came in after it (todo.js decidePay). */
+const noted = (x) => { S.paySeen = { no: x.no, checks: x.checks || '' }; };
+/** Did the notes of this payment change since they were drawn on this page? */
+export const newNote = (x) => !!S.paySeen && S.paySeen.no === x.no && S.paySeen.checks !== (x.checks || '');
 /** "How much is the slip?": the amount the member typed is not what the slip shows. A full admin sets it right (adminFixAmount). */
 function fixAmount(x, i) {
   if (!full() || checkingNow(x)) return '';
@@ -314,8 +344,9 @@ export function payCard(x, i, { aside = false } = {}) {
   const old = x.file ? '' : slipBtn(x, 'View Proof of Payment');
   const payerWarn = !!(x.payerCheck && x.payerCheck.warn), checking = checkingNow(x);
   const reject = checking ? '' : `<button type="button" class="fdoor preject" data-pay="${i}" data-d="rejected"><span class="t">Reject This Payment</span>${icon('chev', 'i ich')}</button>`;
-  return `<div class="card pay payone" data-i="${i}"><div class="pseen">
-    <div class="p1c"><p class="ptop"><b class="pamt">${R(x.amount)}</b><span class="muted">${esc(x.no)}</span></p><h2>${esc(nameCase(x.member || '') || x.bp)}</h2><p class="muted pwho">${whoLine(x)}</p></div>
+  noted(x);
+  return `<div class="card pay payone" data-i="${i}" data-no="${esc(x.no)}" data-amt="${esc(x.amount)}"><div class="pseen">
+    <div class="p1c"><p class="ptop"><b class="pamt">${R(x.amount)}</b><span class="muted">${esc(x.no)}</span></p><h2 tabindex="-1">${esc(nameCase(x.member || '') || x.bp)}</h2><p class="muted pwho">${whoLine(x)}</p></div>
     <div class="p1c"><div class="${slip ? 'pcmp' : ''}">${slip}<div class="pcmpr" id="pl${i}">${slipLineHtml(x)}</div></div>${old}
       ${x.proofAddedBy ? `<p class="muted pgrey">${x.slipLink ? 'Slip linked' : 'Proof added'} by ${esc(x.proofAddedBy)}.${x.bankPicture && x.bankPicture.file ? ` <button class="link inl" type="button" data-file="${esc(x.bankPicture.file)}">Picture of the Bank Line</button>` : ''}</p>` : ''}</div>
     <div id="pk${i}">${kindAskHtml(x, i)}</div>
@@ -365,19 +396,22 @@ function kindAskHtml(x, i) {
   return `<div class="msg warn kindask" role="group" aria-label="Cash deposit or EFT"><p><b>This looks like a cash deposit slip. Is it?</b> The member chose EFT.</p>
     <div class="mcact"><button class="mini" type="button" data-paykind="${i}" data-m="Cash deposit">Yes, Cash Deposit</button><button class="mini alt" type="button" data-paykind="${i}" data-m="EFT">No, EFT</button></div></div>`;
 }
-/** The answer to kindAskHtml: the payment's method is set (or kept) and the question goes. */
-export async function payKind(i, method, btn) {
-  const x = S.todo && S.todo.payments[i]; if (!x) return;
+/** The answer to kindAskHtml: the payment's method is set (or kept) and the question goes, on that payment only. */
+export async function payKind(no, method, btn) {
+  if (!payNow(no)) return payGone(no);
   if (btn) btn.disabled = true;
   try {
-    await run('adminSetPayMethod', { no: x.no, method }, 'Saving…');
-    x.method = method; x.methodChecked = { by: (S.me && S.me.name) || '', was: 'EFT' };
-    toast(method === 'EFT' ? `${x.no} stays EFT.` : `${x.no} is now a cash deposit.`, 'done');
+    await run('adminSetPayMethod', { no, method }, 'Saving…');
+    toast(method === 'EFT' ? `${no} stays EFT.` : `${no} is now a cash deposit.`, 'done');
   } catch (e) { toast(e); if (btn) btn.disabled = false; return; }
-  const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i);
-  const l = $('pl' + i); if (l) l.innerHTML = slipLineHtml(x);
-  const w = document.querySelector(`.card.pay[data-i="${i}"] .pwho`); if (w) w.innerHTML = whoLine(x);
+  const x = payNow(no); if (!x) return; // the list may have been read again meanwhile
+  x.method = method; x.methodChecked = { by: (S.me && S.me.name) || '', was: 'EFT' };
+  const k = partOf(no, 'pk'); if (k) k.innerHTML = kindAskHtml(x, drawn(no).dataset.i);
+  const l = partOf(no, 'pl'); if (l) l.innerHTML = slipLineHtml(x);
+  const c = drawn(no), w = c && c.querySelector('.pwho'); if (w) w.innerHTML = whoLine(x);
 }
+/** A button of a payment that is not waiting any more: said, and the page is drawn again. */
+export function payGone(no) { toast(goneWords(no), 'problem'); if ($('todolist')) renderTodo(); }
 /**
  * What Claude read from the proof (robotRead), in one line under Details; where it differs from what was captured is in the comparison and
  * the warnings at the top (2.126.0). The admin confirms or rejects the payment as it was captured.
@@ -395,37 +429,38 @@ export function histCount(x) {
 }
 /**
  * The Payment History: a page of its own on a phone (page: true, its heading is the page's), and under the card on a laptop: what was read
- * already (kept while To do is open), or a line until it is read.
+ * already (kept while To do is open), or a line until it is read. On a laptop its warnings are above the slide, not here again.
  */
 export function histSection(x, i, { page = false } = {}) {
   const h = (S.hist || {})[x.no];
-  return `<section class="phist" id="ph${i}" aria-label="Payment History of ${esc(x.no)}">${page ? '' : '<h2 class="fsec">Payment History</h2>'}<div id="phb${i}" aria-live="polite">${h && h.data ? historyHtml(h.data, i) : '<p class="muted">Loading the history…</p>'}</div><div class="phrobot" id="rb${i}">${robotAskHtml(x, i, full())}</div></section>`;
+  return `<section class="phist${page ? ' phpage' : ''}" id="ph${i}" data-i="${i}" data-no="${esc(x.no)}" aria-label="Payment History of ${esc(x.no)}">${page ? '' : '<h2 class="fsec">Payment History</h2>'}<div id="phb${i}" aria-live="polite">${h && h.data ? historyHtml(h.data, i, { warn: page }) : '<p class="muted">Loading the history…</p>'}</div><div class="phrobot" id="rb${i}">${robotAskHtml(x, i, full())}</div></section>`;
 }
 const HIST_MS = 2 * 60e3;
 /**
  * Read one payment's history (adminPayHistory), only when its fold-out is open (or it is the one shown on a laptop). Kept for 2
  * minutes, so drawing the list again does not read it again; all: "Show all"; force: "Try again".
  */
-export async function loadHist(i, { all = false, force = false } = {}) {
-  const x = (S.todo.payments || [])[i]; if (!x) return;
+export async function loadHist(no, { all = false, force = false } = {}) {
+  const x = payNow(no); if (!x) return;
   S.hist = S.hist || {};
   const had = S.hist[x.no];
-  if (had && had.data && !force && !had.data.error && (!all || had.all) && Date.now() - had.at < HIST_MS) return paintHist(x);
+  if (had && had.data && !force && !had.data.error && (!all || had.all) && Date.now() - had.at < HIST_MS) return paintHist(no);
   if (had && had.busy) return;
   S.hist[x.no] = { ...(had || { data: null }), busy: true, at: Date.now() };
+  if (!had || !had.data || had.data.error) paintWarn(x); // "Checking its payment history…", also after Try Again
   let data;
   try { data = await run('adminPayHistory', { no: x.no, ...(all ? { all: true } : {}) }, false); } catch (e) { data = { error: `Could not read the history: ${e.message}` }; }
   S.hist[x.no] = { data, all, at: Date.now() };
   if (!data.error) (S.payWarn = S.payWarn || {})[x.no] = (data.warnings || []).length;
-  paintHist(x);
+  paintHist(no);
 }
-/** Draw a payment's history, its warnings on the payment and its line under Payment History again (the list may have moved meanwhile). */
-export function paintHist(x) {
-  const i = (S.todo.payments || []).indexOf(x); if (i < 0) return;
-  const h = (S.hist || {})[x.no];
-  const box = $('phb' + i); if (box && h && h.data) box.innerHTML = historyHtml(h.data, i);
-  const w = $('pw' + i), l = $('phs' + i); if (w) w.innerHTML = payWarn(x); if (l && h) l.textContent = owesLine(h.data);
-  countsShown();
+/** Draw a payment's history, its warnings on the payment and its line under Payment History again: only where that payment is on the screen. */
+export function paintHist(no) {
+  const x = payNow(no); if (!x) return;
+  const h = (S.hist || {})[no], c = drawn(no);
+  const box = partOf(no, 'phb'); if (box && h && h.data) box.innerHTML = historyHtml(h.data, c.dataset.i, { warn: !!box.closest('.phpage') });
+  const l = partOf(no, 'phs'); if (l && h) l.textContent = owesLine(h.data);
+  paintWarn(x); countsShown();
 }
 /**
  * The warning counts of the payments to check, which put a payment under Look Carefully (adminPayHistory with nos), once per list read: one
@@ -442,29 +477,32 @@ export async function loadPayWarns() {
     S.payWarn = { ...(S.payWarn || {}), ...((r && r.counts) || {}) };
     for (const x of list) { const h = (S.hist || {})[x.no]; if (h && h.data && !h.data.error) S.payWarn[x.no] = (h.data.warnings || []).length; }
   } catch (e) { countsAt = 0; return; }
-  (S.todo.payments || []).forEach((x, i) => { const w = $('pw' + i); if (w) w.innerHTML = payWarn(x); });
+  for (const x of S.todo.payments || []) if (drawn(x.no)) paintWarn(x);
   countsShown();
 }
 /**
  * "Robot, read this": the slip goes first in Claude's list for the next robot run (adminRobotAsk). One press per payment: the
  * button becomes "Waiting for the robot (asked by …, at …)". Nothing is read here and no AI service is called.
  */
-export async function robotAsk(i, btn) {
-  const x = (S.todo.payments || [])[i]; if (!x || x.robotAsk || x.robotRead) return;
+export async function robotAsk(no, btn) {
+  const x = payNow(no); if (!x) return payGone(no); if (x.robotAsk || x.robotRead) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Asking…'; }
   try {
     const r = await run('adminRobotAsk', { no: x.no }, false);
-    x.robotAsk = r.robotAsk;
+    const now = payNow(no); if (now) now.robotAsk = r.robotAsk;
     toast(`${x.no} is first in the robot's list. Claude reads it at the next robot run.`, 'done');
   } catch (e) { toast(e); if (btn) { btn.disabled = false; btn.textContent = 'Robot, Read This'; } return; }
-  const box = $('rb' + i); if (box) box.innerHTML = robotAskHtml(x, i, full());
+  const now = payNow(no), box = now && partOf(no, 'rb'); if (box) box.innerHTML = robotAskHtml(now, drawn(no).dataset.i, full());
 }
 /** Is the slide there for this admin on this payment? (payActions in one word: nobody else has it open, no pair holds it, no rule stops them.) */
 const mayConfirm = (x) => !checkingNow(x) && !heldNow(x) && !(S.todo.doubles || []).some((d) => d.link && d.link.from === x.no) && !confirmBlocked(x) && !nobodyNow(x);
+/** Is the slide there now: it may be, and the payment history has answered (or could not be read, which the warnings say). */
+const slides = (x) => mayConfirm(x) && histState(x) !== 'wait';
 /**
  * Slide to Confirm, or what stops it: another admin holds the payment (the owner may take it over with a reason), or it waits for a
  * decision on the Doubles page. 2.126.0: Reject is a line of its own under Details (payCard), so it is never beside the slide; it is there
- * whenever nobody else holds the payment (rejecting the double is one way to decide).
+ * whenever nobody else holds the payment (rejecting the double is one way to decide). The slide carries the payment's number and the amount
+ * on it, and it is not there while its payment history is on its way (payWarn says so in the place of the warnings).
  */
 function payActions(x, i) {
   if (checkingNow(x)) return superAdmin() ? `<button class="btn alt" type="button" data-takeover="${i}">Take It Over (Super Admin)</button>` : '';
@@ -477,7 +515,7 @@ function payActions(x, i) {
     + (superAdmin() && stuckWith(S.me.email, x) ? `<button class="btn alt" type="button" data-superpay="${i}">Confirm as Super Admin</button>` : '')
     + (superAdmin() && overrideTopUp(S.me.email, x, true) ? `<button class="btn alt" type="button" data-bosspay="${i}">Confirm as Super Admin (You Are Responsible)</button>` : ''); // 2.85.2
   // 2.103.0, nobodyNote: about this super admin's own membership, and no other super admin: no slide that fails
-  return nobodyNote(x) || swipe('pay', i, 'confirmed', `Slide to Confirm ${R(x.amount)}`);
+  return nobodyNote(x) || (histState(x) === 'wait' ? '' : swipe('pay', i, 'confirmed', `Slide to Confirm ${R(x.amount)}`, { no: x.no, amt: x.amount }));
 }
 /**
  * 2.82.0: "Withdraw my recording" on a payment this admin recorded (or Claude recorded for them) that still waits for its first check
@@ -514,18 +552,21 @@ export function heldNow(x) {
   const by = (S.todo.doubles || []).filter((d) => (d.stops || []).includes(x.no)).map((d) => (d.a.no === x.no ? d.b.no : d.a.no));
   return by.length ? by : null;
 }
+/** Confirming waits for the payment history's answer, by the slide, a button or a key: said, and true. */
+export function histWaits(x) { if (histState(x) !== 'wait') return false; toast(`${HIST_WAIT} Wait a moment, then confirm ${x.no}.`, 'hint'); return true; }
 /**
  * 2.46.0: a super admin confirms a payment that both admins at work are stopped from confirming (claim.js stuckWith), with a
  * reason (logged). The server checks every rule again.
  */
-export async function superConfirm(i) {
-  const x = S.todo.payments[i]; if (!x) return;
+export async function superConfirm(no, amt) {
+  const x = payAsSeen(no, amt); if (!x || histWaits(x)) return;
   const other = stuckWith(S.me.email, x); if (!other) return;
   const why = await askText(`Confirm ${x.no} (${R(x.amount)}) as super admin? You and ${other} both handled it, so neither of you can confirm it the normal way. Compare the slip and the bank line first.`, { label: 'Why, at least 10 letters (it goes in the log)', ok: 'Confirm it' });
   if (why == null) return;
   if (why.trim().length < 10) return toast('Say why, in at least 10 letters.', 'hint');
   const amountWhy = await askAmount(x); if (amountWhy == null) return;
   const line = await askBank(x); if (line == null) return;
+  if (!payAsSeen(no, amt)) return;
   try { await confirmNow(x, { superWhy: why.trim(), ...(amountWhy ? { amountWhy } : {}), ...line }, 'Confirming…'); toast(`${x.no} confirmed`, 'done'); } catch (e) { toast(e); }
   await loadTodo(); renderTodo();
 }
@@ -533,14 +574,15 @@ export async function superConfirm(i) {
  * 2.85.2 (the owner's decision of 25 Dec 2026): a super admin confirms a top-up Claude suggested for them (claim.js overrideTopUp), with a
  * reason and the tick, held responsible. Only that one rule is lifted; the server checks every other rule again (open the bank line first).
  */
-export async function bossConfirm(i) {
-  const x = S.todo.payments[i]; if (!x || !overrideTopUp(S.me.email, x, superAdmin())) return;
+export async function bossConfirm(no, amt) {
+  const x = payAsSeen(no, amt); if (!x || !overrideTopUp(S.me.email, x, superAdmin()) || histWaits(x)) return;
   const why = await askText(`Confirm top-up ${x.no} (${R(x.amount)}) yourself? Claude suggested it for you, so normally a different admin confirms it. Open the bank line and the slip and compare them first. Your name and reason are kept, and you are responsible for it.`,
     { label: `Why you confirm it yourself, at least ${OVERRIDE_MIN} letters (it goes in the log)`, ok: 'Confirm it', tick: OVERRIDE_TICK });
   if (why == null) return;
   const bad = overrideProblem(why, true); if (bad) return toast(bad, 'hint');
   const amountWhy = await askAmount(x); if (amountWhy == null) return;
   const line = await askBank(x); if (line == null) return;
+  if (!payAsSeen(no, amt)) return;
   try { await confirmNow(x, { override: { why: why.trim(), own: true }, ...(amountWhy ? { amountWhy } : {}), ...line }, 'Confirming…'); toast(`${x.no} confirmed`, 'done'); } catch (e) { toast(e); }
   await loadTodo(); renderTodo();
 }
@@ -565,9 +607,12 @@ export async function askBank(x, said = '') {
   if (said) b = (await run('adminPayHistory', { no: x.no }, 'Reading the bank lines…')).bank || { stop: said, lines: [] };
   return b ? askLine(x, b) : {};
 }
-/** Confirm on the server; when it asks something this page did not know of (another amount, the bank line), ask and send it once more. */
+/**
+ * Confirm on the server; when it asks something this page did not know of (another amount, the bank line), ask and send it once more.
+ * 2.126.0: with the amount that stood on the slide or button (sawAmount): the server refuses when the payment has another one now.
+ */
 export async function confirmNow(x, more = {}, busyText = false) {
-  try { return await run('adminDecidePayment', { no: x.no, decision: 'confirmed', ...more }, busyText); } catch (e) {
+  try { return await run('adminDecidePayment', { no: x.no, decision: 'confirmed', sawAmount: Number(x.amount), ...more }, busyText); } catch (e) {
     // 2.83.0, the review of #326: a top-up with credit added by hand that day for the same difference: the admin says it is not the same money.
     if (x.topUpOf && !more.handOk && /^Possible double:/.test(String(e.message))) {
       if (!await askSure(`${e.message}`, 'It is not the same money: confirm')) throw e;
@@ -584,8 +629,8 @@ export async function confirmNow(x, more = {}, busyText = false) {
   }
 }
 /** The owner takes a payment over from another admin, with a reason (logged on the server). */
-export async function takeOver(i) {
-  const x = S.todo.payments[i]; if (!x) return;
+export async function takeOver(no) {
+  const x = payNow(no); if (!x) return payGone(no);
   const why = await askText(`Take ${x.no} over from ${x.checking ? x.checking.by : 'the other admin'}?`, { label: 'Why (it goes in the log)', reasons: 'takeOver', ok: 'Take it over' });
   if (why == null) return;
   claimFor(x, { takeOver: true, reason: why });
@@ -599,6 +644,7 @@ export async function claimFor(x, extra = {}) {
   if (!x || !full()) return false;
   try {
     const r = await run('adminChecking', { no: x.no, live: true, ...extra }, extra.takeOver ? 'Taking it over…' : false);
+    x = payNow(x.no) || x; // the list may have been read again meanwhile
     if (r && r.by) {
       x.checking = { by: r.by, email: '(another admin)', at: r.at, until: r.until, seen: r.seen || null }; delete (S.mine || {})[x.no];
       const line = claimNow(x).line || `${r.by} is checking it`;
@@ -645,11 +691,12 @@ export function beatStop() { clearInterval(B.t); B.t = 0; B.no = ''; }
 async function beat() {
   const no = B.no;
   if (!no || document.visibilityState !== 'visible' || Date.now() - usedAt > TOUCH_IDLE_MIN * 60e3) return;
-  const x = ((S.todo && S.todo.payments) || []).find((p) => p.no === no);
+  let x = payNow(no);
   if (!x) { beatStop(); return; } // decided (here or by another admin): nothing to hold
   let r;
   try { r = await run('adminChecking', { no, beat: true }, false); } catch (e) { return; } // no connection: try again next minute
   if (B.no !== no) return; // the admin moved on meanwhile
+  x = payNow(no) || x;
   if (r && r.mine) { (S.mine = S.mine || {})[no] = msOf(r.until); x.checking = { ...(x.checking || {}), seen: r.seen, until: r.until }; return; }
   beatStop(); delete (S.mine || {})[no];
   if (r && r.free) { claimFor(x); return; } // nobody holds it: it is this admin's again, as when it is opened
@@ -695,22 +742,34 @@ function readoutHtml(x) {
   return `<details class="fold ro-fold"><summary>${line}</summary><ul class="ro il">${row('a', c.amount, 'Amount', f.amounts.map(R).join(', '))}${refRow}${row('d', c.date, 'Date', (f.dates || []).map(day).join(', '))}${(f.times || []).length ? `<li class="info">Time: ${esc(f.times.join(', '))}</li>` : ''}${f.ref ? `<li class="info">Reference typed by the payer: ${esc(f.ref)}</li>` : ''}${more}</ul>
     <p class="muted">Machine reading can be wrong. Always look at the proof yourself.</p></details>`;
 }
-export async function readProofFor(i, btn) {
-  const x = S.todo.payments[i]; if (!x || !x.file) return;
+/**
+ * Read one slip on this phone. The reading takes seconds, and by then another payment can be open or the list read again: it is kept for
+ * its own number, and drawn only where that payment is on the screen.
+ */
+export async function readProofFor(no, btn) {
+  const x = payNow(no); if (!x || !x.file) return;
+  const file = x.file; let read;
   if (btn) { btn.disabled = true; btn.textContent = 'Reading… (the first time takes longer)'; }
+  /** The payment as it is now, with this slip still on it. */
+  const now = () => { const n = payNow(no); return n && n.file === file ? n : null; };
   try {
-    x.read = await readProof(await slips.bytes(x.file), /\.pdf(\?|$)/i.test(x.file)); // 2.78.0: the same bytes as the picture
+    read = await readProof(await slips.bytes(file), /\.pdf(\?|$)/i.test(file)); // 2.78.0: the same bytes as the picture
     // Kept on the payment for the money check: the reference links the bank line, the time orders payments within a day.
-    if (!x.read.error) runBg('adminSaveProofFacts', { no: x.no, facts: proofFacts(x.read) }, (r) => {
-      const m = [sameSlipMsg(x.no, r), ...((r && r.flags) || [])].filter(Boolean).join('; '); if (!m) return;
-      x.checks = [x.checks, m].filter(Boolean).join('; '); toast(m, 'problem'); const w2 = $('pw' + i); if (w2) w2.innerHTML = payWarn(x);
+    if (!read.error) runBg('adminSaveProofFacts', { no, facts: proofFacts(read) }, (r) => {
+      const m = [sameSlipMsg(no, r), ...((r && r.flags) || [])].filter(Boolean).join('; '); if (!m) return;
+      toast(m, 'problem');
+      const n = now(); if (!n || String(n.checks || '').includes(m)) return;
+      n.checks = [n.checks, m].filter(Boolean).join('; '); paintWarn(n); countsShown();
     });
-  } catch (e) { x.read = { error: 'Could not read this proof. Look at it yourself.' }; }
-  (S.slipReads = S.slipReads || {})[x.no] = { file: x.file, read: x.read };
-  const box = $('ro' + i); if (box) box.innerHTML = readoutHtml(x);
-  const w = $('pw' + i); if (w) w.innerHTML = payWarn(x);
-  const ln = $('pl' + i); if (ln) ln.innerHTML = slipLineHtml(x); // 2.126.0: beside the slip
-  const k = $('pk' + i); if (k) k.innerHTML = kindAskHtml(x, i); // 2.75.0: "This looks like a cash deposit slip. Is it?"
+  } catch (e) { read = { error: 'Could not read this proof. Look at it yourself.' }; }
+  (S.slipReads = S.slipReads || {})[no] = { file, read };
+  const n = now(); if (!n) return;
+  n.read = read; n.autoTried = true;
+  const box = partOf(no, 'ro'); if (!box) return;
+  box.innerHTML = readoutHtml(n);
+  paintWarn(n);
+  const ln = partOf(no, 'pl'); if (ln) ln.innerHTML = slipLineHtml(n); // 2.126.0: beside the slip
+  const k = partOf(no, 'pk'); if (k) k.innerHTML = kindAskHtml(n, drawn(no).dataset.i); // 2.75.0: "This looks like a cash deposit slip. Is it?"
 }
 /** What is kept on the payment from a read (adminSaveProofFacts); 2.75.0: a cash deposit slip's kind, time, place and depositor. */
 export const proofFacts = (f) => ({ amounts: f.amounts, dates: f.dates, times: f.times, ref: f.ref, accounts: f.accounts, edited: f.edited,
@@ -721,12 +780,10 @@ export async function autoReadProofs() {
   if (autoReading) return; autoReading = true;
   try {
     for (;;) {
-      const list = (S.todo && S.todo.payments) || [];
-      const i = list.findIndex((x, k) => x.file && !x.read && !x.autoTried && $('ro' + k));
-      if (i < 0) break;
-      list[i].autoTried = true;
-      const btn = document.querySelector(`[data-readproof="${i}"]`);
-      await readProofFor(i, btn);
+      const x = ((S.todo && S.todo.payments) || []).find((p) => p.file && !p.gone && !p.read && !p.autoTried && partOf(p.no, 'ro'));
+      if (!x) break;
+      x.autoTried = true;
+      await readProofFor(x.no, partOf(x.no, 'ro').querySelector('[data-readproof]'));
     }
   } finally { autoReading = false; }
 }
@@ -901,7 +958,9 @@ export function dismissCode(i) {
  * 2.56.1 (item 10 of the admin review): a change that would make the list longer than 14 is never offered to approve (the server
  * refuses it): the card says what to do instead.
  */
-const approveOrStop = (i, n) => (tooManyAfter(n) ? `<p class="msg warn">${esc(TOO_MANY)}</p>` : swipe('app', i, '1', 'Slide to approve'));
+/** The family change a slide is drawn for: by its id, not by its place in the list (2.126.0). */
+const appOf = (i) => ({ no: ((S.todo.approvals || [])[i] || {}).id || '' });
+const approveOrStop = (i, n) => (tooManyAfter(n) ? `<p class="msg warn">${esc(TOO_MANY)}</p>` : swipe('app', i, '1', 'Slide to approve', appOf(i)));
 export function listAfter(x, i) {
   const e = (S.brief || {})[x.bp]; if (!e) return null;
   const step = (y) => (y.kind === 'remove' || y.kind === 'merge' || y.kind === 'move' ? -1 : ['fix', 'replace', 'correct'].includes(y.kind) ? 0 : 1); // a merge takes one entry off (2.19.0); a move off this list, a replacement swaps one (2.21.0)
@@ -914,7 +973,7 @@ export function appCard(x, i) {
   if (x.kind === 'fix') return `<div class="card"><h2 style="margin-top:0">Name change: ${esc(x.person.name)}</h2>
     ${kv([['Member', x.bp + ' · ' + x.member], ['Was', x.from], ['Becomes', x.person.name], ['Why two admins', `The person ${x.why}`], ['Asked by', x.keyedBy], ['Sent', fmtWhen(x.submittedAt)]])}
     <p class="muted">A support request is checked against this name. Approve only if the name on the list was really spelt wrong, not to make it fit a certificate. A different full admin approves it.</p>
-    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve')}</div>`;
+    <button class="btn bad" type="button" data-app="${i}" data-ok="0">Reject</button>${swipe('app', i, '1', 'Slide to approve', appOf(i))}</div>`;
   const n = listAfter(x, i);
   // A corrected relationship or birth date, and a person put back on the list (famchange.js): a different full admin approves.
   const c = changeCard(x, S.soc);
