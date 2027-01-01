@@ -61,8 +61,12 @@ export function savedPays(raw) {
   try { v = JSON.parse(raw || 'null'); } catch { /* not readable: nothing to send */ }
   return (Array.isArray(v) ? v : [v]).filter((x) => x && x.bp && x.data);
 }
-/** The list with this payment added, and without the one with this rid, as kept on the phone ('' when none is left). */
-export const savedPayAdd = (raw, pay) => JSON.stringify(savedPays(raw).concat([pay]));
+/** The list with this payment added (2.125.3: in the place of the one with its rid, the same payment sent again), and without the one with this rid, as kept on the phone ('' when none is left). */
+export function savedPayAdd(raw, pay) {
+  const list = savedPays(raw), i = list.findIndex((x) => x.data.rid === pay.data.rid);
+  if (i < 0) list.push(pay); else list[i] = pay;
+  return JSON.stringify(list);
+}
 export function savedPayDrop(raw, rid) {
   const left = savedPays(raw).filter((x) => x.data.rid !== rid);
   return left.length ? JSON.stringify(left) : '';

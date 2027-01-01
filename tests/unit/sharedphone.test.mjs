@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { meTrouble, savedPays, savedPayDrop, savedPayTrouble } from '../../web/member/saved.js';
+import { meTrouble, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble } from '../../web/member/saved.js';
 
 const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
 const A = 'BP-9001', B = 'BP-9002', wait = () => new Promise((r) => setTimeout(r, 0));
@@ -15,7 +15,7 @@ const cut = (name) => {
   for (; j < lines.length; j++) { try { new Function(lines.slice(0, j).join('\n')); break; } catch { /* not the whole of it yet */ } }
   return lines.slice(0, j).join('\n');
 };
-const PAGE = ['pageOf', 'stillFor', 'myAcct', 'checkMember', 'forgetMember', 'forgetForms', 'leaveMember', 'pageNow', 'sender', 'answered', 'sendFailed', 'stopSend', 'sends', 'sameRid', 'wireLetters', 'endedLine', 'homeLine', 'dropSignIn', 'repForget', 'choosePick', 'outboxSend', 'outboxMine', 'loadAcct', 'keptOwing', 'loadMe', 'meState', 'famAcct', 'myRequests', 'loadBoost', 'loadHelped', 'renderHistory', 'outboxSave'];
+const PAGE = ['pageOf', 'stillFor', 'myAcct', 'checkMember', 'forgetMember', 'forgetForms', 'leaveMember', 'pageNow', 'sender', 'answered', 'sendFailed', 'stopSend', 'sends', 'sameRid', 'wireLetters', 'endedLine', 'homeLine', 'dropSignIn', 'repForget', 'choosePick', 'outboxSend', 'outboxMine', 'outboxDrop', 'SAME_MS', 'loadAcct', 'keptOwing', 'loadMe', 'meState', 'famAcct', 'myRequests', 'loadBoost', 'loadHelped', 'renderHistory', 'outboxSave'];
 /** What a tap runs, as it is written there: $('b-…').onclick = sends(async () => { … }); */
 const tap = (start, end = '\n};') => { const i = app.indexOf(start); assert.ok(i >= 0, start); return app.slice(i, app.indexOf(end, i) + end.length); };
 const TAPS = ['b-popia', 'b-fam', 'b-fr', 'b-pay', 'b-report', 'b-me-code', 'b-me-id'];
@@ -35,7 +35,7 @@ function phone() {
     member: { token: '', viewing: '', get bp() { return this.token; }, signOut() { this.token = ''; } },
     document: { activeElement: null, body: { classList: { remove() {} } }, querySelector: (q) => (q.startsWith('section.card') ? { id: `v-${state.at}` } : { value: 'eft', focus() {} }), querySelectorAll: () => [{ set textContent(x) { state.line = x; } }] },
     sessionStorage: { getItem: (k) => state.kept[k] || null, removeItem: (k) => { delete state.kept[k]; } }, kept: {}, navigator: { onLine: true },
-    localStorage: { getItem: () => state.box.o || null, setItem: (k, v) => { state.box[k] = v; } }, outboxRaw: () => state.box.o || null, savedPays, savedPayDrop, savedPayTrouble, savedHelpLost: () => null, outboxDrop() {}, outboxBusy: false, savedPayAdd: (_, x) => JSON.stringify(x),
+    localStorage: { getItem: () => state.box.o || null, setItem: (k, v) => { state.box[k] = v; }, removeItem: (k) => { delete state.box[k]; } }, outboxRaw: () => state.box.o || null, savedPays, savedPayDrop, savedPayTrouble, savedHelpLost: () => null, outboxBusy: false, savedPayAdd, clock: 1e6, Date: { now: () => state.clock },
     // The pages: which one is open, the line that says why, the form's own error line, and the screen after a send.
     at: 'home', line: '', failed: '', received: null, show(v) { state.at = v; }, needMember: async (v) => { state.NEXT = v; state.at = 'signin'; }, fail(id, e) { state.failed = `${id}: ${e.message}`; }, fieldError(_, m) { if (m) state.failed = m; }, done(...x) { state.received = x; },
     t: (x, v = {}) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), MEMBER_ONLY: ['family', 'pay', 'report', 'history', 'me'], run: (fn, d) => state.call(fn, d), readFile: async () => 'file', rid: () => `r${state.rids += 1}`, rids: 0, SENDING: false, SENT: {}, busyN: 0, busy(on) { state.busyN += on ? 1 : -1; }, pickTrouble: () => '', nameCase: String, num: String,
@@ -194,11 +194,11 @@ test('the sign-in ended by itself: a half-filled report, request and family list
 });
 
 test('money: a payment is kept for the member who paid it, every tap that sends goes through sender, and no old answer signs anybody in', async () => {
-  const p = phone(); await p.signIn(B); assert.ok(p.outboxSave({ rid: 'r' }, 0, A)); assert.strictEqual(JSON.parse(p.box.o).bp, A);
+  const p = phone(); await p.signIn(B); assert.ok(p.outboxSave({ rid: 'r' }, 0, A)); assert.strictEqual(JSON.parse(p.box.o)[0].bp, A);
   // Without signal: kept on the phone, also when the sign-in has ended; for the one who paid, also when the page is not theirs any more.
   for (const [now, line] of [[A, ''], ['', ''], [B, 'A payment is saved on this phone. Sign in to send it.']]) {
     const q = await form('b-pay'); if (now === '') q.member.token = ''; const go = q.tap(); await wait(); await wait(); await wait(); if (now === B) { q.member.token = B; q.leaveMember(); }
-    await q.answer('submitPayment', now === '' ? '' : A, Object.assign(new Error('x'), { network: true })); await go; assert.deepStrictEqual([JSON.parse(q.box.o).bp, q.line, q.received ? q.received[4] : ''], [A, line, now === B ? '' : 'kept']);
+    await q.answer('submitPayment', now === '' ? '' : A, Object.assign(new Error('x'), { network: true })); await go; assert.deepStrictEqual([JSON.parse(q.box.o)[0].bp, q.line, q.received ? q.received[4] : ''], [A, line, now === B ? '' : 'kept']);
   }
   const code = await form('b-me-code'), go = code.tap(); await wait(); code.member.token = ''; code.leaveMember(); await code.answer('memberChangeCode', A); await go; assert.strictEqual(code.member.token, ''); assert.match(code.line, /^Your secret code was changed\./);
   assert.match(tap("$('ownq-yes').onclick", '\n  };'), /OWNQ\.who !== w\) return;[^\n]*\n\s+member\.set\(/);
@@ -245,7 +245,7 @@ test('2.125.3: the same form sent again unchanged keeps its number; a changed on
 test('2.125.3: a payment kept on the phone while the page was left is not offered again', async () => {
   const p = await form('b-pay'); p.SHARED = 'slip'; const go = p.tap(); await wait(); await wait(); await wait(); p.member.token = ''; p.leaveMember(); assert.strictEqual(p.PICK.pay, 'slip');
   await p.answer('submitPayment', A, Object.assign(new Error('x'), { network: true })); await go;
-  assert.deepStrictEqual([p.line, JSON.parse(p.box.o).bp, p.PICK.pay, p.SHARED], ['A payment is saved on this phone. Sign in to send it.', A, undefined, null]);
+  assert.deepStrictEqual([p.line, JSON.parse(p.box.o)[0].bp, p.PICK.pay, p.SHARED], ['A payment is saved on this phone. Sign in to send it.', A, undefined, null]);
 });
 
 test('2.125.3: a photo that cannot be read ends with words', async () => {
@@ -254,4 +254,23 @@ test('2.125.3: a photo that cannot be read ends with words', async () => {
     const read = new Function('PICK', 'FileReader', 'Image', 'shrinks', 'dHash', 'shrunkSize', 'document', `${cut('readFile')}\nreturn readFile;`)({ rep: { type: 'image/jpeg', size: 9 } }, Reader, Img, () => true, () => '', () => ({ w: 1, h: 1 }), { createElement: () => ({ getContext: () => null }) });
     await assert.rejects(Promise.race([read('rep'), new Promise((ok) => setTimeout(ok, 200))]), /could not read that (?:photo|file)/, how);
   }
+});
+
+test('2.125.3: the number is kept for 10 minutes from the first time only, or while the payment waits on the phone; once that is sent, a new one', async () => {
+  const lost = () => Object.assign(new Error('x'), { network: true }), file = () => ({ name: 'a.jpg', size: 5, lastModified: 1 }), MIN = 60e3;
+  const sender = (p, run, what) => async (min, bad) => { p.clock = 1e6 + min * MIN; const go = run(); for (let k = 0; k < 6; k++) await wait(); const no = p.asked.find((x) => x.what === what).data.rid; await p.answer(what, A, bad); await go; return no; };
+  const r = await form('b-report'); r.PICK.rep = file(); const rep = sender(r, () => r.tap(), 'submitRequest');
+  const q = await form('b-me-id'), on = {}; q.wireLetters({ addEventListener: (k, fn) => { on[k] = fn; } }, async () => {});
+  const letter = sender(q, () => on.change({ target: { closest: () => ({ dataset: { rqfile: 'C-9001', rqat: '' }, files: [file()] }) } }), 'memberBankLetter');
+  const f = await form('b-pay'); f.PICK.pay = file(); f.localStorage.setItem = () => { throw new Error('full'); }; // not kept on the phone
+  for (const [name, send] of [['report', rep], ['letter', letter], ['payment', sender(f, () => f.tap(), 'submitPayment')]]) {
+    const first = await send(0, lost()); assert.strictEqual(await send(6, lost()), first, `${name}: a lost answer`); assert.strictEqual(await send(9.9, lost()), first);
+    const later = await send(10.1, lost()); assert.notStrictEqual(later, first, `${name}: 10 minutes from the first, not from the last try`); assert.strictEqual(await send(20, lost()), later);
+  }
+  // Kept without signal: one payment on the phone however often and however late it is sent again.
+  const p = await form('b-pay'), pay = sender(p, () => p.tap(), 'submitPayment'), kept = () => savedPays(p.box.o).map((x) => x.data.rid), again = () => { p.PICK.pay = file(); };
+  again(); const no = await pay(0, lost()); again(); assert.strictEqual(await pay(50, lost()), no, 'it still waits on the phone'); assert.deepStrictEqual(kept(), [no]);
+  const box = p.outboxSend(); for (let k = 0; k < 4; k++) await wait(); await p.answer('submitPayment', A); await box; assert.deepStrictEqual(kept(), []);
+  again(); const next = await pay(51, lost()); assert.notStrictEqual(next, no, 'sent from the phone: the same form is a new payment'); assert.deepStrictEqual(kept(), [next]);
+  again(); assert.strictEqual(await pay(52), next, 'answered on Pay itself'); assert.deepStrictEqual(kept(), [], 'nothing is left to send'); again(); assert.notStrictEqual(await pay(53), next);
 });

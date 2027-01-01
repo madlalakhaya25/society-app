@@ -404,11 +404,15 @@ const sends = (fn) => async (...a) => {
 /**
  * 2.125.3: the number that goes with a payment, a death report or a bank letter. The same form sent again unchanged, after no signal or when it is not
  * known if it was sent, keeps its number: the server gives its first answer again and saves nothing twice (member.js once). In memory only.
+ * Only for 10 minutes from the first time: the server gives that answer for ever, also when an admin has rejected it since, and then the same form
+ * must be saved as a new one. A payment still waiting on this phone keeps its number however long it waits (outboxDrop ends it).
  */
+const SAME_MS = 10 * 60e3;
 let SENT = {};
 function sameRid(kind, what, ...files) {
   const key = JSON.stringify([what, files.map((f) => (f ? [f.name, f.size, f.lastModified] : 0))]);
-  if (!SENT[kind] || SENT[kind].key !== key) SENT[kind] = { key, rid: rid() };
+  const was = SENT[kind], same = was && was.key === key && (Date.now() - was.at < SAME_MS || savedPays(outboxRaw()).some((o) => o.data.rid === was.rid));
+  if (!same) SENT[kind] = { key, rid: rid(), at: Date.now() };
   return SENT[kind].rid;
 }
 /**
@@ -2459,8 +2463,9 @@ $('b-pay').onclick = sends(async () => {
       // 2.97.0: no tick, because nothing was sent yet: what went wrong (no signal, or our side), then Kept on this phone with Try now.
       return done(t(FAIL_WORDS[failKind(e)][1]), '', t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp }), '', 'kept');
     }
+    outboxDrop(data.rid); // also when it was kept from an earlier try
     if (!answered(bp)) return;
-    delete SENT.pay; clearPick('pay'); SHARED = null;
+    clearPick('pay'); SHARED = null;
     const quiet = await grieving(); if (!answered(bp)) return;
     // 2.102.0: linked to the payment recorded from the bank: no new payment, so nothing new to wait for.
     if (r.linked) return done(t('Your slip is saved'), t('Linked to payment {no}', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(r.items || [], []), bp }),
@@ -2480,7 +2485,9 @@ const outboxRaw = () => { try { return localStorage.getItem(OUTBOX); } catch { r
 function outboxSave(data, help = 0, bp = ME && ME.bp) {
   try { localStorage.setItem(OUTBOX, savedPayAdd(outboxRaw(), { bp, data, at: Date.now(), ...(help > 0 ? { help } : {}) })); outboxNote(); return true; } catch { return false; }
 }
+/** This payment has its answer: off the phone, and the same form sent again is a new payment (2.125.3, sameRid). */
 function outboxDrop(id) {
+  if (SENT.pay && SENT.pay.rid === id) delete SENT.pay;
   try { const left = savedPayDrop(outboxRaw(), id); if (left) localStorage.setItem(OUTBOX, left); else localStorage.removeItem(OUTBOX); } catch { /* ignore */ }
 }
 const outboxMine = () => savedPays(outboxRaw()).filter((o) => ME && o.bp === ME.bp);
