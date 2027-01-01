@@ -513,12 +513,12 @@ function audit() {
   // Possible doubles (money twice, people on two lists, possibly the same person): the pair side by side, then the undo
   // question (what changes, why, a screenshot).
   await go(a, 'todo', { tab: 'doubles' }); await a.waitForTimeout(700); await shot(a, 'a-todo-doubles');
-  await a.evaluate(() => { const b = document.querySelector('[data-dundo="0:b"]'); if (b) b.click(); }); await a.waitForTimeout(600);
+  await a.evaluate(() => { const b = document.querySelector('[data-dundo="P-0433:P-0431"]'); if (b) b.click(); }); await a.waitForTimeout(600);
   if (!(await a.$('#ask'))) console.log('UNDO: the undo question did not open'); await shot(a, 'a-undo');
   await a.click('#ask-no').catch(() => {}); await a.waitForTimeout(200);
   // 2.22.3: the waiting payment of a pair has its own Reject, with a question first ("Same money as P-…" filled in).
-  if (!(await a.$('[data-dreject="1:b"]'))) { payBad = true; console.log('DOUBLES (2.22.3): no Reject button on the waiting payment'); }
-  await a.evaluate(() => { const b = document.querySelector('[data-dreject="1:b"]'); if (b) { b.scrollIntoView(); b.click(); } }); await a.waitForTimeout(400);
+  if (!(await a.$('[data-dreject="P-0438:P-0436"]'))) { payBad = true; console.log('DOUBLES (2.22.3): no Reject button on the waiting payment'); }
+  await a.evaluate(() => { const b = document.querySelector('[data-dreject="P-0438:P-0436"]'); if (b) { b.scrollIntoView(); b.click(); } }); await a.waitForTimeout(400);
   if (!(await a.$('#ask'))) { payBad = true; console.log('DOUBLES (2.22.3): the reject question did not open'); } await shot(a, 'a-dbl-reject');
   await a.click('#ask-no').catch(() => {}); await a.waitForTimeout(200);
   await a.evaluate(() => { const f = document.querySelector('details.fold'); if (f) { f.open = true; f.scrollIntoView(); } }); await a.waitForTimeout(300);

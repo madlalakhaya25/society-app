@@ -22,33 +22,33 @@ test('a confirmed and a waiting payment: Reject on the waiting one; the Undo is 
   const html = dblCard(pair(side('P-0431', 'confirmed'), side('P-0433', 'to-check')), 2);
   const [conf, wait] = sides(html);
   // The waiting side: its own Reject button, for this card and side, and no Undo.
-  assert.match(wait, /<button class="btn bad" type="button" data-dreject="2:b">Reject P-0433<\/button>/);
+  assert.match(wait, /<button class="btn bad" type="button" data-dreject="P-0433:P-0431" data-amt="75">Reject P-0433<\/button>/);
   assert.match(wait, /Waiting for a check\. If it is the same money as P-0431, reject it\./);
   assert.doesNotMatch(wait, /data-dundo/);
   // The confirmed side: the warning first, then Undo in the plain style (not red, not the first thing the eye goes to).
   const warn = 'P-0433 is still waiting. If they are the same money, reject P-0433 instead. Undo P-0431 only if it is itself wrong.';
-  assert.ok(conf.includes(`<p class="msg warn dwarn">${warn}</p><button class="btn alt" type="button" data-dundo="2:a">Undo P-0431</button>`), conf);
+  assert.ok(conf.includes(`<p class="msg warn dwarn">${warn}</p><button class="btn alt" type="button" data-dundo="P-0431:P-0433" data-amt="75">Undo P-0431</button>`), conf);
   assert.doesNotMatch(conf, /btn bad/);
   assert.doesNotMatch(conf, /data-dreject/);
   // The other way round (the waiting payment is a), the same.
   const [w2, c2] = sides(dblCard(pair(side('P-0430', 'to-check'), side('P-0432', 'confirmed')), 0));
-  assert.match(w2, /data-dreject="0:a">Reject P-0430</);
-  assert.match(c2, /P-0430 is still waiting\. If they are the same money, reject P-0430 instead\. Undo P-0432 only if it is itself wrong\..*<button class="btn alt" type="button" data-dundo="0:b">Undo P-0432</s);
+  assert.match(w2, /data-dreject="P-0430:P-0432" data-amt="75">Reject P-0430</);
+  assert.match(c2, /P-0430 is still waiting\. If they are the same money, reject P-0430 instead\. Undo P-0432 only if it is itself wrong\..*<button class="btn alt" type="button" data-dundo="P-0432:P-0430" data-amt="75">Undo P-0432</s);
 });
 
 test('both confirmed: the red Undo on each, as before, with no warning and no Reject', () => {
   const html = dblCard(pair(side('P-0431', 'confirmed'), side('P-0433', 'confirmed', { by: 'Admin Two', items: ['ADV1'] })), 0);
   for (const [k, s] of sides(html).entries()) {
     const no = k ? 'P-0433' : 'P-0431';
-    assert.match(s, new RegExp(`<button class="btn bad" type="button" data-dundo="0:${k ? 'b' : 'a'}">Undo ${no}</button>`));
+    assert.match(s, new RegExp(`<button class="btn bad" type="button" data-dundo="${no}:${k ? 'P-0431' : 'P-0433'}" data-amt="75">Undo ${no}</button>`));
     assert.doesNotMatch(s, /still waiting|dwarn|data-dreject/);
   }
-  assert.match(html, /data-dkeep="0">Both are real</, '"Both are real" stays');
+  assert.match(html, /data-dkeep="P-0431:P-0433" data-amt="75">Both are real</, '"Both are real" stays');
 });
 
 test('both waiting: Reject on each, no Undo', () => {
   const html = dblCard(pair(side('P-0433', 'to-check'), side('P-0434', 'to-check')), 1);
-  assert.deepStrictEqual([...html.matchAll(/data-dreject="([^"]+)">Reject (P-\d+)</g)].map((m) => [m[1], m[2]]), [['1:a', 'P-0433'], ['1:b', 'P-0434']]);
+  assert.deepStrictEqual([...html.matchAll(/data-dreject="([^"]+)" data-amt="75">Reject (P-\d+)</g)].map((m) => [m[1], m[2]]), [['P-0433:P-0434', 'P-0433'], ['P-0434:P-0433', 'P-0434']]);
   assert.doesNotMatch(html, /data-dundo|still waiting/);
 });
 
@@ -66,12 +66,12 @@ test('the words: the list says reject the waiting one, and undo a confirmed one 
   // Names and numbers are escaped like everywhere on the page.
   // 2.97.0: who recorded it stands in the table above the two, once.
   assert.match(dblTable(pair(side('P-0433', 'to-check', { by: '<b>x</b>' }), side('P-0431', 'confirmed'))), /<td>&lt;b&gt;x&lt;\/b&gt;<\/td>/);
-  assert.match(dblSide(side('<b>', 'to-check'), 0, 'a', side('P-0431', 'confirmed')), /<b>&lt;b&gt;<\/b>/);
+  assert.match(dblSide(side('<b>', 'to-check'), side('P-0431', 'confirmed')), /<b>&lt;b&gt;<\/b>/);
 });
 
 test('the wiring: Reject on the card rejects through adminDecidePayment, after a question, with why; the undo question repeats the warning', () => {
   const app = readFileSync(new URL('../../web/admin/app.js', import.meta.url), 'utf8');
-  assert.match(app, /if \(d\.dreject\) \{ const \[i, side\] = d\.dreject\.split\(':'\); return dblReject\(Number\(i\), side\); \}/);
+  assert.match(app, /if \(d\.dreject\) return dblReject\(\.\.\.d\.dreject\.split\(':'\), d\.amt\);/, '2.126.0: by the two payment numbers and the amount on the card (payseen.test.mjs)');
   const items = readFileSync(new URL('../../web/admin/todoitems.js', import.meta.url), 'utf8');
   const fn = items.slice(items.indexOf('export async function dblReject'), items.indexOf('export const undoneWhere'));
   assert.match(fn, /await askReject\(p\.no, \{ text: rejectText\(p, other\), note: sameMoney\(other\.no\), key: 'double' \}\)/, 'asked first: "Same money as P-…" for the admins, "Counted twice" for the member (2.55.6)');

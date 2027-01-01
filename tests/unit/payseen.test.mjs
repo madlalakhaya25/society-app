@@ -28,19 +28,21 @@ const standIn = (f, own = '') => {
   fs.writeFileSync(path.join(dir, f), `${own}\n${[...names].filter((n) => n && !has.has(n)).map((n) => `export const ${n} = () => '';`).join('\n')}`);
 };
 standIn('backend.js', 'export const VERSION = "test"; export const admin = { onChange() {} }; export const db = {}; export const getDocs = async () => ({ docs: globalThis.PAYSEEN.docs.map((d) => ({ data: () => ({ ...d }) })) }); export const query = (x) => x;');
-standIn('popup.js', 'export const TWO_ADMIN = /a different admin must/i; export const undoPop = (m) => { globalThis.PAYSEEN.undo = m; };');
-standIn('app.js', 'import { payShow } from "./todo.js"; export const payHere = (a, how) => payShow(a, how); export const payEnd = () => payShow([]);');
+// The real one too, for its button (10b): without measuring where it goes, as this page has no layout.
+fs.writeFileSync(path.join(dir, 'popup_own.js'), fs.readFileSync(path.join(ADMIN, 'popup.js'), 'utf8').replace('down = true; watch(); place();', ''));
+standIn('popup.js', 'export const TWO_ADMIN = /a different admin must/i; export const undoPop = (m) => { globalThis.PAYSEEN.undo = m; }; export const dropAct = (id) => { globalThis.PAYSEEN.toasts[id - 1][2].gone = true; };');
+standIn('app.js', 'import { payShow } from "./todo.js"; export const payHere = (a, how) => payShow(a, how); export const payEnd = () => payShow([]); export const openPayment = (no) => { globalThis.PAYSEEN.opened = no; payShow([no]); };');
 standIn('shell.js', `import { S } from './state.js'; const T = globalThis.PAYSEEN;
   export const run = (name, data) => { T.runs.push([name, data]); const a = T.answers[name]; return new Promise((ok, no) => { Promise.resolve(typeof a === 'function' ? a(data) : a || {}).then(ok, no); }); };
   export const runBg = (name, data, ok) => { run(name, data).then(ok || (() => {}), () => {}); };
-  export const toast = (m, kind) => { T.toasts.push([String((m && m.message) || m), kind || '']); };
+  export const toast = (m, kind, o) => { T.toasts.push([String((m && m.message) || m), kind || '', o || {}]); return T.toasts.length; };
   export const slips = { bytes: async (f) => { if (T.bytes) await T.bytes(f); return f; }, picture: async () => '', shut() {} };
   export const sameSlipMsg = (no, r) => (r && r.same ? 'Same slip as ' + r.same : '');
   export const stillHere = () => () => true;
   export async function loadTodo() {
     if (S.inflight) await S.inflight.catch(() => {});
     if (T.reading) await T.reading();
-    S.todo = { payments: structuredClone(T.docs), approvals: structuredClone(T.approvals || []), requests: [], phone: [], codes: [], credits: [], copies: [], doubles: [] };
+    S.todo = { payments: structuredClone(T.docs), approvals: structuredClone(T.approvals || []), requests: structuredClone(T.requests || []), phone: [], codes: [], credits: [], copies: [], doubles: structuredClone(T.doubles || []) };
     for (const x of S.todo.payments) { const r = (S.slipReads || {})[x.no]; if (r && r.file === x.file) { x.read = r.read; x.autoTried = true; } }
     return S.todo;
   }`);
@@ -61,7 +63,7 @@ const said = () => T.toasts.map((t) => t[0]).join('\n');
 async function page(docs, { open = '', wide = false, hist = () => ({ warnings: [], payments: [], credits: [] }) } = {}) {
   await todo.flushUndo(); await S.inflight; await wait();
   wideNow = wide; doc.body.innerHTML = '<div id="app"></div>'; doc.activeElement = doc.body;
-  Object.assign(T, { docs, runs: [], toasts: [], undo: null, bytes: null, reading: null, approvals: [], read: async () => ({ amounts: [], dates: [], refs: [], times: [] }),
+  Object.assign(T, { docs, runs: [], toasts: [], undo: null, bytes: null, reading: null, approvals: [], doubles: [], requests: [], opened: '', read: async () => ({ amounts: [], dates: [], refs: [], times: [] }),
     answers: { adminPayHistory: (d) => (d.nos ? { counts: {}, lines: {} } : hist(d)), adminChecking: { mine: true, until: new Date(Date.now() + 6e5) } } });
   Object.assign(S, { me: { email: ME, name: 'Me', role: 'full' }, soc: { levy: 75 }, cur: 'todo', tab: 'payments', hist: {}, payWarn: {}, slipReads: {}, paySeen: null, inflight: null, mine: {}, was: null, payOpen: [], payOrder: [], admins: null });
   $('app').innerHTML = '<section class="pays"><div id="payhead"></div><div id="todolist"></div><div id="todopost"></div></section>';
@@ -181,6 +183,7 @@ test('4. the amount changed meanwhile: nothing is confirmed, the page says so an
   assert.match(said(), /The amount of P-0001 changed to R150\. Look at it again\./); assert.match(slide().textContent, /Slide to Confirm R150/);
   // Read again by itself, with nobody busy on the page: the new amount and the new note are on the screen.
   await page([P('P-0001')], { open: 'P-0001' }); T.docs = [P('P-0001', 300, { proofRead: null })]; for (let n = 0; n < 2; n += 1) await every();
+  await wait(5); // its history is read again for the new amount
   assert.match(slide().textContent, /R300/);
   T.docs = [P('P-0001', 300, { proofRead: null, checks: 'Paid by somebody else' })]; for (let n = 0; n < 2; n += 1) await every();
   assert.match(one('.pwall').textContent, /Paid by somebody else/);
@@ -308,4 +311,122 @@ test('the page\'s buttons: each goes by the number on its card, none by a place 
   const app = fs.readFileSync(`${ADMIN}/app.js`, 'utf8'), at0 = app.indexOf('if (d.payno) return payOn'), part = app.slice(at0, app.indexOf('if (d.pproof) {', at0));
   assert.ok(!/payments\[/.test(part), 'no payment is taken by its place');
   for (const k of ['pay', 'takeover', 'superpay', 'bosspay', 'robotask', 'histall', 'histload', 'histgo', 'paykind', 'readproof', 'fixamt', 'addproof', 'sel']) assert.match(part, new RegExp(`if \\(d\\.${k} != null[^\\n]*(\\n[^\\n]*)?payAt\\(t`), k);
+});
+
+/* ---------- the second review (2.126.0): what an admin sees when something changes while they look ---------- */
+
+test('8. a history that never answers is not waited for: after 15 seconds it was not read, with Try Again and the slide; a late answer still counts', async () => {
+  const real = globalThis.setTimeout, late = []; globalThis.setTimeout = (f, ms, ...a) => { if (ms === items.HIST_LATE) { late.push(f); return 0; } return real(f, ms, ...a); };
+  try {
+    const [slow, go] = later(); let first = true;
+    await page([P('P-0001')], { open: 'P-0001', hist: async () => { if (first) { first = false; await slow; return { warnings: [{ text: 'Same slip as P-0009' }], payments: [], credits: [] }; } return new Promise(() => {}); } });
+    assert.strictEqual(items.HIST_LATE, 15e3); assert.strictEqual(late.length, 1); assert.ok(!slide());
+    late[0](); await wait(5);
+    assert.match(one('.pwall').textContent, /could not be read.*Try Again/); assert.ok(slide(), 'never stuck');
+    // Asked again, and the first one answers now: that is an answer. Then the second one giving up changes nothing.
+    items.loadHist('P-0001', { force: true }); await wait(2); assert.ok(!slide()); go(); await wait(5);
+    assert.match(one('.pwall').textContent, /Same slip as P-0009/); assert.ok(slide());
+    late[1](); await wait(5); assert.ok(!/could not be read/.test(one('.pwall').textContent));
+  } finally { globalThis.setTimeout = real; }
+});
+
+test('8b. the amount changed: the history and the count of warnings for the old amount are gone, also an answer still on its way', async () => {
+  const shell = await at('shell.js'); let text = 'Same amount as P-0009';
+  await page([P('P-0001')], { open: 'P-0001', hist: () => ({ warnings: text ? [{ text }] : [], payments: [], credits: [] }) });
+  assert.match(one('.pwall').textContent, /Same amount as P-0009/);
+  const [slow, go] = later(); T.answers.adminPayHistory = async (d) => { if (d.nos) return { counts: {}, lines: {} }; await slow; return { warnings: [], payments: [], credits: [] }; };
+  T.docs = [P('P-0001', 300, { proofRead: null })]; await shell.loadTodo(); todo.renderTodo(); await wait(2);
+  assert.ok(!/Same amount as P-0009/.test($('todolist').textContent)); assert.ok(!('P-0001' in S.payWarn)); assert.match($('pw0').textContent, /Checking its payment history/); assert.ok(!slide());
+  // It changes once more while that one is asked: the answer for R300 is not kept for R450.
+  T.docs = [P('P-0001', 450, { proofRead: null })]; await shell.loadTodo(); go(); await wait(2); assert.ok(!(S.hist['P-0001'] || {}).data);
+  todo.renderTodo(); await wait(5); assert.ok(slide()); assert.strictEqual(slide().dataset.amt, '450');
+});
+
+test('8c. a history that could not be read again: one sentence, with the warnings from before, never a count beside it', async () => {
+  let bad = false; const hist = () => { if (bad) throw new Error('no answer'); return { warnings: [{ text: 'Same slip as P-0009' }, { text: 'R75 confirmed 2 days before' }], payments: [], credits: [] }; };
+  await page([P('P-0001')], { open: 'P-0001', hist }); bad = true; await items.loadHist('P-0001', { force: true });
+  const box = one('.pwall').textContent;
+  assert.match(box, /Its payment history could not be read again\. These warnings are from before\. Try Again.*Same slip as P-0009.*R75 confirmed 2 days before/); assert.ok(!/2 warnings/.test(box));
+  // Twice: the warnings are still there. While it is asked: they stand there without the sentence.
+  await items.loadHist('P-0001', { force: true }); assert.match(one('.pwall').textContent, /Same slip as P-0009/);
+  // Only their number is known (the list counted them): one sentence too.
+  const say = (o) => pc.reasonsOf(S.todo.payments[0], { ...todo.ctxOf(S.todo.payments[0]), ...o }).filter((r) => /^hist/.test(r.key));
+  const two = say({ hist: { error: 'x' }, warns: 2 }); assert.strictEqual(two.length, 1); assert.match([two[0].say].flat().join(' '), /Its payment history has 2 warnings, but it could not be read now, so what they say is not here\./);
+  assert.match([say({ hist: { error: 'x', before: [{ text: 'A' }] }, warns: 1 })[0].say].flat()[0], /This warning is from before/);
+});
+
+const D = (a, b, sa = 'confirmed', sb = 'to-check', amount = 75) => ({ key: `${a}+${b}`, bp: 'BP-0042', member: 'Made Up', sameFile: true, kinds: ['double'], stops: [],
+  a: { no: a, amount, paidOn: '2026-11-25', items: ['L-0001'], by: 'B', status: sa, at: 1764000000000, file: '' }, b: { no: b, amount, paidOn: '2026-11-25', items: ['L-0001'], by: 'C', status: sb, at: 1764000060000, file: '' } });
+async function doubles(list) { await page([]); S.tab = 'doubles'; S.brief = {}; S.extra = null; T.doubles = list; await (await at('shell.js')).loadTodo(); todo.renderTodo(); await wait(2); }
+
+test('9. Possible Doubles: a button acts on the two payments it was drawn for; another pair in its place is never undone, rejected or kept', async () => {
+  const wrong = () => T.runs.filter(([n]) => /^admin(Undo|Decide|Double)/.test(n)), shell = await at('shell.js');
+  await doubles([D('P-0001', 'P-0002'), D('P-0003', 'P-0004')]);
+  const first = (k) => { const d = one(`[data-${k}]`).dataset; return { [k]: d[k], amt: d.amt }; };
+  const btn = first('dreject'), undo = first('dundo'), keep = first('dkeep');
+  assert.deepStrictEqual([btn.dreject, btn.amt, undo.dundo, keep.dkeep], ['P-0002:P-0001', '75', 'P-0001:P-0002', 'P-0001:P-0002']);
+  // Another admin decided that pair and a new one came: the same number, and the new one stands first.
+  T.doubles = [D('P-0005', 'P-0006'), D('P-0003', 'P-0004')]; await shell.loadTodo();
+  await items.dblReject(...btn.dreject.split(':'), btn.amt); await items.dblUndo(...undo.dundo.split(':'), undo.amt); await items.dblKeep(...keep.dkeep.split(':'), keep.amt);
+  assert.deepStrictEqual(wrong(), []); assert.ok(!$('ask'));
+  assert.strictEqual(said().split('P-0001').length, 4, 'said each time'); assert.match(said(), /Not saved: P-0002 and P-0001 are not waiting here any more\./);
+  assert.strictEqual(first('dreject').dreject, 'P-0006:P-0005', 'and drawn again');
+  // The amount, or what happened to it, is another: not that either.
+  T.toasts = []; await items.dblReject('P-0006', 'P-0005', '90'); await items.dblUndo('P-0006', 'P-0005', '75'); assert.match(said(), /changed to R75/); assert.match(said(), /P-0006 was dealt with meanwhile/); assert.deepStrictEqual(wrong(), []);
+  // It goes while the question is open.
+  const asked = items.dblReject('P-0006', 'P-0005', '75'); await wait(2); T.doubles = [D('P-0007', 'P-0008')]; await shell.loadTodo();
+  $('ask-w').value = 'double'; $('ask-ok').click(); await asked; assert.deepStrictEqual(wrong(), []);
+  // And the pair that is there is the one that is rejected.
+  const good = items.dblReject('P-0008', 'P-0007', '75'); await wait(2); $('ask-w').value = 'double'; $('ask-ok').click(); await good;
+  assert.deepStrictEqual(wrong().map(([n, d]) => [n, d.no, d.sawAmount]), [['adminDecidePayment', 'P-0008', 75]]);
+});
+
+test('9b. the same number of items, but other ones: the page is drawn again by itself, and until then a button that goes by its place does nothing', async () => {
+  await doubles([D('P-0001', 'P-0002')]); T.doubles = [D('P-0005', 'P-0006')];
+  doc.activeElement = doc.body; for (let n = 0; n < 2; n += 1) await every();
+  assert.strictEqual(one('[data-dreject]').dataset.dreject, 'P-0006:P-0005');
+  await page([]); S.tab = 'approvals'; S.brief = {};
+  const change = (id, bp) => ({ id, bp, member: 'Made Up', kind: 'add', person: { name: 'New Person', relationship: 'child', role: 'dependant' }, keyedBy: 'B', submittedAt: '2026-12-01T08:00:00Z' });
+  T.approvals = [change('a1', 'BP-0001')]; const shell = await at('shell.js'); await shell.loadTodo(); todo.renderTodo(); assert.strictEqual(todo.listMoved(), false);
+  T.approvals = [change('a2', 'BP-0002')]; await shell.loadTodo(); doc.activeElement = doc.body; press('c'); await wait(5);
+  assert.deepStrictEqual(T.runs.filter(([n]) => n === 'adminDecideApproval'), []); assert.match(said(), /Not saved: this list changed while you were looking/); assert.strictEqual(todo.listMoved(), false, 'drawn again');
+  // What the page remembers is its own: S.drawn is the way between pages (shell.js, app.js: Back and a refresh), and drawing a list leaves it alone.
+  S.drawn = 7; todo.renderTodo(); assert.strictEqual(S.drawn, 7);
+  // Every button of To do that goes by a place is behind it.
+  const app = fs.readFileSync(`${ADMIN}/app.js`, 'utf8'), places = /const PLACES = \[([\s\S]*?)\];/.exec(app)[1];
+  const by = [...new Set([...app.slice(app.indexOf('const PLACES')).matchAll(/Number\(d\.(\w+)\)/g)].map((m) => m[1]))].filter((k) => !['got', 'ppart', 'sel', 'fixamt', 'addproof'].includes(k));
+  for (const k of [...by, 'pp', 'pap', 'ppd', 'pcallrec', 'pstop', 'pfinish', 'pfinal', 'bletter', 'pbank', 'ppot', 'pboost', 'pback']) assert.ok(places.includes(`'${k}'`), k);
+});
+
+test('10. a confirm refused after the page moved on: its message has a button that opens that payment, as long as it waits', async () => {
+  for (const wide of [false, true]) {
+    await page([P('P-0001'), P('P-0002', 150)], { open: 'P-0001', wide });
+    T.answers.adminDecidePayment = () => { throw new Error('P-0001 was changed by another admin. Look at it again.'); };
+    slide().focus(); press('Enter'); await wait(5); todo.flushUndo(); await S.inflight; await wait(5);
+    const [words, , { act, gone }] = T.toasts.at(-1); assert.match(words, /P-0001 was changed/); assert.strictEqual(act.label, 'Open P-0001'); assert.ok(!gone);
+    if (!wide) { assert.strictEqual(shownNo(), 'P-0002'); } act.fn(); await wait(5); assert.strictEqual(shownNo(), 'P-0001');
+    assert.strictEqual(T.opened, wide ? '' : 'P-0001');
+    // It was decided by somebody else: nothing to open, and the button goes.
+    T.docs = [P('P-0001'), P('P-0002', 150)]; slide().focus(); press('Enter'); await wait(5); T.docs = [P('P-0002', 150)]; todo.flushUndo(); await S.inflight; await wait(5);
+    const last = T.toasts.at(-1); assert.strictEqual(last[2].gone, true); T.toasts = []; last[2].act.fn(); await wait(2); assert.strictEqual(said(), 'P-0001 is not waiting any more.'); assert.notStrictEqual(shownNo(), 'P-0001');
+  }
+});
+
+test('10b. the message itself: the button stands on it, closes it and opens; taken away, the words stay', async () => {
+  const pop = await at('popup_own.js'); let opened = 0; await page([]);
+  const act = { label: 'Open P-0001', fn: () => { opened += 1; } };
+  pop.toast('Not saved\nP-0001 changed.', 'problem', { act }); await wait(2);
+  assert.strictEqual(one('.popact').textContent, 'Open P-0001'); one('.popact').click(); assert.strictEqual(opened, 1); await wait(2); assert.ok(!one('.popact'));
+  const id = pop.toast('Not saved\nP-0001 changed again.', 'problem', { act }); await wait(2); pop.dropAct(id); await wait(2);
+  assert.ok(!one('.popact')); assert.match(doc.body.textContent, /P-0001 changed again/); pop.clearPops();
+});
+
+test('10c. the way to that payment (app.js openPayment, a stand-in above): on a phone in the place of the open one, or a step from the list; from another page through the menu', () => {
+  const app = fs.readFileSync(`${ADMIN}/app.js`, 'utf8'), a = app.indexOf('export function openPayment'), src = app.slice(a, app.indexOf('\n}', a) + 2).replace('export ', '');
+  const did = [], go = (k) => (...v) => { did.push([k, ...v]); };
+  const way = (st, one, list = true) => { did.length = 0; new Function('S', '$', 'openPay', 'payHere', 'payOn', 'pushNav', 'navTo', `${src}; openPayment('P-0001');`)(st, () => list, () => one, go('here'), go('on'), go('push'), go('nav')); return did.map((d) => d[0]).join(); };
+  const on = { cur: 'todo', tab: 'payments', payOpen: ['P-0002'] };
+  assert.strictEqual(way(on, ['P-0001']), 'here'); assert.deepStrictEqual(did[0][1], ['P-0001']); assert.strictEqual(way({ ...on, payOpen: [] }, ['P-0001']), 'on');
+  assert.strictEqual(way({ ...on, cur: 'find' }, ['P-0001'], false), 'push,nav'); assert.deepStrictEqual(did[1], ['nav', 'todo', 'payments', ['P-0001']]); assert.strictEqual(way(on, []), 'push,nav');
+  for (const k of ['openPay', 'payHere', 'payOn', 'pushNav', 'navTo']) assert.match(app, new RegExp(`function ${k}\\(|import \\{[^}]*\\b${k}\\b`), k);
 });

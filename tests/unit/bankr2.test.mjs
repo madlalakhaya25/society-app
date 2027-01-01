@@ -327,7 +327,7 @@ test('the doubles page: a pair with two bank lines shows why, with no Undo, and 
   const { dblCard } = await import('../../web/admin/doubles.js');
   const side = (no) => ({ no, bp: 'BP-0103', amount: 75, paidOn: '2026-11-29', items: ['L-0007'], by: 'the member', status: 'confirmed', at: Date.parse('2026-11-29T09:10Z') });
   const x = { key: 'P-0431+P-0433', bp: 'BP-0103', member: 'Made Up', a: side('P-0431'), b: side('P-0433'), kinds: ['double'], stops: [] };
-  assert.match(dblCard(x, 0), /data-dundo="0:a"/, 'without two lines: Undo as before');
+  assert.match(dblCard(x, 0), /data-dundo="P-\d+:P-\d+"/, 'without two lines: Undo as before');
   const html = dblCard({ ...x, twoLines: 'P-0431 and P-0433 each have their own bank line (R75.00 on 2026-11-29 and R75.00 on 2026-11-29). They are two real payments, not the same money.' }, 0);
   assert.doesNotMatch(html, /data-dundo/);
   assert.match(html, /Not undone as a copy\./); // why (each its own bank line) is said once, in the box above the two (2.97.0)

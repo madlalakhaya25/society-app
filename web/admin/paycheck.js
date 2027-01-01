@@ -92,9 +92,11 @@ export function reasonsOf(x, ctx = {}) {
   if (x.checks) add('checks', firstNote(x.checks), String(x.checks));
   if (ctx.kindAsk) own('kind', 'cash deposit or EFT?');
   if (x.seenOnStatement && x.seenOnStatement.robot && !(x.seenOnStatement.ok && x.seenOnStatement.ok.by)) own('seen', 'nobody checked Claude\'s bank match');
-  const h = ctx.hist, known = h && !h.error ? (h.warnings || []).map((w) => w.text) : null, n = known ? known.length : ctx.warns;
-  if (n > 0) add('hist', `${n} ${n === 1 ? 'warning' : 'warnings'} in its history`, known || [], known ? {} : { count: n });
-  if (h && h.error) add('histbad', 'its history could not be read', 'Its payment history could not be read, so any warning in it is not here.', { again: true });
+  const h = ctx.hist, bad = !!(h && h.error), list = h && (bad ? h.before : h.warnings || []), known = list && list.map((w) => w.text), n = known ? known.length : ctx.warns, some = `${n} ${n === 1 ? 'warning' : 'warnings'}`;
+  if (n > 0 && !bad) add('hist', `${some} in its history`, known || [], known ? {} : { count: n });
+  // Not read (again): one sentence that says so and what is known from before, never "2 warnings" and "could not be read" one under the other.
+  if (bad) add('histbad', n > 0 ? `${some} in its history` : 'its history could not be read', n > 0 && known ? [`Its payment history could not be read again. ${n === 1 ? 'This warning is' : 'These warnings are'} from before.`, ...known]
+    : n > 0 ? `Its payment history has ${some}, but it could not be read now, so what ${n === 1 ? 'it says is' : 'they say is'} not here.` : 'Its payment history could not be read, so any warning in it is not here.', { again: true });
   if (ctx.nobody) own('nobody', 'no admin may confirm it now');
   if (x.read && x.read.error && !f && !x.robotRead) own('unread', 'slip could not be read');
   if (a.state === 'none') own('none', 'no amount found on the slip');

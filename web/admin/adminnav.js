@@ -185,6 +185,18 @@ export const noChoice = (rows) => rows.filter((r) => r.kind === 'silent' && !r.t
 /** The groups only full admins (money) see. */
 export const FIN_LISTS = TODO_ROWS.filter((r) => r[3]).map((r) => r[0]);
 
+/**
+ * 2.126.0: what the open list of To do shows, in its order, as one text. Its buttons go by the place in the list, so when this is another
+ * after the lists were read again, the page is drawn again, and until then no button decides anything (todo.js listMoved). Before, only the
+ * number of items was compared: one gone and one new was the same number. Payments to check go by their own numbers.
+ */
+export function listMark(tab, todo, extra) {
+  const t = todo || {}, e = extra || {}, pay = (p) => `${p.no} ${p.amount} ${p.status}`;
+  const req = (t.requests || []).map((x) => [x.no, x.status, (x.payout || {}).version || 0, (x.payout || {}).amount || 0]);
+  const of = { payments: [], topay: [req, (t.fixes || []).map((x) => x.no)], requests: [req, (t.phone || []).map((x) => x.no)],
+    doubles: [(t.doubles || []).map((d) => [pay(d.a), pay(d.b)]), ((e.alerts || {}).same || []).map((x) => [x.a, x.b]), ((e.dups || {}).twice || []).map((x) => x.key || x.bp)] };
+  return JSON.stringify([tab || '', of[tab] || (t[tab] || []).map((x) => x.id || x.no || x.bp)]);
+}
 /** An open support request (to check): pending or disputed. A name hold is one too. Approved, paid and rejected are not. */
 const openRequest = (x) => !!x && (!x.status || ['pending', 'disputed'].includes(x.status));
 /** 2.50.0: approved, and its contribution waits its turn (one contribution at a time): nothing to pay the family from yet. */

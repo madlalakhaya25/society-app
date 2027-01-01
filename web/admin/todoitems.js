@@ -59,18 +59,33 @@ export function dblList(list) {
     ${done.length ? `<details class="card fold"><summary><h2>Done (${done.length})</h2></summary>${done.map(row).join('')}</details>` : ''}`;
 }
 /**
+ * The pair a button was drawn for, by its two payment numbers, never by its place in the list (2.126.0: when another admin decided one pair
+ * and a new one came in the same minute, a tap acted on the pair that stood there now). no: the payment the button is about, otherNo: the
+ * other one; amt: the amount on the card; status: what the button needs it to be. Looked up again after every question. Gone or different:
+ * the page is drawn again, says why, and the answer is null.
+ */
+function pairAsSeen(no, otherNo, amt, status = '') {
+  const x = ((S.todo || {}).doubles || []).find((d) => (d.a.no === no && d.b.no === otherNo) || (d.b.no === no && d.a.no === otherNo));
+  const p = x && (x.a.no === no ? x.a : x.b), other = x && (p === x.a ? x.b : x.a);
+  if (p && sameAmount(amt, p.amount) && (!status || p.status === status)) return { x, p, other };
+  toast(!p ? pairGone(no, otherNo) : sameAmount(amt, p.amount) ? `${no} was dealt with meanwhile. Look at it again.` : changedWords(no, p.amount), 'problem'); renderTodo();
+  return null;
+}
+export const pairGone = (a, b) => `Not saved: ${a} and ${b} are not waiting here any more.`;
+/**
  * Undo one payment of a pair: the server says what changes first, then the admin gives the reason and, if they like, a screenshot.
  * "Undo it" undoes it as the double of the other payment. "Undo and check it again" (2.15.0) undoes it and sends it back to
  * Payments to check (for example to correct its amount): it is then not the double, so the pair stays on this list until decided.
  */
-export async function dblUndo(i, side) {
-  const x = (S.todo.doubles || [])[i]; if (!x) return;
-  const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
+export async function dblUndo(no, otherNo, amt) {
+  const seen = pairAsSeen(no, otherNo, amt, 'confirmed'); if (!seen) return;
+  const { x, p, other } = seen;
   let r; try { r = await run('adminUndoPayment', { no: p.no, dryRun: true }, 'Checking…'); } catch (e) { return toast(e); }
   // 2.22.3: while the other one is still waiting, the question repeats the card's warning (reject that one instead).
   const got = await askUndo(p.no, r, { reason: sameMoney(other.no), pair: other.no, warn: undoWarnFor(p, other) }); if (!got) return;
   let file = null;
   if (got.file) { try { file = await fileForUpload(got.file); } catch (e) { return toast(e); } }
+  if (!pairAsSeen(no, otherNo, amt, 'confirmed')) return;
   run('adminUndoPayment', { no: p.no, reason: got.reason, ...(got.again ? { again: true } : { pair: other.no, memberWhy: got.memberWhy }), file }, 'Undoing…').then((res) => {
     if (!sentToSecond(res)) toast(`${undoneWhere(p.no, res)}${res.owes && res.owes.length ? ` · ${x.bp} owes ${res.owes.join(', ')} again` : ''}`, 'done');
     return loadTodo().then(renderTodo);
@@ -82,12 +97,11 @@ export async function dblUndo(i, side) {
  * the activity log). The pair then leaves the list, and the other payment can be confirmed. 2.55.6: and the reason the member
  * reads (askReject), already on "Counted twice".
  */
-export async function dblReject(i, side) {
-  const x = (S.todo.doubles || [])[i]; if (!x) return;
-  const p = x[side], other = x[side === 'a' ? 'b' : 'a'];
-  if (!p || p.status !== 'to-check') return;
+export async function dblReject(no, otherNo, amt) {
+  const seen = pairAsSeen(no, otherNo, amt, 'to-check'); if (!seen) return;
+  const { p, other } = seen;
   const got = await askReject(p.no, { text: rejectText(p, other), note: sameMoney(other.no), key: 'double' });
-  if (!got) return;
+  if (!got || !pairAsSeen(no, otherNo, amt, 'to-check')) return;
   if (got.withdraw) return withdrawSend(p, got.withdraw).then((ok) => ok && loadTodo().then(renderTodo)); // 2.93.0: recorded by mistake
   run('adminDecidePayment', { no: p.no, decision: 'rejected', sawAmount: Number(p.amount), ...got }, 'Rejecting…').then(() => {
     toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'done');
@@ -96,7 +110,7 @@ export async function dblReject(i, side) {
 }
 /** 2.102.0: "Same payment: link the slip to P-0101" (a pair's card, and the slip's card in Payments to check). from, to: payment numbers. */
 export async function dblLink(from, to) {
-  const x = (S.todo.doubles || []).find((d) => d.link && d.link.from === from && d.link.to === to); if (!x) return;
+  const x = (S.todo.doubles || []).find((d) => d.link && d.link.from === from && d.link.to === to); if (!x) { toast(pairGone(from, to), 'problem'); return renderTodo(); }
   if (!(await askSure(`Is ${from} the same payment as ${to}? ${linkText(from, to, x.bp)}`, `Yes, link the slip to ${to}`))) return;
   run('adminLinkSlip', { no: from, to }, 'Linking…').then(() => {
     toast(`Slip linked to ${to}. ${from} is closed.`, 'done');
@@ -210,12 +224,13 @@ export function dblProof(key) {
   };
   inp.click();
 }
-export async function dblKeep(i) {
-  const x = (S.todo.doubles || [])[i]; if (!x) return;
+export async function dblKeep(no, otherNo, amt) {
+  const seen = pairAsSeen(no, otherNo, amt); if (!seen) return;
+  const { x } = seen;
   // Paid ahead within 3 days of about the same amount: why, and the bank line of the second payment, are needed (the server checks).
   const got = x.line ? await askReasonLine(`${x.a.no} and ${x.b.no} are both real?`)
     : await askText(`${x.a.no} and ${x.b.no} are both real?`, { label: 'Why (if you like)', reasons: 'bothReal', ok: 'Both are real', required: false }).then((note) => (note == null ? null : { note }));
-  if (got == null) return;
+  if (got == null || !pairAsSeen(no, otherNo, amt)) return;
   run('adminDoubleKeep', { a: x.a.no, b: x.b.no, ...got }, 'Saving…').then(() => { toast('Kept both', 'done'); return loadTodo().then(renderTodo); }, (e) => toast(e));
 }
 /** Why both are real, and the bank statement line of the second payment. Resolves to { note, line } or null. */
@@ -274,7 +289,7 @@ function payWarn(x) {
   const i = ((S.todo || {}).payments || []).indexOf(x), again = `<button class="link inl" type="button" data-histload="${i}">Try Again</button>`;
   const list = reasonsOf(x, ctxOf(x)), wait = histState(x) === 'wait';
   const lines = list.flatMap((r) => (r.double ? [((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open Its Proof</button>` : ''}`)(r.double)]
-    : r.count ? [`${histPointer(r.count, i)} in its payment history.`] : r.again ? (wait ? [] : [`${esc(r.say[0])} ${again}`]) : r.say.map(esc)));
+    : r.count ? [`${histPointer(r.count, i)} in its payment history.`] : r.say.map((t, k) => (r.again && !k ? `${esc(t)} ${again}` : esc(t)))));
   return (lines.length ? `<div class="msg warn pwall"><p><b>${list.some((r) => r.key === 'amount') ? 'The amounts are not the same' : 'Look before you confirm'}</b></p>${lines.map((l) => `<p>${l.endsWith('</button>') ? l : dot(l)}</p>`).join('')}</div>` : '')
     + (wait ? `<p class="muted pwait" role="status">${HIST_WAIT}</p>` : '');
 }
@@ -443,17 +458,31 @@ const HIST_MS = 2 * 60e3;
 export async function loadHist(no, { all = false, force = false } = {}) {
   const x = payNow(no); if (!x) return;
   S.hist = S.hist || {};
-  const had = S.hist[x.no];
+  const had = S.hist[no];
   if (had && had.data && !force && !had.data.error && (!all || had.all) && Date.now() - had.at < HIST_MS) return paintHist(no);
   if (had && had.busy) return;
-  S.hist[x.no] = { ...(had || { data: null }), busy: true, at: Date.now() };
+  const n = ++asked, amount = x.amount;
+  S.hist[no] = { ...(had || { data: null }), busy: true, n, at: Date.now() };
   if (!had || !had.data || had.data.error) paintWarn(x); // "Checking its payment history…", also after Try Again
-  let data;
-  try { data = await run('adminPayHistory', { no: x.no, ...(all ? { all: true } : {}) }, false); } catch (e) { data = { error: `Could not read the history: ${e.message}` }; }
-  S.hist[x.no] = { data, all, at: Date.now() };
-  if (!data.error) (S.payWarn = S.payWarn || {})[x.no] = (data.warnings || []).length;
-  paintHist(no);
+  /** Keep an answer: never one from before the amount changed, and a failure never over an answer that came in the meantime. */
+  const keep = (data) => {
+    const now = payNow(no), cur = (S.hist || {})[no] || {}, good = cur.data && !cur.data.error;
+    if (!now || !sameAmount(amount, now.amount) || (data.error ? cur.n !== n || !cur.busy : good && n < cur.n)) return;
+    // What was known before a failure stays known: its warnings are still shown (paycheck.js reasonsOf).
+    if (data.error && cur.data) data.before = cur.data.error ? cur.data.before : cur.data.warnings || [];
+    S.hist[no] = { data, all, n: Math.max(n, cur.n || 0), at: Date.now() };
+    if (!data.error) (S.payWarn = S.payWarn || {})[no] = (data.warnings || []).length;
+    paintHist(no);
+  };
+  // No answer at all (a phone that lost its signal): not read, with Try Again, so nobody waits for ever. A late answer still takes its place.
+  const late = setTimeout(() => keep({ error: 'Could not read the history: no answer yet.' }), HIST_LATE);
+  try { keep(await run('adminPayHistory', { no, ...(all ? { all: true } : {}) }, false)); } catch (e) { keep({ error: `Could not read the history: ${e.message}` }); } finally { clearTimeout(late); }
 }
+let asked = 0; // the history calls, counted: which one was asked last
+/** How long a payment history may take before it counts as not read. */
+export const HIST_LATE = 15e3;
+/** The amount of a payment changed (todo.js renderPays): its history and its count of warnings were worked out for the old one, so both go. */
+export function forgetHist(no) { if (S.hist) delete S.hist[no]; if (S.payWarn) delete S.payWarn[no]; }
 /** Draw a payment's history, its warnings on the payment and its line under Payment History again: only where that payment is on the screen. */
 export function paintHist(no) {
   const x = payNow(no); if (!x) return;
@@ -472,10 +501,12 @@ export async function loadPayWarns() {
   const nos = list.map((x) => x.no).filter((n) => !(n in (S.payWarn || {})) || Date.now() - countsAt > HIST_MS);
   if (!nos.length || !full()) return;
   countsAt = Date.now();
+  const was = new Map(list.map((x) => [x.no, x.amount]));
   try {
     const r = await run('adminPayHistory', { nos: nos.slice(0, 60) }, false);
-    S.payWarn = { ...(S.payWarn || {}), ...((r && r.counts) || {}) };
-    for (const x of list) { const h = (S.hist || {})[x.no]; if (h && h.data && !h.data.error) S.payWarn[x.no] = (h.data.warnings || []).length; }
+    // Not for one whose amount changed while it was counted: it is counted again with the next reading.
+    S.payWarn = { ...(S.payWarn || {}), ...Object.fromEntries(Object.entries((r && r.counts) || {}).filter(([no]) => { const x = payNow(no); return !x || sameAmount(was.get(no), x.amount); })) };
+    for (const x of S.todo.payments || []) { const h = (S.hist || {})[x.no]; if (h && h.data && !h.data.error) S.payWarn[x.no] = (h.data.warnings || []).length; }
   } catch (e) { countsAt = 0; return; }
   for (const x of S.todo.payments || []) if (drawn(x.no)) paintWarn(x);
   countsShown();
@@ -811,13 +842,15 @@ export async function loadThumbs() {
  * A credit change asked before 2.34.0, still waiting (adminCreditDecide). 2.34.0 (the owner's trim of 19 Dec 2026): any full admin
  * confirms it with one tap, the one who asked included; new credit changes are made at once by one full admin (members.js).
  */
-export function creditCard(x, i) {
+export function creditCard(x) {
   return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Change', `${x.amount < 0 ? 'Take off' : 'Add'} ${R(Math.abs(x.amount))}`], ['Why', x.reason], ...(x.ref ? [['Payment', x.ref]] : []), ['Asked by', `${x.recordedBy} · ${fmtWhen(x.at)}`]])}
     <p class="muted">Asked before this update. One full admin is enough now: check it, then confirm.</p>
-    <button class="btn" type="button" data-credit="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${i}" data-ok="0">Reject</button></div>`;
+    <button class="btn" type="button" data-credit="${esc(x.no)}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-credit="${esc(x.no)}" data-ok="0">Reject</button></div>`;
 }
-export async function decideCredit(i, ok) {
-  const x = S.todo.credits[i]; if (!x) return;
+/** One of a list of To do by its own number (2.126.0), never by its place: the list is read again behind the page. Gone: said, and drawn again. */
+function byNo(list, no) { const x = (S.todo[list] || []).find((y) => y.no === no); if (!x) { toast(goneWords(no), 'problem'); renderTodo(); } return x; }
+export async function decideCredit(no, ok) {
+  const x = byNo('credits', no); if (!x) return;
   const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCredit', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCreditDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
@@ -826,23 +859,23 @@ export async function decideCredit(i, ok) {
   }, (e) => toast(e));
 }
 /** Approve (or Run again) on a fix. 2.103.0: one that makes a payment confirmed again (a restore) follows "Who confirms payments": the sentence. */
-const approveBtn = (x, i, words) => { const off = confirmFixBlock(S.soc, S.me, x.kind); return off ? `<p class="msg infonote">${esc(off)} This would make a payment confirmed again.</p>` : `<button class="btn" type="button" data-fix="${i}" data-ok="1">${words}</button>`; };
+const approveBtn = (x, words) => { const off = confirmFixBlock(S.soc, S.me, x.kind); return off ? `<p class="msg infonote">${esc(off)} This would make a payment confirmed again.</p>` : `<button class="btn" type="button" data-fix="${esc(x.no)}" data-ok="1">${words}</button>`; };
 /** 2.89.0: on a cellphone change or a fix this super admin asked for and may confirm alone now. */
 const ALONE_ASK = '<p class="muted">You asked for this. You may confirm it alone: "Super admin confirms alone" is on. It is kept in the log.</p>';
 /**
  * 2.29.0: a new cellphone number (the member's own or the next of kin's), asked by one admin, waiting for a different full admin
  * (adminCellDecide). Once confirmed, a WhatsApp message for the OLD number, so the member hears about it if they did not ask.
  */
-export function cellCard(x, i) {
+export function cellCard(x) {
   const whose = x.who === 'main' ? 'Member\'s own number' : `Next of kin ${x.person || ''}`.trim();
   if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Changed. Tell the old number, in case the member did not ask for this.' : 'Rejected. Nothing was changed.'}</p>${x.wa ? `<a class="btn wa" href="${esc(x.wa)}" target="_blank" rel="noopener">WhatsApp the old number</a>` : ''}</div>`;
   const me = String(S.me.email || '').toLowerCase(), mine = asksOther(x, me, aloneNow()), own = !mine && asksOther(x, me); // 2.89.0: own: they asked, and confirm it alone
   return `<div class="card"><h2 style="margin-top:0">${esc(x.bp)} · ${esc(x.member || '')}</h2>${kv([['Whose', whose], ['From', x.from || 'none'], ['To', x.to], ['Asked by', `${x.askedBy} · ${fmtWhen(x.at)}`]])}
     <p class="muted">The cellphone number is used to sign in, so check with the member (phone the old number if you can) before you confirm.</p>
-    ${own ? ALONE_ASK : ''}${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${i}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${own ? ALONE_ASK : ''}${mine ? '<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different full admin must confirm it.</p>' : `<button class="btn" type="button" data-cell="${esc(x.no)}" data-ok="1">Confirm</button><button class="btn alt" type="button" data-cell="${esc(x.no)}" data-ok="0">Reject</button>`}</div>`;
 }
-export async function decideCell(i, ok) {
-  const x = S.todo.cells[i]; if (!x || x.done) return;
+export async function decideCell(no, ok) {
+  const x = byNo('cells', no); if (!x || x.done) return;
   const note = ok ? '' : await askText('Reject this?', { label: 'Why? (kept in the log)', reasons: 'notCell', ok: 'Reject', danger: true });
   if (note == null) return;
   run('adminCellDecide', { no: x.no, decision: ok ? 'confirmed' : 'rejected', note }, 'Saving…').then((r) => {
@@ -856,7 +889,7 @@ export async function decideCell(i, ok) {
  * asked before 2.34.0 (Claude's copies, a paid date, a proof, marking a member as left, closing with removals) any full admin
  * approves, the one who asked included. The card shows what it does in numbers (the summary), why, and who asked.
  */
-export function fixCard(x, i) {
+export function fixCard(x) {
   // 2.38.0: after the missing "Used for" line repair, offer to run the money check now (usedline.js runCheckBtn). 2.41.0: and after
   // money out is booked from the bank statement.
   if (x.done) return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2><p class="msg ok">${x.done === 'confirmed' ? 'Approved and done.' : 'Rejected. Nothing was changed.'}</p>${x.doneNote ? `<p class="muted">${esc(x.doneNote)}</p>` : ''}${x.done === 'confirmed' && ['usedLine', 'bankRepair', 'bookOut'].includes(x.kind) ? runCheckBtn() : ''}</div>`;
@@ -864,30 +897,30 @@ export function fixCard(x, i) {
   const me = String(S.me.email || '').toLowerCase(), mine = two && asksOther(x, me, aloneNow(), true), own = two && !mine && asksOther(x, me, false, true); // 2.89.0
   const tried = x.lastTry && x.lastTry.error ? `<p class="msg err">Last try by ${esc(x.lastTry.by || 'an admin')}: ${esc(x.lastTry.error)} Nothing was changed. If it cannot be made any more, choose Reject.</p>` : '';
   // 2.55.13: a fix that stopped while it was being made (the server stopped): never made again by an ordinary Approve.
-  if (x.status === 'running') return stuckFixCard(x, i);
-  const yes = approveBtn(x, i, 'Approve');
+  if (x.status === 'running') return stuckFixCard(x);
+  const yes = approveBtn(x, 'Approve');
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ...kinAsk(x), ...leftAsk(x), ...stopAsk(x), ...reverseAsk(x), ...joinAsk(x), ...moreAsk(x), ...moveAsk(x), ...finalAsk(x), ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`]])}
     <p class="muted">${two ? 'Check it against the records before you approve. Nothing has changed yet; both names are kept in the log.' : 'Asked before this update. One full admin is enough now: check it against the records, then approve. Nothing has changed yet.'}</p>${tried}
-    ${own ? ALONE_ASK : ''}${mine ? `<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different ${confirmFixBlock(S.soc, null, x.kind) ? 'super' : 'full'} admin must approve it.</p>` : `${yes}<button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${own ? ALONE_ASK : ''}${mine ? `<p><span class="apchip wait">Asked by you · waiting for a second admin</span></p><p class="muted">A different ${confirmFixBlock(S.soc, null, x.kind) ? 'super' : 'full'} admin must approve it.</p>` : `${yes}<button class="btn alt" type="button" data-fix="${esc(x.no)}" data-ok="0">Reject</button>`}</div>`;
 }
 /**
  * 2.55.13: a fix being made by an admin (status running). Under 2 minutes: someone is making it now. After that it stopped part way
  * (the server stopped): the admin looks at the activity log and the records first. "Run again" makes it again; a fix that moves money
  * keeps a record that it was made (fixes.js fixOnce), so it never moves money twice. "Reject" (2.56.1: was "Not accepted") when it was made after all.
  */
-function stuckFixCard(x, i) {
+function stuckFixCard(x) {
   const at = !x.runAt ? 0 : x.runAt.toMillis ? x.runAt.toMillis() : new Date(x.runAt).getTime() || 0, busy = at && Date.now() - at < 2 * 60e3;
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(x.label || '')}</h2>${kv([['What', x.summary || ''], ['Why', x.reason || ''], ['Asked by', `${x.askedBy || ''} · ${fmtWhen(x.at)}`], ['Being made by', `${x.runBy || 'an admin'}${at ? ` · ${fmtWhen(x.runAt)}` : ''}`]])}
     ${busy ? '<p class="muted">Another admin is making this right now. Open To do again in a few minutes.</p>'
     : `<p class="msg warn">This stopped while it was being made. Look at the activity log and the records first. If it was made, choose Reject (nothing changes). If it was not, choose Run again.</p>
-    ${approveBtn(x, i, 'Run again')}<button class="btn alt" type="button" data-fix="${i}" data-ok="0">Reject</button>`}</div>`;
+    ${approveBtn(x, 'Run again')}<button class="btn alt" type="button" data-fix="${esc(x.no)}" data-ok="0">Reject</button>`}</div>`;
 }
 /**
  * Approve (tap twice: it is done at once, as the asker's own action) or Reject (with why; 2.56.1: was "Not accepted"). 2.34.0: a paid date or a proof
  * asked before 2.34.0 is one tap (adminnav.js tapTwice). 2.55.13: Run again (a fix that stopped while it was being made) is two taps.
  */
-export async function decideFix(i, ok, btn) {
-  const x = (S.todo.fixes || [])[i]; if (!x || x.done) return;
+export async function decideFix(no, ok, btn) {
+  const x = byNo('fixes', no); if (!x || x.done) return;
   if (ok && btn && (tapTwice(x) || x.status === 'running')) return twoStep(btn, () => sendFix(x, true, ''));
   if (ok) return sendFix(x, true, '');
   const note = await askText(`Reject ${x.no}?`, { label: 'Why? (the admin who asked sees this)', reasons: 'notFix', ok: 'Reject', danger: true });

@@ -215,6 +215,13 @@ export function dropPop(id) {
   paint();
   if (had) { const x = document.querySelector('#pops .popx'), app = document.getElementById('app'); if (x || app) (x || app).focus({ preventScroll: true }); }
 }
+/** The button on a message has nothing to open any more: only the button goes, the words stay. */
+export function dropAct(id) {
+  const c = LIST.find((x) => x.id === id), n = c && c.act && node(id), b = n && n.querySelector('.popact'); if (!c) return;
+  delete c.act; if (!b) return;
+  const had = b === document.activeElement; b.remove(); if (had) n.querySelector('.popx').focus({ preventScroll: true });
+  soon();
+}
 /**
  * Another page was opened (shell.js view): a list that did not load belongs to the page before, and its Try again would draw that page
  * over this one. A save with no answer stays: that one still has to be checked.
@@ -228,16 +235,17 @@ export function clearPops() { LIST = []; open = false; timers.forEach((t) => cle
 /**
  * A pop-up message. m: the words (a line break starts the second line), or the error of a failed call. kind: one of KINDS; left out only
  * when the words say it for certain (wordsKind). again: runs the same reading call again (shown only when failWords allows it).
+ * act: { label, fn }, a button on a message that stays ("Open P-0454").
  * about: what was being saved ("Confirming P-0412"), said when the answer never came. stay: until closed, for a hint that explains a refusal (a problem always stays).
  */
-export function toast(m, kind, { again = null, stay = false, about = '', here = null } = {}) {
+export function toast(m, kind, { again = null, stay = false, about = '', here = null, act = null } = {}) {
   if (m && typeof m === 'object') {
     const f = failWords(m, { canAgain: !!again, about });
-    return show({ slot: 'stay', kind: f.kind, title: f.title, sub: f.sub, icon: f.icon, load: !!f.load, here, ...(f.again ? { act: { label: 'Try again', fn: again } } : {}) });
+    return show({ slot: 'stay', kind: f.kind, title: f.title, sub: f.sub, icon: f.icon, load: !!f.load, here, ...(f.again ? { act: { label: 'Try again', fn: again } } : act ? { act } : {}) });
   }
   const text = reachWords(m), k = kind || kindOf(text), w = popWords(text, k);
   const keep = stay || k === 'problem';
-  return show({ slot: keep ? 'stay' : 'small', kind: k, ...w, ...(text !== String(m) ? { icon: 'nosignal' } : {}), ...(keep ? {} : { ms: popTime(w.title + w.sub) }) });
+  return show({ slot: keep ? 'stay' : 'small', kind: k, ...w, ...(text !== String(m) ? { icon: 'nosignal' } : {}), ...(keep ? (act ? { act } : {}) : { ms: popTime(w.title + w.sub) }) });
 }
 /**
  * A list or page that was being opened did not load. here: shell.js stillHere(), taken when the read started. Once another page is
