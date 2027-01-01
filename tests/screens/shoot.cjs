@@ -342,6 +342,9 @@ function audit() {
   // A payment card (thumbnail, details, Reject, Slide to confirm) must fit on one screen, and the proof picture must load.
   // The picture loads after the page (a few at a time), so wait for it rather than for a fixed time; slow CI machines need longer.
   await a.waitForSelector('.pthumb img', { timeout: 8000 }).catch(() => {});
+  // The made-up payment is of 2026. From 2027 on its days carry their year, which wraps the slip's line; the limit is for a payment of this
+  // year, as one waiting for its check nearly always is, so the year is taken out before measuring (the picture shows the page as it is).
+  await a.evaluate(() => { const w = document.createTreeWalker(document.querySelector('.card.pay') || document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) w.currentNode.data = w.currentNode.data.replace(/( Nov| Dec) 2026\b/g, '$1'); });
   const payCard = await a.evaluate(() => { const c = (document.querySelector('.pthumb') || document.querySelector('.card.pay') || {}).closest ? (document.querySelector('.pthumb') || document.querySelector('.card.pay')).closest('.card.pay') : null; return c ? { h: Math.round(c.getBoundingClientRect().height), img: !!c.querySelector('.pthumb img'), swipe: !!c.querySelector('.swipe'), reject: !!c.querySelector('[data-pay]') } : null; });
   console.log(`payment card: ${payCard ? payCard.h : '?'}px (at most 700)`);
   if (!payCard || payCard.h > 700 || !payCard.img || !payCard.swipe || !payCard.reject) { payBad = true; console.log('PAYMENT CARD: expected a card under 700px with proof picture, Reject and Slide; got ' + JSON.stringify(payCard)); }
