@@ -360,7 +360,7 @@ const PLACES = ['app', 'codesend', 'codeno', 'notice', 'pp', 'pap', 'ppd', 'pcal
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
   const d = t.dataset;
-  if (PLACES.some((k) => k in d) && t.closest('#todolist, #todopre, #todopost') && listMoved()) return ev.preventDefault();
+  const place = PLACES.find((k) => k in d); if (place && t.closest('#todolist, #todopre, #todopost') && listMoved(place, d[place])) return ev.preventDefault();
   // 2.95.1: Back is one step back, as the phone's button. With no step in the app (a link opened here) it opens the page it names.
   if (t.classList.contains('back')) return stepBack(d.go, d.tab);
   if (d.go === 'switchsoc') return navTo(d.go); // not a page: the site opens again

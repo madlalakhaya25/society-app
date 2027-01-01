@@ -25,10 +25,10 @@ import { nobodyFor, confirmFixBlock, NOBODY } from './confirmby.js'; // 2.103.0
 import { icon, clearStop } from './ui.js';
 import { beadSign } from './beads.js';
 import { payerCheckLine } from './flags.js';
-import { fixTwo, asksOther, tapTwice } from './adminnav.js';
+import { fixTwo, asksOther, tapTwice, itemMark } from './adminnav.js';
 import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
 import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond, notLoaded, stillHere } from './shell.js';
-import { renderTodo, typedIn, swipe, updateTitle, todoView, countsShown, ctxOf } from './todo.js';
+import { renderTodo, readBehind, swipe, updateTitle, todoView, countsShown, ctxOf } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
 import { waitsInLine } from './adminnav.js';
@@ -1358,8 +1358,8 @@ export function openReplace(i) {
 }
 /** Is a request still as the admin saw it (2.126.0)? Asked after a wait, before it is saved: another admin may have decided it or filled in its payment. */
 export function sameRequest(x) {
-  const now = ((S.todo || {}).requests || []).find((y) => y.no === x.no), of = (y) => [y.status, (y.payout || {}).version || 0, (y.payout || {}).amount || 0].join();
-  return !!now && of(now) === of(x);
+  // The newest list there is: while something is typed on the page, S.todo is the one it was drawn from (todo.js holdList).
+  return ((S.todoNew || S.todo || {}).requests || []).some((y) => itemMark('requests', y) === itemMark('requests', x));
 }
 /** Save the new certificate (adminReplaceCert), then To do again: the hold, Claude's read and the history change. */
 export function replaceCert(i) {
@@ -1464,7 +1464,7 @@ export function familyWa(i) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
   runBg('adminNameHold', { no: x.no, action: 'call', answer: 'whatsapp' }, () => {
     toast(`${x.no}: WhatsApp saved. It stays here until the family answers.`, 'done');
-    return loadTodo().then(() => { if (S.tab === 'requests' && !typedIn()) renderTodo(); }, () => {}); // never over what was typed meanwhile
+    return S.tab === 'requests' ? readBehind() : loadTodo().catch(() => {}); // never over what was typed meanwhile
   });
 }
 export function phonedDone(i) {

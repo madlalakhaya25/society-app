@@ -247,7 +247,7 @@ export async function loadFirst() {
   if (S.inflight) await S.inflight.catch(() => {});
   const was = S.todo || {}, lists = await readLists();
   if (S.todo !== was) return; // a list was opened meanwhile: its answer is newer, and its cards go by place in the list
-  S.todo = { ...lists, doubles: was.doubles || [], copies: was.copies || [] };
+  S.todo = { ...lists, doubles: was.doubles || [], copies: was.copies || [] }; S.todoNew = null;
   updateTitle();
 }
 /** The first screen's second wave (2.78.0): the possible doubles, and this admin's rejected family changes. */
@@ -264,7 +264,7 @@ export async function loadTodo({ poll = false } = {}) {
   if (S.inflight) await S.inflight.catch(() => {});
   const need = needsOf(S.tab);
   const [lists, dbl] = await Promise.all([readLists(), loadDoubles(poll), S.tab ? null : loadRejected()]);
-  S.todo = { ...lists, ...withDoubles(dbl) };
+  S.todo = { ...lists, ...withDoubles(dbl) }; S.todoNew = null; // the newest again (todo.js holdList)
   // 2.126.0: what this phone read from a slip (or that it could not) stays with the payment when the list is read again.
   for (const x of S.todo.payments || []) { const r = (S.slipReads || {})[x.no]; if (r && r.file === x.file) { x.read = r.read; x.autoTried = true; } }
   S.dblDone = dbl ? dbl.done : [];

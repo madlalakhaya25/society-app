@@ -12,7 +12,7 @@ import { listHtml, headHtml, goneHtml, watchPin } from './payone.js';
 import { payHere, payEnd, openPayment } from './app.js';
 import { amountStop } from './claim.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, fixTwo, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, doorsOf, listMark } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, fixTwo, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, doorsOf, listMark, itemMark } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -55,7 +55,7 @@ export async function todoView(tab, at, open = []) {
   const to = todoTab(tab || '', !!full());
   if (S.hop && to.tab === 'payments' && S.tab === 'payments' && S.cur === 'todo' && $('todolist') && $('todolist').dataset.ready) { payShow(open, { back: true }); return; }
   const stay = S.cur === 'todo' && S.tab === 'payments' && $('todolist') ? S.payNo || '' : '';
-  S.tab = to.tab; S.at = at || to.at || '';
+  S.tab = to.tab; S.at = at || to.at || ''; S.todoDrawn = null;
   payOpened.clear(); // 2.98.0: beside the list, the first one is only shown until the admin opens one
   // 2.95.1: by Back, the row that was open is beside the list again; a payment is then only shown (its slip and its claim need a tap).
   const back1 = S.was ? S.was.page || {} : null; if (!back1) freshPane(S.tab);
@@ -301,6 +301,7 @@ export function renderTodo() {
   const box = $('todolist');
   if (!box) { if (S.cur === 'inbox' && S.apPaint) S.apPaint(); return; } // the admin moved to another page while the list was loading (or decided it on Approvals: that page is drawn again)
   S.listDrawn = listMark(S.tab, S.todo, S.extra); // what its buttons mean
+  S.todoDrawn = S.todo; S.paysBehind = S.heldSaid = false;
   paintNext();
   const pre = $('todopre'), post = $('todopost');
   if (pre) pre.innerHTML = ''; if (post) post.innerHTML = '';
@@ -339,19 +340,46 @@ export function renderTodo() {
   box.innerHTML = S.tab === 'approvals' ? appGroups(list) : list.map(codeCard).join('');
 }
 /**
+ * The list was read again while the page stays as it is (2.126.0: the admin is busy on it, or typed something). S.todo stays the one the
+ * page was drawn from, so a place still means the same item, and the newer one is kept in S.todoNew: what is tapped is compared with it.
+ */
+function holdList() {
+  if (!S.todoDrawn || S.todo === S.todoDrawn) return;
+  S.todoNew = S.todo; S.todo = S.todoDrawn;
+}
+/** The list each button by place is about (app.js PLACES): a support request when it is not named here; '' goes by S.extra (listMark). */
+const LIST_OF = { app: 'approvals', appall: 'approvals', codesend: 'codes', codeno: 'codes', fcall: 'phone', phoned: 'phone', fwa: 'phone', notsame: '', merge: '' };
+/** While a newer list is kept: is what this button is about another there, or gone? Without a button: is the list another? */
+function movedInNew(key, at) {
+  if (!S.todoNew) return false;
+  if (!key) return S.listDrawn !== listMark(S.tab, S.todoNew, S.extra);
+  const list = key in LIST_OF ? LIST_OF[key] : 'requests'; if (!list) return false;
+  const all = S.todo[list] || [], now = (S.todoNew[list] || []).map((x) => itemMark(list, x));
+  return (key === 'appall' ? all.filter((x) => x.bp === at) : [all[Number(at)]]).some((x) => x && !now.includes(itemMark(list, x)));
+}
+/**
  * Was another list read behind the page (2.126.0)? Then a button that goes by its place could mean another item: nothing is done, the page
  * is drawn again and says so. The guard for every list but Payments to Check and Possible Doubles, which go by their numbers.
+ * key and at: the button and its place. While a newer list is kept (holdList) only a button whose own item changed is refused.
  */
-export function listMoved() {
-  if (!S.listDrawn || !$('todolist') || S.listDrawn === listMark(S.tab, S.todo, S.extra)) return false;
+export function listMoved(key, at) {
+  if (!S.listDrawn || !$('todolist')) return false;
+  const typed = typedIn(); if (typed) holdList();
+  if (S.listDrawn === listMark(S.tab, S.todo, S.extra) && !movedInNew(key, at)) return false;
   // What was typed on the page is never thrown away by this: the admin says when.
-  if (typedIn()) toast('Not saved: this list changed while you were looking. What you typed is still here. Copy it first if you need it.', 'problem', { act: NEW_LIST });
-  else { toast('Not saved: this list changed while you were looking. Look at it again.', 'problem'); renderTodo(); }
+  if (typed) toast('Not saved: this list changed while you were looking. What you typed is still here. Copy it first if you need it.', 'problem', { act: NEW_LIST });
+  else {
+    toast('Not saved: this list changed while you were looking. Look at it again.', 'problem');
+    if (S.todoNew) { S.todo = S.todoNew; S.todoNew = null; withoutU(); }
+    renderTodo();
+  }
   return true;
 }
 /** The window got wider or narrower: a list with something typed in it stays as it is drawn (a payment is drawn for the width: always again). */
 const keepTyped = () => S.tab !== 'payments' && typedIn();
-const NEW_LIST = { label: 'Show the New List', fn: () => loadTodo().then(renderTodo, (e) => toast(e)) };
+const NEW_LIST = { label: 'Show the New List', fn: () => readOn() };
+/** To do is read again after something was saved in the background: drawn again, but never over what was typed meanwhile. */
+export const readBehind = () => loadTodo().then(() => { if (!$('todolist')) return; if (typedIn()) holdList(); else renderTodo(); }, () => {});
 /** The boxes the admin typed in, chose from or put a file in (2.126.0). A box the page itself filled in is not one. */
 const TYPED = new WeakSet();
 for (const t of ['input', 'change']) document.addEventListener(t, (ev) => { if (ev.target && ev.target.matches) TYPED.add(ev.target); }, true);
@@ -740,7 +768,7 @@ export function swipe(kind, i, val, label, of = {}) {
 }
 function swipeDone(el) {
   if (el.dataset.sw === 'pay') return decidePay(el.dataset.no, el.dataset.v, el.dataset.amt);
-  if (el.dataset.sw === 'appall') return listMoved() ? undefined : decideAppGroup(el.dataset.v);
+  if (el.dataset.sw === 'appall') return listMoved('appall', el.dataset.v) ? undefined : decideAppGroup(el.dataset.v);
   const i = el.dataset.no ? S.todo.approvals.findIndex((a) => a.id === el.dataset.no) : Number(el.dataset.i);
   if (i < 0) { toast(goneWords('this change'), 'problem'); return renderTodo(); } // decided by another admin while it was being slid
   return decideApp(i, el.dataset.v === '1');
@@ -939,8 +967,8 @@ setInterval(async () => {
   tick += 1;
   try {
     // 2.126.0: also drawn again when what an admin sees of a payment is another now: its amount, a note, a warning (paycheck.js seenMark).
-    const marksNow = () => (S.tab === 'payments' ? (S.todo.payments || []).map(seenMark).join() : '') + checkingMarks();
-    const before = todoCount() + otherCount(), marks = marksNow(), old = S.todo, was = S.todo.payments;
+    const seenNow = () => (S.tab === 'payments' ? (S.todo.payments || []).map(seenMark).join() : ''), marksNow = () => seenNow() + checkingMarks();
+    const before = todoCount() + otherCount(), marks = marksNow(), seen = seenNow(), was = S.todo.payments;
     if (tick % 2) {
       if (S.tab !== 'payments' || !(S.todo.payments || []).some(checkingNow)) return;
       await loadClaims();
@@ -950,17 +978,19 @@ setInterval(async () => {
     // the list was on its way: each button still means the payment it was drawn for. Another list keeps what it was drawn from.
     // 2.126.0: nor while something typed is not saved yet, wherever the cursor is (before, it was emptied).
     const inIt = !!(drag || U || $('ask')) || busyIn($('todolist')), typed = typedIn(), busyNow = inIt || typed;
-    const held = typed && !inIt && S.tab !== 'payments' && S.todo !== old && S.listDrawn !== listMark(S.tab, S.todo, S.extra);
-    if (busyNow && S.tab === 'payments' && S.todo.payments !== was) S.todo.payments = samePlaces(was, S.todo.payments);
-    else if (busyNow && S.tab && S.tab !== 'payments' && S.todo !== old) S.todo = old;
+    if (busyNow && S.tab === 'payments' && S.todo.payments !== was) {
+      S.todo.payments = samePlaces(was, S.todo.payments);
+      if (seenNow() !== seen || S.todo.payments.some((x) => x.gone)) S.paysBehind = true; // the page does not show it yet
+    } else if (busyNow && S.tab && S.tab !== 'payments') holdList();
+    const held = typed && !inIt && (S.tab === 'payments' ? S.paysBehind : movedInNew());
     if (!S.tab) paintRows();
     else if (!busyNow) {
       // Redraw when new items arrive, or when another admin starts or stops checking a payment.
       // 2.126.0: also when one is gone and another came (the same number): the buttons of most lists go by their place.
-      if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (marksNow() !== marks || S.listDrawn !== listMark(S.tab, S.todo, S.extra)) renderTodo(); else paintClaims();
+      if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (S.paysBehind || marksNow() !== marks || S.listDrawn !== listMark(S.tab, S.todo, S.extra)) renderTodo(); else paintClaims();
     } else paintClaims();
-    // Said once for each drawing of the list: it is behind, and what to do.
-    if (held && S.heldFor !== S.listDrawn) { S.heldFor = S.listDrawn; toast('There is a newer list\nWhat you typed is still here. Save it first, or show the new list without it.', 'hint', { stay: true, act: NEW_LIST }); }
+    // Said once for each drawing of the list: it is behind, and what to do. A save is refused only on an item that changed (listMoved).
+    if (held && !S.heldSaid) { S.heldSaid = true; toast('There is a newer list\nWhat you typed is still here. You can save it, but not when another admin worked on the same item. The new list opens without it.', 'hint', { stay: true, act: NEW_LIST }); }
     claimCheck();
   } catch (e) { /* try again next time */ }
 }, 30000);
@@ -1002,7 +1032,7 @@ document.addEventListener('keydown', (ev) => {
   if (S.tab === 'payments' && wide() && /^[cr]$/.test(k) && full() && !payOpened.has((S.todo.payments[S.sel] || {}).no)) return selPay(S.sel); // 2.98.0: only shown: the first C or R opens it
   // 2.126.0: C and R are about the payment that is open on the screen: its number and the amount on it. Its history alone: neither.
   if (S.tab === 'payments') { const c = document.querySelector('#todolist .card.pay[data-no]'); if (c && full() && (k === 'c' || k === 'r')) decidePay(c.dataset.no, k === 'c' ? 'confirmed' : 'rejected', c.dataset.amt); return; }
-  if ((k === 'c' || k === 'r') && listMoved()) return;
+  if ((k === 'c' || k === 'r') && listMoved('app', 0)) return;
   if (k === 'c') decideApp(0, true);
   if (k === 'r') decideApp(0, false);
 });

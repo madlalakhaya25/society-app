@@ -4,7 +4,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 
 ## [2.126.0] - 2027-01-01
 
-**Payments to Check, redesigned for admins** (the owner's choice from drawings, 31 December 2026). Who may confirm, the second check, the undo window and every other rule are as before. New is one refusal: a payment whose amount is no longer the one the admin saw is neither confirmed nor rejected. Members see nothing new.
+**Payments to Check, redesigned for admins** (the owner's choice from drawings, 31 December 2026). Who may confirm, the second check, the undo window and every other rule are as before. New are two refusals: a payment whose amount is no longer the one the admin saw is neither confirmed nor rejected, and a family's payment is not filled in over what another admin did meanwhile. Members see nothing new.
 
 ### Changed
 - **The list comes first**, on a phone and beside the opened payment on a laptop: **Look Carefully** (a warning, a difference between the slip and the app, a possible double, no slip, or another admin has it open), **Slip Not Read Yet**,
@@ -33,12 +33,13 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   number of pairs was the same, the page was not drawn again, and a tap acted on the pair that now had that place. For Undo and Reject the question did name the payment; a person in a hurry could miss it. Now each button carries the two payment numbers
   and the amount. They are looked up at the tap and again after each question; if the pair is gone, or is another amount, nothing is saved and the page says so.
 - **The other lists of To do had the same fault** (also live): support requests, Families to pay and their payouts, phone the family, sign-in code requests, family changes, people listed twice. Their buttons still go by the place, but none
-  does anything once the list is not the one on the screen: "Not saved: this list changed while you were looking. Look at it again." The page is also drawn again by itself when one item went and another came. Credit, cellphone and fix cards go by their number.
+  acts on an item that changed, went or moved since the page was drawn: "Not saved: this list changed while you were looking. Look at it again." The page is also drawn again by itself when one item went and another came. Credit, cellphone and fix cards go by their number.
 - **A family's payment could be saved with another family's amount and bank account. This was live until this version.** On Families to pay, "Save" with a picture of the family's message first made the picture ready and only then read the
   amount, the name and the account, by the place in the list. When the page was drawn again in that moment, they could be the next family's. Two approvers still had to approve it before it could be paid. Now every box is read at the tap,
-  and if that family's request changed meanwhile, nothing is saved and the page says so. The same was wrong, and is right now, for a new death certificate (the names typed on it) and for recording a payment for a member (another member opened while the slip was made ready).
+  and if that family's request changed meanwhile, nothing is saved and the page says so. The server checks it too: the page sends which version of the payment the admin saw, and when another admin filled it in, changed it or took it back
+  meanwhile, it is not saved over: "Not saved: another admin changed this payment meanwhile. Open it again and check it." The same was wrong, and is right now, for a new death certificate (the names typed on it) and for recording a payment for a member (another member opened while the slip was made ready).
 - **What an admin typed is not thrown away any more** when another admin changes something in the same list. The page is not drawn again by itself while something typed is not saved; it says once that there is a newer list, with the button "Show the New List".
-  A tap on a list that changed is still refused.
+  Until then a button still works for an item that did not change. For one that another admin changed or finished it is refused: "Not saved: this list changed while you were looking. What you typed is still here." Payments to Check says it too.
 - **A payment history that never answers** left the payment without a slide and without Try Again for ever. After 15 seconds it counts as not read, with both; a late answer is still taken.
 - **When an amount changes**, the payment history and the number of warnings worked out for the old amount are thrown away and read again.
 - When a history could not be read again, one sentence says so and keeps the warnings that were known: "Its payment history could not be read again. These warnings are from before." Before, "2 warnings" and "could not be read" stood one under the other.
@@ -48,6 +49,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - `web/admin/paycheck.js` (which part of the list a payment is in, its reason, the slip beside the app, the order; plain rules with unit tests) and `web/admin/payone.js` (how the page looks, and the slide at the bottom).
 - `reasonsOf` in `paycheck.js`: the one list of reasons to look carefully, for the row and for the warning box, so neither can leave one out.
 - `adminDecidePayment` takes `sawAmount` and `adminRejectPayments` takes `amounts` (both optional: a page opened before this version works as it did), with unit and integration tests.
+- `adminPayoutPrepare` takes `sawVersion` and `sawLast` (both optional, in the same way).
 
 ## [2.125.3] - 2027-01-01
 
