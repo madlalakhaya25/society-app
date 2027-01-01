@@ -90,14 +90,17 @@ export const FIX_GROUPS = GROUPS.filter((g) => g[2]).map((g) => g[0]);
  *   - the app side is confirmed payments only, coming in, each all of it for contributions (the ledger's parts). Nothing of it became money
  *     paid ahead (help to finish and early help are booked there too), a round-up or the boost pot, then or later (applied: a stopped
  *     contribution is money paid ahead afterwards, and the ledger line stays as it was), and nothing it was for is still short.
- * Never the joining fee: an allowance for a little short is for contributions only (rules.js SHORT_OK). And only this list is changed, not
- * what a payment pays: SHORT_OK is 0 since 2.30.0, so a payment recorded as R70 still leaves R5 of a R75 contribution owed.
+ *   - confirmed before 19 December 2026 (SHORT_UNTIL). From that day (2.30.0, rules.js SHORT_OK is 0) R70 pays R70 and R5 stays owed, so a
+ *     payment confirmed since then for more than its bank line is a mistake to look at, never an old allowance.
+ * Never the joining fee: the allowance was for contributions only. Only this list is changed, not what a payment pays.
  */
+const SHORT_UNTIL = Date.parse('2026-12-19T00:00:00+02:00');
+const confirmedAt = (p) => { const v = p.decidedAt; return !v ? NaN : typeof v.toMillis === 'function' ? v.toMillis() : Date.parse(v.$date || v); };
 export function acceptedShort(b, net, payOf) {
   const none = (v) => Math.abs(cents(v)) === 0;
   const contribution = ({ amt, e }) => {
     const p = e.kind === 'payment' && e.dir !== 'out' && amt > 0 ? payOf.get(e.ref) : null, t = e.parts;
-    if (!p || p.status !== 'confirmed' || !t || cents(t.contrib) !== amt || ![t.reg, t.ahead, t.extra].every(none)) return false;
+    if (!p || p.status !== 'confirmed' || !(confirmedAt(p) < SHORT_UNTIL) || !t || cents(t.contrib) !== amt || ![t.reg, t.ahead, t.extra].every(none)) return false;
     const a = p.applied, now = (a && a.parts) || {};
     return !a || (none(a.credit) && none(now.ahead) && none(now.extra) && Object.values(a.short || {}).every(none));
   };

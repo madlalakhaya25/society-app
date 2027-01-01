@@ -309,7 +309,7 @@ test('2.88.1: a payment moved to a cash deposit line up to R10 more: Bank vs app
 
 /** One payment for a contribution and its ledger entry, with where its money went. parts: what is not all of it for the contribution. */
 const given = (no, amount, parts = {}, more = {}) => {
-  const all = { reg: 0, contrib: amount, ahead: 0, extra: 0, ...parts }, p = pay(no, `BP-${no.slice(2)}`, amount, '2026-12-08', 'confirmed', { applied: { paid: ['L-0001'], credit: 0, roundup: 0, short: {}, parts: all }, ...more });
+  const all = { reg: 0, contrib: amount, ahead: 0, extra: 0, ...parts }, p = pay(no, `BP-${no.slice(2)}`, amount, '2026-12-08', 'confirmed', { decidedAt: new Date('2026-12-08T10:00:00Z'), applied: { paid: ['L-0001'], credit: 0, roundup: 0, short: {}, parts: all }, ...more });
   return { p, e: { ...ent(p), parts: all } };
 };
 /** One statement: each row is a bank line [what came in, the payments on it, the line's words, its bank fee]. */
@@ -341,6 +341,13 @@ test('2.126.2: R5.00 short is accepted, R5.01 and R6 are not; it is R5 for every
   // One payment on two lines, each R5 short of its half: R10 together.
   const half = [given('P-0001', 150)];
   assert.strictEqual(shorts([[70, half], [70, []]], { ties: (t) => [t[0], { ...t[1], payNos: ['P-0001'] }] }).where, 'differs');
+});
+
+test('2.126.2: only a payment confirmed before 19 December 2026, when R5 short still counted as paid in full', () => {
+  const at = (decidedAt) => shorts([[70, [given('P-0001', 75, {}, { decidedAt })]]]).where;
+  assert.deepStrictEqual(['2026-12-18T21:59:59Z', '2026-12-18T22:00:00Z', '2027-01-02T08:00:00Z'].map((t) => at(new Date(t))), ['short', 'differs', 'differs'], 'the day starts at midnight in South Africa');
+  assert.deepStrictEqual([at({ toMillis: () => Date.parse('2026-12-01T08:00:00Z') }), at({ $date: '2026-12-01T08:00:00Z' }), at('2026-12-01T08:00:00Z')], ['short', 'short', 'short'], 'however the date is stored');
+  assert.deepStrictEqual([at(undefined), at(null), at('?')], ['differs', 'differs', 'differs'], 'no date: not sure, so it stays a difference');
 });
 
 test('2.126.2: money that became money paid ahead, a round-up, the joining fee or a part payment is never called explained', () => {
