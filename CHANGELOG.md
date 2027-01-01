@@ -29,6 +29,15 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 - On a laptop, holding down C confirmed one payment after the other. A key that is held counts once, and after a decision the next payment's heading has the focus, not its slide.
 - When one payment of "Confirm the N" could not be saved, the page waited for ever. When a confirm was refused, the next one waiting was saved at once, without its undo time. Undo could put a payment on the list twice.
 - A family change is approved by its own number too, not by its place.
+- **Possible Doubles could act on another pair. This was live until this version.** Its buttons (Undo, Reject, Both are real) went by the place in the list. When another admin decided one pair and a new pair came in the same half minute, the
+  number of pairs was the same, the page was not drawn again, and a tap acted on the pair that now had that place. For Undo and Reject the question did name the payment; a person in a hurry could miss it. Now each button carries the two payment numbers
+  and the amount. They are looked up at the tap and again after each question; if the pair is gone, or is another amount, nothing is saved and the page says so.
+- **The other lists of To do had the same fault** (also live): support requests, Families to pay and their payouts, phone the family, sign-in code requests, family changes, people listed twice. Their buttons still go by the place, but none
+  does anything once the list is not the one on the screen: "Not saved: this list changed while you were looking. Look at it again." The page is also drawn again by itself when one item went and another came. Credit, cellphone and fix cards go by their number.
+- **A payment history that never answers** left the payment without a slide and without Try Again for ever. After 15 seconds it counts as not read, with both; a late answer is still taken.
+- **When an amount changes**, the payment history and the number of warnings worked out for the old amount are thrown away and read again.
+- When a history could not be read again, one sentence says so and keeps the warnings that were known: "Its payment history could not be read again. These warnings are from before." Before, "2 warnings" and "could not be read" stood one under the other.
+- A confirm that is refused after the page moved on to the next payment has a button in its message, "Open P-…", as long as that payment still waits.
 
 ### Added
 - `web/admin/paycheck.js` (which part of the list a payment is in, its reason, the slip beside the app, the order; plain rules with unit tests) and `web/admin/payone.js` (how the page looks, and the slide at the bottom).

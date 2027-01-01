@@ -736,7 +736,7 @@ const ADMIN = {
     await d.say('Open both proofs, and check the bank statement.', 2600);
     await d.scroll('button:has-text("Both are real")'); await d.say('Two real payments? Tap Both are real, and say why.', 2800);
     await d.say('Is one still waiting to be checked? Reject the waiting one instead.', 2800);
-    await d.tap('[data-dundo="0:b"]'); await d.pg.waitForSelector('#ask'); await d.low(true);
+    await d.tap('[data-dundo="P-0433:P-0431"]'); await d.pg.waitForSelector('#ask'); await d.low(true);
     await d.say('Undo the extra one. The app first says what changes: the money comes out, and what it paid is owed again.', 4800);
     await d.scroll('#ask-w'); await d.say('Choose why. The member reads this sentence.', 3200); await d.low(false);
     await d.type('#ask-i', 'Same slip as P-0431, one R75 on the statement');

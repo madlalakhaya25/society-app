@@ -65,6 +65,8 @@ export class El {
   }
   insertAdjacentHTML(where, h) { const d = new El('div', this.doc); d.innerHTML = h; for (const k of d.kids) { k.parentElement = this; this.kids.push(k); } }
   appendChild(e) { e.remove(); e.parentElement = this; this.kids.push(e); return e; }
+  insertBefore(e, next) { e.remove(); e.parentElement = this; this.kids.splice(next ? this.kids.indexOf(next) : this.kids.length, 0, e); return e; }
+  get children() { return this.kids.filter((k) => k instanceof El); }
   remove() { const p = this.parentElement; if (!p) return; if (this.contains(this.doc.activeElement)) this.doc.activeElement = this.doc.body; p.kids = p.kids.filter((k) => k !== this); this.parentElement = null; }
   * all() { for (const k of this.kids) if (k instanceof El) { yield k; yield* k.all(); } }
   contains(e) { for (let p = e; p; p = p.parentElement) if (p === this) return true; return false; }

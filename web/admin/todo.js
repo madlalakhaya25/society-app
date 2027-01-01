@@ -6,13 +6,13 @@ import { S, full, $, sp, superAdmin, aloneNow, confirmOff } from './state.js';
 import { view, viewHere, back, busy, loadTodo, loadFirst, loadRest, loadExtras, toast, empty, run, paintNavBadge, loading, roster, waitCard, notLoaded, stillHere, readFailed } from './shell.js';
 import { rejectBar, wireRejectBar } from './rejectmany.js'; // 2.91.1: Reject several (Payments to check, Possible doubles)
 import { LINES_ONCE, seenPlan, leftWords } from './lineask.js'; // 2.104.0
-import { payAsSeen, payNow, payGone, changedWords, histWaits, newNote, askAmount, askBank, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, kindAsk, nobodyNow, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, loadPayWarns, histCount, histSection, withdrawSend } from './todoitems.js';
+import { payAsSeen, payNow, payGone, changedWords, histWaits, newNote, askAmount, askBank, askReject, confirmNow, dblList, loadThumbs, autoReadProofs, payCard, codeCard, kindAsk, nobodyNow, fixCard, reqCard, doneReqCard, phoneCard, askSure, addThanks, askText, checkingNow, appCard, listAfter, checkingMarks, closeLightbox, claimFor, releaseClaim, claimNow, paintClaims, beating, beatStart, beatStop, confirmBlocked, heldNow, loadHist, forgetHist, loadPayWarns, histCount, histSection, withdrawSend } from './todoitems.js';
 import { sortPays, keepOrder, nextAfter, samePlaces, seenMark, sameAmount } from './paycheck.js'; // 2.126.0: Payments to Check, a sorted list
 import { listHtml, headHtml, goneHtml, watchPin } from './payone.js';
-import { payHere, payEnd } from './app.js';
+import { payHere, payEnd, openPayment } from './app.js';
 import { amountStop } from './claim.js';
 import { guardHtml, wireGuard, reloadSociety, sameHtml, onwardHtml, listedHtml, twiceHtml, certsNote } from './alerts.js';
-import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, fixTwo, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, doorsOf } from './adminnav.js';
+import { todoRows, waitingCount, nextList, TODO_ROWS, requestGroups, todoTab, fixTwo, isOther, mainRows, otherRows, waitingForOther, asksOther, waitsInLine, doorsOf, listMark } from './adminnav.js';
 import { db, collection, query, where, orderBy, limit, getDocs } from './backend.js';
 import { findView } from './members.js';
 import { copiesHtml, copiesWire } from './copies.js';
@@ -30,7 +30,7 @@ import { rejectedForMe, rejectedLine, tooManyAfter, payoutStage, isFamilyFix } f
 import { approvers, canFillNow } from './payouts.js';
 import { pageCounts } from './aprows.js'; // the quick wins: one Approvals number
 import { inWaves } from './todowaves.js';
-import { undoPop, dropPop, sayOnly, TWO_ADMIN } from './popup.js';
+import { undoPop, dropPop, dropAct, sayOnly, TWO_ADMIN } from './popup.js';
 import { waitingMine } from './waitfor.js';
 import { paneRow } from './wide.js'; // 2.98.0: the laptop layout
 import { panes, onPanes, beside, freshPane, paneHtml, showPane } from './beside.js';
@@ -300,6 +300,7 @@ const partHead = (key, label, n) => `<h2 class="sec" id="part-${key}">${esc(labe
 export function renderTodo() {
   const box = $('todolist');
   if (!box) { if (S.cur === 'inbox' && S.apPaint) S.apPaint(); return; } // the admin moved to another page while the list was loading (or decided it on Approvals: that page is drawn again)
+  S.listDrawn = listMark(S.tab, S.todo, S.extra); // what its buttons mean
   paintNext();
   const pre = $('todopre'), post = $('todopost');
   if (pre) pre.innerHTML = ''; if (post) post.innerHTML = '';
@@ -337,6 +338,15 @@ export function renderTodo() {
   if (!list.length) { box.innerHTML = empty(''); return; }
   box.innerHTML = S.tab === 'approvals' ? appGroups(list) : list.map(codeCard).join('');
 }
+/**
+ * Was another list read behind the page (2.126.0)? Then a button that goes by its place could mean another item: nothing is done, the page
+ * is drawn again and says so. The guard for every list but Payments to Check and Possible Doubles, which go by their numbers.
+ */
+export function listMoved() {
+  if (!S.listDrawn || !$('todolist') || S.listDrawn === listMark(S.tab, S.todo, S.extra)) return false;
+  toast('Not saved: this list changed while you were looking. Look at it again.', 'problem'); renderTodo();
+  return true;
+}
 /* ---------- Payments to Check (2.126.0, the owner's choice from drawings, 31 December 2026) ---------- */
 /**
  * The first screen is the list, sorted (paycheck.js groupOf): Look Carefully, Slip Not Read Yet, Slip and App Agree, Seen in the Bank (with
@@ -344,7 +354,9 @@ export function renderTodo() {
  * the list before (2.39.0). On a laptop the list and the opened one are beside each other, as before. Nothing is read for a payment that
  * is only on the list: no picture, no slip and no history.
  */
-export const ctxOf = (x) => ({ email: S.me.email, alone: aloneNow(), held: heldNow(x), kindAsk: kindAsk(x), nobody: nobodyNow(x), warns: histCount(x), hist: ((S.hist || {})[x.no] || {}).data || null, checking: checkingNow(x) });
+export const ctxOf = (x) => ({ email: S.me.email, alone: aloneNow(), held: heldNow(x), kindAsk: kindAsk(x), nobody: nobodyNow(x), warns: histCount(x), hist: histNow(x), checking: checkingNow(x) });
+/** Its history as the warnings use it. While it is asked again after a failure: what was known before it, if anything. */
+function histNow(x) { const h = (S.hist || {})[x.no] || {}, d = h.data || null; return d && d.error && h.busy ? (d.before ? { warnings: d.before } : null) : d; }
 const payGroups = () => sortPays(S.todo.payments, ctxOf);
 /** The payment numbers in the order of the list. */
 const payList = () => payGroups().flatMap((g) => g.rows.map((r) => r.x.no));
@@ -352,6 +364,9 @@ const placeOfNo = (no) => (S.todo.payments || []).findIndex((x) => x.no === no);
 let listHtmlNow = ''; // the list as it was drawn last: drawn again only when it is different
 function renderPays(box, post) {
   S.todo.payments = (S.todo.payments || []).filter((x) => !x.gone); // samePlaces
+  // An amount that changed since it was drawn last: what was worked out for the old one is read again.
+  for (const x of S.todo.payments) if (x.no in (S.payAmt || {}) && !sameAmount(S.payAmt[x.no], x.amount)) forgetHist(x.no);
+  S.payAmt = Object.fromEntries(S.todo.payments.map((x) => [x.no, x.amount]));
   const list = S.todo.payments, one = !wide() && S.payOpen[0], groups = payGroups(), now = groups.flatMap((g) => g.rows.map((r) => r.x.no)), had = focusOn(box);
   // While a payment is open the order stays as the admin saw it; the list itself is always sorted anew.
   S.payOrder = one ? keepOrder(S.payOrder, now) : now;
@@ -440,7 +455,7 @@ function paintCopies(post) {
 }
 /**
  * What waits for a yes in To do's own lists, for Approvals (approvals.js, which draws it since the one Approvals page; before, the pages
- * Needs your approval and Confirm with one tap were drawn here). A card's buttons use its place (i) in S.todo, so each keeps it.
+ * Needs your approval and Confirm with one tap were drawn here). i is its place in S.todo; a card's buttons go by its own number (2.126.0).
  *   fixes, cells: what needs a different full admin (adminnav.js TWO_ADMIN_FIXES, and cellphone numbers); mine: this admin asked for it,
  *     so it waits for another admin
  *   old, credits, extra: asked of a second admin before 2.34.0, now for any full admin, the one who asked included; payers: how many
@@ -708,7 +723,7 @@ export function swipe(kind, i, val, label, of = {}) {
 }
 function swipeDone(el) {
   if (el.dataset.sw === 'pay') return decidePay(el.dataset.no, el.dataset.v, el.dataset.amt);
-  if (el.dataset.sw === 'appall') return decideAppGroup(el.dataset.v);
+  if (el.dataset.sw === 'appall') return listMoved() ? undefined : decideAppGroup(el.dataset.v);
   const i = el.dataset.no ? S.todo.approvals.findIndex((a) => a.id === el.dataset.no) : Number(el.dataset.i);
   if (i < 0) { toast(goneWords('this change'), 'problem'); return renderTodo(); } // decided by another admin while it was being slid
   return decideApp(i, el.dataset.v === '1');
@@ -749,11 +764,12 @@ const ON_CARD = /You changed the amount, so a different admin must confirm/i;
  * admin must confirm") is not a failure: it is how the app works, so it is a calm hint, never red. Only real problems say "Not saved".
  * e: the error of one action, with head, what it was ("Confirming P-0012"), or the lines of several confirmed at once, with head, how many went through and how many did not.
  */
-function failNote(e, head = '') {
+function failNote(e, head = '', nos = []) {
+  const act = nos.length === 1 && openAct(nos[0]);
   if (!Array.isArray(e)) {
     if ($('todolist') && ON_CARD.test(e.message)) return;
-    if (e.network || TWO_ADMIN.test(e.message) || /^Something went wrong/.test(e.message)) return toast(e, 'problem', { about: head });
-    return toast(`Not saved\n${e.message}`, 'problem');
+    if (e.network || TWO_ADMIN.test(e.message) || /^Something went wrong/.test(e.message)) return toast(e, 'problem', { about: head, act });
+    return toast(`Not saved\n${e.message}`, 'problem', { act });
   }
   const parts = e.filter((p) => !($('todolist') && ON_CARD.test(p)));
   if (!parts.length) return toast(head, 'hint');
@@ -762,8 +778,18 @@ function failNote(e, head = '') {
 }
 export function flushUndo() {
   if (!U) return; const u = U; U = null; clearTimeout(u.t); dropPop('undo');
-  S.inflight = Promise.resolve(u.commit()).catch((e) => { failNote(e, u.msg); if ($('todolist')) paysAgain(); });
+  S.inflight = Promise.resolve(u.commit()).catch((e) => {
+    const card = failNote(e, u.msg, u.nos);
+    // Read again: when another admin dealt with it meanwhile, there is nothing to open any more.
+    if ($('todolist')) paysAgain().then(() => { if (card && u.nos.length === 1 && !payNow(u.nos[0])) dropAct(card); });
+  });
 }
+/** "Open P-0454" on a message about a payment that is not the one on the screen (2.126.0): the page moved on to the next one before the save was refused. */
+const openAct = (no) => ({ label: `Open ${no}`, fn: () => {
+  if (S.cur !== 'todo' || S.tab !== 'payments' || !$('todolist')) return openPayment(no);
+  if (!payNow(no)) { toast(`${no} is not waiting any more.`, 'hint'); return renderTodo(); }
+  return wide() ? selPay(0, no) : openPayment(no);
+} });
 /**
  * To do is read again after a save (or one that failed): the open list as it is, with the same payment open. 2.126.0: while another decision
  * still has its 5 seconds to undo, the list is only read and drawn again: opening the page anew would save that one at once.
@@ -911,7 +937,8 @@ setInterval(async () => {
     if (!S.tab) paintRows();
     else if (!busyNow) {
       // Redraw when new items arrive, or when another admin starts or stops checking a payment.
-      if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (marksNow() !== marks) renderTodo(); else paintClaims();
+      // 2.126.0: also when one is gone and another came (the same number): the buttons of most lists go by their place.
+      if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (marksNow() !== marks || S.listDrawn !== listMark(S.tab, S.todo, S.extra)) renderTodo(); else paintClaims();
     } else paintClaims();
     claimCheck();
   } catch (e) { /* try again next time */ }
@@ -954,6 +981,7 @@ document.addEventListener('keydown', (ev) => {
   if (S.tab === 'payments' && wide() && /^[cr]$/.test(k) && full() && !payOpened.has((S.todo.payments[S.sel] || {}).no)) return selPay(S.sel); // 2.98.0: only shown: the first C or R opens it
   // 2.126.0: C and R are about the payment that is open on the screen: its number and the amount on it. Its history alone: neither.
   if (S.tab === 'payments') { const c = document.querySelector('#todolist .card.pay[data-no]'); if (c && full() && (k === 'c' || k === 'r')) decidePay(c.dataset.no, k === 'c' ? 'confirmed' : 'rejected', c.dataset.amt); return; }
+  if ((k === 'c' || k === 'r') && listMoved()) return;
   if (k === 'c') decideApp(0, true);
   if (k === 'r') decideApp(0, false);
 });

@@ -275,7 +275,7 @@ test('changing an admin: a new name keeps a deputy; limited takes super off, and
 test('the pages: the plain sentence in place of every confirm button, and what a deputy may do before it is asked', () => {
   const items = src('web/admin/todoitems.js'), todo = src('web/admin/todo.js');
   assert.match(items, /confirmBlocked = \(x\) => \(S\.me && S\.me\.email \? confirmOff\(\) \|\| cardBlock/);
-  assert.strictEqual(items.match(/data-fix="\$\{i\}" data-ok="1"/g).length, 1, 'one place makes the Approve button (approveBtn)');
+  assert.strictEqual(items.match(/data-fix="\$\{esc\(x\.no\)\}" data-ok="1"/g).length, 1, 'one place makes the Approve button (approveBtn)');
   assert.match(todo, /if \(!items\.length \|\| confirmOff\(\)\) return;/);
   assert.match(todo, /if \(d === 'confirmed' && confirmOff\(\)\)/);
   assert.match(waitText({ n: 2, cents: 15000 }, '', (c) => `R${c / 100}`, 'super'), /^2 payments \(R150\) wait for a super admin to check\./);

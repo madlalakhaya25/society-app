@@ -27,7 +27,8 @@ export const undoWarnFor = (p, other) => (p && other && p.status === 'confirmed'
  * One payment of the pair. Waiting (to-check): Reject it (data-dreject). Confirmed: Undo it (data-dundo), red as before when the
  * other one is confirmed too; plain, under the warning, when the other one is still waiting (then rejecting that one is the way).
  */
-export function dblSide(p, i, side, other, two = '', link = null) {
+export function dblSide(p, other, two = '', link = null) {
+  const pair = `"${esc(p.no)}:${esc((other || {}).no)}" data-amt="${esc(p.amount)}"`; // 2.126.0: which two payments, and the amount shown; never the place in the list
   // 2.97.0: who sent it, the paid date and a missing slip are in the table above (dblTable), so they are not said again here.
   const when = p.at ? fmtWhen(new Date(p.at)) : '', open = p.file ? `<button class="btn alt" type="button" data-file="${esc(p.file)}">Open proof</button>`
     : slipInDrive(p) ? `<a class="btn alt" href="${esc(p.driveUrl)}" target="_blank" rel="noopener noreferrer">View (Google Drive)</a>` : '';
@@ -36,13 +37,13 @@ export function dblSide(p, i, side, other, two = '', link = null) {
   if (p.status === 'confirmed' && two) {
     act = '<p class="muted">Not undone as a copy.</p>';
   } else if (p.status === 'confirmed') {
-    act = `${warn ? `<p class="msg warn dwarn">${esc(warn)}</p>` : ''}<button class="btn ${warn ? 'alt' : 'bad'}" type="button" data-dundo="${i}:${side}">Undo ${esc(p.no)}</button>`;
+    act = `${warn ? `<p class="msg warn dwarn">${esc(warn)}</p>` : ''}<button class="btn ${warn ? 'alt' : 'bad'}" type="button" data-dundo=${pair}>Undo ${esc(p.no)}</button>`;
   } else if (link) {
     // 2.102.0: the slip's payment gets the main button; Reject stays beside it, plain. The recorded one is never the one to reject here.
-    act = p.no === link.from ? `<p class="muted">Waiting for a check. If it is the same payment as ${esc(link.to)}, link its slip.</p>${linkBtn(link)}<button class="btn alt" type="button" data-dreject="${i}:${side}">Reject ${esc(p.no)}</button>`
+    act = p.no === link.from ? `<p class="muted">Waiting for a check. If it is the same payment as ${esc(link.to)}, link its slip.</p>${linkBtn(link)}<button class="btn alt" type="button" data-dreject=${pair}>Reject ${esc(p.no)}</button>`
       : '<p class="muted">Recorded from the bank, waiting for a check.</p>';
   } else {
-    act = `<p class="muted">Waiting for a check.${other ? ` If it is the same money as ${esc(other.no)}, reject it.` : ''}</p><button class="btn bad" type="button" data-dreject="${i}:${side}">Reject ${esc(p.no)}</button>`;
+    act = `<p class="muted">Waiting for a check.${other ? ` If it is the same money as ${esc(other.no)}, reject it.` : ''}</p><button class="btn bad" type="button" data-dreject=${pair}>Reject ${esc(p.no)}</button>`;
   }
   return `<div class="dside"><p><b>${esc(p.no)}</b> <span class="chip ${p.status === 'confirmed' ? 'ok' : 'warn'}">${esc(sc(p.status))}</span></p>
     <p class="muted">${[when ? 'Received ' + esc(when) : '', esc((p.items || []).map(itemText).join(', '))].filter(Boolean).join('<br>')}</p>
@@ -74,7 +75,7 @@ export function dblTable(x) {
 }
 
 /** One pair (adminDoubles open[i]). */
-export function dblCard(x, i) {
+export function dblCard(x) {
   const two = x.a.bp && x.b.bp && x.a.bp !== x.b.bp, kinds = x.kinds || [];
   // Only the reasons the table does not already mark.
   const why = kinds.filter((k) => !((k === 'file' && x.sameFile) || k === 'slip' || (k === 'double' && Number(x.a.amount) === Number(x.b.amount)))).map((k) => KIND[k] || k);
@@ -86,9 +87,9 @@ export function dblCard(x, i) {
     `${dblTable(x)}${why.length ? `<p>On the list for: ${esc(why.join(', '))}.</p>` : ''}${x.twoLines ? `<p>${esc(x.twoLines)}</p>` : ''}${locked}`);
   return `<div class="card dbl"><h3>${two ? `Same proof on ${esc(x.a.bp)} and ${esc(x.b.bp)}` : `${esc(x.member || x.bp)} · ${R(x.a.amount)}${x.a.amount === x.b.amount ? ' twice' : ` and ${R(x.b.amount)}`}`}</h3>
     <p class="muted">${esc(two ? `${R(x.a.amount)} and ${R(x.b.amount)}` : x.bp)}</p>${box}
-    <div class="dpair">${dblSide(x.a, i, 'a', x.b, x.twoLines || '', x.link)}${dblSide(x.b, i, 'b', x.a, x.twoLines || '', x.link)}</div>
+    <div class="dpair">${dblSide(x.a, x.b, x.twoLines || '', x.link)}${dblSide(x.b, x.a, x.twoLines || '', x.link)}</div>
     ${robotNoteHtml(x.robotNote)}
-    <button class="btn${x.twoLines ? '' : ' alt'}" type="button" data-dkeep="${i}">Both are real</button></div>`;
+    <button class="btn${x.twoLines ? '' : ' alt'}" type="button" data-dkeep="${esc(x.a.no)}:${esc(x.b.no)}" data-amt="${esc(x.a.amount)}">Both are real</button></div>`;
 }
 
 /** Claude's note on a pair (adminRobotDoubleNote): advice only, the admin still opens both proofs and decides. */

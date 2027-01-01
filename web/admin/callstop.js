@@ -28,7 +28,7 @@ const textBtn = (id) => `<a class="btn wa" href="${esc(shareWa(stopText(id, S.so
 /** The fold on an approved request whose contribution opened and nothing was paid to the family yet; '' when it is not offered. */
 export function stopBox(x, i) {
   if (!full() || x.status !== 'approved' || !x.callId || (x.parts || []).length || (S.me.bp && x.bp === S.me.bp)) return '';
-  return `<details class="card fold" data-cstop="${i}"><summary><h2>Approved by mistake?</h2></summary><p>Two full admins can stop ${esc(x.callId)} before any money is paid to the family. Do not pay the family meanwhile.</p>
+  return `<details class="card fold" data-cstop="${i}" data-no="${esc(x.no)}"><summary><h2>Approved by mistake?</h2></summary><p>Two full admins can stop ${esc(x.callId)} before any money is paid to the family. Do not pay the family meanwhile.</p>
     <p class="muted">What members paid for it becomes their money paid ahead. Nobody owes it any more, and nobody's support is on hold for it. The request then needs more checks: reject it, or approve it again.</p><div id="cs${i}-st"></div></details>`;
 }
 /** On a request that was stopped before and is still being checked. */
@@ -47,7 +47,7 @@ export function stoppedCard(c) {
 
 /** Opened: what would move, or why it cannot be stopped now. Read from the server only when it is opened (low data). */
 async function load(el, i, again) {
-  const x = ((S.todo || {}).requests || [])[i], box = $(`cs${i}-st`); if (!x || !box) return;
+  const x = ((S.todo || {}).requests || []).find((r) => r.no === el.dataset.no), box = $(`cs${i}-st`); if (!x || !box) return;
   box.innerHTML = '<p class="muted">Loading…</p>';
   let r;
   try { r = await run('adminStopCall', { no: x.no, op: 'see' }, false); } catch (e) { delete el.dataset.on; readFailed(box, e, () => load(el, i, again), { sure: true }); return; }
