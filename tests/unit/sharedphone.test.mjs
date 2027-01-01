@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
-import { meTrouble } from '../../web/member/saved.js';
+import { meTrouble, savedPays, savedPayDrop, savedPayTrouble } from '../../web/member/saved.js';
 
 const app = readFileSync(new URL('../../web/member/app.js', import.meta.url), 'utf8');
 const A = 'BP-9001', B = 'BP-9002', wait = () => new Promise((r) => setTimeout(r, 0));
@@ -15,30 +15,42 @@ const cut = (name) => {
   for (; j < lines.length; j++) { try { new Function(lines.slice(0, j).join('\n')); break; } catch { /* not the whole of it yet */ } }
   return lines.slice(0, j).join('\n');
 };
-const PAGE = ['stillFor', 'myAcct', 'checkMember', 'forgetMember', 'dropSignIn', 'loadAcct', 'keptOwing', 'loadMe', 'meState', 'famAcct', 'myRequests', 'loadBoost', 'loadHelped', 'renderHistory', 'outboxSave'];
+const PAGE = ['pageOf', 'stillFor', 'myAcct', 'checkMember', 'forgetMember', 'forgetForms', 'leaveMember', 'pageNow', 'sender', 'answered', 'sendFailed', 'stopSend', 'endedLine', 'homeLine', 'dropSignIn', 'repForget', 'choosePick', 'outboxSend', 'outboxMine', 'loadAcct', 'keptOwing', 'loadMe', 'meState', 'famAcct', 'myRequests', 'loadBoost', 'loadHelped', 'renderHistory', 'outboxSave'];
+/** What a tap runs, as it is written there: $('b-…').onclick = async () => { … }; */
+const tap = (start, end = '\n};') => { const i = app.indexOf(start); assert.ok(i >= 0, start); return app.slice(i, app.indexOf(end, i) + end.length); };
+const TAPS = ['b-popia', 'b-fam', 'b-fr', 'b-pay', 'b-report', 'b-me-code', 'b-me-id'];
 /** Every module value of the page that forgetMember clears, filled with the first member's own. */
 const THEIRS = ['SHARED', 'WHOSE', 'ME', 'ME_ERR', 'ACCT', 'HOME_RUN', 'PRE', 'MELOAD', 'MYREQ', 'QUIET', 'HOME_SEEN', 'HOME_OWES', 'BOOST', 'BOOST_PICK', 'BOOST_GAVE', 'HELPER', 'HELPED', 'PAY_READ', 'PAY_FIRST', 'PAY_ONE', 'PAY_ONLY_HELP',
   'PAY_REDRAW', 'OWED', 'OWED_TOTAL', 'ROOM', 'BOOST_ASKS', 'SAME_SAID', 'FAM', 'FAM_ERR', 'REQS', 'REP_NO', 'REP_HTML', 'REP_WANT', 'REP_OPEN', 'REP_LIST', 'REP_Y'];
 /** The page with a made-up server: each read waits until the test answers it (s.answer(what, bp)). s: the page's own values and functions. */
 function phone() {
   const els = {}, el = (hide) => ({ innerHTML: '', textContent: '', value: '', hide, classList: { add() { this.e.hide = true; }, remove() { this.e.hide = false; }, contains() { return this.e.hide; }, toggle(_, on) { this.e.hide = on; } } });
-  const $ = (id) => { if (!els[id]) { els[id] = el(false); els[id].classList.e = els[id]; } return els[id]; };
+  const $ = (id) => { if (!els[id]) { els[id] = { ...el(false), checked: true, dataset: {}, focus() {}, insertAdjacentHTML() {}, scrollIntoView() {}, querySelectorAll: (q) => (id === 'fam-rows' ? [{ querySelector: () => ({ value: 'x' }), querySelectorAll: () => [{ dataset: { f: 'name' }, value: 'Example' }] }] : []) }; els[id].classList.e = els[id]; } return els[id]; };
   const asked = [], ask = (what, bp, value) => new Promise((ok, bad) => asked.push({ what, bp, ok: () => ok(value), bad }));
   const pays = (bp) => [{ docs: [] }, { docs: [{ data: () => ({ no: `P of ${bp}`, bp, status: 'confirmed' }) }] }, { sid: 's', list: [] }];
-  const server = { memberRequests: (bp) => ({ requests: [{ no: `C of ${bp}` }] }), memberBoost: (bp) => ({ asks: [], mine: [{ no: bp }], beads: [bp], families: [{ no: bp }] }) };
+  const server = { memberSaveFamily: () => ({ added: 1 }), memberRequestAddPerson: () => ({}), submitPayment: () => ({ payNo: 'P', amount: 75, items: ['REG'] }), submitRequest: () => ({ requestNo: 'C' }), memberChangeCode: () => ({ token: A }), memberSetId: () => ({ last4: '0000' }), acceptPopia: () => ({}), memberChoose: () => ({ choice: { state: 'stay' } }),
+    memberRequests: (bp) => ({ requests: [{ no: `C of ${bp}` }] }), memberBoost: (bp) => ({ asks: [], mine: [{ no: bp }], beads: [bp], families: [{ no: bp }] }) };
   const state = {
     WHOSE: '', ME: null, ACCT: null, HOME_RUN: null, PRE: null, CLOSED: null, MELOAD: null, MYREQ: null, SOC: { boost: {} }, FAM_RUN: 0, PAY_RUN: 0, REQ_SEQ: 0, FAM_ERR: null, HELPED: [], NEXT: 'home', SID: 's', db: 0, OUTBOX: 'o', els, $, asked, box: {},
     member: { token: '', viewing: '', get bp() { return this.token; }, signOut() { this.token = ''; } },
-    document: { activeElement: null, body: { classList: { remove() {} } }, querySelector: () => el(false) },
-    localStorage: { getItem: () => state.box.o || null, setItem: (k, v) => { state.box[k] = v; } }, outboxRaw: () => null, savedPayAdd: (_, x) => JSON.stringify(x),
+    document: { activeElement: null, body: { classList: { remove() {} } }, querySelector: (q) => (q.startsWith('section.card') ? { id: `v-${state.at}` } : { value: 'eft', focus() {} }), querySelectorAll: () => [{ set textContent(x) { state.line = x; } }] },
+    sessionStorage: { getItem: (k) => state.kept[k] || null, removeItem: (k) => { delete state.kept[k]; } }, kept: {}, navigator: { onLine: true },
+    localStorage: { getItem: () => state.box.o || null, setItem: (k, v) => { state.box[k] = v; } }, outboxRaw: () => state.box.o || null, savedPays, savedPayDrop, savedPayTrouble, savedHelpLost: () => null, outboxDrop() {}, outboxBusy: false, savedPayAdd: (_, x) => JSON.stringify(x),
+    // The pages: which one is open, the line that says why, the form's own error line, and the screen after a send.
+    at: 'home', line: '', failed: '', received: null, show(v) { state.at = v; }, needMember: async (v) => { state.NEXT = v; state.at = 'signin'; }, fail(id, e) { state.failed = `${id}: ${e.message}`; }, fieldError(_, m) { if (m) state.failed = m; }, done(...x) { state.received = x; },
+    t: (x, v = {}) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]), MEMBER_ONLY: ['family', 'pay', 'report', 'history', 'me'], run: (fn, d) => state.call(fn, d), readFile: async () => 'file', rid: () => 'r', nameCase: String, num: String,
+    // What each form holds.
+    PICK: { rep: 'certificate', pay: 'slip' }, clearPick: (k) => { delete state.PICK[k]; }, REP_FOR: '', NC_FOR: '', HELD: '', SAME_SAID: null, repWho: () => ({ value: 'f1', dataset: { name: 'Example' } }), dodValue: () => '2026-12-30',
+    payAmount: () => 75, payPlanItems: () => ['REG'], payKindAsked: async () => false, potAdd: () => 0, helpGive: () => 0, paySameAsked: () => false, boostTicked: () => [], grieving: async () => false, failKind: () => 'offline', FAIL_WORDS: { offline: ['', 'No signal right now'] },
+    listsLocked: () => false, needRules: false, rulesShown: () => '', tok: 0,
     readAcct: (bp) => ask('account', bp, pays(bp)), call: (fn) => ask(fn, state.member.bp, server[fn](state.member.bp)), doc: (_, path) => path.split('/').pop(), getDoc: (bp) => ask('record', bp, { data: () => ({ bp, name: `Name ${bp}` }) }),
     loadSociety: async () => {}, joinedInTime: () => true, outReason: () => '', meTrouble, mask: String, endedLine: (x) => { state.ended = x; }, historyList: () => state.ACCT.payments, newestPayment: (list) => list[0], payRow: (p) => p.no, esc: String,
     // The first member's answer comes at last, or the read fails.
-    async answer(what, bp) { const i = asked.findIndex((x) => x.what === what && x.bp === bp); assert.ok(i >= 0, `${what} was not asked for ${bp}`); asked.splice(i, 1)[0].ok(); await wait(); await wait(); },
+    async answer(what, bp, bad) { const i = asked.findIndex((x) => x.what === what && x.bp === bp); assert.ok(i >= 0, `${what} was not asked for ${bp}`); const x = asked.splice(i, 1)[0]; if (bad) x.bad(bad); else x.ok(); for (let k = 0; k < 4; k++) await wait(); },
     async signIn(bp) { state.member.token = bp; state.ME = null; const run = state.meState(); await wait(); await state.answer('record', bp); return run; }, // as b-signin does: ME = null; needMember
   };
   const none = () => {}, env = new Proxy(state, { has: (_, k) => typeof k === 'string' && !(k in globalThis && !(k in state)), get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : none) });
-  new Function('env', `with (env) { ${PAGE.map(cut).join('\n')}\n${PAGE.map((n) => `this.${n} = ${n};`).join('')} }`).call(state, env);
+  new Function('env', `with (env) { ${PAGE.map(cut).join('\n')}\n${PAGE.map((n) => `this.${n} = ${n};`).join('')}\n${TAPS.map((id) => tap(`$('${id}').onclick = async () => {`)).join('\n')} }`).call(state, env);
   return state;
 }
 
@@ -99,13 +111,14 @@ test('Your payments: a list still being read is not drawn for the next member', 
   const own = p.renderHistory(); await wait(); await p.answer('account', B); await own; assert.match(p.els['hist-list'].innerHTML, new RegExp(`P of ${B}`));
 });
 
-test('everything kept for a member goes when the sign-in ends or another member signs in; a refresh of their own record keeps it', async () => {
-  const src = cut('forgetMember'), empty = (v) => !v || (typeof v === 'function') || (Array.isArray(v) ? !v.length : typeof v === 'object' && Object.values(v).every((x) => !x || (Array.isArray(x) && !x.length)));
+test('everything read for a member goes when the sign-in ends or another member signs in; a refresh of their own record keeps it', async () => {
+  const src = cut('forgetMember') + cut('forgetForms'), empty = (v) => !v || (typeof v === 'function') || (Array.isArray(v) ? !v.length : typeof v === 'object' && Object.values(v).every((x) => !x || (Array.isArray(x) && !x.length)));
   for (const name of THEIRS) assert.match(src, new RegExp(`\\b${name}\\b`), name);
   const fill = (p) => { for (const n of THEIRS) if (!['WHOSE', 'ME', 'MELOAD'].includes(n)) p[n] = ['theirs']; p.$('acct').innerHTML = p.$('homeref').innerHTML = 'theirs'; p.$('fr-n').value = 'theirs'; };
   const left = (p) => THEIRS.filter((n) => !['WHOSE', 'ME', 'PRE'].includes(n) && !empty(p[n])).concat(['acct', 'homeref'].filter((id) => p.$(id).innerHTML), p.$('fr-n').value ? 'fr-n' : []);
   let p = phone(); await p.signIn(A); fill(p); p.dropSignIn(); assert.deepStrictEqual(left(p), [], 'signed out'); assert.strictEqual(p.WHOSE, '');
-  p = phone(); await p.signIn(A); fill(p); p.member.token = ''; assert.strictEqual(await p.meState(), 'none'); assert.deepStrictEqual(left(p), [], 'ended by itself');
+  p = phone(); await p.signIn(A); fill(p); p.member.token = ''; assert.strictEqual(await p.meState(), 'none'); assert.deepStrictEqual(left(p), ['SHARED', 'SAME_SAID', 'fr-n'], 'ended by itself: only what they were filling in');
+  p.member.token = B; p.checkMember(); assert.deepStrictEqual(left(p), [], 'until another member signs in');
   p = phone(); await p.signIn(A); fill(p); await p.signIn(B); assert.deepStrictEqual(left(p), [], 'another member');
   p = phone(); await p.signIn(A); fill(p); p.REP_WANT = 'C-9001'; await p.signIn(A); assert.strictEqual(p.REP_WANT, 'C-9001', 'the same member: kept');
   // A slip shared into the app before anyone was signed in waits for the sign-in.
@@ -114,14 +127,83 @@ test('everything kept for a member goes when the sign-in ends or another member 
   p = phone(); await p.signIn(A); p.member.viewing = A; p.member.token = ''; p.checkMember(); assert.strictEqual(p.WHOSE, A);
 });
 
-test('money: a payment is kept for the member who paid it, and nothing is sent or signed in for another', async () => {
+/** What each tap sends, and the page it is on. */
+const SENDS = { 'b-report': ['submitRequest', 'report'], 'b-pay': ['submitPayment', 'pay'], 'b-fam': ['memberSaveFamily', 'family'], 'b-fr': ['memberRequestAddPerson', 'family'], 'b-me-code': ['memberChangeCode', 'me'], 'b-me-id': ['memberSetId', 'me'], 'b-popia': ['acceptPopia', 'popia'] };
+/** Signed in as A on that page, with every box filled in, the tap not made yet. */
+async function form(id) {
+  const p = phone(); await p.signIn(A); p.at = SENDS[id][1]; p.REP_FOR = A; for (const x of ['me-oldcode', 'me-newcode', 'me-newcode2', 'pay-date']) p.$(x).value = '123456';
+  p.tap = async () => { const run = p.$(id).onclick(); for (let k = 0; k < 4; k++) await wait(); return run; }; p.sent = () => p.asked.filter((x) => x.what === SENDS[id][0]).length;
+  return p;
+}
+const ENDED = 'It was not sent. Your sign-in on this phone has ended. Please sign in again.', OTHER = 'It was not sent. Another member is signed in on this phone now. Please sign out and sign in as yourself.';
+
+test('a saved payment refused behind an open form: the page is left with the reason; a tap with no member says so and opens the sign-in', async () => {
+  const p = await form('b-report'); p.box.o = JSON.stringify([{ bp: A, data: { rid: 'x' } }]);
+  const run = p.outboxSend(); await wait(); p.member.token = ''; await p.answer('submitPayment', A, Object.assign(new Error('no'), { code: 'unauthenticated' })); await run;
+  assert.deepStrictEqual([p.at, p.line, p.ME], ['home', 'Your sign-in on this phone has ended. Please sign in again.', null]);
+  for (const id of Object.keys(SENDS)) {
+    const q = await form(id); q.forgetMember(true); q.member.token = ''; q.line = ''; await q.tap(); // however it came to be: no member behind an open form
+    assert.deepStrictEqual([q.at, q.line, q.sent()], ['signin', ENDED, 0], id); if (id !== 'b-popia') assert.strictEqual(q.NEXT, SENDS[id][1], 'and back to it');
+    const r = await form(id); r.member.token = ''; r.failed = ''; const go = r.tap(); // ended by itself, the page not told yet
+    if (id === 'b-pay') { await wait(); await wait(); await wait(); await r.answer('submitPayment', '', Object.assign(new Error('no'), { code: 'unauthenticated' })); } // tried: without signal it is kept on the phone
+    await go; assert.deepStrictEqual([r.at, r.line], ['signin', ENDED], id);
+  }
+});
+
+test('their own record missing for a moment: read again, then sent; not readable: the form says so', async () => {
+  const p = await form('b-report'); p.ME = null; const go = p.tap(); await wait(); await p.answer('record', A); await wait(); assert.strictEqual(p.sent(), 1); await p.answer('submitRequest', A); await go; assert.strictEqual(p.received[1], 'Request C received');
+  const h = await form('b-report'); h.member.token = ''; h.forgetMember(true); h.member.token = A; const held = h.tap(); await wait(); await h.answer('record', A); await wait(); assert.strictEqual(h.sent(), 1, 'ended, and signed in again in another window'); await h.answer('submitRequest', A); await held;
+  const q = await form('b-report'); q.ME = null; const bad = q.tap(); await wait(); await q.answer('record', A, Object.assign(new Error('No signal.'), { network: true })); await bad;
+  assert.deepStrictEqual([q.failed, q.sent()], ['e-report: No signal.', 0]);
+});
+
+test('another member signed in from another window: nothing is sent as them, and it is said', async () => {
+  for (const id of Object.keys(SENDS)) {
+    const p = await form(id); p.member.token = B; await p.tap();
+    assert.deepStrictEqual([p.sent(), p.at, p.line, p.PICK.rep], [0, 'home', OTHER, undefined], id);
+    if (!['b-report', 'b-pay'].includes(id)) continue;
+    const q = await form(id); q.readFile = async () => { q.member.token = B; return 'file'; }; await q.tap(); assert.deepStrictEqual([q.sent(), q.line], [0, OTHER], `${id}, while the file was read`);
+  }
+  const p = await form('b-me-id'); p.member.token = B; await p.choosePick({}); assert.strictEqual(p.line, OTHER);
+  assert.strictEqual(p.stillFor(A), false);
+  const v = await form('b-me-id'); v.member.token = B; v.member.viewing = A; assert.ok(v.stillFor(A), 'a super admin viewing'); v.member.viewing = ''; Object.defineProperty(v.member, 'bp', { get: () => '' }); assert.ok(v.stillFor(A), 'a token that does not say whose it is: the server decides');
+});
+
+test('sent, and the page changed before the answer: that it was sent is said, never what; a normal send says it on the page', async () => {
+  for (const id of ['b-report', 'b-pay', 'b-fam', 'b-fr', 'b-me-id']) {
+    const p = await form(id), go = p.tap(); await wait(); await wait(); await wait(); assert.strictEqual(p.sent(), 1, id);
+    p.member.token = B; p.leaveMember(); assert.strictEqual(p.at, 'home'); await p.answer(SENDS[id][0], A); await go;
+    assert.deepStrictEqual([p.line, p.received], ['It was sent. Please sign in again to see it.', null], id);
+  }
+  const lost = await form('b-report'), go = lost.tap(); await wait(); await wait(); await wait(); lost.member.token = ''; lost.leaveMember(); await lost.answer('submitRequest', A, Object.assign(new Error('x'), { network: true })); await go;
+  assert.deepStrictEqual([lost.line, lost.PICK.rep], ['We do not know if it was sent. Please sign in again to check.', 'certificate']);
+  for (const [id, said] of [['b-report', 'We are sorry for your loss.'], ['b-pay', 'Payment received']]) { const p = await form(id), run = p.tap(); await wait(); await wait(); await wait(); await p.answer(SENDS[id][0], A); await run; assert.strictEqual(p.received[0], said); assert.strictEqual(p.line, ''); }
+});
+
+test('the sign-in ended by itself: a half-filled report, request and family list wait for the same member; signing out, or another member, clears them', async () => {
+  const half = async () => { const p = await form('b-report'); p.PICK.bank = 'letter'; p.NC_FOR = 'f1'; p.$('fr-n').value = 'Example'; p.kept[`bp-fam-draft-${A}`] = '[]'; return p; };
+  const has = (p) => [p.PICK.rep, p.PICK.bank, p.REP_FOR, p.NC_FOR, p.$('fr-n').value, p.kept[`bp-fam-draft-${A}`]], all = ['certificate', 'letter', A, 'f1', 'Example', '[]'], none = [undefined, undefined, '', '', '', undefined];
+  const ends = { looked: (p) => { p.member.token = ''; p.leaveMember(); }, asked: async (p) => { p.member.token = ''; await p.meState(); }, tapped: async (p) => { p.member.token = ''; await p.tap(); }, refused: (p) => p.dropSignIn(true) };
+  for (const [how, end] of Object.entries(ends)) {
+    let p = await half(); await end(p); assert.strictEqual(p.ME, null, how); assert.deepStrictEqual(has(p), all, how); await p.signIn(A); assert.deepStrictEqual(has(p), all, `${how}, the same member again`); assert.strictEqual(p.HELD, '');
+    p = await half(); await end(p); p.member.token = B; p.checkMember(); assert.deepStrictEqual(has(p), none, `${how}, another member: at once, before anything is read`);
+  }
+  let p = await half(); p.dropSignIn(); assert.deepStrictEqual(has(p), none, 'Sign out');
+  p = await half(); await p.signIn(B); assert.deepStrictEqual(has(p), none, 'another member, with no sign-out between');
+  assert.match(app, /if \(member\.viewing\) return stopViewing\(\);\n\s+dropSignIn\(\);/, 'the Sign out button clears');
+});
+
+test('money: a payment is kept for the member who paid it, every tap that sends goes through sender, and no old answer signs anybody in', async () => {
   const p = phone(); await p.signIn(B); assert.ok(p.outboxSave({ rid: 'r' }, 0, A)); assert.strictEqual(JSON.parse(p.box.o).bp, A);
-  const from = (a, b) => { const i = app.indexOf(a); assert.ok(i >= 0, a); return app.slice(i, app.indexOf(b, i)); };
-  const pay = from("$('b-pay').onclick", '\n};'), rep = from("$('b-report').onclick", '\n};'), code = from("$('b-me-code').onclick", '\n};'), own = from("$('ownq-yes').onclick", '\n  };');
-  assert.match(pay, /const file = await readFile\('pay'\);\n\s+if \(!stillFor\(bp\)\) return;/); assert.match(pay, /outboxSave\(data, meant, bp\)/);
-  assert.match(pay, /if \(!stillFor\(bp\)\) return;\n\s+clearPick\('pay'\); SHARED = null;\n\s+const quiet = await grieving\(\); if \(!stillFor\(bp\)\) return;/);
-  assert.match(rep, /if \(!stillFor\(bp\)\) return;[^\n]*\n\s+const r = await run\('submitRequest'/);
-  assert.match(code, /if \(!stillFor\(bp\)\) return;[^\n]*\n\s+member\.set\(/); assert.match(own, /OWNQ\.who !== w\) return;[^\n]*\n\s+member\.set\(/);
-  assert.match(cut('outboxSend'), /\(member\.bp && member\.bp !== o\.bp\)\) break;/);
+  // Without signal: kept on the phone, also when the sign-in has ended; for the one who paid, also when the page is not theirs any more.
+  for (const [now, line] of [[A, ''], ['', ''], [B, 'A payment is saved on this phone. Sign in to send it.']]) {
+    const q = await form('b-pay'); if (now === '') q.member.token = ''; const go = q.tap(); await wait(); await wait(); await wait(); if (now === B) { q.member.token = B; q.leaveMember(); }
+    await q.answer('submitPayment', now === '' ? '' : A, Object.assign(new Error('x'), { network: true })); await go; assert.deepStrictEqual([JSON.parse(q.box.o).bp, q.line, q.received ? q.received[4] : ''], [A, line, now === B ? '' : 'kept']);
+  }
+  const code = await form('b-me-code'), go = code.tap(); await wait(); code.member.token = ''; code.leaveMember(); await code.answer('memberChangeCode', A); await go; assert.strictEqual(code.member.token, ''); assert.match(code.line, /^Your secret code was changed\./);
+  assert.match(tap("$('ownq-yes').onclick", '\n  };'), /OWNQ\.who !== w\) return;[^\n]*\n\s+member\.set\(/);
+  // Every call that saves something for the member: sender comes before it.
+  const src = app.replace(/^\s*\/\/.*$/gm, ''), calls = [...src.matchAll(/await run\('(\w+)'/g)].filter((m) => !['memberSignIn', 'memberLinkSignIn', 'requestNewCode', 'joinSociety', 'requestStatus', 'findMyNumber', 'buddyPay', 'payLinkPay'].includes(m[1]));
+  assert.strictEqual(calls.length, 12); for (const m of calls) assert.match(src.slice(Math.max(0, m.index - 4200), m.index).split(/onclick = async|addEventListener\('change', async|async function /).pop(), /bp = await sender\(say(?:, true)?\); if \(!bp\) return;/, m[1]);
   assert.match(app, /st\.v === 'done' && DONE_FOR !== WHOSE \? 'home'/, 'Back never opens "Payment received" of the member before');
 });

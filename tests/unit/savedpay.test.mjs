@@ -40,7 +40,7 @@ function phone(saved, answer) {
   const t = (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
   const call = async (fn, d) => { calls.push(d.rid); return answer(d, p); };
   const make = new Function('localStorage', '$', 't', 'call', 'p', 'member', 'navigator', 'savedPays', 'savedPayAdd', 'savedPayDrop', 'savedPayTrouble', 'renderAcct', 'endedLine', 'quietHere',
-    `let ME = p.me; const stillFor = (bp) => !!ME && ME.bp === bp, dropSignIn = () => { ME = null; };\n${src}\nreturn { outboxSave, outboxSend };`);
+    `let ME = p.me; const pageOf = (bp) => !!ME && ME.bp === bp, leaveMember = () => { ME = null; renderAcct(); };\n${src}\nreturn { outboxSave, outboxSend };`);
   return Object.assign(p, make(localStorage, $, t, call, p, p.member, { onLine: true }, savedPays, savedPayAdd, savedPayDrop, savedPayTrouble, () => { p.drawn += 1; }, () => {}, () => p.quiet));
 }
 const left = (p) => savedPays(p.kept['bp-outbox']).map((x) => x.data.rid);

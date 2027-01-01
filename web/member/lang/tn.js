@@ -1162,4 +1162,9 @@ export default {
   "Try Again": "Leka gape",
   "Not supported now": "Ga a tshegediwe ga jaanong",
   "A death before that date cannot be supported.": "Loso lo lo diragetseng pele ga letlha leo ga lo kitla lo tshegediwa.",
+  // 2.125.2: a tap that could not be sent, or was sent while the sign-in changed. DRAFT for first-language review.
+  "It was not sent.": "Ga e a romelwa.",
+  "Another member is signed in on this phone now. Please sign out and sign in as yourself.": "Leloko le lengwe le tsene mo mogaleng ono jaanong. Tsweetswee tswa o bo o tsena ka bowena.",
+  "It was sent. Please sign in again to see it.": "E rometswe. Tsweetswee tsena gape go e bona.",
+  "We do not know if it was sent. Please sign in again to check.": "Ga re itse gore a e rometswe. Tsweetswee tsena gape go tlhola.",
 };

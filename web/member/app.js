@@ -88,6 +88,7 @@ function show(v) {
   if (v === 'how') { v = 'help'; $('help-vids').open = true; } // the how-to videos are a row in Help (old links still open them)
   if (!POPPING) leaving();
   famShut(); // 2.125.0: an open person belongs to My Family only
+  if (v !== 'home' && member.token) homeLine('');
   const read = v === 'privacy'; // the privacy notice, opened from the start page just to read
   trackView(SID, 'm', v);
   if ($('v-' + v) && $('v-' + v).classList.contains('hide')) NEWS.here.clear(); // 2.122.2: another page: the good news on the last one is seen
@@ -286,15 +287,22 @@ function readFile(pre) {
 let ACCT = null; // { bp, calls, payments }: the account as it was read last, and whose it is
 /**
  * 2.125.0: whose answers this page holds (their BP number, once their record is here). Phones are shared: one member's sign-in ends, or they sign
- * out, and the next one signs in on the same open page. So what is kept says whose it is, everything kept goes when the member changes
- * (checkMember, forgetMember), and an answer that comes after that is not kept, drawn or acted on (stillFor, asked after each wait).
+ * out, and the next one signs in on the same open page, or in another window (2.125.2). So what was read says whose it is and goes when the member changes
+ * (checkMember, forgetMember). HELD: the sign-in ended by itself: what they were filling in waits, in memory only, for the same member (forgetForms).
+ * pageOf: is the page still theirs (the answer to something they sent may be shown)? stillFor: and is the phone not signed in as somebody else, so
+ * something can be read or sent for them? Asked after each wait. A token that does not say whose it is is left to the server.
  */
-let WHOSE = '';
-const stillFor = (bp) => !!bp && WHOSE === bp;
+let WHOSE = '', HELD = '';
+const pageOf = (bp) => !!bp && WHOSE === bp;
+const stillFor = (bp) => pageOf(bp) && (!!member.viewing || !member.bp || member.bp === bp);
 /** The account, only when it is this member's: nothing else reads ACCT. */
 const myAcct = () => (ACCT && ME && ACCT.bp === ME.bp ? ACCT : null);
-/** Is the page still for the member who is signed in? Not when the sign-in ended by itself, or another member signed in: all of theirs goes. */
-function checkMember() { if (WHOSE && !member.viewing && member.bp !== WHOSE) forgetMember(); }
+/** Is the page still for the member who is signed in? When not, what was read for them goes; what they were filling in goes once somebody else is. */
+function checkMember() {
+  if (member.viewing) return;
+  if (WHOSE && member.bp !== WHOSE) forgetMember(!member.bp);
+  else if (HELD && member.bp && member.bp !== HELD) forgetForms(HELD);
+}
 let HOME_RUN = null; // Home being read and drawn now (renderAcct), so My Family waits for it and never reads the account twice
 /** A member who joined after a contribution was due does not owe it (the same rule the server uses). */
 const msOf = (v) => (v && v.toMillis ? v.toMillis() : v && v.$date ? Date.parse(v.$date) || 0 : v ? Date.parse(v) || 0 : 0);
@@ -348,27 +356,73 @@ $('signout').onclick = () => {
   dropSignIn();
   renderAcct(); show('home');
 };
-/** Sign out on this phone and forget what was loaded for the member (Sign out, and a saved sign-in that cannot be used). */
-function dropSignIn() {
-  member.signOut(); NEXT = 'home'; forgetMember();
+/** Sign out on this phone and forget the member. ended: a sign-in that ended by itself (what they were filling in waits for them); else Sign out. */
+function dropSignIn(ended = false) {
+  member.signOut(); NEXT = 'home'; forgetMember(ended);
   $('otherbp').classList.add('hide');
 }
 /**
- * Nothing of this member stays in the page for the next person (2.55.14; 2.125.0: all of it, and also when the sign-in ended by itself or another
- * member signed in): what was read for them, what they were filling in, and what Home shows. Reads still under way for them are stopped.
+ * What was read for this member goes from the page, with what Home shows, and reads still under way for them are stopped (2.55.14; 2.125.0). What they
+ * were filling in goes too, unless their sign-in ended by itself (keep): then it is kept for them alone, until somebody else signs in.
  */
-function forgetMember() {
-  if (WHOSE) SHARED = null; // shared into the app before anyone was here: it waits for the sign-in
+function forgetMember(keep = false) {
+  const who = WHOSE || HELD;
+  if (keep) HELD = who; else forgetForms(who);
   WHOSE = ''; ME = null; ME_ERR = null; ACCT = null; HOME_RUN = null; PRE = null; MELOAD = null; MYREQ = null;
   QUIET = null; HOME_SEEN = ''; HOME_OWES = false; BOOST = { asks: [], mine: [] }; BOOST_PICK = BOOST_GAVE = ''; HELPER = { bp: '', months: [] }; HELPED = [];
   PAY_RUN += 1; FAM_RUN += 1; REQ_SEQ += 1;
-  PAY_READ = ''; PAY_FIRST = false; PAY_ONE = 0; PAY_ONLY_HELP = () => false; PAY_REDRAW = () => {}; OWED = []; OWED_TOTAL = ROOM = 0; BOOST_ASKS = []; SAME_SAID = null;
+  PAY_READ = ''; PAY_FIRST = false; PAY_ONE = 0; PAY_ONLY_HELP = () => false; PAY_REDRAW = () => {}; OWED = []; OWED_TOTAL = ROOM = 0; BOOST_ASKS = [];
   FAM = []; FAM_ERR = null; REQS = []; REP_NO = REP_HTML = REP_WANT = ''; REP_OPEN = false; REP_LIST = REP_Y = 0;
-  ownPhoneAsk(null); repForget(); clearPick('pay'); paintOwnBeads();
-  ['fr-n', 'fr-s', 'fr-r'].forEach((id) => { $(id).value = ''; }); $('fr-out').classList.add('hide');
+  ownPhoneAsk(null); paintOwnBeads(); $('fr-out').classList.add('hide');
   // Every other page draws itself for the member who opens it; Home keeps the last card until the new one is read, so it is emptied here.
   document.body.classList.remove('quiet'); homeTitle(); mePill('');
   ['acct', 'stopnote'].forEach((id) => { $(id).innerHTML = ''; $(id).classList.add('hide'); }); $('homeref').innerHTML = '';
+}
+/** What who was filling in goes: a death report, a slip, the family list and the person asked for. */
+function forgetForms(who) {
+  if (who) { SHARED = null; try { sessionStorage.removeItem('bp-fam-draft-' + who); } catch { /* ignore */ } } // nobody: a slip shared into the app waits for the sign-in
+  HELD = ''; SAME_SAID = null; repForget(); clearPick('pay');
+  ['fr-n', 'fr-s', 'fr-r'].forEach((id) => { $(id).value = ''; });
+}
+/** The page is not this member's any more, with nobody tapping (looked at again, or a saved payment was refused): Home, and why when the sign-in ended. */
+function leaveMember() {
+  const ended = !member.token, at = pageNow(); forgetMember(ended);
+  if (['home', 'popia', 'done', ...MEMBER_ONLY].includes(at)) show('home'); // Help and the pages anyone can open stay
+  if (ended) endedLine('ended');
+}
+const pageNow = () => { const s = document.querySelector('section.card:not(.hide)'); return s ? s.id.slice(2) : ''; };
+/**
+ * 2.125.2: every tap that sends something for a member asks these three, so none ends without a word.
+ * sender: whose it is ('' after saying why it cannot be sent). A missing record is read again first. say(e): the form's own error line. bare: also with
+ * no sign-in left (a payment without signal is kept on the phone).
+ */
+async function sender(say, bare = false) {
+  const bp = WHOSE || HELD;
+  if (!ME && bp && member.token && (!member.bp || member.bp === bp)) { try { await loadMe(); } catch (e) { say(e); return ''; } }
+  if (ME && ME.bp === bp && stillFor(bp) && (bare || member.token || member.viewing)) return bp;
+  stopSend('not'); return '';
+}
+/** The answer is here: may the page show it? When it is not theirs any more, only that it was sent is said. */
+function answered(bp) {
+  if (pageOf(bp)) return true;
+  if (HELD === bp) forgetForms(bp); // sent, so not to be sent again
+  stopSend('sent'); return false;
+}
+/** It failed: on the form; or, when the sign-in ended or the page is not theirs any more, on the sign-in or Home. */
+function sendFailed(bp, e, say) {
+  if (pageOf(bp) && !(e.code === 'unauthenticated' && !member.token)) return say(e);
+  stopSend(e.network ? 'maybe' : 'not');
+}
+/**
+ * Says what happened to what they sent (how: 'not', 'sent', 'maybe', or 'kept' on the phone), and opens the sign-in, which goes back to this page
+ * with what was filled in; or, when somebody else is signed in now, that member's Home.
+ */
+function stopSend(how) {
+  const at = pageNow(), v = MEMBER_ONLY.includes(at) ? at : at === 'popia' ? NEXT : 'home', other = !!member.token;
+  if (other) checkMember(); else if (!member.viewing) forgetMember(true);
+  if (!['signin', 'link'].includes(at)) { if (other || member.viewing) show('home'); else needMember(v).catch((e) => alertBox(e, v)); }
+  homeLine(how === 'sent' ? t('It was sent. Please sign in again to see it.') : how === 'maybe' ? t('We do not know if it was sent. Please sign in again to check.')
+    : how === 'kept' ? t('A payment is saved on this phone. Sign in to send it.') : `${t('It was not sent.')} ${other ? t('Another member is signed in on this phone now. Please sign out and sign in as yourself.') : t('Your sign-in on this phone has ended. Please sign in again.')}`);
 }
 /**
  * Load the signed-in member (2.22.5): 'none' (not signed in), 'ok', 'out' or 'retry' (saved.js meTrouble). 'out': the record is
@@ -376,7 +430,7 @@ function forgetMember() {
  * A super admin viewing a member is never signed out here: the page shows that the viewing has ended, as before.
  */
 /** 2.97.0: a page, or a part of one, that could not be read: the calm card (ui.js failCard) in the member's language. */
-const failBox = (box, e, again, o = {}) => showFail(box, e, { again, say: t, signIn: () => { dropSignIn(); needMember('home'); }, ...o });
+const failBox = (box, e, again, o = {}) => showFail(box, e, { again, say: t, signIn: () => { dropSignIn(true); needMember('home'); }, ...o });
 let ME_ERR = null; // why the account could not be loaded, for the card
 async function meState() {
   checkMember();
@@ -388,15 +442,17 @@ async function meState() {
   if (now && now !== tok) return meState(); // someone signed in meanwhile: the answer was for the sign-in before
   if (ME) return 'ok';
   const st = meTrouble(err); ME_ERR = err;
-  if (st === 'out' && !member.viewing) { dropSignIn(); endedLine(outReason(tok, err)); }
+  if (st === 'out' && !member.viewing) { dropSignIn(true); endedLine(outReason(tok, err)); }
   return st;
 }
 /** One line on Home, the sign-in and the link screen saying why this phone was signed out ('' clears it: .msg:empty is hidden). */
 function endedLine(why) {
   const text = why === 'code' ? t('Your secret code was changed, so this phone was signed out. Please sign in with your new secret code.')
     : why === 'ended' ? t('Your sign-in on this phone has ended. Please sign in again.') : '';
-  document.querySelectorAll('.ended').forEach((e) => { e.textContent = text; });
+  homeLine(text);
 }
+/** That line. On a signed-in Home it goes when Home is left (show). */
+function homeLine(text) { document.querySelectorAll('.ended').forEach((e) => { e.textContent = text; }); }
 /**
  * The account could not be loaded: say why (no signal, or our side) with Try again, and keep the sign-in (never sign out an offline
  * member). 2.97.0: the calm card. Home also opens straight after a payment was sent, so it never says "Nothing was changed." here.
@@ -990,13 +1046,14 @@ async function paintBoost() {
       const a = BOOST.asks.find((x) => x.no === b.dataset.boostuse), err = b.closest('.boost').querySelector('[role="alert"]');
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t('Tap again to give R{amount}', { amount: num(a.amount) }); return; }
       err.classList.add('hide');
+      const say = (x) => { err.textContent = x.message; err.classList.remove('hide'); }, bp = await sender(say); if (!bp) return;
       try {
         await run('memberBoost', { op: 'give', no: a.no }, 'Saving…');
-        if (!stillFor(bp)) return;
+        if (!answered(bp)) return;
         // The money paid ahead changed: Home is read and drawn again; that family's "You gave R… Thank you." line is the one thank-you.
         BOOST_GAVE = a.no;
         ME = null; ACCT = null; await renderAcct();
-      } catch (x) { err.textContent = x.message; err.classList.remove('hide'); }
+      } catch (x) { sendFailed(bp, x, say); }
     };
   });
 }
@@ -1008,7 +1065,7 @@ async function paintBoost() {
  */
 function paintEarly() {
   const box = $('homeearly'); if (!box || !ME) return;
-  const bp = ME.bp, e = ME.early || {}, left = Number(e.left || 0), told = e.told && Number(e.told.amount) > 0 && newsOn(`early ${e.told.amount} ${msOf(e.told.at)}`, msOf(e.told.at)) ? e.told : null;
+  const e = ME.early || {}, left = Number(e.left || 0), told = e.told && Number(e.told.amount) > 0 && newsOn(`early ${e.told.amount} ${msOf(e.told.at)}`, msOf(e.told.at)) ? e.told : null;
   box.innerHTML = (left > 0 ? `<div class="boost early"><h3>${esc(t('R{amount} kept for Help to finish', { amount: num(left) }))}</h3>
     <p>${esc(t('You paid this early to help families. When Help to finish starts for a family, what you are asked for that family is taken from it.'))}</p>
     <p class="muted">${esc(t('It does not pay your contributions. What is not needed becomes money paid ahead again.'))}</p>
@@ -1019,7 +1076,8 @@ function paintEarly() {
     const err = b.parentNode.querySelector('[role="alert"]');
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t('Tap again to make it money paid ahead'); return; }
     err.classList.add('hide');
-    try { await run('memberBoost', { op: 'unkeep' }, 'Saving…'); if (!stillFor(bp)) return; ME = null; ACCT = null; await renderAcct(); } catch (x) { err.textContent = x.message; err.classList.remove('hide'); }
+    const say = (x) => { err.textContent = x.message; err.classList.remove('hide'); }, bp = await sender(say); if (!bp) return;
+    try { await run('memberBoost', { op: 'unkeep' }, 'Saving…'); if (!answered(bp)) return; ME = null; ACCT = null; await renderAcct(); } catch (x) { sendFailed(bp, x, say); }
   };
 }
 /* ---------- the BP number as the bank reference (2.70.0, the server's reftip.js) ---------- */
@@ -1113,14 +1171,15 @@ function budLink(box, err, late) {
     <p>${esc(late ? t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what is late, and pay for you.') : t('We make a private link for you. You choose who gets it. They see your first name, your BP number and what you owe, and pay for you.'))}</p>
     <p>${esc(t('You settle it between yourselves. This can be done once in 6 months.'))}</p><button class="btn btn2" type="button" id="pk-budgo">${esc(t('Make my link'))}</button></details>`);
   $('pk-budgo').onclick = async () => {
-    const bp = WHOSE; $(err).classList.add('hide');
+    $(err).classList.add('hide');
+    const say = (x) => fail(err, x), bp = await sender(say); if (!bp) return;
     try {
       const r = await run('memberBuddy', {}, 'Saving…'), url = `${location.origin}${location.pathname}?buddy=${r.token}`;
-      if (!stillFor(bp)) return; // the link is theirs alone
+      if (!answered(bp)) return; // the link is theirs alone
       const msg = r.late === false ? t('Hi. I need help with my burial society contribution (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url })
         : t('Hi. I am behind with my burial society contributions (R{amount}). Can you help me? This is my private link: {url}', { amount: num(r.amount), url });
       $('pk-budgo').outerHTML = `<p class="msg ok">${esc(t('Your link is ready. It works for 14 days, for one payment.'))}</p><a class="btn" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(msg)}">${esc(t('Send it on WhatsApp'))}</a>`;
-    } catch (x) { if (stillFor(bp)) fail(err, x); }
+    } catch (x) { sendFailed(bp, x, say); }
   };
 }
 /**
@@ -1150,8 +1209,9 @@ async function mourningNow() {
   return (await myRequests()).some((r) => ['pending', 'disputed', 'approved'].includes(r.status));
 }
 async function choosePick(data) {
-  const bp = WHOSE, e = $('pk-err'); if (e) e.classList.add('hide');
-  try { const c = (await run('memberChoose', data, 'Saving…')).choice; if (stillFor(bp)) drawHoldPick(c); } catch (x) { if (stillFor(bp)) fail('pk-err', x); }
+  const e = $('pk-err'), say = (x) => fail('pk-err', x); if (e) e.classList.add('hide');
+  const bp = await sender(say); if (!bp) return;
+  try { const c = (await run('memberChoose', data, 'Saving…')).choice; if (answered(bp)) drawHoldPick(c); } catch (x) { sendFailed(bp, x, say); }
 }
 /**
  * The account checklist: a row only while the family list is missing. 2.33.0: no joining fee row: the money card above says it
@@ -1276,7 +1336,7 @@ async function loadMe() {
     PRE = { bp, at: Date.now(), got: readAcct(bp) }; PRE.got.catch(() => {}); // a read that fails is asked again by loadAcct
     const [, me] = await Promise.all([loadSociety(), getDoc(doc(db, `societies/${SID}/members/${bp}`))]);
     if (member.bp !== bp) return null; // signed out, or another member signed in, meanwhile
-    ME = me.data() || null; if (ME) WHOSE = bp;
+    ME = me.data() || null; if (ME) { WHOSE = bp; HELD = ''; }
     return ME;
   })().finally(() => { if (MELOAD === load) MELOAD = null; busy(false); });
   return load.run;
@@ -1465,9 +1525,9 @@ $('b-popia').onclick = async () => {
   if (needRules && !$('rules-ok').checked) { $('e-popia').textContent = 'Please tick the box to accept the updated rules.'; return; }
   if (!$('popia-ok').checked) { $('e-popia').textContent = 'Please tick the box to show you agree.'; return; }
   // 2.28.0: the page sends the version of the rules box it shows, so the member is recorded against the rules they read.
-  const bp = WHOSE;
-  try { const r = await run('acceptPopia', { agree: true, rules: needRules, rulesVersion: rulesShown() }, 'Saving…'); if (!stillFor(bp) || !ME) return; ME.popia = { version: SOC.popiaVersion || '1' }; if (needRules) ME.rules = { version: (r && r.rulesVersion) || SOC.rulesVersion }; open(NEXT); }
-  catch (e) { fail('e-popia', e); }
+  const say = (e) => fail('e-popia', e), bp = await sender(say); if (!bp) return;
+  try { const r = await run('acceptPopia', { agree: true, rules: needRules, rulesVersion: rulesShown() }, 'Saving…'); if (!answered(bp)) return; ME.popia = { version: SOC.popiaVersion || '1' }; if (needRules) ME.rules = { version: (r && r.rulesVersion) || SOC.rulesVersion }; open(NEXT); }
+  catch (e) { sendFailed(bp, e, say); }
 };
 
 /* ---------- My Family ---------- */
@@ -1494,7 +1554,7 @@ async function famAcct() {
 const famWait = () => (FAM_ERR ? `${t(FAIL_WORDS[failKind(FAM_ERR)][1])}.` : t('Loading…'));
 $('fam-load').onclick = (ev) => {
   if (!ev.target.closest('button')) return;
-  if (failKind(FAM_ERR) === 'out') { dropSignIn(); needMember('family').catch((e) => alertBox(e, 'family')); return; }
+  if (failKind(FAM_ERR) === 'out') { dropSignIn(true); needMember('family').catch((e) => alertBox(e, 'family')); return; }
   famAcct(); paintFamily(); $('fam-load').focus();
 };
 /**
@@ -1737,6 +1797,7 @@ function famAsk(n) {
 }
 $('b-fam').onclick = async () => {
   $('e-fam').textContent = '';
+  const say = (e) => fail('e-fam', e), bp = await sender(say); if (!bp) return;
   const people = [...$('fam-rows').querySelectorAll('.frow')].map((f) => Object.fromEntries([...f.querySelectorAll('[data-f]')].map((i) => [i.dataset.f, i.value.trim()])))
     .filter((p) => p.name || p.relationship || p.cell);
   if (!people.length) { $('e-fam').textContent = 'Please add at least one person.'; return; }
@@ -1749,35 +1810,36 @@ $('b-fam').onclick = async () => {
   if (!$('fam-ok').checked) { $('e-fam').textContent = 'Please tick the box to confirm the information is true.'; return; }
   if (listsLocked(lockAt()) && !$('b-fam').dataset.sure) { famAsk(people.length); return; }
   famAsk(0); // an answer that is not a yes (a name missing, no signal) asks again
-  const bp = ME.bp;
   try {
     const r = await run('memberSaveFamily', { people, confirm: true }, 'Saving your family list…');
-    if (!stillFor(bp)) return;
+    if (!answered(bp)) return;
     try { sessionStorage.removeItem(draftKey()); } catch { /* ignore */ }
-    ME = null; await loadMe(); if (!stillFor(bp)) return;
-    renderFamily();
+    const was = ME; ME = null;
+    try { await loadMe(); } catch { /* saved, but the new list cannot be read now */ }
+    if (!answered(bp)) return;
+    if (ME) renderFamily(); else { ME = was; $('fam-rows').innerHTML = ''; } // never the same people offered to be saved again
     $('fam-list').insertAdjacentHTML('beforebegin', `<div class="msg ok" id="fam-saved">Saved: ${r.added} ${r.added === 1 ? 'person' : 'people'} added. Thank you!</div>`);
     setTimeout(() => $('fam-saved')?.remove(), 6000);
   } catch (e) {
-    if (!stillFor(bp)) return;
-    fail('e-fam', e);
+    sendFailed(bp, e, say); if (!pageOf(bp)) return;
     // The one save may have worked although its answer never came (a weak signal): look again, so the member sees the saved list.
     if (!listsLocked(lockAt())) return;
     const me = ME; ME = null;
     try { await loadMe(); } catch { /* still no signal: the form and what they typed stay */ }
-    if (!stillFor(bp)) return;
+    if (!pageOf(bp)) return;
     if (!ME) { ME = me; return; }
     if (!familyOpen()) { try { sessionStorage.removeItem(draftKey()); } catch { /* ignore */ } renderFamily(); }
   }
 };
 $('b-fr').onclick = async () => {
-  const bp = WHOSE; $('e-fr').textContent = ''; $('fr-out').classList.add('hide');
+  $('e-fr').textContent = ''; $('fr-out').classList.add('hide');
+  const say = (e) => fail('e-fr', e), bp = await sender(say); if (!bp) return;
   try {
     await run('memberRequestAddPerson', { name: $('fr-n').value, surname: $('fr-s').value, relationship: toEnglish($('fr-r').value) }, t('Sending…'));
-    if (!stillFor(bp)) return;
+    if (!answered(bp)) return;
     $('fr-out').textContent = 'Sent. An admin will check and add this person.'; $('fr-out').classList.remove('hide');
     $('fr-n').value = ''; $('fr-s').value = ''; $('fr-r').value = '';
-  } catch (e) { if (stillFor(bp)) fail('e-fr', e); }
+  } catch (e) { sendFailed(bp, e, say); }
 };
 
 /* ---------- How-to videos (made from the made-up data of the screens check: tests/demos/record.cjs) ---------- */
@@ -2338,7 +2400,8 @@ function payDateSum() {
 }
 $('pay-date').addEventListener('change', payDateSum);
 $('b-pay').onclick = async () => {
-  const bp = ME.bp; $('e-pay').textContent = '';
+  $('e-pay').textContent = '';
+  const say = (e) => fail('e-pay', e), bp = await sender(say, true); if (!bp) return;
   try {
     const amount = payAmount();
     if (!(amount > 0)) throw new Error(t('Type the amount you paid.'));
@@ -2352,7 +2415,7 @@ $('b-pay').onclick = async () => {
     if (plain && paySameAsked(slip)) return;
     const said = plain && SAME_SAID && SAME_SAID.f === PICK.pay && SAME_SAID.key === sameKey(slip) ? SAME_SAID.add : {};
     const file = await readFile('pay');
-    if (!stillFor(bp)) return; // never sent with another member's sign-in
+    if (!stillFor(bp)) return stopSend('not'); // never sent with another member's sign-in
     // Only the amount is sent: the server uses it for what is owed (oldest first), or as paid ahead. 2.55.10: the help goes with it
     // only when it counts (helpGive), so money never goes to help after Pay said "nothing goes to help this time".
     // 2.62.0: every family ticked (helps); boost (the first) too, for a server that reads only one.
@@ -2370,22 +2433,22 @@ $('b-pay').onclick = async () => {
     try { r = await run('submitPayment', data, 'Sending your proof of payment…'); } catch (e) {
       // No signal: keep the payment on this phone and send it when the phone is back online (the same rid, so it is never sent twice).
       if (!e.network || !outboxSave(data, meant, bp)) throw e;
-      if (!stillFor(bp)) return; // kept for the member who paid
+      if (!pageOf(bp)) return stopSend('kept'); // for the member who paid
       clearPick('pay'); SHARED = null;
       // 2.97.0: no tick, because nothing was sent yet: what went wrong (no signal, or our side), then Kept on this phone with Try now.
-      return done(t(FAIL_WORDS[failKind(e)][1]), '', t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp: ME.bp }), '', 'kept');
+      return done(t(FAIL_WORDS[failKind(e)][1]), '', t('R{amount} for {what}. Membership: {bp}.', { amount, what: what(items, help), bp }), '', 'kept');
     }
-    if (!stillFor(bp)) return;
+    if (!answered(bp)) return;
     clearPick('pay'); SHARED = null;
-    const quiet = await grieving(); if (!stillFor(bp)) return;
+    const quiet = await grieving(); if (!answered(bp)) return;
     // 2.102.0: linked to the payment recorded from the bank: no new payment, so nothing new to wait for.
-    if (r.linked) return done(t('Your slip is saved'), t('Linked to payment {no}', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(r.items || [], []), bp: ME.bp }),
+    if (r.linked) return done(t('Your slip is saved'), t('Linked to payment {no}', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(r.items || [], []), bp }),
       r.status === 'confirmed' ? t('We counted this payment already. You do not need to do anything else.') : t('An admin is still checking this payment. You do not need to send the slip again.'), quiet ? 'calm' : '');
     // The families the server counted (r.helps, 2.62.0; r.boost: 0 when none counted, older servers).
     const helped = r.helps ? help.filter((a) => Number(r.helps[a.no]) > 0) : r.boost !== undefined && !(Number(r.boost) > 0) ? [] : help;
-    done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(Array.isArray(r.items) ? r.items : items, helped), bp: ME.bp }),
+    done(t('Payment received'), t('Payment {no} received', { no: r.payNo }), t('R{amount} for {what}. Membership: {bp}.', { amount: num(r.amount), what: what(Array.isArray(r.items) ? r.items : items, helped), bp }),
       t('An admin will check your proof of payment and mark it as paid. Please keep your payment number.'), quiet ? 'calm' : 'joy');
-  } catch (e) { if (stillFor(bp)) fail('e-pay', e); }
+  } catch (e) { sendFailed(bp, e, say); }
 };
 
 /* ---------- Payments waiting for signal: kept on this phone and sent when it is back online ---------- */
@@ -2447,11 +2510,11 @@ async function outboxSend() {
       }
     }
   } finally { outboxBusy = false; }
-  if (!stillFor(bp)) return outboxNote(); // what was sent is theirs to know
+  if (!pageOf(bp)) return outboxNote(); // what was sent is theirs to know
   if (sent.length) said.unshift(sent.length > 1 ? t('Your saved payments were sent: {no}.', { no: sent.join(', ') }) : t('Your saved payment was sent: {no}.', { no: sent[0] }), ...lost);
-  if (ended) { dropSignIn(); endedLine('ended'); } // the payment stays saved: it goes after they sign in again
+  if (ended) leaveMember(); // the payment stays saved: it goes after they sign in again. A form open now is never left on a page that cannot send it
   outboxNote(said);
-  if ((sent.length || ended) && !$('v-home').classList.contains('hide')) renderAcct(); // Home as it is now
+  if (sent.length && !ended && !$('v-home').classList.contains('hide')) renderAcct(); // Home as it is now
 }
 window.addEventListener('online', () => { if (ME || !member.token) outboxSend(); else renderAcct().then(outboxSend); }); // opened without signal: load the account first
 /**
@@ -2713,17 +2776,18 @@ function wireLetters(where, again) {
   where.addEventListener('change', async (ev) => {
     const inp = ev.target.closest('[data-rqfile]'); if (!inp) return;
     const no = inp.dataset.rqfile, at = 'e-rql-' + inp.dataset.rqat + no, f = inp.files && inp.files[0]; if (!f) return;
-    inp.value = ''; const bp = WHOSE;
+    inp.value = '';
+    const say = (e) => ($(at) ? fail(at, e) : homeLine(e.message)), bp = await sender(say); if (!bp) return;
     try {
       const bad = pickTrouble('rql', f); if (bad) throw new Error(bad); // 2.55.14: before anything is sent
       PICK.rql = f;
       const file = await readFile('rql');
       delete PICK.rql;
-      if (!stillFor(bp)) return;
+      if (!stillFor(bp)) return stopSend('not');
       await run('memberBankLetter', { rid: rid(), no, file }, 'Sending the letter…');
-      if (!stillFor(bp)) return;
+      if (!answered(bp)) return;
       MYREQ = null; await again();
-    } catch (e) { delete PICK.rql; if ($(at)) fail(at, e); }
+    } catch (e) { delete PICK.rql; sendFailed(bp, e, say); }
   });
 }
 wireLetters($('rep-req'), () => paintMyRequests());
@@ -2836,7 +2900,8 @@ $('rep-next2').onclick = () => {
   repGo(3);
 };
 $('b-report').onclick = async () => {
-  const bp = ME.bp; $('e-report').textContent = '';
+  $('e-report').textContent = '';
+  const say = (e) => fail('e-report', e), bp = await sender(say); if (!bp) return;
   try {
     const w = repWho(), dod = dodValue();
     if (!w) { repGo(1); return; }
@@ -2844,14 +2909,14 @@ $('b-report').onclick = async () => {
     if (!$('rep-namesok').checked) { repGo(2); namesTicked(); return; }
     const file = await readFile('rep');
     const bankLetter = PICK.bank ? await readFile('bank') : undefined; // optional: a missing letter never stops the request
-    if (!stillFor(bp)) return; // never sent with another member's sign-in
+    if (!stillFor(bp)) return stopSend('not'); // never sent with another member's sign-in
     const r = await run('submitRequest', { rid: rid(), personId: w.value, dateOfDeath: dod, claimant: $('rep-name').value, claimantCell: $('rep-cell').value, consent: $('rep-ok').checked, file, ...(bankLetter ? { bankLetter } : {}) }, 'Sending your request…');
-    if (!stillFor(bp)) return;
+    if (!answered(bp)) return;
     repForget(); // the next report starts empty
-    done(t('We are sorry for your loss.'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: nameCase(w.dataset.name), bp: ME.bp }),
+    done(t('We are sorry for your loss.'), t('Request {no} received', { no: r.requestNo }), t('For the late {who}. Membership: {bp}.', { who: nameCase(w.dataset.name), bp }),
       t('Our admins will check a few details and phone you. Please keep your request number.'), 'calm');
-    ME = null; MYREQ = null; await loadMe();
-  } catch (e) { if (stillFor(bp)) fail('e-report', e); }
+    ME = null; MYREQ = null; loadMe().catch(() => {}); // sent and said: read again when a page needs it
+  } catch (e) { sendFailed(bp, e, say); }
 };
 
 /* Date of death: Today, Yesterday or another date (as in the old form). */
@@ -3013,22 +3078,23 @@ $('b-me-code').onclick = async () => {
   ['me-oldcode', 'me-newcode2'].forEach((id) => fieldError($(id), ''));
   if (!old) { fieldError($('me-oldcode'), t('Please type your current secret code.')); $('me-oldcode').focus(); return; }
   if (n1 !== n2) { fieldError($('me-newcode2'), t('The two new codes are not the same.')); $('me-newcode2').focus(); return; }
-  const bp = WHOSE;
+  const say = (e) => fail('e-me-code', e), bp = await sender(say); if (!bp) return;
   try {
     const r = await run('memberChangeCode', { oldCode: old, newCode: n1 }, 'Saving…');
-    if (!stillFor(bp)) return; // signed out meanwhile: never signed in again by a late answer
-    member.set(r.token, r.trusted); // this phone stays signed in with the new code
+    if (!pageOf(bp)) { homeLine(t('Your secret code was changed. Use the new one the next time you sign in.')); return; } // never signed in again by a late answer
+    if (stillFor(bp)) member.set(r.token, r.trusted); // this phone stays signed in with the new code
     ['me-oldcode', 'me-newcode', 'me-newcode2'].forEach((id) => { $(id).value = ''; });
     $('me-codeok').textContent = t('Your secret code was changed. Use the new one the next time you sign in.'); $('me-codeok').classList.remove('hide');
-  } catch (e) { fail('e-me-code', e); }
+  } catch (e) { sendFailed(bp, e, say); }
 };
 $('b-me-id').onclick = async () => {
-  const bp = WHOSE; $('e-me-id').textContent = ''; fieldError($('me-id'), '');
+  $('e-me-id').textContent = ''; fieldError($('me-id'), '');
+  const say = (e) => { fieldError($('me-id'), e.message || String(e)); $('me-id').focus(); }, bp = await sender(say); if (!bp) return;
   try {
     const r = await run('memberSetId', { idNumber: $('me-id').value }, 'Saving…');
-    if (!stillFor(bp) || !ME) return;
+    if (!answered(bp)) return;
     ME.idLast4 = r.last4; renderMe();
-  } catch (e) { if (stillFor(bp)) fieldError($('me-id'), e.message || String(e)), $('me-id').focus(); }
+  } catch (e) { sendFailed(bp, e, say); }
 };
 
 /* The "received" screen after a payment or a support request. */
@@ -3128,11 +3194,9 @@ watchUpdate((use) => { const b = $('newver'); b.classList.remove('hide'); b.oncl
 /** Home left open past midnight says "today" about a new day: it is read again when the page is looked at (the way back's day moves on). */
 let HOME_DAY = today();
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ME && myAcct() && HOME_DAY !== today() && !$('v-home').classList.contains('hide')) renderAcct(); });
-/** 2.125.0: looked at again after the sign-in ended by itself, or another member signed in from another tab: Home, with nothing of the one before. */
+/** 2.125.0: looked at again after the sign-in ended by itself, or another member signed in from another tab: Home, with nothing that was read for the one before. */
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !WHOSE || member.viewing || member.bp === WHOSE) return;
-  const ended = !member.token, at = document.querySelector('section.card:not(.hide)'); forgetMember(); if (ended) endedLine('ended');
-  if (at && ['home', 'popia', 'done', ...MEMBER_ONLY].includes(at.id.slice(2))) show('home'); // Help and the pages anyone can open stay
+  if (!document.hidden && WHOSE && !member.viewing && member.bp !== WHOSE) leaveMember();
 });
 /* ---------- navigation ---------- */
 document.addEventListener('click', (ev) => {
