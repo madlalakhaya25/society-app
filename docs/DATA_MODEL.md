@@ -130,8 +130,9 @@ societies/{sid}                      Society profile and settings (name, cap, fe
                                      droppedBy?, droppedByEmail?, droppedAt?, dropReason? }. 2.93.0: kind moneyIn (id in-{hash8}, items
                                      [{ key, part: in }]): money in with no member (bank interest) on one saved bank line; done makes an M-
                                      other money in with line and booking (the id), its ledger entry has line and bookedAs (never booking),
-                                     and the row keeps other (the M- number) instead of entry. Created once; only a person drops one; only an
-                                     approved bookOut fix marks one done. Checked again before asking and once more in each booking's
+                                     and the row keeps other (the M- number) instead of entry. Created once (2.125.1: an
+                                     open moneyIn of Claude's that it may not suggest is taken over by a super admin's own, robot
+                                     removed); only a person drops one; only an approved bookOut fix marks one done. Checked again before asking and once more in each booking's
                                      transaction: every amount is exactly the bank line's (a cost: its money out; charges: the sum of the parts
                                      named, all in that month; a payout fee: the line less what the family received, at most R250, the part
                                      marked paid between 3 days before and 30 days after the line); a part of a line is booked once; a cost that

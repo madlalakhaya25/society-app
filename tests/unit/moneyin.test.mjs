@@ -16,7 +16,10 @@ import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
 import { bankGap } from '../../supabase/functions/api/lib/bankgap.js';
 import { undoOtherBlock } from '../../supabase/functions/api/lib/otherundo.js';
 import * as mo from '../../supabase/functions/api/lib/moneyout.js';
-import { inCheck, cleanIn, inHints, INTEREST, KIND } from '../../supabase/functions/api/lib/moneyin.js';
+import { inCheck, cleanIn, inHints, robotStop, INTEREST, KIND } from '../../supabase/functions/api/lib/moneyin.js';
+import { adminBankGap } from '../../supabase/functions/api/lib/adminbankgap.js';
+import { rowFixButtons } from '../../web/admin/bankfix.js';
+import * as kase from './cases/build.mjs';
 
 const S = 'societies/demo';
 const KI = 'L00000000000000c3', KP = 'L00000000000000a1', KB = 'L00000000000000b2';
@@ -75,7 +78,7 @@ test('checked: exactly the line, money in alone, no member named, nothing else h
   assert.match(inCheck(r, { ...f, line: { ...line(KI), fee: 1 } }).why, /not money in alone/);
   assert.match(inCheck(r, { ...f, line: { ...line(KI), desc: 'INTEREST BP0001' } }).why, /names a member/);
   assert.match(inCheck({ ...r, robot: true }, { ...f, line: { ...line(KI), desc: 'CASH DEPOSIT' } }).why, /bank's own interest wording/);
-  assert.match(inCheck({ ...r, robot: true, amount: 150 }, { ...f, line: { ...line(KI), in: 150 } }).why, /over R100 is suggested by a person/);
+  assert.match(inCheck({ ...r, robot: true, amount: 150 }, { ...f, line: { ...line(KI), in: 150 } }).why, /^bank line L000000 is R150: interest over R100 is suggested by a person: on This statement, open this line and tap Money out$/);
   assert.strictEqual(inCheck({ ...r, amount: 150 }, { ...f, line: { ...line(KI), in: 150 } }).state, 'ok', 'a super admin may suggest more');
   assert.match(inCheck(r, { ...f, lineTie: { payNos: ['P-0101'] } }).why, /tied to a payment/);
   assert.match(inCheck(r, { ...f, deps: [{ id: 'd1', status: 'confirmed' }] }).why, /recorded as a deposit/);
@@ -147,11 +150,11 @@ test('an interest line booked with Money out: other money in with its line, in t
 test('Claude suggests interest only; a line that is not interest waits for a person; the suggester never approves', async () => {
   world();
   const s = await adminBookOutSuggest(robot({ rows: [INTEREST_ROW, { kind: KIND, lineKey: KB, amount: 250, reason: 'money in no member' }] }));
-  assert.strictEqual(s.saved.length, 2);
+  assert.strictEqual(s.saved.length, 1);
+  assert.match(s.refused.map((r) => `${r.i} ${r.why}`).join(' | '), /^1 bank line L000000 is not the bank's own interest wording: a super admin suggests it, if it is no member's money\.$/); // 2.125.1
   const dry = await adminBookOut(as('boss', { dryRun: true }));
-  assert.deepStrictEqual(dry.okRows.map((r) => r.amount), [18.65]);
-  assert.match(dry.hand.map((r) => r.why).join(' | '), /bank's own interest wording/);
-  // Asked and approved: only the interest is booked; the R250 stays open for a person (dropped, or suggested by a super admin).
+  assert.deepStrictEqual([dry.okRows.map((r) => r.amount), dry.hand], [[18.65], []]);
+  // Asked and approved: only the interest is booked; the R250 is for a person (a super admin suggests it).
   const ask = await adminBookOut(as('boss', { reason: 'Bank interest on the November statement' }));
   await adminFixDecide(as('two', { no: ask.no, decision: 'confirmed' }));
   assert.strictEqual(docs[`${S}/others/M-0001`].amount, 18.65);
@@ -199,4 +202,104 @@ test('Record other money refuses money in that Money out booked from its line (3
   const dry = await adminBookOut(as('boss', { dryRun: true }));
   assert.deepStrictEqual(dry.okRows, []);
   assert.match(JSON.stringify(dry.hand), /M-0001 \(R18\.65 in on 2026-11-29\) may be this money/);
+});
+
+/* ---------------- 2.125.1: interest over R100 that Claude suggested never stands in a person's way ---------------- */
+
+const BIG_ROW = { kind: KIND, lineKey: KI, amount: 150.4, reason: 'bank interest for the month' };
+const rowsNow = () => of('outBookings'), logged = (re) => of('log').filter((l) => re.test(l.action));
+/** KI is R150.40 of interest. was: the suggestion already there for it (as an older version saved Claude's), changed by more. */
+function bigWorld(was) {
+  world();
+  docs[`${S}/bankLines/${KI}`] = { ...line(KI), in: 150.4, bal: 1225.4 };
+  const { row } = cleanIn(BIG_ROW, mo.cleanReason('bank interest', { robot: true }), mo.hash8), path = `${S}/outBookings/${row.id}`;
+  if (was) docs[path] = { ...row, status: 'open', by: 'Claude', byEmail: 'boss@test.local', robot: true, at: new Date('2026-12-05T10:00:00Z'), ...was };
+  return { id: row.id, path };
+}
+
+test('robotStop: Claude may suggest the bank\'s own interest wording, R100 or less', () => {
+  assert.deepStrictEqual([robotStop(100, 'INTEREST RECEIVED'), robotStop(0.05, ' interest ')], ['', '']);
+  assert.match(robotStop(100.01, 'INTEREST RECEIVED'), /^is R100\.01: interest over R100 is suggested by a person: on This statement, open this line and tap Money out$/);
+  assert.match(robotStop(5, 'CASH DEPOSIT'), /^is not the bank's own interest wording/);
+});
+
+test('Claude over R100 is refused and nothing is saved; R100 exactly is saved, as before', async () => {
+  bigWorld();
+  const r = await adminBookOutSuggest(robot({ rows: [BIG_ROW] }));
+  assert.deepStrictEqual([r.saved, r.skipped, r.refused.length], [[], [], 1]);
+  assert.match(r.refused[0].why, /^bank line L000000 is R150\.40: interest over R100 is suggested by a person: on This statement, open this line and tap Money out\.$/);
+  assert.deepStrictEqual([rowsNow(), of('log')], [[], []], 'nothing saved, nothing logged');
+  docs[`${S}/bankLines/${KI}`].in = 100;
+  const ok = await adminBookOutSuggest(robot({ rows: [{ ...BIG_ROW, amount: 100 }] }));
+  assert.deepStrictEqual([ok.saved.length, ok.refused, rowsNow().map((b) => [b.amount, b.robot, b.status])], [1, [], [[100, true, 'open']]]);
+});
+
+test('a super admin takes over Claude\'s stuck suggestion: theirs, OK, and booked by a different full admin', async () => {
+  const { id, path } = bigWorld({});
+  const stuck = await adminBookOut(as('boss', { dryRun: true }));
+  assert.deepStrictEqual([stuck.okRows, stuck.hand.map((r) => r.id)], [[], [id]]);
+  assert.match(stuck.hand[0].why, /tap Money out$/, 'by hand, and what to do');
+  assert.deepStrictEqual((await adminBookOutSuggest(robot({ rows: [BIG_ROW] }))).saved, [], 'Claude never takes it over');
+  assert.match(await err(adminBookOutSuggest(as('one', { rows: [BIG_ROW] }))), /Only a super admin/);
+  assert.strictEqual(docs[path].robot, true);
+
+  const s = await adminBookOutSuggest(as('boss', { rows: [BIG_ROW] }));
+  assert.deepStrictEqual([s.saved, s.skipped, s.refused], [[id], [], []], 'saved, not "Already suggested"');
+  const b = docs[path];
+  assert.deepStrictEqual([b.status, b.by, b.byEmail, b.reason, 'robot' in b, b.amount, b.items], ['open', 'Admin boss', 'boss@test.local', 'bank interest for the month', false, 150.4, [{ key: KI, part: 'in' }]]);
+  assert.ok(new Date(b.at) > new Date('2026-12-05T10:00:00Z'), 'its own time');
+  const took = logged(/taken over from Claude/);
+  assert.strictEqual(took.length, 1);
+  assert.match(took[0].details, new RegExp(`^${id}, R150\\.40: .*suggested by Admin boss`));
+  assert.deepStrictEqual((await adminBookOutSuggest(as('boss', { rows: [BIG_ROW] }))).skipped, [{ id, status: 'open' }], 'once: a person\'s own is never written over');
+
+  assert.deepStrictEqual((await adminBookOut(as('boss', { dryRun: true }))).okRows.map((r) => [r.id, r.amount, r.by]), [[id, 150.4, 'Admin boss']]);
+  const ask = await adminBookOut(as('boss', { reason: 'Bank interest on the statement' }));
+  assert.match(await err(adminFixDecide(as('boss', { no: ask.no, decision: 'confirmed' }))), /You asked for this yourself/);
+  await adminFixDecide(as('one', { no: ask.no, decision: 'confirmed' }));
+  assert.deepStrictEqual([docs[path].status, docs[`${S}/others/M-0001`].amount, docs[`${S}/others/M-0001`].line], ['done', 150.4, KI]);
+});
+
+test('who took it over never approves it, also when another super admin asked', async () => {
+  bigWorld({ byEmail: 'two@test.local' });
+  docs[`${S}/admins/sue@test.local`] = adm('sue', { super: true });
+  await adminBookOutSuggest(as('boss', { rows: [BIG_ROW] }));
+  const ask = await adminBookOut(as('sue', { reason: 'Bank interest on the statement' }));
+  assert.match(await err(adminFixDecide(as('boss', { no: ask.no, decision: 'confirmed' }))), /You suggested in-/);
+  assert.deepStrictEqual(of('others'), []);
+});
+
+test('a fix asked before the takeover still does exactly what was asked', async () => {
+  const { id, path } = bigWorld({});
+  docs[`${S}/bankLines/${KB}`] = { ...line(KB), desc: 'INTEREST', in: 12 };
+  await adminBookOutSuggest(as('boss', { rows: [{ kind: KIND, lineKey: KB, amount: 12, reason: 'bank interest' }] }));
+  const ask = await adminBookOut(as('boss', { reason: 'Bank interest on the statement' }));
+  await new Promise((r) => { setTimeout(r, 5); }); // the takeover is later than the ask
+  assert.deepStrictEqual((await adminBookOutSuggest(as('boss', { rows: [BIG_ROW] }))).saved, [id]);
+  await adminFixDecide(as('one', { no: ask.no, decision: 'confirmed' }));
+  assert.deepStrictEqual([of('others').map((o) => o.amount), docs[path].status], [[12], 'open'], 'the one taken over waits for its own ask');
+});
+
+test('every other suggestion already there is never written over: done, dropped, a person\'s, or Claude\'s that is OK', async () => {
+  for (const [was, status] of [[{ status: 'done', other: 'M-0001' }, 'done'], [{ status: 'dropped', dropReason: 'not now' }, 'dropped'], [{ robot: undefined, by: 'Admin sue', byEmail: 'sue@test.local' }, 'open']]) {
+    const { id, path } = bigWorld(was), before = structuredClone(docs[path]);
+    const s = await adminBookOutSuggest(as('boss', { rows: [BIG_ROW] }));
+    assert.deepStrictEqual([s.saved, s.skipped, docs[path], of('log')], [[], [{ id, status }], before, []], status);
+  }
+  // Claude's own that is OK (R18.65 of interest) may be in a fix that waits: it stays Claude's.
+  world();
+  const [id] = (await adminBookOutSuggest(robot({ rows: [INTEREST_ROW] }))).saved, before = structuredClone(docs[`${S}/outBookings/${id}`]);
+  assert.deepStrictEqual((await adminBookOutSuggest(as('boss', { rows: [INTEREST_ROW] }))).skipped, [{ id, status: 'open' }]);
+  assert.deepStrictEqual([docs[`${S}/outBookings/${id}`], before.robot], [before, true]);
+});
+
+test('This statement still has "Money out" on the line for a super admin while Claude\'s stuck suggestion is there', async () => {
+  const b = kase.bank([['2026-11-30', 'INTEREST RECEIVED', 150.4]]), key = b.lines[0].key;
+  docs = kase.store(kase.kase(b));
+  const { row } = cleanIn({ ...BIG_ROW, lineKey: key }, mo.cleanReason('bank interest', { robot: true }), mo.hash8);
+  docs[`${S}/outBookings/${row.id}`] = { ...row, status: 'open', by: 'Claude', byEmail: 'super@test.local', robot: true, at: new Date('2026-12-05T10:00:00Z') };
+  const { gap } = await adminBankGap(kase.as('super', { id: kase.ST }));
+  const x = gap.groups.find((g) => g.id === 'unknown').rows.find((r) => r.keys[0] === key);
+  assert.match(rowFixButtons('unknown', x, 0, { super: true }).join(''), /data-bgbookin="unknown:0"[^>]*>Money out</);
+  assert.doesNotMatch(rowFixButtons('unknown', x, 0, { super: false }).join(''), /data-bgbookin/);
 });

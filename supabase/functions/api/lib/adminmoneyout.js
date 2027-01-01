@@ -3,7 +3,7 @@
 //   adminSaveOutLines     full admins (from the statement PDF) and Claude (the robot): save the money-out lines of a saved statement
 //                         (bankOut/{key}); a line already saved is never changed.
 //   adminBookOutSuggest   Claude, or a super admin: suggest bookings (outBookings/{id}, open). Suggestions only: an id already there
-//                         (in any status) is never overwritten, and the robot can never check, drop, ask or approve.
+//                         (in any status) is never overwritten (but see 2.125.1), and the robot can never check, drop, ask or approve.
 //   adminBookOutDrop      a full admin (a person): drop an open booking, with why.
 //   adminBookOut          super admins: check every open booking again now (dryRun) or ask for the OK ones with one reason: one F-…
 //                         fix of kind bookOut for a different full admin (fixes.js, TWO_ADMIN_FIXES).
@@ -16,6 +16,8 @@
 // 2.93.0 (fewer money tools, the owner, 26 Dec 2026): the one path for any line of a saved statement that is no member's money, so also
 // money IN with no member (bank interest; kind moneyIn, moneyin.js and adminmoneyin.js), which only Claude's bookBankLine booked before.
 // The same steps and the same two admins; made, it is other money in with its line, as bookBankLine made it.
+// 2.125.1: a money-in line Claude may not suggest (moneyin.robotStop: over R100, or not the bank's interest wording) is refused when it is
+// suggested, and a super admin's own suggestion takes over one Claude left open before (it could never be booked). Nothing else is written over.
 import { ownBps } from './alone.js'; // 2.89.1: also a BP number they took off themselves
 import * as rules from './rules.js';
 import * as ledger from './ledger.js';
@@ -24,7 +26,7 @@ import { asAdmin, log } from './adminauth.js';
 import { asSuper, reasonOf } from './adminsuper.js';
 import { askFix, registerFix, waitingFix, FIX_DAYS } from './fixes.js';
 import * as mo from './moneyout.js';
-import { cleanIn, KIND as IN_KIND } from './moneyin.js'; // 2.93.0
+import { cleanIn, robotStop, KIND as IN_KIND } from './moneyin.js'; // 2.93.0
 import { isIn, planIn, makeIn, inHintsFor } from './adminmoneyin.js'; // 2.93.0
 
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500", "R75.50")
@@ -111,8 +113,12 @@ export const adminBookOutSuggest = onCall(async (req) => {
     if (x && x.kind === IN_KIND) {
       const c = cleanIn(x, mo.cleanReason(x.reason, { robot: !!admin.robot }), mo.hash8);
       if (c.error) { refused.push({ i, why: c.error }); continue; }
-      if (!(await db().doc(`${S(sid)}/bankLines/${c.row.items[0].key}`).get()).exists) { refused.push({ i, id: c.row.id, why: `bank line ${mo.shortKey(c.row.items[0].key)} is not saved: upload the statement in Bank and app first.` }); continue; }
-      const was = await saveRow(sid, admin, c.row);
+      const k = `bank line ${mo.shortKey(c.row.items[0].key)}`, line = (await db().doc(`${S(sid)}/bankLines/${c.row.items[0].key}`).get()).data();
+      if (!line) { refused.push({ i, id: c.row.id, why: `${k} is not saved: upload the statement in Bank and app first.` }); continue; }
+      // 2.125.1: what Claude may not suggest is never saved as its suggestion: the row would only stand in a person's way.
+      const stop = robotStop(line.in, line.desc);
+      if (admin.robot && stop) { refused.push({ i, id: c.row.id, why: `${k} ${stop}.` }); continue; }
+      const was = await saveRow(sid, admin, c.row, { takeOver: !!stop });
       if (was) skipped.push({ id: c.row.id, status: was }); else saved.push(c.row.id);
       continue;
     }
@@ -135,13 +141,23 @@ export const adminBookOutSuggest = onCall(async (req) => {
   return { ok: true, saved, skipped, refused };
 });
 
-/** Save a suggested booking (open), or the status of the one already there (an id is never written over). */
-async function saveRow(sid, admin, r) {
+/**
+ * Save a suggested booking (open), or the status of the one already there (an id is never written over). takeOver (2.125.1): Claude may
+ * not suggest this line, so a person's suggestion takes over Claude's open one: it is theirs from now, also for who may approve it.
+ * A new time (at) too, so a fix asked before it does not count it (readFacts before).
+ */
+async function saveRow(sid, admin, r, { takeOver = false } = {}) {
   const ref = rowRef(sid, r.id);
   return db().runTransaction(async (tx) => {
     const cur = await tx.get(ref);
-    if (cur.exists) return cur.data().status || 'open';
-    tx.create(ref, { ...r, status: 'open', by: admin.name, byEmail: admin.email, ...(admin.robot ? { robot: true } : {}), at: new Date() });
+    const old = cur.exists ? cur.data() : null, over = !!old && takeOver && !admin.robot && old.status === 'open' && old.robot === true;
+    if (old && !over) return old.status || 'open';
+    const row = { ...r, status: 'open', by: admin.name, byEmail: admin.email, ...(admin.robot ? { robot: true } : {}), at: new Date() };
+    if (!over) tx.create(ref, row);
+    else {
+      tx.set(ref, row);
+      log(sid, admin, 'Money out suggestion taken over from Claude', `${r.id}, ${R(r.amount)}: Claude may not suggest this line, so it is now suggested by ${admin.name}. A different full admin approves`, tx);
+    }
     return '';
   });
 }
