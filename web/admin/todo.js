@@ -344,8 +344,25 @@ export function renderTodo() {
  */
 export function listMoved() {
   if (!S.listDrawn || !$('todolist') || S.listDrawn === listMark(S.tab, S.todo, S.extra)) return false;
-  toast('Not saved: this list changed while you were looking. Look at it again.', 'problem'); renderTodo();
+  // What was typed on the page is never thrown away by this: the admin says when.
+  if (typedIn()) toast('Not saved: this list changed while you were looking. What you typed is still here. Copy it first if you need it.', 'problem', { act: NEW_LIST });
+  else { toast('Not saved: this list changed while you were looking. Look at it again.', 'problem'); renderTodo(); }
   return true;
+}
+/** The window got wider or narrower: a list with something typed in it stays as it is drawn (a payment is drawn for the width: always again). */
+const keepTyped = () => S.tab !== 'payments' && typedIn();
+const NEW_LIST = { label: 'Show the New List', fn: () => loadTodo().then(renderTodo, (e) => toast(e)) };
+/** The boxes the admin typed in, chose from or put a file in (2.126.0). A box the page itself filled in is not one. */
+const TYPED = new WeakSet();
+for (const t of ['input', 'change']) document.addEventListener(t, (ev) => { if (ev.target && ev.target.matches) TYPED.add(ev.target); }, true);
+/** Is there something the admin typed on this list that is not saved yet? Then the page is not drawn again by itself. Ticks and search boxes do not count. */
+export function typedIn() {
+  return [...document.querySelectorAll('#todolist input, #todolist textarea, #todolist select, #todopre input, #todopre textarea, #todopre select, #todopost input, #todopost textarea, #todopost select')].some((el) => {
+    if (!TYPED.has(el) || /^(checkbox|radio|search)$/.test(el.type)) return false;
+    if (el.type === 'file') return !!(el.files && el.files.length);
+    if (el.tagName !== 'SELECT') return el.value.trim() !== el.defaultValue.trim();
+    const all = [...el.options], first = all.find((o) => o.defaultSelected) || all[0]; return !!first && el.value !== first.value;
+  });
 }
 /* ---------- Payments to Check (2.126.0, the owner's choice from drawings, 31 December 2026) ---------- */
 /**
@@ -611,9 +628,9 @@ const withoutU = () => { if (U && U.nos.length && S.todo) S.todo.payments = (S.t
 /* ---------- payments on a laptop: the list on the left, the chosen payment on the right, keys C and R ---------- */
 const WIDE = typeof matchMedia === 'function' ? matchMedia('(min-width: 900px)') : null;
 const wide = () => !!(WIDE && WIDE.matches);
-if (WIDE && WIDE.addEventListener) WIDE.addEventListener('change', () => { if (S.cur === 'todo' && $('todolist')) { S.payAt = (S.payOpen || [])[0] || ''; renderTodo(); S.payAt = ''; } });
+if (WIDE && WIDE.addEventListener) WIDE.addEventListener('change', () => { if (S.cur === 'todo' && $('todolist') && !keepTyped()) { S.payAt = (S.payOpen || [])[0] || ''; renderTodo(); S.payAt = ''; } });
 // 2.98.0: with or without the opened one beside the list (1100 px).
-onPanes(() => { if (S.cur === 'inbox' && S.apPaint) S.apPaint(true); else if (S.cur === 'todo' && $('todolist')) renderTodo(); else if (S.cur === 'todo' && $('todorows')) paintRows(); });
+onPanes(() => { if (S.cur === 'inbox' && S.apPaint) S.apPaint(true); else if (S.cur === 'todo' && $('todolist')) { if (!keepTyped()) renderTodo(); } else if (S.cur === 'todo' && $('todorows')) paintRows(); });
 S.sel = 0; S.payOpen = []; S.payOrder = []; // payOpen: on a phone, what is open ([], [no] or [no, 'history']); payOrder: the numbers as the list shows them
 /**
  * 2.98.0: the payments this admin opened on this visit (a tap on its row, "Open This Payment", the arrow keys, C or R). The first one on the
@@ -931,7 +948,9 @@ setInterval(async () => {
     withoutU(); // decided while it was being read
     // 2.126.0: not drawn again while the admin types or stands on a button of the page, nor when a slide, an undo or a question began while
     // the list was on its way: each button still means the payment it was drawn for. Another list keeps what it was drawn from.
-    const busyNow = !!(drag || U || $('ask')) || busyIn($('todolist'));
+    // 2.126.0: nor while something typed is not saved yet, wherever the cursor is (before, it was emptied).
+    const inIt = !!(drag || U || $('ask')) || busyIn($('todolist')), typed = typedIn(), busyNow = inIt || typed;
+    const held = typed && !inIt && S.tab !== 'payments' && S.todo !== old && S.listDrawn !== listMark(S.tab, S.todo, S.extra);
     if (busyNow && S.tab === 'payments' && S.todo.payments !== was) S.todo.payments = samePlaces(was, S.todo.payments);
     else if (busyNow && S.tab && S.tab !== 'payments' && S.todo !== old) S.todo = old;
     if (!S.tab) paintRows();
@@ -940,6 +959,8 @@ setInterval(async () => {
       // 2.126.0: also when one is gone and another came (the same number): the buttons of most lists go by their place.
       if (todoCount() + otherCount() !== before) { renderTodo(); toast('New items to check', 'hint'); } else if (marksNow() !== marks || S.listDrawn !== listMark(S.tab, S.todo, S.extra)) renderTodo(); else paintClaims();
     } else paintClaims();
+    // Said once for each drawing of the list: it is behind, and what to do.
+    if (held && S.heldFor !== S.listDrawn) { S.heldFor = S.listDrawn; toast('There is a newer list\nWhat you typed is still here. Save it first, or show the new list without it.', 'hint', { stay: true, act: NEW_LIST }); }
     claimCheck();
   } catch (e) { /* try again next time */ }
 }, 30000);

@@ -13,7 +13,7 @@ const STAND_IN = {
     export const run = () => {}, toast = () => {}, twoStep = () => {}, sentToSecond = () => {}, pageCheck = () => {};
     export const kv = (rows) => rows.map(([k, v]) => '<p>' + esc(k) + ': ' + esc(v) + '</p>').join('');
     export const collectedNow = (id) => { const n = ((S.callFig || {})[id] || {}).collected || 0; return { n, amount: n * S.soc.levy }; };`,
-  './todo.js': 'export const reopenRequests = () => {};', './app.js': 'export const doneTo = () => {};', './todoitems.js': 'export const fileForUpload = () => {};',
+  './todo.js': 'export const reopenRequests = () => {};', './app.js': 'export const doneTo = () => {};', './todoitems.js': 'export const fileForUpload = () => {}, sameRequest = () => true;',
   './earlymore.js': 'export const earlyMoreAsk = () => {};', './movehelp.js': 'export const canMoveTo = () => false, moveHelpAsk = () => {};', './finalearly.js': 'export const finalEarlyAsk = () => {};',
 };
 globalThis.document = globalThis.document || { addEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }; // payouts.js listens for taps

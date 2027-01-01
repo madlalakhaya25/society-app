@@ -46,6 +46,7 @@ export class El {
   get checked() { return 'checked' in this.attrs; } set checked(v) { if (v) this.attrs.checked = ''; else delete this.attrs.checked; }
   get value() { return this.val != null ? this.val : this.attrs.value || ''; } set value(v) { this.val = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } setAttribute(k, v) { this.attrs[k] = String(v); }
+  get defaultValue() { return this.attrs.value || ''; } get type() { return this.attrs.type || ''; } get defaultSelected() { return 'selected' in this.attrs; } get options() { return this.querySelectorAll('option'); }
   get textContent() { return this.kids.map((k) => k.textContent).join(''); } set textContent(t) { this.innerHTML = ''; this.kids = [new Text(String(t))]; }
   get html() { return `<${this.tagName.toLowerCase()}${Object.entries(this.attrs).map(([k, v]) => ` ${k}="${v}"`).join('')}>${this.innerHTML}</${this.tagName.toLowerCase()}>`; }
   get innerHTML() { return this.kids.map((k) => k.html).join(''); }

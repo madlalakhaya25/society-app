@@ -38,7 +38,8 @@ standIn('shell.js', `import { S } from './state.js'; const T = globalThis.PAYSEE
   export const toast = (m, kind, o) => { T.toasts.push([String((m && m.message) || m), kind || '', o || {}]); return T.toasts.length; };
   export const slips = { bytes: async (f) => { if (T.bytes) await T.bytes(f); return f; }, picture: async () => '', shut() {} };
   export const sameSlipMsg = (no, r) => (r && r.same ? 'Same slip as ' + r.same : '');
-  export const stillHere = () => () => true;
+  export const stillHere = () => () => true; export const pageCheck = () => true;
+  export const collectedNow = () => ({ n: 200, amount: 15000 }); export const kv = (rows) => rows.map(([k, v]) => '<p>' + k + ': ' + v + '</p>').join('');
   export async function loadTodo() {
     if (S.inflight) await S.inflight.catch(() => {});
     if (T.reading) await T.reading();
@@ -429,4 +430,71 @@ test('10c. the way to that payment (app.js openPayment, a stand-in above): on a 
   assert.strictEqual(way(on, ['P-0001']), 'here'); assert.deepStrictEqual(did[0][1], ['P-0001']); assert.strictEqual(way({ ...on, payOpen: [] }, ['P-0001']), 'on');
   assert.strictEqual(way({ ...on, cur: 'find' }, ['P-0001'], false), 'push,nav'); assert.deepStrictEqual(did[1], ['nav', 'todo', 'payments', ['P-0001']]); assert.strictEqual(way(on, []), 'push,nav');
   for (const k of ['openPay', 'payHere', 'payOn', 'pushNav', 'navTo']) assert.match(app, new RegExp(`function ${k}\\(|import \\{[^}]*\\b${k}\\b`), k);
+});
+
+/* ---------- a box read by its place after a wait, and what was typed (2.126.0) ---------- */
+
+/** A file being made ready for sending, for as long as the test likes: go() ends it. */
+const slowFile = () => { let go; globalThis.FileReader = class { readAsDataURL() { go = () => { this.result = 'data:application/pdf;base64,QUJD'; this.onload(); }; } }; return () => go(); };
+const family = (no, amount, account, more = {}) => ({ no, bp: 'BP-0042', person: `Late ${no}`, claimant: `Kin of ${no}`, callId: `L-${no.slice(2)}`, status: 'approved', amount, account, ...more });
+const boxes = (i, x) => `<input id="pa${i}" value="${x.amount}"><input id="pt${i}" value="${x.claimant}"><input id="pk${i}" value="${x.account}"><select id="pv${i}"><option value=""></option></select><input id="pf${i}" value="50"><input type="file" id="paf${i}"><select id="pah${i}" value="WhatsApp"></select><input type="checkbox" id="pac${i}">`;
+/** To do at a tab, with its own boxes: draw(list) is what a redraw puts there. */
+async function at2(tab, list, html) { await page([]); S.tab = tab; S.brief = {}; S.extra = null; S.todo.requests = list; const draw = (l) => { S.todo.requests = l; $('todolist').innerHTML = l.map((x, i) => html(i, x)).join(''); }; draw(list); return draw; }
+
+test('11. a payment to a family is saved with what stood in ITS boxes at the tap, never with the next family\'s amount and bank account', async () => {
+  const pay = await at('payouts.js'), prepared = () => T.runs.filter(([n]) => n === 'adminPayoutPrepare').map(([, d]) => d), A = family('C-0001', 15000, 'Sample Bank 111111'), B = family('C-0002', 9000, 'Other Bank 222222');
+  const draw = await at2('topay', [A, B], boxes); $('paf0').files = [{ type: 'application/pdf', size: 10 }]; $('pac0').checked = true;
+  let ready = slowFile(), saved = pay.payoutAct({ pp: '0' }, {}); await wait(2); draw([B]); ready(); await saved;
+  assert.deepStrictEqual(prepared(), [], 'that family is not on the list any more'); assert.match(said(), /Not saved: open C-0001 again/);
+  // Still there, at another place: its own amount, name and account.
+  draw([A, B]); $('paf0').files = [{ type: 'application/pdf', size: 10 }]; $('pac0').checked = true;
+  ready = slowFile(); saved = pay.payoutAct({ pp: '0' }, {}); await wait(2); draw([B, structuredClone(A)]); ready(); await saved;
+  assert.deepStrictEqual(prepared(), [{ no: 'C-0001', amount: 15000, paidTo: 'Kin of C-0001', account: 'Sample Bank 111111', ask: { file: { type: 'application/pdf', data: 'QUJD' }, how: 'WhatsApp', fromCell: true } }]);
+  // Another admin filled it in meanwhile: not saved over it.
+  T.runs = []; draw([A, B]); $('paf0').files = [{ type: 'application/pdf', size: 10 }]; ready = slowFile(); saved = pay.payoutAct({ pp: '0' }, {}); await wait(2); draw([{ ...A, payout: { version: 1, amount: 15000 } }, B]); ready(); await saved;
+  assert.deepStrictEqual(prepared(), []);
+});
+
+test('11b. a new death certificate is saved with the names typed on ITS card, never with those of the next request', async () => {
+  const names = { 'C-0001': ['Sample', 'Anna'], 'C-0002': ['Other', 'Beth'] }, html = (i, x) => `<input type="file" id="rcfile${i}"><input id="rcs${i}" value="${names[x.no][0]}"><input id="rcn${i}" value="${names[x.no][1]}"><input id="rcr${i}" value="Right one for ${x.no}">`;
+  const A = family('C-0001', 0, '', { status: 'pending' }), B = family('C-0002', 0, '', { status: 'pending' }), sentCert = () => T.runs.filter(([n]) => n === 'adminReplaceCert').map(([, d]) => d);
+  const draw = await at2('requests', [A, B], html), f = [{ type: 'application/pdf', size: 10 }];
+  $('rcfile0').files = f; let ready = slowFile(), saved = items.replaceCert(0); await wait(2); draw([B]); ready(); await saved;
+  assert.deepStrictEqual(sentCert(), []); assert.match(said(), /Not saved: open C-0001 again/);
+  draw([A, B]); $('rcfile0').files = f; ready = slowFile(); saved = items.replaceCert(0); await wait(2); draw([B, structuredClone(A)]); ready(); await saved.catch(() => {});
+  assert.deepStrictEqual(sentCert().map((d) => [d.no, d.certSurname, d.certNames, d.reason]), [['C-0001', 'Sample', 'Anna', 'Right one for C-0001']]);
+});
+
+test('11c. recording a payment: everything is read at the tap; another member opened meanwhile gets nothing', async () => {
+  const { recordForm } = await at('record.js'), saves = [], words = [], owed = (bp) => ({ bp, name: `Made Up ${bp}`, levy: 75, credit: 0, room: 450, advanceRoom: 6, waiting: [], owed: [{ no: 'L-0001', amount: 75, part: 0 }] });
+  await page([]); const box = $('todolist'); let go = null;
+  await recordForm(box, { askBp: true, bp: 'BP-0001', save: async (d) => { saves.push(d); return { payNo: 'P-0900' }; } }, { run: async (n, d) => owed(d.bp), toast: (m) => words.push(String(m.message || m)), askSure: async () => true, fileForUpload: () => new Promise((ok) => { go = () => ok({ data: 'x' }); }) });
+  const q = (k) => [...box.querySelectorAll('input, select, button')].find((el) => el.id.endsWith(`-${k}`));
+  const fill = (amount) => { q('a').value = String(amount); q('m').value = 'EFT'; q('d').value = '2026-11-25'; q('f').files = [{ name: 'slip.pdf' }]; };
+  fill(75); let done = q('go').onclick(); await wait(2); q('a').value = '300'; q('d').value = '2026-11-01'; go(); await done; await wait(2);
+  assert.deepStrictEqual(saves.map((d) => [d.bp, d.amount, d.paidOn, d.method]), [['BP-0001', 75, '2026-11-25', 'EFT']]);
+  await recordForm(box, { askBp: true, bp: 'BP-0001', save: async (d) => { saves.push(d); return { payNo: 'P-0901' }; } }, { run: async (n, d) => owed(d.bp), toast: (m) => words.push(String(m.message || m)), askSure: async () => true, fileForUpload: () => new Promise((ok) => { go = () => ok({ data: 'x' }); }) });
+  fill(75); done = q('go').onclick(); await wait(2); q('bp').value = 'BP-0002'; q('find').onclick(); await wait(2); go(); await done;
+  assert.strictEqual(saves.length, 1); assert.match(words.join(), /Not saved: another member was opened while the payment of BP-0001/);
+});
+
+test('12. what was typed on a request stays when the list moves: not drawn again by itself, a tap is still refused and says so, and the admin says when', async () => {
+  const shell = await at('shell.js'), A = family('C-0001', 0, '', { status: 'pending', at: '2026-12-01T08:00:00Z' }), B = family('C-0002', 0, '', { payout: { version: 1, amount: 9000 } });
+  await page([]); S.tab = 'requests'; S.brief = {}; S.extra = null; T.requests = [A, B]; await shell.loadTodo(); todo.renderTodo();
+  const put = () => { $('todolist').innerHTML += '<input id="nt0" value=""><select id="rj0-w"><option value="">Choose one</option><option value="x">X</option></select><input type="search" id="find0">'; return $('nt0'); };
+  const type = (el, v) => { el.value = v; doc.fire(el, 'input'); doc.activeElement = doc.body; };
+  let note = put(); assert.strictEqual(todo.typedIn(), false); type($('find0'), 'abc'); note.value = 'by the page'; assert.strictEqual(todo.typedIn(), false, 'only what the admin typed, and no search box');
+  type(note, 'The family phoned'); assert.strictEqual(todo.typedIn(), true);
+  // The other family's payment changed (30 seconds): the same page, the same words, and it is said once.
+  T.requests = [A, { ...B, payout: { version: 2, amount: 9000 } }]; for (let n = 0; n < 4; n += 1) await every();
+  assert.ok($('nt0') === note && note.value === 'The family phoned'); assert.strictEqual(T.toasts.filter(([m]) => /There is a newer list/.test(m)).length, 1); assert.strictEqual(T.toasts.at(-1)[2].act.label, 'Show the New List');
+  assert.strictEqual(todo.listMoved(), false, 'the page still has the list it was drawn from: its buttons mean the same');
+  // Read again by something else: a tap is refused, the words stay, and the button draws the new list.
+  await shell.loadTodo(); assert.strictEqual(todo.listMoved(), true); assert.ok($('nt0') === note); assert.match(said(), /Not saved: this list changed.*What you typed is still here/);
+  assert.strictEqual(todo.listMoved(), true, 'refused again, never let through'); await T.toasts.at(-1)[2].act.fn(); assert.ok($('nt0') !== note); assert.strictEqual(todo.listMoved(), false);
+  // "WhatsApp" on a phone call saves in the background: when it has answered, nothing typed meanwhile goes.
+  note = put(); type(note, 'They will call back'); S.todo.phone = [{ no: 'C-0001' }]; items.familyWa(0); await wait(5); assert.ok($('nt0') === note); assert.match(said(), /WhatsApp saved/); todo.renderTodo();
+  // Emptied again, or nothing typed: drawn by itself as before. A choice from a list counts as typed.
+  note = put(); type(note, 'x'); type(note, ''); T.requests = [A, { ...B, payout: { version: 3, amount: 9000 } }]; for (let n = 0; n < 2; n += 1) await every(); assert.ok($('nt0') !== note);
+  put(); const pick = $('rj0-w'); pick.value = 'x'; doc.fire(pick, 'change'); assert.strictEqual(todo.typedIn(), true);
 });

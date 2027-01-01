@@ -14,7 +14,8 @@ import { run, toast, kv, collectedNow, twoStep, sentToSecond, pageCheck } from '
 import { boostShown } from './cards.js';
 import { reopenRequests } from './todo.js';
 import { doneTo } from './app.js';
-import { fileForUpload } from './todoitems.js';
+import { fileForUpload, sameRequest } from './todoitems.js';
+import { goneWords } from './sheet.js';
 import { reasonHtml } from './reasons.js';
 import { holderFits } from './names.js';
 import * as parts from './parts.js';
@@ -372,10 +373,15 @@ export async function payoutAct(d, t) {
   if (d.pp != null) {
     // 2.56.1: the amount, who is paid and the account are checked here first, with the words under each box (the server again).
     if (!pageCheck([['pa' + i, 'amount', 'Type the amount for the family.'], ['pt' + i, 'reason', 'Type the name of the person who receives the money.'], ['pk' + i, 'min:6', 'Type the bank and the account number.']])) return;
-    const f = $('paf' + i) && $('paf' + i).files[0];
-    let ask;
-    if (f) { try { ask = { file: await fileForUpload(f), how: $('pah' + i).value, fromCell: $('pac' + i).checked }; } catch (e) { return err(e); } }
-    return run('adminPayoutPrepare', { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...(ask ? { ask } : {}), ...($('pv' + i).value ? { via: $('pv' + i).value, fee: Number($('pf' + i).value || 0) } : {}) }, 'Saving…')
+    // 2.126.0: every box is read now, before the picture is made ready. Before, the amount and the account were read after it, by the place in the
+    // list: when the page was drawn again in between, one family's payment was saved with the next family's amount and bank account.
+    const f = $('paf' + i) && $('paf' + i).files[0], via = $('pv' + i).value, asked = f && { how: $('pah' + i).value, fromCell: $('pac' + i).checked };
+    const data = { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...(via ? { via, fee: Number($('pf' + i).value || 0) } : {}) };
+    if (f) {
+      try { data.ask = { file: await fileForUpload(f), ...asked }; } catch (e) { return err(e); }
+      if (!sameRequest(x)) return toast(goneWords(x.no), 'problem');
+    }
+    return run('adminPayoutPrepare', data, 'Saving…')
       .then((r) => back2(r.locked ? 'Sent. The account is not the account on file: a different admin must phone the claimant before anyone can approve.' : 'Sent to the approvers', 'sent')(), err);
   }
   if (d.pap != null) return twoStep(t, () => run('adminPayoutApprove', { no: x.no, version: x.payout.version, part: x.payout.part || undefined }, 'Saving…').then((r) => back2(r.agreed ? `Approved. ${Who()} have approved: it can be paid.` : 'Approved')(), err));

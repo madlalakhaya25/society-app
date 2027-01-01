@@ -28,7 +28,7 @@ import { payerCheckLine } from './flags.js';
 import { fixTwo, asksOther, tapTwice } from './adminnav.js';
 import { noteDone } from './apdone.js'; // Approvals > Done: what was decided on this visit
 import { run, busy, slips, toast, loadTodo, runBg, sameSlipMsg, kv, collectedNow, twoStep, sentToSecond, notLoaded, stillHere } from './shell.js';
-import { renderTodo, swipe, updateTitle, todoView, countsShown, ctxOf } from './todo.js';
+import { renderTodo, typedIn, swipe, updateTitle, todoView, countsShown, ctxOf } from './todo.js';
 import { callsView } from './calls.js';
 import { payoutPanel, letterBox } from './payouts.js';
 import { waitsInLine } from './adminnav.js';
@@ -1356,6 +1356,11 @@ export function openReplace(i) {
   d.open = true; d.scrollIntoView({ block: 'start', behavior: 'smooth' });
   const f = $('rcfile' + i); if (f) f.focus({ preventScroll: true });
 }
+/** Is a request still as the admin saw it (2.126.0)? Asked after a wait, before it is saved: another admin may have decided it or filled in its payment. */
+export function sameRequest(x) {
+  const now = ((S.todo || {}).requests || []).find((y) => y.no === x.no), of = (y) => [y.status, (y.payout || {}).version || 0, (y.payout || {}).amount || 0].join();
+  return !!now && of(now) === of(x);
+}
 /** Save the new certificate (adminReplaceCert), then To do again: the hold, Claude's read and the history change. */
 export function replaceCert(i) {
   const x = S.todo.requests[i]; if (!x) return;
@@ -1363,7 +1368,8 @@ export function replaceCert(i) {
   if (!f) return toast('Choose the new certificate first (a photo or PDF).', 'hint');
   if (!v('rcs') || !v('rcn')) return toast('Type the surname and the first names\nExactly as printed on the new certificate.', 'hint');
   if (v('rcr').length < 3) return toast('Say why the certificate is replaced.', 'hint');
-  return fileForUpload(f).then((file) => run('adminReplaceCert', { no: x.no, file, certSurname: v('rcs'), certNames: v('rcn'), reason: v('rcr') }, 'Saving…')).then((r) => {
+  const data = { no: x.no, certSurname: v('rcs'), certNames: v('rcn'), reason: v('rcr') }; // 2.126.0: as it is now, before the picture is made ready
+  return fileForUpload(f).then((file) => { if (!sameRequest(x)) throw new Error(goneWords(x.no)); return run('adminReplaceCert', { ...data, file }, 'Saving…'); }).then((r) => {
     toast(`${r.text}${(r.same || []).length ? ` Look: ${r.same.join('; ')}.` : ''}`, r.held || (r.same || []).length ? 'problem' : 'done');
     return loadTodo().then(() => todoView('requests'));
   }, (e) => toast(e));
@@ -1458,7 +1464,7 @@ export function familyWa(i) {
   const x = (S.todo.phone || [])[i]; if (!x) return;
   runBg('adminNameHold', { no: x.no, action: 'call', answer: 'whatsapp' }, () => {
     toast(`${x.no}: WhatsApp saved. It stays here until the family answers.`, 'done');
-    return loadTodo().then(() => { if (S.tab === 'requests') renderTodo(); }, () => {});
+    return loadTodo().then(() => { if (S.tab === 'requests' && !typedIn()) renderTodo(); }, () => {}); // never over what was typed meanwhile
   });
 }
 export function phonedDone(i) {
