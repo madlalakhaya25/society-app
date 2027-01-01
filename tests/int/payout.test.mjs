@@ -186,3 +186,28 @@ test('a changed bank account stays marked for the approvers, and is in the admin
   await A.call('adminPayoutPrepare', { ...P5, amount: 240, paidTo: 'Member One', account: 'Bank 11112222' });
   assert.strictEqual((await readDoc(`societies/${SID}/requests/C-0005`)).payout.accountWas, undefined);
 });
+
+test('2.126.0: another admin filled in the payment meanwhile: it is not saved over, and a page that sends no version works as before', async () => {
+  await seed({
+    [`societies/${SID}/calls/L-0009`]: { id: 'L-0009', amount: 750, open: true, person: 'Ninth Person', requestNo: 'C-0009', openedAt: new Date('2026-11-30') },
+    [`societies/${SID}/members/BP-0001`]: { calls: { 'L-0009': 'paid' } },
+    [`societies/${SID}/requests/C-0009`]: { no: 'C-0009', bp: 'BP-0001', person: 'Ninth Person', status: 'approved', callId: 'L-0009', approvedBy: 'Admin A', approvedByEmail: E.a },
+  }, true);
+  const fill = (who, amount, more) => who.call('adminPayoutPrepare', { sid: SID, no: 'C-0009', amount, paidTo: 'Member One', account: 'Bank 11112222', ...more }), now = async () => (await readDoc(`societies/${SID}/requests/C-0009`)).payout;
+  // Both admins opened the request with nothing filled in; A saves first.
+  await fill(A, 250, { sawVersion: 0, sawLast: 0 });
+  assert.match(await errOf(fill(C, 240, { account: 'Bank 99998888', sawVersion: 0, sawLast: 0 })), /^Not saved: another admin changed this payment meanwhile\./);
+  assert.deepStrictEqual([(await now()).version, (await now()).amount, (await now()).account], [1, 250, 'Bank 11112222']);
+  // The version on the screen: saved as the next one. Taken back meanwhile: nothing is filled in, but it is not what C saw first.
+  await fill(C, 240, { sawVersion: 1, sawLast: 1 }); assert.deepStrictEqual([(await now()).version, (await now()).amount], [2, 240]);
+  await C.call('adminPayoutWithdraw', { sid: SID, no: 'C-0009', version: 2 });
+  assert.match(await errOf(fill(A, 250, { sawVersion: 0, sawLast: 0 })), /another admin changed this payment/); assert.ok(!(await now()));
+  await fill(A, 250); assert.strictEqual((await now()).version, 3);
+});
+
+test('2.126.0: two admins save at the same moment, both with nothing filled in on the screen: one is saved, the other is refused', async () => {
+  await seed({ [`societies/${SID}/requests/C-0009`]: { payout: null, payoutVersion: 0, payoutBack: null } }, true);
+  const fill = (who, amount) => who.call('adminPayoutPrepare', { sid: SID, no: 'C-0009', amount, paidTo: 'Member One', account: 'Bank 11112222', sawVersion: 0, sawLast: 0 }).then(() => amount, (e) => String(e.message || e));
+  const r = await Promise.all([fill(A, 250), fill(C, 240)]), ok = r.filter((x) => typeof x === 'number'); assert.strictEqual(ok.length, 1, r.join(' / '));
+  const p = (await readDoc(`societies/${SID}/requests/C-0009`)).payout; assert.deepStrictEqual([p.version, p.amount], [1, ok[0]]);
+});

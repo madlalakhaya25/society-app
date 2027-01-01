@@ -43,7 +43,7 @@ standIn('shell.js', `import { S } from './state.js'; const T = globalThis.PAYSEE
   export async function loadTodo() {
     if (S.inflight) await S.inflight.catch(() => {});
     if (T.reading) await T.reading();
-    S.todo = { payments: structuredClone(T.docs), approvals: structuredClone(T.approvals || []), requests: structuredClone(T.requests || []), phone: [], codes: [], credits: [], copies: [], doubles: structuredClone(T.doubles || []) };
+    S.todo = { payments: structuredClone(T.docs), approvals: structuredClone(T.approvals || []), requests: structuredClone(T.requests || []), phone: structuredClone(T.phone || []), codes: [], credits: [], copies: [], doubles: structuredClone(T.doubles || []) }; S.todoNew = null;
     for (const x of S.todo.payments) { const r = (S.slipReads || {})[x.no]; if (r && r.file === x.file) { x.read = r.read; x.autoTried = true; } }
     return S.todo;
   }`);
@@ -64,7 +64,7 @@ const said = () => T.toasts.map((t) => t[0]).join('\n');
 async function page(docs, { open = '', wide = false, hist = () => ({ warnings: [], payments: [], credits: [] }) } = {}) {
   await todo.flushUndo(); await S.inflight; await wait();
   wideNow = wide; doc.body.innerHTML = '<div id="app"></div>'; doc.activeElement = doc.body;
-  Object.assign(T, { docs, runs: [], toasts: [], undo: null, bytes: null, reading: null, approvals: [], doubles: [], requests: [], opened: '', read: async () => ({ amounts: [], dates: [], refs: [], times: [] }),
+  Object.assign(T, { docs, runs: [], toasts: [], undo: null, bytes: null, reading: null, approvals: [], doubles: [], requests: [], phone: [], opened: '', read: async () => ({ amounts: [], dates: [], refs: [], times: [] }),
     answers: { adminPayHistory: (d) => (d.nos ? { counts: {}, lines: {} } : hist(d)), adminChecking: { mine: true, until: new Date(Date.now() + 6e5) } } });
   Object.assign(S, { me: { email: ME, name: 'Me', role: 'full' }, soc: { levy: 75 }, cur: 'todo', tab: 'payments', hist: {}, payWarn: {}, slipReads: {}, paySeen: null, inflight: null, mine: {}, was: null, payOpen: [], payOrder: [], admins: null });
   $('app').innerHTML = '<section class="pays"><div id="payhead"></div><div id="todolist"></div><div id="todopost"></div></section>';
@@ -449,7 +449,7 @@ test('11. a payment to a family is saved with what stood in ITS boxes at the tap
   // Still there, at another place: its own amount, name and account.
   draw([A, B]); $('paf0').files = [{ type: 'application/pdf', size: 10 }]; $('pac0').checked = true;
   ready = slowFile(); saved = pay.payoutAct({ pp: '0' }, {}); await wait(2); draw([B, structuredClone(A)]); ready(); await saved;
-  assert.deepStrictEqual(prepared(), [{ no: 'C-0001', amount: 15000, paidTo: 'Kin of C-0001', account: 'Sample Bank 111111', ask: { file: { type: 'application/pdf', data: 'QUJD' }, how: 'WhatsApp', fromCell: true } }]);
+  assert.deepStrictEqual(prepared(), [{ no: 'C-0001', amount: 15000, paidTo: 'Kin of C-0001', account: 'Sample Bank 111111', sawVersion: 0, sawLast: 0, ask: { file: { type: 'application/pdf', data: 'QUJD' }, how: 'WhatsApp', fromCell: true } }]);
   // Another admin filled it in meanwhile: not saved over it.
   T.runs = []; draw([A, B]); $('paf0').files = [{ type: 'application/pdf', size: 10 }]; ready = slowFile(); saved = pay.payoutAct({ pp: '0' }, {}); await wait(2); draw([{ ...A, payout: { version: 1, amount: 15000 } }, B]); ready(); await saved;
   assert.deepStrictEqual(prepared(), []);
@@ -488,13 +488,65 @@ test('12. what was typed on a request stays when the list moves: not drawn again
   // The other family's payment changed (30 seconds): the same page, the same words, and it is said once.
   T.requests = [A, { ...B, payout: { version: 2, amount: 9000 } }]; for (let n = 0; n < 4; n += 1) await every();
   assert.ok($('nt0') === note && note.value === 'The family phoned'); assert.strictEqual(T.toasts.filter(([m]) => /There is a newer list/.test(m)).length, 1); assert.strictEqual(T.toasts.at(-1)[2].act.label, 'Show the New List');
-  assert.strictEqual(todo.listMoved(), false, 'the page still has the list it was drawn from: its buttons mean the same');
-  // Read again by something else: a tap is refused, the words stay, and the button draws the new list.
-  await shell.loadTodo(); assert.strictEqual(todo.listMoved(), true); assert.ok($('nt0') === note); assert.match(said(), /Not saved: this list changed.*What you typed is still here/);
+  assert.match(said(), /You can save it, but not when another admin worked on the same item/); assert.doesNotMatch(said(), /Save it first/);
+  assert.strictEqual(todo.listMoved('req', '0'), false, 'this request did not change: its button works'); assert.strictEqual(todo.listMoved('req', '1'), true, 'the other one did');
+  // Read again by something else: the same, a tap is refused, the words stay, and the button draws the new list.
+  await shell.loadTodo(); assert.strictEqual(todo.listMoved('req', '0'), false); assert.strictEqual(todo.listMoved(), true); assert.ok($('nt0') === note); assert.match(said(), /Not saved: this list changed.*What you typed is still here/);
   assert.strictEqual(todo.listMoved(), true, 'refused again, never let through'); await T.toasts.at(-1)[2].act.fn(); assert.ok($('nt0') !== note); assert.strictEqual(todo.listMoved(), false);
   // "WhatsApp" on a phone call saves in the background: when it has answered, nothing typed meanwhile goes.
   note = put(); type(note, 'They will call back'); S.todo.phone = [{ no: 'C-0001' }]; items.familyWa(0); await wait(5); assert.ok($('nt0') === note); assert.match(said(), /WhatsApp saved/); todo.renderTodo();
   // Emptied again, or nothing typed: drawn by itself as before. A choice from a list counts as typed.
   note = put(); type(note, 'x'); type(note, ''); T.requests = [A, { ...B, payout: { version: 3, amount: 9000 } }]; for (let n = 0; n < 2; n += 1) await every(); assert.ok($('nt0') !== note);
   put(); const pick = $('rj0-w'); pick.value = 'x'; doc.fire(pick, 'change'); assert.strictEqual(todo.typedIn(), true);
+});
+
+/** To do at a tab, read and drawn; its own boxes come after it, and what is typed in one is not saved yet. */
+async function typedAt(tab, lists, html) {
+  const shell = await at('shell.js'); await page([]); S.tab = tab; S.brief = {}; S.extra = null; Object.assign(T, lists); await shell.loadTodo(); todo.renderTodo(); $('todolist').innerHTML += html;
+  return (id, v) => { $(id).value = v; doc.fire($(id), 'input'); doc.activeElement = doc.body; };
+}
+const twice = async () => { for (let n = 0; n < 2; n += 1) await every(); };
+
+test('13. another admin filled in this family\'s payment while it was typed here: Save is refused and says so; a family that did not change is saved', async () => {
+  const pay = await at('payouts.js'), prepared = () => T.runs.filter(([n]) => n === 'adminPayoutPrepare').map(([, d]) => d), v1 = { version: 1, amount: 15000 };
+  const A = family('C-0001', 15000, 'Sample Bank 111111'), B = family('C-0002', 9000, 'Other Bank 222222', { payoutVersion: 3, payout: { version: 3, amount: 9000 } }), lists = { requests: [A, B] };
+  const save = async (i) => { if (!todo.listMoved('pp', String(i))) await pay.payoutAct({ pp: String(i) }, {}); }; // as a tap does (app.js)
+  let type = await typedAt('topay', lists, boxes(0, A) + boxes(1, B)); const place = S.todo.requests.findIndex((x) => x.no === 'C-0001'), other = 1 - place; $('todolist').innerHTML = boxes(place, A) + boxes(other, B); for (const i of [0, 1]) $('paf' + i).files = []; type('pa' + place, '12000');
+  // The newer list has one more in front as well: a place there is another family.
+  T.requests = [family('C-0009', 1, 'x', { receivedAt: '2026-01-01' }), { ...A, payout: v1, payoutVersion: 1 }, B]; await twice();
+  await save(place); assert.deepStrictEqual(prepared(), []); assert.match(said(), /Not saved: this list changed while you were looking\. What you typed is still here/);
+  assert.deepStrictEqual([$('pa' + place).value, T.toasts.at(-1)[2].act.label], ['12000', 'Show the New List']);
+  // Without the guard of the tap: the request itself is compared with the newer list, also when no file is sent.
+  await pay.payoutAct({ pp: String(place) }, {}); assert.deepStrictEqual(prepared(), []); assert.match(said(), /Not saved: open C-0001 again/);
+  await save(other); assert.deepStrictEqual(prepared().map((d) => [d.no, d.amount, d.account, d.sawVersion, d.sawLast]), [['C-0002', 9000, 'Other Bank 222222', 3, 3]]);
+  // Filled in and taken back, or paid: nothing is filled in, as before, but it is not what the admin saw. And one that is gone.
+  for (const now of [[{ ...A, payout: null, payoutVersion: 1 }, B], [B]]) { type = await typedAt('topay', lists, boxes(0, A) + boxes(1, B)); type('pa0', '12000'); T.requests = now; await twice(); assert.strictEqual(todo.listMoved('pp', String(S.todo.requests.findIndex((x) => x.no === 'C-0001'))), true); }
+});
+
+test('13b. the same while the cursor is in the list with nothing typed: refused, and the new list is drawn', async () => {
+  const A = family('C-0001', 0, '', { status: 'pending' }), B = family('C-0002', 0, '', { status: 'pending' });
+  await typedAt('requests', { requests: [A, B] }, '<input id="mine0" value="">'); doc.activeElement = $('mine0'); T.requests = [B, { ...A, status: 'disputed' }]; await twice();
+  const of = (no) => String(S.todo.requests.findIndex((x) => x.no === no)); assert.strictEqual(S.todo.requests.find((x) => x.no === 'C-0001').status, 'pending', 'what the page was drawn from');
+  assert.strictEqual(todo.listMoved('reqgo', of('C-0002')), false); assert.ok($('mine0')); assert.strictEqual(todo.listMoved('reqgo', of('C-0001')), true); assert.ok(!$('mine0'), 'drawn again'); assert.match(said(), /Look at it again/);
+  assert.strictEqual(S.todo.requests.find((x) => x.no === 'C-0001').status, 'disputed'); assert.strictEqual(todo.listMoved('reqgo', of('C-0001')), false);
+});
+
+test('13c. each button is compared with its own list: phone calls, family changes, and all the changes of one member', async () => {
+  const R0 = family('C-0001', 0, '', { status: 'pending' }), F = [family('C-0003', 0, ''), family('C-0004', 0, '')];
+  let type = await typedAt('requests', { requests: [R0], phone: F }, '<input id="nt0" value="">'); type('nt0', 'They phoned'); T.phone = [F[1]]; await twice();
+  const ph = (no) => String(S.todo.phone.findIndex((x) => x.no === no)); assert.deepStrictEqual(['fcall', 'phoned', 'fwa'].map((k) => [todo.listMoved(k, ph('C-0003')), todo.listMoved(k, ph('C-0004'))]), [[true, false], [true, false], [true, false]]); assert.strictEqual(todo.listMoved('req', '0'), false);
+  const change = (id, bp) => ({ id, bp, member: 'Made Up', kind: 'add', person: { name: 'New Person', relationship: 'child', role: 'dependant' }, keyedBy: 'B', submittedAt: '2026-12-01T08:00:00Z' }), all = [change('a1', 'BP-0001'), change('a2', 'BP-0001'), change('a3', 'BP-0002')];
+  type = await typedAt('approvals', { approvals: all }, '<input id="nt0" value="">'); type('nt0', 'x'); T.approvals = all.slice(1); await twice();
+  const ap = (id) => S.todo.approvals.findIndex((x) => x.id === id); assert.deepStrictEqual([todo.listMoved('app', ap('a1')), todo.listMoved('app', ap('a2')), todo.listMoved('appall', 'BP-0001'), todo.listMoved('appall', 'BP-0002')], [true, false, true, false]);
+  // The tap gives its button and its place, and the real list is the newest again each time it is read.
+  const src = (f) => fs.readFileSync(`${ADMIN}/${f}`, 'utf8'); assert.match(src('app.js'), /listMoved\(place, d\[place\]\)/); assert.strictEqual((src('shell.js').match(/S\.todo = \{[^\n]*\}; S\.todoNew = null;/g) || []).length, (src('shell.js').match(/S\.todo = /g) || []).length);
+});
+
+test('14. Payments to Check: typed text stops the redraw there too, and it is said once; the page is drawn again when nothing is typed any more', async () => {
+  const typeIn = async (now) => { await page([P('P-0001'), P('P-0002', 150)], { open: 'P-0002' }); $('todolist').innerHTML += '<input id="nt0" value="">'; $('nt0').value = 'Look at the slip'; doc.fire($('nt0'), 'input'); doc.activeElement = doc.body; T.docs = now; for (let n = 0; n < 4; n += 1) await every(); };
+  const times = () => T.toasts.filter(([m]) => /There is a newer list\nWhat you typed is still here/.test(m)).length;
+  await typeIn([P('P-0001'), P('P-0002', 150)]); assert.strictEqual(times(), 0, 'nothing changed');
+  for (const now of [[P('P-0001'), P('P-0002', 300)], [P('P-0002', 150)], [P('P-0001'), P('P-0002', 150), P('P-0003')]]) { await typeIn(now); assert.ok($('nt0')); assert.strictEqual(times(), 1); }
+  const note = $('nt0'); note.value = ''; doc.fire(note, 'input'); await twice(); assert.ok(!$('nt0'), 'the page shows what it did not show yet');
+  await typeIn([P('P-0001'), P('P-0002', 300)]); await T.toasts.at(-1)[2].act.fn(); assert.ok(!$('nt0')); assert.match($('todolist').textContent, /R300/);
 });

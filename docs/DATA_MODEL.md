@@ -269,6 +269,8 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
   about a family are as before.
 - **The amount the admin saw** (2.126.0): `adminDecidePayment` takes an optional `sawAmount`, `adminRejectPayments` an optional `amounts`
   { payNo: amount }. When the payment has another amount by then, it is refused inside the same transaction and nothing is saved.
+- **The payout the admin saw** (2.126.0): `adminPayoutPrepare` takes an optional `sawVersion` (`payout.version`, 0 when nothing is filled in) and
+  `sawLast` (`payoutVersion`: one filled in meanwhile and paid or taken back counts too). Another one by then is refused, inside the transaction too.
 - **A deputy** (2.103.0, `adminSetDeputy`, the owner only): a full admin made a super admin: `admins/{email}.super` true and `deputy`
   { by, byEmail, at }. Making one is a `pendingChange` of kind 'deputy' (48 hours, `guard.js`; the one kind that does not pause payouts);
   stopping is at once. Claude never works for a deputy (`robot.bossOf`). Made limited, an admin loses `super` and `deputy`.

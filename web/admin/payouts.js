@@ -13,6 +13,7 @@ import { S, $, full, superAdmin } from './state.js';
 import { run, toast, kv, collectedNow, twoStep, sentToSecond, pageCheck } from './shell.js';
 import { boostShown } from './cards.js';
 import { reopenRequests } from './todo.js';
+import { payoutSeen } from './adminnav.js'; // 2.126.0: the version the admin saw goes with what is saved
 import { doneTo } from './app.js';
 import { fileForUpload, sameRequest } from './todoitems.js';
 import { goneWords } from './sheet.js';
@@ -376,11 +377,11 @@ export async function payoutAct(d, t) {
     // 2.126.0: every box is read now, before the picture is made ready. Before, the amount and the account were read after it, by the place in the
     // list: when the page was drawn again in between, one family's payment was saved with the next family's amount and bank account.
     const f = $('paf' + i) && $('paf' + i).files[0], via = $('pv' + i).value, asked = f && { how: $('pah' + i).value, fromCell: $('pac' + i).checked };
-    const data = { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...(via ? { via, fee: Number($('pf' + i).value || 0) } : {}) };
+    const data = { no: x.no, amount: Number($('pa' + i).value), paidTo: $('pt' + i).value, account: $('pk' + i).value, ...payoutSeen(x), ...(via ? { via, fee: Number($('pf' + i).value || 0) } : {}) };
     if (f) {
       try { data.ask = { file: await fileForUpload(f), ...asked }; } catch (e) { return err(e); }
-      if (!sameRequest(x)) return toast(goneWords(x.no), 'problem');
     }
+    if (!sameRequest(x)) return toast(goneWords(x.no), 'problem');
     return run('adminPayoutPrepare', data, 'Saving…')
       .then((r) => back2(r.locked ? 'Sent. The account is not the account on file: a different admin must phone the claimant before anyone can approve.' : 'Sent to the approvers', 'sent')(), err);
   }

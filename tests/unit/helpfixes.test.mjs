@@ -199,6 +199,17 @@ test('taking a payment back never hides that the bank account was changed, and a
   assert.deepStrictEqual([p.version, p.accountWas, p.accountChangedBy, request().payoutBack], [2, PAID.account, 'Admin one', null]);
 });
 
+test('2.126.0: a payment is not saved over what another admin did meanwhile; a page that sends no version works as before', async () => {
+  setup(); finalPaid(); const fill = (amount, more) => adminPayoutPrepare(two({ no: 'C-0001', amount, ...PAID, ...more })), NOT = /^Error: Not saved: another admin changed this payment meanwhile\. Open it again and check it\.$/;
+  await adminPayoutPrepare(admin({ no: 'C-0001', amount: 500, ...PAID, sawVersion: 0, sawLast: 0 }));
+  await assert.rejects(fill(400, { sawVersion: 0, sawLast: 0 }), (e) => NOT.test(`Error: ${e.message}`)); await assert.rejects(fill(400, { sawVersion: 0 }), /another admin changed/);
+  assert.deepStrictEqual([request().payout.amount, request().payout.version], [500, 1]);
+  await fill(400, { sawVersion: 1, sawLast: 1 }); assert.deepStrictEqual([request().payout.amount, request().payout.version], [400, 2]);
+  await adminPayoutWithdraw(two({ no: 'C-0001', version: 2 }));
+  await assert.rejects(fill(300, { sawVersion: 0, sawLast: 1 }), /another admin changed/, 'filled in and taken back meanwhile'); await assert.rejects(fill(300, { sawVersion: 2, sawLast: 2 }), /another admin changed/, 'taken back meanwhile');
+  await fill(300, { sawVersion: 0, sawLast: 2 }); await fill(200); assert.deepStrictEqual([request().payout.amount, request().payout.version], [200, 4]);
+});
+
 /* ---------- PAYOUT-7: finishing while help is open ---------- */
 
 test('a family is not finished while help is open or a gift waits for a check', async () => {

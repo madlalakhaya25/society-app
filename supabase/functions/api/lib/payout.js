@@ -172,18 +172,29 @@ function roomWords(x, end) {
 }
 
 /**
+ * 2.126.0: the page sends the payout version the admin saw (sawVersion, 0: nothing filled in) and the last one the request ever had
+ * (sawLast: one filled in meanwhile and paid or taken back counts too). Another one now: nothing is saved over what another admin did.
+ * Both are optional: a page opened before 2.126.0 sends none and works as before.
+ */
+function notAnotherPayout(r, sawVersion, sawLast) {
+  const now = Number((r.payout || {}).version || 0), last = Math.max(now, Number(r.payoutVersion || 0));
+  if ((sawVersion != null && Number(sawVersion) !== now) || (sawLast != null && Number(sawLast) !== last)) fail('Not saved: another admin changed this payment meanwhile. Open it again and check it.');
+}
+
+/**
  * A full admin fills in the next payment for an approved request: the next part, or the final part once collection has ended.
  * Any earlier approvals of it are cleared. ask (an early part): { file, how: 'whatsapp' | 'written', fromCell: true }, the
  * family's own written ask from the cellphone on file; kept when the same part is filled in again without a new file.
  */
 export const adminPayoutPrepare = onCall(async (req) => {
-  const { sid, no, amount, paidTo, account, via, fee, ask } = req.data || {};
+  const { sid, no, amount, paidTo, account, via, fee, ask, sawVersion, sawLast } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (approversOf(society).length < MIN_APPROVERS) fail('The owner must first choose who approves payouts (Admins and PINs).');
   const ref = db().doc(`societies/${sid}/requests/${no}`);
   const r = (await ref.get()).data();
   if (!r) fail('Request not found.');
   notOwnBp(admin, r.bp, 'a payment to its family'); // 2.29.0: never fill in the bank account for your own family's payment
+  notAnotherPayout(r, sawVersion, sawLast);
   if (r.status !== 'approved') fail('Only an approved request can be paid.');
   if (r.nameHold) fail('Payments are possible only after the death is approved.');
   if (stopped(r)) fail('Further payments to this family are stopped (two full admins). Two full admins can restart them.');
@@ -255,6 +266,7 @@ export const adminPayoutPrepare = onCall(async (req) => {
   await db().runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data();
     if (cur.status !== 'approved') fail('Another admin already changed this request. Please open it again.');
+    notAnotherPayout(cur, sawVersion, sawLast);
     if (Number((cur.payout || {}).version || 0) !== Number((prev || {}).version || 0) || parts.partsOf(cur).length !== done.length) fail('Another admin changed this payout. Please open it again.');
     if (stopped(cur)) fail('Further payments to this family are stopped (two full admins).');
     tx.update(ref, { payout, payoutVersion: version, payAccountKey: accountKey || null, ...(r.payoutBack ? { payoutBack: null } : {}) });
