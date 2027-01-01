@@ -272,6 +272,13 @@ test('5b. whatever puts a payment under Look Carefully is said on the opened pay
   }
 });
 
+test('5c. a slip with another amount: its own sentence is the bold line, said once; every other warning is under it', async () => {
+  const x = { proofRead: { amounts: [150], dates: ['2026-11-25'], times: [] }, checks: 'A note' }, lines = () => [...one('.pwall').querySelectorAll('p')].map((p) => p.textContent);
+  await page([P('P-0001', 75, x)], { open: 'P-0001', hist: () => ({ warnings: [{ kind: 'amount', text: 'R75 confirmed before' }], payments: [], credits: [] }) });
+  assert.deepStrictEqual(lines(), ['Slip shows R150, payment is R75 (part of it?).', 'A note.', 'R75 confirmed before.']); assert.strictEqual(one('.pwall b').textContent, lines()[0]);
+  await page([P('P-0001', 75, { checks: 'A note' })], { open: 'P-0001' }); assert.deepStrictEqual(lines(), ['Look before you confirm', 'A note.']);
+});
+
 test('6. until the payment history has answered there is no slide and no key that confirms; the words stand where the warnings go', async () => {
   const [slow, go] = later();
   await page([P('P-0001')], { open: 'P-0001', hist: async () => { await slow; return { warnings: [{ text: 'R75 confirmed 2 days before (P-0009)' }], payments: [], credits: [] }; } });

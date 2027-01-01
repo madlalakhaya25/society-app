@@ -290,7 +290,9 @@ function payWarn(x) {
   const list = reasonsOf(x, ctxOf(x)), wait = histState(x) === 'wait';
   const lines = list.flatMap((r) => (r.double ? [((d) => `Possible double of <b>${esc(d.no)}</b> (${R(d.amount)}, ${d.by === 'the member' ? 'the member' : esc(d.by)}${d.status === 'confirmed' ? ', confirmed' : ''}).${d.file ? ` <button class="link inl" type="button" data-file="${esc(d.file)}">Open Its Proof</button>` : ''}`)(r.double)]
     : r.count ? [`${histPointer(r.count, i)} in its payment history.`] : r.say.map((t, k) => (r.again && !k ? `${esc(t)} ${again}` : esc(t)))));
-  return (lines.length ? `<div class="msg warn pwall"><p><b>${list.some((r) => r.key === 'amount') ? 'The amounts are not the same' : 'Look before you confirm'}</b></p>${lines.map((l) => `<p>${l.endsWith('</button>') ? l : dot(l)}</p>`).join('')}</div>` : '')
+  // Two amounts that are not the same are the first reason, and its own sentence is the bold line: said once.
+  const head = list.length && list[0].key === 'amount' ? dot(lines.shift()) : lines.length ? 'Look before you confirm' : '';
+  return (head ? `<div class="msg warn pwall"><p><b>${head}</b></p>${lines.map((l) => `<p>${l.endsWith('</button>') ? l : dot(l)}</p>`).join('')}</div>` : '')
     + (wait ? `<p class="muted pwait" role="status">${HIST_WAIT}</p>` : '');
 }
 /** Draw the warnings of a payment again where it is on the screen, and its slide when that may be there now. Never another payment's. */

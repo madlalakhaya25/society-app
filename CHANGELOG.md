@@ -11,7 +11,8 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
   **Slip and App Agree** (the slip was read and has the same amount and date, and there is no warning), **Seen in the Bank** (with "Confirm the N on the Statement") and **For a Different Admin** (this admin recorded or changed it).
   Every waiting payment is there once, with the name, a short reason and the amount. Nothing is read or claimed until a payment is opened.
 - **A tap opens one payment** ("Payment 1 of 3", with the one before and the one after): the amount and who, the slip beside what the app and the slip say (Same, Different, Not Found, or Not Sure when Claude was not sure what it read), then every warning. All the notes on a payment and
-  the words of its history's warnings are there without a tap; before, some were under Details or in the history only.
+  the words of its history's warnings are there without a tap; before, some were under Details or in the history only. When the slip has another amount, that sentence is the bold first line: it is said once.
+- On the smallest phones the warnings use the whole width, and on the list the amount stands under the name, so a name is not cut in two.
 - **The slide waits for the payment history**: until it has answered, "Checking its payment history…" stands where the warnings go. When it cannot be read, a warning says so, with Try Again, and the slide is there under it.
 - A reading Claude was not sure of is a warning now ("Slip is hard to read" on the list). Before, the page said in green that Claude's reading matches the payment.
 - **The slide says the amount** ("Slide to Confirm R75") and stays at the bottom of the screen, but only while every warning is on the screen above it. When they do not all fit (many warnings, a small phone, big writing) the slide comes after them.
