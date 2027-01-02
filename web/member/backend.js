@@ -5,7 +5,7 @@
 // limit, getDocs), but every read goes through the server, which applies the society's privacy
 // rules. Nothing in the browser can reach the database directly.
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
-import { newPid, phoneKind, isChunkError, limiter, netKind } from './issues.js';
+import { newPid, phoneKind, isChunkError, limiter, netKind, callLimit, asksOnly } from './issues.js';
 
 const LOCAL = ['127.0.0.1', 'localhost'].includes(location.hostname);
 // Local testing uses the local Supabase stack.
@@ -87,8 +87,7 @@ export const member = {
 const listeners = new Set();
 const authHeaders = { apikey: KEY, 'Content-Type': 'application/json' };
 async function tokenCall(grant, body) {
-  const r = await fetch(`${URL_}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: authHeaders, body: JSON.stringify(body) });
-  const b = await r.json().catch(() => ({}));
+  const { r, b } = await fetchAll(`${URL_}/auth/v1/token?grant_type=${grant}`, { method: 'POST', headers: authHeaders, body: JSON.stringify(body) }, 30e3);
   if (!r.ok || !b.access_token) throw new Error(b.error_description || b.msg || 'Sign-in failed. Please try again.');
   return b;
 }
@@ -152,7 +151,7 @@ export const admin = {
     let s = get('local', 'adminSession');
     if (!s) return null;
     if (s.exp - Date.now() < 60e3) {
-      try { s = saveSession(await tokenCall('refresh_token', { refresh_token: s.refresh })); } catch { saveSession(null); return null; }
+      try { s = saveSession(await tokenCall('refresh_token', { refresh_token: s.refresh })); } catch (e) { if (e.late) throw noAnswer(UNREACHED); saveSession(null); return null; } // 2.127.0: a stalled signal is not a sign-in that ended
     }
     return s.access;
   },
@@ -222,6 +221,27 @@ async function callHeaders() {
 
 /* ---------- calling the server ---------- */
 /**
+ * 2.127.0: one request and the whole of its answer, in at most ms. A stalled one ends with an error (late: true) instead of never, also on a phone
+ * too old to stop it. began: an answer had started to come. b: the answer, {} when it is not one of ours (a gateway's page).
+ */
+async function fetchAll(url, opts, ms) {
+  const stop = typeof AbortController === 'undefined' ? null : new AbortController();
+  let timer, began = false;
+  const late = new Promise((_, no) => { timer = setTimeout(() => { no(Object.assign(new Error('timeout'), { late: true })); if (stop) stop.abort(); }, ms); });
+  const all = async () => {
+    const r = await fetch(url, stop ? { ...opts, signal: stop.signal } : opts); began = true;
+    return { r, b: await r.json().catch((e) => { if (e instanceof SyntaxError) return {}; throw e; }) };
+  };
+  try { return await Promise.race([all(), late]); } catch (e) { throw Object.assign(new Error('no answer'), { late: !!e.late, began }); } finally { clearTimeout(timer); }
+}
+const UNREACHED = 'We could not reach the system. Please check your internet connection and try again.';
+/** A call that may have been saved and has no number of its own (rid), so the server cannot tell that it was sent twice: never "try again". */
+const UNSURE = 'No answer came back, so we do not know if it was saved. Please look first before you do it again.';
+const noAnswer = (words) => Object.assign(new Error(words), { network: true });
+/** 2.127.0: which of this site's calls only read. The admin site has its own list (popup.js savesNothing, set in its shell.js). */
+let readsOnly = (fn, data) => mayView(fn, data);
+export const useReads = (f) => { readsOnly = f; };
+/**
  * 2.122.1: the admin site's calls take turns (web/admin/callgate.js, set in its shell.js): a few reads at a time, and a call that may save
  * always at once. The member site sets none: its calls go at once, as before.
  */
@@ -238,17 +258,17 @@ export async function call(fn, data = {}) {
 /** The call itself: sent now, its answer as it came. screen: the one it was asked on. */
 async function send(fn, data, screen) {
   const headers = await callHeaders();
-  let r;
-  const t0 = Date.now();
+  const t0 = Date.now(), saves = !(asksOnly(fn) || readsOnly(fn, data || {}));
   // ctx (2.64.0): the screen, this page load's id and the version, so a server error says where it came from (body, not headers:
   // an older server ignores it).
-  try { r = await fetch(API, { method: 'POST', headers, body: JSON.stringify({ fn, data, ctx: { s: screen, p: PID, v: VERSION } }) }); }
-  catch {
-    const ms = Date.now() - t0, type = netKind(typeof navigator === 'undefined' ? null : navigator.onLine, ms);
+  const body = JSON.stringify({ fn, data, ctx: { s: screen, p: PID, v: VERSION } });
+  let r, b;
+  try { ({ r, b } = await fetchAll(API, { method: 'POST', headers, body }, callLimit(fn, data, { saves, size: body.length }))); }
+  catch (x) {
+    const ms = Date.now() - t0, type = x.late ? 'timeout' : netKind(typeof navigator === 'undefined' ? null : navigator.onLine, ms);
     reportIssue({ action: fn, data, type, ms, what: whatOf(fn, data) }); // 2.64.0: offline at send, a timeout or a dropped connection
-    const e = new Error('We could not reach the system. Please check your internet connection and try again.'); e.read = fn === 'read'; e.network = true; throw e;
+    const e = noAnswer(saves && !(data && data.rid) && (type === 'timeout' || x.began) ? UNSURE : UNREACHED); e.read = fn === 'read'; if (type === 'timeout') e.timeout = true; throw e;
   }
-  const b = await r.json().catch(() => ({}));
   if (!b.error && r.status >= 500) { reportIssue({ action: fn, data, type: 'server', status: r.status, what: whatOf(fn, data), ms: Date.now() - t0 }); const e = new Error(SORRY); e.read = fn === 'read'; e.network = true; e.status = r.status; throw e; }
   if (b.error) {
     if (b.error.code === 'unauthenticated' && member.token && !member.viewing) member.signOut();
@@ -298,7 +318,7 @@ export const query = (c, ...parts) => parts.reduce((q, p) => ({ ...q, where: p.w
 /** Reading is safe to repeat, so one quick second try hides a network blip or a slow start on the server. */
 async function readCall(data) {
   try { return await call('read', data); }
-  catch (e) { if (!e.network) throw e; await new Promise((ok) => setTimeout(ok, 700)); return call('read', data); }
+  catch (e) { if (!e.network || e.timeout) throw e; await new Promise((ok) => setTimeout(ok, 700)); return call('read', data); } // 2.127.0: after a full wait the page says so, with Try again
 }
 export async function getDoc(ref) {
   const r = await readCall({ path: ref.path });
