@@ -251,7 +251,7 @@ as credit an admin added by hand (many were added as credit by hand before the p
    `node tools/money/robot.mjs repair-suggest rows.json`. Up to 50 a call; a row already sent is left as it is.
 3. Nothing changes. Tell the owner: "N bank line repairs are ready in More > Fix the money > Bank lines". A super admin taps
    Check there (each row OK, by hand with why, or gone), sends all OK rows for approval with one reason, and a **different** full
-   admin approves (To do > Needs your approval). If the records changed meanwhile, approving
+   admin approves (Approvals). If the records changed meanwhile, approving
    changes nothing. You can never apply, approve, move, undo or drop a row.
    A payment that HAS a line, but the wrong one, while its own line is free, is not a repair row: see 6m (2.86.0).
 

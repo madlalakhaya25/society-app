@@ -2,6 +2,30 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.127.0] - 2027-01-02
+
+Seven small fixes after a review (approved by the owner). No rule about money changes: nobody owes, pays or is credited anything else than before.
+
+### Changed for members
+- **Paying in cash.** Pay now says what to pay at a bank or ATM, worked out from what the member owes: "Pay R80: R75 + the R5 cash deposit fee". The R5 is once for a deposit, so two contributions are R155. Nothing is said when nothing is owed, and a member who pays by transfer is not asked for it.
+  For a cash deposit, the R5 is now called the cash deposit fee. It was called a round-up kept by the fund. Where it goes is the same.
+- **The payment reference is beside what they owe** on Home, with Copy, and it says to change the saved reference for our account in the bank app. It is there from the start, so nothing moves under a finger. The reminder at the bottom of Home is gone. It does not show when nothing is owed, or on the quiet Home in a death.
+- **Weak signal.** When no answer comes back, the page stops waiting (30 seconds to open something, 90 to send, longer for big files) and says so. Before, it could load for ever. A payment is then kept on the phone and sent again with the same number, so it is saved once.
+  For anything else that was being saved, the page says it does not know if it was saved and asks the member to look first.
+
+### Changed for admins
+- **Find** finds "Thandi Mokoena", "Mokoena Thandi" and "T Mokoena" for a member called Thandi Precious Mokoena.
+- **Sign-in** remembers your name and the tick "This is my own phone" on a phone that is ticked as your own, and puts the cursor on the PIN. The PIN is never kept. On a phone that is not ticked, no name is kept.
+- **The nightly check has one rule for the statement,** the same as for closing a month: it is red only when a side is more than R50. Money that is explained does not make it red any more; the amount is still said. It stays red when the lines of the statement were not all saved and bank and app are more than R50 apart.
+- To do shows a red row when the nightly check has not run for more than 36 hours (full admins).
+- **The same tap again** by the same admin within 10 minutes (the same payment and decision, or the same family payment with the same bank reference) says "Already saved" and does nothing. Before, it said another admin had dealt with it. Another admin, another decision or another amount is refused as before.
+- After a decision on several rows, Approvals names each row in words, and messages use the names the pages have today.
+- The weak signal change is for the admin site too. Approving a death and other work on many members may take up to 160 seconds.
+
+### For the developer
+- `docs/restore.md`: which server secrets to keep, and what stops working when they are lost.
+- New strings in zu, xh, st and tn are drafts for first-language review.
+
 ## [2.126.2] - 2027-01-01
 
 For admins only, on Money, Bank and app. No payment, member, money paid ahead or ledger entry changes, and there are no new words for members.
