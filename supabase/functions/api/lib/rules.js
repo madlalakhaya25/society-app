@@ -183,9 +183,10 @@ function stillOwed(owed, waiting, credit, feeOpen) {
 
 /**
  * What the admin checking a payment should know when the amount is not what was due (empty when it is). 2.30.0: short is short,
- * by any amount: what it does not cover stays owed (paid ahead: the credit is the money paid).
+ * by any amount: what it does not cover stays owed (paid ahead: the credit is the money paid). cash (2.127.0): paid in cash at a bank or ATM
+ * (cashPaid), so R5 or less more is the cash deposit fee.
  */
-function amountNote(amount, due, { ahead = false, keepRound = true } = {}) {
+function amountNote(amount, due, { ahead = false, keepRound = true, cash = false } = {}) {
   const a = r2(amount), d = r2(due);
   if (Math.abs(a - d) < CENT) return '';
   // 2.62.0: a payment that pays nothing owed (only money paid ahead, "ADV1") is never short: nothing stays owed. Before, R20 left
@@ -193,7 +194,7 @@ function amountNote(amount, due, { ahead = false, keepRound = true } = {}) {
   if (ahead && a < d) return `${rand(a)} paid, nothing owed: all of it is money paid ahead`;
   if (a > d + ROUND) return `${rand(a)} paid, ${rand(d)} due: the extra ${rand(a - d)} becomes credit`;
   if (a > d && !keepRound) return `${rand(a)} paid, ${rand(d)} due: the extra ${rand(a - d)} came by bank transfer, so it is the member's own money paid ahead`;
-  if (a > d) return `${rand(a)} paid, ${rand(d)} due: the extra ${rand(a - d)} is a round-up kept by the fund`;
+  if (a > d) return `${rand(a)} paid, ${rand(d)} due: the extra ${rand(a - d)} is ${cash ? 'the cash deposit fee, kept by the society' : 'a round-up kept by the fund'}`;
   if (SHORT_OK > 0 && d - a <= SHORT_OK + CENT) return `${rand(a)} paid, ${rand(d)} due: ${rand(d - a)} short, counted as paid in full (up to ${rand(SHORT_OK)} short is allowed)`;
   return `${rand(a)} paid, ${rand(d)} due: ${rand(d - a)} short, so what it does not cover stays owed (money paid ahead: ${rand(a)} credit)`;
 }
@@ -618,6 +619,8 @@ const keepsRound = (p) => {
   if (p.topUpOf) return false;
   return /\b(?:cash|atm)\b/i.test(from) || !(p.method === 'EFT' || /\bpayment received\b/i.test(from));
 };
+/** 2.127.0, for the words only: cash paid in at a bank or an ATM (how the member says they paid, or the bank line's words). */
+const cashPaid = (p) => !!p && (p.method === 'Cash deposit' || /\b(?:cash|atm)\b/i.test(String(p.from || '')));
 
 /**
  * Where the money of a confirmed payment goes, when the amount is not exactly what was due.
@@ -1901,4 +1904,4 @@ export const LOOKS = ['shweshwe', 'shweshwe-gold', 'indigo', 'night', 'evening',
 export const LOADERS = ['beads', 'comet', 'draw', 'ripple', 'hands', 'shine', 'circle', 'gold', 'motto'];
 export const DEFAULT_LOADER = 'beads';
 export { ownLineTopUps, amountStop, coveredTo, bankStop, noLineStop, pairKey, LIVE, LEGACY_CLAIM_MIN, TOUCH_IDLE_MIN, CLAIM_IDLE_MIN, claimEnd, claimState, claimLook, claimBlock, SECOND_DAYS, aheadNow, secondPayments, doubleStops, doubleStopText };
-export { CHECK_AGAIN_TEXT, hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, RULES_THREE_HASH, rulesNow, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proposalTopUpBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, helpsOf, helpTotal, helpsGiven, helpWords, MAX_ADVANCE, allocate, keepsRound, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };
+export { cashPaid, CHECK_AGAIN_TEXT, hello, lateAtConfirm, creditEnoughAt, creditEnd, RULES_VERSION, RULES_VERSIONS, RULES_HASH, RULES_WAIT_FROM, RULES_NEW, RULES_THREE_HASH, rulesNow, rulesAccepted, rulesSeen, privacyOk, undoPlan, undoClosedPlan, partPaid, partBefore, creditNeed, payFromCredit, partsFromPayments, oldPlan, reopenUndone, whenMs, saDay, listedOn, possibleDoubles, sameSlip, doubleOf, doubleNote, DOUBLE_DAYS, PAY_DAYS, PAY_MS, callDue, joinBy, holdEndsEarly, joinedInTime, owesAtClose, feeInUse, regPaid, sameAdmin, confirmBlock, proposalTopUpBlock, stuckWith, proofAddBlock, isPaused, regDueFrom, popiaOk, owedItems, feeBlock, mainAsPerson, validPastDate, requestChecks, requestReview, certNameFits, certNameCheck, nameCheckText, nameDiff, nameHoldFor, robotNameCheck, CALL_ANSWERS, KEEPS_OPEN, MAX_CALLS, phoneCallUpdate, disagreeHold, certReplaceUpdate, replacedCert, reportedByAdmin, SAME_CERT, NEW_CERT, MAX_CERT_FILES, NAME_MISMATCH, NAME_CHECK_BY, NAME_MISMATCH_TEXT, NAME_HOLD_TEXT, PART_SENT_TEXT, MONEY_SENT_TEXT, WAITS_TURN_TEXT, MEMBERS_PAYING_TEXT, deathReason, requestStatusText, memberRequestView, similarName, toMs, advanceCount, advanceRoom, creditRoom, overLimitNote, defaultItems, planFor, helpCounts, helpsOf, helpTotal, helpsGiven, helpWords, MAX_ADVANCE, allocate, keepsRound, ROUND, CENT, SHORT_OK, amountNote, creditTowards, creditNote, creditMoves, creditBefore, fullyActive, saIdOk, holdsDue, thanksLink, missedWhileAway, owedWhenLeft };

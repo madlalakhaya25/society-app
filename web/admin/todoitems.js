@@ -375,7 +375,7 @@ export function payCard(x, i, { aside = false } = {}) {
     <div class="pact">${payActions(x, i)}</div>
     <div class="flist prows">${aside ? '' : `<button type="button" class="fdoor" data-payhist="${esc(x.no)}"><span class="t">Payment History<small id="phs${i}">${esc(owesLine(((S.hist || {})[x.no] || {}).data))}</small></span>${icon('chev', 'i ich')}</button>`}
     <details class="fold pdet"><summary>Details</summary>
-    ${x.plan ? planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id)) : ''}
+    ${x.plan ? planHtml(x.plan, S.soc.levy, (S.callList || []).filter((c) => c.open === false).map((c) => c.id), x) : ''}
     ${kv([['For', x.plan ? '' : (x.items || []).map(itemText).join(', ')], ['Paid', fmtDate(x.paidOn)], ['How', methodLabel(x.method)], [x.recordedBy ? 'Recorded' : 'Sent', fmtWhen(x.receivedAt)], ['From', x.from && x.from !== x.member ? x.from : ''],
       ['By', x.recordedBy ? sourceText(x) : ''], ['Name on the bank', x.bankRef || '']])}
     ${payerWarn ? '' : payerCheckLine(x.payerCheck)}

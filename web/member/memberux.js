@@ -61,6 +61,13 @@ export function payBigLine({ owed, extra, helpOnly }) {
 }
 
 /**
+ * 2.127.0: what to pay in cash at a bank or ATM: everything asked for on Pay (owed, and the help ticked) and the cash deposit fee once, however much
+ * is owed. 0: nothing to say, because the fee would not be one: nothing owed, one contribution of several (the R5 would go to the next one), or the
+ * R5 for the boost pot ticked (with both, the money over becomes money paid ahead). The server's own plan (a unit test compares).
+ */
+export const cashPay = ({ owed, help = 0, pot = 0, one = 0, fee }) => (Number(owed) > 0.004 && !(pot > 0) && !(one > 0) ? Math.round((Number(owed) + help + fee) * 100) / 100 : 0);
+
+/**
  * 2.62.0 (a question, never a stop, like askBig): the amount typed is what is owed (owed: with the R5 if ticked) plus the help asked
  * for one or more families (asks: [{ no, amount }]) while no help is ticked, so the member may have meant it as help. Returns the
  * request numbers to tick, or null: no match, nothing more than what is owed, or more than one way to make it (then nothing is

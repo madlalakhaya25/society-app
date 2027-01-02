@@ -1169,4 +1169,6 @@ export default {
   "We do not know if it was sent. Please sign in again to check.": "Ha re tsebe hore na e rometsoe. Ka kopo kena hape ho hlahloba.",
   // 2.127.0: no answer in time; the cash deposit fee; the reference beside what is owed. DRAFT for first-language review.
   "No answer came back, so we do not know if it was saved. Please look first before you do it again.": "Ha rea fumana karabo, kahoo ha re tsebe hore na e bolokiloe. Ka kopo sheba pele u e etsa hape.",
+  "Paying cash at a bank or ATM? Pay R{total}: R{amount} + the R{fee} cash deposit fee. Use {bp} as the reference and take a photo of the slip.": "Na u patala ka chelete bankeng kapa ATM? Patala R{total}: R{amount} + tefo ea depositi ea R{fee}. Sebelisa {bp} e le referense 'me u nke senepe sa slip.",
+  "R{amount} cash deposit fee": "R{amount} tefo ea depositi ea chelete",
 };

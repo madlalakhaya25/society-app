@@ -379,7 +379,7 @@ export const adminFixAmount = onCall(async (req) => {
   const noHelp = help > 0 && !give ? `The ${rand(help)} to help finish for ${rules.helpsOf(p1).map((h) => h.no).join(' and ')} no longer fits ${rand(amt)}, so it is not given: the money pays what the member owes, and the rest is theirs` : '';
   const keep_ = String(p1.checks || '').split('; ').filter((t) => t && !drop.test(t) && !(noHelp && /^R[\d,]+(\.\d+)? of this is to help finish for /.test(t)));
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
-  const checks = [say, heldTxt, noHelp, earlyNote, its.length ? rules.amountNote(rest, due, { ahead: its.every((x) => /^ADV/.test(x)), keepRound: rules.keepsRound({ ...p1, pot: 0 }) }) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
+  const checks = [say, heldTxt, noHelp, earlyNote, its.length ? rules.amountNote(rest, due, { ahead: its.every((x) => /^ADV/.test(x)), keepRound: rules.keepsRound({ ...p1, pot: 0 }), cash: rules.cashPaid(p1) }) : '', over, rules.doubleNote(doubles), ...keep_].filter(Boolean).join('; ');
   return db().runTransaction(async (tx) => {
     const p = (await tx.get(ref)).data();
     if (!p || p.status !== 'to-check') fail('Another admin already dealt with this payment.');
@@ -499,7 +499,7 @@ export async function preparePayment(sid, admin, society, { bp, items, amount, p
   const anyway = warn ? `Saved anyway by ${admin.name} after the warning: ${warn}` : '';
   const held = heldNote(stops);
   const heldTxt = held ? `Held: decide on the Doubles page before confirming (${held.pairs.join(', ')})` : '';
-  const checks = [anyway, heldTxt, rules.amountNote(amt, due, { ahead: its.every((x) => /^ADV/.test(x)), keepRound: rules.keepsRound({ method, from, ...(topUp ? { topUpOf: topUp.of } : {}) }) }), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
+  const checks = [anyway, heldTxt, rules.amountNote(amt, due, { ahead: its.every((x) => /^ADV/.test(x)), keepRound: rules.keepsRound({ method, from, ...(topUp ? { topUpOf: topUp.of } : {}) }), cash: rules.cashPaid({ method, from }) }), over, rules.doubleNote(doubles), note || ''].filter(Boolean).join('; ');
   const row = (no, path) => ({
     no, bp: member.bp, member: `${member.name} ${member.surname}`.trim(), items: its, amount: amt, due, plan, paidOn, method, from,
     recordedBy: admin.email, recordedByName: admin.name, ...(admin.via ? { recordedVia: admin.via } : {}), source: SOURCES.includes(source) ? source : 'cash', file: path, fileHash, checks, doubles,
