@@ -560,6 +560,8 @@ details.rcfold[open]{padding-bottom:12px}
 details.rcfold .btn{margin-top:8px}
 .nhpick{display:flex;align-items:center;width:100%;min-height:44px;margin-top:8px;padding:8px 12px;border:1px solid var(--card-line);border-radius:var(--r-s);background:var(--card);color:var(--navy);font:inherit;font-weight:700;text-align:left;cursor:pointer}
 .certhist{margin:4px 0}
+/* First on an opened death request (2.127.1, todoitems.js certFirst): under each other on a phone, beside each other on a computer (wide.css). */
+.certrow{flex-wrap:wrap;margin:8px 0 12px}.certrow>.btn{flex:1 1 220px;margin-top:0}.certrow>p{flex:1 1 100%;margin:0}
 /* Support requests in folds (2.20.2): a group heading with its count, then one short row per request that opens to its card. The
    chevron and the easing are shared (theme.css). */
 details.acc.grp{margin:var(--s4) 0 0}

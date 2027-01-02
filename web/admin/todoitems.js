@@ -1102,6 +1102,15 @@ const reporter = (x) => nameCase(x.claimant) + (x.claimantCell ? ' · ' + x.clai
  * too). A name hold and a death in the waiting period are never Approved, and the admin who reported the death never approves it.
  */
 const statusChoices = (x) => statusList(x, reportedByMe(x, S.me));
+/**
+ * 2.127.1 (the owner, 2 Jan 2027, who could not find them): first on an opened request, outside any fold: the death certificate, and once
+ * approved (also in line, or paid) the death notice picture. The picture goes by the request's number, as a finished request has no place in
+ * the open list (app.js noticeOf). .fin: full admins only, as before; the certificate is for every admin, as before.
+ */
+function certFirst(x) {
+  const both = slipBtn(x, 'View death certificate') + (['approved', 'paid'].includes(x.status) ? `<button class="btn alt fin" type="button" data-notice="${esc(x.no)}">Make a death notice picture</button>` : '');
+  return both ? `<div class="row certrow">${both}</div>` : '';
+}
 export function reqCard(x, i) {
   const st = x.status;
   // The approve form's boxes are new (empty) each time the card is drawn: fill the names and certificate number from what the
@@ -1112,13 +1121,13 @@ export function reqCard(x, i) {
   const details = `${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${person} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', reporter(x)], ['Received', fmtWhen(x.receivedAt)], status, ['Approved by', x.approvedBy], ['Contribution', x.callId || (waitsInLine(x) ? lineText(x) : '')]])}
     ${checksHtml(x)}${holdsHtml(x)}
     ${x.keyedBy && x.keyedBy !== 'Member' ? `<p class="muted">Reported by ${esc(x.keyedBy)} for the member.</p>` : ''}
-    ${slipBtn(x, 'View death certificate')}${certHistoryHtml(x)}
     ${st !== 'approved' && x.bankLetter ? letterBox(x, i) : ''}
     ${st === 'pending' || st === 'disputed' ? robotReqHtml(x) + replaceCertHtml(x, i) : ''}
     ${x.nameHold ? '' : phoneHtml(x, i)}`;
   // 2.56.1 (item 8 of the admin review): once approved, the card is about paying the family, so the request's details fold away and
   // what to do now (fill in, approve, pay) is near the top.
   return `<div class="card"><h2 style="margin-top:0">${esc(x.no)} · ${esc(person)}${x.nameHold ? HOLD_PILL : ''}${x.holdClash ? CLASH_PILL : ''}</h2>
+    ${certFirst(x)}${certHistoryHtml(x)}
     ${st === 'approved' ? `<details class="fold"><summary>Request details</summary>${details}</details>` : details}
     <div class="fin">
       ${stoppedNote(x)}${rejectAskHtml(x, i)}${nameHoldHtml(x, i)}${clearedHtml(x)}
@@ -1143,7 +1152,7 @@ export function reqCard(x, i) {
         <label for="rs${i}">Why approve with the warnings above (needed if any show; then a second full admin approves too)</label><input id="rs${i}" maxlength="200">
         <p class="muted">Never approved: support on hold on the date of death, a hold that ended less than 72 hours before the death, a death before the person was listed, in the waiting period or before the group went live, or the joining fee not paid.</p>` : ''}
       ${reqButtons(x, i)}
-      ${st === 'approved' ? (waitsInLine(x) ? lineBox(x) : payoutPanel(x, i)) + `<button class="btn alt" type="button" data-notice="${i}">Make a death notice picture</button>${stopBox(x, i)}` : ''}
+      ${st === 'approved' ? `${waitsInLine(x) ? lineBox(x) : payoutPanel(x, i)}${stopBox(x, i)}` : ''}
     </div>
     <label for="nt${i}">Note (optional)</label><input id="nt${i}">
     <button class="btn alt" type="button" data-req="${i}" data-no="${esc(x.no)}">Save note</button></div>`;
@@ -1176,6 +1185,7 @@ export function doneReqCard(x) {
   const paid = x.status === 'paid', notes = (x.notes || []).slice(-1);
   const why = x.rejectedFor === 'name-mismatch' ? 'The names on the certificate are not the same as on the family list (two full admins)' : x.rejectedReason || ''; // 2.55.6: why, as the admin typed it (admins only)
   return `<div class="card donereq"><h2 style="margin-top:0">${esc(x.no)} · ${esc(nameCase(x.person))}</h2>
+    ${certFirst(x)}
     ${kv([['Member', x.bp + ' · ' + nameCase(x.member)], ['Who passed away', `${nameCase(x.person)} (${x.role === 'Main member' ? 'main member' : x.relationship || x.role || 'family'})`], ['Date of death', fmtDate(x.dateOfDeath)], ['Reported by', nameCase(x.claimant)], ['Received', fmtWhen(x.receivedAt)],
       ['Status', sc(x.status)], ['Why', why], [paid ? 'Approved by' : 'Rejected by', paid ? x.approvedBy : x.rejectedBy], ['Contribution', x.callId],
       // Money only for full admins, as everywhere.
@@ -1185,7 +1195,6 @@ export function doneReqCard(x) {
       [x.finalEarly ? 'Collected when it was closed' : 'Collected when the family was paid', paid && full() && Number(x.collected) > 0 ? R(x.collected) : '']])}
     ${x.rejectedFor === 'hold' ? `<p class="muted">${HOLD_SEEN}</p>` : ''}
     ${notes.map((n) => `<p class="muted">Last note: ${esc(n)}</p>`).join('')}
-    ${slipBtn(x, 'View death certificate')}
     <p class="muted">Finished: nothing to do here.${paid && x.callId ? ` The payment and its proof are under Money, ${esc(x.callId)}.` : ''}</p></div>`;
 }
 /**
