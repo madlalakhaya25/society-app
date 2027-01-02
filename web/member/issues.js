@@ -52,3 +52,19 @@ export function limiter({ perMinute = 5, perLoad = 15, sameMs = 60e3 } = {}) {
  * failed quickly while online: a dropped connection or a blocked request).
  */
 export const netKind = (online, ms) => (online === false ? 'offline' : ms >= 15e3 ? 'timeout' : 'network');
+
+/* ---------- 2.127.0: how long a call may take (backend.js) ---------- */
+// A phone with a weak signal can hold a call open for ever. Each call now ends after: 30 seconds for one that saves nothing; 90 for one that may save, or sends a
+// file (more for a big file: at 20 KB a second); 160 for the ones that save many records. The server itself is stopped after 150, so for those its own answer comes first.
+const KB = 1024, READ_MS = 30e3, SAVE_MS = 90e3, MANY_MS = 160e3;
+const SAVES_MANY = new Set(['adminUpdateRequest', 'adminDecideApproval', 'adminFixDecide', 'adminProposalDecide', 'adminApprovalsDecide', 'adminRejectPayments', 'adminCloseCall', 'adminStopCall',
+  'adminBoost', 'adminEarly', 'adminEarlyMore', 'adminMoveHelp', 'adminFinalEarly', 'adminPayoutPaid', 'adminPayoutFinish', 'adminSaveStatement', 'adminSaveBankLines', 'adminSaveOutLines', 'adminSettleLines',
+  'adminBookOutSuggest', 'adminBankKeys', 'adminAutoTie', 'adminCashBatch', 'adminLedgerBackfill', 'adminRecountParts', 'adminRebuildRoster', 'adminRunHoldCheck', 'adminPayerTidy', 'adminSwapPictures', 'adminUndoRobotCopies']);
+/** saves: may it save anything; size: how long its text is (a file is most of it). In milliseconds. */
+export function callLimit(fn, data, { saves = true, size = 0 } = {}) {
+  if (SAVES_MANY.has(fn) || (fn === 'adminMoneyCheck' && data && data.run)) return MANY_MS;
+  return Math.max(saves || size > 50 * KB ? SAVE_MS : READ_MS, Math.round(size / (20 * KB)) * 1000);
+}
+/** Calls besides a page's own reads that are safe to ask again: signing in, and looking something up without a sign-in. */
+const LOOKS = new Set(['memberSignIn', 'adminPinSignIn', 'adminNames', 'requestStatus', 'findMyNumber', 'buddyInfo', 'payLinkInfo', 'memberRefTip']);
+export const asksOnly = (fn) => LOOKS.has(fn);

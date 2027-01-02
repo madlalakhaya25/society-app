@@ -1167,4 +1167,6 @@ export default {
   "Another member is signed in on this phone now. Please sign out and sign in as yourself.": "Leloko le lengwe le tsene mo mogaleng ono jaanong. Tsweetswee tswa o bo o tsena ka bowena.",
   "It was sent. Please sign in again to see it.": "E rometswe. Tsweetswee tsena gape go e bona.",
   "We do not know if it was sent. Please sign in again to check.": "Ga re itse gore a e rometswe. Tsweetswee tsena gape go tlhola.",
+  // 2.127.0: no answer in time; the cash deposit fee; the reference beside what is owed. DRAFT for first-language review.
+  "No answer came back, so we do not know if it was saved. Please look first before you do it again.": "Ga re a bona karabo, ka jalo ga re itse gore a e bolokilwe. Tsweetswee leba pele o e dira gape.",
 };

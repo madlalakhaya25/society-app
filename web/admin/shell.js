@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // Plumbing every admin screen uses (loader, messages, server calls, showing a screen, the bottom bar),
 // and loading the roster and the To do lists.
-import { call, admin, db, collection, query, where, getDocs, useGate } from './backend.js';
+import { call, admin, db, collection, query, where, getDocs, useGate, useReads } from './backend.js';
 import { callGate } from './callgate.js'; // 2.122.1
 import { esc, fmtDate, fmtWhen, R, nameCase } from './format.js';
 import { popiaView } from './app.js';
@@ -26,6 +26,7 @@ import { toast, notLoaded, savesNothing, dropLoads } from './popup.js';
 
 /* ---------- plumbing ---------- */
 useGate(callGate({ page: () => S.navN || 0 })); // 2.122.1: reads take turns, a save always goes at once
+useReads((name, data) => savesNothing(name, data, onlyReads)); // 2.127.0: how long a call may take, and what is said when no answer comes
 let ldN = 0;
 export function busy(on, t) { ldN = Math.max(0, ldN + (on ? 1 : -1)); $('loadtxt').textContent = t || 'Loading…'; $('loader').classList.toggle('hide', !ldN); pressWait(ldN > 0); }
 // 2.96.0: the pop-up message (done, sent, hint or problem) is popup.js; every screen still takes it from here.

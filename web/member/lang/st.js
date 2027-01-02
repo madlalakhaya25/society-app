@@ -1167,4 +1167,6 @@ export default {
   "Another member is signed in on this phone now. Please sign out and sign in as yourself.": "Setho se seng se kene mohaleng ona joale. Ka kopo tsoa ebe u kena ka boeena.",
   "It was sent. Please sign in again to see it.": "E rometsoe. Ka kopo kena hape ho e bona.",
   "We do not know if it was sent. Please sign in again to check.": "Ha re tsebe hore na e rometsoe. Ka kopo kena hape ho hlahloba.",
+  // 2.127.0: no answer in time; the cash deposit fee; the reference beside what is owed. DRAFT for first-language review.
+  "No answer came back, so we do not know if it was saved. Please look first before you do it again.": "Ha rea fumana karabo, kahoo ha re tsebe hore na e bolokiloe. Ka kopo sheba pele u e etsa hape.",
 };

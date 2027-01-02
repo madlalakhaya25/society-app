@@ -1167,4 +1167,6 @@ export default {
   "Another member is signed in on this phone now. Please sign out and sign in as yourself.": "Elinye ilungu selingene kule foni manje. Sicela uphume bese ungena njengawe.",
   "It was sent. Please sign in again to see it.": "Kuthunyelwe. Sicela ungene futhi ukuze ukubone.",
   "We do not know if it was sent. Please sign in again to check.": "Asazi ukuthi kuthunyelwe yini. Sicela ungene futhi ukuze uhlole.",
+  // 2.127.0: no answer in time; the cash deposit fee; the reference beside what is owed. DRAFT for first-language review.
+  "No answer came back, so we do not know if it was saved. Please look first before you do it again.": "Asitholanga mpendulo, ngakho asazi ukuthi kugciniwe yini. Sicela ubheke kuqala ngaphambi kokuthi uphinde ukwenze.",
 };
