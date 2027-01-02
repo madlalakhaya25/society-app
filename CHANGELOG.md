@@ -2,6 +2,22 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.128.0] - 2027-01-02
+
+For admins only (asked for by the owner, who saw "Rejected" on a payment and could not tell why). No rule about money, holds or approvals changes, and there are no new words for members.
+
+### Added
+- **A rejected payment says why.** Open it on the member's page: who rejected it, when, the reason, and the note the admin typed. The note used to be only in the activity log; it is kept on the payment from now on. An older one with no reason says "No reason was kept."
+- **Add Why**, on a rejected payment with no reason: a full admin chooses the reason the member reads, and a note if they like. It can be done once, never on your own membership, and it is in the activity log. The money, the dates and any hold stay as they are.
+- **Same money as which payment?** When you reject or undo a payment as "Counted twice", or withdraw one, you can say which money it is the same as: a payment number, or "It was already added by hand". You may leave it empty. It is shown on the payment.
+
+### Changed
+- **An undone payment also says what the member reads,** when that is something else than the reason the admin typed.
+- **Money added by hand is plain in Credit History:** "Added by hand by", the admin's name, and the reason they typed.
+- Undoing a payment with the number of another one is the same as undoing it from Possible doubles: it is brought back with Restore.
+
+Members, buddies and pay links never get the note, the other payment or who added the reason.
+
 ## [2.127.1] - 2027-01-02
 
 For admins only (asked for by the owner). No rule changes, and there are no new words for members.

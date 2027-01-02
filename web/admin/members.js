@@ -14,7 +14,7 @@ import { loading, view, viewIn, backFind, backMoney, roster, busy, toast, kv, ru
 import { findCounts } from './adminnav.js';
 import { moneyRow } from './aprows.js';
 import { askCorrectForm, canPutBack } from './famchange.js';
-import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload, proofFacts, canWithdraw } from './todoitems.js';
+import { slipLink, certHistoryHtml, personSheet, askText, askSure, recDeps, fileForUpload, proofFacts, canWithdraw, askReject } from './todoitems.js';
 import { reasonHtml } from './reasons.js';
 import { memberMore } from './todomore.js';
 import { feeMsg, payLinkMsg } from './remindmsg.js';
@@ -28,6 +28,7 @@ import { refundOwes } from './owes.js';
 import { wordOf, groupOf, PARTS, people, dueLine, initials, contribRow, supportRow, feeRow, memberRow, shortDate, cellWords } from './memberstate.js'; // 2.124.0
 import { beadSign } from './beads.js';
 import { topUpNote } from './topup.js'; // 2.83.0
+import { rejectedHtml, noReason, undoneWho, withdrawnWho, creditWords, addedByHand } from './saywhy.js'; // 2.128.0: why it does not count
 import { amountRightAsk, LABEL as RIGHT } from './amountright.js'; // 2.93.0: one button, less or more
 import { backHtml, bringBack } from './bringback.js'; // 2.93.0: one button, Re-open or Restore
 import { clueSlot } from './flags.js';
@@ -164,9 +165,10 @@ const giftsHtml = (m) => aheadGifts(m.creditLog).map((g) => lineRow(g.amount, `H
 const paidFor = (p) => (p.items || []).map((it) => (it === 'REG' ? 'the joining fee' : /^ADV/.test(it) ? itemText(it) : it)).join(', ');
 /** A slip's link, on its own line here (slipLink joins it to the words before it). */
 const slipLine = (x) => { const l = slipLink(x).replace(/^ · /, ''); return l ? `<p>${l}</p>` : ''; };
-/** One payment. Tapped, it opens: its slip, which family it helped, who undid or withdrew it, and what can be done with it. */
+/** One payment. Tapped, it opens: its slip, which family it helped, who rejected, undid or withdrew it and why, and what can be done with it. */
 function payRow(p, m, own) {
-  const more = slipLine(p) + payGifts(p, m).map((l) => `<p class="muted">${esc(l)}</p>`).join('') + (topUpNote(p) ? `<p class="muted">${esc(topUpNote(p))}</p>` : '') + undoneHtml(p) + withdrawnHtml(p)
+  const more = slipLine(p) + payGifts(p, m).map((l) => `<p class="muted">${esc(l)}</p>`).join('') + (topUpNote(p) ? `<p class="muted">${esc(topUpNote(p))}</p>` : '') + undoneHtml(p) + rejectedHtml(p) + withdrawnHtml(p)
+    + (full() && !own && noReason(p) ? `<button type="button" class="btn alt sm" data-addwhy="${esc(p.no)}">Add Why</button>` : '')
     + (full() && !own && p.status === 'confirmed' && !p.topUpOf ? `<button type="button" class="btn alt sm" data-topup="${esc(p.no)}">${RIGHT}</button>` : '');
   return lineRow(p.amount, `${esc(p.no)}${paidFor(p) ? ` for ${esc(paidFor(p))}` : ''}`, caps(p.status), PAY_TONE[p.status] || 'mut', shortDay(p.paidOn) || shortDay(p.receivedAt), more);
 }
@@ -177,8 +179,7 @@ function payRow(p, m, own) {
  */
 function undoneHtml(p) {
   if (p.status !== 'undone') return '';
-  const who = `<p class="muted">Undone${p.undoneBy ? ' by ' + esc(p.undoneBy) : ''}${p.undoneAt ? ', ' + esc(fmtDate(p.undoneAt)) : ''}${p.undoneReason ? ': ' + esc(p.undoneReason) : ''}${p.undonePair ? ` (the same money as ${esc(p.undonePair)})` : ''}</p>`;
-  return `${who}${backHtml(p).replace(/^<br>/, '')}`;
+  return `${undoneWho(p)}${backHtml(p).replace(/^<br>/, '')}`;
 }
 /**
  * 2.82.0: a payment the admin who recorded it withdrew (withdraw.js): who, when and why. The member does not see it and nothing counts
@@ -189,7 +190,7 @@ function withdrawnHtml(p) {
     const w = p.withdrawn || {};
     // 2.102.0: closed because its slip is on the payment recorded from the bank (linkslip.js).
     if (w.linkedTo) return `<p class="muted">The same payment as ${esc(w.linkedTo)}: its slip is there now. Linked by ${esc(w.by || 'an admin')}${w.at ? ', ' + esc(fmtDate(w.at)) : ''}. The member does not see this one.</p>`;
-    return `<p class="muted">Withdrawn${w.by ? ' by ' + esc(w.by) : ''}${w.at ? ', ' + esc(fmtDate(w.at)) : ''}${w.why ? ': ' + esc(w.why) : ''}. The member does not see it.</p>`;
+    return withdrawnWho(p);
   }
   // 2.93.0 (fewer money tools): withdrawn from the Reject box in Payments to check ("I recorded this by mistake"), not a button of its own.
   return canWithdraw(p) ? `<button class="btn alt sm" type="button" data-go="todo" data-tab="payments">Open in Payments to Check</button>` : '';
@@ -400,7 +401,7 @@ export async function memberView(bp) {
       ${full() ? `<h2 class="fsec">Money</h2>
       <div class="folds"><div id="m-extra"></div>
       <details class="card fold fin"><summary><h2>Credit (Correct)</h2></summary><p class="muted"><b>Money they paid that is not in the app</b> (paid ahead, paid twice, or more than was recorded) is recorded as a payment with its proof: a different admin confirms it, and the extra is kept as their credit.</p><button class="btn" type="button" id="cr-pay">Record It as a Payment</button><p class="muted" style="margin-top:12px">Take credit off only to correct credit added by mistake. Credit pays open contributions by itself: never take it off to pay one. A different full admin approves it (Approvals); only then does it come off, kept in the credit history with your reason.</p><input type="hidden" id="cr-d" value="-1"><p class="muted" id="cr-h" style="margin:8px 0 0">Current credit: ${R(m.credit || 0)}.</p><label for="cr-a" id="cr-al">Amount to take off (R)</label><input id="cr-a" inputmode="numeric"><label for="cr-f" id="cr-fl">Payment number (optional)</label><input id="cr-f" placeholder="Optional">${reasonHtml('cr-r', 'creditOff', { attrs: 'placeholder="e.g. Added by mistake"' })}<button class="btn bad" type="button" id="cr-go">Check and Send for Approval</button></details>
-      ${(m.creditLog || []).length ? `<details class="card fold"><summary><h2>Credit History <span class="muted">(now ${R(m.credit || 0)})</span></h2></summary><div>${(m.creditLog || []).slice().reverse().map((c) => `<div class="prow"><span class="l"><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b><small>${esc(c.reason)}${c.ref ? ` (${esc(c.ref)})` : ''}</small></span><span class="r"><small>${esc(shortDay(c.at))}</small><small>${esc(c.by || '')}</small></span></div>`).join('')}</div></details>` : ''}
+      ${(m.creditLog || []).length ? `<details class="card fold"><summary><h2>Credit History <span class="muted">(now ${R(m.credit || 0)})</span></h2></summary><div>${(m.creditLog || []).slice().reverse().map((c) => `<div class="prow"><span class="l"><b>${c.amount < 0 ? '−' : '+'}${R(Math.abs(c.amount))}</b><small>${esc(creditWords(c))}${c.ref ? ` (${esc(c.ref)})` : ''}</small></span><span class="r"><small>${esc(shortDay(c.at))}</small>${addedByHand(c) ? '' : `<small>${esc(c.by || '')}</small>`}</span></div>`).join('')}</div></details>` : ''}
       </div><div id="m-more"></div>` : ''}
       ${folds ? '<h2 class="fsec">Membership</h2><div class="folds">' : ''}
       ${kinNow ? '' : kin}${holdsFold(m)}
@@ -468,6 +469,11 @@ export async function memberView(bp) {
   // 2.83.0: Top up this payment (topup.js): a different full admin confirms the top-up. 2.93.0: one "Put the amount right" (amountright.js):
   // less in the bank sets it to the bank line's amount, more is a top-up; a different full admin confirms either.
   $('app').querySelectorAll('[data-topup]').forEach((b) => { b.onclick = () => amountRightAsk(b.dataset.topup, again); });
+  // 2.128.0: a payment rejected before reasons were kept: a full admin says why afterwards (adminPaymentWhy). Nothing else about it changes.
+  $('app').querySelectorAll('[data-addwhy]').forEach((b) => { b.onclick = async () => {
+    const no = b.dataset.addwhy, got = await askReject(no, { later: true });
+    if (got) run('adminPaymentWhy', { no, ...got }, 'Saving…').then(() => { toast(`The reason of ${no} is saved.`, 'done'); again(); }, (e) => toast(e));
+  }; });
   $('app').querySelectorAll('[data-putback]').forEach((b) => { b.onclick = async () => {
     const r = await askText('Put this person back on the list', { label: 'Why? (kept on record; a different full admin approves it)', reasons: 'putBack', ok: 'Send for approval' });
     if (r) famOp('putback', b.dataset.putback, { reason: r }, 'Sent for approval');

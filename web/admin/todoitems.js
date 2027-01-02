@@ -48,6 +48,7 @@ import { historyHtml, robotAskHtml, robotMatchHtml, histPointer, owesLine, dot }
 import { compareHtml, pinSlide } from './payone.js'; // 2.126.0: Payments to Check
 import { reasonsOf, sameAmount, whenShort } from './paycheck.js';
 import { goneWords } from './sheet.js';
+import { sameHtml, wireSame } from './saywhy.js'; // 2.128.0
 
 /* ---------- possible doubles: two payments that may be the same money ---------- */
 // The pair's card is built in doubles.js (no page access, so the unit tests check it); the actions on it are here.
@@ -102,7 +103,7 @@ export async function dblReject(no, otherNo, amt) {
   const { p, other } = seen;
   const got = await askReject(p.no, { text: rejectText(p, other), note: sameMoney(other.no), key: 'double' });
   if (!got || !pairAsSeen(no, otherNo, amt, 'to-check')) return;
-  if (got.withdraw) return withdrawSend(p, got.withdraw).then((ok) => ok && loadTodo().then(renderTodo)); // 2.93.0: recorded by mistake
+  if (got.withdraw) return withdrawSend(p, got.withdraw, got.sameAs).then((ok) => ok && loadTodo().then(renderTodo)); // 2.93.0: recorded by mistake
   run('adminDecidePayment', { no: p.no, decision: 'rejected', sawAmount: Number(p.amount), ...got }, 'Rejecting…').then((r) => {
     toast(`${r.already ? 'Already saved: ' : ''}${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'done');
     return loadTodo().then(renderTodo);
@@ -119,12 +120,13 @@ export async function dblLink(from, to) {
 }
 /**
  * 2.55.6: the reason the member reads, chosen from the short list (payreasons.js), with the sentence under it. What the admin types
- * is for admins only. wireWhy: shows the sentence, and returns what was chosen ('' while nothing is).
+ * is for admins only. wireWhy: shows the sentence, and returns what was chosen ('' while nothing is); then: also done
+ * when another one is chosen.
  */
 export const whyPick = (key = '') => `<label for="ask-w">Why? (the member reads this)</label><select id="ask-w"><option value="">Choose one</option>${PAY_REASONS.map(([k, label]) => `<option value="${k}"${k === key ? ' selected' : ''}>${esc(label)}</option>`).join('')}</select><p class="muted" id="ask-ws"></p>`;
-export function wireWhy(d) {
+export function wireWhy(d, then = () => {}) {
   const el = d.querySelector('#ask-w'), show = () => { d.querySelector('#ask-ws').textContent = el.value ? `The member reads: "${payReasonText(el.value)}"` : 'The member reads one short sentence, in their language.'; };
-  el.onchange = show; show();
+  el.onchange = () => { show(); then(); }; show();
   return () => el.value;
 }
 /**
@@ -133,40 +135,49 @@ export function wireWhy(d) {
  * 2.93.0 (fewer money tools): on a payment this admin recorded that still waits for its first check (canWithdraw, the server's own
  * rule), the same box offers "I recorded this by mistake": withdrawn, not rejected (only the recorder; the member sees nothing; the bank
  * line is free again), with why (at least WITHDRAW_MIN letters, kept in the log). Then it resolves to { withdraw: why }.
+ * 2.128.0: with "Counted twice", and when withdrawing, it also asks which money it is the same as (optional): sameAs in the answer. Not with
+ * "Counted twice" when the note says it already (Possible Doubles). later: the payment was rejected before, and only why is added (members.js, "Add Why").
  */
 export const MISTAKE = 'I recorded this by mistake (only the recorder; the member sees nothing; the bank line is freed)';
-export function askReject(no, { text = '', note = '', key = '' } = {}) {
-  const x = ((S.todo && S.todo.payments) || []).find((p) => p && p.no === no), mine = !!x && canWithdraw(x);
+export function askReject(no, { text = '', note = '', key = '', later = false } = {}) {
+  const x = ((S.todo && S.todo.payments) || []).find((p) => p && p.no === no), mine = !later && !!x && canWithdraw(x);
   return new Promise((resolve) => {
     const old = $('ask'); if (old) old.remove();
     const d = document.createElement('div'); d.id = 'ask';
+    const known = (/^Same money as (P-\d+)/.exec(note) || [])[1] || '';
     const how = mine ? `<fieldset class="plain"><legend class="sr-only">Reject or withdraw</legend><label class="check"><input type="radio" name="ask-how" value="reject" checked><span>Reject it: the member reads why</span></label>
       <label class="check"><input type="radio" name="ask-how" value="mine"><span>${esc(MISTAKE)}</span></label></fieldset>` : '';
-    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Reject ${esc(no)}?</h2>${text ? `<p>${esc(text)}</p>` : ''}${how}
+    d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">${later ? `Why was ${esc(no)} rejected?` : `Reject ${esc(no)}?`}</h2>${later ? '<p>Only the reason is added. The money, the dates and any hold stay as they are.</p>' : text ? `<p>${esc(text)}</p>` : ''}${how}
       <div id="ask-rj">${whyPick(key)}
       <label for="ask-i">Note (optional, only admins see it)</label><input id="ask-i" autocomplete="off" maxlength="120" value="${esc(note)}"></div>
       ${mine ? `<div id="ask-wd" class="hide"><label for="ask-m">Why? At least ${WITHDRAW_MIN} letters (kept in the log)</label><input id="ask-m" autocomplete="off" maxlength="160"></div>` : ''}
+      ${sameHtml(known)}
       <p class="msg err hide" id="ask-e" role="alert"></p>
-      <button type="button" class="btn bad" id="ask-ok">Reject ${esc(no)}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
+      <button type="button" class="btn${later ? '' : ' bad'}" id="ask-ok">${later ? 'Save the Reason' : `Reject ${esc(no)}`}</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
-    const why = wireWhy(d), keyed = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
+    const same = wireSame(d), sameNow = () => same.show(isMine() || (why() === 'double' && !known));
+    const why = wireWhy(d, () => sameNow()), keyed = (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } };
     const done = (v) => { document.removeEventListener('keydown', keyed, true); d.remove(); resolve(v); };
     document.addEventListener('keydown', keyed, true);
     const isMine = () => mine && d.querySelector('input[name="ask-how"]:checked').value === 'mine';
     const err = (m) => { const e = d.querySelector('#ask-e'); e.textContent = m; e.classList.remove('hide'); };
     d.querySelectorAll('input[name="ask-how"]').forEach((r) => { r.onchange = () => {
       d.querySelector('#ask-rj').classList.toggle('hide', isMine()); d.querySelector('#ask-wd').classList.toggle('hide', !isMine());
-      d.querySelector('#ask-ok').textContent = isMine() ? `Withdraw ${no}` : `Reject ${no}`; d.querySelector('#ask-e').classList.add('hide');
+      d.querySelector('#ask-ok').textContent = isMine() ? `Withdraw ${no}` : `Reject ${no}`; d.querySelector('#ask-e').classList.add('hide'); sameNow();
     }; });
+    same.show(why() === 'double' && !known); // it opens on "Reject it"
     d.querySelector('#ask-ok').onclick = () => {
+      const s = same.read(), also = s.same ? { sameAs: s.same } : {};
       if (isMine()) {
         const w = d.querySelector('#ask-m').value.trim();
         if (w.length < WITHDRAW_MIN) { err(`Say why, in at least ${WITHDRAW_MIN} letters.`); return; }
-        done({ withdraw: w }); return;
+        if (s.error) { err(s.error); return; }
+        done({ withdraw: w, ...also }); return;
       }
       if (!why()) { err('Choose why. The member reads it.'); return; }
+      if (s.error) { err(s.error); return; }
       const t = d.querySelector('#ask-i').value.trim();
-      done({ memberWhy: why(), ...(t ? { note: t } : {}) });
+      done({ memberWhy: why(), ...(t ? { note: t } : {}), ...also });
     };
     d.querySelector('#ask-no').onclick = () => done(null);
     d.querySelector('#ask-w').focus();
@@ -179,6 +190,7 @@ export const undoneWhere = (no, res) => (res && res.where === 'to-check' ? `${no
  * check it again". Resolves to { reason, memberWhy, file, again } or null (memberWhy only for "Undo it": the reason the member
  * reads, 2.55.6). pair: the other payment of a possible double, if any. warn: shown
  * first, in a warning box (2.22.3: the other payment of the pair is still waiting, so rejecting that one is usually right).
+ * 2.128.0: with no pair, "Counted twice" also asks which money it is the same as (optional): sameAs, only for "Undo it".
  */
 // 2.56.1 (item 12 of the admin review): the sheet was taller than a phone, with its buttons out of sight. The screenshot and the
 // difference between the two undos are folded, so the buttons show without scrolling.
@@ -192,7 +204,7 @@ export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
     const paidFam = (r.familyPaid || []).map((x) => `<p class="msg warn">${esc(x.text)}</p>`).join('');
     d.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Undo ${esc(no)}?</h2>${warn ? `<p class="msg warn">${esc(warn)}</p>` : ''}
       <p>${R(r.amount)} comes out of the money record. ${esc(r.bp)}'s credit goes down by ${R(r.took)} (to ${R(r.credit)}).</p>${owes}${paidFam}
-      ${whyPick(pair ? 'double' : '')}
+      ${whyPick(pair ? 'double' : '')}${sameHtml()}
       ${reasonHtml('ask-i', 'undo', { label: 'Note for the admins (the member does not see it)', value: reason })}
       <details class="fold"><summary>Add a screenshot of the bank lines</summary><label for="ask-f">Screenshot (photo or PDF)</label><input id="ask-f" type="file" accept="image/*,application/pdf"></details>
       <details class="fold"><summary>What is the difference?</summary><p class="muted"><b>Undo it</b> takes ${esc(no)} out for good. <b>Undo and check it again</b> sends ${esc(no)} back to Payments with the same reason, so its amount can be corrected and a different admin checks it. Its money counts again only when it is confirmed. You cannot confirm it yourself.${pair ? ` It is then not the double of ${esc(pair)}, so the pair stays on this list until you decide it.` : ''}</p></details>
@@ -200,13 +212,15 @@ export function askUndo(no, r, { reason = '', pair = '', warn = '' } = {}) {
       <button type="button" class="btn bad" id="ask-ok">Undo it</button><button type="button" class="btn alt" id="ask-re">Undo and check it again</button><button type="button" class="btn alt" id="ask-no">Cancel</button></div>`;
     document.body.appendChild(d);
     const off = onEscape(() => done(null)), done = (v) => { off(); d.remove(); resolve(v); };
-    const why = wireWhy(d);
+    const same = wireSame(d), why = wireWhy(d, () => same.show(!pair && why() === 'double'));
     const go = (again) => () => {
       const t = d.querySelector('#ask-i').value.trim(), stop = (m) => { const e = d.querySelector('#ask-e'); e.textContent = m; e.classList.remove('hide'); };
       // The question can be taller than the screen: the message by the buttons stays in view.
       if (!again && !why()) { d.querySelector('#ask-w').focus({ preventScroll: true }); return stop('Choose why. The member reads it.'); }
       if (t.length < 3) { reasonEl('ask-i').focus({ preventScroll: true }); return stop('Choose a note for the admins, or type one (at least 3 letters).'); }
-      done({ reason: t, ...(again ? {} : { memberWhy: why() }), file: d.querySelector('#ask-f').files[0] || null, again });
+      const s = again ? {} : same.read();
+      if (s.error) return stop(s.error);
+      done({ reason: t, ...(again ? {} : { memberWhy: why() }), ...(s.same ? { sameAs: s.same } : {}), file: d.querySelector('#ask-f').files[0] || null, again });
     };
     d.querySelector('#ask-ok').onclick = go(false);
     d.querySelector('#ask-re').onclick = go(true);
@@ -573,9 +587,9 @@ export async function askClaude(t) {
   } catch (e) { toast(e); }
 }
 /** 2.93.0: withdraw it, the reason already given in the Reject box ("I recorded this by mistake"). */
-export async function withdrawSend(x, why) {
+export async function withdrawSend(x, why, sameAs = '') {
   try {
-    const r = await run('adminWithdrawPayment', { no: x.no, why }, 'Withdrawing…');
+    const r = await run('adminWithdrawPayment', { no: x.no, why, ...(sameAs ? { sameAs } : {}) }, 'Withdrawing…');
     toast(`${x.no} is withdrawn.${r.freed ? ` Its bank ${r.freed === 1 ? 'line is' : 'lines are'} free again.` : ''}`, 'done');
     return true;
   } catch (e) { toast(e); return false; }

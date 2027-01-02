@@ -22,6 +22,7 @@
 import * as codes from './codes.js';
 import * as rules from './rules.js';
 import { topUpHold } from './topup.js';
+import { noWhy } from './saywhy.js'; // 2.128.0
 import * as ledger from './ledger.js';
 import { onCall, fail, db, HttpsError, env } from './core.js';
 import { asAdmin, log, withMember, notOwnBp } from './adminauth.js';
@@ -342,7 +343,7 @@ export const adminReopenPayment = onCall(async (req) => {
     if (!admin.super) throw new HttpsError('permission-denied', 'Only a super admin can re-open a rejected payment.');
     const at = new Date(), by = p.decidedBy || 'an admin';
     tx.update(ref, { status: 'to-check', decidedBy: null, decidedByEmail: null, decidedAt: null,
-      reopened: { by: admin.name, byEmail: admin.email, at, reason: why, wasDecidedBy: p.decidedBy || '', wasDecidedAt: p.decidedAt || null },
+      reopened: { by: admin.name, byEmail: admin.email, at, reason: why, wasDecidedBy: p.decidedBy || '', wasDecidedAt: p.decidedAt || null }, ...noWhy(p),
       fixes: keep(p.fixes, { what: 're-opened', was: 'rejected', now: 'to-check', reason: why, by: admin.name, byEmail: admin.email, at }),
       checks: [p.checks || '', `Re-opened by ${admin.name} after ${by} rejected it: ${why}. ${admin.name} cannot confirm it.`].filter(Boolean).join('; ') });
     log(sid, admin, 'Re-opened a rejected payment', `${n} ${p.bp} ${rand(p.amount)} (rejected by ${by}): ${why}`, tx);

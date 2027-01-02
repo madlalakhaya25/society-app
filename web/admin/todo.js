@@ -877,7 +877,7 @@ export async function decidePay(no, d, amt) {
     if (!got) { if ($('todolist')) renderTodo(); return; }
     // 2.93.0: "I recorded this by mistake" in the same box: withdrawn (the server's own rules), not rejected.
     const one = !wide(), order = S.payOrder.slice();
-    if (got.withdraw) return withdrawSend(x, got.withdraw).then(() => loadTodo()).then(() => { withoutU(); if (one && S.payOpen[0] === no && placeOfNo(no) < 0) payNext(nextAfter(order, no, notMine)); else if ($('todolist')) renderTodo(); });
+    if (got.withdraw) return withdrawSend(x, got.withdraw, got.sameAs).then(() => loadTodo()).then(() => { withoutU(); if (one && S.payOpen[0] === no && placeOfNo(no) < 0) payNext(nextAfter(order, no, notMine)); else if ($('todolist')) renderTodo(); });
     x = payAsSeen(no, amt); if (!x) return;
     return sendPay(x, d, got);
   }
@@ -885,7 +885,7 @@ export async function decidePay(no, d, amt) {
 }
 /** On a phone, after a payment was dealt with: the next one opens in its place; with none left for this admin, the list, which says so. */
 const payNext = (no) => (no ? payHere([no]) : payEnd());
-/** x: the payment as payAsSeen gave it. more: { amountWhy, lineKey, noLineWhy } when confirming, { memberWhy, note } when rejecting. */
+/** x: the payment as payAsSeen gave it. more: { amountWhy, lineKey, noLineWhy } when confirming, { memberWhy, note, sameAs } when rejecting. */
 function sendPay(x, d, more = {}) {
   const i = placeOfNo(x.no), sawAmount = Number(x.amount);
   // Another admin holds it: the server would refuse, so say so now and keep the card.

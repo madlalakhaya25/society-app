@@ -237,13 +237,13 @@ test('every reader that counts, matches or shows payments leaves a withdrawn one
   // The admin page: the button only on one's own recording still waiting, with a reason asked first.
   const items = src('web/admin/todoitems.js');
   assert.match(items, /export const canWithdraw = \(x\) => full\(\) && !!\(S\.me && S\.me\.email\) && !withdrawBlock\(S\.me\.email, x\);/);
-  assert.match(items, /run\('adminWithdrawPayment', \{ no: x\.no, why \}/);
+  assert.match(items, /run\('adminWithdrawPayment', \{ no: x\.no, why, /);
   // 2.93.0 (fewer money tools): inside the Reject box, only on one's own recording (canWithdraw), with why of at least WITHDRAW_MIN letters.
   assert.match(items, /export const MISTAKE = 'I recorded this by mistake \(only the recorder; the member sees nothing; the bank line is freed\)';/);
-  assert.match(items, /mine = !!x && canWithdraw\(x\)/);
+  assert.match(items, /mine = !later && !!x && canWithdraw\(x\)/);
   assert.match(items, /if \(w\.length < WITHDRAW_MIN\) \{ err\(/);
   assert.doesNotMatch(items, /data-withdraw=|Do it by hand instead/);
-  assert.match(src('web/admin/todo.js'), /if \(got\.withdraw\) return withdrawSend\(x, got\.withdraw\)/);
-  assert.match(src('web/admin/members.js'), /Withdrawn\$\{w\.by \? ' by ' \+ esc\(w\.by\) : ''\}/);
+  assert.match(src('web/admin/todo.js'), /if \(got\.withdraw\) return withdrawSend\(x, got\.withdraw, got\.sameAs\)/);
+  assert.match(src('web/admin/members.js'), /return withdrawnWho\(p\);/); // 2.128.0: its words are in saywhy.js (saywhy.test.mjs)
   assert.match(src('web/admin/week.js'), /Recordings withdrawn: \$\{list\.length\}/);
 });
