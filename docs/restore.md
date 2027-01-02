@@ -23,6 +23,16 @@ If the owner's Google account is lost or locked, the backups are lost with it. S
 3. Signed in as the society's account: open the folder from "Shared with me" and check that today's file opens.
 4. A shared folder is still the owner's: if the owner's account goes, so does the folder. So once a month the society's account makes its own copy (below).
 
+## Once: keep the server's secrets (owner and developer)
+The backup file does not hold the server's own secrets, on purpose. The database makes them itself and keeps them in its Vault. If the database is lost
+and they were not kept, new ones are made, and then nothing that was saved with the old ones can be recognised (the list is under "If the live database is
+really lost"). So keep them once, and again if one is ever changed.
+1. In Supabase, open the project's Vault. The names are `code_pepper` and `member_session_key`. (`cron_key`, for the nightly run, is there too; a new
+   one does no harm, so it need not be kept.)
+2. Put both in a password manager that the owner and a second trusted person can open. Never in this repo, in a chat or an email, or in the Drive folder with
+   the backups.
+3. Write in `docs/handoff/HANDOFF.md` only the date it was done, never a value.
+
 ## Once a month (5 minutes)
 1. Society's account: in **Society app backups**, right-click the newest `.json` file, Make a copy. Keep the last three copies and delete older ones.
 2. Owner: open **Death certificates** and delete the month folders older than the time set in the app (More, Admins, Death certificates). The app
@@ -61,8 +71,14 @@ This never touches the live app: the script refuses any address that is not this
 ## If the live database is really lost
 Do not do this alone, and not in a hurry: the backups stay where they are.
 1. Tell the admins to stop recording. Members' money is safe at the bank. Turn off the nightly run in Google (Triggers) so no empty file is saved.
-2. The developer makes a new Supabase project from this repo (its migrations, the `api` function and its secrets), loads the newest good file and runs the money
-   check. The script above refuses a database that is not local, on purpose: for this one time the developer does it on a new, empty project.
-3. What the file does not hold, and how it comes back: **the slips and certificates** are in the Drive folders; **the server's own secrets** are made new, so every
-   member needs a new secret code and admins sign in again; **what happened after that night** is put in again from the bank statement and WhatsApp.
-4. Two super admins compare the members, the ledger total and the last payments with the last statement before members are told the app is back.
+2. The developer makes a new Supabase project from this repo (its migrations and the `api` function with its setting `BACKUP_CLIENT_IDS`). **Before the app is
+   opened once**, the kept `code_pepper` and `member_session_key` go into the new project's Vault under the same names: a name that is missing is made new at its
+   first use. Then the developer loads the newest good file and runs the money check. The script above refuses a database that is not local, on purpose: for this one time the developer does it on a new, empty project.
+3. What the file does not hold, and how it comes back: **the slips and certificates** are in the Drive folders; **the server's own secrets** are put back in step
+   2, and then secret codes, admin PINs and ID numbers work as before; **what happened after that night** is put in again from the bank statement and WhatsApp.
+4. If the secrets were not kept, they are made new, and then:
+   - every member needs a new secret code, every admin a new PIN, and links sent before stop working; everybody signs in again;
+   - **no stored ID number matches any more.** Only a code made from each ID number is kept, never the number, so the codes cannot be made again. The app no longer
+     sees that a person who died was reported or supported before, or that one person is on two memberships. The same goes for a family's bank account
+     used before. Until ID numbers are typed in again, two admins check each death report by name, date of birth and the old requests.
+5. Two super admins compare the members, the ledger total and the last payments with the last statement before members are told the app is back.

@@ -288,7 +288,7 @@ A full admin whose admin record has `super: true` (the owner). There is no butto
   only what is wrong now, grouped as Bank lines, Payments, Credit, Support holds and Money out: the failed nightly money checks
   (`stats/moneyCheck`), each repair with something to fix (for a super admin, from each repair's own dry run: bank line repairs,
   money out not in the ledger, credit used with no "Used for" line, support holds after a restore) and the fixes waiting for a
-  second admin (2.47.0: a count that opens To do > Needs your approval, where they are approved). Every repair has the same three steps: Check (its own call
+  second admin (2.47.0: a count that opens Approvals, where they are approved). Every repair has the same three steps: Check (its own call
   with `dryRun`, nothing saved), Send for approval (with why), and a different full admin approves (`adminFixDecide`). Any full admin
   opens it; only a super admin checks and sends. Claude cannot use it. It only reads.
 
@@ -471,7 +471,7 @@ chose 6 months on 24 Dec 2026.
   are only asked; they happen when a different full admin approves them in To do > Second admin, never for their own membership.
   The record then says "Asker, approved by Approver". 2.34.0 (the owner's trim of 19 Dec 2026): only undoing one confirmed payment,
   paying a family more than banked, moving a bank line, the day a person was asked and the start of the waiting period are still
-  asked (To do > Needs your approval; 2.34.0 had it in To do), with cellphone changes. Undoing Claude's copies, marking a member as left, closing with
+  asked (Approvals; 2.34.0 had it in To do), with cellphone changes. Undoing Claude's copies, marking a member as left, closing with
   removals, a paid date (still a correction entry) and a proof are made by one full admin with a reason, never for their own
   membership; so are extra time, taking credit off (creditChanges K-… saved as confirmed by them) and payer links. Claude's
   warnings (flags) are no longer in To do: they are shown, read only, on the member's page.
