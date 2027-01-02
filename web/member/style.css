@@ -188,6 +188,7 @@ body.in .only-out,body:not(.in) .only-in{display:none!important}
 .scard>.sm{margin:0;padding:0 16px 12px;font-size:var(--fs-body);line-height:1.4;color:var(--text)}
 .beadline+.sm,.sc-r+.sm{border-top:1px solid var(--line);padding-top:12px}
 .sc-b{padding:4px 16px 16px}.sc-b .btn{width:100%;min-height:56px;margin:0;font-size:var(--fs-h2)}.sc-b .btn+.btn{margin-top:8px}
+.sc-b .refbig{margin:12px 0 0;padding:8px 12px 12px} /* 2.127.0: the reference, under the Pay button */
 .ar{display:flex;flex-wrap:nowrap;align-items:center;gap:12px;padding:12px;margin:8px 0;font-size:var(--fs-big);background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-s)}
 .ar .ai{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%}
 .ar .ai .i{width:18px;height:18px;stroke-width:2.6}
@@ -486,12 +487,6 @@ details.merow[open]{padding-bottom:16px}
 .boost .btn{width:100%;margin:0}
 /* 2.55.14: how help to finish works, said once under all the families, folded */
 .boosthow{margin:0 0 16px}
-/* 2.70.0: Home's card about the BP number as the bank reference: the number stands out, Got it is a quiet link under the button */
-.reftip{border-left:4px solid var(--owe-line)}
-#homeref .reftip{margin-top:16px} /* 2.72.2: under the tiles */
-.reftip p{font-size:var(--fs-body)}
-.reftip b.code{white-space:nowrap;letter-spacing:.04em;color:var(--navy)}
-.reftip .linkbtn{align-self:center;min-height:var(--h-btn-s)}
 /* Pay: the large-amount question (a question, never a stop) */
 #pay-bigask{margin:8px 0}
 /* The question after signing in: "Is this your own phone?" */
@@ -601,7 +596,7 @@ small.code{font-weight:400;white-space:nowrap}
 .qown p{margin:0 0 var(--s2)}
 .qown .st{font-size:var(--fs-body);font-weight:600;box-shadow:none}
 body:not(.quiet) .only-quiet,body.quiet .not-quiet{display:none}
-body.quiet #notice,body.quiet #stopnote,body.quiet #homeref,body.quiet #inst,body.quiet #help-band{display:none}
+body.quiet #notice,body.quiet #stopnote,body.quiet #inst,body.quiet #help-band{display:none}
 body.in.quiet #v-home .tiles:not(.other){grid-template-columns:1fr;gap:0;background:var(--card);border:1px solid var(--card-line);border-radius:var(--r-m);overflow:hidden}
 body.in.quiet #v-home .tiles:not(.other) .tile{flex-direction:row;align-items:center;justify-content:flex-start;gap:var(--s3);min-height:56px;padding:var(--s2) var(--s3);background:var(--card);border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;grid-column:auto}
 body.in.quiet #v-home .tiles:not(.other) .tile:last-child{border-bottom:0}

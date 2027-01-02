@@ -104,7 +104,7 @@ test('the page: asked before Home is drawn; nothing cheerful or asking on the qu
   const from = app.indexOf('function quietCard('), paint = app.indexOf('function paintQuiet('), to = app.indexOf('\n}\n', paint);
   assert.ok(from > 0 && paint > from && to > paint, 'the quiet Home’s own code');
   const quietPart = app.slice(from, to);
-  for (const no of [/paintBoost\(/, /paintRefTip\(/, /paintEarly\(/, /homeCard\(/, /aheadLine\(/, /ownBeadsCard\(/, /renderNotice\(/, /markSvg\(/, /onTimeStreak|streak/]) assert.doesNotMatch(quietPart, no);
+  for (const no of [/paintBoost\(/, /refHere\(/, /paintEarly\(/, /homeCard\(/, /aheadLine\(/, /ownBeadsCard\(/, /renderNotice\(/, /markSvg\(/, /onTimeStreak|streak/]) assert.doesNotMatch(quietPart, no);
   assert.match(quietPart, /holdLine\(s\.payments, true, true\)/, 'a hold is never hidden');
   // The quiet Home is the start page: its hold line never says to look there, or what cannot be supported.
   const hold = app.slice(app.indexOf('function holdLine('), app.indexOf('function dueWords('));

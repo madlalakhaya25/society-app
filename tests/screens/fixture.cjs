@@ -436,8 +436,7 @@ const actions = {
   adminSetAutoTie: { ok: true, on: true },
   // 2.100.0: the cash deposit fees in the ledger: the switch and what it would add (made up).
   adminCashFees: { on: false, add: { added: 14, addedR: 70, back: 0, backR: 0 }, booked: { count: 0, amount: 0 } }, adminSetCashFees: { ok: true, on: true, done: { added: 14, addedR: 70, back: 0, backR: 0 } },
-  // 2.70.0: the BP number as the bank reference (made up): Home's card for BP-0101, and Money > Reference reminders.
-  memberRefTip: { show: true, bp: 'BP-0101', no: 'P-0410' },
+  // 2.70.0: the BP number as the bank reference (made up): Money > Reference reminders.
   adminRefTips: { from: '2026-09-23', share: { now: { month: '2026-12', lines: 504, bp: 312, pct: 62 }, before: { month: '2026-11', lines: 429, bp: 249, pct: 58 } },
     rows: [{ bp: 'BP-0103', n: 'Lindiwe', s: 'Zulu', c: '0721234562', lines: 4, without: 4, lastHad: false }, { bp: 'BP-0107', n: 'Sipho', s: 'Dlamini', c: '0721234566', lines: 3, without: 2, lastHad: false },
       { bp: 'BP-0102', n: 'Sipho', s: 'Ndlovu', c: '', lines: 2, without: 1, lastHad: false }, { bp: 'BP-0104', n: 'Jabu', s: 'Nkosi', c: '0721234563', lines: 5, without: 1, lastHad: true }] },

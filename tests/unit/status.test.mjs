@@ -127,7 +127,7 @@ const cut = (name) => {
   return lines.slice(0, j).join('\n');
 };
 const NAMES = ['myAcct', 'num', 'msOf', 'dueMsOf', 'ms', 'owedNow', 'isLate', 'stillLate', 'homeWay', 'partWords', 'homeState', 'aheadLine', 'holdLine', 'dueWords', 'soonLine', 'wayString', 'wayWords', 'peopleHere', 'firstDay', 'holdKind', 'paysNow', 'ownDue', 'lateNow', 'sentLate',
-  'oneLine', 'oweWords', 'supportWords', 'supportRow', 'lastRow', 'statusNotes', 'statusHead', 'standing', 'homeCard', 'isMain', 'waitDay', 'whyTxt', 'topUpTxt', 'payStatLine', 'drawHoldPick'];
+  'oneLine', 'oweWords', 'supportWords', 'supportRow', 'lastRow', 'statusNotes', 'statusHead', 'refHere', 'standing', 'homeCard', 'isMain', 'waitDay', 'whyTxt', 'topUpTxt', 'payStatLine', 'drawHoldPick'];
 const parts = Object.assign({}, ...await Promise.all(['status', 'wayback', 'holdtext', 'streak', 'money', 'waiting', 'fmt', 'payreasons'].map((f) => import(`../../web/member/${f}.js`))));
 /** Home's card as { head, rows: { label: words }, small, text, buttons, pick } for a member (more: their record), contributions and payments. */
 function home(more, calls = [], payments = []) {
@@ -293,4 +293,14 @@ test('My family opened before the account is here: in the 72 hours of a family t
   const waits = home({ ...NEWM, calls, holds }), older = home({ calls, holds });
   assert.strictEqual(day(waits.early()), waits.head.replace(/^.* from /, ''), 'the same day as the card on Home');
   assert.notStrictEqual(day(waits.early()), day(older.early()), 'nobody waits: the day after the 72 hours');
+});
+
+test('2.127.0: the reference with a Copy button under the Pay button, only while there is something to pay', () => {
+  const ref = (c) => (c.html.match(/<div class="refbig">.*?<\/div>/g) || []).join('|'), SAYS = 'In your bank app, change the saved reference for our account to this number.';
+  const owes = home({}, [call({ due: ts(3) })]);
+  assert.match(ref(owes), /^<div class="refbig"><span>Your payment reference<\/span><b>BP-0001<\/b><button class="cpy" type="button" data-copy="BP-0001"[^|]*$/, 'once');
+  assert.ok(ref(owes).includes(SAYS));
+  assert.ok(owes.html.indexOf('data-go="pay"') < owes.html.indexOf('refbig'), 'the Pay button stays where it was');
+  assert.ok(ref(home({ onHold: { callId: 'L-9001', since: iso(-1) } }, [call()])), 'on hold, with something to pay');
+  for (const c of [home({}), home({}, [call()], [paying('P-9001', -2)]), home({ onHold: { callId: 'L-9001', since: iso(-1) }, credit: 75 }, [call()])]) { assert.strictEqual(ref(c), ''); assert.strictEqual(c.buttons.length, 0); }
 });

@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.70.0: the BP number as the bank reference. Who sees Home's card (BP there or not, cash, a buddy, the last two had it, no line yet,
 // one line for several members), that the member never receives a bank line's words, the admins' list with its counts, the share of
-// lines with a BP number, the phone's "Got it", the WhatsApp text and the member translations. Made-up data only.
+// lines with a BP number, where Home shows the number (2.127.0), the WhatsApp text and the member translations. Made-up data only.
 import test from 'node:test';
 import assert from 'node:assert';
 import { memDb } from './memdb.mjs';
 import { env } from '../../supabase/functions/api/lib/core.js';
 import { memberTip, remindList, bpShare, tiesOf, refHasBp, verdict, monthsOf, TIP_DAYS } from '../../supabase/functions/api/lib/reftip.js';
 import { memberRefTip, adminRefTips } from '../../supabase/functions/api/lib/adminreftip.js';
-import { askFor, plan, remember, shown } from '../../web/member/reftip.js';
+import { readFileSync } from 'node:fs';
 import { refMsg, shareLine, shareCount, rowLine } from '../../web/admin/remindmsg.js';
 
 const DAY = 864e5, NOW = Date.UTC(2026, 11, 20, 10), day = (d) => new Date(NOW - d * DAY + 2 * 36e5).toISOString().slice(0, 10);
@@ -119,40 +119,18 @@ test('the admins\' call: full admins only; rows and the share, no line words', a
   assert.ok(!/Zodwa|Payer|Not needed/.test(JSON.stringify(r)));
 });
 
-test('the phone asks only after a bank payment, keeps the answer 12 hours, and "Got it" lasts until a newer payment without it', () => {
-  const p = (no, paidOn, method = 'EFT', x = {}) => ({ no, paidOn, method, status: 'confirmed', ...x });
-  assert.strictEqual(askFor([p('P-0002', '2026-12-10', 'Cash to an admin'), p('P-0001', '2026-12-01')]), '', 'the newest was cash: nothing to ask');
-  assert.strictEqual(askFor([p('P-0001', '2026-12-01'), p('P-0002', '2026-12-10', 'EFT', { status: 'to-check' })]), 'P-0001');
-  assert.strictEqual(askFor([p('L-0004', '2026-12-12', undefined, { credit: true }), p('P-0001', '2026-12-01')]), 'P-0001', 'a row for money paid ahead is not a payment');
-  assert.strictEqual(askFor([]), '');
-  const T = 1e12;
-  assert.strictEqual(plan(null, 'BP-0001', ''), 'none');
-  assert.strictEqual(plan(null, 'BP-0001', 'P-0001', T), 'ask');
-  let k = remember(null, 'BP-0001', 'P-0001', { show: true, no: 'P-0001' }, T);
-  assert.strictEqual(plan(k, 'BP-0001', 'P-0001', T + 36e5), 'show');
-  assert.strictEqual(plan(k, 'BP-0002', 'P-0001', T + 36e5), 'ask', 'another member on this phone');
-  assert.strictEqual(plan(k, 'BP-0001', 'P-0001', T + 13 * 36e5), 'ask', 'asked again after 12 hours');
-  k = { ...k, ok: 'P-0001' }; // Got it
-  assert.strictEqual(plan(k, 'BP-0001', 'P-0001', T + 36e5), 'hide');
-  k = remember(k, 'BP-0001', 'P-0001', { show: true, no: 'P-0001' }, T + 13 * 36e5);
-  assert.ok(!shown(k), 'the same payment stays hidden after asking again');
-  k = remember(k, 'BP-0001', 'P-0004', { show: true, no: 'P-0004' }, T + 50 * 36e5);
-  assert.ok(shown(k), 'a newer payment without the BP number shows it again');
-});
-
 test('the WhatsApp reminder: warm, private, the member\'s own BP number and where Pay shows it', () => {
   const m = refMsg({ name: 'Made Up Society', memberUrl: 'https://member.test.local/' }, { n: 'thandi madeup', bp: 'BP-0001' });
   assert.strictEqual(m, 'Sawubona Thandi. A small request from Made Up Society: when you pay, please type *BP-0001* as the reference. It lets us find your payment in the bank straight away.\n\nPay in the app shows your reference with a Copy button: https://member.test.local/?go=pay\n\nThank you! Izandla Ziyagezana.');
   assert.ok(!/claim|payout|cover|insurance|guarantee|fraud/i.test(m));
 });
 
-test('Home\'s sentence is in every member language, with {bp} kept', async () => {
-  const en = 'Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.';
-  for (const code of ['zu', 'xh', 'st', 'tn']) {
-    const d = (await import(`../../web/member/lang/${code}.js`)).default;
-    assert.ok(d[en] && d[en].includes('{bp}'), `${code}: the card's sentence`);
-    assert.ok(d['Got it'] && d['Copy {what}'].includes('{what}'), `${code}: Got it and Copy {what}`);
-  }
+test('2.127.0: Home shows the reference in the card that says what is owed, not in a reminder that comes later', async () => {
+  const read = (f) => readFileSync(new URL(`../../web/member/${f}`, import.meta.url), 'utf8'), app = read('app.js');
+  for (const f of ['app.js', 'index.html', 'style.css', 'wide.css', 'sw.js']) assert.doesNotMatch(read(f), /homeref|reftip\.js|memberRefTip/, `${f}: no second place, and nothing asked from the server`);
+  assert.match(app, /\.join\(''\)\}\$\{refHere\(\)\}<\/div>`;/, 'under the Pay button, drawn with the card');
+  const en = 'In your bank app, change the saved reference for our account to this number.';
+  for (const code of ['zu', 'xh', 'st', 'tn']) { const d = (await import(`../../web/member/lang/${code}.js`)).default; assert.ok(d[en] && d[en] !== en && d['Your payment reference'], code); }
 });
 
 test('verdict keeps the reasons apart (for the list and the card)', () => {

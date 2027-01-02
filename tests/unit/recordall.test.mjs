@@ -68,13 +68,7 @@ test('a Tick all bar with nothing left to tick is hidden', () => {
   assert.strictEqual(cls.has('hide'), true);
 });
 
-test('the BP reference card is under the tiles, outside the account card; the reminders bar ends on another screen', () => {
-  const html = file('member/index.html'), app = file('member/app.js');
-  const tiles = html.indexOf('<div class="tiles">'), ref = html.indexOf('id="homeref"'), notice = html.indexOf('id="notice"');
-  assert.ok(tiles > 0 && ref > tiles && notice < tiles, 'the card comes after the notice and the tiles');
-  assert.strictEqual(/'[^']*<div id="homeref"><\/div>[^']*'/.test(app), false, 'not drawn inside the account card any more');
-  assert.match(app, /if \(!ME \|\| !myAcct\(\) \|\| member\.viewing\) \{ box\.innerHTML = ''; return; \}/);
-  assert.match(app, /\$\('homeref'\)\.innerHTML = '';/, 'cleared when signed out');
+test('the reminders bar ends on another screen', () => {
   const adm = file('admin/app.js');
   assert.match(adm, /function navTo\(name, tabIn, open = \[\]\) \{\s*endQueue\(\);/);
   assert.match(file('admin/members.js'), /export function endQueue\(\) \{ const q = \$\('rq'\); if \(q\) q\.remove\(\); \}/);
