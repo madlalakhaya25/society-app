@@ -25,23 +25,25 @@ const web = await import('../../web/member/backend.js?stalled'), adm = await imp
 adm.useReads((n, d) => savesNothing(n, d, onlyReads)); // as the admin site's shell.js does
 
 /** The network: each call is given to net(fn, opts, go); go() is the real server's answer. */
-let net = (fn, opts, go) => go(), asked = [], stopped = 0;
+let net = (fn, opts, go) => go(), asked = [], stopped = 0, serving = 0; // serving: calls the real server still works on
 globalThis.fetch = (url, opts = {}) => {
   const fn = JSON.parse(opts.body || '{}').fn;
   if (fn === 'clientIssue') return Promise.resolve(new Response('{}'));
   asked.push(fn); if (opts.signal) opts.signal.addEventListener('abort', () => { stopped += 1; });
-  return net(fn, opts, () => handle(new Request('http://127.0.0.1:54321/functions/v1/api', { method: 'POST', headers: opts.headers, body: opts.body })));
+  return net(fn, opts, () => { serving += 1; return handle(new Request('http://127.0.0.1:54321/functions/v1/api', { method: 'POST', headers: opts.headers, body: opts.body })).finally(() => { serving -= 1; }); });
 };
 const never = () => new Promise(() => {});
 /** An answer that starts and then stops coming. */
 const half = () => ({ status: 200, ok: true, json: never });
 const tick = async (n = 60) => { for (let i = 0; i < n; i++) await new Promise((ok) => setImmediate(ok)); };
+/** Waits for what must happen, however busy the computer is (2.127.1: a fixed number of turns was too few on a loaded one), at most 20 seconds. */
+const until = async (done) => { for (const t0 = Date.now(); !done() && Date.now() - t0 < 20e3;) await tick(1); };
 /** Runs f with the clock stopped, then moves it on: returns how the call ended, or null while it still waits. */
 async function after(t, f, ms) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  let end = null; f().then((v) => { end = { v }; }, (e) => { end = { e }; });
-  await tick(); t.mock.timers.tick(ms - 1); await tick(); const before = end;
-  t.mock.timers.tick(1); await tick(); t.mock.timers.reset();
+  let end = null; const n = asked.length; f().then((v) => { end = { v }; }, (e) => { end = { e }; });
+  await until(() => asked.length > n && !serving); await tick(); t.mock.timers.tick(ms - 1); await tick(); const before = end;
+  t.mock.timers.tick(1); await until(() => end); t.mock.timers.reset();
   return { before, end };
 }
 test.beforeEach(() => { net = (fn, opts, go) => go(); asked = []; stopped = 0; localStorage.clear(); sessionStorage.clear(); });
