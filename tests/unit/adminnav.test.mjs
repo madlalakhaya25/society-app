@@ -318,7 +318,7 @@ test('2.47.0: the admin site draws Needs your approval above the next card, what
   assert.ok(todoJs.indexOf('appr && appr.n && appr !== r0') < todoJs.indexOf('    ${nextCard}\n'), 'above the card');
   assert.match(todoJs, /<h2 class="sec">Also waiting<\/h2>/);
   assert.doesNotMatch(todoJs, /quiet\('confirm'/, '2.106.0: Confirm with one tap is a part of Approvals only');
-  assert.match(read('nightcheck.js'), /if \(!l\.red\) return '';/, '2.49.0: the money check row only when something is wrong');
+  assert.match(read('nightcheck.js'), /if \(!l\.red\) return old;/, '2.49.0: the money check row only when something is wrong (2.127.0: or when the check itself is old)');
   assert.match(todoJs, /With another admin \(\$\{asked\}\)/);
   // 2.106.0 (WO-12c): Confirm with one tap is not in More any more, nor counted on its button: it is a part of Approvals, in its number.
   assert.doesNotMatch(shell + html, /nb-more/);

@@ -17,7 +17,8 @@
 //   parts      2.55.13: each member's part payments (money kept towards a contribution not paid in full) are what their confirmed
 //              payments left (rules.partsFromPayments, the same rule as the repair adminRecountParts), and none is kept for one paid
 //   statement  over the last bank statement saved, ledger in less out is the bank's closing less opening balance, within R50 (I5);
-//              2.103.0: and what the bank has more and what the app has more are each R50 or less, so money both ways never hides itself;
+//              2.103.0: what the bank has more and what the app has more are each R50 or less, so money both ways never hides itself (2.127.0:
+//              with its lines saved, only that: the same rule as closing the month; what is explained is said in the note);
 //              2.56.0: with its lines saved, what makes up the gap in the groups of Bank vs app (bankgap.js), the screen's own function
 //   bank       a confirmed payment (not cash to an admin) paid 3 days ago or more, in a statement's dates, has a bank line (I6)
 //   twoOpen    one support request never has two contributions open
@@ -265,12 +266,13 @@ export const CHECKS = [
       // item per group with something to do, numbers only. The R50 is still the owner's figure for when the check fails.
       const gapNow = statementGap(d, s);
       if (gapNow) {
-        // 2.103.0: each side on its own as well (sides): R1,000 each way is R0 apart, and nothing said so. What was red before stays red:
-        // more than R50 apart fails even when every line of it is explained or parked.
+        // 2.103.0: each side on its own (sides): R1,000 each way is R0 apart, and nothing said so. 2.127.0: one rule, the one that closing a month
+        // asks (closestate.js closeBlock): red only when a side is over R50. What is explained or parked is said in the note and is not red any
+        // more. Lines that were not saved (unsaved) can hide money both ways, so then the whole difference still counts, as with no lines at all.
         const lines = groupLines(gapNow), head = headline(gapNow), { sides } = gapNow, most = STATEMENT_GAP * 100;
-        const over = sides.bankMore > most || sides.appMore > most;
-        const first = `${s.from} to ${s.to}: ${over ? sidesWords(sides) : `Each side is within R50, but they are ${rands(Math.abs(gapNow.apart))} apart with the explained lines`}. The bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}.`;
-        return { items: over || items.length ? [first, ...lines] : [], gap: gapNow.apart, sides, note: `${note} Bank vs app: ${head.text}${lines.length ? `, ${lines.length} ${lines.length === 1 ? 'group' : 'groups'} to fix` : ''}.` };
+        const over = sides.bankMore > most || sides.appMore > most, unsaved = gapNow.groups.some((g) => g.id === 'notSaved'), red = over || (unsaved && items.length > 0);
+        const first = `${s.from} to ${s.to}: ${over ? sidesWords(sides) : `The lines of this statement were not all saved, and bank and app are ${rands(Math.abs(gapNow.apart))} apart`}. The bank went ${bank < 0 ? 'down' : 'up'} ${R(Math.abs(bank))}, the ledger ${net < 0 ? 'down' : 'up'} ${R(Math.abs(net))}.`;
+        return { items: red ? [first, ...lines] : [], gap: gapNow.apart, sides, ...(unsaved ? { unsaved } : {}), note: `${note} Bank and app: ${head.text}${lines.length ? `, ${lines.length} ${lines.length === 1 ? 'group' : 'groups'} to fix` : ''}.` };
       }
       // 2.48.0: what is already known about the difference, so nobody looks for it twice.
       if (items.length && d.statementLines && d.payments && d.members) {
@@ -425,7 +427,7 @@ export function moneyChecks(data, { now = Date.now(), missing = [] } = {}) {
     try {
       const r = c.run(data, now);
       const found = Array.isArray(r) ? r : r.items || [], items = found.map((x) => (typeof x === 'string' ? x : x.text));
-      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: Math.max(items.length, Number((r && r.count) || 0)), items: items.slice(0, MAX_ITEMS), ...(r && Number.isFinite(r.gap) ? { gap: r.gap } : {}), ...(r && r.sides ? { sides: r.sides } : {}), ...(items.length ? { cases: found.slice(0, MAX_ITEMS).map((x) => caseOf(c.id, x, ix)) } : {}), ...(r && r.note ? { note: r.note } : {}) });
+      checks.push({ id: c.id, title: c.title, status: items.length ? 'fail' : 'ok', count: Math.max(items.length, Number((r && r.count) || 0)), items: items.slice(0, MAX_ITEMS), ...(r && Number.isFinite(r.gap) ? { gap: r.gap } : {}), ...(r && r.sides ? { sides: r.sides } : {}), ...(r && r.unsaved ? { unsaved: true } : {}), ...(items.length ? { cases: found.slice(0, MAX_ITEMS).map((x) => caseOf(c.id, x, ix)) } : {}), ...(r && r.note ? { note: r.note } : {}) });
     } catch (e) {
       checks.push({ id: c.id, title: c.title, status: 'unchecked', count: 0, items: [], note: 'Could not check: something went wrong while checking.' });
     }

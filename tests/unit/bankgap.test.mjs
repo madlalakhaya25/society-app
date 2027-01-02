@@ -213,7 +213,7 @@ test('the nightly statement check uses the same function: its items are the grou
     payments: [p], members: [], deposits: [], requests: [], others: [], payers: [] };
   const r = CHECKS.find((c) => c.id === 'statement').run(data);
   assert.deepStrictEqual(r.items, ['2026-12-01 to 2026-12-20: The bank has R175.00 more, the app has R0.00 more. The bank went up R250, the ledger up R75.', '1 in the bank, member known, not recorded (R175.00)']);
-  assert.match(r.note, /Bank vs app: The bank has R175\.00 more, the app has R0\.00 more/);
+  assert.match(r.note, /Bank and app: The bank has R175\.00 more, the app has R0\.00 more/);
   // The gap in cents, for the calm To do row ("Bank vs app: R175.00 to explain" when it is the only thing).
   assert.strictEqual(r.gap, 17500);
   assert.deepStrictEqual(r.sides, { bankMore: 17500, appMore: 0, explained: 0 });
@@ -282,10 +282,22 @@ test('2.103.0: a line and the payment it probably is count as one thing, on neit
   assert.deepStrictEqual([r.items, r.sides], [[], { bankMore: 0, appMore: 0, explained: 0 }]);
 });
 
-test('2.103.0: what failed before still fails: more than R50 apart, even when every line of it is explained', () => {
+test('2.127.0: one rule with closing a month: R290 explained and each side within R50 is not red, and the amount stays in the note', () => {
   const r = nightRun([['2026-12-13', 290, 0, 0, 'INTEREST']], [], { ties: [{ i: 0, payNos: [], note: 'Bank interest' }] });
-  assert.deepStrictEqual(r.sides, { bankMore: 0, appMore: 0, explained: 29000 });
-  assert.deepStrictEqual(r.items, ['2026-12-01 to 2026-12-20: Each side is within R50, but they are R290.00 apart with the explained lines. The bank went up R290, the ledger up R0.']);
+  assert.deepStrictEqual([r.items, r.gap, r.sides], [[], 29000, { bankMore: 0, appMore: 0, explained: 29000 }]);
+  assert.match(r.note, /Bank and app: .*R290\.00 apart, all explained\.$/);
+  // Explained money never hides a side over R50, whichever way it goes.
+  const both = nightRun([['2026-12-13', 290, 0, 0, 'INTEREST']], [pay('P-0009', 'BP-0009', 290, '2026-12-15')], { ties: [{ i: 0, payNos: [], note: 'Bank interest' }] });
+  assert.deepStrictEqual([both.gap, both.sides.appMore], [0, 29000]);
+  assert.match(both.items[0], /the app has R290\.00 more/);
+});
+
+test('2.127.0: lines of the statement not all saved: the sides can hide money both ways, so more than R50 apart is still red', () => {
+  // R290 explained, and the closing balance says R40 more came in than the saved lines: each side is within R50, but nobody can know.
+  const tie = { ties: [{ i: 0, payNos: [], note: 'Bank interest' }] }, closing = build([['2026-12-13', 290, 0, 0, 'INTEREST']]).statement.closing;
+  const r = nightRun([['2026-12-13', 290, 0, 0, 'INTEREST']], [], { ...tie, statement: { closing: closing + 40 } });
+  assert.deepStrictEqual([r.gap, r.sides.bankMore, r.unsaved], [33000, 4000, true]);
+  assert.match(r.items[0], /The lines of this statement were not all saved, and bank and app are R330\.00 apart/);
 });
 
 test('2.103.0: a statement with no saved lines keeps the old rule (one difference, within R50) and has no sides', () => {

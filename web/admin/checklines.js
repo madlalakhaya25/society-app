@@ -209,7 +209,9 @@ export function checkLines(check) {
 export const fineWords = (k) => `${k.passed} of ${k.total} fine`;
 /** The lines that passed, in a few words each (pure): "Paid marks have money (3 checks)", then the quiet ones in one line. */
 export function fineList(k) {
-  const out = k.fine.map((l) => `${FINE[l.id] || l.verdict}${l.ids.length > 1 ? ` (${l.ids.length} checks)` : ''}`);
+  // 2.127.0: bank and app further apart than R50, all of it explained: fine, and said here so nobody wonders where it went.
+  const far = (l) => { const c = l.id === 'statement' && l.checks[0]; return c && c.sides && Math.abs(Number(c.gap) || 0) > 5000 ? `: each side is R50 or less, ${rands(c.sides.explained)} is explained` : ''; };
+  const out = k.fine.map((l) => `${FINE[l.id] || l.verdict}${l.ids.length > 1 ? ` (${l.ids.length} checks)` : ''}${far(l)}`);
   if (k.quietFine.length) out.push(`${k.quietFine.length} quiet ${k.quietFine.length === 1 ? 'check' : 'checks'}: ${k.quietFine.map((id) => QUIET_WORDS[id]).join(', ')}`);
   return out;
 }
@@ -228,12 +230,13 @@ export const SERIOUS = Object.freeze(['paidOut', 'ledger', 'credit', 'outside', 
 /** Cents as "R1,344.30". */
 const rands = (c) => { const a = Math.abs(Math.round(Number(c) || 0)); return `R${String(Math.floor(a / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${String(a % 100).padStart(2, '0')}`; };
 /**
- * 2.103.0: the statement check's two sides in 8 words or fewer (pure), '' when it did not save them. Both sides within R50: what is red
- * is the whole difference, made of lines that are explained or parked.
+ * 2.103.0: the statement check's two sides in 8 words or fewer (pure), '' when it did not save them. 2.127.0: red is only a side over R50 (as
+ * the server, and as closing a month), or lines that were not saved. "All explained": put right since the night, until the next check runs.
  */
 function sidesOf(st) {
   const s = st && st.sides;
   if (!s) return '';
+  if (st.unsaved && s.bankMore <= 5000 && s.appMore <= 5000) return 'Bank lines not all saved';
   if (st.live && s.bankMore <= 5000 && s.appMore <= 5000 && Math.abs(st.gap) <= 5000) return 'Bank and app balanced now'; // 2.106.0: fixed since the night
   return s.bankMore > 5000 || s.appMore > 5000 ? `Bank +${rands(s.bankMore)}, app +${rands(s.appMore)}` : `Bank and app ${rands(st.gap)} apart, all explained`;
 }
@@ -247,6 +250,13 @@ export const liveWords = (now) => sidesOf({ sides: now, gap: now.apart, live: tr
 export function withLiveSides(check, live) {
   if (!check || !live) return check;
   return { ...check, checks: (check.checks || []).map((c) => (c.id === 'statement' && c.status === 'fail' ? { ...c, sides: { bankMore: live.bankMore, appMore: live.appMore }, gap: live.apart, live: true } : c)) };
+}
+/** After this the nightly check has missed a night (as the backup: lib/slipstore.js BACKUP_LATE_HOURS). */
+const CHECK_LATE_HOURS = 36;
+/** 2.127.0: "Last nightly check: 41 hours ago" when the last check is over 36 hours old, else '' (pure). Never run yet: '' (a new society). */
+export function lateCheck(c, now = Date.now()) {
+  const d = c && c.at ? new Date(c.at).getTime() : 0, hours = Math.floor((now - d) / 36e5);
+  return !(d > 0) || now - d <= CHECK_LATE_HOURS * 36e5 ? '' : `Last nightly check: ${hours < 48 ? `${hours} hours ago` : `${Math.floor(hours / 24)} days ago`}`;
 }
 /**
  * The line on the first screen (pure): { text, red, serious, go, tab, count, sides?, gapTo?, at? } from the last check (adminMoneyCheck; null
