@@ -57,7 +57,7 @@ export function kinBlocks(m, { request = null, kinRequest = null, members = [], 
   if (waiting.isDay(kin.born) && kin.born > `${Number(today.slice(0, 4)) - 18}${today.slice(4)}`) out.push(`${kin.name} is younger than 18. Ask the family for an adult, and make that person the next of kin first.`);
   const other = alreadyMember(m, kin, members, notSame);
   if (other) out.push(`${kin.name} is already the main member of ${other.bp}, and nobody can hold two BP numbers. Ask the family who else can take over, and make that person the next of kin. If it is a different person with the same name, mark them "Not the same person" in To do, Possible doubles, first.`);
-  if (cells.length) out.push('A cellphone change for this membership waits for approval. Approve it or turn it down first (To do, Needs your approval).');
+  if (cells.length) out.push('A cellphone change for this membership waits for approval. Approve it or turn it down first (Approvals).');
   if (approvals.some((a) => ['main', kin.id].includes(a.personId) || a.keepId === kin.id)) out.push('A family change about the main member or the next of kin waits for approval. Finish it first (To do, Family changes).');
   return out;
 }

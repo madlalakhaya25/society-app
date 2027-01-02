@@ -109,7 +109,7 @@ export function overview({ dries = {}, check = null, fixes = [], me = '' } = {})
     if (t.count || d.waiting) tools.push({ id, group, title, fn, ...t, bps: rowBps(d), ...(d.waiting ? { waiting: d.waiting } : {}) });
     // The statement check is apart and no money-out line is saved yet: nothing can be booked before they are.
     else if (id === 'moneyOut' && statementBad && !Number((d.counts || {}).lines || 0)) {
-      tools.push({ id, group, title, fn, count: 0, ready: 0, needLines: true, line: 'No money-out bank lines are saved yet. Save them from the bank statement check (Money, Bank statement check, Save the money-out lines), then check here.' });
+      tools.push({ id, group, title, fn, count: 0, ready: 0, needLines: true, line: 'No money-out bank lines are saved yet. Upload the statement in Bank and app, then check here.' });
     } else clear.push(title);
   }
   const mineOf = (f) => String(f.askedByEmail || '').toLowerCase() === String(me || '').toLowerCase();

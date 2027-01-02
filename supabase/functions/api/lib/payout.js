@@ -358,8 +358,18 @@ export const adminPayoutApprove = onCall(async (req) => {
 });
 
 /** After 2 approvers agreed (2.42.0), a full admin pays at the bank and records the reference: paid, and in the ledger. */
+/**
+ * 2.127.0: the part this same admin recorded as paid in the last 10 minutes with this same bank reference, part and amount (the answer was lost), or null.
+ * part and amount: what stood on the page; a page that does not say them (before 2.127.0) is refused as before.
+ */
+function paidAlready(r, admin, { part, amount, key }) {
+  if (!(Number(part) > 0) || !(Number(amount) > 0)) return null;
+  const p = parts.partsOf(r).find((x) => Number(x.n) === Number(part));
+  return p && parts.refKey(p.bankRef) === key && ledger.cents(p.amount) === ledger.cents(amount) && rules.sameAdmin(admin.email, p.paidByEmail) && rules.justNow(p.paidAt)
+    ? { already: true, part: p.n, final: !!p.final, release: !!p.release, paidSoFar: parts.paidSoFar(r) } : null;
+}
 export const adminPayoutPaid = onCall(async (req) => {
-  const { sid, no, bankRef } = req.data || {};
+  const { sid, no, bankRef, part: askPart, amount: askAmount } = req.data || {};
   const { admin, society: soc0 } = await asAdmin(req, sid, { full: true });
   const society = await checkNoWaitingChange(sid);
   const approvers = approversOf(society);
@@ -370,7 +380,8 @@ export const adminPayoutPaid = onCall(async (req) => {
   if (!r0) fail('Request not found.');
   notOwnBp(admin, r0.bp, 'a payment to its family'); // 2.29.0
   const callRef = r0.callId ? db().doc(`societies/${sid}/calls/${r0.callId}`) : null;
-  const key = parts.refKey(bref);
+  const key = parts.refKey(bref), ask = { part: askPart, amount: askAmount, key };
+  const before = paidAlready(r0, admin, ask); if (before) return { ok: true, ...before };
   // 2.31.0: the final part (and the release, and a payout in one go) is capped at the money seen in the bank (banked.js). What does
   // not change in the transaction is read first; the counted members are read in it.
   const ev = capped(r0.payout) ? await bankEvidence(sid) : null;
@@ -384,6 +395,7 @@ export const adminPayoutPaid = onCall(async (req) => {
   if (busy) fail(busy);
   const out = await db().runTransaction(async (tx) => {
     const r = (await tx.get(ref)).data();
+    const again = paidAlready(r, admin, ask); if (again) return again; // two presses at the same moment
     if (r.status !== 'approved' || !r.payout) fail('There is no payout to record on this request.');
     if (!enoughApproved(r.payout, approvers)) fail(`Not enough approvers have approved this payout yet: ${parts.approversWords(approvers)} must approve it.`);
     // Separation of duties: the admin who filled in the payout does not also record it as paid.

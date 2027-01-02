@@ -31,7 +31,7 @@ export function closeBlock({ gap, rec, lines, waits = null, day = today() }) {
   const { bankMore, appMore } = gap.sides;
   if (bankMore > MOST || appMore > MOST) return `It cannot be closed yet: ${rands(bankMore)} and ${rands(appMore)} must each be R${STATEMENT_GAP} or less.`;
   if (rec.to >= day) return 'It cannot be closed yet: its last day is not over, so more money can still come in. Close it from tomorrow.';
-  if (waits) return `It cannot be closed yet: ${waits} ${waits === 1 ? 'change to this month still waits' : 'changes to this month still wait'} for approval. Approve ${waits === 1 ? 'it' : 'them'} or turn ${waits === 1 ? 'it' : 'them'} down first (To do, Approvals).`;
+  if (waits) return `It cannot be closed yet: ${waits} ${waits === 1 ? 'change to this month still waits' : 'changes to this month still wait'} for approval. Approve ${waits === 1 ? 'it' : 'them'} or turn ${waits === 1 ? 'it' : 'them'} down first (Approvals).`;
   return '';
 }
 

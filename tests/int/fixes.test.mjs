@@ -41,11 +41,11 @@ test.before(async () => {
 test('the start of the waiting period is asked, changes nothing, and the asker can never approve it', async () => {
   const asked = await waitFrom(O, '2026-11-30');
   assert.deepStrictEqual([asked.waiting, asked.no], [true, 'F-0001']);
-  assert.match(asked.note, /^Sent to a second admin: a different full admin approves it in To do, Needs your approval \(F-0001\)\. Nothing has changed yet\.$/);
+  assert.match(asked.note, /^Sent to a second admin: a different full admin approves it in Approvals \(F-0001\)\. Nothing has changed yet\.$/);
   assert.ok(!(await soc()).waitFrom, 'nothing changed yet');
   const f = await doc('fixes/F-0001');
   assert.deepStrictEqual([f.kind, f.status, f.askedBy, f.askedByEmail, f.summary], ['waitFrom', 'to-check', 'Owner O', E.o, 'Start of the waiting period: none to 2026-11-30']);
-  assert.match(await errOf(waitFrom(O, '2026-12-01')), /already waiting for a second admin \(To do, Needs your approval, F-0001\)/);
+  assert.match(await errOf(waitFrom(O, '2026-12-01')), /already waiting for a second admin \(Approvals, F-0001\)/);
   assert.match(await errOf(O.call('adminFixDecide', { sid: SID, no: 'F-0001', decision: 'confirmed' })), /You asked for this yourself/);
   assert.match(await errOf(L.call('adminFixDecide', { sid: SID, no: 'F-0001', decision: 'confirmed' })), /Only full admins/);
   assert.ok(!(await soc()).waitFrom);

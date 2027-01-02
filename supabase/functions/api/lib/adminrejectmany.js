@@ -60,13 +60,14 @@ export const adminRejectPayments = onCall(async (req) => {
   for (const row of plan.rows) {
     if (!budget.more()) { remaining.push(row.no); continue; }
     try {
-      await adminDecidePayment({ ...req, data: { sid, no: row.no, decision: 'rejected', memberWhy: plan.memberWhy, ...(row.note ? { note: row.note } : {}), ...(row.sawAmount == null ? {} : { sawAmount: row.sawAmount }) } });
-      results.push({ key: row.no, ok: true });
+      const r = await adminDecidePayment({ ...req, data: { sid, no: row.no, decision: 'rejected', memberWhy: plan.memberWhy, ...(row.note ? { note: row.note } : {}), ...(row.sawAmount == null ? {} : { sawAmount: row.sawAmount }) } });
+      results.push({ key: row.no, ok: true, ...(r.already ? { already: true } : {}) });
     } catch (e) { results.push({ key: row.no, ok: false, error: errText(e) }); }
     budget.row();
   }
-  const done = results.filter((r) => r.ok), bad = results.filter((r) => !r.ok);
+  const done = results.filter((r) => r.ok), bad = results.filter((r) => !r.ok), now = done.filter((r) => !r.already);
   // One more line for the batch (each payment has its own "Payment rejected" line): numbers and the chosen reason only, never a name.
-  await log(sid, admin, 'Payments rejected together', `${done.length} of ${results.length} rejected (the member reads: ${reasonLabel(plan.memberWhy)})${done.length ? `: ${done.map((r) => r.key).join(', ')}` : ''}${bad.length ? ` · not rejected: ${bad.map((r) => r.key).join(', ')}` : ''}${remaining.length ? ` · ${remaining.length} left for the next call (time)` : ''}`);
+  // 2.127.0: not when all of it was saved by the same press a moment ago (its answer was lost).
+  if (now.length || bad.length || remaining.length) await log(sid, admin, 'Payments rejected together', `${now.length} of ${results.length} rejected (the member reads: ${reasonLabel(plan.memberWhy)})${now.length ? `: ${now.map((r) => r.key).join(', ')}` : ''}${done.length > now.length ? ` · saved before: ${done.filter((r) => r.already).map((r) => r.key).join(', ')}` : ''}${bad.length ? ` · not rejected: ${bad.map((r) => r.key).join(', ')}` : ''}${remaining.length ? ` · ${remaining.length} left for the next call (time)` : ''}`);
   return { ok: true, results, done: done.length, ...(remaining.length ? { stoppedForTime: true, remaining } : {}) };
 });

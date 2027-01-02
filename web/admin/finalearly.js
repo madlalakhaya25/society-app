@@ -39,7 +39,7 @@ export async function finalEarlyAsk(no, again) {
     const box = document.createElement('div'); box.id = 'ask';
     box.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">The family's final payment</h2>
       <p>${esc(d.no)}${d.callId ? ` (${esc(d.callId)})` : ''}. Nothing has changed yet.</p>${kv(finalRows(d))}
-      ${d.waiting ? `<p class="msg warn">Already asked (${esc(d.waiting)}). It waits in Needs your approval.</p>` : `<p class="msg warn">After this, nothing more can be paid to this family, and it cannot be put back in the app. Tell the family first. Its page then says that this was the final payment.</p>
+      ${d.waiting ? `<p class="msg warn">Already asked (${esc(d.waiting)}). It waits in Approvals.</p>` : `<p class="msg warn">After this, nothing more can be paid to this family, and it cannot be put back in the app. Tell the family first. Its page then says that this was the final payment.</p>
       <p class="muted">Members who still owe this contribution keep owing it.</p>
       <label for="fe-h">How was the family told?</label><select id="fe-h"><option value="">Choose</option>${Object.entries(TOLD).map(([k, w]) => `<option value="${k}">${esc(w)}</option>`).join('')}</select>
       ${reasonHtml('fe-r', 'finalEarly', { label: 'Why (kept in the log)', attrs: 'maxlength="160"' })}<p class="msg err hide" id="fe-e" role="alert"></p><p class="muted">A different full admin approves it. Nothing changes before.</p><button type="button" class="btn" id="ask-ok">Send for approval</button>`}<button type="button" class="btn alt" id="ask-no">${d.waiting ? 'Close' : 'Cancel'}</button></div>`;

@@ -106,7 +106,7 @@ export const adminHandJoin = onCall(async (req) => {
   const prop = asked(k, e), f = await handFacts(sid, society, prop), plan = B.handTiePlan(prop, f);
   if (plan.state !== 'ok') fail(joinWhy(plan));
   const waits = await waitingJoin(sid, k, e);
-  if (waits) fail(`This is already waiting for a second admin (To do, Needs your approval, ${waits}). Approve or turn that one down first.`);
+  if (waits) fail(`This is already waiting for a second admin (Approvals, ${waits}). Approve or turn that one down first.`);
   // What else fits is said to the admin who approves: with two lines, or two members, the reason must say why it is this one.
   const { bf, all } = await fitsOf(sid, { key: k }), lines = all.filter((x) => x.entry === e).length, hands = all.filter((x) => x.key === k).length;
   const also = [lines > 1 ? n(lines - 1, 'other bank line fits', 'other bank lines fit') : '', hands > 1 ? n(hands - 1, 'other entry added by hand fits', 'other entries added by hand fit') : ''].filter(Boolean).join(' and ');

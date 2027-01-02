@@ -902,7 +902,7 @@ function sendPay(x, d, more = {}) {
   updateTitle();
   const what = `${R(x.amount)}${x.member ? `, ${x.member}` : ''}`;
   queueUndo(`${d === 'confirmed' ? 'Confirming' : 'Rejecting'} ${x.no}`,
-    () => (d === 'confirmed' ? confirmNow(x, { sawAmount, ...more }) : run('adminDecidePayment', { no: x.no, decision: d, sawAmount, ...more }, false)).then((r) => { toast(`${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}\n${what}`, 'done'); if (r.thanks) addThanks(r.thanks); }),
+    () => (d === 'confirmed' ? confirmNow(x, { sawAmount, ...more }) : run('adminDecidePayment', { no: x.no, decision: d, sawAmount, ...more }, false)).then((r) => { toast(`${r.already ? 'Already saved: ' : ''}${x.no} ${d === 'confirmed' ? 'confirmed' : 'rejected'}\n${what}`, 'done'); if (r.thanks) addThanks(r.thanks); }),
     () => {
       putBack([x], i); S.payOrder = keepOrder(order, S.todo.payments.map((p) => p.no)); if (wide()) setSel(placeOfNo(x.no));
       // On a phone the payment is open again, unless the admin is on the list now: its row is back there.

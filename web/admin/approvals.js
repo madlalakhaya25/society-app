@@ -63,6 +63,7 @@ import { S, $ } from './state.js';
 import { icon } from './ui.js';
 import { view, loading, run, toast, twoStep, loadTodo, loadExtras, roster, notLoaded, readFailed } from './shell.js';
 import { sendInBatches, summaryText, afterStopText, isMark } from './apbatch.js';
+import { newNames } from './casetext.js';
 import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, skipNote, DROP_WHY, dropProblem, dropRows, dropAsk, mineOf, UNACCEPT_STEP } from './apwarn.js';
 import { askText, fixCard, cellCard, creditCard } from './todoitems.js';
 import { approvalParts, paintNext, loadWaitMoney } from './todo.js';
@@ -481,17 +482,20 @@ const failed = (e) => toast(e);
  * not done and its plain reason. A reason that is expected and harmless (already done, waiting for a second admin: the server marks it
  * harmless) is neutral; only a real "no" is red. Each row in the list below says its own reason too (the server keeps it on the row).
  */
-function said(out, word, stopText = '') {
+function said(out, word, stopText = '', rows = new Map()) {
   const res = (out && out.results) || [], bad = res.filter((x) => !x.ok), good = res.filter((x) => x.ok);
   const step = { accepted: 'accept', confirmed: 'confirm', 'turned down': 'reject', 'taken back': 'unaccept' }[word];
   const real = bad.filter((x) => !x.harmless), already = bad.filter((x) => x.already).length;
   const head = out.stopped ? stopText || summaryText(step, out) : batchWords(word, good.length, bad.length - already, already);
-  const row = (x) => `<li><b>${esc(x.key.split(':')[1])}</b>: ${esc(x.error)}</li>`;
+  // 2.127.0: each row by the name it has in the list (a bank line repair was "move-L1df…-3" here, its own key).
+  const code = (key) => { const d = rows.get(key); return (d && (rowCode(d) || rowTitle(d))) || key.split(':')[1]; };
+  const name = (key) => { const d = rows.get(key), t = d ? rowTitle(d) : '', c = code(key); return t && t !== c ? `${t} · ${c}` : c; };
+  const row = (x) => `<li><b>${esc(name(x.key))}</b>: ${esc(newNames(x.error))}</li>`;
   const box = $('ap-res');
   if (box) box.innerHTML = `<div class="card"><p><b>${esc(head)}</b></p>
     ${bad.length ? `<details class="fold"><summary>${esc(`Why ${bad.length} ${bad.length === 1 ? 'was' : 'were'} not done`)}</summary>
       ${real.length ? `<ul class="msg err">${real.map(row).join('')}</ul>` : ''}${bad.length > real.length ? `<ul class="muted">${bad.filter((x) => x.harmless).map(row).join('')}</ul>` : ''}</details>` : ''}
-    ${good.length ? `<details class="fold"><summary>${esc(`The ${good.length} ${word}`)}</summary><p class="muted">${esc(good.map((x) => x.key.split(':')[1]).join(', '))}</p></details>` : ''}</div>`;
+    ${good.length ? `<details class="fold"><summary>${esc(`The ${good.length} ${word}`)}</summary><p class="muted">${esc(good.map((x) => code(x.key)).join(', '))}</p></details>` : ''}</div>`;
   toast(head, out.stopped || real.length ? 'problem' : good.length ? 'done' : 'hint');
 }
 /** How a decided row reads in Done. */
@@ -552,7 +556,7 @@ function send(step, keys, b, extra = {}, { asked = false } = {}) {
     // A tie, a repair, a top-up or a fix is also in To do's own lists: read again, so what was decided is not shown a second time.
     if (keys.some((k) => /^(?:tie|rep|fix|tus|tuw):/.test(k))) { await loadTodo().catch(() => {}); if ($('ap')) paint(last || {}); }
     // 2.88.3: a call that failed may have saved some rows before it stopped: say what the inbox shows now, never "0 of 82".
-    said(out, word, out.stopped ? afterStopText(step, out, fresh && marksRead ? tickRows() : null).text : '');
+    said(out, word, out.stopped ? afterStopText(step, out, fresh && marksRead ? tickRows() : null).text : '', byKey);
   };
   if (asked) go(); else twoStep(b, go); // the question was the second step
 }

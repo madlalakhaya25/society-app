@@ -57,7 +57,7 @@ export async function moveHelpAsk(no, again) {
     const old = $('ask'); if (old) old.remove();
     const box = document.createElement('div'); box.id = 'ask';
     box.innerHTML = `<div class="askbox" role="dialog" aria-modal="true" aria-labelledby="ask-t"><h2 id="ask-t">Move help from another family</h2>
-      ${d.waiting ? `<p class="msg warn">Already asked (${esc(d.waiting)}). It waits in Needs your approval. Once it is approved, you can move more.</p>` : !some ? `<p class="muted">${d.short > 0 ? 'No other family has help that can be moved.' : 'This family can receive the full amount now. Nothing more is needed.'}</p>` : `<p class="msg warn">Tell these members first. Take off anyone who says no.</p>
+      ${d.waiting ? `<p class="msg warn">Already asked (${esc(d.waiting)}). It waits in Approvals. Once it is approved, you can move more.</p>` : !some ? `<p class="muted">${d.short > 0 ? 'No other family has help that can be moved.' : 'This family can receive the full amount now. Nothing more is needed.'}</p>` : `<p class="msg warn">Tell these members first. Take off anyone who says no.</p>
       <label for="mh-f">From the help for</label><select id="mh-f">${d.families.map((f) => `<option value="${esc(f.no)}"${f.no === d.from ? ' selected' : ''}>${esc(famWords(f))}</option>`).join('')}</select>
       <label for="mh-a">Rands from each member</label><input id="mh-a" inputmode="numeric" autocomplete="off" value="${esc(d.amount)}">
       <div class="row"><button type="button" class="btn alt" id="mh-need">Tick as many as needed</button><button type="button" class="btn alt" id="mh-none">Tick none</button></div>

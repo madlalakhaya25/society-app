@@ -485,7 +485,7 @@ const LEFT_ACTIONS = { ...CALM,
     return { ok: true, from: inDays(30), owes: [{ id: 'L-0008', amount: 75 }] }; },
   adminLeftUndo: (d) => { Object.assign(docs, FIX('F-0018', 'leftUndo', 'Marked as left by mistake', `${d.bp}: marked as left on ${inDays(-2)} by mistake, so it counts as if they never left`, d.reason, me));
     docs[`${P}/fixes/F-0018`] = { ...docs[`${P}/fixes/F-0018`], bp: d.bp, data: { bp: d.bp, name: 'Zanele Cele', was: 'The member asked to leave', why: d.reason } };
-    return { ok: true, waiting: true, no: 'F-0018', note: 'Sent to a second admin: a different full admin approves it in To do, Needs your approval (F-0018). Nothing has changed yet.' }; },
+    return { ok: true, waiting: true, no: 'F-0018', note: 'Sent to a second admin: a different full admin approves it in Approvals (F-0018). Nothing has changed yet.' }; },
   adminFixDecide: () => { const { leftAt, leftReason, ...m } = docs[LEFT_B]; docs[LEFT_B] = { ...m, status: 'active' }; delete docs[`${P}/fixes/F-0018`]; return { ok: true, result: { ok: true, bp: 'BP-0109', missed: [] } }; },
 };
 /** The main member died (Mavis, C-0006, approved and its contribution open); Thabo is the next of kin on the family list. */
@@ -499,7 +499,7 @@ const KIN_ACTIONS = { ...CALM,
     if (d.op === 'see') return { blocks: [], kin: { id: 'f0', name: 'Thabo Ndlovu', relationship: 'Child', cell: '0721234599' }, wasAdmin: false, asked };
     Object.assign(docs, FIX('F-0019', 'kinTakeover', 'The next of kin takes over', 'BP-0107: the next of kin becomes the main member, after C-0006', d.reason, me));
     docs[`${P}/fixes/F-0019`] = { ...docs[`${P}/fixes/F-0019`], bp: 'BP-0107', data: { bp: 'BP-0107', name: 'Thabo Ndlovu', late: 'Mavis Ndlovu' } };
-    return { ok: true, waiting: true, no: 'F-0019', note: 'Sent to a second admin: a different full admin approves it in To do, Needs your approval (F-0019). Nothing has changed yet.' }; },
+    return { ok: true, waiting: true, no: 'F-0019', note: 'Sent to a second admin: a different full admin approves it in Approvals (F-0019). Nothing has changed yet.' }; },
   adminFixDecide: () => { const { mainDeceasedAt, mainRequestNo, popia, rules, ...m } = docs[KIN], kin = m.family[0];
     docs[KIN] = { ...m, name: 'Thabo', cell: kin.cell, mainSince: kin.addedAt, family: m.family.slice(1), pastMain: [{ name: 'Mavis', surname: 'Ndlovu', mainDeceasedAt, mainRequestNo, kin, at: at(0), by: ADMINS[me] }] };
     delete docs[`${P}/fixes/F-0019`]; return { ok: true, result: { ok: true, bp: 'BP-0107', kin: 'done' } }; },
@@ -856,7 +856,7 @@ const EARLY_ACTIONS = {
     const dry = { no: 'P-0460', bp: 'BP-0103', amount: 40, status: 'confirmed', fams: ['L-0007'], credit: 40, after: 0 };
     if (x.op === 'check') return { ok: true, dry };
     if (x.op === 'ask') { Object.assign(docs, FIX('F-0018', 'earlyHelp', 'Keep early help for Help to finish', 'BP-0103 P-0460 (R40, confirmed): keep R40 for Help to finish (L-0007)', x.why, 'owner@example.com'));
-      return { ok: true, waiting: true, no: 'F-0018', note: 'Sent to a second admin: a different full admin approves it in To do, Needs your approval (F-0018). Nothing has changed yet.', dry }; }
+      return { ok: true, waiting: true, no: 'F-0018', note: 'Sent to a second admin: a different full admin approves it in Approvals (F-0018). Nothing has changed yet.', dry }; }
     return { on: false, totals: { members: earlyKept ? 1 : 0, kept: earlyKept ? 40 : 0, given: 0, back: 0, waiting: 0 }, most: 50, amount: 40, days: 30,
       marks: earlyKept ? [{ bp: 'BP-0103', pay: 'P-0460', amount: 40, left: 40, gave: 0, back: 0, fams: ['L-0007'], at: Date.now(), by: 'Owner', approvedBy: 'Admin Two', why: 'The member said it is for the families', done: '' }] : [],
       waiting: [], families: [{ callId: 'L-0007', no: 'C-0006', short: 750 }],

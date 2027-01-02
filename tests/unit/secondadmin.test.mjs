@@ -89,7 +89,7 @@ for (const kind of TWO_ADMIN_FIXES) {
   test(`2.34.0: ${kind} still needs a second full admin; the admin who asked cannot approve it`, async () => {
     const r = await askFix(SID, ADMIN_B, { kind, data: { no: 'P-0101' }, key: 'P-0101', summary: 'P-0101', reason: 'Made-up reason', bp: 'BP-0042' });
     assert.deepStrictEqual([r.waiting, /^F-\d{4}$/.test(r.no)], [true, true]);
-    assert.match(r.note, /Needs your approval/);
+    assert.match(r.note, /approves it in Approvals/);
     const f = docs[`${S}/fixes/${r.no}`];
     assert.strictEqual(approveBlock(f, ADMIN_B), 'You asked for this yourself. A different full admin must approve it.');
     assert.strictEqual(approveBlock(f, { email: C }), '', 'a different full admin may');

@@ -127,14 +127,14 @@ export async function askFix(sid, admin, { kind, data, key, summary, reason, bp 
   // 2.88.2: a repeat says who asked (the owner, 25 Dec 2026: "Already done by X, waiting for a second admin", never a second ask).
   if (waiting.length) {
     const w = waiting[0], you = admin && w.askedByEmail && w.askedByEmail === admin.email;
-    fail(`This is already waiting for a second admin (To do, Needs your approval, ${w.no}), asked by ${you ? 'you' : w.askedBy || 'an admin'}. ${you ? 'A different full admin approves or turns it down.' : 'Approve or turn that one down first.'}`);
+    fail(`This is already waiting for a second admin (Approvals, ${w.no}), asked by ${you ? 'you' : w.askedBy || 'an admin'}. ${you ? 'A different full admin approves or turns it down.' : 'Approve or turn that one down first.'}`);
   }
   const no = await nextNo(sid, 'nextFix', 'F-');
   await db().runTransaction(async (tx) => tx.create(fixRef(sid, no), { no, kind, label: def.label, data: data || {}, key: k, summary: clean(summary, 300), reason: why, ...(bp ? { bp } : {}), ...(bps.length ? { bps: [...new Set(bps)].slice(0, 100) } : {}),
     status: 'to-check', askedBy: admin.name, askedByEmail: admin.email, askedSuper: !!admin.super, ...(admin.bp ? { askedBp: admin.bp } : {}), ...((admin.hadBp || []).length ? { askedHadBp: admin.hadBp } : {}), at: new Date() }));
   await log(sid, admin, 'Asked a second admin', `${no} ${def.label}: ${clean(summary, 200)}. Why: ${why}. Waiting for a different full admin`);
-  if (isAlone(admin) && aloneFix(kind)) return { ok: true, waiting: true, no, note: `Asked (${no}). Approve it in To do, Needs your approval. Nothing has changed yet.` }; // 2.89.0
-  return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in To do, Needs your approval (${no}). Nothing has changed yet.` };
+  if (isAlone(admin) && aloneFix(kind)) return { ok: true, waiting: true, no, note: `Asked (${no}). Approve it in Approvals. Nothing has changed yet.` }; // 2.89.0
+  return { ok: true, waiting: true, no, note: `Sent to a second admin: a different full admin approves it in Approvals (${no}). Nothing has changed yet.` };
 }
 
 /**

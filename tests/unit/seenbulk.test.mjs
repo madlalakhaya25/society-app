@@ -209,6 +209,7 @@ import { sendInBatches, summaryText, afterStopText, isMark } from '${url('apbatc
 import { acceptWarn, stuckNote, warnedOf, bulkWarnText, overrideAsk, stuckOf, skipNote, DROP_WHY, dropProblem, dropRows, dropAsk, mineOf, UNACCEPT_STEP } from '${url('apwarn.js')}';
 import { TABS, SECTIONS, placeOf, allItems, familyDoors, familyFixes, doorHtml, tabCounts, rowTitle, rowCode, rowSection, othersChip, cardActs } from '${url('aprows.js')}';
 import { doneHere, noteDone } from '${url('apdone.js')}';
+import { newNames } from '${url('casetext.js')}';
 import { OVERRIDE_MIN, OVERRIDE_TICK, overrideProblem, unacceptProblem } from '${url('propwait.js')}';
 import { paneRow } from '${url('wide.js')}';
 const T = globalThis.apTest, S = T.S, $ = T.el, run = T.run, icon = () => '', view = () => {}, loading = () => '', toast = (m) => T.toasts.push(m), moreWire = () => {}, moreHtml = () => '', full = () => true, paintNext = () => {}, approvers = () => [], panes = () => false, paneHtml = () => '', showPane = () => {};
@@ -281,7 +282,7 @@ test('some not done: the reasons are in the summary and the marks are read again
   let p = await open({ seen, server: (n, d) => { seen.splice(0, 1); return { results: d.nos.map((x, i) => (i ? { no: x, ok: false, error: `${x} is about your own membership.` } : { no: x, ok: true })) }; } });
   await p.press(p.q('[data-apacceptkind="seen:accept"]'));
   assert.strictEqual(p.toasts.at(-1), '1 accepted · 1 not done');
-  assert.match(p.el('ap-res').innerHTML, /<b>P-1002<\/b>: P-1002 is about your own membership\./);
+  assert.match(p.el('ap-res').innerHTML, /<b>Claude saw it in the bank · P-1002<\/b>: P-1002 is about your own membership\./);
   assert.deepStrictEqual(p.S.waitMoney.seen.map((x) => [x.no, !!x.done]), [['P-1002', false]]);
   // No signal: read again it says none were done; when that read fails too, the page does not guess, and the rows stay.
   for (const [down, words] of [[false, /^0 of 2 accepted before the connection was lost; 2 left\./], [true, /^0 of 2 accepted, and maybe more: the answer did not reach the page\./]]) {
