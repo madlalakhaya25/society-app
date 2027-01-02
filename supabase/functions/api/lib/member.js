@@ -253,7 +253,7 @@ export async function saveSlip(sid, bp, d, society, member, buddy = '', { payLin
   // 2.55.10: asked for, but the payment did not cover everything owed plus the help: said for the admin, in case the member asks.
   else if (want > 0) checks.push(`Help to finish for ${nosTxt} not counted: ${rand(amount)} is less than ${rand(owed.reduce((t, o) => t + o.amount, 0) + want)} (everything owed plus the ${rand(want)} help), so it is all the member's own payment`);
   // 2.62.0: money paid ahead only (nothing owed) is never "short" (rules.amountNote ahead).
-  const note = items.length ? rules.amountNote(rest - pot, due, { ahead: items.every((x) => /^ADV/.test(x)), keepRound: keep }) : '';
+  const note = items.length ? rules.amountNote(rest - pot, due, { ahead: items.every((x) => /^ADV/.test(x)), keepRound: keep, cash: rules.cashPaid({ method }) }) : '';
   if (note) checks.push(note);
   // 2.62.0: help counted and money is left over: it may be meant for another family (Early help can keep that part, earlyrules.js).
   if (give && a.credit >= 5) checks.push(`${rand(a.credit)} more is money paid ahead. If the member meant it for another family, a super admin can mark it as early help`);

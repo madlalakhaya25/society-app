@@ -4,7 +4,7 @@
 // date → save. The server says what is owed (adminOwed) and works the split out again when it saves and confirms.
 import { esc, R, fmtDate as fmtDay } from './format.js';
 import { loadingState, showFail } from './ui.js';
-import { planFor, defaultItems, planLines, quickAmounts, ROUND } from './plan.js';
+import { planFor, defaultItems, planLines, quickAmounts, cashPaid, ROUND } from './plan.js';
 import { keepsRound } from './money.js'; // 2.103.0: R5 over on a transfer is the member's own
 
 let seq = 0;
@@ -12,9 +12,9 @@ let seq = 0;
 const MARK = { ok: 'yes', part: 'wait', no: 'no', ahead: 'ahead', fund: 'fund' };
 const itemName = (it) => (it === 'REG' ? 'Joining fee' : 'Contribution ' + it);
 
-/** The plan lines as a list (the confirm card uses the same). */
-export function planHtml(plan, levy, closedIds) {
-  const lines = planLines(plan, levy, closedIds);
+/** The plan lines as a list (the confirm card uses the same). p: the payment's method and bank line, for the cash deposit fee. */
+export function planHtml(plan, levy, closedIds, p = null) {
+  const lines = planLines(plan, levy, closedIds, cashPaid(p));
   return lines.length ? `<ul class="plan il">${lines.map((l) => `<li class="pl-${l.kind} ${MARK[l.kind]}">${esc(l.text)}</li>`).join('')}</ul>` : '';
 }
 
@@ -151,9 +151,9 @@ export async function recordForm(box, { bp, askBp, fixed, shared, prefill, save,
     if (!(a > 0)) { out.innerHTML = diff; return; }
     const its = items();
     if (!its.length) { out.innerHTML = '<p class="msg err">Choose what it is for.</p>'; return; }
-    const plan = planFor(a, its, info.owed, soc(), { keepRound: keepsRound(fixed ? { from: fixed.line } : { method: q('m').value }) });
+    const how = fixed ? { from: fixed.line } : { method: q('m').value }, plan = planFor(a, its, info.owed, soc(), { keepRound: keepsRound(how) });
     const over = plan.credit > info.room + ROUND;
-    out.innerHTML = `${diff}${planHtml(plan, info.levy)}${over ? `<p class="muted">More than the usual limit: ${esc(info.bp)} can hold ${R(info.room)} more within 6 contributions ahead. The money is already paid, so the extra ${R(plan.credit - info.room)} is kept as their credit too.</p>` : ''}`;
+    out.innerHTML = `${diff}${planHtml(plan, info.levy, [], how)}${over ? `<p class="muted">More than the usual limit: ${esc(info.bp)} can hold ${R(info.room)} more within 6 contributions ahead. The money is already paid, so the extra ${R(plan.credit - info.room)} is kept as their credit too.</p>` : ''}`;
   };
 
   async function go() {

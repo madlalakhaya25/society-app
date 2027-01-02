@@ -26,8 +26,8 @@ import { payReasonText, payNext } from './payreasons.js';
 import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
 import { markMenu, sideBySide, onWidth, payParts, keepInView, dropFile } from './wide.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
-import { recordedFor } from './slipmatch.js';
-import { proofProblem, readAmount, askBig, payBigLine, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, newsShown, cameraPhoto, depositAsk, stopNews, waitBar, giftRows, payHelps, helpMoves, lessMoved, earlyGifts, earlyKept } from './memberux.js';
+import { recordedFor, CASH_DIFF } from './slipmatch.js'; // CASH_DIFF: the cash deposit fee
+import { proofProblem, readAmount, askBig, payBigLine, cashPay, helpButton, helpMatch, bigSplit, dateWords, rowDated, callPerson, firstEmpty, askOwnPhone, repStepOf, boostMineLine, newsShown, cameraPhoto, depositAsk, stopNews, waitBar, giftRows, payHelps, helpMoves, lessMoved, earlyGifts, earlyKept } from './memberux.js';
 // An amount for a sentence that already says "R{amount}": "1,500" (the same format as everywhere, rand in fmt.js).
 const num = (n) => rand(n).replace('R', '');
 
@@ -2039,9 +2039,9 @@ const helpGive = () => helpCounts(payAmount(), boostAdd(), OWED);
 const payPlanItems = () => { const rest = Math.round((payAmount() - helpGive()) * 100) / 100; return rest > 0.004 ? defaultItems(OWED, rest, SOC.levy) : []; };
 /**
  * Where the money goes, in plain lines in the member's language (the same rule the server uses, money.js): [kind, words, code].
- * 2.55.14: a contribution is "the late Mavis N.", with its number (L-0007) small and grey after the words (code), not in them.
+ * 2.55.14: a contribution is "the late Mavis N.", with its number (L-0007) small and grey after the words (code), not in them. how: the way of paying ticked (R5 or less over on a cash deposit is its fee, 2.127.0).
  */
-function payPlanLines(plan) {
+function payPlanLines(plan, how) {
   const took = plan.took || {}, out = [];
   // Contributions are named after the person who passed away: members know the deaths by name, not by L-number.
   const who = (it) => mask((OWED.find((o) => o.no === it) || {}).person || '');
@@ -2054,7 +2054,8 @@ function payPlanLines(plan) {
       : who(it) ? t('The late {name}: not paid yet, R{rest} still to pay', { name: who(it), rest: num(rest) }) : t('Contribution {id} is not paid yet: R{rest} still to pay', { id: it, rest: num(rest) })), it !== 'REG' && who(it) ? it : '']));
   const l = Number(SOC.levy || 0), c = Number(plan.credit || 0), n = l > 0 && c % l === 0 ? c / l : 0;
   if (c > 0) out.push(['ahead', n === 1 ? t('R{amount} kept for your next contribution', { amount: num(c) }) : n > 1 ? t('R{amount} kept for your next {n} contributions', { amount: num(c), n }) : t('R{amount} kept for later contributions', { amount: num(c) })]);
-  if (plan.roundup > 0) out.push(['fund', potAdd() && Math.abs(plan.roundup - 5) < 0.005 ? t('R5 for the boost pot') : t('R{amount} round-up kept by the fund', { amount: num(plan.roundup) })]);
+  if (plan.roundup > 0) out.push(['fund', potAdd() && Math.abs(plan.roundup - 5) < 0.005 ? t('R5 for the boost pot')
+    : how === 'Cash deposit' ? t('R{amount} cash deposit fee', { amount: num(plan.roundup) }) : t('R{amount} round-up kept by the fund', { amount: num(plan.roundup) })]);
   if (helpGive()) boostTicked().forEach((a) => out.push(['fund', t('R{amount} to help finish for the late {name}', { amount: num(a.amount), name: lateName(a.person) })]));
   return out;
 }
@@ -2090,7 +2091,7 @@ function payShow() {
   if (!its.length && !give) { show(''); return; }
   const plan = its.length && rest > 0 ? planFor(rest, its, OWED, { regFee: SOC.regFee, levy: SOC.levy }, { keepRound: potAdd() > 0 || keepsRound({ method: how }) }) : {};
   if (!how && !potAdd()) plan.roundup = 0; // where R5 over goes depends on how it was paid: said once that is chosen
-  show(`<ul class="plan il">${payPlanLines(plan).map(([k, x, id]) => `<li class="pl-${k} ${MARK[k]}">${esc(x)}${codeTag(id)}</li>`).join('')}</ul>`);
+  show(`<ul class="plan il">${payPlanLines(plan, how).map(([k, x, id]) => `<li class="pl-${k} ${MARK[k]}">${esc(x)}${codeTag(id)}</li>`).join('')}</ul>`);
 }
 /**
  * The way back (24 Dec 2026): "Pay R75 first" on Home, or "One contribution" on Pay: this payment is for the oldest contribution only.
@@ -2099,6 +2100,14 @@ function payShow() {
 let PAY_FIRST = false, PAY_ONE = 0;
 /** Pay is only for the help (2.55.12, boostpick.js helpOnly), as renderPay set it up for this visit. */
 let PAY_ONLY_HELP = () => false;
+/** Under the bank details, for cash only: what to pay with the cash deposit fee (2.127.0, cashPay), the reference and the slip. */
+function cashLine() {
+  if (!ME) return;
+  const help = boostAdd(), total = cashPay({ owed: OWED_TOTAL, help, pot: potAdd(), one: PAY_ONE, fee: CASH_DIFF }), bp = '\u0001';
+  // The BP number in bold and on one line ("BP-" and "0121" were split at 360 px).
+  $('pay-cash').innerHTML = esc(total ? t('Paying cash at a bank or ATM? Pay R{total}: R{amount} + the R{fee} cash deposit fee. Use {bp} as the reference and take a photo of the slip.', { total: num(total), amount: num(OWED_TOTAL + help), fee: num(CASH_DIFF), bp })
+    : t('Paying cash at a bank or ATM? Use {bp} as the reference and take a photo of the slip.', { bp })).replace(bp, `<b class="bpno">${esc(ME.bp)}</b>`);
+}
 /**
  * The top of Pay step 1: the amount big, said once, then what it is for (2.35.0). One thing: what and when, with no amount again;
  * several: each with its amount, in the order the money pays them (the server's rule), and (2.55.14) "was due …" on a row already
@@ -2107,6 +2116,7 @@ let PAY_ONLY_HELP = () => false;
  * Returns the big line's kind ('' for none).
  */
 function payTop() {
+  cashLine();
   const extra = boostAdd() + potAdd(), kind = payBigLine({ owed: OWED_TOTAL, extra, helpOnly: PAY_ONLY_HELP() });
   const tpl = kind === 'owe' ? t('You owe R{amount}') : kind === 'pay' ? t('Pay R{amount}') : t('Help R{amount}');
   $('pay-big').innerHTML = kind ? `<p class="big">${bigAmt(tpl, kind === 'owe' ? OWED_TOTAL : OWED_TOTAL + extra)}</p>` : '';
@@ -2178,8 +2188,6 @@ async function renderPay() {
     // 2.33.0: no "Already paid: joining fee" or "Waiting for an admin to check" notes: Your payments (below) shows each payment's step.
     const b = SOC.bank || {};
     $('pay-bank').innerHTML = `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('Type this as the reference when you pay, so we can find your payment on the bank statement.'))}</p></div>` + bankLines(b);
-    // The BP number in bold and on one line ("BP-" and "0121" were split at 360 px).
-    $('pay-cash').innerHTML = esc(t('Paying cash at a bank or ATM? Use {bp} as the reference and take a photo of the slip.', { bp: '\u0001' })).replace('\u0001', `<b class="bpno">${esc(ME.bp)}</b>`);
     $('pay-date').value = today(); $('pay-date').max = today(); $('pay-datebox').open = false; payDateSum();
     OWED_TOTAL = owedTotal;
     // 2.35.0: no "Total to pay" bar: the big "You owe R…" at the top of step 1 is the total, said once.

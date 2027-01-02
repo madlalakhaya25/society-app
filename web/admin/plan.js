@@ -4,11 +4,13 @@ import { R } from './format.js';
 import { allocate, ROUND, MAX_ADVANCE, advanceCount, defaultItems, planFor, quickSteps } from './money.js';
 const itemName = (it, closed) => (it === 'REG' ? 'Joining fee' : 'Contribution ' + it + (closed && closed.has(it) ? ' (closed, was owing)' : ''));
 
+/** Cash paid in at a bank or an ATM: the same as the server's rules.js cashPaid (a unit test compares them). */
+export const cashPaid = (p) => !!p && (p.method === 'Cash deposit' || /\b(?:cash|atm)\b/i.test(String(p.from || '')));
 /**
  * Plain lines for a plan: what is paid, what stays unpaid, what is kept as credit. kind: ok | part | no | ahead | fund.
- * closedIds: contributions known to be closed (for older payments saved before plan.closed existed).
+ * closedIds: contributions known to be closed (for older payments saved before plan.closed existed). cash: paid in cash at a bank or ATM (cashPaid).
  */
-export function planLines(plan, levy, closedIds = []) {
+export function planLines(plan, levy, closedIds = [], cash = false) {
   const lines = [], closed = new Set([...(plan.closed || []), ...closedIds]);
   const took = plan.took || {};
   (plan.paid || []).forEach((it) => lines.push({ kind: 'ok', text: `${R(took[it] ?? 0)}  ${itemName(it, closed)}` }));
@@ -24,7 +26,7 @@ export function planLines(plan, levy, closedIds = []) {
   // 2.62.0: one line for each family when a payment helps several (plan.helps { C-…: rands }); one family before (plan.boost).
   if (plan.helps && typeof plan.helps === 'object') Object.entries(plan.helps).filter(([, a]) => Number(a) > 0).forEach(([no, a]) => lines.push({ kind: 'ahead', text: `${R(a)}  to help finish for ${no} (the member's choice; it stays credit if that has closed)` }));
   else if (Number(plan.boost) > 0) lines.push({ kind: 'ahead', text: `${R(plan.boost)}  to help finish for a family (the member's choice; it stays credit if that has closed)` });
-  if (plan.roundup > 0) lines.push({ kind: 'fund', text: plan.pot ? `${R(plan.roundup)}  for the boost pot (the member's choice)` : `${R(plan.roundup)}  round-up kept by the fund (${R(ROUND)} or less)` });
+  if (plan.roundup > 0) lines.push({ kind: 'fund', text: plan.pot ? `${R(plan.roundup)}  for the boost pot (the member's choice)` : `${R(plan.roundup)}  ${cash ? 'cash deposit fee, kept by the society' : 'round-up kept by the fund'} (${R(ROUND)} or less)` });
   return lines;
 }
 

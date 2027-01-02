@@ -1169,4 +1169,6 @@ export default {
   "We do not know if it was sent. Please sign in again to check.": "Asazi ukuba kuthunyelwe na. Nceda ungene kwakhona ukuze ujonge.",
   // 2.127.0: no answer in time; the cash deposit fee; the reference beside what is owed. DRAFT for first-language review.
   "No answer came back, so we do not know if it was saved. Please look first before you do it again.": "Asifumananga mpendulo, ngoko asazi ukuba kugciniwe na. Nceda ujonge kuqala phambi kokuba uphinde ukwenze.",
+  "Paying cash at a bank or ATM? Pay R{total}: R{amount} + the R{fee} cash deposit fee. Use {bp} as the reference and take a photo of the slip.": "Uhlawula ngemali ebhankini okanye e-ATM? Hlawula i-R{total}: i-R{amount} + intlawulo yediphozithi eyi-R{fee}. Sebenzisa u-{bp} njengereferensi uze ufote isilipi.",
+  "R{amount} cash deposit fee": "R{amount} intlawulo yediphozithi",
 };
