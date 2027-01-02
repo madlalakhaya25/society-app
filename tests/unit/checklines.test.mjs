@@ -7,7 +7,7 @@ import assert from 'node:assert';
 import { yr } from './year.mjs';
 import { readFileSync } from 'node:fs';
 import { CHECKS } from '../../supabase/functions/api/lib/nightcheck.js';
-import { LINES, QUIET, LINE_OF, lineKey, VERDICT, NOTE, WHAT_TO_DO, MAX_SHOWN, checkLines, fineWords, fineList, itemOf, lineText, wordCount } from '../../web/admin/checklines.js';
+import { LINES, QUIET, LINE_OF, lineKey, VERDICT, NOTE, WHAT_TO_DO, MAX_SHOWN, checkLines, fineWords, fineList, itemOf, lineText, wordCount, lateCheck } from '../../web/admin/checklines.js';
 import { moneyLine, withLiveSides } from '../../web/admin/checklines.js';
 import { bankSub } from '../../web/admin/moneytab.js';
 import { allItems, placeOf, pageCounts } from '../../web/admin/aprows.js';
@@ -175,4 +175,34 @@ test('2.92.9 (the review of #364): the bank check says the buttons Approvals has
   assert.match(WHAT_TO_DO.bank, /one full admin taps Accept and a different full admin taps Confirm/);
   assert.match(WHAT_TO_DO.bank, /still waiting for a check, tap Yes/);
   assert.doesNotMatch(WHAT_TO_DO.bank, /Yes, seen in the bank/);
+});
+
+test('2.127.0: bank and app apart but explained is fine, with the amount; lines not saved say so', () => {
+  const c = night(), st = c.checks.find((x) => x.id === 'statement');
+  const words = (x) => { Object.assign(st, x); return fineList(checkLines(c)).find((t) => t.startsWith('Bank and ledger agree')); };
+  assert.strictEqual(words({ gap: 500, sides: { bankMore: 0, appMore: 0, explained: 500 } }), 'Bank and ledger agree');
+  assert.strictEqual(words({ gap: 29000, sides: { bankMore: 0, appMore: 0, explained: 29000 } }), 'Bank and ledger agree: each side is R50 or less, R290.00 is explained');
+  const red = night({ statement: { count: 1, gap: 33000, unsaved: true, sides: { bankMore: 4000, appMore: 0, explained: 29000 }, items: ['x'] } });
+  assert.strictEqual(checkLines(red).bad[0].verdict, 'Bank lines not all saved');
+});
+
+test('2.127.0: the nightly check is late after 36 hours, never before, and not when it has never run', () => {
+  const now = Date.parse('2026-12-23T12:00:00Z'), at = (h) => ({ at: new Date(now - h * 36e5).toISOString() });
+  assert.deepStrictEqual([0, 24, 36].map((h) => lateCheck(at(h), now)), ['', '', '']);
+  assert.deepStrictEqual([37, 50, 72].map((h) => lateCheck(at(h), now)), ['Last nightly check: 37 hours ago', 'Last nightly check: 2 days ago', 'Last nightly check: 3 days ago']);
+  assert.deepStrictEqual([lateCheck(null, now), lateCheck({}, now)], ['', '']);
+});
+
+test('2.127.0: To do shows a late check in red to full admins only, also when nothing failed; a check that could not be read says nothing', async () => {
+  const src = readFileSync(new URL('../../web/admin/nightcheck.js', import.meta.url), 'utf8').replace(/^import [^\n]*\n/gm, '').replace(/^export \{[^\n]*\n/gm, '');
+  const lib = new URL('../../web/admin/checklines.js', import.meta.url).href;
+  const page = await import(`data:text/javascript,${encodeURIComponent(`import { moneyLine, withLiveSides, lateCheck } from '${lib}';\nexport const T = { full: true }; export const S = {}; const full = () => T.full, esc = (x) => String(x), beadIcon = () => '', run = async () => ({}), toast = () => {};\n${src}`)}`);
+  const show = (check, more = {}) => { page.S.moneyCheck = { check, at: Date.now(), ...more }; return page.moneyLineHtml(); };
+  const old = { ...night(), at: new Date(Date.now() - 60 * 36e5).toISOString() };
+  assert.match(show(old), /data-go="fixmoney"[^]*Last nightly check: 2 days ago[^]*badge red/);
+  assert.strictEqual(show({ ...night(), at: new Date().toISOString() }), '');
+  assert.strictEqual((show({ ...night({ bank: { count: 2, cases: BANK } }), at: old.at }).match(/class="mcline"/g) || []).length, 2, 'what failed is still there as well');
+  assert.strictEqual(show(old, { failedToLoad: true }), '');
+  page.T.full = false;
+  assert.strictEqual(show(old), '');
 });

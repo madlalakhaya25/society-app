@@ -9,7 +9,7 @@ import { esc } from './format.js';
 import { S, full } from './state.js';
 import { run, toast } from './shell.js';
 import { beadIcon } from './beads.js';
-import { moneyLine, withLiveSides } from './checklines.js';
+import { moneyLine, withLiveSides, lateCheck } from './checklines.js';
 
 // 2.92.6: SERIOUS and moneyLine (pure) are in checklines.js, with the lines they are drawn from (tested there).
 export { SERIOUS, moneyLine } from './checklines.js';
@@ -50,9 +50,11 @@ export const shownCheck = (check) => withLiveSides(check, bankSides());
  */
 export function moneyLineHtml() {
   if (!full() || !S.moneyCheck || S.moneyCheck.failedToLoad) return '';
+  // 2.127.0: a check that stopped running says nothing by itself, so an old one is a red row of its own, like the backup's.
+  const late = lateCheck(S.moneyCheck.check), old = late ? `<button type="button" data-go="fixmoney" class="mcline"><span class="tic" aria-hidden="true">${beadIcon('bank')}</span><span class="tl">Nightly check<small>${esc(late)}. Tap Run it now, and tell the owner.</small></span><span class="badge red" aria-label="late">!</span></button>` : '';
   const l = moneyLine(shownCheck(S.moneyCheck.check));
-  if (!l.red) return '';
-  return `<button type="button" data-go="${l.go}"${l.tab ? ` data-tab="${esc(l.tab)}"` : ''} class="mcline"><span class="tic" aria-hidden="true">${beadIcon('bank')}</span><span class="tl">Checks<small>${esc(l.text)}</small></span><span class="badge ${l.serious ? 'red' : 'amber'}"${l.serious ? ` aria-label="${l.count}, serious"` : ''}>${l.count}</span></button>`;
+  if (!l.red) return old;
+  return `${old}<button type="button" data-go="${l.go}"${l.tab ? ` data-tab="${esc(l.tab)}"` : ''} class="mcline"><span class="tic" aria-hidden="true">${beadIcon('bank')}</span><span class="tl">Checks<small>${esc(l.text)}</small></span><span class="badge ${l.serious ? 'red' : 'amber'}"${l.serious ? ` aria-label="${l.count}, serious"` : ''}>${l.count}</span></button>`;
 }
 
 /**
