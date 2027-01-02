@@ -48,6 +48,14 @@ const [lookView, deathNoticeView, progressView, boostProgressView, thanksView, c
 bigWriting();
 
 /* ---------- sign-in ---------- */
+/**
+ * 2.127.0: the name chosen and the "This is my own phone" tick, kept after a good PIN sign-in, so only the PIN is asked next time. Never the PIN.
+ * Only for a phone ticked as the admin's own: on a shared phone the next admin could type their PIN under the name of the one before (wrong tries
+ * lock that admin's PIN), and the phone would show who used it last. So signing in with no tick forgets both, and the next time it is not ticked.
+ */
+const OWN_KEY = 'admin-own';
+function ownPhone(sid) { try { const k = JSON.parse(localStorage.getItem(OWN_KEY) || 'null'); return k && k.sid === sid && typeof k.name === 'string' ? k.name : ''; } catch { return ''; } }
+function keepOwn(sid, name, own) { try { if (own) localStorage.setItem(OWN_KEY, JSON.stringify({ sid, name })); else localStorage.removeItem(OWN_KEY); } catch { /* private window: asked again next time */ } }
 function loginView(msg) {
   clearPops(); // 2.96.0: signed out, so no message about a member stays on the screen
   S.nonav = true;
@@ -67,14 +75,18 @@ function loginView(msg) {
       <button class="btn alt gbtn" id="lgo" type="button"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>Sign in with Google</button>
     </div>
     <p class="lgnote"><svg class="ic" width="16" height="16" aria-hidden="true"><use href="#i-check"/></svg> Only society admins can use this page. Every action is recorded with your name. On a shared phone, sign out when you finish.</p></section>`);
+  const mine = ownPhone(S.sid);
+  $('ltrust').checked = !!mine;
   admin.names(S.sid).then((names) => {
     $('lname').innerHTML = '<option value="">Choose your name</option>' + names.map((n) => `<option>${esc(n)}</option>`).join('');
+    if (mine && names.includes(mine)) { $('lname').value = mine; $('lpin').focus(); } // a name that is gone from the list: nothing is chosen
   }, () => { $('lname').innerHTML = '<option value="">Could not load names. Use Google instead.</option>'; });
   const pinGo = async () => {
     $('lerr').textContent = '';
     if (!$('lname').value) { $('lerr').textContent = 'Choose your name.'; return; }
     busy(true, 'Signing in…');
-    try { await admin.signInWithPin(S.sid, $('lname').value, $('lpin').value, $('ltrust').checked); }
+    const sid = S.sid, name = $('lname').value, own = $('ltrust').checked; // read now: signing in draws the next page
+    try { await admin.signInWithPin(sid, name, $('lpin').value, own); keepOwn(sid, name, own); }
     catch (e) { $('lerr').textContent = e.message; $('lpin').value = ''; }
     finally { busy(false); }
   };
