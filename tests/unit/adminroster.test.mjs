@@ -33,6 +33,22 @@ test('find: words within a filter, at most 60, and no private fields', () => {
   assert.strictEqual(find(many, { q: 'same', all: true }, NOW).list.length, 70);
 });
 
+// 2.127.0: a person is looked up by first name and surname; the names in between, the order and an initial do not matter.
+test('find: first name and surname find someone with a middle name, either way round or with an initial', () => {
+  const list = [...LIST, e('BP-0008', 'Thandi Precious', 'Mokoena'), e('BP-0009', 'Thabo', 'Mokoena', { st: 'left' }), e('BP-0010', 'Thandi', 'Mokoenyane', { fam: 0 })];
+  const bps = (q, more) => find(list, { q, ...more }, NOW).list.map((x) => x.bp);
+  for (const q of ['Thandi Precious Mokoena', 'Mokoena Thandi', 'mokoena, thandi', 'Precious Mokoena']) assert.deepStrictEqual(bps(q), ['BP-0008'], q);
+  assert.deepStrictEqual(bps('Thandi Mokoen'), ['BP-0010', 'BP-0008'], 'the start of a name is enough; who needs something still comes first');
+  assert.deepStrictEqual(bps('T Mokoena'), ['BP-0008', 'BP-0009'], 'an initial fits both, and who left still comes last');
+  assert.deepStrictEqual(find(list, { q: 'T Mokoena' }, NOW).parts, [0, 1, 1]);
+  assert.deepStrictEqual(bps('Thandi Mokoena', { filter: 'nofam' }), [], 'the filter still holds');
+  assert.deepStrictEqual(bps('X Mokoena'), [], 'every word must fit');
+  assert.deepStrictEqual(bps('T M'), [], 'two initials are too little');
+  assert.deepStrictEqual(bps('precious mok'), ['BP-0008'], 'as it always was: letters as they stand');
+  assert.deepStrictEqual(bps('0820000008'), ['BP-0008']); assert.deepStrictEqual(bps('bp-0008'), ['BP-0008']);
+  for (const q of ['Thandi Mokoena', 'Mokoena Thandi']) assert.deepStrictEqual(quick(list, { q }).list.map((x) => x.bp), ['BP-0008'], `quick: ${q}`);
+});
+
 test('quick search: active members only, by number, name either way round, at most 8', () => {
   assert.deepStrictEqual(quick(LIST, { q: '3' }).list, [], 'one character is not enough');
   assert.deepStrictEqual(quick(LIST, { q: '04' }).list.map((x) => x.bp), ['BP-0004']);

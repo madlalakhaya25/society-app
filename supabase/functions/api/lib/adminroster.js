@@ -45,16 +45,26 @@ async function load(sid) {
 const text = (v, max = 100) => String(v == null ? '' : v).slice(0, max);
 
 /**
- * Find: the words typed (BP number, name, surname, or 4+ digits of a cellphone) within a filter. all: every match by BP number (Excel).
+ * The words typed match a member when every word starts one of the member's names, in any order: "Thandi Mokoena", "Mokoena Thandi", "T Mokoena" or a
+ * bank reference such as "Zikizela N". Two words or more, and one of them longer than an initial. One rule for Find (2.127.0) and the quick search.
+ */
+function byWords(raw) {
+  const words = raw.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  if (words.length < 2 || !words.some((w) => w.length > 2)) return () => false;
+  return (e) => { const names = `${e.n} ${e.s}`.toLowerCase().split(/[^a-z]+/).filter(Boolean); return words.every((w) => names.some((t) => t.startsWith(w))); };
+}
+
+/**
+ * Find: the words typed (BP number, names in any order, or 4+ digits of a cellphone) within a filter. all: every match by BP number (Excel).
  * 2.124.0: those who need something first, then all in order, then left, put in that order before the list is cut at 60, so nobody who needs
  * something is cut off behind someone who does not. parts: how many there are in each, only numbers.
  */
 export function find(list, { q, filter, all }, now = Date.now()) {
   if (filter && !FILTERS[filter]) throw new HttpsError('invalid-argument', 'Unknown filter.');
-  const s = text(q).trim().toLowerCase(), d = s.replace(/\D/g, ''), f = filter && FILTERS[filter];
+  const s = text(q).trim().toLowerCase(), d = s.replace(/\D/g, ''), f = filter && FILTERS[filter], named = byWords(s);
   if (s.length < 2 && !f && !all) return { total: 0, list: [] };
   const pool = f ? list.filter((e) => f(e, now)) : list;
-  const hits = s.length < 2 ? pool : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && String(e.c || '').includes(d)));
+  const hits = s.length < 2 ? pool : pool.filter((e) => `${e.bp} ${e.n} ${e.s}`.toLowerCase().includes(s) || (d.length >= 4 && String(e.c || '').includes(d)) || named(e));
   if (all) return { total: hits.length, list: hits.map(pub) };
   const parts = [0, 1, 2].map((n) => hits.filter((e) => partOf(e) === n));
   return { total: hits.length, parts: parts.map((p) => p.length), list: parts.flat().slice(0, MAX).map(pub) };
@@ -62,13 +72,10 @@ export function find(list, { q, filter, all }, now = Date.now()) {
 
 /** Record proofs: active members by BP number (also "252"), name or surname either way round, or 6+ digits of a cellphone. */
 export function quick(list, { q }) {
-  const raw = text(q).trim(), norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''), n = norm(raw), digits = raw.replace(/\D/g, '');
+  const raw = text(q).trim(), norm = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''), n = norm(raw), digits = raw.replace(/\D/g, ''), named = byWords(raw);
   if (n.length < 2) return { list: [] };
-  // A bank reference such as "X Zikizela" or "Zikizela N": every word starts one of the member's names (an initial is enough).
-  const words = raw.toLowerCase().split(/[^a-z]+/).filter(Boolean);
-  const byWords = (e) => words.length > 1 && words.some((w) => w.length > 2) && words.every((w) => `${e.n} ${e.s}`.toLowerCase().split(/[^a-z]+/).some((t) => t && t.startsWith(w)));
   const hits = list.filter((e) => e.st === 'active' && (norm(e.bp).includes(n) || (digits.length >= 2 && e.bp.endsWith(digits.padStart(4, '0').slice(-4)))
-    || norm(e.n + e.s).includes(n) || norm(e.s + e.n).includes(n) || (digits.length >= 6 && String(e.c || '').includes(digits)) || byWords(e)));
+    || norm(e.n + e.s).includes(n) || norm(e.s + e.n).includes(n) || (digits.length >= 6 && String(e.c || '').includes(digits)) || named(e)));
   return { list: hits.slice(0, QUICK).map(pub) };
 }
 
