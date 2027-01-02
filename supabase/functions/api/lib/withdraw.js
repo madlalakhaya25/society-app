@@ -20,6 +20,7 @@ import * as ledger from './ledger.js';
 import { withdrawBlock, WITHDRAW_MIN } from './claim.js';
 import { rand } from './fmt.js';
 import { waitingOf } from './admincalls.js';
+import { sameOf, whyWords } from './saywhy.js'; // 2.128.0
 
 const S = (sid) => `societies/${sid}`;
 const all = (sid, c, key) => ledger.allData(db().collection(`${S(sid)}/${c}`), key, c);
@@ -56,9 +57,9 @@ export function bankUndo(no, { deposits = [], ties = [], lines = [], batch = '',
   return { drop, reopen, untie, unsuggest };
 }
 
-/** Full admins: withdraw a payment they recorded. { no, why } -> { ok, freed } (how many bank lines are free again). */
+/** Full admins: withdraw a payment they recorded. { no, why, sameAs? (2.128.0: the money it is the same as, kept as sameMoney) } -> { ok, freed } (how many bank lines are free again). */
 export const adminWithdrawPayment = onCall(async (req) => {
-  const { sid, no, why } = req.data || {};
+  const { sid, no, why, sameAs } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   const reason = String(why || '').replace(/\s+/g, ' ').trim().slice(0, 160);
   if (reason.length < WITHDRAW_MIN) fail(`Say why you are withdrawing it, in at least ${WITHDRAW_MIN} letters (it is kept in the log).`);
@@ -67,6 +68,7 @@ export const adminWithdrawPayment = onCall(async (req) => {
   const p0 = (await pRef.get()).data();
   const first = withdrawBlock(admin.email, p0);
   if (first) fail(first);
+  const same = await sameOf(sid, p0, sameAs);
   let plan = null;
   await withMember(sid, p0.bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
@@ -93,11 +95,11 @@ export const adminWithdrawPayment = onCall(async (req) => {
     for (const k of plan.untie) tx.delete(tieRef(sid, k));
     for (const k of plan.unsuggest) tx.update(lineRef(sid, k), { suggest: null });
     tx.update(pRef, {
-      status: 'withdrawn', checking: null,
+      status: 'withdrawn', checking: null, ...(same ? { sameMoney: same } : {}),
       withdrawn: { by: admin.name, byEmail: admin.email, at, why: reason, ...(keep.deposits.length ? { deposits: keep.deposits } : {}), ...(keep.ties.length ? { ties: keep.ties } : {}), ...(plan.unsuggest.length ? { unsuggested: plan.unsuggest } : {}) },
     });
     const freed = plan.drop.length + plan.reopen.length + plan.untie.length;
-    log(sid, admin, 'Payment withdrawn', `${no} ${p.bp} ${rand(p.amount)}, recorded by ${p.recordedVia ? `Claude for ${admin.name}` : admin.name}: ${reason}${freed ? ` · its bank ${freed === 1 ? 'line is' : 'lines are'} free again` : ''}`, tx);
+    log(sid, admin, 'Payment withdrawn', `${no} ${p.bp} ${rand(p.amount)}, recorded by ${p.recordedVia ? `Claude for ${admin.name}` : admin.name}: ${whyWords(same, reason)}${freed ? ` · its bank ${freed === 1 ? 'line is' : 'lines are'} free again` : ''}`, tx);
   });
   return { ok: true, freed: plan.drop.length + plan.reopen.length + plan.untie.length };
 });

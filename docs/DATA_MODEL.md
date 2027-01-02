@@ -29,6 +29,10 @@ societies/{sid}                      Society profile and settings (name, cap, fe
   payments/{paymentNo}               Proof-of-payment uploads and cash entries, with the check/confirm trail
                                      memberWhy (2.55.6): why it was not accepted or was undone, as the member reads it (a key of lib/payreasons.js,
                                      or ''). undoneReason and every other note are for the admins; members read only MEMBER_PAY_FIELDS (lib/reads.js)
+                                     2.128.0, for the admins only (lib/saywhy.js): rejectNote, what the admin typed when rejecting; sameMoney, which
+                                     money it is the same as (a payment number, or 'hand': money added by hand; an undone one has undonePair for a
+                                     number); whyAdded { by, byEmail, at }, who gave the reason afterwards (adminPaymentWhy). null once checked again.
+                                     They only say something: nothing counts or ties money by them
   calls/{callId}                     Contribution calls (one per death), who has paid. main: true when the main member died (none on older ones). collected, contributors (also on requests/{requestNo} and each of its
                                      parts): a snapshot from when the family was last paid, not today's total: late contributions come after it. For
                                      what was collected so far, count the members whose calls hold this callId, times amount

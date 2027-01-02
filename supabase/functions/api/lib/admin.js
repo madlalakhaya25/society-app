@@ -58,6 +58,7 @@ export * from './adminreverse.js'; // 2.104.0
 export { adminOtherUndo } from './adminotherundo.js';
 export { adminRejectPayments } from './adminrejectmany.js'; // 2.91.1, reject several payments to check, each as the single Reject // 2.91.1, undo confirmed other money (a second admin approves)
 export * from './adminhistory.js';
+export { adminPaymentWhy } from './saywhy.js'; // 2.128.0, why a payment was rejected, said afterwards
 export * from './withdraw.js'; // 2.82.0, an admin withdraws a payment they recorded
 export { adminLinkSlip } from './adminlinkslip.js'; // 2.102.0, a slip linked to the payment already recorded from the bank
 export * from './adminproposals.js'; // 2.84.0, Claude proposes, two admins approve

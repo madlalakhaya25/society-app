@@ -26,6 +26,7 @@ import { asideBlock } from './adminolddeposits.js'; // 2.92.8: never set aside a
 import { rand } from './fmt.js'; // amounts as on every page ("R1,500")
 import { topUpInTx, topUpPre } from './admintopup.js'; // 2.83.0: a top-up of a confirmed payment (topup.js)
 import { sameMoneyAs } from './undoneline.js';
+import { sameOf, readNote, whyWords } from './saywhy.js'; // 2.128.0: why it was rejected, kept on the payment for the admins
 import { proposalTopUpCtx, proposalTopUpDecided } from './adminproposals.js'; // 2.84.0: a top-up Claude proposed
 import { isAlone, aloneMark, ALONE_WORDS } from './alone.js'; // 2.89.0: a super admin confirms alone while the setting is on
 import { confirmByBlock } from './confirmby.js'; // 2.103.0: for now only a super admin confirms payments
@@ -36,9 +37,9 @@ import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a sup
 
 /**
  * Confirm or reject a proof of payment. Cash recorded by an admin must be confirmed by a different admin. note (2.22.3, optional,
- * rejecting only): why, for example "Same money as P-0431" from To do > Possible doubles. Kept in the activity log only (admins),
- * never on the payment, which the member can read. memberWhy (2.55.6, rejecting only): the reason the member reads, chosen from
- * payreasons.js and kept on the payment; none from a page not yet updated: the member reads "Please speak to an admin". superWhy (2.46.0): a super admin confirms a payment that both admins at work are
+ * rejecting only): why, for example "Same money as P-0431" from To do > Possible doubles. Kept in the activity log and, since 2.128.0,
+ * on the payment for the admins (rejectNote, saywhy.js): never sent to the member. sameAs (2.128.0, with "Counted twice"): the money it
+ * is the same as. memberWhy (2.55.6, rejecting only): the reason the member reads, chosen from payreasons.js and kept on the payment; none from a page not yet updated: the member reads "Please speak to an admin". superWhy (2.46.0): a super admin confirms a payment that both admins at work are
  * stopped from confirming (rules.stuckWith), with the reason, kept in the activity log. amountWhy (2.48.0): why the amount is right
  * although the slip or its bank line shows another one (rules.amountStop); kept in the activity log only. override (2.85.2, the owner's
  * decision of 25 Dec 2026): { why, own }: a super admin confirms a top-up Claude suggested for them, held responsible (proposals.js
@@ -64,13 +65,13 @@ async function decidedAlready(read, sid, admin, p, { decision, memberWhy, sawAmo
 const ALREADY = Object.freeze({ ok: true, already: true, thanks: null });
 
 export const adminDecidePayment = onCall(async (req) => {
-  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override, lineKey, noLineWhy, sawAmount } = req.data || {};
+  const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override, lineKey, noLineWhy, sawAmount, sameAs } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
   if (!['confirmed', 'rejected'].includes(decision)) fail('Choose Confirm or Reject.');
   // 2.103.0: "Who confirms payments" (confirmby.js). Every confirm of a payment to check, and of a top-up, comes through here.
   if (decision === 'confirmed') { const only = confirmByBlock(society, admin); if (only) fail(only); }
   if (memberWhy && !isPayReason(memberWhy)) fail('Choose the reason the member reads from the list.');
-  const why = decision === 'rejected' ? String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+  const typed = decision === 'rejected' ? String(note || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
   const sWhy = decision === 'confirmed' ? String(superWhy || '').replace(/\s+/g, ' ').trim().slice(0, 160) : '';
   if (sWhy && !admin.super) fail('Only a super admin can confirm a payment this way.');
   if (superWhy != null && decision === 'confirmed' && sWhy.length < 10) fail('Say why, in at least 10 letters (it is kept in the log).');
@@ -94,7 +95,10 @@ export const adminDecidePayment = onCall(async (req) => {
   // The bank line it was recorded from (2.48.0): its amount is compared, and a rejected copy leaves a note on it of whose money it is.
   const lines = (await db().collection(`societies/${sid}/deposits`).where('payNo', '==', String(no)).limit(20).get()).docs.filter((d) => d.data().status === 'assigned');
   const lineAmount = lines.length ? Math.round(lines.reduce((t, d) => t + Number(d.data().amount || 0), 0) * 100) / 100 : null;
-  const copyOf = decision === 'rejected' ? (why.match(/^Same money as (P-\d{4,6})\b/i) || [])[1] || '' : '';
+  // 2.128.0: which money it is the same as: what the admin gave with "Counted twice", or the note that says it (Possible Doubles).
+  const said = readNote(typed), same = (decision === 'rejected' && memberWhy === 'double' && await sameOf(sid, p0.data(), sameAs)) || said.same;
+  const rejectNote = same === said.same ? said.note : typed, why = same === said.same ? typed : whyWords(same, typed);
+  const copyOf = /^P-/.test(same) ? same : (typed.match(/^Same money as (P-\d{4,6})\b/i) || [])[1] || '';
   // 2.55.0: the help to finish this payment gives to (boost.js), read before the transaction (what that death collected). 2.62.0: one
   // for each family it helps.
   const helpCtx = decision === 'confirmed' ? await giftContexts(sid, society, p0.data()) : [];
@@ -160,7 +164,8 @@ export const adminDecidePayment = onCall(async (req) => {
     const own = await lineInTx(tx, sid, p, bank, noLineWhy);
     if (own.stop) fail(own.stop);
     if (copyOf) for (const d of lines) tx.update(db().doc(d.ref.path), { sameAs: copyOf.toUpperCase() });
-    const upd = { status: decision, memberWhy: decision === 'rejected' ? memberWhy || '' : '', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp() };
+    const upd = { status: decision, memberWhy: decision === 'rejected' ? memberWhy || '' : '', decidedBy: admin.name, decidedByEmail: admin.email, decidedAt: FieldValue.serverTimestamp(),
+      ...(rejectNote ? { rejectNote } : {}), ...(same ? { sameMoney: same } : {}) };
     if (decision === 'confirmed') {
       // 2.83.0: a top-up counts from when it is confirmed, never earlier (the owner: never back-dated for holds or paying on time). The
       // time it reached the app becomes now, so every hold rule reads that; when it was asked for stays as askedAt.

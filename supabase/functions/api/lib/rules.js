@@ -864,7 +864,7 @@ function reopenUndone(p, admin, why, at = new Date(), { atOnce = false } = {}) {
   const say = atOnce ? `Undone and sent back to check by ${admin.name}: ${why}. Its money counts again only when a different admin confirms it. ${admin.name} cannot confirm it.`
     : `Re-opened by ${admin.name} after ${p.undoneBy || 'an admin'} undid it${p.undoneReason ? ` (${p.undoneReason})` : ''}: ${why}. Its money counts again only when a different admin confirms it. ${admin.name} cannot confirm it.`;
   return { update: {
-    status: 'to-check', decidedBy: null, decidedByEmail: null, decidedAt: null, applied: null, round: round + 1, ...(p.reversed ? { reversed: null } : {}),
+    status: 'to-check', decidedBy: null, decidedByEmail: null, decidedAt: null, applied: null, round: round + 1, ...(p.reversed ? { reversed: null } : {}), ...(p.sameMoney ? { sameMoney: null } : {}), // 2.128.0: saywhy.js
     earlier: (Array.isArray(p.earlier) ? p.earlier : []).concat([ended]),
     reopened: { by: admin.name, byEmail: admin.email, at, reason: why, was: 'undone', wasDecidedBy: p.decidedBy || '', wasDecidedAt: p.decidedAt || null },
     fixes, checks: [p.checks || '', say].filter(Boolean).join('; '),

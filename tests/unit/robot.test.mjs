@@ -84,6 +84,7 @@ const FORBIDDEN = [
   'adminUndoRobotCopies', 'adminRobotUndoDismiss',
   // 2.91.1: never asks to undo other money, never rejects several payments
   'adminOtherUndo', 'adminRejectPayments',
+  'adminPaymentWhy', // 2.128.0: why a payment was rejected is a person's answer
   // 2.40.0: it may suggest bank line repairs, never check, ask, drop or approve them, and never open a file by itself
   'adminBankRepair', 'adminBankRepairDrop', 'adminFixDecide',
   'adminOldDepositLink', 'adminOtherAdd', 'adminSaveProofFacts', 'adminSetPayMethod', 'adminDoubleKeep', 'adminDoubleProof', 'adminCloseCall',

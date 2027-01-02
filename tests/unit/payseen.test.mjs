@@ -567,3 +567,31 @@ test('15. (2.126.1) the messages with "Show the New List" go when the list is dr
   // Nothing typed: what was refused is said, and the new list is drawn under it. That message has no such button and stays.
   await typedAt('requests', { requests: [A] }, ''); T.toasts = []; S.todo = { ...S.todo, requests: [B] }; assert.strictEqual(todo.listMoved('req', '0'), true); assert.ok(T.toasts.length === 1 && !T.toasts[0][2].dropped);
 });
+
+/* ---------- 2.128.0: "Same money as which payment?" in the Reject, Withdraw and Undo boxes ---------- */
+test('2.128.0: asked only with "Counted twice" or when withdrawing, optional, and sent with the decision', async () => {
+  const pick = (v) => { $('ask-w').value = v; $('ask-w').onchange(); }, hidden = () => $('ask-sm').classList.contains('hide');
+  const ask = (...a) => { let got = 'open'; items.askReject(...a).then((v) => { got = v; }); return async () => { $('ask-ok').click(); await wait(2); return got; }; };
+  await page([P('P-0001'), P('P-0002', 75, { recordedBy: ME, source: 'statement' })]);
+  let ok = ask('P-0001'); assert.ok(hidden()); pick('bank'); assert.ok(hidden()); pick('double'); assert.ok(!hidden());
+  $('ask-sn').value = 'the other one'; assert.strictEqual(await ok(), 'open'); assert.match($('ask-e').textContent, /Type a payment number, for example P-0101/);
+  $('ask-sn').value = '101'; assert.deepStrictEqual(await ok(), { memberWhy: 'double', sameAs: 'P-0101' });
+  // Filled in, then another reason: it is not sent.
+  ok = ask('P-0001'); pick('double'); $('ask-sh').checked = true; $('ask-sh').onchange(); assert.ok($('ask-sn').disabled); pick('slip'); assert.deepStrictEqual(await ok(), { memberWhy: 'slip' });
+  ok = ask('P-0001'); pick('double'); assert.deepStrictEqual(await ok(), { memberWhy: 'double' }, 'optional');
+  // Possible Doubles: the note names the other payment already.
+  ok = ask('P-0001', { note: 'Same money as P-0009', key: 'double' }); pick('double'); assert.ok(hidden()); assert.deepStrictEqual(await ok(), { memberWhy: 'double', note: 'Same money as P-0009' });
+  // My own recording, withdrawn.
+  ok = ask('P-0002'); const mine = one('input[value="mine"]'); one('input[value="reject"]').checked = false; mine.checked = true;
+  const box = $('ask'), q = box.querySelector.bind(box); box.querySelector = (s) => (s === 'input[name="ask-how"]:checked' ? [...box.querySelectorAll('input[name="ask-how"]')].find((r) => r.checked) : q(s));
+  mine.onchange(); assert.ok(!hidden()); $('ask-m').value = 'Recorded by mistake'; $('ask-sh').checked = true;
+  assert.deepStrictEqual(await ok(), { withdraw: 'Recorded by mistake', sameAs: 'hand' });
+  // Afterwards ("Add Why"): no way to withdraw, also while an old list still has it waiting.
+  ok = ask('P-0002', { later: true }); assert.ok(!one('input[value="mine"]')); assert.match($('ask-t').textContent, /Why was P-0002 rejected\?/); pick('double'); $('ask-sh').checked = true;
+  assert.deepStrictEqual(await ok(), { memberWhy: 'double', sameAs: 'hand' });
+  // Undo: with no pair only, and not with "Undo and check it again".
+  const undo = (o) => { let got = 'open'; items.askUndo('P-0001', { bp: 'BP-0042', amount: 75, took: 0, credit: 0 }, { reason: 'Typed', ...o }).then((v) => { got = v; }); $('ask-f').files = []; return async (id) => { $(id).click(); await wait(2); return got; }; };
+  let go = undo(); pick('double'); assert.ok(!hidden()); $('ask-sn').value = 'P-0009'; assert.strictEqual((await go('ask-ok')).sameAs, 'P-0009');
+  go = undo(); pick('double'); $('ask-sn').value = 'P-0009'; assert.ok(!('sameAs' in await go('ask-re')));
+  go = undo({ pair: 'P-0009' }); pick('double'); assert.ok(hidden()); assert.ok(!('sameAs' in await go('ask-ok')));
+});

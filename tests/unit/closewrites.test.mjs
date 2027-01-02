@@ -38,6 +38,7 @@ const WRITERS = {
   'early.js': ['markRun', 'backRun'], 'linkslip.js': ['linkFromMember'], 'member.js': ['saveSlip'], 'migrate.js': ['archiveFor', 'retryLeft'],
   'money.js': ['adminMarkSeen', 'decideMark', 'adminSettleLines', 'adminOtherAdd', 'adminOtherDecide', 'adminLedgerBackfill'], 'payout.js': ['adminPayoutPaid'], 'refunds.js': ['adminRefundPaid'],
   'withdraw.js': ['adminWithdrawPayment'],
+  'saywhy.js': ['adminPaymentWhy'], // why a payment was rejected: words only, nothing the lock looks at
 };
 /** Saves the reader of the code cannot follow, looked at by a person: none of them is one of these records (members, calls, requests, settings, admins, …). */
 const OTHERS = {
