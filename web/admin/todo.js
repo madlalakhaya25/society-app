@@ -525,7 +525,7 @@ export function approvalParts() {
  * the last FINISHED_MAX, to look back on. A failed read only leaves the two groups out.
  */
 const FINISHED_MAX = 30;
-async function loadFinished() {
+export async function loadFinished() {
   const q = query(collection(db, sp() + '/requests'), where('status', 'in', ['paid', 'rejected']), orderBy('receivedAt', 'desc'), limit(FINISHED_MAX));
   S.reqDone = await getDocs(q).then((r) => r.docs.map((d) => d.data()), () => S.reqDone || []);
 }

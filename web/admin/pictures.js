@@ -25,7 +25,7 @@ export function deathNoticeView(x) {
   const data = () => ({ society: S.soc.name || SOCIETY_NAME, motto: MOTTO(), person: $('dn-p').value.trim(), born: $('dn-b').value, died: $('dn-d').value, member: $('dn-m').value.trim(), main: isMain(), families: $('dn-f').value.trim() });
   const box = pictureBox(() => 'Death notice ' + $('dn-p').value.trim(), () => deathNotice(data()));
   const main0 = x.role === 'Main member';
-  view(`<section>${S.tab === 'topay' ? back('topay', 'Families to pay') : back('todo', 'Support requests', 'requests')}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
+  view(`<section>${back('topay', 'Families to pay')}<h1>Death notice picture</h1><p class="muted">Check the details, then share the picture with the members' group. Nothing here is saved.</p>
     <div class="card"><fieldset class="plain"><legend>Who passed away?</legend>
       <label class="check"><input type="radio" name="dn-w" id="dn-w1" ${main0 ? '' : 'checked'}><span>Someone on the member's family list</span></label>
       <label class="check"><input type="radio" name="dn-w" id="dn-w2" ${main0 ? 'checked' : ''}><span>The member</span></label></fieldset>

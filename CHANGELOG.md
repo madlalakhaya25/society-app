@@ -2,6 +2,16 @@
 
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: Semantic Versioning.
 
+## [2.127.1] - 2027-01-02
+
+For admins only (asked for by the owner). No rule changes, and there are no new words for members.
+
+### Changed
+- **The death certificate is the first thing on an opened death request.** "View death certificate" is right under the name, on every request. Before, on an approved one it was inside "Request details", which is closed.
+  The certificates that were replaced are under it. Opening one is written in the activity log, as before.
+- **"Make a death notice picture" is beside it** once the request is approved, also while it waits its turn. Before, it came after the payment of the family. A paid request has it too, for the last 30 finished ones on Families to pay.
+- Who sees them is the same: every admin the certificate, full admins the picture.
+
 ## [2.127.0] - 2027-01-02
 
 Seven small fixes after a review (approved by the owner). No rule about money changes: nobody owes, pays or is credited anything else than before.

@@ -12,7 +12,7 @@ import { bandSvg } from './beads.js';
 import { S, $, sp, full, superAdmin } from './state.js';
 import { societyView } from './super.js';
 import { view, busy, run, loadTodo, toast, stillHere, samsungNet, chromeLink, twoStep, pageCheck, readFailed } from './shell.js';
-import { todoView, toPayView, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, doUndo, flushUndo, updateTitle, payShow, payChanged, listMoved } from './todo.js';
+import { todoView, toPayView, reopenRequests, phoneClaim, selPay, decidePay, decideApp, rejectedSeen, openFold, openPay, loadFinished, doUndo, flushUndo, updateTitle, payShow, payChanged, listMoved } from './todo.js';
 import { copiesGo, copyDismiss } from './copies.js';
 import { seenDecide } from './nightcheck.js';
 import { payNow, payAsSeen, payGone, openFile, decideCredit, decideCell, decideFix, sendCode, dismissCode, zoomToggle, closeLightbox, dblUndo, dblReject, dblKeep, dblLink, dblProof, takeOver, superConfirm, bossConfirm, payoutAct, readProofFor, askSure, fileForUpload, nameHoldAct, phonedDone, phoneCall, familyWa, openReplace, replaceCert, robotAsk, loadHist, payKind, askClaude } from './todoitems.js';
@@ -333,15 +333,17 @@ function openEntry(st) {
   if (st.v === 'close') return closeCallView((st.a || [])[0]);
   return navTo(st.v || 'todo', st.tab, st.a || []);
 }
+/** The request of a death notice picture, by its number: an open one, or a paid one (2.127.1: those are read apart, todo.js loadFinished). */
+const noticeOf = (no) => ((S.todo && S.todo.requests) || []).find((r) => r.no === no) || (S.reqDone || []).find((r) => r.no === no && r.status === 'paid');
 /** A picture to share, by its kind and number (2.95.1: before, coming back to one drew nothing). What it needs may have to be read first. */
 async function pictureOf([kind, id, got]) {
   if (kind === 'prog') return progressView(id, Number(got) || 0);
   if (kind === 'thanks') return thanksView(id);
   if (kind === 'bprog') return boostProgressView(id);
-  const here = stillHere(), find = () => ((S.todo && S.todo.requests) || []).find((r) => r.no === id);
-  if (!find()) await loadTodo().catch(() => {});
+  const here = stillHere();
+  if (!noticeOf(id)) await Promise.all([loadTodo().catch(() => {}), loadFinished()]);
   if (!here()) return undefined;
-  return find() ? deathNoticeView(find()) : stepBack('todo', 'requests');
+  return noticeOf(id) ? deathNoticeView(noticeOf(id)) : stepBack('topay');
 }
 window.addEventListener('popstate', (e) => {
   if (!S.me || !signedInAs) return;
@@ -367,7 +369,7 @@ function openForTopUp(t) {
 
 /* ---------- one click handler for the whole site ---------- */
 /** The buttons of To do's lists that go by the item's place in its list: none of them does anything once the list moved (todo.js listMoved). */
-const PLACES = ['app', 'codesend', 'codeno', 'notice', 'pp', 'pap', 'ppd', 'pcallrec', 'pstop', 'pfinish', 'pfinal', 'bletter', 'pbank', 'ppot', 'pboost', 'pback', 'reqrj', 'reqgo', 'req',
+const PLACES = ['app', 'codesend', 'codeno', 'pp', 'pap', 'ppd', 'pcallrec', 'pstop', 'pfinish', 'pfinal', 'bletter', 'pbank', 'ppot', 'pboost', 'pback', 'reqrj', 'reqgo', 'req',
   'nhreject', 'nhconfirm', 'nhmisread', 'nhdisagree', 'fcall', 'phoned', 'fwa', 'rcopen', 'rcsave', 'notsame', 'merge'];
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button,a'); if (!t) return;
@@ -433,7 +435,7 @@ document.addEventListener('click', (ev) => {
   if (d.histgo != null) { const h = $('ph' + d.histgo); if (h && h.scrollIntoView) h.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
   if (d.paykind != null) return payKind(payAt(t)[0], d.m, t); // 2.75.0: cash deposit or EFT
   if (d.readproof != null) { const no = payAt(t)[0]; phoneClaim(payNow(no)); return readProofFor(no, t); }
-  if (d.notice != null) { const x = S.todo.requests[Number(d.notice)]; if (x) { pushNav({ v: 'picture', a: ['notice', x.no] }); deathNoticeView(x); } return; }
+  if (d.notice != null) { const x = noticeOf(d.notice); if (x) { pushNav({ v: 'picture', a: ['notice', x.no] }); deathNoticeView(x); } return; }
   if (d.prog) { pushNav({ v: 'picture', a: ['prog', d.prog, Number(d.got) || 0] }); return progressView(d.prog, Number(d.got) || 0); }
   if (d.bprog) { pushNav({ v: 'picture', a: ['bprog', d.bprog] }); return boostProgressView(d.bprog); } // 2.61.0: Help to finish progress, on the request
   if (d.thanks) { pushNav({ v: 'picture', a: ['thanks', d.thanks] }); return thanksView(d.thanks); }
