@@ -218,7 +218,6 @@ export default {
   "Account no.": "Nomore ya akhaonte",
   "Branch code": "Khoutu ya lekala",
   "Copy the reference": "Kopolola tshupo",
-  "Copy {what}": "Kopolola {what}",
   "Main member": "Leloko le legolo",
   "Dependant": "Yo o tshegediwang",
   // 2.19.0 (DRAFT for first-language review): before "Next of kin · {rel}", so the longer pattern is matched first.
@@ -355,8 +354,6 @@ export default {
   "Your payment reference": "Referense ya gago ya tuelo",
   "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Kwala se jaaka referense fa o duela, gore re bone tuelo ya gago mo setatamenteng sa banka.",
   // 2.70.0: Home's card about the BP number as the bank reference (draft, for first-language review).
-  "Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.": "Tsweetswee dirisa {bp} jaaka referense fa o duela. Go re thusa go bona tuelo ya gago mo bankeng ka bonako.",
-  "Got it": "Ke tlhaloganye",
   "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Tuelo {no} (R{amount}) e fitlhile mme e a tlhatlhobiwa. Ga o tlhoke go e romela gape.",
   "Thank you! Payment {no} (R{amount}) is confirmed.": "Re a leboga! Tuelo {no} (R{amount}) e netefaditswe.",
   "Colours": "Mebala",
@@ -1171,4 +1168,5 @@ export default {
   "No answer came back, so we do not know if it was saved. Please look first before you do it again.": "Ga re a bona karabo, ka jalo ga re itse gore a e bolokilwe. Tsweetswee leba pele o e dira gape.",
   "Paying cash at a bank or ATM? Pay R{total}: R{amount} + the R{fee} cash deposit fee. Use {bp} as the reference and take a photo of the slip.": "A o duela ka madi kwa bankeng kgotsa ATM? Duela R{total}: R{amount} + tuelo ya depositi ya R{fee}. Dirisa {bp} jaaka referense mme o tseye senepe sa slip.",
   "R{amount} cash deposit fee": "R{amount} tuelo ya depositi ya madi",
+  "In your bank app, change the saved reference for our account to this number.": "Mo app ya gago ya banka, fetola referense e e bolokilweng ya akhaonte ya rona gore e nne nomoro e.",
 };

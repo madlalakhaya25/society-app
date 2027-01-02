@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Khaya Madlala. All rights reserved.
 // 2.70.0: the BP number as the bank reference (the rules are in reftip.js). Both calls only read.
-//   memberRefTip   the signed-in member: show Home's "Please use BP-0123 as the reference" card or not ({ show, bp, no }). Worked out
+//   memberRefTip   asked only by member pages from before 2.127.0 (Home now shows the number in the card that says what is owed): show Home's "Please use BP-0123 as the reference" card or not ({ show, bp, no }). Worked out
 //                  here from the member's own bank lines; the member never receives a line's words, a payer's name or an account.
 //   adminRefTips   full admins (Money > Reference reminders): who to remind, with counts for the last 3 months, and the share of
 //                  bank lines with a BP number this month and last month.

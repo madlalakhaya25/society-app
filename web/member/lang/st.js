@@ -218,7 +218,6 @@ export default {
   "Account no.": "Nomoro ea akhaonto",
   "Branch code": "Khoutu ea lekala",
   "Copy the reference": "Kopitsa tšupiso",
-  "Copy {what}": "Kopitsa {what}",
   "Main member": "Setho se ka sehloohong",
   "Dependant": "Motho ea tšehetsoang",
   // 2.19.0 (DRAFT for first-language review): before "Next of kin · {rel}", so the longer pattern is matched first.
@@ -355,8 +354,6 @@ export default {
   "Your payment reference": "Referense ya hao ya tefo",
   "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Ngola sena e le referense ha o lefa, e le hore re fumane tefo ya hao setatementeng sa banka.",
   // 2.70.0: Home's card about the BP number as the bank reference (draft, for first-language review).
-  "Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.": "Ka kopo sebedisa {bp} e le referense ha o lefa. E re thusa ho fumana tefo ya hao bankeng hang-hang.",
-  "Got it": "Ke utlwisisitse",
   "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Tefo {no} (R{amount}) e fihlile mme e a hlahlojwa. Ha o hloke ho e romela hape.",
   "Thank you! Payment {no} (R{amount}) is confirmed.": "Re a leboha! Tefo {no} (R{amount}) e netefaditswe.",
   "Colours": "Mebala",
@@ -1171,4 +1168,5 @@ export default {
   "No answer came back, so we do not know if it was saved. Please look first before you do it again.": "Ha rea fumana karabo, kahoo ha re tsebe hore na e bolokiloe. Ka kopo sheba pele u e etsa hape.",
   "Paying cash at a bank or ATM? Pay R{total}: R{amount} + the R{fee} cash deposit fee. Use {bp} as the reference and take a photo of the slip.": "Na u patala ka chelete bankeng kapa ATM? Patala R{total}: R{amount} + tefo ea depositi ea R{fee}. Sebelisa {bp} e le referense 'me u nke senepe sa slip.",
   "R{amount} cash deposit fee": "R{amount} tefo ea depositi ea chelete",
+  "In your bank app, change the saved reference for our account to this number.": "Ho app ya hao ya banka, fetola referense e bolokilweng ya akhaonto ya rona hore e be nomoro ena.",
 };

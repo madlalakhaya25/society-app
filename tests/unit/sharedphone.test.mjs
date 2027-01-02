@@ -114,8 +114,8 @@ test('Your payments: a list still being read is not drawn for the next member', 
 test('everything read for a member goes when the sign-in ends or another member signs in; a refresh of their own record keeps it', async () => {
   const src = cut('forgetMember') + cut('forgetForms'), empty = (v) => !v || (typeof v === 'function') || (Array.isArray(v) ? !v.length : typeof v === 'object' && Object.values(v).every((x) => !x || (Array.isArray(x) && !x.length)));
   for (const name of THEIRS) assert.match(src, new RegExp(`\\b${name}\\b`), name);
-  const fill = (p) => { for (const n of THEIRS) if (!['WHOSE', 'ME', 'MELOAD'].includes(n)) p[n] = ['theirs']; p.$('acct').innerHTML = p.$('homeref').innerHTML = 'theirs'; p.$('fr-n').value = 'theirs'; };
-  const left = (p) => THEIRS.filter((n) => !['WHOSE', 'ME', 'PRE'].includes(n) && !empty(p[n])).concat(['acct', 'homeref'].filter((id) => p.$(id).innerHTML), p.$('fr-n').value ? 'fr-n' : []);
+  const fill = (p) => { for (const n of THEIRS) if (!['WHOSE', 'ME', 'MELOAD'].includes(n)) p[n] = ['theirs']; p.$('acct').innerHTML = 'theirs'; p.$('fr-n').value = 'theirs'; };
+  const left = (p) => THEIRS.filter((n) => !['WHOSE', 'ME', 'PRE'].includes(n) && !empty(p[n])).concat(['acct'].filter((id) => p.$(id).innerHTML), p.$('fr-n').value ? 'fr-n' : []);
   let p = phone(); await p.signIn(A); fill(p); p.dropSignIn(); assert.deepStrictEqual(left(p), [], 'signed out'); assert.strictEqual(p.WHOSE, '');
   p = phone(); await p.signIn(A); fill(p); p.member.token = ''; assert.strictEqual(await p.meState(), 'none'); assert.deepStrictEqual(left(p), ['SHARED', 'SAME_SAID', 'fr-n'], 'ended by itself: only what they were filling in');
   p.member.token = B; p.checkMember(); assert.deepStrictEqual(left(p), [], 'until another member signs in');

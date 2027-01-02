@@ -218,7 +218,6 @@ export default {
   "Account no.": "Inombolo ye-akhawunti",
   "Branch code": "Ikhodi yegatsha",
   "Copy the reference": "Kopisha inkomba",
-  "Copy {what}": "Kopisha {what}",
   "Main member": "Ilungu eliyinhloko",
   "Dependant": "Ohlinzekelwayo",
   // 2.19.0 (DRAFT for first-language review): before "Next of kin · {rel}", so the longer pattern is matched first.
@@ -355,8 +354,6 @@ export default {
   "Your payment reference": "Ireferensi yakho yokukhokha",
   "Type this as the reference when you pay, so we can find your payment on the bank statement.": "Bhala lokhu njengereferensi uma ukhokha, ukuze sikwazi ukuthola inkokhelo yakho esitatimendeni sasebhange.",
   // 2.70.0: Home's card about the BP number as the bank reference (draft, for first-language review).
-  "Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.": "Sicela usebenzise u-{bp} njengereferensi uma ukhokha. Kusenza sithole inkokhelo yakho ebhange ngokushesha.",
-  "Got it": "Ngiyezwa",
   "Payment {no} (R{amount}) arrived and is being checked. You do not need to send it again.": "Inkokhelo {no} (R{amount}) ifikile futhi iyahlolwa. Akudingeki uyithumele futhi.",
   "Thank you! Payment {no} (R{amount}) is confirmed.": "Siyabonga! Inkokhelo {no} (R{amount}) iqinisekisiwe.",
   "Colours": "Imibala",
@@ -1171,4 +1168,5 @@ export default {
   "No answer came back, so we do not know if it was saved. Please look first before you do it again.": "Asitholanga mpendulo, ngakho asazi ukuthi kugciniwe yini. Sicela ubheke kuqala ngaphambi kokuthi uphinde ukwenze.",
   "Paying cash at a bank or ATM? Pay R{total}: R{amount} + the R{fee} cash deposit fee. Use {bp} as the reference and take a photo of the slip.": "Ukhokha ngemali ebhange noma e-ATM? Khokha u-R{total}: u-R{amount} + imali yediphozithi engu-R{fee}. Sebenzisa u-{bp} njengereferensi bese uthatha isithombe sesilipi.",
   "R{amount} cash deposit fee": "R{amount} imali yediphozithi",
+  "In your bank app, change the saved reference for our account to this number.": "Ku-app yakho yasebhange, shintsha ireferensi egciniwe ye-akhawunti yethu ibe yile nombolo.",
 };

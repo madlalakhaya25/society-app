@@ -76,7 +76,6 @@ body.in #v-home #tile-pay{grid-column:1/-1;flex-direction:row;align-items:center
 #acct>.ar:last-child{margin-bottom:16px}
 #v-home .scard{margin-top:0}
 .scard :is(.sc-h,.sc-r li),.scard>:is(.sm,.sc-b,.way){padding-left:28px;padding-right:28px}
-.reftip .linkbtn{align-self:flex-start}
 .bsl.qsteps li span{flex:0 1 auto}
 .bsl.qsteps li small{margin-left:4px}
 
@@ -99,13 +98,12 @@ main.wrap #front .front2 .btn{min-width:160px}
 @media (min-width:1100px){
   body.in:not(.quiet) #v-home{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,1fr);grid-template-rows:repeat(15,auto) 1fr;column-gap:24px;max-width:none;align-items:start}
   body.in:not(.quiet) #v-home>*{grid-column:1/-1}
-  body.in:not(.quiet) #v-home>:is(#kept,#tilefail,#acct,#notice,#stopnote,#inst,#homeref){grid-column:1}
+  body.in:not(.quiet) #v-home>:is(#kept,#tilefail,#acct,#notice,#stopnote,#inst){grid-column:1}
   body.in:not(.quiet) #v-home>#tilefail{grid-row:9}
   body.in:not(.quiet) #v-home>#kept{grid-row:10}
   body.in:not(.quiet) #v-home>#acct{grid-row:11}
   body.in:not(.quiet) #v-home>#notice{grid-row:12}
   body.in:not(.quiet) #v-home>#stopnote{grid-row:13}
-  body.in:not(.quiet) #v-home>#homeref{grid-row:14}
   body.in:not(.quiet) #v-home>#inst{grid-row:15}
   body.in:not(.quiet) #v-home>.tiles{grid-column:2;grid-row:9/span 8}
 }

@@ -23,7 +23,6 @@ import { familyGroups, withSpouse, initials, shortNames, personSays, toldNo } fr
 import { requestRows } from './reqlist.js';
 import { boostTicks, helpOnly, ALL } from './boostpick.js';
 import { payReasonText, payNext } from './payreasons.js';
-import { askFor as refAsk, plan as refPlan, remember as refRemember, shown as refShown, KEY as REF_KEY } from './reftip.js';
 import { markMenu, sideBySide, onWidth, payParts, keepInView, dropFile } from './wide.js';
 import { shrinks, shrunkSize, smaller, QUALITY } from './slipsize.js';
 import { recordedFor, CASH_DIFF } from './slipmatch.js'; // CASH_DIFF: the cash deposit fee
@@ -376,7 +375,7 @@ function forgetMember(keep = false) {
   ownPhoneAsk(null); paintOwnBeads(); $('fr-out').classList.add('hide');
   // Every other page draws itself for the member who opens it; Home keeps the last card until the new one is read, so it is emptied here.
   document.body.classList.remove('quiet'); homeTitle(); mePill('');
-  ['acct', 'stopnote', 'pay-sent'].forEach((id) => { $(id).innerHTML = ''; $(id).classList.add('hide'); }); $('homeref').innerHTML = '';
+  ['acct', 'stopnote', 'pay-sent'].forEach((id) => { $(id).innerHTML = ''; $(id).classList.add('hide'); });
 }
 /** What who was filling in goes: a death report, a slip, the family list and the person asked for. */
 function forgetForms(who) {
@@ -522,7 +521,7 @@ async function drawAcct() {
   // 2.35.0: the Pay tile is hidden only while the big card's own Pay button is on screen. Signed out, or when the card cannot be
   // drawn, the tile is shown, so Pay can always be reached from Home. While the card loads, the tile stays as it was (no flicker).
   const payTile = (on) => $('tile-pay').classList.toggle('hide', !on);
-  if (!signed) { QUIET = null; document.body.classList.remove('quiet'); payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); $('stopnote').classList.add('hide'); $('homeref').innerHTML = ''; nudge('tile-family', 0); return; }
+  if (!signed) { QUIET = null; document.body.classList.remove('quiet'); payTile(true); box.classList.add('hide'); $('notice').classList.add('hide'); $('stopnote').classList.add('hide'); nudge('tile-family', 0); return; }
   // A saved sign-in that cannot be used is signed out and Home is shown signed out; no connection: Try again (2.22.5).
   if (!myAcct() && box.classList.contains('hide')) { box.innerHTML = '<div class="acct-wait" aria-hidden="true"></div>'; box.classList.remove('hide'); } // 2.53.0: the card's place is kept, so the page does not jump
   const st = await meState();
@@ -544,8 +543,7 @@ async function drawAcct() {
   const late = ME.mainDeceasedAt ? `<p class="st wait">${esc(t('We are sorry for your loss.'))} ${esc(t('The next of kin can take over this membership. Please speak to an admin. The BP number and the family list stay the same.'))}</p>` : '';
   if (QUIET) return paintQuiet(box, late, s, payTile);
   // 2.80.0: welcomed once, on the visit they joined, over the status card.
-  box.innerHTML = late + (isFresh() ? welcomeCard() : '') + homeCard(s) + '<div id="homebud"></div><div id="holdpick"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s); // 2.72.2: #homeref is under the tiles (index.html)
-  paintRefTip();
+  box.innerHTML = late + (isFresh() ? welcomeCard() : '') + homeCard(s) + '<div id="homebud"></div><div id="holdpick"></div><div id="homeboost"></div><div id="homeearly"></div>' + checklist(s);
   paintBoost();
   paintEarly();
   if (s.hold) paintHoldPick();
@@ -789,6 +787,11 @@ function lastRow(p, about) {
 const holdKind = (w) => (!w ? '' : w.credit ? 'credit' : w.kind);
 /** Is there something to pay on the card now? Not when all of it is sent, or when their money paid ahead pays it. */
 const paysNow = (s, hold) => s.owed.length > 0 && hold !== 'credit';
+/**
+ * 2.127.0: the reference to pay with, beside what is owed (before, a reminder under the tiles that few people scrolled to). The BP number is known at once,
+ * so the card is drawn with it and nothing moves later; under the Pay button, so that button stays where it was. Only while there is something to pay.
+ */
+const refHere = () => `<div class="refbig"><span>${esc(t('Your payment reference'))}</span><b>${esc(ME.bp)}</b><button class="cpy" type="button" data-copy="${esc(ME.bp)}" aria-label="Copy the reference">Copy</button><p>${esc(t('In your bank app, change the saved reference for our account to this number.'))}</p></div>`;
 /** What stands under the rows, never behind a tap: above all the way back from a hold, and what is not supported before that day. */
 function statusNotes(st, hold, w, paused, holdTxt) {
   if (hold === 'credit') {
@@ -858,7 +861,7 @@ function homeCard(s) {
   // that sentence asks for more than one contribution: then everything stays first.
   const ends = hold === 'pay' && first > 0 && Math.abs(first - w.need) < 0.005, btn = (main, more, text) => `<button class="btn${main ? '' : ' btn2'}" type="button" data-go="pay"${more}>${esc(text)}</button>`;
   const buttons = [btn(!ends, '', t('Pay R{amount} now', { amount: num(s.total) })), first ? btn(ends, ' data-first="1"', t('Pay R{amount} first', { amount: num(first) })) : ''];
-  const pay = !paysNow(s, hold) ? '' : `<div class="sc-b">${(ends ? buttons.reverse() : buttons).join('')}</div>`;
+  const pay = !paysNow(s, hold) ? '' : `<div class="sc-b">${(ends ? buttons.reverse() : buttons).join('')}${refHere()}</div>`;
   return `<div class="scard"${st.id ? ` id="${st.id}"` : ''} data-head="${st.head}"><div class="sc-h">${beadSign(st.sign)}<h2>${esc(statusHead(st.head, s, w, sup))}</h2></div><div class="beadline" aria-hidden="true"></div>${rows ? `<ul class="sc-r" role="list">${rows}</ul>` : ''}`
     + notes.slice(0, top).map(small).join('') + pay + notes.slice(top).map(small).join('') + (!s.paused && (['pay', 'sent'].includes(hold) || (st.support || {}).say === 'gap') ? wayString(w) : '') + '</div>';
 }
@@ -917,6 +920,7 @@ function paintOwnBeads() {
 }
 /* ---------- the quiet Home (2.79.0, quiet.js) ---------- */
 let QUIET = null, HOME_SEEN = ''; // HOME_SEEN: whose Home was drawn, so QUIET is known for them
+try { localStorage.removeItem('bp-reftip'); } catch { /* ignore */ } // kept by the reference reminder before 2.127.0
 const QUIET_NO = 'bp-quiet-no'; // what on the record was asked about and is not quiet, so Home does not wait for it again
 const quietHere = () => !!(QUIET && member.token && ME);
 /** Is this a family dealing with a death? Asked before Home is drawn, and only when the member's own record says it could be. */
@@ -1000,7 +1004,6 @@ function paintQuiet(box, late, s, payTile) {
   for (const a of box.querySelectorAll('[data-qwa]')) {
     waAdmin(a.id, a.dataset.qwa ? t('Sawubona, I am writing about my request {no}.', { no: a.dataset.qwa }) : `Sawubona, I need help with the member page. My BP number is ${ME.bp}.`);
   }
-  $('homeref').innerHTML = '';
   payTile(true);
   nudge('tile-family', 0);
   box.classList.remove('hide');
@@ -1104,33 +1107,6 @@ function paintEarly() {
     const say = (x) => { err.textContent = x.message; err.classList.remove('hide'); }, bp = await sender(say); if (!bp) return;
     try { await run('memberBoost', { op: 'unkeep' }, 'Saving…'); if (!answered(bp)) return; ME = null; ACCT = null; await renderAcct(); } catch (x) { sendFailed(bp, x, say); }
   });
-}
-/* ---------- the BP number as the bank reference (2.70.0, the server's reftip.js) ---------- */
-const refKept = () => { try { return JSON.parse(localStorage.getItem(REF_KEY) || 'null'); } catch { return null; } };
-const refKeep = (k) => { try { localStorage.setItem(REF_KEY, JSON.stringify(k)); } catch { /* private window: asked again next time */ } };
-/**
- * Home: a kind card for a member whose newest confirmed payment came into the bank without their BP number in the reference, with a
- * big Copy button and "Got it" (hidden until a newer payment without it). The server decides from the member's own tied bank line and
- * answers only yes or no; the phone asks only when the newest payment went through the bank, and keeps the answer for 12 hours.
- */
-async function paintRefTip() {
-  const box = $('homeref'); if (!box) return;
-  if (!ME || !myAcct() || member.viewing) { box.innerHTML = ''; return; } // 2.72.2: outside the account card now, so cleared here
-  const bp = ME.bp, last = refAsk(myAcct().payments);
-  let k = refKept();
-  const step = refPlan(k, bp, last);
-  if (step === 'none') { box.innerHTML = ''; return; }
-  if (step === 'ask') {
-    let r; try { r = await call('memberRefTip', {}); } catch { return; } // no signal: nothing is shown
-    k = refRemember(k, bp, last, r); refKeep(k);
-  }
-  if (!$('homeref') || !ME || ME.bp !== bp || !refShown(k)) { box.innerHTML = ''; return; }
-  // The BP number in bold inside the sentence, in the member's language (the sentence is translated whole, then the number marked).
-  const said = esc(t('Please use {bp} as the reference when you pay. It lets us find your payment in the bank straight away.', { bp })).replace(esc(bp), `<b class="code">${esc(bp)}</b>`);
-  const copy = t('Copy {what}', { what: bp });
-  box.innerHTML = `<div class="boost reftip"><p>${said}</p><div class="row"><button class="btn" type="button" data-copy="${esc(bp)}" data-label="${esc(copy)}">${esc(copy)}</button>
-    <button class="linkbtn" type="button" id="reftip-ok">${esc(t('Got it'))}</button></div></div>`;
-  $('reftip-ok').onclick = () => { refKeep({ ...k, ok: k.no }); box.innerHTML = ''; };
 }
 /* ---------- on hold: I am staying, I need help, I want to leave (2.51.0, the server's pledge.js) ---------- */
 /** The wait after coming back, on "I want to leave" (2.115.0: three months once that day has come, both while it is ahead). */
@@ -3225,11 +3201,9 @@ document.addEventListener('click', async (ev) => {
   try { await navigator.clipboard.writeText(v); } catch {
     const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); } catch { /* ignore */ } t.remove();
   }
-  // 2.70.0: a button with its own words (Home's "Copy BP-0123") gets them back; the others say Copy again.
-  const was = b.dataset.label || 'Copy';
   b.textContent = 'Copied'; b.classList.add('done'); $('pay-copy-help').textContent = 'Copied: ' + v;
   try { navigator.vibrate && navigator.vibrate(25); } catch { /* not supported */ }
-  setTimeout(() => { b.textContent = was; b.classList.remove('done'); }, 1600);
+  setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('done'); }, 1600);
 });
 
 /* Add to home screen. Android offers its own prompt; iPhones need the Share button. */
