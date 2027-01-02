@@ -103,8 +103,8 @@ export async function dblReject(no, otherNo, amt) {
   const got = await askReject(p.no, { text: rejectText(p, other), note: sameMoney(other.no), key: 'double' });
   if (!got || !pairAsSeen(no, otherNo, amt, 'to-check')) return;
   if (got.withdraw) return withdrawSend(p, got.withdraw).then((ok) => ok && loadTodo().then(renderTodo)); // 2.93.0: recorded by mistake
-  run('adminDecidePayment', { no: p.no, decision: 'rejected', sawAmount: Number(p.amount), ...got }, 'Rejecting…').then(() => {
-    toast(`${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'done');
+  run('adminDecidePayment', { no: p.no, decision: 'rejected', sawAmount: Number(p.amount), ...got }, 'Rejecting…').then((r) => {
+    toast(`${r.already ? 'Already saved: ' : ''}${p.no} rejected. ${other.no} stays ${other.status === 'confirmed' ? 'confirmed' : 'waiting for a check'}.`, 'done');
     return loadTodo().then(renderTodo);
   }, (e) => toast(e));
 }

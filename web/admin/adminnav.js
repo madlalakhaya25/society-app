@@ -89,8 +89,9 @@ export const TODO_ROWS = [
   // 2.34.0: family payment proof (payouts with no proof after 7 days) is back under Support requests.
   ['requests', 'Support requests', 'Death reports to check, and families to phone', false],
   // 2.32.0: everything one admin asked and a different full admin decides, in one group. 2.34.0 (the owner's trim of 19 Dec 2026):
-  // only the things that still need a second admin (TWO_ADMIN_FIXES, and cellphone numbers). Each part says who asked.
-  ['second', 'Needs your approval', 'Asked by another admin', true],
+  // only the things that still need a second admin (TWO_ADMIN_FIXES, and cellphone numbers). Each part says who asked. 2.127.0: called
+  // Approvals, the page it opens (before, Needs your approval).
+  ['second', 'Approvals', 'Asked by another admin', true],
   // 2.34.0: what one full admin confirms with one tap: Claude's payer links, and what was asked of a second admin before 2.34.0
   // that now needs only one (any full admin, the one who asked included).
   ['confirm', 'Confirm with one tap', 'Who pays for whom, and things asked before this update', true],

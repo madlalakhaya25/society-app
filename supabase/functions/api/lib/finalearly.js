@@ -39,7 +39,7 @@ export function finalBlock(r, moving = '') {
   if (!last || !(parts.paidSoFar(r) > 0)) return 'Nothing was paid to this family yet, so there is no payment to make the final one.';
   if (r.payout) return 'A payment to this family is filled in. Pay it, or take it back if nobody has approved it yet, then try again.';
   if (r.heldBack && !r.heldBack.released) return 'An amount was held back for this family and must still be released. Release it first.';
-  if (moving) return `Help to finish for this family is waiting to be moved or added (${moving}, Needs your approval). Approve it or turn it down first.`;
+  if (moving) return `Help to finish for this family is waiting to be moved or added (${moving}, Approvals). Approve it or turn it down first.`;
   if (!rules.toMs(last.paidAt)) return `The day part ${last.n} was paid is not known, so late payments cannot be told apart. Ask a developer.`;
   if (!(last.proof && last.proof.file)) return `Part ${last.n}'s proof must be uploaded first.`;
   return '';

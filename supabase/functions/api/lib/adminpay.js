@@ -48,6 +48,21 @@ import { overrideBlock, overrideAction } from './proposals.js'; // 2.85.2: a sup
  * sawAmount (2.126.0, optional: an older page does not send it): the amount that stood on the admin's slide or button. A payment that has
  * another amount by then is neither confirmed nor rejected: the admin looks at it again.
  */
+/**
+ * 2.127.0: is this the same decision, made by the same admin in the last 10 minutes and saved (the answer was lost)? Never for another admin, another
+ * decision, another amount, another reason the member reads, or a bank line that is not tied to this payment: those are real clashes.
+ * read: how to read a record (in the save, with its transaction).
+ */
+async function decidedAlready(read, sid, admin, p, { decision, memberWhy, sawAmount, lineKey }) {
+  if (p.status !== decision || !rules.sameAdmin(admin.email, p.decidedByEmail) || !rules.justNow(p.decidedAt)) return false;
+  if (sawAmount != null && ledger.cents(sawAmount) !== ledger.cents(p.amount)) return false;
+  if (decision === 'rejected') return String(p.memberWhy || '') === String(memberWhy || '');
+  if (!lineKey) return true;
+  const tie = /^L[0-9a-f]{16}$/.test(String(lineKey)) ? (await read(db().doc(`societies/${sid}/statementLines/${lineKey}`))).data() : null;
+  return !!tie && (tie.payNos || []).includes(p.no);
+}
+const ALREADY = Object.freeze({ ok: true, already: true, thanks: null });
+
 export const adminDecidePayment = onCall(async (req) => {
   const { sid, no, decision, note, superWhy, amountWhy, memberWhy, handOk, override, lineKey, noLineWhy, sawAmount } = req.data || {};
   const { admin, society } = await asAdmin(req, sid, { full: true });
@@ -67,6 +82,8 @@ export const adminDecidePayment = onCall(async (req) => {
   const pRef = db().doc(`societies/${sid}/payments/${no}`);
   const p0 = await pRef.get();
   if (!p0.exists) fail('Payment not found.');
+  const ask = { decision, memberWhy, sawAmount, lineKey };
+  if (await decidedAlready((r) => r.get(), sid, admin, p0.data(), ask)) return ALREADY;
   const bp = p0.data().bp;
   const allCalls = (await db().collection(`societies/${sid}/calls`).get()).docs.map((d) => ({ id: d.id, ...d.data() }));
   const callAmounts = Object.fromEntries(allCalls.map((c) => [c.id, Number(c.amount || society.levy || 0)]));
@@ -88,9 +105,11 @@ export const adminDecidePayment = onCall(async (req) => {
   const proposedTopUp = p0.data().topUpOf && p0.data().topUp && p0.data().topUp.proposal ? p0.data() : null; // read once, before the save
   // 2.104.0: what a saved statement asks of this payment, and the bank line chosen for it (confirmline.js).
   const bank = decision === 'confirmed' ? await linePre(sid, p0.data(), String(lineKey || '')) : null;
-  let thanks = null, decided = null, holdRight = false;
+  let thanks = null, decided = null, holdRight = false, again = false;
   await withMember(sid, bp, async (member, tx) => {
     const p = (await tx.get(pRef)).data();
+    again = await decidedAlready((r) => tx.get(r), sid, admin, p, ask); // two presses at the same moment
+    if (again) return;
     const help = helpCtx.length ? await giftReads(tx, sid, helpCtx) : [];
     // 2.55.13 (the review of 23 December): the contributions are read again in this transaction, so a contribution closed at the same
     // moment makes the save run again with it closed (admindoubles closeRun), instead of working with it as open.
@@ -270,6 +289,7 @@ export const adminDecidePayment = onCall(async (req) => {
     queueLearn(tx, sid, p.no, admin); // 2.78.0: a note only: what is learned from it, after the answer (afterpay.js)
     decided = p;
   });
+  if (again) return ALREADY;
   if (holdRight) await recheckRequests(sid, admin, bp, 'hold date'); // 2.117.0: a support request marked for the days that were not on hold
   // 2.78.0: what the app only learns from the decision (the payer register and the payer memory, 2.27.2 and 2.59.0) runs after the
   // answer, so the admin does not wait for it. Everything about the money was saved above. afterpay.js keeps a failure as a fault,

@@ -40,7 +40,7 @@ export async function run(name, data, text) {
     if (/POPIA/.test(e.message)) { popiaView(); throw new Error('Please accept the admin privacy rules first.'); }
     // 2.88.3: whether the call reached the server and how it ended (network, status) stay with the error: after a batch that stopped,
     // Approvals reads the inbox again to say what was really done.
-    const x = new Error(e.message || 'We could not reach the system.');
+    const x = new Error(newNames(e.message) || 'We could not reach the system.'); // 2.127.0: today's page names in errors too, as in notes
     if (e.network) x.network = true; if (e.status) x.status = e.status; if (e.code) x.code = e.code;
     x.read = savesNothing(name, data, onlyReads); // 2.96.0: whether it could have saved anything (popup.js failWords)
     throw x;

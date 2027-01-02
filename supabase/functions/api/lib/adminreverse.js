@@ -99,7 +99,7 @@ export const adminReversePayment = onCall(async (req) => {
   if (!plan.ok) fail(plan.refuse);
   if (usualWorks(f, society)) fail(`The usual undo works for ${n}: use "Undo this confirmed payment".`);
   const busy = await waitingFixFor(sid, n);
-  if (busy) fail(`Undoing ${n} is already waiting for a second admin (To do, Needs your approval, ${busy}).`);
+  if (busy) fail(`Undoing ${n} is already waiting for a second admin (Approvals, ${busy}).`);
   const after = plan.member.after, fee = (after.regFee || {}).status !== (f.member.regFee || {}).status ? ['the joining fee'] : [], owes = [...fee, ...plan.owed];
   const r = await askFix(sid, admin, { kind: 'reversePayment', data: { no: n, reason: why, memberWhy, steps: plan.steps }, key: n, bp: f.p.bp, reason: why,
     summary: `${n} ${f.p.bp} ${rand(f.p.amount)}${owes.length ? ` · owed again: ${owes.join(', ')}` : ''} · money paid ahead ${rand(f.member.credit || 0)}, then ${rand(after.credit || 0)}` });

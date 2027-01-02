@@ -66,7 +66,7 @@ export const adminSaveOutLines = onCall(async (req) => {
   const list = Array.isArray(lines) ? lines : [];
   if (!list.length || list.length > mo.MAX_LINES) fail(`Send 1 to ${mo.MAX_LINES} lines.`);
   const ss = await statements(sid);
-  if (!ss.length) fail('Save the bank statement check first (Money, Bank statement check, Save this check): money-out lines belong to a saved statement.');
+  if (!ss.length) fail('Save the statement first (Money, Bank and app): money-out lines belong to a saved statement.');
   let saved = 0, skipped = 0;
   const refused = [];
   for (const [i, x] of list.entries()) {

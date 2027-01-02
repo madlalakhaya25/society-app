@@ -411,8 +411,9 @@ export async function payoutAct(d, t) {
   if (d.bletter != null) return run('adminBankLetterFacts', { no: x.no, holder: $('blh' + i).value, bank: $('blb' + i).value, last4: $('bl4' + i).value }, 'Saving…').then(back2('Saved: the letter\'s account is the account on file.'), err);
   // 2.56.1: the bank reference first, before the button is armed for its second tap.
   if (!t.dataset.armed && !pageCheck([['br' + i, 'reason', "Type the bank's payment reference first."]])) return;
-  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value }, 'Saving…').then((r) => {
-    toast(x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.release ? 'Paid: the held amount was released. It is in the money ledger. Add the bank\'s proof under Money.'
+  return twoStep(t, () => run('adminPayoutPaid', { no: x.no, bankRef: $('br' + i).value, ...(x.payout ? { part: x.payout.part, amount: x.payout.amount } : {}) }, 'Saving…').then((r) => {
+    // 2.127.0: the same press again (its answer was lost): it was saved the first time, and nothing was done now.
+    toast(r.already ? `Already saved: part ${r.part} is paid. Nothing was recorded twice.` : x.payout && x.payout.via ? `Saved: the society paid ${x.payout.via.name}. Add the proof the family was paid.` : r.release ? 'Paid: the held amount was released. It is in the money ledger. Add the bank\'s proof under Money.'
       : r.final ? `Paid. It is in the money ledger. Add the bank's proof under Money.${r.held > 0 ? ` ${R(r.held)} is held back for ${parts.HOLD_DAYS} days.` : ''}` : r.rest > 0 ? `Paid. ${R(r.rest)} is still to be paid to the family. Add the bank's proof here, then fill in the next payment.` : `Part ${r.part} paid. Add the bank's proof here before the next part.`, 'done');
     return r.final || r.release ? doneTo('calls') : reopenRequests();
   }, err));

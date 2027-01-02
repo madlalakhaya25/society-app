@@ -21,7 +21,7 @@ export function moreHtml(d) {
     return r.can > 0 ? `<label class="check"><input type="checkbox" data-em="${i}"${r.tick ? ' checked' : ''}><span>${what}</span></label>` : `<p>${what}</p>`;
   };
   const some = d.rows.some((r) => r.can > 0);
-  return `${d.waiting ? `<p class="msg warn">Already asked (${esc(d.waiting)}). It waits in Needs your approval.</p>` : some ? '<p class="msg warn">Tell these members first. Take off anyone who wants to keep it.</p>' : '<p class="muted">No member has early help left that can go to this family now.</p>'}
+  return `${d.waiting ? `<p class="msg warn">Already asked (${esc(d.waiting)}). It waits in Approvals.</p>` : some ? '<p class="msg warn">Tell these members first. Take off anyone who wants to keep it.</p>' : '<p class="muted">No member has early help left that can go to this family now.</p>'}
     ${d.waiting ? '' : d.rows.map(row).join('')}${some && !d.waiting ? `<p id="em-t" role="status"><b>${esc(moreTotal(d.short, d.rows.filter((r) => r.can > 0 && r.tick)))}</b></p>` : ''}`;
 }
 /** On the card in Needs your approval: who gives how much, so the second admin can check that they were told. */

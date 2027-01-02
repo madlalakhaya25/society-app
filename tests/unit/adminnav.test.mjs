@@ -131,7 +131,7 @@ test('2.11.2: confirmed payments are not a "Not found in the bank" row (the bank
   assert.ok(rows.every((r) => r.key !== 'notseen' && !/found in the bank/i.test(r.label)), 'no Not found in the bank row');
   assert.ok(!FIN_LISTS.includes('notseen'));
   assert.deepStrictEqual(rows.map((r) => r.key), ['payments', 'approvals', 'requests', 'second', 'confirm', 'doubles', 'codes', 'talk'], '2.32.0: 15 rows became 8 groups (2.34.0: Confirm with one tap, no Check these; 2.93.0: one Talk to them today)');
-  assert.deepStrictEqual(rows.map((r) => r.label), ['Payments to check', 'Family changes', 'Support requests', 'Needs your approval', 'Confirm with one tap', 'Possible doubles', 'Sign-in links to send', 'Talk to them today']);
+  assert.deepStrictEqual(rows.map((r) => r.label), ['Payments to check', 'Family changes', 'Support requests', 'Approvals', 'Confirm with one tap', 'Possible doubles', 'Sign-in links to send', 'Talk to them today']);
 });
 
 test('2.32.0: a request on a name hold is in Support requests and in Phone the family, and is counted once', () => {
@@ -359,7 +359,7 @@ test('2.34.0: Needs your approval keeps risky undo and repair kinds; what was as
   const credits = [{ no: 'K-0001', recordedByEmail: 'me@example.test' }, { no: 'K-0002', recordedByEmail: 'b@example.test' }];
   const cells = [{ no: 'N-0001', askedByEmail: 'me@example.test' }, { no: 'N-0002', askedByEmail: 'b@example.test' }];
   const rows = todoRows({ fixes: all, credits, cells }, null, true, 'me@example.test'), r = (k) => rows.find((x) => x.key === k);
-  assert.deepStrictEqual([r('second').label, r('second').parts], ['Needs your approval', { fixes: 1, cells: 1, payouts: 0 }], 'the two-admin ones I did not ask');
+  assert.deepStrictEqual([r('second').label, r('second').parts], ['Approvals', { fixes: 1, cells: 1, payouts: 0 }], 'the two-admin ones I did not ask');
   assert.deepStrictEqual(r('confirm').parts, { payerlinks: 0, oldfixes: 2, credits: 2, extra: 0 }, 'the old one-admin ones, mine included; a done one is not counted');
   assert.strictEqual(r('confirm').n, 4);
   // Hidden when empty, as before.

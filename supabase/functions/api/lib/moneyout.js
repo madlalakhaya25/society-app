@@ -356,7 +356,7 @@ export function rowCheck(r, { lines = new Map(), requests = new Map(), others = 
   for (const it of r.items || []) {
     const line = lines.get(it.key);
     const L = `bank line ${shortKey(it.key)}`;
-    if (!line) return hand(`${L} is not saved: save the statement's money-out lines first (Money, Bank statement check, or Claude's book-out)`);
+    if (!line) return hand(`${L} is not saved: save the statement's money-out lines first (Money, Bank and app, or Claude's book-out)`);
     const part = r.kind === 'charges' ? chargePart(it, line) : 'out';
     const amount = partAmount(line, part);
     if (!(amount > 0)) return hand(`${L} (${line.d}) has no ${part === 'fee' ? 'fee' : 'money out'}`);

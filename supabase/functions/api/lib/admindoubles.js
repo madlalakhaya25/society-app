@@ -241,7 +241,7 @@ async function askUndo(sid, admin, society, { no, reason, pair, file, again, mem
   if (again === true && p0 && p0.topUpOf) fail(`${no} is a top-up of ${p0.topUpOf}: it is not checked again. Ask for a new top-up of ${p0.topUpOf} instead.`);
   await notTwoLines(sid, no, other);
   const busy = await waitingFixFor(sid, no);
-  if (busy) fail(`Undoing ${no} is already waiting for a second admin (To do, Needs your approval, ${busy}).`);
+  if (busy) fail(`Undoing ${no} is already waiting for a second admin (Approvals, ${busy}).`);
   let proof = '';
   if (file && file.data) {
     const f = takeFile(file, MAX_PAY_BYTES, 'The file is too large (3 MB at most). Please use a screenshot.');

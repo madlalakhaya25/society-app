@@ -177,7 +177,7 @@ test('saving the lines: full admins and Claude, only inside a saved statement, e
   const again = await adminSaveOutLines(as(B, { lines: [{ ...sent(COST1), desc: 'CHANGED' }] }));
   assert.deepStrictEqual([again.saved, again.skipped, docs[`${S}/bankOut/${COST1.key}`].desc], [0, 1, 'TRANSFER PRINTING']);
   delete docs[`${S}/stats/statements`];
-  await assert.rejects(adminSaveOutLines(as(B, { lines: [sent(COST1)] })), /Save the bank statement check first/);
+  await assert.rejects(adminSaveOutLines(as(B, { lines: [sent(COST1)] })), /Save the statement first/);
 });
 
 async function saved() {
